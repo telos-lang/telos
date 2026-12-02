@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "associated-stage-composition",
+  "kind": "pipeline",
+  "title": "Associated-type pipeline",
+  "description": "The equality constraint connects A::Output to B::Input. DiscountStep is invoked even when the intermediate is None; its implementation explicitly propagates absence.",
+  "sources": [
+    "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/main.telos",
+    "docs/spec/lang/typing/associated-types.md"
+  ],
+  "scope": "source-backed",
+  "body": {
+    "stages": [
+      {
+        "label": "ValidateAmount",
+        "kind": "data",
+        "input": "Money",
+        "output": "Option<ValidatedAmount>"
+      },
+      {
+        "label": "DiscountStep",
+        "kind": "data",
+        "input": "Option<ValidatedAmount>",
+        "output": "Option<Money>"
+      }
+    ],
+    "connections": [
+      {
+        "kind": "equal"
+      }
+    ]
+  }
+}

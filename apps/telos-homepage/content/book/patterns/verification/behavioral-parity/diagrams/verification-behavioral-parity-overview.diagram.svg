@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 446" width="856" height="446" role="img" aria-labelledby="verification-behavioral-parity-overview-title verification-behavioral-parity-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="verification-behavioral-parity-overview-title">Same contract, multiple execution routes</title><desc id="verification-behavioral-parity-overview-desc">Compare the same input and observation across independent routes; sample agreement is not a universal proof.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Same contract, multiple execution routes</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<path d="M404.0 232 L404.0 152 L144.0 152 L144.0 142" fill="none" stroke="#586574" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-586574)"/>
+<rect x="411.0" y="182.0" width="72" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="447.0" y="196.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">requires</text>
+<path d="M428.0 232 L428.0 142" fill="none" stroke="#586574" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-586574)"/>
+<path d="M452.0 232 L452.0 152 L712.0 152 L712.0 142" fill="none" stroke="#586574" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-586574)"/>
+<rect x="459.0" y="158.0" width="72" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="495.0" y="172.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">requires</text>
+<rect x="24" y="87" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="36" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Direct send</text>
+<rect x="308" y="87" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="320" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="320" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Bound family</text>
+<rect x="592" y="87" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="604" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="604" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Exact method</text>
+<rect x="308" y="232" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="320" y="247" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="320" y="269" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Parity assertion</text>
+<text x="24" y="332" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Parity assertion  requires  →  Direct send</text>
+<text x="24" y="349" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Parity assertion  requires  →  Bound family</text>
+<text x="24" y="366" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Parity assertion  requires  →  Exact method</text>
+<text x="24" y="392" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Compare the same input and observation across independent routes; sample agreement is not a</text>
+<text x="24" y="410" font-size="13" font-weight="400" text-anchor="start" fill="#465566">universal proof.</text>
+</svg>

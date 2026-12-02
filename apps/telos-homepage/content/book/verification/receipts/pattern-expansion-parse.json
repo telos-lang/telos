@@ -1,0 +1,717 @@
+{
+  "scope": "Syntax only; no semantic or execution claim",
+  "recorded_at": "2026-12-01T17:51:34.719039+00:00",
+  "compiler_sha256": "36378642ab575cb818602eb514832be3f4022c8b71f503a18508738fc4af7113",
+  "compiler_version": "telos 0.1.0\nBuilt at: 2026-12-01T07:11:02Z\nUniverse: live",
+  "baseline_head": "d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8",
+  "results": [
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-command-response/main.telos",
+      "sha256": "e34da2edba00dd8fb78b6354c46dbe48f41ce08e76eea06a681dbf68a5d11999",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-command-response/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-command-response/reject.telos",
+      "sha256": "cc4c771ff0d1b691bf44d5ad49c1ea4c15b4855924ebefb4c966add28d5bcfb5",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-command-response/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-expression-tree/main.telos",
+      "sha256": "bda043494516ca0d78277f1b4d0f6db90a0e92ca6d3d8def10a9287920a30eda",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-expression-tree/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-expression-tree/reject.telos",
+      "sha256": "d8a22e733136b62eca1b17767a9dc658b218fcac4539e251353a38b38a18ede4",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-expression-tree/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query/main.telos",
+      "sha256": "60c503a0616533edf9b206785ced8018ec97f2b35e1f62d289e0411072874dc3",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query/reject.telos",
+      "sha256": "273bf26002da030ea781baba7b09bc6cc04a3357bafd5726d111b95af38c0eeb",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/pure-interpreter/main.telos",
+      "sha256": "b04ce074e6a2fd99247375f5226c7666479f8b34018f276dcfef25a5fb7832c0",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/pure-interpreter/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/state-transition-interpreter/main.telos",
+      "sha256": "fec954f2eb01252d3f9bd265776e0168ebebda98ab75a6a2e290d41c063934f0",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/state-transition-interpreter/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/architecture/dependency-injection/examples/deterministic-environment/main.telos",
+      "sha256": "043936412bff4755a04270b3e219ff443533fcf41ee64ccc3288cade86b2cb05",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/architecture/dependency-injection/examples/deterministic-environment/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-algebra/main.telos",
+      "sha256": "25c6b6811206bb56bf2e5af4ee6076488ac5095f92a85d2088574d083e500804",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-algebra/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-reducer/main.telos",
+      "sha256": "ab1026276f378dfa34b5303bbc9497431e730ab2711320b42647994506949a6a",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-reducer/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/architecture/functional-core/examples/boundary-normalization/main.telos",
+      "sha256": "bdc37dc69c84fad747ea57d81ef085be54bc28846deb82069b1d259ca9a77936",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/architecture/functional-core/examples/boundary-normalization/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/architecture/revisioned-repository/examples/optimistic-revision/main.telos",
+      "sha256": "afc50310561796812f9746078fc0bf30fa06c3c6612cea5d683391b57374794d",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/architecture/revisioned-repository/examples/optimistic-revision/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/behavioral/strategy/examples/closure-strategy/main.telos",
+      "sha256": "ff346eb1329dc49e7fe0bec2f86d038753e887442567e99ba3f75e10f5389f90",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/behavioral/strategy/examples/closure-strategy/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation/main.telos",
+      "sha256": "d7ff677b544f05faddf6604f1f4fbcd3ca0029ef95b36e900b2f228b81d764de",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation/reject.telos",
+      "sha256": "9371c7f1e0c8d3ab91217005a1ae676710849e69e03772c124df9728a6d14028",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/directed-witness/main.telos",
+      "sha256": "5fae7aa06e03e16de7d9d9ba1b98e1c220c4b3bc3d24d2ea47dbc4ee554ef9d7",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/directed-witness/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/indexed-permission/main.telos",
+      "sha256": "86653f3d60c92b9850f4210d4a9a146af28333d429c6b836bf0be5f7f6406195",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/indexed-permission/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/indexed-permission/reject.telos",
+      "sha256": "36c1cf942d3018d90c4dc237a3c1eb27db26e606c911d83a49f49416fda07a15",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/indexed-permission/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/main.telos",
+      "sha256": "e04580198588eb23986e7001b5b976ba210350317f9b5bab853d38b395bae751",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/reject.telos",
+      "sha256": "4052b96281c3f202d38ef2d29748cc9c916e4f8ca654ac5de2034b7eb6775f00",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/short-circuit-pipeline/main.telos",
+      "sha256": "2c6d47dc6d5b5b1031725cd26a10542e470a36816dbaa53321ba325ea8e2b873",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/short-circuit-pipeline/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/collections/collection-builder/examples/persistent-update/main.telos",
+      "sha256": "60890d0c0860f3b40aeabefff3633666a57e9e0ad9a164038403fbc0e70975c0",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/collections/collection-builder/examples/persistent-update/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/collections/iterator/examples/cursor-factory/main.telos",
+      "sha256": "ea3f07469342969cd9a5b704c610d63e5a9ad429e32749d6e415963ef5683c80",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/collections/iterator/examples/cursor-factory/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/bounded-traversal/main.telos",
+      "sha256": "711517ff62c1b711562727ec01fc3a9bbe07d94e321222669f1ec2e5c327da8f",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/bounded-traversal/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/map-filter/main.telos",
+      "sha256": "a033843f2e4b64551485c10ed2b7cd11c1d4ef6a8e652842db98963fd9117ce9",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/map-filter/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/strict-zip/main.telos",
+      "sha256": "7e71b060249e7bc45bddf4081433c1748a31655a64a4a421db31da3177cdcada",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/strict-zip/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos",
+      "sha256": "fdbe9a067477ffbfe8e4f906280f6d3a246ea561cc4ef47bdbfa88acda59d353",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/case-specific-payload/main.telos",
+      "sha256": "b21fc26f1b46c1a6a40637c9d4af66fcb4d39f3f526fedf941cceceb61ce8f22",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/case-specific-payload/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/shared-variant-contract/main.telos",
+      "sha256": "f3da05037acde7ad53aaffe5da1d8af77d626c9e3d11300b5de32575e39578d2",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/shared-variant-contract/main.telos"
+      ],
+      "exit_code": 1,
+      "stderr": "Error: data.mixed_body: algebraic declaration body cannot mix product components and sum cases (at bytes 11..121)"
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/variant-specific-behavior/main.telos",
+      "sha256": "105f4ad51acb7d0babb938ef273215180220fad977aa58da411631be51450cd2",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/variant-specific-behavior/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/computed-property/main.telos",
+      "sha256": "105d5cb2260f36718ab68033c420385cf64623573f9f147d1d16fd006f76bd2e",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/computed-property/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/keyed-value/main.telos",
+      "sha256": "c6d9784a43a9278c6a34beea8bfbffed3f345f87f392526f9445fa30fadbc917",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/keyed-value/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/main.telos",
+      "sha256": "b667d3f69bc796719815c23d5ccd9f7a5443048f258fa5c893e659524b6e7cad",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/reject.telos",
+      "sha256": "c7316fb5b68ac3c6b394273149629cac72adf5abdc6995aae2c964d233148ff9",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos",
+      "sha256": "d6e0dbbe5868dcbec76e1964c9921f4d4595821ca13bafe6559ec6c4f705f096",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier/reject.telos",
+      "sha256": "bb4bf0b410e45eb20d81b667b66d36567d4bbe2c6cac68ead451f5d3f0408e13",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/main.telos",
+      "sha256": "c43c63c28940a9a9ff70a3c5dc24b5d7dac0a6771020ce2cfc27a67c2ace728d",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/reject.telos",
+      "sha256": "808ad113327cd44cbdb2cc7bb672231308c7913993a1c6c36921c10796413100",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/static-indexed-amount/main.telos",
+      "sha256": "bf559d3bce8bd2686b3213185901be4f2d2ba3d1587d243a15a34ff261cde8d5",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/static-indexed-amount/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/static-indexed-amount/reject.telos",
+      "sha256": "2d67fecee1154efdecb261a9dfa3eab74791c957956848fb8aed28c1b5529456",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/static-indexed-amount/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle/main.telos",
+      "sha256": "c62ed5d48209ef78411fd4cc1d930bf564a3b868148675f463002f25abe5da9a",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle/reject.telos",
+      "sha256": "6f52eb60acb59275de9be64c690098ee3851a481a0807ddf5ab69ef3e052134b",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/invariant-preserving-transition/main.telos",
+      "sha256": "ad93c1a900e3fe547ed10336af684e175c01da3c24aff18c2635d8ce5b097494",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/invariant-preserving-transition/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/smart-constructor/main.telos",
+      "sha256": "3cb2c669b1a91b1d642bb08449bba462609315ba1e9e91985dbe18285822a520",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/smart-constructor/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/validated-boundary-value/main.telos",
+      "sha256": "26358794080136d5d986feb2a98f2e904690cbed7dd974664b666b581e279b6c",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/validated-boundary-value/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/domain-result/main.telos",
+      "sha256": "b146dd4985243aab191b16dc3ae31badfd1e9d1590b043a8147adde868bd80dd",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/domain-result/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/optional-outcome/main.telos",
+      "sha256": "15f7e4f3ab4b2da4bb15242fde2b25fab4b7bf00e1a382e0307e65d45aed1308",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/optional-outcome/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/examples/flow-refinement/main.telos",
+      "sha256": "dbcaea6039fbb210280560f10dcbbde042ad707bf0f35efac5d670ed3c91a071",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/examples/flow-refinement/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/static/static-computation/examples/cross-phase-function/main.telos",
+      "sha256": "658c2d3cee4fda172a2888ff14dfe062ddcb8827bd93f8e4bbd42553e0633ffe",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/static/static-computation/examples/cross-phase-function/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "sha256": "bc07d1124fa5e6e1e60034956d709d661b87625593742af5e12e4d5d81f72593",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos"
+      ],
+      "exit_code": 1,
+      "stderr": "Error: record row tail or remainder must be the last entry in record type (at bytes 135..137)"
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/complete-pack-replay/main.telos",
+      "sha256": "2023d5c67153dbfd957ce9d5a9d13731d0112980014fe36b15ed369c6abe3709",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/complete-pack-replay/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/complete-pack-replay/reject.telos",
+      "sha256": "37a6b0736b788522ae9d25fd77fdcf888935756e91131b3a35b123d9fbd9d17b",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/complete-pack-replay/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row/main.telos",
+      "sha256": "41b2226c737cb6caa18500475d0609b2ec5df7f299395eda27e87251007d55e6",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row/reject.telos",
+      "sha256": "3cbfd9921e04a38a3725ffe103be1648ae3099ff5646233bb7a2d5c5b636962e",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/labeled-expansion/main.telos",
+      "sha256": "c5f2a856de4d5702e37cd7ff89571d5ebc4cb6639481e709e6531d95882329ff",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/labeled-expansion/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/positional-expansion/main.telos",
+      "sha256": "50f871ee9ce6c4255a5d523c31f5013e5cb0c4ae7d91a20518324eb14ff15be6",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/positional-expansion/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/boundary-value/main.telos",
+      "sha256": "a797e36afd72e4ac455edf89586dc25c119dd6469b025ee83fbc8f16f310621c",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/boundary-value/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/property-invariant/main.telos",
+      "sha256": "ae2b9a49a85b24d324ad15dfcc4c65a8364d97ed2f98482284343e616d396ff2",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/property-invariant/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    }
+  ]
+}

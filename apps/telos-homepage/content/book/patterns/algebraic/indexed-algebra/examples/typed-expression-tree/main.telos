@@ -1,0 +1,18 @@
+data Expression<T: Type> {
+  Integer(_ value: Int) -> Expression<Int>
+  Boolean(_ value: Bool) -> Expression<Bool>
+  Add(_ left: Expression<Int>, _ right: Expression<Int>) -> Expression<Int>
+}
+
+fn eval<T: Type>(_ expression: Expression<T>) -> T {
+  match expression {
+    Integer(value) => value
+    Boolean(value) => value
+    Add(left, right) => eval(left) + eval(right)
+  }
+}
+
+let answer: Int = eval(Add(Integer(3), Integer(4)))
+let flag: Bool = eval(Boolean(true))
+System.print(answer)
+System.print(flag)

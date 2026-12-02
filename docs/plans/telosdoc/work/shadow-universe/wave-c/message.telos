@@ -1,0 +1,115 @@
+//! First-class typed message invocations.
+//!
+//! [`Message`] captures an exact selector, a complete argument pack, retained
+//! route-generic arguments, and the result type expected by the caller.
+
+from .reflect.type_descriptor import TypeDescriptor
+from universe.diagnostic.argument import ArgumentError
+from .diagnostic.type_error import TypeError
+from universe.pack import Pack, PositionalPack
+from universe.selector import Selector
+
+/// A first-class invocation value carrying what the caller knows about a send.
+///
+/// `Message<TSel, A, R>` preserves three parts of the caller contract:
+///
+/// - `TSel` identifies the exact selector;
+/// - `A` describes the complete positional and labeled argument pack;
+/// - `R` is the result type expected by the caller.
+///
+/// A message may also retain already-fixed route-generic arguments. Once
+/// fixed, those arguments remain part of the represented operation rather
+/// than being silently inferred again.
+///
+/// Messages are useful when an invocation must be captured, forwarded,
+/// inspected, or sent dynamically without discarding its typed call shape.
+///
+/// Use [`AnyMessage`] when the precise selector, argument, and result indices
+/// are intentionally erased.
+///
+/// @typeparam TSel — Exact selector type carried by the message.
+/// @typeparam A — Complete argument-pack type.
+/// @typeparam R — Result type expected by the caller.
+intrinsic data Message<
+  +TSel <: Selector,
+  +A <: Pack<***: Any>,
+  +R
+> internal(
+  /// Exact selector value at the precision carried by TSel.
+  selector: TSel,
+
+  /// Fixed route generic arguments retained by a VM-built Message.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// The arguments for this message.
+  arguments: A,
+)
+
+/// Type-erased view of an arbitrary message.
+///
+/// The underlying runtime message may retain a more precise selector, argument
+/// pack, and result contract even when observed through this alias.
+export type AnyMessage = Message<Selector, Pack<***: Any>, Any>
+
+impl<
+  TSel <: Selector,
+  A <: Pack<***: Any>,
+  R
+> Message<TSel, A, R> {
+  /// Builds a message after checking that `arguments` match the selector shape.
+  ///
+  /// This validates structural call shape: positional slots, labels, and the
+  /// assigned value of a setter when applicable.
+  ///
+  /// @returns A checked message, or `ArgumentError` when the argument pack does
+  /// not agree with the selector.
+  Self(for selector: TSel, with arguments: A) -> Result<Message<TSel, A, R>, ArgumentError> {
+    if not Message.rawShapeAgrees(selector, arguments) {
+      return Result::Error(ArgumentError("message arguments do not match the slots of \(selector)"))
+    }
+    return Result::Ok(Message<TSel, A, R>(selector: selector, typeArguments: Pack(), arguments: arguments))
+  }
+
+  /// MSG-OF-CHECKED shape test: one positional per positional slot (plus a
+  /// setter's assigned value) and exactly the selector's labels.
+  ///
+  /// @param selector — The selector whose slots the arguments must fill.
+  /// @param arguments — The candidate argument pack.
+  /// @returns Whether the pack's shape agrees with the selector.
+  internal native Self.rawShapeAgrees(_ selector: Selector, _ arguments: Pack<***: Any>) -> Bool
+
+  /// Returns the caller-static argument types in argument-value order.
+  ///
+  /// Selector labels remain part of the selector rather than being duplicated
+  /// in this positional descriptor list.
+  native argumentTypes -> PositionalPack<TypeDescriptor>
+
+  /// Returns the result type expected by the caller.
+  ///
+  /// This contract survives type erasure/upcasting of the surrounding message
+  /// value and is checked when a message crosses a checked dynamic boundary.
+  native expects -> TypeDescriptor
+
+  /// Returns the assigned value of a setter or subscript-set message.
+  ///
+  /// @returns The assigned value, or `None` for non-setter selectors.
+  native assigned -> Option<Any>
+
+  /// Exact checked view of the arguments as pack type `B`, using their reified types.
+  /// The error is `TypeError(site: Argument(selector, slot))`.
+  ///
+  /// @returns The arguments typed as `B`, or a [`TypeError`] identifying the incompatible selector slot.
+  native decode<B <: Pack<***: Any>>() -> Result<B, TypeError>
+
+  /// Sends this message to `receiver` through the checked dynamic boundary.
+  ///
+  /// Already-fixed route-generic arguments are preserved. If no generic
+  /// arguments have yet been fixed, the boundary may infer them once according
+  /// to dynamic dispatch rules.
+  ///
+  /// The produced value is checked against the caller-expected result type `R`
+  /// before it is returned.
+  native send(to receiver: Any) -> R
+}
+
+export Message

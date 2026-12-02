@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 968" width="650" height="968" role="img" aria-labelledby="union-intersection-lattice-title union-intersection-lattice-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="union-intersection-lattice-title">Union and intersection in the subtype order</title><desc id="union-intersection-lattice-desc">Selected algebraic relations for incomparable proper types A and B, with distinct displayed nodes. Union is their least upper bound, intersection their greatest lower bound. For some concrete choices nodes coincide; this is not the full type lattice.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Union and intersection in the subtype order</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<path d="M325.0 232 L325.0 142" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#arrow-16715B)"/>
+<rect x="332.0" y="177.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#16715B"/>
+<text x="347.0" y="191.0" font-size="11" font-weight="600" text-anchor="middle" fill="#16715B">&lt;:</text>
+<path d="M183.0 377 L183.0 297 L313.0 297 L313.0 287" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#arrow-16715B)"/>
+<rect x="190.0" y="327.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#16715B"/>
+<text x="205.0" y="341.0" font-size="11" font-weight="600" text-anchor="middle" fill="#16715B">&lt;:</text>
+<path d="M467.0 377 L467.0 297 L337.0 297 L337.0 287" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#arrow-16715B)"/>
+<rect x="474.0" y="327.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#16715B"/>
+<text x="489.0" y="341.0" font-size="11" font-weight="600" text-anchor="middle" fill="#16715B">&lt;:</text>
+<path d="M313.0 522 L313.0 442 L183.0 442 L183.0 432" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#arrow-16715B)"/>
+<rect x="320.0" y="472.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#16715B"/>
+<text x="335.0" y="486.0" font-size="11" font-weight="600" text-anchor="middle" fill="#16715B">&lt;:</text>
+<path d="M337.0 522 L337.0 442 L467.0 442 L467.0 432" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#arrow-16715B)"/>
+<rect x="344.0" y="448.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#16715B"/>
+<text x="359.0" y="462.0" font-size="11" font-weight="600" text-anchor="middle" fill="#16715B">&lt;:</text>
+<path d="M325.0 667 L325.0 577" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#arrow-16715B)"/>
+<rect x="332.0" y="612.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#16715B"/>
+<text x="347.0" y="626.0" font-size="11" font-weight="600" text-anchor="middle" fill="#16715B">&lt;:</text>
+<rect x="205" y="87" width="240" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="217" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="217" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Any</text>
+<rect x="205" y="232" width="240" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="217" y="247" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="217" y="269" font-size="15" font-weight="600" text-anchor="start" fill="#182432">A | B</text>
+<rect x="63" y="377" width="240" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="75" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="75" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">A</text>
+<rect x="347" y="377" width="240" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="359" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="359" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">B</text>
+<rect x="205" y="522" width="240" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="217" y="537" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="217" y="559" font-size="15" font-weight="600" text-anchor="start" fill="#182432">A &amp; B</text>
+<rect x="205" y="667" width="240" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="217" y="682" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="217" y="704" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Never</text>
+<text x="24" y="767" font-size="12" font-weight="400" text-anchor="start" fill="#465566">A | B  &lt;:  →  Any</text>
+<text x="24" y="784" font-size="12" font-weight="400" text-anchor="start" fill="#465566">A  &lt;:  →  A | B</text>
+<text x="24" y="801" font-size="12" font-weight="400" text-anchor="start" fill="#465566">B  &lt;:  →  A | B</text>
+<text x="24" y="818" font-size="12" font-weight="400" text-anchor="start" fill="#465566">A &amp; B  &lt;:  →  A</text>
+<text x="24" y="835" font-size="12" font-weight="400" text-anchor="start" fill="#465566">A &amp; B  &lt;:  →  B</text>
+<text x="24" y="852" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Never  &lt;:  →  A &amp; B</text>
+<text x="24" y="878" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Selected algebraic relations for incomparable proper types A and B, with</text>
+<text x="24" y="896" font-size="13" font-weight="400" text-anchor="start" fill="#465566">distinct displayed nodes. Union is their least upper bound, intersection</text>
+<text x="24" y="914" font-size="13" font-weight="400" text-anchor="start" fill="#465566">their greatest lower bound. For some concrete choices nodes coincide;</text>
+<text x="24" y="932" font-size="13" font-weight="400" text-anchor="start" fill="#465566">this is not the full type lattice.</text>
+</svg>

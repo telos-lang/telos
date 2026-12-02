@@ -1,0 +1,25 @@
+data Positive private(_ value: Int)
+
+impl Positive {
+  Self.of(_ input: Int) -> Option<Positive> {
+    if input <= 0 { return None }
+    Some(Positive(input))
+  }
+}
+
+fn double(_ input: Positive) -> Int = input.value * 2
+
+fn compose(_ raw: Int) -> Option<Int> {
+  match Positive.of(raw) {
+    Some(value) => Some(double(value))
+    None => None
+  }
+}
+match compose(6) {
+  Some(value) => System.print(value)
+  None => System.print("invalid")
+}
+match compose(-1) {
+  Some(value) => System.print(value)
+  None => System.print("invalid")
+}

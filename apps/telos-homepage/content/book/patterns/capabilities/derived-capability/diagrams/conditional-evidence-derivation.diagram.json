@@ -1,0 +1,36 @@
+{
+  "id": "conditional-evidence-derivation",
+  "kind": "derivation",
+  "title": "Conditional evidence derivation",
+  "description": "Illustrative conditional conformance law. Element evidence is necessary for a provider whose declared conformance depends on it; the rule must actually exist and cannot be inferred from a similar representation.",
+  "body": {
+    "premises": [
+      {
+        "id": "element",
+        "label": "T |= Eq",
+        "kind": "evidence"
+      },
+      {
+        "id": "declared",
+        "label": "Declared conditional conformance",
+        "kind": "evidence"
+      }
+    ],
+    "rule": "Apply declared conditional rule",
+    "conclusion": {
+      "id": "result",
+      "label": "Container<T> |= Eq",
+      "kind": "evidence"
+    },
+    "obligations": [
+      "Check that the owning declaration provides the rule.",
+      "Prove the required equality laws independently."
+    ]
+  },
+  "scope": "illustrative",
+  "version": 1,
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/derived-capability/evidence-directed-specialization.md"
+  ]
+}

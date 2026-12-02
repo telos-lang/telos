@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 908 756" width="908" height="756" role="img" aria-labelledby="family-acquisition-call-title family-acquisition-call-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="family-acquisition-call-title">Bound family acquisition and invocation</title><desc id="family-acquisition-call-desc">Conceptual live-family acquisition and later invocation. The selected route can depend on admitted arguments at invocation, rather than being frozen at acquisition.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Bound family acquisition and invocation</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<rect x="36" y="87" width="191" height="55" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="109" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Consumer</text>
+<rect x="251" y="87" width="191" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="263" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="263" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Bound Family</text>
+<rect x="466" y="87" width="191" height="55" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="478" y="109" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Live dispatch</text>
+<rect x="681" y="87" width="191" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="693" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="693" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Receiver</text>
+<path d="M131 142 L131 678" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M346 142 L346 678" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M561 142 L561 678" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M776 142 L776 678" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<rect x="341" y="182" width="10" height="92" rx="2" fill="#E9EFFA" stroke="#315B99"/>
+<rect x="341" y="314" width="10" height="348" rx="2" fill="#E9EFFA" stroke="#315B99"/>
+<rect x="556" y="378" width="10" height="220" rx="2" fill="#E9EFFA" stroke="#315B99"/>
+<rect x="771" y="442" width="10" height="92" rx="2" fill="#E9EFFA" stroke="#315B99"/>
+<text x="24" y="172" font-size="11" font-weight="600" text-anchor="start" fill="#657383">01</text>
+<text x="238" y="173" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">acquire selector on</text>
+<text x="238" y="191" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">receiver</text>
+<path d="M131 203 L346 203" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="240" font-size="11" font-weight="600" text-anchor="start" fill="#657383">02</text>
+<text x="238" y="241" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">typed bound value</text>
+<path d="M346 253 L131 253" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="304" font-size="11" font-weight="600" text-anchor="start" fill="#657383">03</text>
+<text x="238" y="305" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">invoke(args)</text>
+<path d="M131 317 L346 317" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="368" font-size="11" font-weight="600" text-anchor="start" fill="#657383">04</text>
+<text x="453" y="369" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">select admitted route</text>
+<path d="M346 381 L561 381" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="432" font-size="11" font-weight="600" text-anchor="start" fill="#657383">05</text>
+<text x="668" y="433" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">invoke selected</text>
+<text x="668" y="451" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">implementation</text>
+<path d="M561 463 L776 463" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="500" font-size="11" font-weight="600" text-anchor="start" fill="#657383">06</text>
+<text x="668" y="501" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">result</text>
+<path d="M776 513 L561 513" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="564" font-size="11" font-weight="600" text-anchor="start" fill="#657383">07</text>
+<text x="453" y="565" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">result</text>
+<path d="M561 577 L346 577" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="628" font-size="11" font-weight="600" text-anchor="start" fill="#657383">08</text>
+<text x="238" y="629" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">typed result</text>
+<path d="M346 641 L131 641" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="702" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Conceptual live-family acquisition and later invocation. The selected route can depend on admitted</text>
+<text x="24" y="720" font-size="13" font-weight="400" text-anchor="start" fill="#465566">arguments at invocation, rather than being frozen at acquisition.</text>
+</svg>

@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "structural-structural-projection-overview",
+  "kind": "matrix",
+  "title": "Consumer-shaped record view",
+  "description": "A consumer requires only selected coordinates. Extra-field admission depends on the declared row contract.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/tuple-and-record-typing.md",
+    "apps/telos-homepage/content/book/patterns/structural/structural-projection/README.md"
+  ],
+  "body": {
+    "row_axis": "Coordinate",
+    "column_axis": "View",
+    "columns": [
+      "Stored record",
+      "Required view"
+    ],
+    "rows": [
+      {
+        "label": "order",
+        "cells": [
+          {
+            "label": "Present",
+            "status": "neutral"
+          },
+          {
+            "label": "Required",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "total",
+        "cells": [
+          {
+            "label": "Present",
+            "status": "neutral"
+          },
+          {
+            "label": "Required",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "customer",
+        "cells": [
+          {
+            "label": "Present",
+            "status": "neutral"
+          },
+          {
+            "label": "Not required",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "internalReference",
+        "cells": [
+          {
+            "label": "Hidden",
+            "status": "conditional"
+          },
+          {
+            "label": "Not exposed",
+            "status": "rejected"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,501 @@
+--- a/packages/universe/src/tuple.telos
++++ b/packages/universe/src/tuple.telos
+@@ -1,7 +1,7 @@
+-//! Fixed-length ordered structural tuple types.
++//! Ordered heterogeneous product values.
+ //!
+-//! [`Tuple`] provides ordered heterogeneous product types carrying positional
+-//! and labeled components with compile-time index and label access.
++//! [`Tuple`] is an immutable fixed-shape product whose positional and labeled
++//! element structure is part of its type.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import IndexError, KeyError
+@@ -33,9 +33,24 @@
+   intrinsic type Map<F: Type -> Type>: CompleteTypePack
+ }
+ 
++/// An immutable fixed-shape product of positional and labeled elements.
++///
++/// A tuple's type records its complete element shape: positional arity and
++/// element types together with any labels and their element types.
++///
++/// Tuple order is semantic. Positional elements retain position, and labeled
++/// elements retain their ordered labeled structure.
++///
++/// ## When to use
++///
++/// Use a tuple for a small fixed product whose ordered positional or local
++/// labeled structure is sufficient. Use [`Record`] when fields are primarily
++/// addressed by key and key order should not define semantic identity.
++///
++/// Use a nominal `data` declaration when the value's product shape should also
++/// carry a domain-specific nominal type and associated behavior.
+ export intrinsic data Tuple<***Es>(***Es)
+ 
+-/// Immutable fixed-arity product collection.
+ impl<***Es> Tuple<***Es> {
+   intrinsic type Positionals: TypePack
+ 
+--- a/packages/universe/src/record.telos
++++ b/packages/universe/src/record.telos
+@@ -1,7 +1,7 @@
+-//! Immutable structural record types with named fields.
++//! Immutable key-addressed structural records.
+ //!
+-//! [`Record`] represents an immutable structural record carrying statically
+-//! typed fields accessed by name or key.
++//! [`Record`] is an unordered product whose field keys and field types form its
++//! structural type.
+ 
+ export intrinsic type data RecordFields
+ 
+@@ -12,13 +12,29 @@
+   intrinsic type Map<F: Type -> Type>: RecordFields
+ }
+ 
++/// An immutable structural product whose fields are identified by keys.
++///
++/// A record's type records its field keys and field types. Record semantic
++/// identity is key-based: source or enumeration order does not make two
++/// otherwise identical record shapes different types or values.
++///
++/// An API may expose a deterministic field enumeration order for reflection,
++/// rendering, or traversal. That order does not become part of record
++/// coordinate identity merely because it is observable.
++///
++/// ## When to use
++///
++/// Use `Record` when named/keyed structural fields are the value's primary
++/// interface. Use [`Tuple`] for an ordered fixed product, and use a nominal
++/// `data` declaration when the same fields should carry a domain-specific
++/// nominal identity and behavior.
+ export intrinsic data Record<**Fs> where Fs: RecordFields {
+   **Fs
+ }
+ 
++/// The record type with no fields.
+ export intrinsic type EmptyRecord = Record<>
+ 
+-/// Immutable labeled collection with insertion-ordered fields.
+ impl<**Fs> Record<**Fs> where Fs: RecordFields {
+   /// Returns the number of fields in this record.
+   ///
+--- a/packages/universe/src/pack.telos
++++ b/packages/universe/src/pack.telos
+@@ -1,11 +1,23 @@
+-//! First-class type and value pack abstractions.
++//! First-class positional and labeled argument packs.
+ //!
+-//! [`Pack`] provides structural heterogeneous packs for positional, labeled,
+-//! and complete argument lists or tuple projections.
++//! [`Pack`] preserves positional and labeled lanes as one heterogeneous value
++//! for calls, generic abstractions, and structural decomposition.
+ 
+ from universe.tuple import CompleteTypePack
+ 
+-/// Heterogeneous pack of elements.
++/// A heterogeneous pack of positional and labeled values.
++///
++/// A pack models a complete argument shape while preserving its positional and
++/// labeled lanes. Its applied type retains the corresponding element shape.
++///
++/// `PositionalPack<T>`, `LabeledPack<T>`, and `CompletePack<T>` are homogeneous
++/// aliases used by APIs that constrain one or both lanes to element type `T`.
++///
++/// ## Relationship to `Tuple`
++///
++/// A [`Tuple`] is a general ordered product value. `Pack` specifically models
++/// packed argument/decomposition lanes used by calls and type-level
++/// abstractions. It is not a general-purpose growable sequence.
+ export intrinsic data Pack<***Es>(***Es)
+ 
+ export type PositionalPack<T: Type> = Pack<*: T>
+--- a/packages/universe/src/collection/list.telos
++++ b/packages/universe/src/collection/list.telos
+@@ -1,17 +1,34 @@
+-//! Ordered growable indexed sequence collection.
++//! Mutable growable indexed sequences.
+ //!
+-//! [`List<T>`] provides a dynamically resizable array of elements with
+-//! constant-time indexing and amortized constant-time append operations.
++//! [`List<T>`] is the default general-purpose sequence when elements are
++//! ordered, indexed, and the sequence may grow or shrink over time.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import ArgumentError, IndexError, SliceError
+ from universe.text.builder import StringBuilder
+ 
+-/// Dynamically sized ordered sequence of elements.
++/// A mutable, growable ordered sequence of `T` values.
+ ///
+-/// Elements are stored sequentially and accessed by zero-based integer index.
++/// `List<T>` supports zero-based indexed access and in-place structural
++/// mutation such as appending, inserting, replacing, and removing elements.
++/// Iteration follows sequence order.
+ ///
+-/// @typeparam T — Element type contained in this list.
++/// `List` is an [`Object`]: each list has identity independently of the values
++/// it currently contains.
++///
++/// ## When to use
++///
++/// Use `List` as the default mutable sequence when the number of elements may
++/// change. Use [`Array`] when the runtime length should remain fixed,
++/// [`Vector`] when the exact dimension belongs in the static type and the
++/// sequence should have value semantics, and [`Buffer`] for bounded
++/// incremental construction.
++///
++/// ## Complexity
++///
++/// Indexed access is constant time. Appending is amortized constant time.
++///
++/// @typeparam T — Element type.
+ native class List<T> is Object {
+ 
+   native Self.call() -> List<T>
+--- a/packages/universe/src/collection/array.telos
++++ b/packages/universe/src/collection/array.telos
+@@ -1,16 +1,25 @@
+-//! Fixed-capacity indexed sequence collection.
+-//!
+-//! [`Array<T>`] provides a fixed-size contiguous sequence of elements with
+-//! indexed lookup, slice projections, and iteration.
++//! Mutable indexed sequences with fixed runtime length.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import IndexError
+ 
+ export Array
+ 
+-/// Fixed-capacity indexed array of elements.
++/// A mutable indexed sequence whose element count is fixed.
+ ///
+-/// @typeparam T — Element type contained in this array.
++/// Array elements can be replaced in place, but the array does not grow or
++/// shrink. Indexing is zero-based and iteration follows index order.
++///
++/// `Array` is an identity-bearing [`Object`].
++///
++/// ## When to use
++///
++/// Use `Array` when code needs mutable indexed storage with a stable runtime
++/// length. Use [`List`] when the sequence must grow or shrink, and [`Vector`]
++/// when the exact dimension should be part of the type and mutation is not
++/// required.
++///
++/// @typeparam T — Element type.
+ native class Array<T> is Object {
+   internal native rawLength -> Int
+   internal native rawAt(_ index: Int) -> T
+--- a/packages/universe/src/collection/vector.telos
++++ b/packages/universe/src/collection/vector.telos
+@@ -1,15 +1,25 @@
+-//! Statically dimensioned homogeneous vector sequence.
+-//!
+-//! [`Vector<T, N>`] represents an immutable sequence of elements of type `T`
+-//! with a statically verified element count `N`.
++//! Immutable homogeneous sequences with a static dimension.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import IndexError
+ 
+-/// An immutable homogeneous sequence with an exact static dimension.
++/// An immutable homogeneous sequence with exactly `N` elements.
+ ///
+-/// @typeparam T — Element type contained in the vector.
+-/// @typeparam N — Static dimension specifying the element count.
++/// The dimension `N` is part of the vector's type, so APIs can require an
++/// exact element count statically rather than checking length only at runtime.
++///
++/// `Vector` has [`Value`] semantics: exact sameness is determined by its
++/// applied type and element values rather than by a particular allocation.
++///
++/// ## When to use
++///
++/// Use `Vector<T, N>` for fixed-dimension values such as coordinates,
++/// statically sized algorithm inputs, and APIs where dimension mismatch
++/// should be a type error. Use [`Array`] for mutable fixed-length runtime
++/// storage.
++///
++/// @typeparam T — Element type.
++/// @typeparam N — Exact element count.
+ export native class Vector<T, N: Int> is Value {
+   internal native rawLength -> Int
+   internal native rawAt(_ index: Int) -> T
+--- a/packages/universe/src/collection/buffer.telos
++++ b/packages/universe/src/collection/buffer.telos
+@@ -1,13 +1,19 @@
+-//! Bounded mutable construction buffer.
+-//!
+-//! [`Buffer<T>`] provides pre-allocated, bounded mutable storage optimized for
+-//! incremental building of collection values.
++//! Bounded mutable storage for incremental sequence construction.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ 
+-/// Owned bounded mutable storage used to construct collection values.
++/// Bounded mutable storage for incrementally constructing a sequence.
+ ///
+-/// @typeparam T — Element type held by this buffer.
++/// A buffer has a fixed capacity and a current initialized prefix. `push`
++/// appends while capacity remains and reports exhaustion as a recoverable
++/// error.
++///
++/// ## When to use
++///
++/// Use `Buffer` when a maximum element count is known and exceeding it should
++/// be handled explicitly. Use [`List`] when capacity should grow automatically.
++///
++/// @typeparam T — Element type.
+ native class Buffer<T> is Object {
+ 
+   native Self.call(_ capacity: Int) -> Buffer<T>
+--- a/packages/universe/src/collection/map.telos
++++ b/packages/universe/src/collection/map.telos
+@@ -1,30 +1,7 @@
+-//! Persistent immutable hash map.
++//! Immutable persistent hash maps.
+ //!
+-//! `Map<K, V>` stores one key representative for each canonical
+-//! key-equivalence class supplied by `K`'s `Hash` evidence, together with one
+-//! mapped value.
+-//!
+-//! Key lookup and duplicate detection use canonical key equivalence, not
+-//! ordinary `==`. Encounter order is first-key-insertion order. Setting a value
+-//! for an equivalent key preserves the existing stored key representative and
+-//! encounter position while replacing only the mapped value.
+-//!
+-//! `Map` is an opaque native `Value`. Persistent hash-trie and order-index roots
+-//! are representation details and are not semantic components. `===` for Map is
+-//! therefore provided by the opaque-Value kernel: exact applied type, size,
+-//! encounter order, positional key representative `===`, and positional mapped
+-//! value `===` determine EGAL.
+-//!
+-//! Native implementation invariants:
+-//! - `K |= Hash` supplies the canonical key-hash/key-equivalence witness.
+-//! - `setting` preserves the first stored key representative and ordinal.
+-//! - `setting` returns the receiver itself when the key is present and the
+-//!   replacement value is `===` to the currently mapped value.
+-//! - `removing` returns the receiver itself for an absent key class.
+-//! - `hash`, where available, is order-independent and key-representative
+-//!   independent; it uses canonical key hashes and the `Hash<V>` witness.
+-//! - `MapIter` traverses encounter order in O(n) total time without allocating
+-//!   an Array snapshot or repeatedly indexing an order tree.
++//! [`Map<K, V>`] stores one association per canonical key-equivalence class and
++//! preserves deterministic first-insertion encounter order for traversal.
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+@@ -33,11 +10,28 @@
+ from universe.diagnostic.argument import KeyError
+ 
+ 
+-/// Persistent immutable mapping from hashable keys to values.
++/// An immutable persistent mapping from hashable keys to values.
+ ///
+-/// `Map<K, V>` is invariant in `K`: its update domain and canonical key witness
+-/// are specific to the exact key type.
++/// `Map<K, V>` stores one association for each canonical key-equivalence
++/// class defined by `K`'s [`Hash`] capability. Lookup and duplicate detection
++/// use that key relation rather than ordinary `==`.
++///
++/// Updates are persistent: `setting` and `removing` return map values without
++/// mutating the receiver. Existing map values remain valid.
++///
++/// Encounter order is the first-insertion order of distinct key classes.
++/// Replacing a value through an equivalent key preserves the original stored
++/// key representative and its encounter position.
+ ///
++/// Map equality, when available, is extensional: encounter order and the exact
++/// representative retained for an equivalent key class do not participate.
++///
++/// ## When to use
++///
++/// Use `Map` when callers should observe immutable [`Value`] semantics and
++/// persistent updates. Use [`MutMap`] when one identity-bearing map should be
++/// updated in place.
++///
+ /// @typeparam K — Key type with canonical key-equivalence/hash evidence.
+ /// @typeparam V — Mapped value type.
+ export native class Map<K |= Hash, V> is Value {
+--- a/packages/universe/src/collection/mutable_map.telos
++++ b/packages/universe/src/collection/mutable_map.telos
+@@ -1,30 +1,6 @@
+-//! Mutable insertion-ordered hash map.
++//! Mutable insertion-ordered hash maps.
+ //!
+-//! `MutMap<K, V>` is the identity-bearing mutable peer of `Map<K, V>`. It uses
+-//! the same canonical `Hash<K>` witness and first-key-representative semantics,
+-//! but updates storage in place.
+-//!
+-//! `MutMap` never conforms to `Hash`. Structural `==` is conditionally lawful
+-//! when `V |= Eq`: key comparison uses canonical key equivalence supplied by
+-//! `Hash<K>`, while mapped values use `V#==`.
+-//!
+-//! Encounter order is first-key-insertion order. Inserting through an
+-//! equivalent key preserves the original stored key representative and
+-//! encounter position while replacing only the mapped value. Removing a key
+-//! and inserting an equivalent key later appends the new representative at the
+-//! end.
+-//!
+-//! Iteration is fail-fast for structural mutation. The backing store maintains
+-//! a monotonic mutation version that changes whenever the observable entry
+-//! sequence changes under `===`: insertion of a new key class, removal,
+-//! non-empty clear, or replacement by a mapped value that is not `===` to the
+-//! previous value. Semantic no-ops do not advance it.
+-//!
+-//! After an iterator has returned `None`, it remains exhausted forever and does
+-//! not check later mutation.
+-//!
+-//! A structural change observed by an active iterator or a rendering pass raises
+-//! the catchable `ConcurrentMutation` runtime error for the `MutMap` collection.
++//! [`MutMap<K, V>`] is the identity-bearing mutable peer of [`Map<K, V>`].
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+@@ -33,10 +9,28 @@
+ from universe.diagnostic.argument import KeyError
+ 
+ 
+-/// Mutable identity-bearing mapping from hashable keys to values.
++/// A mutable, insertion-ordered mapping from hashable keys to values.
+ ///
+-/// `MutMap<K, V>` is invariant in `K` and `V`.
++/// `MutMap` uses the same canonical key-equivalence rules as [`Map`] but
++/// updates one identity-bearing [`Object`] in place.
+ ///
++/// Inserting through an equivalent key preserves the first stored key
++/// representative and encounter position while replacing the mapped value.
++/// Removing that key class and later inserting an equivalent key creates a new
++/// representative at the end of encounter order.
++///
++/// ## Iteration and mutation
++///
++/// Active iterators are fail-fast for structural changes to the observable
++/// entry sequence. Such a change raises an `Error` with kind
++/// `#concurrentMutation`. Once an iterator has reported exhaustion, later
++/// mutation does not revive it.
++///
++/// ## Persistent conversion
++///
++/// `freeze` returns an immutable persistent [`Map`] with the same key
++/// representatives, mapped values, and encounter order.
++///
+ /// @typeparam K — Key type with canonical key-equivalence/hash evidence.
+ /// @typeparam V — Mapped value type.
+ export native class MutMap<K |= Hash, V> is Object {
+--- a/packages/universe/src/collection/set.telos
++++ b/packages/universe/src/collection/set.telos
+@@ -1,36 +1,30 @@
+-//! Persistent immutable hash set.
++//! Immutable persistent sets with canonical key semantics.
+ //!
+-//! `Set<T>` stores one representative of each canonical key-equivalence class
+-//! supplied by `T`'s `Hash` evidence.
+-//!
+-//! Membership and duplicate detection use canonical key equivalence, not
+-//! ordinary `==`. Encounter order is first-insertion order. Adding a value
+-//! equivalent to an existing member is a semantic no-op: the existing stored
+-//! representative and encounter position are preserved.
+-//!
+-//! `Set` is an opaque native `Value`. Persistent hash-trie and order-index roots
+-//! are representation details and are not semantic components. `===` for Set is
+-//! therefore provided by the opaque-Value kernel: exact applied type, size,
+-//! encounter order, and positional representative `===` determine EGAL.
+-//!
+-//! Native implementation invariants:
+-//! - `T |= Hash` supplies the canonical key-hash/key-equivalence witness.
+-//! - `adding` returns the receiver itself for an already-present key class.
+-//! - `removing` returns the receiver itself for an absent key class.
+-//! - `hash` is order-independent, representative-independent within one
+-//!   key-equivalence class, and computed from cached key hashes.
+-//! - `SetIter` traverses encounter order in O(n) total time without allocating
+-//!   an Array snapshot or repeatedly indexing an order tree.
++//! [`Set<T>`] stores one representative per key-equivalence class and
++//! preserves deterministic first-insertion encounter order for traversal.
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+ from universe.text.builder import StringBuilder
+ 
+-/// Persistent immutable set of hashable values.
++/// An immutable persistent set of hashable values.
+ ///
+-/// `Set<T>` is invariant in `T`: its update domain and canonical key witness are
+-/// both specific to the exact member type.
++/// `Set<T>` stores one representative from each canonical key-equivalence
++/// class defined by `T`'s [`Hash`] capability. Membership and duplicate
++/// detection use that relation rather than ordinary `==`.
++///
++/// `adding` and `removing` return new set values without mutating the receiver.
++/// Adding a value equivalent to an existing member preserves the existing
++/// representative and encounter position.
+ ///
++/// Encounter order is first-insertion order, but set equality and hashing are
++/// extensional and independent of encounter order.
++///
++/// ## When to use
++///
++/// Use `Set` for persistent immutable membership values. Use [`MutSet`] when
++/// one identity-bearing set should be updated in place.
++///
+ /// @typeparam T — Member type with canonical key-equivalence/hash evidence.
+ export native class Set<T |= Hash> is Value {
+ 
+--- a/packages/universe/src/collection/mutable_set.telos
++++ b/packages/universe/src/collection/mutable_set.telos
+@@ -1,36 +1,29 @@
+-//! Mutable insertion-ordered hash set.
++//! Mutable insertion-ordered sets with canonical key semantics.
+ //!
+-//! `MutSet<T>` is the identity-bearing mutable peer of `Set<T>`. It uses the
+-//! same canonical Hash witness and first-representative membership semantics,
+-//! but updates storage in place.
+-//!
+-//! `MutSet` never conforms to `Hash`. Structural `==` is nevertheless a lawful
+-//! equivalence relation because member comparison uses canonical key
+-//! equivalence supplied by `Hash<T>` rather than requiring `T |= Eq`.
+-//!
+-//! Encounter order is first-insertion order. Inserting an equivalent member is
+-//! a semantic no-op: the stored representative and encounter position remain
+-//! unchanged. Removing a member and inserting an equivalent value later places
+-//! the new representative at the end.
+-//!
+-//! Iteration is fail-fast for structural mutation. The backing store maintains
+-//! a monotonic mutation version that changes only when membership/order changes.
+-//! No-op insertion/removal and clearing an already-empty set do not advance it.
+-//! After an iterator has returned `None`, it remains exhausted forever and does
+-//! not check later mutation.
+-//!
+-//! A structural change observed by an active iterator or a rendering pass raises
+-//! the catchable `ConcurrentMutation` runtime error for the `MutSet` collection.
++//! [`MutSet<T>`] is the identity-bearing mutable peer of [`Set<T>`].
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+ from universe.text.builder import StringBuilder
+ 
+ 
+-/// Mutable identity-bearing set of hashable values.
++/// A mutable, insertion-ordered set of hashable values.
+ ///
+-/// `MutSet<T>` is invariant in `T`.
++/// `MutSet` uses the same canonical key-equivalence rules as [`Set`] while
++/// maintaining identity-bearing mutable state.
+ ///
++/// Inserting an equivalent member is a semantic no-op that preserves the
++/// existing representative and encounter position. Removing a member and
++/// later inserting an equivalent value places the new representative at the
++/// end.
++///
++/// Active iterators are fail-fast for structural membership/order changes,
++/// raising an `Error` with kind `#concurrentMutation`. Once an iterator
++/// reports exhaustion, later mutation does not revive it.
++///
++/// `freeze` returns an immutable persistent [`Set`] preserving representatives
++/// and encounter order.
++///
+ /// @typeparam T — Member type with canonical key-equivalence/hash evidence.
+ export native class MutSet<T |= Hash> is Object {
+ 

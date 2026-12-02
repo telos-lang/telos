@@ -1,0 +1,92 @@
+//! Boolean truth values and boolean operations.
+//!
+//! [`Bool`] is the closed two-variant truth type with the values `true` and
+//! `false`.
+
+from universe.text.errors import BoolParseError
+
+/// The closed two-value truth type.
+///
+/// `Bool` has exactly the values `true` and `false`, represented by the
+/// variants `Bool::True` and `Bool::False`.
+///
+/// Boolean operators and conditions use these truth values. Explicit
+/// conversion through `Bool(value)` applies Telos's truthiness rules; it does
+/// not introduce additional boolean values.
+export const native data Bool {
+  /// Truth.
+  True
+
+  /// Falsehood.
+  False
+}
+
+impl Bool {
+  /// Returns the default boolean value, `false`.
+  native Self() -> Bool
+
+  /// Converts `value` to `Bool` using Telos truthiness.
+  native Self(_ value: Dynamic) -> Bool
+
+  /// Parses the exact strings `true` and `false` as boolean values.
+  ///
+  /// @param text Value whose string representation is parsed.
+  /// @returns The parsed boolean, or a `BoolParseError` for any other text.
+  Self.parse(_ text: Dynamic) -> Result<Bool, BoolParseError> {
+    let s = text.toString
+    if s == "true" {
+      return Result::Ok(true)
+    }
+    if s == "false" {
+      return Result::Ok(false)
+    }
+    Result::Error(BoolParseError("Invalid boolean string: " + s))
+  }
+
+  /// Returns the conjunction of this value and `other`.
+  ///
+  /// @param other The value to combine with this one.
+  /// @returns `true` only when both values are true.
+  native and(_ other: Bool) -> Bool
+
+  /// Returns the disjunction of this value and `other`.
+  ///
+  /// @param other The value to combine with this one.
+  /// @returns `true` when either value is true.
+  native or(_ other: Bool) -> Bool
+
+  /// Returns the negation of this value.
+  ///
+  /// @returns `false` for `true` and `true` for `false`.
+  const native not -> Bool
+
+  /// Invokes `thenValue` when this value is `true`.
+  ///
+  /// @returns `Some(result)` for the taken branch or `None` when this value is
+  /// `false`.
+  native ifTrue<R>(_ thenValue: () -> R) -> Option<R>
+
+  /// Invokes `otherwise` when this value is `false`.
+  ///
+  /// @returns `Some(result)` for the taken branch or `None` when this value is
+  /// `true`.
+  native ifFalse<R>(_ otherwise: () -> R) -> Option<R>
+
+  /// Invokes exactly one branch and returns that branch's result.
+  native ifTrue<R>(_ thenValue: () -> R, ifFalse: () -> R) -> R
+
+  /// Returns the hash code for this boolean value.
+  ///
+  /// @returns A stable integer hash code.
+  native hash -> Int
+
+  /// Returns this value as the lowercase string `true` or `false`.
+  ///
+  /// @returns The textual boolean value.
+  toString -> String {
+    match self {
+      Bool::True => "true"
+      Bool::False => "false"
+    }
+  }
+}

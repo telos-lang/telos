@@ -1,0 +1,11 @@
+data Identifier(_ value: Int)
+
+fn describe(_ candidate: Any) -> String {
+  if candidate is Identifier {
+    return "\(candidate.value)"
+  }
+  "not an identifier"
+}
+
+System.print(describe(Identifier(7)))
+System.print(describe("other"))

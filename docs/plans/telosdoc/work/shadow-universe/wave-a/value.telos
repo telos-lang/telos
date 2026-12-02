@@ -1,0 +1,26 @@
+//! Immutable value semantics in the Telos class tower.
+//!
+//! [`Value`] is the root of values whose exact sameness is determined by
+//! semantic value rather than object identity.
+
+from universe.any import Any
+
+/// The root class of immutable values whose identity does not depend on allocation.
+///
+/// A `Value` is identified by its exact semantic value, not by which runtime
+/// allocation happens to represent it. Copying, sharing, moving, or
+/// rematerializing its representation cannot create a new observable identity.
+///
+/// Values are immutable through aliases. A value may contain references to
+/// mutable [`Object`] values, but the value's own semantic state does not
+/// change in place.
+///
+/// Numbers, strings, symbols, structural products, and `data` values are
+/// examples of the `Value` stratum.
+///
+/// ## Relationship to `Object`
+///
+/// `Value` and [`Object`] are sibling strata beneath [`Any`]. Use `Value`
+/// when an API requires immutable value semantics but does not require the
+/// complete declared-component structure of [`Data`].
+export primitive abstract base class Value is Any {}

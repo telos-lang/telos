@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "architecture-revisioned-repository-overview",
+  "kind": "matrix",
+  "title": "Optimistic revision admission",
+  "description": "Only a matching expected revision admits the update; atomicity is an implementation obligation.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/model.md",
+    "apps/telos-homepage/content/book/patterns/architecture/revisioned-repository/README.md"
+  ],
+  "body": {
+    "row_axis": "Expected revision",
+    "column_axis": "Current revision",
+    "columns": [
+      "7",
+      "8"
+    ],
+    "rows": [
+      {
+        "label": "7",
+        "cells": [
+          {
+            "label": "Admit update",
+            "status": "selected"
+          },
+          {
+            "label": "Conflict",
+            "status": "rejected"
+          }
+        ]
+      },
+      {
+        "label": "8",
+        "cells": [
+          {
+            "label": "Conflict",
+            "status": "rejected"
+          },
+          {
+            "label": "Admit update",
+            "status": "selected"
+          }
+        ]
+      }
+    ]
+  }
+}

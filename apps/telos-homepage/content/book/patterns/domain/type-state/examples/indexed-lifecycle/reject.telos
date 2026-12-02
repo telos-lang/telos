@@ -1,0 +1,5 @@
+data Pending()
+data Approved()
+data Order<S: Type>(_ id: Int)
+fn settle(_ order: Order<Approved>) -> Int = order.id
+let invalid = settle(Order<Pending>(7))

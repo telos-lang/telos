@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 411" width="608" height="411" role="img" aria-labelledby="reflection-checked-refinement-overview-title reflection-checked-refinement-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="reflection-checked-refinement-overview-title">Runtime membership and evidence</title><desc id="reflection-checked-refinement-overview-desc">A successful fixed-target membership test permits refinement; a failed test grants no positive witness.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Runtime membership and evidence</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="87" font-size="13" font-weight="600" text-anchor="start" fill="#182432">Observed test / Control path</text>
+<rect x="224" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="234" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">True branch</text>
+<rect x="404" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="414" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">False branch</text>
+<rect x="24" y="159" width="196" height="73" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="182" font-size="15" font-weight="600" text-anchor="start" fill="#182432">value is T</text>
+<rect x="224" y="159" width="176" height="73" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="234" y="173" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="234" y="197" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Refine using T</text>
+<rect x="404" y="159" width="176" height="73" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="414" y="173" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="414" y="197" font-size="15" font-weight="400" text-anchor="start" fill="#182432">No positive T</text>
+<text x="414" y="217" font-size="15" font-weight="400" text-anchor="start" fill="#182432">witness</text>
+<rect x="24" y="236" width="196" height="93" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="259" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Dynamic target</text>
+<rect x="224" y="236" width="176" height="93" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="234" y="250" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">conditional</text>
+<text x="234" y="274" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Requires</text>
+<text x="234" y="294" font-size="15" font-weight="400" text-anchor="start" fill="#182432">supported target</text>
+<text x="234" y="314" font-size="15" font-weight="400" text-anchor="start" fill="#182432">evidence</text>
+<rect x="404" y="236" width="176" height="93" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="414" y="250" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="414" y="274" font-size="15" font-weight="400" text-anchor="start" fill="#182432">No positive</text>
+<text x="414" y="294" font-size="15" font-weight="400" text-anchor="start" fill="#182432">evidence</text>
+<text x="24" y="357" font-size="13" font-weight="400" text-anchor="start" fill="#465566">A successful fixed-target membership test permits refinement; a</text>
+<text x="24" y="375" font-size="13" font-weight="400" text-anchor="start" fill="#465566">failed test grants no positive witness.</text>
+</svg>

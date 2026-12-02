@@ -1,0 +1,768 @@
+--- a/packages/universe/src/selector.telos
++++ b/packages/universe/src/selector.telos
+@@ -1,8 +1,7 @@
+-//! First-class dispatch selector representations.
++//! First-class identities for dispatched operations.
+ //!
+-//! [`Selector`] represents canonical message selectors used for dynamic dispatch,
+-//! method dictionaries, and reflective calls. [`SelectorPattern`] enables pattern-matching
+-//! and filtering over selector families.
++//! [`Selector`] names one exact operation shape. [`SelectorPattern`] matches
++//! sets of exact selectors for reflection and callable-family acquisition.
+ 
+ from universe.pack import PositionalPack
+ from universe.traits import Eq, Hash
+@@ -34,10 +33,20 @@
+   Label(_ name: Symbol)
+ }
+ 
+-/// Exact selector identity: base + kind + ordered slots.
+-/// A setter's assigned value is not a slot. The constructor is internal: values
+-/// come from literals, `parse` or `make`, which enforce slot order and that the
+-/// kind fits the base.
++/// Identifies one exact operation shape used for dispatch and reflection.
++///
++/// A selector's identity is exactly its base, operation kind, and ordered
++/// argument slots. Parameter types, generic arguments, route selection, and
++/// implementation identity are not part of a selector.
++///
++/// Rest-capable declarations do not create wildcard selectors. Every actual
++/// send still carries one exact selector.
++///
++/// ## When to use
++///
++/// Most source code uses ordinary member syntax and does not construct
++/// selectors directly. Use `Selector` when reflecting over methods, building
++/// messages, performing dynamic dispatch, or acquiring callable families.
+ export const intrinsic data Selector internal(
+   base: SelectorBase,
+   kind: SelectorKind,
+@@ -45,22 +54,24 @@
+ )
+ 
+ impl Selector {
+-  /// Canonical text: `render(_,debug)`, `name=(_)`, `[_]=(_)`. Inverse of `parse`.
++  /// Returns the canonical text for this exact selector.
++  ///
++  /// Passing this text to `Selector.parse` reconstructs the same selector.
+   native toString -> String
+ 
+-  /// Hash code agreeing with selector equality.
+-  ///
+-  /// Canonical text is injective over exact selectors, so equal selectors
+-  /// render equal text and therefore hash equally (HASH-AGREE).
++  /// Returns a hash consistent with exact selector equality.
+   hash -> Int = toString.hash
+ 
+   /// Parses canonical exact-selector text.
+   ///
+-  /// @param text — Canonical selector text.
+-  /// @returns The selector, or a [`SelectorSyntaxError`] for invalid text.
++  /// @returns The exact selector, or `SelectorSyntaxError` when `text` is not
++  /// valid selector syntax.
+   native Self.parse(_ text: String) -> Result<Selector, SelectorSyntaxError>
+ 
+-  /// Builds a selector from components, enforcing slot order and kind/base fit.
++  /// Builds an exact selector from structural components.
++  ///
++  /// The components are validated for legal slot order and compatibility
++  /// between the selector base and operation kind.
+   native Self.make(
+     base: SelectorBase,
+     kind: SelectorKind,
+@@ -78,7 +89,9 @@
+     }
+   }
+ 
+-  /// Number of structural slots.
++  /// Returns the number of structural argument slots in this selector.
++  ///
++  /// A setter's assigned value is not included in this count.
+   arity -> Int { slots.size }
+ 
+   /// Number of positional slots in this exact selector.
+@@ -88,7 +101,14 @@
+   native labels -> PositionalPack<Symbol>
+ }
+ 
+-/// Pattern for matching selectors by name, arity, or slot structure.
++/// Describes a set of exact selectors for reflection and family acquisition.
++///
++/// Unlike [`Selector`], which identifies one exact operation, a
++/// `SelectorPattern` may match multiple selectors by base, kind, arity, or
++/// slot structure.
++///
++/// Patterns select or filter selector domains; they never change the identity
++/// of an actual send.
+ export native data SelectorPattern internal()
+ 
+ impl SelectorPattern {
+--- a/packages/universe/src/message.telos
++++ b/packages/universe/src/message.telos
+@@ -1,7 +1,7 @@
+-//! Reified message invocation object.
++//! First-class typed message invocations.
+ //!
+-//! [`Message`] represents an unhandled or dynamically captured invocation,
+-//! containing the message selector, string name, label components, and arguments.
++//! [`Message`] captures an exact selector, a complete argument pack, retained
++//! route-generic arguments, and the result type expected by the caller.
+ 
+ from .reflect.type_descriptor import TypeDescriptor
+ from universe.diagnostic.argument import ArgumentError
+@@ -9,8 +9,27 @@
+ from universe.pack import Pack, PositionalPack
+ from universe.selector import Selector
+ 
+-/// A send, typed by what the caller knows: A is its argument pack, R the result it
+-/// expects. Covariant in A and R. The data constructor stays internal.
++/// A first-class invocation value carrying what the caller knows about a send.
++///
++/// `Message<TSel, A, R>` preserves three parts of the caller contract:
++///
++/// - `TSel` identifies the exact selector;
++/// - `A` describes the complete positional and labeled argument pack;
++/// - `R` is the result type expected by the caller.
++///
++/// A message may also retain already-fixed route-generic arguments. Once
++/// fixed, those arguments remain part of the represented operation rather
++/// than being silently inferred again.
++///
++/// Messages are useful when an invocation must be captured, forwarded,
++/// inspected, or sent dynamically without discarding its typed call shape.
++///
++/// Use [`AnyMessage`] when the precise selector, argument, and result indices
++/// are intentionally erased.
++///
++/// @typeparam TSel — Exact selector type carried by the message.
++/// @typeparam A — Complete argument-pack type.
++/// @typeparam R — Result type expected by the caller.
+ intrinsic data Message<
+   +TSel <: Selector,
+   +A <: Pack<***: Any>,
+@@ -26,8 +45,10 @@
+   arguments: A,
+ )
+ 
+-/// Erased message type. The runtime specialization may retain narrower
+-/// selector/argument/result indices even when observed through this alias.
++/// Type-erased view of an arbitrary message.
++///
++/// The underlying runtime message may retain a more precise selector, argument
++/// pack, and result contract even when observed through this alias.
+ export type AnyMessage = Message<Selector, Pack<***: Any>, Any>
+ 
+ impl<
+@@ -35,11 +56,13 @@
+   A <: Pack<***: Any>,
+   R
+ > Message<TSel, A, R> {
+-  /// Builds a message from Telos code. See MSG-OF-CHECKED.
++  /// Builds a message after checking that `arguments` match the selector shape.
+   ///
+-  /// @param selector — The exact selector to send.
+-  /// @param arguments — The complete positional and labeled argument pack.
+-  /// @returns A checked message, or an [`ArgumentError`] when the selector and arguments do not agree.
++  /// This validates structural call shape: positional slots, labels, and the
++  /// assigned value of a setter when applicable.
++  ///
++  /// @returns A checked message, or `ArgumentError` when the argument pack does
++  /// not agree with the selector.
+   Self(for selector: TSel, with arguments: A) -> Result<Message<TSel, A, R>, ArgumentError> {
+     if not Message.rawShapeAgrees(selector, arguments) {
+       return Result::Error(ArgumentError("message arguments do not match the slots of \(selector)"))
+@@ -55,20 +78,21 @@
+   /// @returns Whether the pack's shape agrees with the selector.
+   internal native Self.rawShapeAgrees(_ selector: Selector, _ arguments: Pack<***: Any>) -> Bool
+ 
+-  /// Caller-static argument types in value/slot order, read from reified A.
+-  /// Labels are not duplicated here: they remain in selector.slots.
++  /// Returns the caller-static argument types in argument-value order.
+   ///
+-  /// @returns The caller's argument types in value/slot order.
++  /// Selector labels remain part of the selector rather than being duplicated
++  /// in this positional descriptor list.
+   native argumentTypes -> PositionalPack<TypeDescriptor>
+ 
+-  /// The caller's expected result type, read from the reified R. Survives upcasting.
++  /// Returns the result type expected by the caller.
+   ///
+-  /// @returns The expected result type descriptor.
++  /// This contract survives type erasure/upcasting of the surrounding message
++  /// value and is checked when a message crosses a checked dynamic boundary.
+   native expects -> TypeDescriptor
+ 
+-  /// For Setter and SubscriptSet selectors, the assigned value; otherwise None.
++  /// Returns the assigned value of a setter or subscript-set message.
+   ///
+-  /// @returns The assigned value when this is a setter message; otherwise `None`.
++  /// @returns The assigned value, or `None` for non-setter selectors.
+   native assigned -> Option<Any>
+ 
+   /// Exact checked view of the arguments as pack type `B`, using their reified types.
+@@ -77,13 +101,14 @@
+   /// @returns The arguments typed as `B`, or a [`TypeError`] identifying the incompatible selector slot.
+   native decode<B <: Pack<***: Any>>() -> Result<B, TypeError>
+ 
+-  /// Sends this message through the Dynamic boundary.
+-  /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
+-  /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
+-  /// The result is checked against reified R (DSP-RESULT-EXPECTS).
++  /// Sends this message to `receiver` through the checked dynamic boundary.
+   ///
+-  /// @param receiver — The receiver for the dynamic send.
+-  /// @returns The send result after checking it against the reified expected result type.
++  /// Already-fixed route-generic arguments are preserved. If no generic
++  /// arguments have yet been fixed, the boundary may infer them once according
++  /// to dynamic dispatch rules.
++  ///
++  /// The produced value is checked against the caller-expected result type `R`
++  /// before it is returned.
+   native send(to receiver: Any) -> R
+ }
+ 
+--- a/packages/universe/src/callable/function.telos
++++ b/packages/universe/src/callable/function.telos
+@@ -1,13 +1,26 @@
+-//! Abstract function and callable representation.
++//! First-class callable values.
+ //!
+-//! [`Function`] is the root class for first-class callable values.
++//! [`Function`] is the common runtime base of callable objects such as
++//! closures, bound methods, live callable families, and continuations.
+ 
+ from universe.callable.dispatch import ArmOf
+ 
+-/// Root abstract class for callable values in Telos.
++/// The common runtime base class of first-class callable values.
+ ///
+-/// Superclass of Closure, BoundMethod, Family, BoundMethodFamily, and Proceed.
+-/// Provides dynamic invocation, arity inspection, and error-capturing helpers.
++/// `Function` values can be invoked independently of the source construct that
++/// produced them. Closures, bound methods, live families, and continuations
++/// are all callable objects.
++///
++/// A more specific callable value may retain a statically known parameter and
++/// result contract. When that value is erased to `Function`, invocation crosses
++/// a checked boundary that validates the attempted call against the concrete
++/// callable's retained runtime contract.
++///
++/// ## When to use
++///
++/// Use `Function` when an API intentionally erases the precise callable kind
++/// or signature. Prefer a typed callable signature when parameter and result
++/// types should remain statically visible.
+ export primitive abstract base class Function is Object {
+   /// Returns the number of positional parameters expected by this callable.
+   native arity -> Int
+--- a/packages/universe/src/callable/closure.telos
++++ b/packages/universe/src/callable/closure.telos
+@@ -1,9 +1,18 @@
+-//! First-class closure capturing lexical scope.
++//! First-class lexical closures.
+ //!
+-//! [`Closure`] represents an anonymous function or block that captures its
+-//! enclosing lexical environment, supporting invocation, error handling, and loops.
++//! A [`Closure`] captures values from its surrounding lexical environment and
++//! remains callable after the creating scope has returned.
+ 
+-/// First-class closure value inheriting from [`Function`].
++/// A first-class callable that captures its surrounding lexical environment.
++///
++/// A closure may reference values from the scope in which it was created, and
++/// those captures remain available when the closure is invoked later.
++///
++/// Use closures for local callbacks, deferred computation, control helpers,
++/// and behavior that naturally depends on lexical context.
++///
++/// Use [`Method`] or [`BoundMethod`] when the object of reflection is behavior
++/// declared on a class rather than an anonymous lexical callable.
+ export primitive class Closure is Function {
+   /// Returns the arity of this closure.
+   native arity -> Int
+@@ -16,14 +25,12 @@
+   /// @param body — Loop body closure to execute on each iteration.
+   native whileTrue(_ body: Dynamic) -> Dynamic
+ 
+-  /// Executes this closure with an active error handler for `error`.
++  /// Executes this closure with a handler for raised values matching `error`.
+   ///
+-  /// @param error — Error class or pattern to catch.
+-  /// @param handler — Callback invoked with the caught error value.
++  /// When a matching error is raised, `handler` receives the caught error value.
+   native on(_ error: Dynamic, _ handler: Dynamic) -> Dynamic
+ 
+-  /// Registers a guaranteed cleanup block that executes when this closure completes.
+-  ///
+-  /// @param cleanup — Zero-argument callable executed after completion or unwind.
++  /// Executes `cleanup` when this closure finishes, whether it returns normally
++  /// or unwinds through an error.
+   native ensure(_ cleanup: Dynamic) -> Dynamic
+ }
+--- a/packages/universe/src/callable/method.telos
++++ b/packages/universe/src/callable/method.telos
+@@ -1,7 +1,7 @@
+-//! Reified method reflection and invocation.
++//! Reflected exact method capabilities.
+ //!
+-//! [`Method`] represents a compiled method stored in a behavior's method table,
+-//! exposing declaration metadata and runtime invocation.
++//! [`Method`] represents one acquired implementation arm. It is distinct from
++//! descriptive method metadata and from live virtual [`Family`] dispatch.
+ 
+ from universe.pack import PositionalPack
+ from universe.reflect.routes import DispatchRoute, ImplementationKind, MethodDescriptor
+@@ -9,7 +9,20 @@
+ from universe.selector import Selector
+ from universe.callable.dispatch import Understands
+ 
+-/// Reified method object belonging to a behavior's method table.
++/// An acquired exact method implementation for holder `H` and selector `Sel`.
++///
++/// `Method` denotes one concrete implementation arm rather than a live
++/// virtual lookup. Its holder, exact selector, and callable contract are part
++/// of the capability's identity.
++///
++/// Binding a receiver produces a [`BoundMethod`] that invokes the same acquired
++/// implementation.
++///
++/// A reflected descriptor describes an arm but is not executable authority.
++/// `Method` is the executable capability obtained after successful acquisition.
++///
++/// A [`Family`] is different: it retains a live virtual operation capability
++/// and performs normal dispatch each time it is activated.
+ export primitive class Method<H, Sel: Selector, F> is Object
+   where H |= Understands<Sel>
+ {
+@@ -52,5 +65,9 @@
+   native attributes<T>() -> PositionalPack<T>
+ }
+ 
+-/// Method bound to a specific receiver instance, behaving as a [`Function`].
++/// An exact method implementation bound to one receiver.
++///
++/// A `BoundMethod` is a first-class [`Function`] that preserves the frozen
++/// implementation identity of its originating [`Method`]. It does not perform
++/// a fresh virtual lookup merely because it is invoked later.
+ export primitive class BoundMethod<H, Sel: Selector, F> is Function {}
+\ No newline at end of file
+--- a/packages/universe/src/callable/dispatch.telos
++++ b/packages/universe/src/callable/dispatch.telos
+@@ -1,12 +1,8 @@
+-//! Call-key identities and compiler-derived typed-dispatch capabilities.
++//! Typed callable surfaces, dispatch evidence, and interception contexts.
+ //!
+-//! These declarations name call applications and compiler-derived evidence
+-//! used by typed interception. Their evidence is produced by the semantic
+-//! layer; source `impl`s for these canonical traits are forbidden.
+-//!
+-//! The parser currently accepts ordinary `trait` declarations but not the
+-//! ratified `intrinsic trait` spelling. Canonical identity and semantic
+-//! derivation still make these declarations compiler-owned.
++//! Protocols describe callable surfaces. Compiler-derived dispatch traits
++//! preserve the exact selector, generic arguments, argument pack, and result
++//! facts needed by generic call and interception APIs.
+ 
+ from universe.pack import CompletePack, PositionalPack
+ from universe.selector import Selector, SelectorPattern
+@@ -25,13 +21,16 @@
+   type Associated
+ }
+ 
+-/// Compiler-derived for protocol forms and surface rows.
++/// Describes a typed callable surface.
+ ///
+-/// The compiler owns Closed, Open and Requirements as intrinsic projections:
+-/// Closed closes the extension tail, Open replaces it with an anonymous open
+-/// tail, and Requirements removes optional exact/rest entries without changing
+-/// the tail. These are not ordinary associated-type witness requirements.
+-/// The intrinsic trait source spelling is not yet supported.
++/// A protocol represents a set of selectors together with the call contracts
++/// admitted for those selectors. It is used to type callable-family
++/// capabilities, protocol/surface transformations, interception, and other
++/// APIs that operate over behavior structurally rather than by nominal class.
++///
++/// This is compiler-derived evidence. User conformances are not permitted;
++/// the current ordinary `trait` spelling is temporary until `intrinsic trait`
++/// syntax is supported.
+ export trait Protocol {}
+ 
+ /// Compiler-derived monomorphic callable shape with one argument pack and result type.
+@@ -143,7 +142,7 @@
+   /// The declared source arm on `S` the exposed arm was formed from. It is
+   /// declared-arm evidence; it does not claim that source dispatch selected
+   /// it (XFORM-SOURCE-ARM).
+-  type Source: Intercepted<S>
++  type Source |= ArmOf<S>
+ }
+ 
+ /// Non-transforming typed interception handler for surface `S`.
+@@ -167,8 +166,15 @@
+           ExposedArm |= MappedArmOf<S, FA, FR>
+ }
+ 
+-/// VM-constructed typed interception context. Source code cannot construct
+-/// this value or choose its type indices.
++/// The typed context for one intercepted call.
++///
++/// `Invocation` exposes both the initiating caller contract (`Site`) and the
++/// actual declared arm selected for the call (`Arm`). These may carry different
++/// argument/result precision while referring to the same exact selector and
++/// already-fixed route-generic arguments.
++///
++/// Invocation values are supplied by the interception mechanism; source code
++/// does not construct them or choose their type indices.
+ export primitive class Invocation<
+   S,
+   Site |= CallSite<S>,
+@@ -178,13 +184,13 @@
+   native arguments -> Arm::Arguments
+ 
+   /// Exact selector of the initiating call site.
+-  selector -> Selector { self.message.selector }
++  selector -> Site::Sel { Site::Sel }
+ 
+   /// Already-fixed generic arguments from the initiating call site.
+   native typeArguments -> PositionalPack<TypeDescriptor>
+ 
+   /// Caller-site message projection, materialized only when requested.
+-  native message -> Message<Selector, Site::Arguments, Site::Result>
++  native message -> Message<Site::Sel, Site::Arguments, Site::Result>
+ 
+   /// Starts a fresh live target send with the captured selected-arm arguments.
+   native proceed() -> Arm::Result
+@@ -204,11 +210,13 @@
+   native continuation -> Proceed<S, Arm>
+ }
+ 
+-/// VM-constructed typed transformation context for one call of a transforming
+-/// proxy. `Site` and `ExposedArm` belong to the exposed surface
+-/// `TransformedSurface<S, FA, FR>`; `ExposedArm::Source` is the source arm the
+-/// mapping derivation formed the exposed arm from. Source code cannot
+-/// construct this value.
++/// The typed context for a call intercepted through a uniformly transformed
++/// callable surface.
++///
++/// `ExposedArm` describes the mapped caller-facing contract while its retained
++/// source-arm provenance supplies the contract used by `proceed` and explicit
++/// forwarding. Source code cannot construct this value or choose its type
++/// indices.
+ export class Transformation<S, FA: Type -> Type, FR: Type -> Type, Site, ExposedArm> is Object
+   where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+         ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+@@ -225,13 +233,13 @@
+   arguments -> ExposedArm::Arguments { _site.arguments }
+ 
+   /// Exact selector of the initiating call site.
+-  selector -> Selector { _site.selector }
++  selector -> Site::Sel { Site::Sel }
+ 
+   /// Already-fixed generic arguments from the initiating call site.
+   typeArguments -> PositionalPack<TypeDescriptor> { _site.typeArguments }
+ 
+   /// Caller-site message projection on the exposed surface.
+-  message -> Message<Selector, Site::Arguments, Site::Result> { _site.message }
++  message -> Message<Site::Sel, Site::Arguments, Site::Result> { _site.message }
+ 
+   /// First-class repeatable continuation for the source arm.
+   continuation -> Proceed<S, ExposedArm::Source> { _source.continuation }
+--- a/packages/universe/src/callable/family.telos
++++ b/packages/universe/src/callable/family.telos
+@@ -1,34 +1,46 @@
+-//! Live bound selector-family capabilities produced by reference acquisition.
++//! Live receiver-bound callable-family capabilities.
+ //!
+-//! [`Family`] wraps a hidden receiver and a selector-domain specification,
+-//! activating through live dispatch in the latest published world.
++//! [`Family<P>`] captures one receiver and a typed selector-domain capability.
++//! Each activation performs ordinary live dispatch rather than invoking a
++//! frozen method implementation.
+ 
+ from universe.selector import Selector, SelectorPattern
+ from .dispatch import Protocol
+ from .spec import FamilySpec
+ 
+-/// Live bound selector-family capability over a hidden receiver.
++/// A live callable capability over selector fragment `P`, bound to one receiver.
++///
++/// A `Family<P>` captures a receiver and the callable operations admitted by
++/// protocol fragment `P`. Activating the family performs a normal live send to
++/// that receiver, including ordinary route selection.
++///
++/// The family therefore captures **operation capability and receiver**, not one
++/// frozen method implementation.
++///
++/// A [`Method`] is different: it represents one acquired exact implementation
++/// arm, while a `Family` remains live virtual dispatch.
+ export primitive class Family<+P> is Function
+   where P |= Protocol
+ {
+   /// Canonical selector-domain specification acquired by this family.
+   native spec -> FamilySpec
+ 
+-  /// Forms a new live capability restricted to Q's required closed surface.
++  /// Returns a live family restricted to the required closed surface of `Q`.
+   ///
+-  /// Restriction never reacquires behavior from the hidden receiver. The
+-  /// compiler certifies coverage from P and attaches the effective selector
+-  /// scope to this exact call site; the VM authenticates non-expansion against
+-  /// the Family's retained acquisition inventory.
++  /// Restriction is proven from the capability already held by this family; it
++  /// does not reacquire behavior from the hidden receiver and never widens the
++  /// selector domain.
+   native restrict<Q>() -> Family<Q::Closed>
+     where Q |= Protocol,
+           P <: Q::Requirements::Open
+ 
+-  /// Canonical selector identifying this method family.
+-  native selector -> Selector
++  /// Returns the exact selector retained by this family, when the capability
++  /// is exact-selector scoped.
++  native selector -> Option<Selector>
+ 
+-  /// Selector pattern for family member lookup.
+-  native pattern -> SelectorPattern
++  /// Returns the selector pattern retained by this family, when the capability
++  /// is pattern scoped.
++  native pattern -> Option<SelectorPattern>
+ 
+   /// Indicates whether this family resolution was exact.
+   native isExact -> Bool
+--- a/packages/universe/src/callable/unbound_family.telos
++++ b/packages/universe/src/callable/unbound_family.telos
+@@ -1,13 +1,19 @@
+-//! Live unbound selector-family capabilities awaiting a receiver of type `S`.
++//! Live callable-family capabilities awaiting a receiver.
+ //!
+-//! [`UnboundFamily`] captures acquisition-site authority and a selector-domain
+-//! specification without evaluating or retaining a receiver.
++//! [`UnboundFamily`] retains a typed selector-family capability without
++//! retaining an instance receiver.
+ 
+ from .dispatch import Protocol
+ from .family import Family
+ from .spec import FamilySpec
+ 
+-/// Live unbound selector-family capability awaiting a receiver of type `S`.
++/// A live callable-family capability awaiting a receiver of type `S`.
++///
++/// `UnboundFamily<S, P>` retains the acquired selector fragment and capability
++/// but does not retain a receiver. Binding supplies only the receiver; it does
++/// not freeze an implementation or repeat selector-pattern acquisition.
++///
++/// Activation after binding remains ordinary live dispatch.
+ export primitive class UnboundFamily<-S, +P> is Object
+   where P |= Protocol
+ {
+--- a/packages/universe/src/callable/associated_family.telos
++++ b/packages/universe/src/callable/associated_family.telos
+@@ -1,13 +1,24 @@
+-//! Complete callable capabilities over associated (`::`) surfaces.
++//! First-class callable capabilities over associated (`::`) surfaces.
+ //!
+-//! [`AssociatedFamily`] retains an associated owner type, selector specification,
+-//! and viewer authority without synthesizing an instance receiver.
++//! [`AssociatedFamily`] retains an associated owner and typed associated
++//! selector fragment without synthesizing an instance receiver.
+ 
+ from universe.reflect.type_descriptor import TypeDescriptor
+ from .dispatch import Protocol
+ from .spec import FamilySpec
+ 
+-/// Complete callable capability over an associated (`::`) surface.
++/// A complete callable capability over an associated (`::`) surface.
++///
++/// An `AssociatedFamily<P>` retains its associated owner, selector-domain
++/// specification, and typed associated protocol fragment `P`. It has no hidden
++/// instance receiver.
++///
++/// Associated activation is distinct from ordinary dot dispatch on a class
++/// object. Constructors, data cases, singleton getters, and other associated
++/// operations keep their associated-call semantics.
++///
++/// A getter-shaped associated capability is distinct from the getter's value:
++/// acquiring the capability does not eagerly fetch the associated value.
+ export primitive class AssociatedFamily<+P> is Function
+   where P |= Protocol
+ {
+--- a/packages/universe/src/callable/spec.telos
++++ b/packages/universe/src/callable/spec.telos
+@@ -1,7 +1,7 @@
+-//! Structural selector-domain specifications for family capabilities.
++//! Selector-domain specifications retained by callable-family capabilities.
+ //!
+-//! Defines [`DispatchSide`] and [`FamilySpec`], which describe the selector
+-//! domain and dispatch side captured by live and frozen family capabilities.
++//! [`FamilySpec`] records the selector pattern and dispatch side acquired by a
++//! family without exposing the hidden receiver or implementation identity.
+ 
+ from universe.selector import SelectorPattern
+ 
+@@ -14,7 +14,8 @@
+   Class
+ }
+ 
+-/// Structural selector-domain specification acquired by a family capability.
++/// Describes the selector domain and dispatch side retained by a callable
++/// family capability.
+ export intrinsic data FamilySpec(
+   /// Canonical selector pattern describing the admitted selector domain.
+   pattern: SelectorPattern,
+--- a/packages/universe/src/reflect/type_descriptor.telos
++++ b/packages/universe/src/reflect/type_descriptor.telos
+@@ -1,4 +1,8 @@
+-//! Canonical, interned descriptors for reified semantic types.
++//! Runtime reflection of semantic type structure.
++//!
++//! [`TypeDescriptor`] describes reified semantic types for reflection without
++//! reducing them to runtime class identity. Descriptor operations preserve
++//! generic, structural, callable, union/intersection, and other type structure.
+ 
+ from universe.module import Module
+ from universe.pack import PositionalPack
+@@ -14,7 +18,14 @@
+ /// Opaque identity of a source-less generated runtime type.
+ intrinsic data GeneratedTypeIdentity internal()
+ 
+-/// Interned handle of a nominal declaration.
++/// Canonically identifies one reflected nominal type declaration.
++///
++/// A `TypeConstructor` retains the declaration's owning module, declaration
++/// form, and source-order type parameters. Applying it inside a
++/// [`TypeDescriptor::Applied`] value supplies the semantic type arguments.
++///
++/// This is reflection data for a declaration, not a class object and not an
++/// arbitrary type-level constructor value.
+ intrinsic data TypeConstructor internal(
+   /// Declaration name.
+   name: Symbol,
+@@ -150,7 +161,29 @@
+   labeledTail: PackTailDescriptor,
+ )
+ 
+-/// A reified type. Parameters occur only inside generic declarations.
++/// A canonical reflective description of a Telos semantic type.
++///
++/// `TypeDescriptor` exposes runtime-inspectable type structure including
++/// nominal applications, variants, structural products, callables, unions,
++/// intersections, metatypes, singleton types, and generated types.
++///
++/// A descriptor **describes** a semantic type. It is not the represented
++/// [`Type`] value itself and it is not a value's runtime class.
++///
++/// ## Runtime class versus semantic type
++///
++/// `value.class` returns the exact runtime behavior object used for dispatch.
++/// `TypeDescriptor.of(value)` describes the value's semantic runtime type and
++/// may retain information that runtime class identity alone does not express,
++/// such as applied generic arguments, exact variants, or structural shape.
++///
++/// ## When to use
++///
++/// Use `TypeDescriptor` for runtime type reflection, diagnostics, declaration
++/// metadata, and APIs that need to inspect semantic type structure.
++///
++/// Use [`Type`] or [`TypeForm`] when the type itself must participate as a
++/// type-level value rather than be inspected through reflection data.
+ intrinsic data TypeDescriptor {
+   Applied(_ head: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+   Variant(_ sum: TypeDescriptor, _ selector: Selector)
+@@ -172,23 +205,41 @@
+ }
+ 
+ impl TypeDescriptor {
+-  /// Exact reified type of a value.
++  /// Returns the exact reified semantic type of `value` as a descriptor.
++  ///
++  /// Generic arguments and other semantic specialization are taken from retained
++  /// semantic type information rather than reconstructed from an erased runtime
++  /// class name.
+   native Self(of value: Any) -> TypeDescriptor
+ 
+-  /// Descriptor of a type in scope, including active generic parameters.
++  /// Returns the descriptor of type `T` in the current generic scope.
++  ///
++  /// Active generic parameters remain represented as parameter descriptors rather
++  /// than being approximated as unrelated concrete types.
+   native Self.reflect<T>() -> TypeDescriptor
+ 
+   /// Subtype relation through the public surface.
+   // Deferred until `<:` is accepted as a method selector by the parser.
+   // native <:(_ other: TypeDescriptor) -> Bool
+ 
+-  /// Viewer-relative subtype relation.
++  /// Tests whether this descriptor denotes a subtype of `other` as visible from
++  /// `viewer`.
++  ///
++  /// Viewer-relative visibility affects the observable type surface; the
++  /// descriptor's semantic identity itself does not depend on the viewer.
+   native isSubtype(of other: TypeDescriptor, viewedFrom viewer: Module) -> Bool
+ 
+-  /// Behavioral surface visible to `viewer`.
++  /// Returns the callable/member surface of this type visible from `viewer`.
++  ///
++  /// Private or otherwise inaccessible entries may be omitted according to the
++  /// viewer's reflection authority without changing the represented type's
++  /// semantic identity.
+   native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+ 
+-  /// Viewer-scoped structural product/sum projection.
++  /// Returns the viewer-scoped structural product/sum observation for this type.
++  ///
++  /// The projection reveals structural shape without changing this descriptor's
++  /// semantic identity or granting stronger declaration metadata authority.
+   native structural(viewedFrom viewer: Module) -> StructuralObservation
+ 
+   /// Structural hash agreeing with structural descriptor equality.
+--- a/packages/universe/src/type/shape.telos
++++ b/packages/universe/src/type/shape.telos
+@@ -1,4 +1,7 @@
+-//! One-level public observations of closed type forms.
++//! One-level public structure of closed type-level forms.
++//!
++//! [`TypeShape`] lets reflective type-level code inspect the outer structure of
++//! a [`TypeForm`] without depending on compiler representation.
+ 
+ from universe.pack import PositionalPack
+ from universe.reflect.structural import ProductShape
+@@ -50,7 +53,17 @@
+   result: Type,
+ )
+ 
+-/// One-level structural observation of a closed type value.
++/// A one-level structural view of a closed reified type form.
++///
++/// `TypeShape` reveals the outer form of a type—such as nominal, applied,
++/// union, intersection, exact, product, or callable—while retaining nested
++/// types as public type values.
++///
++/// This is intentionally a one-level observation. Callers can inspect nested
++/// forms deliberately rather than receiving one recursively expanded compiler
++/// representation.
++///
++/// Obtain this view through [`TypeForm.shape`].
+ const intrinsic data TypeShape {
+   /// The top type.
+   Top
+--- a/packages/universe/src/type/identity.telos
++++ b/packages/universe/src/type/identity.telos
+@@ -1,11 +1,15 @@
+-//! Canonical identities carried by public type shapes.
++//! Canonical declaration identities used by public type-shape reflection.
+ 
+ from universe.reflect.module_identity import ModuleIdentity
+ 
+-/// Canonical reference to a nominal declaration.
++/// Canonically identifies one nominal declaration by owner and source name.
+ ///
+-/// The constructor is internal so source code cannot manufacture a declaration
+-/// identity from a spelling alone.
++/// A declaration reference combines the owning module identity with the
++/// declaration name, so identity does not depend on an unqualified spelling
++/// alone.
++///
++/// Construction is internal: reflection produces declaration references;
++/// source code does not manufacture declaration identity from arbitrary text.
+ const intrinsic data DeclarationRef internal(
+   /// Module that owns the declaration.
+   module: ModuleIdentity,

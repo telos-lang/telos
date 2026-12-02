@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "algebraic-indexed-algebra-overview",
+  "kind": "matrix",
+  "title": "Command result index",
+  "description": "Illustrative constructors select their response type; a consumer of Command<R> preserves R.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/sums-and-variants.md",
+    "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/README.md"
+  ],
+  "body": {
+    "row_axis": "Illustrative case",
+    "column_axis": "Response type",
+    "columns": [
+      "Int",
+      "String",
+      "Bool"
+    ],
+    "rows": [
+      {
+        "label": "Count",
+        "cells": [
+          {
+            "label": "R = Int",
+            "status": "selected"
+          },
+          {
+            "label": "Not this case",
+            "status": "rejected"
+          },
+          {
+            "label": "Not this case",
+            "status": "rejected"
+          }
+        ]
+      },
+      {
+        "label": "Describe",
+        "cells": [
+          {
+            "label": "Not this case",
+            "status": "rejected"
+          },
+          {
+            "label": "R = String",
+            "status": "selected"
+          },
+          {
+            "label": "Not this case",
+            "status": "rejected"
+          }
+        ]
+      },
+      {
+        "label": "Exists",
+        "cells": [
+          {
+            "label": "Not this case",
+            "status": "rejected"
+          },
+          {
+            "label": "Not this case",
+            "status": "rejected"
+          },
+          {
+            "label": "R = Bool",
+            "status": "selected"
+          }
+        ]
+      }
+    ]
+  }
+}

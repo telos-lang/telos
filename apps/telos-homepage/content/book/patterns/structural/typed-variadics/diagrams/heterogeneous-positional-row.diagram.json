@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "id": "heterogeneous-positional-row",
+  "kind": "structural-lanes",
+  "title": "Heterogeneous positional row",
+  "description": "Illustrative positional row: each coordinate retains its own type and position, rather than collapsing to an untyped homogeneous list.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type-level-domains.md",
+    "apps/telos-homepage/content/book/patterns/structural/typed-variadics/heterogeneous-row.md"
+  ],
+  "body": {
+    "lanes": [
+      {
+        "label": "Typed positional row",
+        "kind": "positional",
+        "cells": [
+          {
+            "label": "OrderId",
+            "detail": "First coordinate"
+          },
+          {
+            "label": "Money",
+            "detail": "Second coordinate"
+          },
+          {
+            "label": "Bool",
+            "detail": "Third coordinate"
+          }
+        ]
+      },
+      {
+        "label": "Expansion",
+        "kind": "replay",
+        "cells": [
+          {
+            "label": "*row",
+            "detail": "Preserve order and coordinate types"
+          }
+        ]
+      }
+    ]
+  }
+}

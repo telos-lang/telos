@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "tuple-prefix-lanes",
+  "kind": "structural-lanes",
+  "title": "Tuple prefix and positional expansion",
+  "description": "Illustrative ordered shape construction: a fixed prefix is followed by the remaining positional coordinates. Keyed coordinates are not implicitly converted into positions.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/composition.md",
+    "apps/telos-homepage/content/book/patterns/structural/shape-composition/constructor-shape-forwarding.md"
+  ],
+  "body": {
+    "lanes": [
+      {
+        "label": "Prefix",
+        "kind": "positional",
+        "cells": [
+          {
+            "label": "OrderId",
+            "detail": "First coordinate"
+          }
+        ]
+      },
+      {
+        "label": "Remaining tuple",
+        "kind": "positional",
+        "cells": [
+          {
+            "label": "Money",
+            "detail": "Amount"
+          },
+          {
+            "label": "Bool",
+            "detail": "Flag"
+          }
+        ]
+      },
+      {
+        "label": "Expanded tuple",
+        "kind": "positional",
+        "cells": [
+          {
+            "label": "OrderId",
+            "detail": "Prefix"
+          },
+          {
+            "label": "Money",
+            "detail": "From remaining tuple"
+          },
+          {
+            "label": "Bool",
+            "detail": "From remaining tuple"
+          }
+        ]
+      }
+    ]
+  }
+}

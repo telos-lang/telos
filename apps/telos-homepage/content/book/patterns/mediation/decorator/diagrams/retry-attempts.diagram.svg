@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 693 663" width="693" height="663" role="img" aria-labelledby="retry-attempts-title retry-attempts-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="retry-attempts-title">Repeated proceed calls</title><desc id="retry-attempts-desc">Illustrative retry policy with one failed attempt and one successful attempt. Each proceed is a fresh invocation; safe retry requires an appropriate operation contract.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Repeated proceed calls</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="102" font-size="12" font-weight="600" text-anchor="start" fill="#182432">loop · Retryable failure followed by a successful attempt · messages 2–5</text>
+<rect x="36" y="112" width="191" height="55" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="134" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Caller</text>
+<rect x="251" y="112" width="191" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="263" y="127" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="263" y="149" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Retry policy</text>
+<rect x="466" y="112" width="191" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="478" y="127" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="478" y="149" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Target</text>
+<path d="M131 167 L131 567" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M346 167 L346 567" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M561 167 L561 567" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<rect x="341" y="207" width="10" height="344" rx="2" fill="#E9EFFA" stroke="#315B99"/>
+<rect x="556" y="271" width="10" height="88" rx="2" fill="#E9EFFA" stroke="#315B99"/>
+<rect x="556" y="399" width="10" height="88" rx="2" fill="#E9EFFA" stroke="#315B99"/>
+<text x="24" y="197" font-size="11" font-weight="600" text-anchor="start" fill="#657383">01</text>
+<text x="238" y="198" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">send(args)</text>
+<path d="M131 210 L346 210" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="261" font-size="11" font-weight="600" text-anchor="start" fill="#657383">02</text>
+<text x="453" y="262" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">proceed() · attempt 1</text>
+<path d="M346 274 L561 274" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="325" font-size="11" font-weight="600" text-anchor="start" fill="#657383">03</text>
+<text x="453" y="326" font-size="13" font-weight="600" text-anchor="middle" fill="#A33B3B">retryable failure</text>
+<path d="M561 338 L346 338" fill="none" stroke="#A33B3B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-A33B3B)"/>
+<text x="24" y="389" font-size="11" font-weight="600" text-anchor="start" fill="#657383">04</text>
+<text x="453" y="390" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">proceed() · attempt 2</text>
+<path d="M346 402 L561 402" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="453" font-size="11" font-weight="600" text-anchor="start" fill="#657383">05</text>
+<text x="453" y="454" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">result</text>
+<path d="M561 466 L346 466" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="517" font-size="11" font-weight="600" text-anchor="start" fill="#657383">06</text>
+<text x="238" y="518" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">result</text>
+<path d="M346 530 L131 530" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="591" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Illustrative retry policy with one failed attempt and one successful attempt.</text>
+<text x="24" y="609" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Each proceed is a fresh invocation; safe retry requires an appropriate</text>
+<text x="24" y="627" font-size="13" font-weight="400" text-anchor="start" fill="#465566">operation contract.</text>
+</svg>

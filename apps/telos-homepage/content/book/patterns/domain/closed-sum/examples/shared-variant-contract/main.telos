@@ -1,0 +1,11 @@
+data Event {
+  occurredAt: Int
+
+  Opened(_ order: Int, _ occurredAt: Int)
+  Closed(_ reason: String, _ occurredAt: Int)
+}
+
+fn timestamp(_ event: Event) -> Int = event.occurredAt
+
+System.print(timestamp(Opened(42, 10)))
+System.print(timestamp(Closed("done", 20)))

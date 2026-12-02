@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "collections-collection-builder-overview",
+  "kind": "organization-map",
+  "title": "Persistent update preserves previous state",
+  "description": "Persistent update preserves the previous mapping, not deep immutability of referenced elements.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/collection-capabilities.md",
+    "apps/telos-homepage/content/book/patterns/collections/collection-builder/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Original value",
+        "members": [
+          {
+            "label": "Map: x ↦ 1"
+          }
+        ]
+      },
+      {
+        "label": "Update",
+        "members": [
+          {
+            "label": "setting(2, for: x)"
+          }
+        ]
+      },
+      {
+        "label": "Revised value",
+        "members": [
+          {
+            "label": "Map: x ↦ 2"
+          }
+        ]
+      }
+    ]
+  }
+}

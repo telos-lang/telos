@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "capabilities-structural-contract-overview",
+  "kind": "matrix",
+  "title": "Consumer protocol and candidate surfaces",
+  "description": "The illustrative protocol requires area. Extra entries depend on open or closed surface rules.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/surfaces.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/structural-contract/README.md"
+  ],
+  "body": {
+    "row_axis": "Candidate",
+    "column_axis": "Requirement",
+    "columns": [
+      "area → Int",
+      "Additional entries"
+    ],
+    "rows": [
+      {
+        "label": "Circle",
+        "cells": [
+          {
+            "label": "Matches",
+            "status": "selected"
+          },
+          {
+            "label": "Depends on openness",
+            "status": "conditional"
+          }
+        ]
+      },
+      {
+        "label": "Text",
+        "cells": [
+          {
+            "label": "Missing area",
+            "status": "rejected"
+          },
+          {
+            "label": "Does not repair gap",
+            "status": "neutral"
+          }
+        ]
+      }
+    ]
+  }
+}

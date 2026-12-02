@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 898" width="650" height="898" role="img" aria-labelledby="mediation-decorator-stack-overview-title mediation-decorator-stack-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="mediation-decorator-stack-overview-title">Nested interceptor order</title><desc id="mediation-decorator-stack-overview-desc">Calls enter the outermost layer first and returns unwind in reverse order.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Nested interceptor order</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<path d="M325.0 142 L325.0 232" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="332.0" y="177.0" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="354.0" y="191.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">call</text>
+<path d="M325.0 287 L325.0 377" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="332.0" y="322.0" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="354.0" y="336.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">call</text>
+<path d="M325.0 432 L325.0 522" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="332.0" y="467.0" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="354.0" y="481.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">call</text>
+<path d="M325.0 577 L325.0 667" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="332.0" y="612.0" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="354.0" y="626.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">call</text>
+<rect x="205" y="87" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="217" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="217" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Caller</text>
+<rect x="205" y="232" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="217" y="247" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="217" y="269" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Layer c</text>
+<rect x="205" y="377" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="217" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="217" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Layer b</text>
+<rect x="205" y="522" width="240" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="217" y="537" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="217" y="559" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Layer a</text>
+<rect x="205" y="667" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="217" y="682" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="217" y="704" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Target</text>
+<text x="24" y="767" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Caller  call  →  Layer c</text>
+<text x="24" y="784" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Layer c  call  →  Layer b</text>
+<text x="24" y="801" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Layer b  call  →  Layer a</text>
+<text x="24" y="818" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Layer a  call  →  Target</text>
+<text x="24" y="844" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Calls enter the outermost layer first and returns unwind in reverse</text>
+<text x="24" y="862" font-size="13" font-weight="400" text-anchor="start" fill="#465566">order.</text>
+</svg>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 591" width="650" height="591" role="img" aria-labelledby="reflection-semantic-mirror-overview-title reflection-semantic-mirror-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="reflection-semantic-mirror-overview-title">Exact descriptor and observation</title><desc id="reflection-semantic-mirror-overview-desc">Exact metadata and viewer-specific observation are distinct. Reflection is not invocation authority.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Exact descriptor and observation</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<path d="M325.0 142 L325.0 222 L183.0 222 L183.0 232" fill="none" stroke="#586574" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-586574)"/>
+<rect x="332.0" y="172.0" width="72" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="368.0" y="186.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">requires</text>
+<path d="M313.0 377 L313.0 297 L183.0 297 L183.0 287" fill="none" stroke="#586574" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-586574)"/>
+<rect x="320.0" y="327.0" width="72" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="356.0" y="341.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">requires</text>
+<path d="M337.0 377 L337.0 297 L467.0 297 L467.0 287" fill="none" stroke="#586574" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-586574)"/>
+<rect x="344.0" y="303.0" width="72" height="20" rx="5" fill="#FFFFFF" stroke="#586574"/>
+<text x="380.0" y="317.0" font-size="11" font-weight="600" text-anchor="middle" fill="#586574">requires</text>
+<rect x="205" y="87" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="217" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="217" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Mirror</text>
+<rect x="63" y="232" width="240" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="75" y="247" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="75" y="269" font-size="15" font-weight="600" text-anchor="start" fill="#182432">TypeDescriptor</text>
+<rect x="347" y="232" width="240" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="359" y="247" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="359" y="269" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Viewer</text>
+<rect x="205" y="377" width="240" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="217" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="217" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Structural observation</text>
+<text x="24" y="477" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Mirror  requires  →  TypeDescriptor</text>
+<text x="24" y="494" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Structural observation  requires  →  TypeDescriptor</text>
+<text x="24" y="511" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Structural observation  requires  →  Viewer</text>
+<text x="24" y="537" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Exact metadata and viewer-specific observation are distinct. Reflection</text>
+<text x="24" y="555" font-size="13" font-weight="400" text-anchor="start" fill="#465566">is not invocation authority.</text>
+</svg>

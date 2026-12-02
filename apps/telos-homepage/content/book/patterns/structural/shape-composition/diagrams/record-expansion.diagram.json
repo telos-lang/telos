@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "record-expansion",
+  "kind": "composition",
+  "title": "Record shape expansion",
+  "description": "The result is a flat keyed shape; the color and source labels communicate member provenance, not nested runtime fields or inherited behavior.",
+  "sources": [
+    "docs/spec/lang/product/composition.md"
+  ],
+  "scope": "specification",
+  "body": {
+    "inputs": [
+      {
+        "id": "identity",
+        "label": "Identity",
+        "kind": "shape",
+        "members": [
+          "id: UUID"
+        ]
+      },
+      {
+        "id": "audited",
+        "label": "Audited",
+        "kind": "shape",
+        "members": [
+          "createdAt: Instant",
+          "updatedAt: Instant"
+        ]
+      }
+    ],
+    "result": {
+      "label": "StoredEntity = { **Identity; **Audited }",
+      "members": [
+        {
+          "from": "identity",
+          "label": "id: UUID"
+        },
+        {
+          "from": "audited",
+          "label": "createdAt: Instant"
+        },
+        {
+          "from": "audited",
+          "label": "updatedAt: Instant"
+        }
+      ]
+    }
+  }
+}

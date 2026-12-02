@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "domain-closed-sum-overview",
+  "kind": "organization-map",
+  "title": "Closed domain alternatives",
+  "description": "Illustrative case membership; the grouping is not a nominal inheritance tree.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/sums-and-variants.md",
+    "apps/telos-homepage/content/book/patterns/domain/closed-sum/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Sum declaration",
+        "members": [
+          {
+            "label": "Delivery"
+          }
+        ]
+      },
+      {
+        "label": "Case-specific state",
+        "members": [
+          {
+            "label": "Pickup: location"
+          },
+          {
+            "label": "Shipment: address"
+          },
+          {
+            "label": "Digital: destination"
+          }
+        ]
+      }
+    ]
+  }
+}

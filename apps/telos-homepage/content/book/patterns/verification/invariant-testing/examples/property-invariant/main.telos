@@ -1,0 +1,16 @@
+data Stock(_ onHand: Int, _ reserved: Int)
+
+impl Stock {
+  reserve(_ count: Int) -> Stock = Stock(onHand, reserved + count)
+  release(_ count: Int) -> Stock = Stock(onHand, reserved - count)
+}
+
+let original = Stock(10, 0)
+let mut count = 0
+let mut failures = 0
+while count <= original.onHand {
+  let recovered = original.reserve(count).release(count)
+  if not (original === recovered) { failures = failures + 1 }
+  count = count + 1
+}
+System.print(failures)

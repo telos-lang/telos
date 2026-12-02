@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "verification-behavioral-test-double-overview",
+  "kind": "matrix",
+  "title": "Doubles have different obligations",
+  "description": "Spies, stubs and snapshots support different kinds of observation.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-callables.md",
+    "apps/telos-homepage/content/book/patterns/verification/behavioral-test-double/README.md"
+  ],
+  "body": {
+    "row_axis": "Double",
+    "column_axis": "Purpose",
+    "columns": [
+      "Deliver to target",
+      "Observe",
+      "Substitute answer"
+    ],
+    "rows": [
+      {
+        "label": "Spy",
+        "cells": [
+          {
+            "label": "Yes",
+            "status": "selected"
+          },
+          {
+            "label": "Call record",
+            "status": "selected"
+          },
+          {
+            "label": "No",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Stub",
+        "cells": [
+          {
+            "label": "No for stubbed call",
+            "status": "neutral"
+          },
+          {
+            "label": "Optional bookkeeping",
+            "status": "neutral"
+          },
+          {
+            "label": "Checked result",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "Snapshot",
+        "cells": [
+          {
+            "label": "Observe getters",
+            "status": "conditional"
+          },
+          {
+            "label": "Named paths",
+            "status": "selected"
+          },
+          {
+            "label": "No",
+            "status": "neutral"
+          }
+        ]
+      }
+    ]
+  }
+}

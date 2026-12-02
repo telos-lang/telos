@@ -1,0 +1,144 @@
+//! Immutable key-addressed structural records.
+//!
+//! [`Record`] is an unordered product whose field keys and field types form its
+//! structural type.
+
+export intrinsic type data RecordFields
+
+export type FieldKey = Symbol | String | Int | Bool
+
+
+impl RecordFields {
+  intrinsic type Map<F: Type -> Type>: RecordFields
+}
+
+/// An immutable structural product whose fields are identified by keys.
+///
+/// A record's type records its field keys and field types. Record semantic
+/// identity is key-based: source or enumeration order does not make two
+/// otherwise identical record shapes different types or values.
+///
+/// An API may expose a deterministic field enumeration order for reflection,
+/// rendering, or traversal. That order does not become part of record
+/// coordinate identity merely because it is observable.
+///
+/// ## When to use
+///
+/// Use `Record` when named/keyed structural fields are the value's primary
+/// interface. Use [`Tuple`] for an ordered fixed product, and use a nominal
+/// `data` declaration when the same fields should carry a domain-specific
+/// nominal identity and behavior.
+export intrinsic data Record<**Fs> where Fs: RecordFields {
+  **Fs
+}
+
+/// The record type with no fields.
+export intrinsic type EmptyRecord = Record<>
+
+impl<**Fs> Record<**Fs> where Fs: RecordFields {
+  /// Returns the number of fields in this record.
+  ///
+  /// @returns The field count.
+  internal native rawSize -> Int
+
+  /// Returns the label at insertion-ordered position `index`.
+  ///
+  /// @param index Zero-based field position.
+  /// @returns The field label at that position.
+  internal native rawLabelAt(_ index: Int) -> Symbol
+
+  /// Returns the key representation at insertion-ordered position `index`.
+  ///
+  /// @param index Zero-based field position.
+  /// @returns The key used to access the field.
+  internal native rawKeyAt(_ index: Int) -> FieldKey
+
+  /// Returns the stored value at insertion-ordered position `index`.
+  ///
+  /// @param index Zero-based field position.
+  /// @returns The field value.
+  internal native rawValueAt(_ index: Int) -> Record<**Fs>::Value
+
+  /// Returns the logical value at insertion-ordered position `index`.
+  ///
+  /// @param index Zero-based field position.
+  /// @returns The value exposed by the record's field type.
+  internal native rawLogicalValueAt(_ index: Int) -> Record<**Fs>::Value
+
+  /// Tests whether another value has the same canonical field keys.
+  ///
+  /// @param other Value to compare with this record.
+  /// @returns `true` when the key sets match.
+  internal native rawSameKeys(_ other: Dynamic) -> Bool
+
+  /// Returns the hash contribution of the key at `index`.
+  ///
+  /// @param index Zero-based field position.
+  /// @returns The key's integer hash code.
+  internal native rawKeyHashAt(_ index: Int) -> Int
+
+  /// Looks up a field by its canonical key.
+  ///
+  /// @param key Field key to find.
+  /// @returns The field value, or `None` when the key is absent.
+  internal native rawLookup(_ key: FieldKey) -> Option<Record<**Fs>::Value>
+
+  /// Returns the number of fields in this record.
+  ///
+  /// @returns The field count.
+  size -> Int = self.rawSize
+
+  /// Returns the label at insertion-ordered position `index`.
+  ///
+  /// @param index Zero-based field position.
+  /// @returns The field label at that position.
+  labelAt(_ index: Int) -> Symbol = self.rawLabelAt(index)
+
+  /// Returns the key at insertion-ordered position `index`.
+  ///
+  /// @param index Zero-based field position.
+  /// @returns The field key at that position.
+  keyAt(_ index: Int) -> FieldKey = self.rawKeyAt(index)
+
+  /// Returns the value for `key`, or `None` when the label is absent.
+  get(_ key: FieldKey) -> Option<Record<**Fs>::Value> = self.rawLookup(key)
+
+  /// Compares records by canonical key set and corresponding value equality.
+  ==(_ other: Any) -> Bool {
+    if not Record.hasInstance(other) {
+      return false
+    }
+    if self.size != other.size {
+      return false
+    }
+    if not self.rawSameKeys(other) {
+      return false
+    }
+    let mut same = true
+    let mut i = 0
+    while same and i < self.size {
+      same = self.rawLogicalValueAt(i) == other.rawLogicalValueAt(i)
+      i = i + 1
+    }
+    same
+  }
+
+  /// Computes a structural hash from the ordered keys and values.
+  ///
+  /// @returns The record's integer hash code.
+  hash -> Int {
+    let mut acc = 5391693 + self.size
+    let mut i = 0
+    while i < self.size {
+      acc = (acc * 31 + (self.rawKeyHashAt(i) * 31) + self.rawLogicalValueAt(i).hash) % 999999937
+      i = i + 1
+    }
+    return acc
+  }
+}
+
+impl<**Fs> Record<**Fs> where Fs: RecordFields {
+  intrinsic type Fields: RecordFields
+  intrinsic type Value: Type
+  intrinsic type Map<F: Type -> Type>: Type
+}

@@ -1,0 +1,24 @@
+const data Kind {
+  Approve
+  Refund
+}
+
+data Permission<P: Kind> private(_ principal: Int)
+
+impl<P: Kind> Permission<P> {
+  Self.issue(_ principal: Int, buyer: Bool) -> Option<Permission<P>> {
+    if not buyer or not (P === Kind::Approve) { return None }
+    Some(Permission<P>(principal))
+  }
+}
+
+fn approve(_ permission: Permission<Kind::Approve>) -> Int = permission.principal
+
+match Permission<Kind::Approve>.issue(7, buyer: true) {
+  Some(permission) => System.print(approve(permission))
+  None => System.print("denied")
+}
+match Permission<Kind::Refund>.issue(7, buyer: true) {
+  Some(_) => System.print("unexpected")
+  None => System.print("denied")
+}

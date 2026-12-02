@@ -1,0 +1,22 @@
+data PositiveQuantity private(_ units: Int)
+
+impl PositiveQuantity {
+  Self.of(_ units: Int) -> Option<PositiveQuantity> {
+    if units <= 0 {
+      return None
+    }
+
+    Some(PositiveQuantity(units))
+  }
+}
+
+fn describe(_ quantity: Option<PositiveQuantity>) -> String {
+  match quantity {
+    Some(value) => "accepted: \(value.units)"
+    None => "rejected"
+  }
+}
+
+System.print(describe(PositiveQuantity.of(4)))
+System.print(describe(PositiveQuantity.of(0)))
+System.print(describe(PositiveQuantity.of(-1)))

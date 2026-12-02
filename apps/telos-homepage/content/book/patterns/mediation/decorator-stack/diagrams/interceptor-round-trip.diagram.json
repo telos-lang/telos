@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "id": "interceptor-round-trip",
+  "kind": "sequence",
+  "title": "Interceptor entry and return order",
+  "description": "Illustrative nested call with one proceed per layer. Entry travels from outer to inner; successful return unwinds the stack in reverse. Policies may alter this behavior.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/proxies.md",
+    "apps/telos-homepage/content/book/patterns/mediation/decorator-stack/secure-audited-stack.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "caller",
+        "label": "Caller",
+        "kind": "callable"
+      },
+      {
+        "id": "outer",
+        "label": "Outer policy",
+        "kind": "callable"
+      },
+      {
+        "id": "inner",
+        "label": "Inner observer",
+        "kind": "callable"
+      },
+      {
+        "id": "target",
+        "label": "Target",
+        "kind": "class"
+      }
+    ],
+    "messages": [
+      {
+        "from": "caller",
+        "to": "outer",
+        "label": "send(args)",
+        "kind": "call"
+      },
+      {
+        "from": "outer",
+        "to": "inner",
+        "label": "proceed()",
+        "kind": "call"
+      },
+      {
+        "from": "inner",
+        "to": "target",
+        "label": "proceed()",
+        "kind": "call"
+      },
+      {
+        "from": "target",
+        "to": "inner",
+        "label": "result",
+        "kind": "return"
+      },
+      {
+        "from": "inner",
+        "to": "outer",
+        "label": "result",
+        "kind": "return"
+      },
+      {
+        "from": "outer",
+        "to": "caller",
+        "label": "result",
+        "kind": "return"
+      }
+    ],
+    "activations": [
+      {
+        "participant": "outer",
+        "start": 0,
+        "end": 5
+      },
+      {
+        "participant": "inner",
+        "start": 1,
+        "end": 4
+      },
+      {
+        "participant": "target",
+        "start": 2,
+        "end": 3
+      }
+    ]
+  }
+}

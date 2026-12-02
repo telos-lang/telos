@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 388" width="608" height="388" role="img" aria-labelledby="capabilities-structural-contract-overview-title capabilities-structural-contract-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="capabilities-structural-contract-overview-title">Consumer protocol and candidate surfaces</title><desc id="capabilities-structural-contract-overview-desc">The illustrative protocol requires area. Extra entries depend on open or closed surface rules.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Consumer protocol and candidate surfaces</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="87" font-size="13" font-weight="600" text-anchor="start" fill="#182432">Candidate / Requirement</text>
+<rect x="224" y="109" width="176" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="234" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">area → Int</text>
+<rect x="404" y="109" width="176" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="414" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Additional</text>
+<text x="414" y="152" font-size="15" font-weight="600" text-anchor="start" fill="#182432">entries</text>
+<rect x="24" y="171" width="196" height="73" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="194" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Circle</text>
+<rect x="224" y="171" width="176" height="73" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="234" y="185" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="234" y="209" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Matches</text>
+<rect x="404" y="171" width="176" height="73" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="414" y="185" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">conditional</text>
+<text x="414" y="209" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Depends on</text>
+<text x="414" y="229" font-size="15" font-weight="400" text-anchor="start" fill="#182432">openness</text>
+<rect x="24" y="248" width="196" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="271" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Text</text>
+<rect x="224" y="248" width="176" height="58" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="234" y="262" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="234" y="286" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Missing area</text>
+<rect x="404" y="248" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="271" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Does not repair</text>
+<text x="414" y="291" font-size="15" font-weight="400" text-anchor="start" fill="#182432">gap</text>
+<text x="24" y="334" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The illustrative protocol requires area. Extra entries depend on</text>
+<text x="24" y="352" font-size="13" font-weight="400" text-anchor="start" fill="#465566">open or closed surface rules.</text>
+</svg>

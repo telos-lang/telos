@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "description": "Explicit source browser eligibility. Preview is not a completion or release claim. Ready requires a reviewed verification evidence path.",
+  "packages": [
+    {
+      "folder": "universe",
+      "status": "preview"
+    },
+    {
+      "folder": "semver",
+      "status": "preview"
+    },
+    {
+      "folder": "uuid",
+      "status": "preview"
+    },
+    {
+      "folder": "nanoid",
+      "status": "preview"
+    },
+    {
+      "folder": "snowflake",
+      "status": "preview"
+    },
+    {
+      "folder": "slotmap",
+      "status": "preview"
+    },
+    {
+      "folder": "similarity",
+      "status": "preview"
+    },
+    {
+      "folder": "uri",
+      "status": "preview"
+    },
+    {
+      "folder": "toml",
+      "status": "preview"
+    },
+    {
+      "folder": "parse",
+      "status": "preview"
+    },
+    {
+      "folder": "parse-kernel",
+      "status": "preview"
+    },
+    {
+      "folder": "numerics",
+      "status": "preview"
+    },
+    {
+      "folder": "measure",
+      "status": "preview"
+    },
+    {
+      "folder": "cli",
+      "status": "preview"
+    },
+    {
+      "folder": "infra",
+      "status": "preview"
+    },
+    {
+      "folder": "hypothesis",
+      "status": "preview"
+    },
+    {
+      "folder": "state",
+      "status": "preview"
+    },
+    {
+      "folder": "telogue",
+      "status": "preview"
+    },
+    {
+      "folder": "telos-parser",
+      "status": "preview"
+    },
+    {
+      "folder": "testkit",
+      "status": "preview"
+    },
+    {
+      "folder": "http",
+      "status": "preview"
+    },
+    {
+      "folder": "weave",
+      "status": "preview"
+    }
+  ]
+}

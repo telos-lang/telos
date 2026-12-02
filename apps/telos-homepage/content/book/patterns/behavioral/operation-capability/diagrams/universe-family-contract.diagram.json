@@ -1,0 +1,167 @@
+{
+  "id": "universe-family-contract",
+  "kind": "declaration-map",
+  "title": "Live family and receiver binding contracts",
+  "description": "The actual Universe family declarations distinguish live bound acquisition, unbound acquisition and the structural selector-domain specification. This is selected source anatomy, not a claim of complete runtime support.",
+  "body": {
+    "declarations": [
+      {
+        "id": "family",
+        "label": "Family<+P> is Function",
+        "kind": "class",
+        "sections": [
+          {
+            "label": "Acquired domain",
+            "members": [
+              {
+                "id": "spec",
+                "label": "spec -> FamilySpec",
+                "kind": "method"
+              },
+              {
+                "id": "pattern",
+                "label": "pattern -> SelectorPattern",
+                "kind": "method"
+              },
+              {
+                "id": "selector",
+                "label": "selector -> Selector",
+                "kind": "method"
+              }
+            ]
+          },
+          {
+            "label": "Restrict capability",
+            "members": [
+              {
+                "id": "restrict",
+                "label": "restrict<Q>() -> Family<Q::Closed>",
+                "kind": "method"
+              },
+              {
+                "id": "coverage",
+                "label": "P <: Q::Requirements::Open",
+                "kind": "evidence"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "unbound",
+        "label": "UnboundFamily<-S, +P> is Object",
+        "kind": "class",
+        "sections": [
+          {
+            "label": "Receiver binding",
+            "members": [
+              {
+                "id": "bind",
+                "label": "bind(_ receiver: S) -> Family<P>",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "domain",
+        "label": "FamilySpec",
+        "kind": "data",
+        "sections": [
+          {
+            "label": "Structural coordinates",
+            "members": [
+              {
+                "id": "domain-pattern",
+                "label": "pattern: SelectorPattern",
+                "kind": "shape"
+              },
+              {
+                "id": "side",
+                "label": "side: DispatchSide",
+                "kind": "shape"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "version": 1,
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/callable/family.telos",
+    "packages/universe/src/callable/unbound_family.telos",
+    "packages/universe/src/callable/spec.telos",
+    "docs/spec/lang/dispatch/typed-callables.md"
+  ],
+  "source_links": [
+    {
+      "element": "family",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 11,
+      "text": "export primitive class Family<+P> is Function"
+    },
+    {
+      "element": "spec",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 15,
+      "text": "native spec -> FamilySpec"
+    },
+    {
+      "element": "pattern",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 31,
+      "text": "native pattern -> SelectorPattern"
+    },
+    {
+      "element": "selector",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 28,
+      "text": "native selector -> Selector"
+    },
+    {
+      "element": "restrict",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 23,
+      "text": "native restrict<Q>() -> Family<Q::Closed>"
+    },
+    {
+      "element": "coverage",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 25,
+      "text": "P <: Q::Requirements::Open"
+    },
+    {
+      "element": "unbound",
+      "path": "packages/universe/src/callable/unbound_family.telos",
+      "line": 11,
+      "text": "export primitive class UnboundFamily<-S, +P> is Object"
+    },
+    {
+      "element": "bind",
+      "path": "packages/universe/src/callable/unbound_family.telos",
+      "line": 20,
+      "text": "native bind(_ receiver: S) -> Family<P>"
+    },
+    {
+      "element": "domain",
+      "path": "packages/universe/src/callable/spec.telos",
+      "line": 18,
+      "text": "export intrinsic data FamilySpec("
+    },
+    {
+      "element": "domain-pattern",
+      "path": "packages/universe/src/callable/spec.telos",
+      "line": 20,
+      "text": "pattern: SelectorPattern,"
+    },
+    {
+      "element": "side",
+      "path": "packages/universe/src/callable/spec.telos",
+      "line": 23,
+      "text": "side: DispatchSide,"
+    }
+  ]
+}

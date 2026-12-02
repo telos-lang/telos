@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 823" width="650" height="823" role="img" aria-labelledby="stock-balance-title stock-balance-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="stock-balance-title">StockBalance anatomy</title><desc id="stock-balance-desc">The complete ordered structural state is onHand and reserved in this miniature. The available getter is computed. Construction and transitions produce optional new snapshots.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">StockBalance anatomy</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<rect x="24" y="87" width="602" height="148" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="110" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Structural components · private constructor</text>
+<rect x="36" y="130" width="578" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="152" font-size="15" font-weight="600" text-anchor="start" fill="#182432">0  onHand: Int</text>
+<rect x="36" y="178" width="578" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="200" font-size="15" font-weight="600" text-anchor="start" fill="#182432">1  reserved: Int</text>
+<rect x="24" y="251" width="602" height="137" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="274" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Derived behavior</text>
+<rect x="36" y="294" width="578" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="48" y="309" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="48" y="331" font-size="15" font-weight="600" text-anchor="start" fill="#182432">available → Int</text>
+<text x="48" y="353" font-size="12" font-weight="400" text-anchor="start" fill="#465566">onHand − reserved; not additional structural state</text>
+<rect x="24" y="404" width="602" height="307" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="427" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Construction and transitions</text>
+<rect x="36" y="447" width="578" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="48" y="462" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="48" y="484" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Self.open(_)</text>
+<text x="48" y="506" font-size="12" font-weight="400" text-anchor="start" fill="#465566">→ Option&lt;StockBalance&gt;</text>
+<rect x="36" y="532" width="578" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="48" y="547" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="48" y="569" font-size="15" font-weight="600" text-anchor="start" fill="#182432">reserve(_)</text>
+<text x="48" y="591" font-size="12" font-weight="400" text-anchor="start" fill="#465566">→ Option&lt;StockBalance&gt;</text>
+<rect x="36" y="617" width="578" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="48" y="632" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="48" y="654" font-size="15" font-weight="600" text-anchor="start" fill="#182432">ship(_)</text>
+<text x="48" y="676" font-size="12" font-weight="400" text-anchor="start" fill="#465566">→ Option&lt;StockBalance&gt;</text>
+<text x="24" y="751" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The complete ordered structural state is onHand and reserved in this</text>
+<text x="24" y="769" font-size="13" font-weight="400" text-anchor="start" fill="#465566">miniature. The available getter is computed. Construction and transitions</text>
+<text x="24" y="787" font-size="13" font-weight="400" text-anchor="start" fill="#465566">produce optional new snapshots.</text>
+</svg>

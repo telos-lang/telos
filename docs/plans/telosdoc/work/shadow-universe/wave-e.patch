@@ -1,0 +1,253 @@
+--- a/packages/universe/src/concurrency/future.telos
++++ b/packages/universe/src/concurrency/future.telos
+@@ -1,14 +1,39 @@
++//! Settle-once asynchronous outcomes and composition.
++//!
++//! [`Future<T>`] represents an eventual value or raised error. Futures can be
++//! awaited, transformed, chained, recovered, combined, raced, and timed out.
++
+ from universe.diagnostic.argument import ArgumentError
+ from universe.diagnostic.error import TimeoutError
+ from universe.system import System
+ from .fiber import Fiber
+ from .subscription import FutureSubscription
+ 
+-/// Settle-once representation of an asynchronous computation outcome.
++/// A settle-once value representing the eventual outcome of asynchronous work.
+ ///
+-/// A `Future<T>` transitions from pending to either fulfilled (with `T`) or
+-/// rejected (with `Error`). It provides combinators for chaining, transformation,
+-/// recovery, and concurrency orchestration.
++/// A future begins pending and settles exactly once as either:
++///
++/// - fulfilled with a value of type `T`; or
++/// - rejected with an [`Error`].
++///
++/// Once settled, its outcome does not change.
++///
++/// ## Waiting and composition
++///
++/// `await` suspends the current execution until the future settles. A
++/// fulfilled future returns its value; a rejected future re-raises its error.
++///
++/// Prefer composition methods such as `map`, `then`, and recovery operations
++/// when asynchronous work should remain represented as a future rather than
++/// being awaited immediately.
++///
++/// ## Creating asynchronous work
++///
++/// `Future.async` runs a callable asynchronously and returns a future for its
++/// eventual result. Use [`CompletionSource`] when another producer needs to
++/// settle a future explicitly.
++///
++/// @typeparam T — Fulfilled value type.
+ export class Future<T> {
+   mut _outcome: Option<Result<T, Error>>
+   mut _registrations
+@@ -48,7 +73,7 @@
+     settleError(e)
+   }
+ 
+-  /// Returns `true` if this future has settled (fulfilled or rejected).
++  /// Returns whether this future has settled.
+   isReady -> Bool = _outcome.isSome
+ 
+   /// Internal settlement transition.
+@@ -69,29 +94,31 @@
+     true
+   }
+ 
+-  /// Settles this future as fulfilled with `v` if pending; otherwise no-op.
++  /// Fulfills this future with `v` when it is still pending.
+   ///
+-  /// @param v Success value.
+-  /// @returns `self` for chaining.
++  /// If the future has already settled, this call has no effect.
++  ///
++  /// @returns This future.
+   settleValue(_ v: T) -> Future<T> {
+     let res: Result<T, Error> = Result::Ok(v)
+     trySettle(res)
+     self
+   }
+ 
+-  /// Settles this future as rejected with `e` if pending; otherwise no-op.
++  /// Rejects this future with `e` when it is still pending.
+   ///
+-  /// @param e Error instance.
+-  /// @returns `self` for chaining.
++  /// If the future has already settled, this call has no effect.
++  ///
++  /// @returns This future.
+   settleError(_ e: Error) -> Future<T> {
+     let res: Result<T, Error> = Result::Error(e)
+     trySettle(res)
+     self
+   }
+ 
+-  /// Returns the settled value as an `Option<T>`.
++  /// Returns the fulfilled value, when available.
+   ///
+-  /// Returns `Some(value)` when fulfilled, or `None` when pending or rejected.
++  /// Pending and rejected futures both return `None`.
+   value -> Option<T> {
+     match _outcome {
+       Option::Some(out) => {
+@@ -104,7 +131,10 @@
+     }
+   }
+ 
+-  /// Returns the complete settlement outcome as `Option<Result<T, Error>>`.
++  /// Returns the complete settled outcome.
++  ///
++  /// @returns `Some(Ok(value))` when fulfilled, `Some(Error(error))` when
++  /// rejected, or `None` while pending.
+   outcome -> Option<Result<T, Error>> {
+     _outcome
+   }
+@@ -154,9 +184,10 @@
+     reg
+   }
+ 
+-  /// Suspends the current fiber until this future settles, returning the value or re-raising the error.
++  /// Suspends until this future settles.
+   ///
+-  /// @returns Fulfilled value of type `T`.
++  /// @returns The fulfilled value.
++  /// @raises Error — Re-raises the rejection error when this future is rejected.
+   await -> T {
+     while not isReady {
+       let current = Fiber.current
+--- a/packages/universe/src/concurrency/completion_source.telos
++++ b/packages/universe/src/concurrency/completion_source.telos
+@@ -1,14 +1,22 @@
+-//! Manual future completion and settlement handles.
+-//!
+-//! [`CompletionSource<T>`] manages a pending [`Future<T>`], allowing explicit
+-//! asynchronous resolution or rejection by a producer.
++//! Producer-side manual completion of futures.
+ 
+ from .future import Future
+ from universe.result import Result
+ 
+-/// Producer-side controller for resolving or rejecting an asynchronous [`Future`].
++/// Producer-side control for manually settling a `Future<T>`.
+ ///
+-/// @typeparam T — Value type produced upon resolution.
++/// A completion source owns one pending future and exposes explicit attempts
++/// to fulfill or reject it. Only the first successful settlement changes the
++/// future; later attempts return `false`.
++///
++/// ## When to use
++///
++/// Use `CompletionSource` when adapting callback-, event-, resource-, or
++/// externally driven work whose result arrives outside the normal return path
++/// of [`Future.async`]. Give consumers the `future` and retain the completion
++/// source on the producer side.
++///
++/// @typeparam T — Value type used to fulfill the managed future.
+ export class CompletionSource<T> {
+   ///
+   mut _future
+--- a/packages/universe/src/concurrency/subscription.telos
++++ b/packages/universe/src/concurrency/subscription.telos
+@@ -1,7 +1,16 @@
++//! Detachable future-readiness registrations.
++
+ from universe.system import System
+ from .fiber import Fiber
+ 
+-/// Registration handle representing a listener subscribed to future readiness.
++/// A detachable registration for one future-readiness notification.
++///
++/// A subscription may represent a parked fiber wakeup or a callback
++/// notification. Detaching an active subscription prevents future delivery
++/// through that registration and releases the references retained by it.
++///
++/// Most application code encounters subscription handles only when it needs
++/// explicit cancellation of a readiness registration.
+ export class FutureSubscription {
+   mut _id
+   mut _kind
+@@ -41,9 +50,10 @@
+   /// Returns `true` if this subscription has been cancelled or detached.
+   isDetached -> Bool = _state == "detached"
+ 
+-  /// Detaches and cancels this subscription, releasing all references immediately.
++  /// Detaches this registration when it is still active.
+   ///
+-  /// @returns `true` if the subscription was active and successfully detached.
++  /// @returns `true` when the active registration was detached; `false` when it
++  /// was already delivered or detached.
+   detach() -> Bool {
+     if _state == "active" {
+       _state = "detached"
+--- a/packages/universe/src/concurrency/fiber.telos
++++ b/packages/universe/src/concurrency/fiber.telos
+@@ -1,9 +1,22 @@
+-//! Concurrency primitives and `Fiber`
++//! Low-level cooperative execution contexts.
++//!
++//! [`Fiber`] is the resumable execution primitive used beneath higher-level
++//! asynchronous facilities such as [`Future`].
+ 
+-/// Low-level system interface for scheduling, I/O, garbage collection, and diagnostics.
+-/// Lightweight cooperative execution context (coroutine / fiber).
++/// A lightweight cooperative execution context.
+ ///
+-/// Fibers encapsulate a stack, execution state, and completion lifecycle.
++/// Telos fibers are single-threaded and non-preemptive. A running fiber keeps
++/// control until it explicitly yields, awaits, returns, or raises.
++///
++/// A fiber owns a resumable computation. It can yield control explicitly and
++/// later continue from the same execution point.
++///
++/// Fibers are the lower-level concurrency primitive beneath facilities such as
++/// [`Future`]. Most application code should prefer futures unless it
++/// specifically needs explicit cooperative control.
++///
++/// A terminated fiber cannot resume normal execution. Its terminal state and
++/// error can be inspected through the public status properties.
+ export primitive class Fiber is Object {
+   /// Creates a new fiber wrapping the given callable entry point.
+   ///
+@@ -16,10 +29,18 @@
+   /// Resumes or starts this fiber, passing a value to the yield point.
+   primitive call(with value: Dynamic) -> Dynamic
+ 
+-  /// Resumes this fiber in protected mode, capturing runtime errors.
++  /// Starts or resumes this fiber in protected mode.
++  ///
++  /// Normal yields/returns are delivered normally. If the resumed fiber
++  /// terminates with an uncaught `Error`, that error is delivered as the return
++  /// value instead of being re-raised into the caller.
+   native try() -> Dynamic
+ 
+-  /// Resumes this fiber with an argument in protected mode.
++  /// Starts or resumes this fiber in protected mode, supplying `value` to the
++  /// suspended yield point.
++  ///
++  /// Uncaught fiber failure is delivered as an `Error` value rather than
++  /// re-raised into the caller.
+   primitive try(with value: Dynamic) -> Dynamic
+ 
+   /// Resumes the next scheduled fiber in the cooperative scheduler.
+@@ -37,10 +58,16 @@
+   /// Returns the value produced by this fiber when it completes successfully.
+   internal native terminalValue -> Dynamic
+ 
+-  /// Yields execution from the currently active fiber back to its caller or scheduler.
++  /// Yields from the currently executing fiber to its caller or scheduler.
++  ///
++  /// @raises CannotYieldAcrossNativeFrame — When suspension would cross an
++  /// active native callback frame.
+   primitive Self.yield() -> Dynamic
+ 
+-  /// Yields execution from the active fiber, producing a value for the caller.
++  /// Yields `value` from the currently executing fiber.
++  ///
++  /// @raises CannotYieldAcrossNativeFrame — When suspension would cross an
++  /// active native callback frame.
+   primitive Self.yield(_ value: Dynamic) -> Dynamic
+ 
+   /// Returns the currently executing fiber context.

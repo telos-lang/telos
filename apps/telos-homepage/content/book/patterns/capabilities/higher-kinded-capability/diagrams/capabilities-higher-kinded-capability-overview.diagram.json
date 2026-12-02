@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "id": "capabilities-higher-kinded-capability-overview",
+  "kind": "organization-map",
+  "title": "Constructor abstraction versus associated types",
+  "description": "Illustrative design alternatives, not an existing general Mapping API.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type-level-domains.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/higher-kinded-capability/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Concrete representations",
+        "members": [
+          {
+            "label": "List<A>"
+          },
+          {
+            "label": "Option<A>"
+          }
+        ]
+      },
+      {
+        "label": "Constructor abstraction",
+        "members": [
+          {
+            "label": "F<A> → F<B>: requires a suitable constructor domain"
+          }
+        ]
+      },
+      {
+        "label": "Associated member alternative",
+        "members": [
+          {
+            "label": "Self::Output: one associated result"
+          }
+        ]
+      }
+    ]
+  }
+}

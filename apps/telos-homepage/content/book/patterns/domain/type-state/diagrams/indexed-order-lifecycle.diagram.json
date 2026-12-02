@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "indexed-order-lifecycle",
+  "kind": "state-machine",
+  "title": "Phase-indexed order transitions",
+  "description": "The miniature begins with Order<Pending>, approves to Order<Approved>, then settles to an Int result. The final node is an observation endpoint, not a new Order type. The original Pending value is not consumed linearly.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/sums-and-variants.md",
+    "apps/telos-homepage/content/book/patterns/domain/type-state/transition-witness.md"
+  ],
+  "body": {
+    "initial": "pending",
+    "states": [
+      {
+        "id": "pending",
+        "label": "Order<Pending>",
+        "kind": "data"
+      },
+      {
+        "id": "approved",
+        "label": "Order<Approved>",
+        "kind": "data"
+      },
+      {
+        "id": "settled",
+        "label": "Settlement result",
+        "kind": "value",
+        "terminal": true
+      }
+    ],
+    "transitions": [
+      {
+        "from": "pending",
+        "to": "approved",
+        "label": "approve(_)",
+        "guard": "admitted Pending input",
+        "effect": "Construct an Approved value."
+      },
+      {
+        "from": "approved",
+        "to": "settled",
+        "label": "settle(_)",
+        "guard": "admitted Approved input",
+        "effect": "Return the order id."
+      }
+    ]
+  }
+}

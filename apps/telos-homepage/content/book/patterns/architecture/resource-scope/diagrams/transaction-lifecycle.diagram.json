@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "id": "transaction-lifecycle",
+  "kind": "state-machine",
+  "title": "Resource transaction lifecycle",
+  "description": "Illustrative resource protocol, not an implementation of a Telos transaction API. Commit and rollback finish the transaction; the coordinator must define exceptions, cancellation and cleanup.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/capabilities.md",
+    "apps/telos-homepage/content/book/patterns/architecture/resource-scope/use-after-close-gate.md"
+  ],
+  "body": {
+    "initial": "idle",
+    "states": [
+      {
+        "id": "idle",
+        "label": "Not started"
+      },
+      {
+        "id": "active",
+        "label": "Active",
+        "kind": "class"
+      },
+      {
+        "id": "committed",
+        "label": "Committed",
+        "kind": "value",
+        "terminal": true
+      },
+      {
+        "id": "rolledback",
+        "label": "Rolled back",
+        "kind": "value",
+        "terminal": true
+      }
+    ],
+    "transitions": [
+      {
+        "from": "idle",
+        "to": "active",
+        "label": "begin"
+      },
+      {
+        "from": "active",
+        "to": "active",
+        "label": "operation",
+        "guard": "authorized and active"
+      },
+      {
+        "from": "active",
+        "to": "committed",
+        "label": "commit",
+        "guard": "successful completion"
+      },
+      {
+        "from": "active",
+        "to": "rolledback",
+        "label": "rollback",
+        "guard": "failure or cancellation"
+      }
+    ]
+  }
+}

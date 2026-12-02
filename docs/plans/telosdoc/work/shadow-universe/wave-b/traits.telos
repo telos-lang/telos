@@ -1,0 +1,209 @@
+//! Core capability traits for equality, canonical key semantics, ordering,
+//! and enumerable value domains.
+
+from universe.any import Any
+from universe.iteration import Iterate
+from universe.ordering import Ordering
+from universe.int import Int
+
+/// Describes values whose `==` operation is an equivalence relation.
+///
+/// Implementations must make `==` reflexive, symmetric, and transitive.
+/// Generic algorithms and collections may rely on those laws.
+///
+/// Equality represents semantic equivalence, not necessarily object identity.
+/// Two distinct [`Object`] values may compare equal while remaining distinct
+/// under `===`.
+///
+/// Implement `Eq` only when `==` satisfies the full equivalence laws for every
+/// value of the type.
+export trait Eq {
+  /// Tests whether this value is semantically equivalent to `other`.
+  ==(_ other: Any) -> Bool
+}
+
+/// Provides canonical key semantics for hash-based collections.
+///
+/// A `Hash` conformance carries two linked obligations:
+///
+/// - a canonical key-equivalence relation for the type's key domain;
+/// - a hash function that gives equal hashes to key-equivalent values.
+///
+/// Key equivalence is distinct from ordinary `==` and exact sameness `===`.
+/// A type can therefore be a lawful hash key even when its public `==` is not
+/// an [`Eq`] equivalence relation.
+///
+/// The hash must remain stable while the value is stored as a key. Different
+/// key-equivalence classes may still produce the same hash.
+export trait Hash {
+  /// Returns this value's hash code under its canonical key semantics.
+  hash -> Int
+}
+
+/// Supplies explicit key equivalence when a `Hash` conformance cannot use a
+/// lawful [`Eq`] relation.
+///
+/// `KeyEq` affects membership and duplicate detection in hash-keyed
+/// collections. It does not redefine the type's ordinary `==` operation.
+export trait KeyEq {
+  /// Tests whether `other` belongs to the same canonical key-equivalence
+  /// class.
+  keyEquivalent(_ other: Any) -> Bool
+}
+
+/// Describes values with a possibly unordered three-way comparison.
+///
+/// `<=>` returns [`Ordering::Unordered`] when a pair does not participate in
+/// one total order. The relational operators `<`, `<=`, `>`, and `>=` are
+/// derived from the ordered outcomes.
+///
+/// Use `PartialOrd` when comparison is meaningful but some pairs may be
+/// unordered. Use [`Ord`] only when every pair has a total ordering.
+export trait PartialOrd {
+  /// Compares this value with `other`.
+  ///
+  /// @returns `Less`, `Equal`, `Greater`, or `Unordered` according to the
+  /// comparison.
+  <=>(_ other: Self) -> Ordering
+
+  /// Tests whether this value is less than `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value precedes `other`.
+  <(_ other: Self) -> Bool
+    = (self <=> other) === Ordering::Less
+
+  /// Tests whether this value is less than or equal to `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value precedes or equals `other`.
+  <=(_ other: Self) -> Bool
+    = let order = (self <=> other) then
+      (order === Ordering::Less) or (order === Ordering::Equal)
+
+  /// Tests whether this value is greater than `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value follows `other`.
+  >(_ other: Self) -> Bool
+    = (self <=> other) === Ordering::Greater
+
+  /// Tests whether this value is greater than or equal to `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value follows or equals `other`.
+  >=(_ other: Self) -> Bool
+    = let order = (self <=> other) then
+      (order === Ordering::Greater) or (order === Ordering::Equal)
+}
+
+/// Describes a total ordering consistent with semantic equality.
+///
+/// Every pair of values must compare as less, equal, or greater; `<=>` must
+/// never produce `Ordering::Unordered`. An `Equal` comparison must agree with
+/// the type's [`Eq`] relation.
+///
+/// Sorting, ordered collections, range operations, and min/max algorithms may
+/// rely on this total-order contract.
+export trait Ord
+  where Self |= Eq + PartialOrd
+{
+  /// Returns the lesser of this value and `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns The lesser value.
+  min(_ other: Self) -> Self
+
+  /// Returns the greater of this value and `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns The greater value.
+  max(_ other: Self) -> Self
+
+  /// Restricts this value to the inclusive range from `low` to `high`.
+  ///
+  /// @param low Lower bound.
+  /// @param high Upper bound.
+  /// @returns This value when in range, otherwise the nearest bound.
+  clamp(_ low: Self, _ high: Self) -> Self
+}
+
+/// Provides the lowest and highest values of a bounded value domain.
+export trait Bounded {
+  /// Returns the lowest value in the domain.
+  ///
+  /// @returns The domain's minimum.
+  Self.min -> Self
+
+  /// Returns the highest value in the domain.
+  ///
+  /// @returns The domain's maximum.
+  Self.max -> Self
+}
+
+/// A value domain with a discrete integer coordinate.
+///
+/// Valid ordinals form one contiguous interval of Int. Boundary operations are
+/// total: they answer None instead of raising or wrapping.
+export trait Enum
+  where Self <: Value
+{
+  /// Returns this value's zero-based or one-based ordinal in its domain.
+  ///
+  /// @returns This value's ordinal.
+  ordinal -> Int
+
+  /// Looks up a value by ordinal.
+  ///
+  /// @param ordinal Ordinal to look up.
+  /// @returns The matching value, or `None` when outside the domain.
+  Self.fromOrdinal(_ ordinal: Int) -> Option<Self>
+
+  /// Returns the next value in the domain, when one exists.
+  ///
+  /// @returns The successor, or `None` at the upper boundary.
+  successor -> Option<Self>
+
+  /// Returns the previous value in the domain, when one exists.
+  ///
+  /// @returns The predecessor, or `None` at the lower boundary.
+  predecessor -> Option<Self>
+}
+
+/// Builds a collection from values yielded by an iterable source.
+export trait Collect {
+  /// Item type accepted by this collection's `collect` method.
+  type Item
+
+  /// Builds this collection type from an iterable source.
+  ///
+  /// @typeparam I Source type implementing `Iterate` for this collection's item type.
+  /// @param source Values to collect.
+  /// @returns A collection containing the source items.
+  Self.collect<I>(_ source: I) -> Self
+    where I |= Iterate<Item = Self::Item>
+}
+
+impl<T> Collect for List<T> {
+  type Item = T
+
+  /// Builds a list holding the source items in iteration order.
+  Self.collect<I>(_ source: I) -> List<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let result: List<T> = []
+    let mut it = source.iter
+
+    while let Option::Some(value) = it.next {
+      result.append(value)
+    }
+
+    return result
+  }
+}
+
+
+/// `Int` equality is an exact equivalence relation (EQ-LAW). `Float` is
+/// deliberately absent: NaN makes its `==` non-reflexive.
+impl Eq for Int {}
+impl Hash for Int {}

@@ -1,0 +1,1831 @@
+{
+  "nodes": [
+    {
+      "id": "any",
+      "label": "Any",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 0,
+      "summary": "Top proper type and root nominal class. Object | Value == Any (TOWER-STRATA).",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "object",
+      "label": "Object",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 1,
+      "summary": "Identity is allocation; ordinary classes reside here.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "value",
+      "label": "Value",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 1,
+      "summary": "Value semantics; immutable structural bindings for data.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "behavior",
+      "label": "Behavior",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 2,
+      "summary": "Base of class and metaclass machinery.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "number",
+      "label": "Number",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 2,
+      "summary": "Opaque numeric value family.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "data",
+      "label": "Data",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 2,
+      "summary": "Complete state is defined by structural components.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "class",
+      "label": "Class",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Class-object machinery.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "metaclass",
+      "label": "Metaclass",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Metaclass machinery.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "int",
+      "label": "Int",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Opaque integer value.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "float",
+      "label": "Float",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Opaque floating-point value.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "string",
+      "label": "String",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 2,
+      "summary": "Opaque string value.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "symbol",
+      "label": "Symbol",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 2,
+      "summary": "Opaque symbol value.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "char",
+      "label": "Char",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 2,
+      "summary": "Opaque Unicode scalar value.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "sumdata",
+      "label": "SumData",
+      "kind": "class",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Compiler-owned base for closed sum data.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "tuple",
+      "label": "Tuple",
+      "kind": "data",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Recognized ordered product.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "record",
+      "label": "Record",
+      "kind": "data",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Recognized keyed product.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "pack",
+      "label": "Pack",
+      "kind": "data",
+      "group": "Nominal tower",
+      "rank": 3,
+      "summary": "Recognized product preserving positional and labeled lanes.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "bool",
+      "label": "Bool",
+      "kind": "data",
+      "group": "Nominal tower",
+      "rank": 4,
+      "summary": "Closed True/False sum.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "option",
+      "label": "Option<T>",
+      "kind": "data",
+      "group": "Nominal tower",
+      "rank": 4,
+      "summary": "Closed optional value.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "result",
+      "label": "Result<T,E>",
+      "kind": "data",
+      "group": "Nominal tower",
+      "rank": 4,
+      "summary": "Closed success/failure sum; see the exact source for parameter order.",
+      "source": "docs/spec/lang/diagnostic/result.md"
+    },
+    {
+      "id": "true",
+      "label": "Bool::True",
+      "kind": "variant",
+      "group": "Nominal tower",
+      "rank": 5,
+      "summary": "True case.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "false",
+      "label": "Bool::False",
+      "kind": "variant",
+      "group": "Nominal tower",
+      "rank": 5,
+      "summary": "False case.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "some",
+      "label": "Option::Some",
+      "kind": "variant",
+      "group": "Nominal tower",
+      "rank": 5,
+      "summary": "Present case.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "none",
+      "label": "Option::None",
+      "kind": "variant",
+      "group": "Nominal tower",
+      "rank": 5,
+      "summary": "Absent case.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "meta-any",
+      "label": "Any class",
+      "kind": "metaclass",
+      "group": "Metaclass chains",
+      "rank": 0,
+      "summary": "Selected parallel metaclass superclass chain.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "meta-object",
+      "label": "Object class",
+      "kind": "metaclass",
+      "group": "Metaclass chains",
+      "rank": 1,
+      "summary": "Selected parallel metaclass superclass chain.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "meta-value",
+      "label": "Value class",
+      "kind": "metaclass",
+      "group": "Metaclass chains",
+      "rank": 2,
+      "summary": "Selected parallel metaclass superclass chain.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "meta-data",
+      "label": "Data class",
+      "kind": "metaclass",
+      "group": "Metaclass chains",
+      "rank": 3,
+      "summary": "Selected parallel metaclass superclass chain.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "meta-sumdata",
+      "label": "SumData class",
+      "kind": "metaclass",
+      "group": "Metaclass chains",
+      "rank": 4,
+      "summary": "Selected parallel metaclass superclass chain.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "meta-option",
+      "label": "Option class",
+      "kind": "metaclass",
+      "group": "Metaclass chains",
+      "rank": 5,
+      "summary": "Selected parallel metaclass superclass chain.",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "id": "typeform",
+      "label": "TypeForm<K>",
+      "kind": "type-family",
+      "group": "Type forms",
+      "rank": 1,
+      "summary": "Kind-indexed classifier family. A concrete TypeForm<K> is a proper type; the unapplied family is not.",
+      "source": "packages/universe/src/type/type.telos"
+    },
+    {
+      "id": "type",
+      "label": "Type",
+      "kind": "type",
+      "group": "Type forms",
+      "rank": 2,
+      "summary": "Proper type of reified proper types. Type == TypeForm<Kind::Type> == SubtypeOf<Any>; Type is its own classifier.",
+      "source": "packages/universe/src/type/type.telos"
+    },
+    {
+      "id": "anyform",
+      "label": "AnyForm",
+      "kind": "type",
+      "group": "Type forms",
+      "rank": 0,
+      "summary": "Proper type classifying all reified type-level entities independently of kind.",
+      "source": "packages/universe/src/type/type.telos"
+    },
+    {
+      "id": "kind",
+      "label": "Kind",
+      "kind": "data",
+      "group": "Type forms",
+      "rank": 0,
+      "summary": "Static kind classification.",
+      "source": "packages/universe/src/type/domain.telos"
+    },
+    {
+      "id": "never",
+      "label": "Never",
+      "kind": "type",
+      "group": "Type lattice",
+      "rank": 3,
+      "summary": "Bottom proper type; no inhabitants. Never <: A for every proper type A. Object & Value == Never. Only representative bottom links are drawn.",
+      "source": "packages/universe/src/type/type.telos"
+    },
+    {
+      "id": "subtypeof",
+      "label": "SubtypeOf<B>",
+      "kind": "type-family",
+      "group": "Type forms",
+      "rank": 2,
+      "summary": "Reified types known to subtype B.",
+      "source": "packages/universe/src/type/type.telos"
+    },
+    {
+      "id": "testof",
+      "label": "TestOf<B>",
+      "kind": "type-family",
+      "group": "Type forms",
+      "rank": 2,
+      "summary": "Bounded runtime membership evidence.",
+      "source": "packages/universe/src/type/type.telos"
+    },
+    {
+      "id": "meta",
+      "label": "Meta<C>",
+      "kind": "type-family",
+      "group": "Type forms",
+      "rank": 2,
+      "summary": "Class objects whose instance types subtype C.",
+      "source": "packages/universe/src/type/type.telos"
+    },
+    {
+      "id": "narrow",
+      "label": "Narrow<B>",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 3,
+      "summary": "Membership and narrowing capability. Planned TestOf witness is not asserted here.",
+      "source": "docs/spec/lang/typing/type-values.md"
+    },
+    {
+      "id": "dynamic",
+      "label": "Dynamic",
+      "kind": "boundary",
+      "group": "Boundaries",
+      "rank": 1,
+      "summary": "Prelude constant Boundary::Dynamic. As a static value it belongs to Boundary; in type position it denotes the gradual boundary, not a proper type or AnyForm.",
+      "source": "docs/spec/lang/typing/type-values.md"
+    },
+    {
+      "id": "eq",
+      "label": "Eq",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Equivalence relation.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "hash",
+      "label": "Hash",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Stable hashing for keys.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "keyeq",
+      "label": "KeyEq",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Custom key equivalence.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "partialord",
+      "label": "PartialOrd",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Partial order contract.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "ord",
+      "label": "Ord",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 2,
+      "summary": "Total ordering consistent with equality.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "bounded",
+      "label": "Bounded",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Trait with class-side Self.min and Self.max requirements. No concrete Bounded witness is asserted; independent of Ord and Enum.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "enum",
+      "label": "Enum",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Trait for discrete value domains, with Self <: Value. Not the classifier of a sum data declaration.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "collect",
+      "label": "Collect",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Typed collection construction.",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "id": "iter",
+      "label": "Iter",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 1,
+      "summary": "Stateful single-pass traversal; sticky exhaustion.",
+      "source": "docs/spec/lang/traits/iteration.md"
+    },
+    {
+      "id": "iterate",
+      "label": "Iterate",
+      "kind": "trait",
+      "group": "Capabilities",
+      "rank": 2,
+      "summary": "Produces a cursor with matching associated Item.",
+      "source": "docs/spec/lang/traits/iteration.md"
+    },
+    {
+      "id": "behavioral",
+      "label": "Behavioral",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 0,
+      "summary": "Compiler-owned Surface and Associated projections.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "protocol",
+      "label": "Protocol",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 0,
+      "summary": "Compiler-owned protocol-form evidence, not itself a structural protocol declaration.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "callshape",
+      "label": "CallShape",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 0,
+      "summary": "Monomorphic argument/result shape.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "responds",
+      "label": "Responds",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 1,
+      "summary": "Exact declared selector evidence.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "understands",
+      "label": "Understands",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 1,
+      "summary": "Admitted exact selector evidence.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "accepts",
+      "label": "Accepts",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 1,
+      "summary": "Route under fixed generics.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "applies",
+      "label": "Applies",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 1,
+      "summary": "Admitted argument pack evidence.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "callsite",
+      "label": "CallSite",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 2,
+      "summary": "Typed site projections.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "intercept",
+      "label": "Intercept",
+      "kind": "trait",
+      "group": "Dispatch evidence",
+      "rank": 2,
+      "summary": "Typed interception contract.",
+      "source": "packages/universe/src/callable/dispatch.telos"
+    },
+    {
+      "id": "surface",
+      "label": "Protocol surface",
+      "kind": "protocol",
+      "group": "Dispatch evidence",
+      "rank": 0,
+      "summary": "Representative proper structural protocol row, not a nominal class. The compiler derives Protocol evidence; every row includes the reserved Any base.",
+      "source": "docs/spec/lang/dispatch/surfaces.md"
+    },
+    {
+      "id": "function",
+      "label": "Function",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 0,
+      "summary": "Executable function context category.",
+      "source": "packages/universe/src/callable/function.telos"
+    },
+    {
+      "id": "closure",
+      "label": "Closure",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 1,
+      "summary": "Captured function context.",
+      "source": "packages/universe/src/callable/closure.telos"
+    },
+    {
+      "id": "family",
+      "label": "Family<P>",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 1,
+      "summary": "Bound live selector fragment.",
+      "source": "packages/universe/src/callable/family.telos"
+    },
+    {
+      "id": "unboundfamily",
+      "label": "UnboundFamily<S,P>",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 1,
+      "summary": "Receiver-supplied live fragment.",
+      "source": "packages/universe/src/callable/unbound_family.telos"
+    },
+    {
+      "id": "associatedfamily",
+      "label": "AssociatedFamily<P>",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 1,
+      "summary": "Owner-retaining associated capability.",
+      "source": "packages/universe/src/callable/associated_family.telos"
+    },
+    {
+      "id": "method",
+      "label": "Method<H,Sel,F>",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 1,
+      "summary": "Acquired exact implementation handle.",
+      "source": "packages/universe/src/callable/method.telos"
+    },
+    {
+      "id": "boundmethod",
+      "label": "BoundMethod<H,Sel,F>",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 1,
+      "summary": "Bound exact implementation handle.",
+      "source": "packages/universe/src/callable/method.telos"
+    },
+    {
+      "id": "frozenfamily",
+      "label": "FrozenFamily<P>",
+      "kind": "specified",
+      "group": "Callable capabilities",
+      "rank": 2,
+      "summary": "Specified Function capability retaining one receiver and a frozen arm inventory; P |= Protocol. Implementation not verified.",
+      "source": "docs/spec/lang/dispatch/typed-callables.md"
+    },
+    {
+      "id": "unboundfrozenfamily",
+      "label": "UnboundFrozenFamily<S,P>",
+      "kind": "specified",
+      "group": "Callable capabilities",
+      "rank": 2,
+      "summary": "Specified Object capability holding frozen effective arms; P |= Protocol. bind returns FrozenFamily<P>; methodFor acquires one DynamicMethod after evidence and authority checks. Implementation not verified.",
+      "source": "docs/spec/lang/dispatch/typed-callables.md"
+    },
+    {
+      "id": "dynamicfamily",
+      "label": "DynamicFamily",
+      "kind": "specified",
+      "group": "Callable capabilities",
+      "rank": 2,
+      "summary": "Specified Function capability with checked live dispatch on a Dynamic receiver. Implementation not verified.",
+      "source": "docs/spec/lang/dispatch/typed-callables.md"
+    },
+    {
+      "id": "dynamicmethod",
+      "label": "DynamicMethod",
+      "kind": "class",
+      "group": "Callable capabilities",
+      "rank": 2,
+      "summary": "Checked acquired implementation.",
+      "source": "packages/universe/src/reflect/routes.telos"
+    },
+    {
+      "id": "list",
+      "label": "List<T>",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Source declares Object ancestry; growable sequence.",
+      "source": "packages/universe/src/collection/list.telos"
+    },
+    {
+      "id": "array",
+      "label": "Array<T>",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Source declares Object ancestry; indexed array.",
+      "source": "packages/universe/src/collection/array.telos"
+    },
+    {
+      "id": "bytes",
+      "label": "Bytes",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Source declares Object ancestry; byte sequence.",
+      "source": "packages/universe/src/collection/bytes.telos"
+    },
+    {
+      "id": "vector",
+      "label": "Vector<T,N>",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Source declares Value ancestry; fixed static length.",
+      "source": "packages/universe/src/collection/vector.telos"
+    },
+    {
+      "id": "map",
+      "label": "Map<K,V>",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Persistent keyed collection; Hash bound.",
+      "source": "packages/universe/src/collection/map.telos"
+    },
+    {
+      "id": "set",
+      "label": "Set<T>",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Persistent keyed collection; Hash bound.",
+      "source": "packages/universe/src/collection/set.telos"
+    },
+    {
+      "id": "mutmap",
+      "label": "MutMap<K,V>",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Mutable keyed collection; Hash bound.",
+      "source": "packages/universe/src/collection/mutable_map.telos"
+    },
+    {
+      "id": "mutset",
+      "label": "MutSet<T>",
+      "kind": "class",
+      "group": "Collections",
+      "rank": 1,
+      "summary": "Mutable keyed collection; Hash bound.",
+      "source": "packages/universe/src/collection/mutable_set.telos"
+    },
+    {
+      "id": "descriptor",
+      "label": "TypeDescriptor",
+      "kind": "data",
+      "group": "Reflection",
+      "rank": 0,
+      "summary": "Intrinsic sum data describing semantic type identity, distinct from a class object or a proper type value; implements Hash.",
+      "source": "packages/universe/src/reflect/type_descriptor.telos"
+    },
+    {
+      "id": "reflectioncap",
+      "label": "ReflectionCapability",
+      "kind": "class",
+      "group": "Reflection",
+      "rank": 1,
+      "summary": "Live Object class representing privileged reflective authority, not immutable descriptor metadata.",
+      "source": "packages/universe/src/reflect/evidence.telos"
+    },
+    {
+      "id": "proxy",
+      "label": "Proxy",
+      "kind": "class",
+      "group": "Dispatch evidence",
+      "rank": 3,
+      "summary": "Ordinary Object factory class for generating mediated structural surfaces; a generated proxy is not nominally a Proxy instance.",
+      "source": "packages/universe/src/proxy.telos"
+    },
+    {
+      "id": "capability",
+      "label": "Capability",
+      "kind": "class",
+      "group": "Dispatch evidence",
+      "rank": 3,
+      "summary": "Ordinary Object factory class for closed-surface attenuation. S |= Protocol constrains the requested surface.",
+      "source": "packages/universe/src/proxy.telos"
+    },
+    {
+      "id": "subtype-number",
+      "label": "SubtypeOf<Number>",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Reified proper types bounded by Number; covariantly refines Type (T1083–1084).",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "rank": 0
+    },
+    {
+      "id": "test-any",
+      "label": "TestOf<Any>",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Reified proper types with complete runtime membership evidence, bounded by Any (T1085).",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "rank": 0
+    },
+    {
+      "id": "test-number",
+      "label": "TestOf<Number>",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Testable proper type values bounded by Number. Refines SubtypeOf<Number> (T1085).",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "rank": 0
+    },
+    {
+      "id": "meta-any-bound",
+      "label": "Meta<Any>",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Class objects denoting instance domains bounded by Any. Refines TestOf<Any>; class objects are ordinary runtime objects.",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "rank": 0
+    },
+    {
+      "id": "meta-number-bound",
+      "label": "Meta<Number>",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Class objects whose represented instance domain is a subtype of Number (T1086).",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "rank": 0
+    },
+    {
+      "id": "row-form",
+      "label": "TypeForm<Row(Type)>",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Example classifier of type-level field rows of proper types; not a runtime Record class.",
+      "source": "docs/spec/lang/typing/type-level-domains.md",
+      "rank": 0
+    },
+    {
+      "id": "unit",
+      "label": "Unit",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Canonical one-inhabitant proper type; the empty tuple. Neither top nor bottom.",
+      "source": "docs/spec/lang/typing/type/type.unit.md",
+      "rank": 0
+    },
+    {
+      "id": "int-string",
+      "label": "Int | String",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "A union: least upper bound of Int and String; a subtype of their common supertype Value.",
+      "source": "docs/spec/lang/typing/type/type.union.md",
+      "rank": 0
+    },
+    {
+      "id": "exact-42",
+      "label": "exact(42)",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Registry notation for the singleton proper type of the static value 42 (T0355).",
+      "source": "docs/spec/lang/typing/type/type.exact.md",
+      "rank": 0
+    },
+    {
+      "id": "boundary",
+      "label": "Boundary",
+      "kind": "data",
+      "group": "Boundaries",
+      "summary": "Intrinsic sum data for the gradual typing marker. The ordinary static marker has this data domain; Dynamic in type position is not a proper type.",
+      "source": "packages/universe/src/type/boundary.telos",
+      "rank": 0
+    },
+    {
+      "id": "trait-reference",
+      "label": "Trait reference",
+      "kind": "concept",
+      "group": "Capabilities",
+      "summary": "Conceptual node: a trait reference is a conformance requirement on a type, not a proper type or runtime class. A dispatchable reference may form an explicit existential.",
+      "source": "docs/spec/lang/objects/traits.md",
+      "rank": 0
+    },
+    {
+      "id": "any-eq",
+      "label": "any Eq",
+      "kind": "type",
+      "group": "Type lattice",
+      "summary": "Proper existential for dispatchable Eq. Retains the exact underlying value and its Eq witness; not a nominal class.",
+      "source": "docs/spec/lang/objects/traits.md",
+      "rank": 0
+    }
+  ],
+  "edges": [
+    {
+      "from": "object",
+      "to": "any",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "value",
+      "to": "any",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "behavior",
+      "to": "object",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "number",
+      "to": "value",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "data",
+      "to": "value",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "class",
+      "to": "behavior",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "metaclass",
+      "to": "behavior",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "int",
+      "to": "number",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "float",
+      "to": "number",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "string",
+      "to": "value",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "symbol",
+      "to": "value",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "char",
+      "to": "value",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "sumdata",
+      "to": "data",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "tuple",
+      "to": "data",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "record",
+      "to": "data",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "pack",
+      "to": "data",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "bool",
+      "to": "sumdata",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "option",
+      "to": "sumdata",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "result",
+      "to": "sumdata",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "true",
+      "to": "bool",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "false",
+      "to": "bool",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "some",
+      "to": "option",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "none",
+      "to": "option",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "meta-object",
+      "to": "meta-any",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "meta-value",
+      "to": "meta-any",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "meta-data",
+      "to": "meta-value",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "meta-sumdata",
+      "to": "meta-data",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "meta-option",
+      "to": "meta-sumdata",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "meta-any",
+      "to": "class",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "any",
+      "to": "meta-any",
+      "kind": "class-of",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "object",
+      "to": "meta-object",
+      "kind": "class-of",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "value",
+      "to": "meta-value",
+      "kind": "class-of",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "data",
+      "to": "meta-data",
+      "kind": "class-of",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "sumdata",
+      "to": "meta-sumdata",
+      "kind": "class-of",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "option",
+      "to": "meta-option",
+      "kind": "class-of",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "ord",
+      "to": "eq",
+      "kind": "requires",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "from": "ord",
+      "to": "partialord",
+      "kind": "requires",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "from": "iter",
+      "to": "iterate",
+      "kind": "blanket",
+      "source": "docs/spec/lang/traits/iteration.md",
+      "label": "Iter ⇒ Iterate"
+    },
+    {
+      "from": "iterate",
+      "to": "iter",
+      "kind": "requires",
+      "source": "docs/spec/lang/traits/iteration.md",
+      "label": "Cursor |= Iter"
+    },
+    {
+      "from": "function",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/callable/function.telos"
+    },
+    {
+      "from": "closure",
+      "to": "function",
+      "kind": "inherits",
+      "source": "packages/universe/src/callable/closure.telos"
+    },
+    {
+      "from": "family",
+      "to": "function",
+      "kind": "inherits",
+      "source": "packages/universe/src/callable/family.telos"
+    },
+    {
+      "from": "associatedfamily",
+      "to": "function",
+      "kind": "inherits",
+      "source": "packages/universe/src/callable/associated_family.telos"
+    },
+    {
+      "from": "unboundfamily",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/callable/unbound_family.telos"
+    },
+    {
+      "from": "method",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/callable/method.telos"
+    },
+    {
+      "from": "boundmethod",
+      "to": "function",
+      "kind": "inherits",
+      "source": "packages/universe/src/callable/method.telos"
+    },
+    {
+      "from": "dynamicmethod",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/reflect/routes.telos"
+    },
+    {
+      "from": "list",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/list.telos"
+    },
+    {
+      "from": "array",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/array.telos"
+    },
+    {
+      "from": "bytes",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/bytes.telos"
+    },
+    {
+      "from": "vector",
+      "to": "value",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/vector.telos"
+    },
+    {
+      "from": "map",
+      "to": "value",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/map.telos"
+    },
+    {
+      "from": "set",
+      "to": "value",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/set.telos"
+    },
+    {
+      "from": "mutmap",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/mutable_map.telos"
+    },
+    {
+      "from": "mutset",
+      "to": "object",
+      "kind": "inherits",
+      "source": "packages/universe/src/collection/mutable_set.telos"
+    },
+    {
+      "from": "list",
+      "to": "iterate",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/list.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "array",
+      "to": "iterate",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/array.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "vector",
+      "to": "iterate",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/vector.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "map",
+      "to": "iterate",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/map.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "set",
+      "to": "iterate",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/set.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "mutmap",
+      "to": "iterate",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/mutable_map.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "mutset",
+      "to": "iterate",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/mutable_set.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "map",
+      "to": "hash",
+      "kind": "requires",
+      "source": "packages/universe/src/collection/map.telos",
+      "label": "key bound"
+    },
+    {
+      "from": "map",
+      "to": "collect",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/map.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "set",
+      "to": "hash",
+      "kind": "requires",
+      "source": "packages/universe/src/collection/set.telos",
+      "label": "key bound"
+    },
+    {
+      "from": "set",
+      "to": "collect",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/set.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "mutmap",
+      "to": "hash",
+      "kind": "requires",
+      "source": "packages/universe/src/collection/mutable_map.telos",
+      "label": "key bound"
+    },
+    {
+      "from": "mutmap",
+      "to": "collect",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/mutable_map.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "mutset",
+      "to": "hash",
+      "kind": "requires",
+      "source": "packages/universe/src/collection/mutable_set.telos",
+      "label": "key bound"
+    },
+    {
+      "from": "mutset",
+      "to": "collect",
+      "kind": "conforms",
+      "source": "packages/universe/src/collection/mutable_set.telos",
+      "label": "source impl"
+    },
+    {
+      "from": "surface",
+      "to": "protocol",
+      "kind": "conforms",
+      "source": "packages/universe/src/callable/dispatch.telos",
+      "label": "compiler-owned evidence"
+    },
+    {
+      "from": "applies",
+      "to": "callshape",
+      "kind": "requires",
+      "source": "packages/universe/src/callable/dispatch.telos",
+      "label": "Route : CallShape"
+    },
+    {
+      "from": "proxy",
+      "to": "intercept",
+      "kind": "requires",
+      "source": "packages/universe/src/proxy.telos",
+      "label": "interceptor bound"
+    },
+    {
+      "from": "type",
+      "to": "typeform",
+      "kind": "application-of",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "K = Kind::Type"
+    },
+    {
+      "from": "row-form",
+      "to": "typeform",
+      "kind": "application-of",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "K = Row(Type)"
+    },
+    {
+      "from": "subtype-number",
+      "to": "subtypeof",
+      "kind": "application-of",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "B = Number"
+    },
+    {
+      "from": "test-any",
+      "to": "testof",
+      "kind": "application-of",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "B = Any"
+    },
+    {
+      "from": "test-number",
+      "to": "testof",
+      "kind": "application-of",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "B = Number"
+    },
+    {
+      "from": "meta-any-bound",
+      "to": "meta",
+      "kind": "application-of",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "C = Any"
+    },
+    {
+      "from": "meta-number-bound",
+      "to": "meta",
+      "kind": "application-of",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "C = Number"
+    },
+    {
+      "from": "anyform",
+      "to": "any",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.algebra.md",
+      "label": "<:"
+    },
+    {
+      "from": "type",
+      "to": "anyform",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "<:"
+    },
+    {
+      "from": "row-form",
+      "to": "anyform",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type-values.md",
+      "label": "<:"
+    },
+    {
+      "from": "subtype-number",
+      "to": "type",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "label": "<:"
+    },
+    {
+      "from": "test-any",
+      "to": "type",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "label": "<:"
+    },
+    {
+      "from": "test-number",
+      "to": "subtype-number",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "label": "<:"
+    },
+    {
+      "from": "meta-any-bound",
+      "to": "test-any",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "label": "<:"
+    },
+    {
+      "from": "meta-number-bound",
+      "to": "test-number",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.type-value.md",
+      "label": "<:"
+    },
+    {
+      "from": "meta-any-bound",
+      "to": "object",
+      "kind": "subtype",
+      "source": "docs/spec/lang/objects/class-model.md",
+      "label": "<:"
+    },
+    {
+      "from": "meta-number-bound",
+      "to": "meta-any-bound",
+      "kind": "subtype",
+      "source": "docs/spec/lang/objects/class-model.md",
+      "label": "<:"
+    },
+    {
+      "from": "int",
+      "to": "int-string",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.union.md",
+      "label": "<:"
+    },
+    {
+      "from": "string",
+      "to": "int-string",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.union.md",
+      "label": "<:"
+    },
+    {
+      "from": "int-string",
+      "to": "value",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.union.md",
+      "label": "<:"
+    },
+    {
+      "from": "exact-42",
+      "to": "int",
+      "kind": "subtype",
+      "source": "docs/spec/lang/typing/type/type.exact.md",
+      "label": "<:"
+    },
+    {
+      "from": "unit",
+      "to": "data",
+      "kind": "subtype",
+      "source": "docs/spec/lang/objects/class-tower.md",
+      "label": "<:"
+    },
+    {
+      "from": "kind",
+      "to": "sumdata",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "number",
+      "to": "meta-number-bound",
+      "kind": "class-value",
+      "source": "docs/spec/lang/objects/class-model.md",
+      "label": "class value ∈"
+    },
+    {
+      "from": "never",
+      "to": "exact-42",
+      "kind": "bottom",
+      "source": "docs/spec/lang/typing/type/type.algebra.md",
+      "label": "Never <:"
+    },
+    {
+      "from": "never",
+      "to": "string",
+      "kind": "bottom",
+      "source": "docs/spec/lang/typing/type/type.algebra.md",
+      "label": "Never <:"
+    },
+    {
+      "from": "never",
+      "to": "unit",
+      "kind": "bottom",
+      "source": "docs/spec/lang/typing/type/type.algebra.md",
+      "label": "Never <:"
+    },
+    {
+      "from": "never",
+      "to": "meta-number-bound",
+      "kind": "bottom",
+      "source": "docs/spec/lang/typing/type/type.algebra.md",
+      "label": "Never <:"
+    },
+    {
+      "from": "never",
+      "to": "row-form",
+      "kind": "bottom",
+      "source": "docs/spec/lang/typing/type/type.algebra.md",
+      "label": "Never <:"
+    },
+    {
+      "from": "boundary",
+      "to": "sumdata",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "dynamic",
+      "to": "boundary",
+      "kind": "value-of",
+      "source": "packages/universe/src/type/boundary.telos",
+      "label": "Boundary::Dynamic"
+    },
+    {
+      "from": "trait-reference",
+      "to": "type",
+      "kind": "contract",
+      "source": "docs/spec/lang/objects/traits.md",
+      "label": "Constrains types"
+    },
+    {
+      "from": "bounded",
+      "to": "trait-reference",
+      "kind": "contract",
+      "source": "packages/universe/src/traits.telos",
+      "label": "Trait contract (class-side Self)"
+    },
+    {
+      "from": "enum",
+      "to": "value",
+      "kind": "contract",
+      "source": "packages/universe/src/traits.telos",
+      "label": "Self <: Value"
+    },
+    {
+      "from": "keyeq",
+      "to": "hash",
+      "kind": "contract",
+      "source": "docs/spec/lang/traits/hashing.md",
+      "label": "Companion key evidence"
+    },
+    {
+      "from": "testof",
+      "to": "narrow",
+      "kind": "deferred",
+      "source": "packages/universe/src/type/type.telos",
+      "label": "Witness synthesis deferred"
+    },
+    {
+      "from": "any-eq",
+      "to": "any",
+      "kind": "subtype",
+      "source": "docs/spec/lang/objects/traits.md",
+      "label": "<:"
+    },
+    {
+      "from": "any-eq",
+      "to": "eq",
+      "kind": "conforms",
+      "source": "docs/spec/lang/objects/traits.md",
+      "label": "Retained Eq witness"
+    },
+    {
+      "from": "int",
+      "to": "eq",
+      "kind": "conforms",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "from": "int",
+      "to": "hash",
+      "kind": "conforms",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "from": "symbol",
+      "to": "eq",
+      "kind": "conforms",
+      "source": "packages/universe/src/symbol.telos"
+    },
+    {
+      "from": "symbol",
+      "to": "hash",
+      "kind": "conforms",
+      "source": "packages/universe/src/symbol.telos"
+    },
+    {
+      "from": "string",
+      "to": "hash",
+      "kind": "conforms",
+      "source": "packages/universe/src/string.telos"
+    },
+    {
+      "from": "list",
+      "to": "collect",
+      "kind": "conforms",
+      "source": "packages/universe/src/traits.telos"
+    },
+    {
+      "from": "collect",
+      "to": "iterate",
+      "kind": "contract",
+      "source": "packages/universe/src/traits.telos",
+      "label": "Source: Iterate<Item>"
+    },
+    {
+      "from": "surface",
+      "to": "any",
+      "kind": "subtype",
+      "source": "docs/spec/lang/dispatch/surfaces.md",
+      "label": "<:"
+    },
+    {
+      "from": "object",
+      "to": "behavioral",
+      "kind": "conforms",
+      "source": "docs/spec/lang/dispatch/surfaces.md",
+      "label": "Compiler-derived"
+    },
+    {
+      "from": "behavioral",
+      "to": "protocol",
+      "kind": "requires",
+      "source": "docs/spec/lang/dispatch/surfaces.md",
+      "label": "Surface / Associated |= Protocol"
+    },
+    {
+      "from": "responds",
+      "to": "surface",
+      "kind": "contract",
+      "source": "docs/spec/lang/dispatch/surfaces.md",
+      "label": "Exact entry evidence"
+    },
+    {
+      "from": "understands",
+      "to": "surface",
+      "kind": "contract",
+      "source": "docs/spec/lang/dispatch/surfaces.md",
+      "label": "Selector resolution evidence"
+    },
+    {
+      "from": "accepts",
+      "to": "surface",
+      "kind": "contract",
+      "source": "docs/spec/lang/dispatch/surfaces.md",
+      "label": "Generic application evidence"
+    },
+    {
+      "from": "applies",
+      "to": "surface",
+      "kind": "contract",
+      "source": "docs/spec/lang/dispatch/surfaces.md",
+      "label": "Argument coverage evidence"
+    },
+    {
+      "from": "intercept",
+      "to": "callsite",
+      "kind": "requires",
+      "source": "packages/universe/src/callable/dispatch.telos",
+      "label": "Site |= CallSite<S>"
+    },
+    {
+      "from": "proxy",
+      "to": "object",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "capability",
+      "to": "object",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "capability",
+      "to": "protocol",
+      "kind": "requires",
+      "source": "packages/universe/src/proxy.telos",
+      "label": "S |= Protocol"
+    },
+    {
+      "from": "proxy",
+      "to": "surface",
+      "kind": "contract",
+      "source": "packages/universe/src/proxy.telos",
+      "label": "Returns projected surface"
+    },
+    {
+      "from": "descriptor",
+      "to": "sumdata",
+      "kind": "inherits",
+      "source": "docs/spec/lang/objects/class-tower.md"
+    },
+    {
+      "from": "descriptor",
+      "to": "hash",
+      "kind": "conforms",
+      "source": "packages/universe/src/reflect/type_descriptor.telos"
+    },
+    {
+      "from": "reflectioncap",
+      "to": "object",
+      "kind": "inherits",
+      "source": "docs/spec/lang/reflection/authority.md"
+    },
+    {
+      "from": "frozenfamily",
+      "to": "function",
+      "kind": "inherits",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "Specified superclass"
+    },
+    {
+      "from": "unboundfrozenfamily",
+      "to": "object",
+      "kind": "inherits",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "Default Object (specified class)"
+    },
+    {
+      "from": "dynamicfamily",
+      "to": "function",
+      "kind": "inherits",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "Specified superclass"
+    },
+    {
+      "from": "family",
+      "to": "protocol",
+      "kind": "requires",
+      "source": "packages/universe/src/callable/family.telos",
+      "label": "P |= Protocol"
+    },
+    {
+      "from": "unboundfamily",
+      "to": "protocol",
+      "kind": "requires",
+      "source": "packages/universe/src/callable/unbound_family.telos",
+      "label": "P |= Protocol"
+    },
+    {
+      "from": "associatedfamily",
+      "to": "protocol",
+      "kind": "requires",
+      "source": "packages/universe/src/callable/associated_family.telos",
+      "label": "P |= Protocol"
+    },
+    {
+      "from": "frozenfamily",
+      "to": "protocol",
+      "kind": "requires",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "P |= Protocol"
+    },
+    {
+      "from": "unboundfrozenfamily",
+      "to": "protocol",
+      "kind": "requires",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "P |= Protocol"
+    },
+    {
+      "from": "method",
+      "to": "understands",
+      "kind": "requires",
+      "source": "packages/universe/src/callable/method.telos",
+      "label": "H |= Understands<Sel>"
+    },
+    {
+      "from": "unboundfrozenfamily",
+      "to": "understands",
+      "kind": "requires",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "methodFor: P |= Understands<Sel>"
+    },
+    {
+      "from": "unboundfrozenfamily",
+      "to": "frozenfamily",
+      "kind": "contract",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "bind → FrozenFamily<P>"
+    },
+    {
+      "from": "unboundfrozenfamily",
+      "to": "dynamicmethod",
+      "kind": "contract",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "methodFor → Result<DynamicMethod,…>"
+    },
+    {
+      "from": "dynamicfamily",
+      "to": "dynamic",
+      "kind": "contract",
+      "source": "docs/spec/lang/dispatch/typed-callables.md",
+      "label": "Checked receiver boundary"
+    },
+    {
+      "from": "method",
+      "to": "boundmethod",
+      "kind": "contract",
+      "source": "packages/universe/src/callable/method.telos",
+      "label": "bind → BoundMethod"
+    },
+    {
+      "from": "iter",
+      "to": "option",
+      "kind": "contract",
+      "source": "packages/universe/src/iteration/iter.telos",
+      "label": "next → Option<Item>"
+    }
+  ]
+}

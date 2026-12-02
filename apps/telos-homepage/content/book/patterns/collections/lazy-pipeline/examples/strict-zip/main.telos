@@ -1,0 +1,15 @@
+let left = List<Int>()
+left.append(1)
+left.append(2)
+let right = List<String>()
+right.append("A")
+right.append("B")
+
+let cursor = left.iter.zip(right.iter)
+let first = cursor.next.unwrap
+let second = cursor.next.unwrap
+System.print(first[0])
+System.print(first[1])
+System.print(second[0])
+System.print(second[1])
+System.print(cursor.next.isNone)

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "source-declaration-e35eb1951e753c160359",
+  "kind": "declaration-map",
+  "title": "LabeledPackView · source declaration",
+  "description": "Automatically projected from the lexical source outline. Signatures and source lines are retained as written; membership, visibility, conformance and compiler identity are not resolved.",
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/pack.telos"
+  ],
+  "source_links": [
+    {
+      "element": "declaration",
+      "path": "packages/universe/src/pack.telos",
+      "line": 20,
+      "text": "export data LabeledPackView<T> {"
+    },
+    {
+      "element": "member-1",
+      "path": "packages/universe/src/pack.telos",
+      "line": 21,
+      "text": "Empty"
+    },
+    {
+      "element": "member-2",
+      "path": "packages/universe/src/pack.telos",
+      "line": 22,
+      "text": "Entry(_ label: Symbol, _ value: T, _ rest: LabeledPack<T>)"
+    }
+  ],
+  "body": {
+    "declarations": [
+      {
+        "id": "declaration",
+        "label": "export data LabeledPackView<T> {",
+        "kind": "data",
+        "sections": [
+          {
+            "label": "Variants",
+            "members": [
+              {
+                "id": "member-1",
+                "label": "LabeledPackView::Empty",
+                "kind": "data",
+                "detail": "Empty"
+              },
+              {
+                "id": "member-2",
+                "label": "LabeledPackView::Entry(_, _, _)",
+                "kind": "data",
+                "detail": "Entry(_ label: Symbol, _ value: T, _ rest: LabeledPack<T>)"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

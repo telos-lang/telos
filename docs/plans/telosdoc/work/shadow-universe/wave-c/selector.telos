@@ -1,0 +1,149 @@
+//! First-class identities for dispatched operations.
+//!
+//! [`Selector`] names one exact operation shape. [`SelectorPattern`] matches
+//! sets of exact selectors for reflection and callable-family acquisition.
+
+from universe.pack import PositionalPack
+from universe.traits import Eq, Hash
+
+/// Raised when selector text is not valid exact-selector syntax.
+export class SelectorSyntaxError is Error {}
+
+/// Raised when selector components do not form a valid exact selector.
+export class SelectorFormationError is Error {}
+
+/// Base of a selector: a named member or the subscript base.
+export const native data SelectorBase {
+  Named(_ name: Symbol)
+  Subscript
+}
+
+/// The five exact selector kinds.
+export const native data SelectorKind {
+  Getter
+  Setter
+  Method
+  SubscriptGet
+  SubscriptSet
+}
+
+/// One structural slot. Positional slots precede labeled ones.
+export const native data SelectorSlot {
+  Positional
+  Label(_ name: Symbol)
+}
+
+/// Identifies one exact operation shape used for dispatch and reflection.
+///
+/// A selector's identity is exactly its base, operation kind, and ordered
+/// argument slots. Parameter types, generic arguments, route selection, and
+/// implementation identity are not part of a selector.
+///
+/// Rest-capable declarations do not create wildcard selectors. Every actual
+/// send still carries one exact selector.
+///
+/// ## When to use
+///
+/// Most source code uses ordinary member syntax and does not construct
+/// selectors directly. Use `Selector` when reflecting over methods, building
+/// messages, performing dynamic dispatch, or acquiring callable families.
+export const intrinsic data Selector internal(
+  base: SelectorBase,
+  kind: SelectorKind,
+  slots: PositionalPack<SelectorSlot>,
+)
+
+impl Selector {
+  /// Returns the canonical text for this exact selector.
+  ///
+  /// Passing this text to `Selector.parse` reconstructs the same selector.
+  native toString -> String
+
+  /// Returns a hash consistent with exact selector equality.
+  hash -> Int = toString.hash
+
+  /// Parses canonical exact-selector text.
+  ///
+  /// @returns The exact selector, or `SelectorSyntaxError` when `text` is not
+  /// valid selector syntax.
+  native Self.parse(_ text: String) -> Result<Selector, SelectorSyntaxError>
+
+  /// Builds an exact selector from structural components.
+  ///
+  /// The components are validated for legal slot order and compatibility
+  /// between the selector base and operation kind.
+  native Self.make(
+    base: SelectorBase,
+    kind: SelectorKind,
+    slots: PositionalPack<SelectorSlot>,
+  ) -> Result<Selector, SelectorFormationError>
+
+  /// Canonical interned dictionary symbol for this exact selector.
+  native symbol -> Symbol
+
+  /// Named base, or None for subscript selectors.
+  baseName -> Option<Symbol> {
+    match base {
+      SelectorBase::Named(name) => Some(name)
+      SelectorBase::Subscript => None
+    }
+  }
+
+  /// Returns the number of structural argument slots in this selector.
+  ///
+  /// A setter's assigned value is not included in this count.
+  arity -> Int { slots.size }
+
+  /// Number of positional slots in this exact selector.
+  native positionalCount -> Int
+
+  /// Ordered labels in this exact selector.
+  native labels -> PositionalPack<Symbol>
+}
+
+/// Describes a set of exact selectors for reflection and family acquisition.
+///
+/// Unlike [`Selector`], which identifies one exact operation, a
+/// `SelectorPattern` may match multiple selectors by base, kind, arity, or
+/// slot structure.
+///
+/// Patterns select or filter selector domains; they never change the identity
+/// of an actual send.
+export native data SelectorPattern internal()
+
+impl SelectorPattern {
+  /// Base symbol pattern.
+  native base -> Symbol
+
+  /// Constructs a selector pattern from `value`.
+  ///
+  /// @param value — Pattern specification.
+  /// @returns A selector pattern built from `value`.
+  native Self.call(_ value: Dynamic) -> SelectorPattern
+
+  /// Coerces `value` into a [`SelectorPattern`].
+  ///
+  /// @param value — Pattern specification.
+  /// @returns The canonical selector pattern for `value`.
+  native Self.from(_ value: Dynamic) -> SelectorPattern
+
+  /// Matches `other` selector against this pattern.
+  ///
+  /// @param other — The selector to match against.
+  /// @returns `true` if `other` satisfies this pattern; otherwise `false`.
+  native matches(_ other: Dynamic) -> Bool
+
+  /// String representation of this pattern.
+  native toString -> String
+
+  /// Equality comparison.
+  ///
+  /// @param other — The value to compare against.
+  native ==(_ other: Any) -> Bool
+
+  /// Hash code for this pattern.
+  native hash -> Int
+}
+
+impl Eq for Selector {}
+impl Hash for Selector {}

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "collections-iterator-overview",
+  "kind": "relation-graph",
+  "title": "Repeatable source, independent cursors",
+  "description": "Fresh cursors share source storage but own independent position and exhaustion; mutation safety is separate.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/collections/iterator/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "source",
+        "label": "List<Int>",
+        "kind": "class",
+        "rank": 0
+      },
+      {
+        "id": "a",
+        "label": "Cursor A",
+        "kind": "class",
+        "rank": 1
+      },
+      {
+        "id": "b",
+        "label": "Cursor B",
+        "kind": "class",
+        "rank": 1
+      }
+    ],
+    "relations": [
+      {
+        "from": "a",
+        "to": "source",
+        "kind": "dependency"
+      },
+      {
+        "from": "b",
+        "to": "source",
+        "kind": "dependency"
+      }
+    ]
+  }
+}

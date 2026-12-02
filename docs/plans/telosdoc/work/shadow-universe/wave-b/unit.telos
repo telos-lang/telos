@@ -1,0 +1,11 @@
+//! The one-valued `Unit` type.
+//!
+//! [`Unit`] is the empty tuple type and is commonly used when an operation
+//! completes without producing an informative result value.
+
+/// The type with exactly one value, written `()`.
+///
+/// `Unit` is the empty tuple type `Tuple<>`. It carries no informative
+/// payload and is commonly used as the result of an operation performed only
+/// for its effects.
+export intrinsic type Unit = Tuple<>

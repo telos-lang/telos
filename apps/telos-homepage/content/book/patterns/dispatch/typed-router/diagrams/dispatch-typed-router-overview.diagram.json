@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "dispatch-typed-router-overview",
+  "kind": "organization-map",
+  "title": "Registry admission and selection",
+  "description": "Registration, selection and checked delivery are separate steps. Missing or ambiguous routes are not successful dispatches.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-dispatch.md",
+    "apps/telos-homepage/content/book/patterns/dispatch/typed-router/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Registration",
+        "members": [
+          {
+            "label": "Handler metadata"
+          },
+          {
+            "label": "Selector and shape check"
+          }
+        ]
+      },
+      {
+        "label": "Selection",
+        "members": [
+          {
+            "label": "Runtime command type"
+          },
+          {
+            "label": "Most specific admitting handler"
+          }
+        ]
+      },
+      {
+        "label": "Delivery",
+        "members": [
+          {
+            "label": "Checked result"
+          },
+          {
+            "label": "Missing or ambiguous route error"
+          }
+        ]
+      }
+    ]
+  }
+}

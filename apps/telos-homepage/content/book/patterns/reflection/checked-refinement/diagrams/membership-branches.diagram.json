@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "id": "membership-branches",
+  "kind": "state-machine",
+  "title": "Membership test branches",
+  "description": "The successful branch can read Identifier.value after a fixed-target membership test. The other branch returns a separate description. This models control flow, not a mutable object state.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type-tests.md",
+    "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/runtime-type-witness.md"
+  ],
+  "body": {
+    "initial": "any",
+    "states": [
+      {
+        "id": "any",
+        "label": "candidate: Any",
+        "kind": "shape"
+      },
+      {
+        "id": "id",
+        "label": "Identifier branch",
+        "kind": "data",
+        "terminal": true
+      },
+      {
+        "id": "other",
+        "label": "Non-member branch",
+        "kind": "shape",
+        "terminal": true
+      }
+    ],
+    "transitions": [
+      {
+        "from": "any",
+        "to": "id",
+        "label": "is Identifier",
+        "guard": "true",
+        "effect": "Read candidate.value."
+      },
+      {
+        "from": "any",
+        "to": "other",
+        "label": "is Identifier",
+        "guard": "false",
+        "effect": "Use the non-member handling path."
+      }
+    ]
+  }
+}

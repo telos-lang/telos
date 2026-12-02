@@ -1,0 +1,19 @@
+const data Kind {
+  Approve
+  Refund
+}
+
+data Permission<P: Kind> private(_ principal: Int)
+
+impl<P: Kind> Permission<P> {
+  Self.issue(_ principal: Int, buyer: Bool) -> Option<Permission<P>> {
+    if not buyer or not (P === Kind::Approve) { return None }
+    Some(Permission<P>(principal))
+  }
+}
+
+fn approve(_ permission: Permission<Kind::Approve>) -> Int = permission.principal
+
+fn reject(_ permission: Permission<Kind::Refund>) -> Int {
+  approve(permission)
+}

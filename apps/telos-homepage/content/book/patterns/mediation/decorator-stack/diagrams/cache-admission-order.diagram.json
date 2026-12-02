@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "id": "cache-admission-order",
+  "kind": "sequence",
+  "title": "Authorization before cache access",
+  "description": "Illustrative alternative admission paths: an authorized request may read the cache; a revoked request is rejected before cache access. Choose either branch to step through its messages. This is not proof of an actual interceptor stack.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/proxies.md",
+    "apps/telos-homepage/content/book/patterns/mediation/decorator-stack/cache-authorization-order.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "caller",
+        "label": "Caller"
+      },
+      {
+        "id": "gate",
+        "label": "Admission gate"
+      },
+      {
+        "id": "cache",
+        "label": "Cache"
+      },
+      {
+        "id": "store",
+        "label": "Cache storage"
+      }
+    ],
+    "messages": [
+      {
+        "from": "caller",
+        "to": "gate",
+        "label": "request",
+        "kind": "call"
+      },
+      {
+        "from": "gate",
+        "to": "cache",
+        "label": "admitted request",
+        "kind": "call",
+        "detail": "Only after authority is checked."
+      },
+      {
+        "from": "cache",
+        "to": "store",
+        "label": "lookup(key)",
+        "kind": "call"
+      },
+      {
+        "from": "store",
+        "to": "cache",
+        "label": "cached answer",
+        "kind": "return"
+      },
+      {
+        "from": "cache",
+        "to": "gate",
+        "label": "answer",
+        "kind": "return"
+      },
+      {
+        "from": "gate",
+        "to": "caller",
+        "label": "answer",
+        "kind": "return"
+      },
+      {
+        "from": "gate",
+        "to": "caller",
+        "label": "admission denied",
+        "kind": "exception",
+        "detail": "No cache lookup or target delivery occurs on this authored path."
+      }
+    ],
+    "activations": [
+      {
+        "participant": "gate",
+        "start": 0,
+        "end": 6
+      },
+      {
+        "participant": "cache",
+        "start": 1,
+        "end": 4
+      },
+      {
+        "participant": "store",
+        "start": 2,
+        "end": 3
+      }
+    ],
+    "fragments": [
+      {
+        "kind": "alt",
+        "start": 1,
+        "end": 6,
+        "label": "Admission outcome",
+        "branches": [
+          {
+            "label": "Authorized cache hit",
+            "start": 1,
+            "end": 5
+          },
+          {
+            "label": "Revoked or denied",
+            "start": 6,
+            "end": 6
+          }
+        ]
+      }
+    ]
+  }
+}

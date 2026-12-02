@@ -1,0 +1,20 @@
+{
+  "scope": "Bounded semantic check attempt; no semantic result",
+  "compiler_sha256": "36378642ab575cb818602eb514832be3f4022c8b71f503a18508738fc4af7113",
+  "compiler_version": "telos 0.1.0\nBuilt at: 2026-12-01T07:11:02Z\nUniverse: live",
+  "baseline_head": "d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8",
+  "source": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/main.telos",
+  "sha256": "b667d3f69bc796719815c23d5ccd9f7a5443048f258fa5c893e659524b6e7cad",
+  "command": [
+    "target/debug/telos",
+    "dev",
+    "check",
+    "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/main.telos"
+  ],
+  "timeout_seconds": 25,
+  "observed_elapsed_seconds": 25.01134070800003,
+  "stdout": "",
+  "stderr": "",
+  "status": "inconclusive",
+  "observation": "Subprocess timed out with no captured diagnostic or output. No semantic acceptance or rejection established."
+}

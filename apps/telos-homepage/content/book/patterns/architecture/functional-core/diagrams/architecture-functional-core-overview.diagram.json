@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "architecture-functional-core-overview",
+  "kind": "organization-map",
+  "title": "Pure decision and effect boundary",
+  "description": "Decisions are values; the shell owns external effects and failure translation.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/objects/values.md",
+    "apps/telos-homepage/content/book/patterns/architecture/functional-core/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Input boundary",
+        "members": [
+          {
+            "label": "Read and validate inputs"
+          }
+        ]
+      },
+      {
+        "label": "Functional core",
+        "members": [
+          {
+            "label": "State + command → decision"
+          },
+          {
+            "label": "Value result"
+          }
+        ]
+      },
+      {
+        "label": "Effect shell",
+        "members": [
+          {
+            "label": "Persist changes"
+          },
+          {
+            "label": "Publish events"
+          },
+          {
+            "label": "Report external failure"
+          }
+        ]
+      }
+    ]
+  }
+}

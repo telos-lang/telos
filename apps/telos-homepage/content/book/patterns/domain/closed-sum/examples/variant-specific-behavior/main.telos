@@ -1,0 +1,16 @@
+data Expression {
+  Literal(_ value: Int)
+  Negated(_ expression: Expression)
+}
+
+impl Expression {
+  eval -> Int {
+    match self {
+      Literal(value) => value
+      Negated(expression) => -expression.eval
+    }
+  }
+}
+
+let expression: Expression = Negated(Literal(8))
+System.print(expression.eval)

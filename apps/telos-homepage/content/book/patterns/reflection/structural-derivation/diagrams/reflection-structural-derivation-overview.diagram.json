@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "reflection-structural-derivation-overview",
+  "kind": "matrix",
+  "title": "Snapshot changes at named paths",
+  "description": "Expected snapshot changes from the Weave example, not a passing execution receipt.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/reflection/structural.md",
+    "apps/telos-homepage/content/book/patterns/reflection/structural-derivation/README.md"
+  ],
+  "body": {
+    "row_axis": "Getter path",
+    "column_axis": "Comparison",
+    "columns": [
+      "Before",
+      "After",
+      "Delta"
+    ],
+    "rows": [
+      {
+        "label": ".radius",
+        "cells": [
+          {
+            "label": "2",
+            "status": "neutral"
+          },
+          {
+            "label": "3",
+            "status": "neutral"
+          },
+          {
+            "label": "Changed",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": ".area",
+        "cells": [
+          {
+            "label": "Derived from 2",
+            "status": "neutral"
+          },
+          {
+            "label": "Derived from 3",
+            "status": "neutral"
+          },
+          {
+            "label": "Changed",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": ".name",
+        "cells": [
+          {
+            "label": "Circle",
+            "status": "neutral"
+          },
+          {
+            "label": "Circle",
+            "status": "neutral"
+          },
+          {
+            "label": "Unchanged",
+            "status": "neutral"
+          }
+        ]
+      }
+    ]
+  }
+}

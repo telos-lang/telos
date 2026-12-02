@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 530" width="900" height="530" role="img" aria-labelledby="conditional-evidence-derivation-title conditional-evidence-derivation-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="conditional-evidence-derivation-title">Conditional evidence derivation</title><desc id="conditional-evidence-derivation-desc">Illustrative conditional conformance law. Element evidence is necessary for a provider whose declared conformance depends on it; the rule must actually exist and cannot be inferred from a similar representation.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Conditional evidence derivation</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="102" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Premises</text>
+<rect x="24" y="118" width="420" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="36" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">evidence</text>
+<text x="36" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">T |= Eq</text>
+<rect x="456" y="118" width="420" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="468" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">evidence</text>
+<text x="468" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Declared conditional conformance</text>
+<path d="M24 191 L876 191" fill="none" stroke="#657383" stroke-width="1.6"/>
+<text x="450" y="210" font-size="13" font-weight="600" text-anchor="middle" fill="#182432">Apply declared conditional rule</text>
+<text x="24" y="236" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Conclusion</text>
+<rect x="24" y="252" width="852" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="36" y="267" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">evidence</text>
+<text x="36" y="289" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Container&lt;T&gt; |= Eq</text>
+<text x="24" y="340" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Additional obligations</text>
+<rect x="24" y="356" width="420" height="60" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="378" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Check that the owning declaration</text>
+<text x="36" y="398" font-size="15" font-weight="600" text-anchor="start" fill="#182432">provides the rule.</text>
+<rect x="456" y="356" width="420" height="60" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="468" y="378" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Prove the required equality laws</text>
+<text x="468" y="398" font-size="15" font-weight="600" text-anchor="start" fill="#182432">independently.</text>
+<text x="24" y="458" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Illustrative conditional conformance law. Element evidence is necessary for a provider whose declared</text>
+<text x="24" y="476" font-size="13" font-weight="400" text-anchor="start" fill="#465566">conformance depends on it; the rule must actually exist and cannot be inferred from a similar</text>
+<text x="24" y="494" font-size="13" font-weight="400" text-anchor="start" fill="#465566">representation.</text>
+</svg>

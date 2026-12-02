@@ -1,0 +1,27 @@
+//! Live callable-family capabilities awaiting a receiver.
+//!
+//! [`UnboundFamily`] retains a typed selector-family capability without
+//! retaining an instance receiver.
+
+from .dispatch import Protocol
+from .family import Family
+from .spec import FamilySpec
+
+/// A live callable-family capability awaiting a receiver of type `S`.
+///
+/// `UnboundFamily<S, P>` retains the acquired selector fragment and capability
+/// but does not retain a receiver. Binding supplies only the receiver; it does
+/// not freeze an implementation or repeat selector-pattern acquisition.
+///
+/// Activation after binding remains ordinary live dispatch.
+export primitive class UnboundFamily<-S, +P> is Object
+  where P |= Protocol
+{
+  /// Canonical selector-domain specification acquired by this unbound family.
+  native spec -> FamilySpec
+
+  /// Binds this unbound family to `receiver`, returning a live [`Family`].
+  ///
+  /// @param receiver — Target receiver to bind.
+  native bind(_ receiver: S) -> Family<P>
+}

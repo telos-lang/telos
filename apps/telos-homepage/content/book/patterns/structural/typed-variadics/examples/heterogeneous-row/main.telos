@@ -1,0 +1,8 @@
+data ReportRow<*Ts>(_ cells: Pack<*Ts>)
+
+fn reportRow<*Ts>(*cells: *Ts) -> ReportRow<*Ts> {
+  ReportRow<*Ts>(cells)
+}
+
+let row: ReportRow<Int, String, Bool> = reportRow(7, "USD", true)
+System.print(row.cells.size)

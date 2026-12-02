@@ -1,0 +1,49 @@
+{
+  "id": "storage-freeze-boundary",
+  "kind": "storage-graph",
+  "title": "Mutable builder and frozen snapshot",
+  "description": "Illustrative freeze boundary: a builder has mutable storage, and a frozen value has stable storage. Later mutation must preserve the frozen value. The separate storage boxes do not assert the implementation always copies.",
+  "body": {
+    "nodes": [
+      {
+        "id": "builder",
+        "label": "Mutable builder",
+        "kind": "object"
+      },
+      {
+        "id": "snapshot",
+        "label": "Frozen snapshot",
+        "kind": "value"
+      },
+      {
+        "id": "mutable",
+        "label": "BoundedStorage<T>",
+        "kind": "object"
+      },
+      {
+        "id": "frozen",
+        "label": "FrozenStorage<T>",
+        "kind": "value"
+      }
+    ],
+    "references": [
+      {
+        "from": "builder",
+        "to": "mutable",
+        "label": "writes"
+      },
+      {
+        "from": "snapshot",
+        "to": "frozen",
+        "label": "reads"
+      }
+    ]
+  },
+  "scope": "illustrative",
+  "version": 1,
+  "sources": [
+    "packages/universe/src/collection/dense_storage.telos",
+    "docs/spec/lang/traits/collection-capabilities.md",
+    "apps/telos-homepage/content/book/patterns/collections/collection-builder/local-mutation-freeze.md"
+  ]
+}

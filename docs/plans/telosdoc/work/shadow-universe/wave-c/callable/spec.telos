@@ -1,0 +1,25 @@
+//! Selector-domain specifications retained by callable-family capabilities.
+//!
+//! [`FamilySpec`] records the selector pattern and dispatch side acquired by a
+//! family without exposing the hidden receiver or implementation identity.
+
+from universe.selector import SelectorPattern
+
+/// Dispatch side targeted by a family specification.
+export intrinsic data DispatchSide {
+  /// Instance-side receiver behavior.
+  Instance
+
+  /// Class-side behavior.
+  Class
+}
+
+/// Describes the selector domain and dispatch side retained by a callable
+/// family capability.
+export intrinsic data FamilySpec(
+  /// Canonical selector pattern describing the admitted selector domain.
+  pattern: SelectorPattern,
+
+  /// Dispatch side targeted by the family.
+  side: DispatchSide,
+)

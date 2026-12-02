@@ -1,0 +1,19 @@
+data USD()
+data EUR()
+data Amount<C: Type>(_ minorUnits: Int)
+data Rate<F: Type, T: Type> private(_ numerator: Int, _ denominator: Int)
+
+impl<F, T> Rate<F, T> {
+  Self.of(_ numerator: Int, over denominator: Int) -> Option<Rate<F, T>> {
+    if numerator <= 0 or denominator <= 0 { return None }
+    Some(Rate<F, T>(numerator, denominator))
+  }
+
+  convert(_ amount: Amount<F>) -> Amount<T>
+    = Amount<T>((amount.minorUnits * numerator) ~/ denominator)
+}
+
+match Rate<USD, EUR>.of(9, over: 10) {
+  Some(rate) => System.print(rate.convert(Amount<USD>(100)).minorUnits)
+  None => System.print("invalid rate")
+}

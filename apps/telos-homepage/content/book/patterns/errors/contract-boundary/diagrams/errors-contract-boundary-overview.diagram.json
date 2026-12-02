@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "errors-contract-boundary-overview",
+  "kind": "organization-map",
+  "title": "External failure translation",
+  "description": "Translate only the failures admitted by the boundary contract.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/diagnostic/README.md",
+    "apps/telos-homepage/content/book/patterns/errors/contract-boundary/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "External boundary",
+        "members": [
+          {
+            "label": "Untrusted input"
+          },
+          {
+            "label": "Raised external failure"
+          }
+        ]
+      },
+      {
+        "label": "Validation",
+        "members": [
+          {
+            "label": "Refine or reject"
+          },
+          {
+            "label": "Translate admitted error"
+          }
+        ]
+      },
+      {
+        "label": "Domain contract",
+        "members": [
+          {
+            "label": "Validated value"
+          },
+          {
+            "label": "Explicit failure"
+          }
+        ]
+      }
+    ]
+  }
+}

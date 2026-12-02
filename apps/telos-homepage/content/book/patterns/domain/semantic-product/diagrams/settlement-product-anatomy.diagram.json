@@ -1,0 +1,87 @@
+{
+  "id": "settlement-product-anatomy",
+  "kind": "declaration-map",
+  "title": "Structural state and behavioral observation",
+  "description": "The private-looking internal component remains part of the declared state. The observation method is not a fourth coordinate. This figure describes the source declaration, not an observed runtime result.",
+  "body": {
+    "declarations": [
+      {
+        "id": "envelope",
+        "label": "SettlementEnvelope",
+        "kind": "data",
+        "sections": [
+          {
+            "label": "Ordered structural components",
+            "members": [
+              {
+                "id": "order",
+                "label": "_ order: OrderId",
+                "kind": "shape"
+              },
+              {
+                "id": "amount",
+                "label": "_ amount: Money",
+                "kind": "shape"
+              },
+              {
+                "id": "hidden",
+                "label": "_ _internalReference: String",
+                "kind": "shape",
+                "detail": "Hidden component"
+              }
+            ]
+          },
+          {
+            "label": "Behavior",
+            "members": [
+              {
+                "id": "match",
+                "label": "matchesReference(_ candidate: String) -> Bool",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scope": "source-backed",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/product_shapes.telos",
+    "docs/spec/lang/product/model.md",
+    "apps/telos-homepage/content/book/patterns/domain/semantic-product/README.md"
+  ],
+  "source_links": [
+    {
+      "element": "envelope",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 26,
+      "text": "export data SettlementEnvelope("
+    },
+    {
+      "element": "order",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 27,
+      "text": "_ order: OrderId,"
+    },
+    {
+      "element": "amount",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 28,
+      "text": "_ amount: Money,"
+    },
+    {
+      "element": "hidden",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 29,
+      "text": "_ _internalReference: String,"
+    },
+    {
+      "element": "match",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 33,
+      "text": "matchesReference(_ candidate: String) -> Bool = _internalReference == candidate"
+    }
+  ]
+}

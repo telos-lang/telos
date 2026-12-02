@@ -1,0 +1,57 @@
+data Money(_ minorUnits: Int)
+data ValidatedAmount private(_ amount: Money)
+
+trait WorkflowStep {
+  type Input
+  type Output
+
+  run(_ input: Self::Input) -> Self::Output
+}
+
+data ValidateAmount()
+
+impl WorkflowStep for ValidateAmount {
+  type Input = Money
+  type Output = Option<ValidatedAmount>
+
+  run(_ input: Money) -> Option<ValidatedAmount> {
+    if input.minorUnits <= 0 { return None }
+    Some(ValidatedAmount(input))
+  }
+}
+
+data DiscountStep()
+
+impl WorkflowStep for DiscountStep {
+  type Input = Option<ValidatedAmount>
+  type Output = Option<Money>
+
+  run(_ input: Option<ValidatedAmount>) -> Option<Money> {
+    match input {
+      Some(value) => Some(Money(value.amount.minorUnits - value.amount.minorUnits ~/ 10))
+      None => None
+    }
+  }
+}
+
+data Pipeline<A, B>(
+  _ first: A,
+  _ second: B,
+)
+  where A |= WorkflowStep,
+        B |= WorkflowStep,
+        <A as WorkflowStep>::Output == <B as WorkflowStep>::Input
+
+impl<A, B> Pipeline<A, B>
+  where A |= WorkflowStep,
+        B |= WorkflowStep,
+        <A as WorkflowStep>::Output == <B as WorkflowStep>::Input
+{
+  run(_ input: A::Input) -> B::Output {
+    second.run(first.run(input))
+  }
+}
+
+fn reject() -> Pipeline<ValidateAmount, ValidateAmount> {
+  Pipeline<ValidateAmount, ValidateAmount>(ValidateAmount(), ValidateAmount()) // ERROR: Output != Input
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 875" width="660" height="875" role="img" aria-labelledby="indexed-order-lifecycle-title indexed-order-lifecycle-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="indexed-order-lifecycle-title">Phase-indexed order transitions</title><desc id="indexed-order-lifecycle-desc">The miniature begins with Order&lt;Pending&gt;, approves to Order&lt;Approved&gt;, then settles to an Int result. The final node is an observation endpoint, not a new Order type. The original Pending value is not consumed linearly.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Phase-indexed order transitions</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<circle cx="330.0" cy="106" r="5" fill="#586574"/>
+<path d="M330.0 112 L330.0 135" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<path d="M330.0 212 L330.0 312" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="337.0" y="252.0" width="86" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="380.0" y="266.0" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">approve(_)</text>
+<path d="M330.0 389 L330.0 489" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="337.0" y="429.0" width="79" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="376.5" y="443.0" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">settle(_)</text>
+<rect x="220.0" y="135" width="220" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="232.0" y="150" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="232.0" y="172" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Order&lt;Pending&gt;</text>
+<text x="232.0" y="194" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Initial state</text>
+<rect x="220.0" y="312" width="220" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="232.0" y="327" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="232.0" y="349" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Order&lt;Approved&gt;</text>
+<text x="232.0" y="371" font-size="12" font-weight="400" text-anchor="start" fill="#465566">State</text>
+<rect x="216.0" y="485" width="228" height="85" rx="11" fill="#FFFFFF" stroke="#657383"/>
+<rect x="220.0" y="489" width="220" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="232.0" y="504" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="232.0" y="526" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Settlement result</text>
+<text x="232.0" y="548" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Terminal</text>
+<text x="24" y="611" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Transition inventory</text>
+<text x="24" y="646" font-size="13" font-weight="600" text-anchor="start" fill="#182432">1. Order&lt;Pending&gt; → Order&lt;Approved&gt; · approve(_)</text>
+<text x="40" y="667" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Guard: admitted Pending input</text>
+<text x="40" y="688" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Construct an Approved value.</text>
+<text x="24" y="720" font-size="13" font-weight="600" text-anchor="start" fill="#182432">2. Order&lt;Approved&gt; → Settlement result · settle(_)</text>
+<text x="40" y="741" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Guard: admitted Approved input</text>
+<text x="40" y="762" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Return the order id.</text>
+<text x="24" y="803" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The miniature begins with Order&lt;Pending&gt;, approves to Order&lt;Approved&gt;,</text>
+<text x="24" y="821" font-size="13" font-weight="400" text-anchor="start" fill="#465566">then settles to an Int result. The final node is an observation endpoint,</text>
+<text x="24" y="839" font-size="13" font-weight="400" text-anchor="start" fill="#465566">not a new Order type. The original Pending value is not consumed linearly.</text>
+</svg>

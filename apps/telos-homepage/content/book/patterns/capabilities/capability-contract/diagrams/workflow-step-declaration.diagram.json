@@ -1,0 +1,76 @@
+{
+  "id": "workflow-step-declaration",
+  "kind": "declaration-map",
+  "title": "WorkflowStep declaration anatomy",
+  "description": "Source-linked declaration anatomy from the commerce example. Select the associated type or behavior to inspect its actual declaration line.",
+  "body": {
+    "declarations": [
+      {
+        "id": "workflow",
+        "label": "WorkflowStep",
+        "kind": "trait",
+        "detail": "Named capability",
+        "sections": [
+          {
+            "label": "Associated types",
+            "members": [
+              {
+                "id": "input",
+                "label": "type Input",
+                "kind": "shape"
+              },
+              {
+                "id": "output",
+                "label": "type Output",
+                "kind": "shape"
+              }
+            ]
+          },
+          {
+            "label": "Required behavior",
+            "members": [
+              {
+                "id": "run",
+                "label": "run(_ input: Self::Input) -> Self::Output",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scope": "source-backed",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/capability_workflow.telos",
+    "docs/spec/lang/objects/traits.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/law-bearing-trait.md"
+  ],
+  "source_links": [
+    {
+      "element": "workflow",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 7,
+      "text": "export trait WorkflowStep {"
+    },
+    {
+      "element": "input",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 8,
+      "text": "type Input"
+    },
+    {
+      "element": "output",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 9,
+      "text": "type Output"
+    },
+    {
+      "element": "run",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 10,
+      "text": "run(_ input: Self::Input) -> Self::Output"
+    }
+  ]
+}

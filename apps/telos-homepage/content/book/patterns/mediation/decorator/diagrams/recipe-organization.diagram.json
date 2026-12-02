@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "id": "decorator-recipes",
+  "kind": "organization-map",
+  "title": "Decorator recipe organization",
+  "description": "An editorial grouping, not a type hierarchy. The mechanisms can be reused across several observation, policy, and operational recipes. Decorator Stack is a separate related family.",
+  "sources": [
+    "apps/telos-homepage/content/book/patterns/chapter-catalogue.json",
+    "apps/telos-homepage/content/book/patterns/mediation/decorator/README.md"
+  ],
+  "scope": "editorial",
+  "body": {
+    "groups": [
+      {
+        "label": "Implementation mechanisms",
+        "kind": "neutral",
+        "members": [
+          {
+            "label": "Semantic Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Associated-Type-Preserving Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Typed Interceptor Decorator",
+            "kind": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Observation",
+        "kind": "neutral",
+        "members": [
+          {
+            "label": "Logging Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Tracing Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Metrics Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Auditing Decorator",
+            "kind": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Policy and contract",
+        "kind": "neutral",
+        "members": [
+          {
+            "label": "Contract Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Authorization Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Argument-Normalizing Decorator",
+            "kind": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Operational behavior",
+        "kind": "neutral",
+        "members": [
+          {
+            "label": "Memoizing Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Retry Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Timeout Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Transaction Decorator",
+            "kind": "neutral"
+          },
+          {
+            "label": "Single-Flight Decorator",
+            "kind": "neutral"
+          }
+        ]
+      }
+    ]
+  }
+}

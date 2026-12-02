@@ -1,0 +1,487 @@
+//! Source-side iteration and traversal algorithms.
+//!
+//! [`Iterate`] describes values that can provide an [`Iter`] cursor and
+//! supplies common traversal operations in terms of that cursor.
+
+from .iter import Iter
+from .indexed import IndexedIter
+from universe.traits import Hash
+from universe.text.builder import StringBuilder
+from universe.diagnostic.argument import ArgumentError
+
+/// Describes a value that can provide an iterator over its items.
+///
+/// `Iterate` is the source-side iteration capability. Its `iter` property
+/// produces the cursor used to traverse the source in iteration order.
+///
+/// `Iterate` does **not** by itself promise repeatable traversal. Collections
+/// typically return a fresh independent cursor, while an [`Iter`] may conform
+/// to `Iterate` by returning itself.
+///
+/// Concrete source types should document whether successive calls to `iter`
+/// are independent when that distinction matters.
+///
+/// ## When to use
+///
+/// Accept `Iterate` when an algorithm needs to traverse a source but should
+/// not require a particular collection representation. Accept [`Iter`] when
+/// the caller is explicitly handing over a traversal already in progress.
+trait Iterate
+  where
+    Self::Cursor |= Iter,
+    <Self::Cursor as Iter>::Item == Self::Item
+{
+  /// Type of item produced by this source.
+  type Item
+
+  /// Iterator type used to traverse this source.
+  type Cursor
+
+  /// Returns an iterator over this source in iteration order.
+  iter -> Self::Cursor
+
+  /// Creates an iterator that pairs each item with its zero-based index.
+  ///
+  /// @returns An indexed cursor over this iterable.
+  indexed -> IndexedIter<Self::Cursor> = IndexedIter(self.iter)
+
+  /// Calls `f` once for each item in iteration order.
+  ///
+  /// @param f Callback invoked with each item.
+  /// @returns `Unit` after iteration completes.
+  each(_ f: (Self::Item) -> Unit) -> Unit {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      f.call(val)
+      step = it.next
+    }
+    return ()
+  }
+
+  /// Calls `f` with each zero-based index and corresponding item.
+  ///
+  /// @param f Callback invoked with an index and item.
+  /// @returns `Unit` after iteration completes.
+  each(indexed f: (Int, Self::Item) -> Unit) -> Unit {
+    let mut it = self.iter
+    let mut step = it.next
+    let mut index = 0
+    while step.isSome {
+      let mut val = step.unwrap
+      f.call(index, val)
+      index = index + 1
+      step = it.next
+    }
+    return ()
+  }
+
+  /// Tests whether iteration yields an item equal to `x` under ordinary `==`.
+  ///
+  /// This is a linear traversal operation. Hash-keyed collections may provide
+  /// more specialized membership operations with canonical key-equivalence
+  /// semantics.
+  contains(_ x: Self::Item) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if val == x { return true }
+      step = it.next
+    }
+    return false
+  }
+
+  /// Tests whether any item equals `x`.
+  ///
+  /// @param x Value to search for.
+  /// @returns `true` when an equal item is present.
+  includes(_ x: Self::Item) -> Bool = self.contains(x)
+
+  /// Counts all items by traversing the source.
+  ///
+  /// This operation does not use a collection's stored size unless the concrete
+  /// type overrides it. It does not terminate for an unbounded source.
+  count -> Int {
+    let mut it = self.iter
+    let mut n = 0
+    let mut step = it.next
+    while step.isSome {
+      n = n + 1
+      step = it.next
+    }
+    return n
+  }
+
+  /// Counts items for which `f` returns true.
+  ///
+  /// @param f Predicate tested for each item.
+  /// @returns The number of matching items.
+  count(where f: (Self::Item) -> Bool) -> Int {
+    let mut it = self.iter
+    let mut n = 0
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { n = n + 1 }
+      step = it.next
+    }
+    return n
+  }
+
+  /// Returns the first item satisfying `f` in iteration order.
+  ///
+  /// Traversal stops when a match is found.
+  ///
+  /// @returns The first matching item, or `None` when there is no match.
+  find(where f: (Self::Item) -> Bool) -> Option<Self::Item> {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return Some(val) }
+      step = it.next
+    }
+    return None
+  }
+
+  /// Returns the zero-based position of the first item matching `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns The first matching index, or `None` when there is no match.
+  index(where f: (Self::Item) -> Bool) -> Option<Int> {
+    let mut it = self.iter
+    let mut index = 0
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return Some(index) }
+      index = index + 1
+      step = it.next
+    }
+    return None
+  }
+
+  /// Tests whether at least one item satisfies `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns `true` when any item matches.
+  any(where f: (Self::Item) -> Bool) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return true }
+      step = it.next
+    }
+    return false
+  }
+
+  /// Tests whether every item satisfies `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns `true` when all items match, including for an empty iterable.
+  all(where f: (Self::Item) -> Bool) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if not f.call(val) { return false }
+      step = it.next
+    }
+    return true
+  }
+
+  /// Tests whether no item satisfies `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns `true` when no item matches, including for an empty iterable.
+  none(where f: (Self::Item) -> Bool) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return false }
+      step = it.next
+    }
+    return true
+  }
+
+  /// Returns the element at zero-based iterator position `n`.
+  /// Returns the item at zero-based iterator position `n`.
+  ///
+  /// @param n Non-negative item position.
+  /// @returns The item at that position, or `None` when the iterable ends first.
+  /// @raises ArgumentError — When `n` is negative or not an integer.
+  nth(_ n: Int) -> Option<Self::Item> {
+    if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
+      throw ArgumentError("nth: n must be a non-negative integer")
+    }
+    let mut it = self.iter
+    let mut rem = n
+    while rem > 0 {
+      let mut step = it.next
+      if step.isNone { return None }
+      rem = rem - 1
+    }
+    return it.next
+  }
+
+  /// Returns the last item, or `None` when the iterable is empty.
+  ///
+  /// @returns The last item when present.
+  lastOption -> Option<Self::Item> {
+    let mut it = self.iter
+    let mut step = it.next
+    if step.isNone { return None }
+    let mut lastVal = step.unwrap
+    step = it.next
+    while step.isSome {
+      lastVal = step.unwrap
+      step = it.next
+    }
+    return Some(lastVal)
+  }
+
+  /// Folds items from left to right into an accumulator.
+  ///
+  /// @typeparam R Accumulator type.
+  /// @param initial Initial accumulator value.
+  /// @param f Callback combining the accumulator and each item.
+  /// @returns The final accumulator.
+  fold<R>(initial initial: R, using f: (R, Self::Item) -> R) -> R {
+    let mut it = self.iter
+    let mut acc = initial
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      acc = f.call(acc, val)
+      step = it.next
+    }
+    return acc
+  }
+
+  /// Reduces items from left to right without a separate initial value.
+  ///
+  /// @param f Callback combining the accumulated value and next item.
+  /// @returns The reduced value, or `None` when the iterable is empty.
+  reduce(using f: (Self::Item, Self::Item) -> Self::Item) -> Option<Self::Item> {
+    let mut it = self.iter
+    let mut firstStep = it.next
+    if firstStep.isNone { return None }
+    let mut acc = firstStep.unwrap
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      acc = f.call(acc, val)
+      step = it.next
+    }
+    return Some(acc)
+  }
+
+  /// Concatenates each item's string representation without a separator.
+  ///
+  /// @returns The joined string.
+  join -> String = self.join("")
+
+  /// Joins each item's string representation with `sep` between items.
+  ///
+  /// @param sep Separator inserted between adjacent items.
+  /// @returns The joined string, or an empty string for an empty iterable.
+  join(_ sep: String) -> String {
+    let mut it = self.iter
+    let mut step = it.next
+    if step.isNone { return "" }
+    let mut sb = StringBuilder()
+    let mut first = true
+    while step.isSome {
+      let val = step.unwrap
+      if not first {
+        sb.append(sep)
+      }
+      first = false
+      sb.append(val.toString)
+      step = it.next
+    }
+    return sb.toString
+  }
+
+  /// Groups items by the key returned from `block`.
+  ///
+  /// @param block Produces a grouping key for each item.
+  /// @returns A map from keys to lists of matching items in source order.
+  group<K>(by block: (Self::Item) -> K) -> Map<K, List<Self::Item>>
+    where K |= Hash
+  {
+    return IterSupport.group(self, by: block)
+  }
+
+  /// Splits items into matching and non-matching lists in source order.
+  ///
+  /// @param predicate Test applied to each item.
+  /// @returns A pair containing accepted items followed by rejected items.
+  partition(where predicate: (Self::Item) -> Bool) -> (List<Self::Item>, List<Self::Item>) {
+    return IterSupport.partition(self, where: predicate)
+  }
+
+  /// Collects the items into a set.
+  ///
+  /// @returns A set containing the distinct items.
+  toSet -> Set<Self::Item>
+    where Self::Item |= Hash
+  {
+    return IterSupport.toSet(self)
+  }
+
+  /// Collects key-value entries into a map, failing on duplicate keys.
+  ///
+  /// @returns The map, or `DuplicateKeyError` for the first repeated key.
+  toMap<K, V> -> Result<Map<K, V>, DuplicateKeyError>
+    where Self::Item == (key: K, value: V), K |= Hash
+  {
+    let mut result = MutMap<K, V>()
+
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut entry = step.unwrap
+      let mut key = entry.key
+      if result.containsKey(key) {
+        return Result::Error(DuplicateKeyError(key))
+      }
+      result.insert(entry.value, for: key)
+      step = it.next
+    }
+    return Result::Ok(result.freeze)
+  }
+
+  /// Collects entries into a map, merging values for repeated keys.
+  ///
+  /// @param block Combines the existing and incoming values for a key.
+  /// @returns A map containing the collected entries.
+  toMap<K, V>(merging block: (V, V) -> V) -> Map<K, V>
+    where Self::Item == (key: K, value: V), K |= Hash
+  {
+    let mut it = self.iter
+    let mut result = MutMap<K, V>()
+    let mut step = it.next
+    while step.isSome {
+      let mut entry = step.unwrap
+      let mut key = entry.key
+      let mut val = entry.value
+      result.get(key).match(
+        some: |existingVal| {
+          let mut merged = block.call(existingVal, val)
+          result.insert(merged, for: key)
+        },
+        none: || {
+          result.insert(val, for: key)
+        }
+      )
+      step = it.next
+    }
+    return result.freeze
+  }
+
+  /// Collects the items into a list.
+  ///
+  /// @returns A list containing items in iteration order.
+  toList -> List<Self::Item> = IterSupport.collect(self)
+}
+
+/// Typed helpers for [`Iterate`] defaults. A default method cannot name
+/// `Self::Item` in a local, so the typed result list is built here, where the
+/// iterable is an ordinary type parameter.
+class IterSupport {
+  /// Collects every element of `source` into a list typed by its item.
+  ///
+  /// @typeparam I Iterable source type.
+  /// @param source Values to collect.
+  /// @returns A list containing source items in iteration order.
+  Self.collect<I>(_ source: I) -> List< <I as Iterate>::Item>
+    where I |= Iterate
+  {
+    let mut it = source.iter
+    let mut result = List< <I as Iterate>::Item>()
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      result.append(val)
+      step = it.next
+    }
+    return result
+  }
+
+  Self.toSet<I>(_ source: I) -> Set< <I as Iterate>::Item>
+    where I |= Iterate, <I as Iterate>::Item |= Hash
+  {
+    let mut result = MutSet< <I as Iterate>::Item>()
+    let mut it = source.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      result.insert(val)
+      step = it.next
+    }
+    return result.freeze
+  }
+
+  Self.group<I, K>(_ source: I, by block: (<I as Iterate>::Item) -> K) -> Map<K, List< <I as Iterate>::Item>>
+    where I |= Iterate, K |= Hash
+  {
+    let mut it = source.iter
+    let mut result = MutMap<K, List< <I as Iterate>::Item>>()
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      let mut key = block.call(val)
+      result.get(key).match(
+        some: |list| {
+          list.append(val)
+          val
+        },
+        none: || {
+          let mut new_list = List< <I as Iterate>::Item>()
+          result.insert(new_list, for: key)
+          new_list.append(val)
+          val
+        }
+      )
+      step = it.next
+    }
+    return result.freeze
+  }
+
+  Self.partition<I>(_ source: I, where predicate: (<I as Iterate>::Item) -> Bool) -> (List< <I as Iterate>::Item>, List< <I as Iterate>::Item>)
+    where I |= Iterate
+  {
+    let mut accepted = List< <I as Iterate>::Item>()
+    let mut rejected = List< <I as Iterate>::Item>()
+
+    let mut it = source.iter
+    while let Option::Some(val) = it.next {
+      if predicate.call(val) {
+        accepted.append(val)
+      } else {
+        rejected.append(val)
+      }
+    }
+
+    return (accepted, rejected)
+  }
+}
+
+impl<I> Iterate for I
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+  type Cursor = I
+
+  /// Uses the iterable cursor itself as its iteration cursor.
+  ///
+  /// @returns This iterator value.
+  iter -> I = self
+}
+
+export Iterate

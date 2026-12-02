@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 709" width="660" height="709" role="img" aria-labelledby="revocable-grant-title revocable-grant-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="revocable-grant-title">Revocable capability state</title><desc id="revocable-grant-desc">Revocation changes future admission for the delegated grant. The receiver's owner authority remains distinct, and in-flight behavior is outside this model.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Revocable capability state</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<circle cx="330.0" cy="106" r="5" fill="#586574"/>
+<path d="M330.0 112 L330.0 135" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<path d="M440.0 173.5 L450.0 173.5 L450.0 125 L330.0 125 L330.0 135" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="457.0" y="139.25" width="58" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="486.0" y="153.25" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">invoke</text>
+<path d="M330.0 212 L330.0 302 L318.0 302 L318.0 312" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="337.0" y="247.0" width="58" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="366.0" y="261.0" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">revoke</text>
+<path d="M440.0 350.5 L450.0 350.5 L450.0 302 L342.0 302 L342.0 312" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="457.0" y="316.25" width="58" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="486.0" y="330.25" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">invoke</text>
+<rect x="220.0" y="135" width="220" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="232.0" y="150" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="232.0" y="172" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Live grant</text>
+<text x="232.0" y="194" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Initial state</text>
+<rect x="220.0" y="312" width="220" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="232.0" y="327" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="232.0" y="349" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Revoked grant</text>
+<text x="232.0" y="371" font-size="12" font-weight="400" text-anchor="start" fill="#465566">State</text>
+<text x="24" y="434" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Transition inventory</text>
+<text x="24" y="469" font-size="13" font-weight="600" text-anchor="start" fill="#182432">1. Live grant → Live grant · invoke</text>
+<text x="40" y="490" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Guard: admitted route</text>
+<text x="40" y="511" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Forward to target.</text>
+<text x="24" y="543" font-size="13" font-weight="600" text-anchor="start" fill="#182432">2. Live grant → Revoked grant · revoke</text>
+<text x="24" y="575" font-size="13" font-weight="600" text-anchor="start" fill="#182432">3. Revoked grant → Revoked grant · invoke</text>
+<text x="40" y="596" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Reject; do not forward.</text>
+<text x="24" y="637" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Revocation changes future admission for the delegated grant. The</text>
+<text x="24" y="655" font-size="13" font-weight="400" text-anchor="start" fill="#465566">receiver's owner authority remains distinct, and in-flight behavior is</text>
+<text x="24" y="673" font-size="13" font-weight="400" text-anchor="start" fill="#465566">outside this model.</text>
+</svg>

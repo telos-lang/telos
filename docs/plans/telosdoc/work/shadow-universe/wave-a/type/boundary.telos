@@ -1,0 +1,21 @@
+//! The gradual typing boundary.
+//!
+//! [`Dynamic`] marks a boundary where precise static type information is
+//! intentionally deferred. It is not an ordinary proper type value.
+
+/// Identifies type-system boundary markers that are not ordinary proper types.
+export const intrinsic data Boundary {
+  /// The gradual boundary where precise static type information is deferred.
+  Dynamic
+}
+
+/// Marks a gradual typing boundary.
+///
+/// `Dynamic` allows a value to cross a boundary where its precise static type
+/// is intentionally not tracked. Static guarantees are recovered only when
+/// the value crosses back into statically typed code.
+///
+/// `Dynamic` is not a proper type value and is not an inhabitant of [`Type`].
+/// Use [`Any`] when an API is statically known to accept every Telos value;
+/// use `Dynamic` only when static type information is intentionally deferred.
+export const Dynamic = Boundary::Dynamic

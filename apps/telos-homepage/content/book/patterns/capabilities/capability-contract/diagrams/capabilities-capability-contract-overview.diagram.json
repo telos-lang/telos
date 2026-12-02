@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "capabilities-capability-contract-overview",
+  "kind": "anatomy",
+  "title": "Capability contract and obligations",
+  "description": "Conformance and associated members are distinct from behavioral laws that need independent evidence.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/objects/traits.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Associated members",
+        "members": [
+          {
+            "label": "Input"
+          },
+          {
+            "label": "Output"
+          }
+        ]
+      },
+      {
+        "label": "Required behavior",
+        "members": [
+          {
+            "label": "run(_ input: Input) → Output"
+          }
+        ]
+      },
+      {
+        "label": "Provider obligations",
+        "members": [
+          {
+            "label": "Conformance evidence"
+          },
+          {
+            "label": "Behavioral laws"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "id": "invoice-coordinate-expansion",
+  "kind": "coordinate-map",
+  "title": "Record expansion with member-level mapping",
+  "description": "The actual InvoiceFields declaration expands DocumentIdentity and DocumentDates, then adds total. Each named coordinate retains its provenance and type.",
+  "body": {
+    "source_label": "Contributing fragments",
+    "target_label": "InvoiceFields",
+    "source": [
+      {
+        "id": "a-order",
+        "label": "order",
+        "kind": "shape",
+        "type": "OrderId"
+      },
+      {
+        "id": "a-customer",
+        "label": "customer",
+        "kind": "shape",
+        "type": "CustomerId"
+      },
+      {
+        "id": "a-issued",
+        "label": "issuedAt",
+        "kind": "shape",
+        "type": "OrderTime"
+      },
+      {
+        "id": "a-due",
+        "label": "dueAt",
+        "kind": "shape",
+        "type": "OrderTime"
+      },
+      {
+        "id": "a-total",
+        "label": "total",
+        "kind": "shape",
+        "type": "Money"
+      }
+    ],
+    "target": [
+      {
+        "id": "b-order",
+        "label": "order",
+        "kind": "shape",
+        "type": "OrderId"
+      },
+      {
+        "id": "b-customer",
+        "label": "customer",
+        "kind": "shape",
+        "type": "CustomerId"
+      },
+      {
+        "id": "b-issued",
+        "label": "issuedAt",
+        "kind": "shape",
+        "type": "OrderTime"
+      },
+      {
+        "id": "b-due",
+        "label": "dueAt",
+        "kind": "shape",
+        "type": "OrderTime"
+      },
+      {
+        "id": "b-total",
+        "label": "total",
+        "kind": "shape",
+        "type": "Money"
+      }
+    ],
+    "mappings": [
+      {
+        "from": "a-order",
+        "to": "b-order"
+      },
+      {
+        "from": "a-customer",
+        "to": "b-customer"
+      },
+      {
+        "from": "a-issued",
+        "to": "b-issued"
+      },
+      {
+        "from": "a-due",
+        "to": "b-due"
+      },
+      {
+        "from": "a-total",
+        "to": "b-total"
+      }
+    ]
+  },
+  "scope": "source-backed",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/product_shapes.telos",
+    "docs/spec/lang/product/composition.md",
+    "apps/telos-homepage/content/book/patterns/structural/shape-composition/nominal-product-expansion.md"
+  ],
+  "source_links": [
+    {
+      "element": "a-order",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 7,
+      "text": "order: OrderId"
+    },
+    {
+      "element": "b-order",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 7,
+      "text": "order: OrderId"
+    },
+    {
+      "element": "a-customer",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 8,
+      "text": "customer: CustomerId"
+    },
+    {
+      "element": "b-customer",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 8,
+      "text": "customer: CustomerId"
+    },
+    {
+      "element": "a-issued",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 12,
+      "text": "issuedAt: OrderTime"
+    },
+    {
+      "element": "b-issued",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 12,
+      "text": "issuedAt: OrderTime"
+    },
+    {
+      "element": "a-due",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 13,
+      "text": "dueAt: OrderTime"
+    },
+    {
+      "element": "b-due",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 13,
+      "text": "dueAt: OrderTime"
+    },
+    {
+      "element": "a-total",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 19,
+      "text": "total: Money"
+    },
+    {
+      "element": "b-total",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 19,
+      "text": "total: Money"
+    }
+  ]
+}

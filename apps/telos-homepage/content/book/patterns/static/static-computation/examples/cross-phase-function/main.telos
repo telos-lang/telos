@@ -1,0 +1,12 @@
+const fn add(_ left: Int, _ right: Int) -> Int = left + right
+
+const expected = add(20, 22)
+
+fn compute(_ value: Int) -> Int {
+  add(value, 22)
+}
+
+let actual = compute(20)
+System.print(expected)
+System.print(actual)
+System.print(expected == actual)

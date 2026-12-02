@@ -1,0 +1,78 @@
+//! Live receiver-bound callable-family capabilities.
+//!
+//! [`Family<P>`] captures one receiver and a typed selector-domain capability.
+//! Each activation performs ordinary live dispatch rather than invoking a
+//! frozen method implementation.
+
+from universe.selector import Selector, SelectorPattern
+from .dispatch import Protocol
+from .spec import FamilySpec
+
+/// A live callable capability over selector fragment `P`, bound to one receiver.
+///
+/// A `Family<P>` captures a receiver and the callable operations admitted by
+/// protocol fragment `P`. Activating the family performs a normal live send to
+/// that receiver, including ordinary route selection.
+///
+/// The family therefore captures **operation capability and receiver**, not one
+/// frozen method implementation.
+///
+/// A [`Method`] is different: it represents one acquired exact implementation
+/// arm, while a `Family` remains live virtual dispatch.
+export primitive class Family<+P> is Function
+  where P |= Protocol
+{
+  /// Canonical selector-domain specification acquired by this family.
+  native spec -> FamilySpec
+
+  /// Returns a live family restricted to the required closed surface of `Q`.
+  ///
+  /// Restriction is proven from the capability already held by this family; it
+  /// does not reacquire behavior from the hidden receiver and never widens the
+  /// selector domain.
+  native restrict<Q>() -> Family<Q::Closed>
+    where Q |= Protocol,
+          P <: Q::Requirements::Open
+
+  /// Returns the exact selector retained by this family, when the capability
+  /// is exact-selector scoped.
+  native selector -> Option<Selector>
+
+  /// Returns the selector pattern retained by this family, when the capability
+  /// is pattern scoped.
+  native pattern -> Option<SelectorPattern>
+
+  /// Indicates whether this family resolution was exact.
+  native isExact -> Bool
+
+  /// Invokes the family zero-argument getter.
+  native get() -> Dynamic
+
+  /// Invokes the family setter with `method`.
+  ///
+  /// @param method — Method or value to assign.
+  native set(_ method: Dynamic) -> Dynamic
+
+  /// Reads the current value from this family.
+  native value -> Dynamic
+
+  /// Sets the value on this family.
+  ///
+  /// @param newValue — Value to assign.
+  native value=(_ newValue: Dynamic) -> Dynamic
+
+  /// Invokes the family getter using a dynamic call shape.
+  ///
+  /// The call shape is selected at runtime and has no fixed Tuple specialization here.
+  ///
+  /// @param shape — Runtime argument shape descriptor.
+  native get(_ shape: Dynamic) -> Dynamic
+
+  /// Invokes the family setter using a dynamic call shape.
+  ///
+  /// The call shape is selected at runtime and has no fixed Tuple specialization here.
+  ///
+  /// @param shape — Runtime argument shape descriptor.
+  /// @param value — Value to assign.
+  native set(_ shape: Dynamic, _ value: Dynamic) -> Dynamic
+}

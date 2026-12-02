@@ -1,0 +1,67 @@
+{
+  "id": "associated-evidence-derivation",
+  "kind": "derivation",
+  "title": "Evidence for a well-formed typed pipeline",
+  "description": "The Pipeline formation contract requires two independent conformances and equality of the intermediate associated types. The conclusion represents formation under the written premises; no behavioral law is inferred.",
+  "body": {
+    "premises": [
+      {
+        "id": "a",
+        "label": "A |= WorkflowStep",
+        "kind": "evidence"
+      },
+      {
+        "id": "b",
+        "label": "B |= WorkflowStep",
+        "kind": "evidence"
+      },
+      {
+        "id": "eq",
+        "label": "<A as WorkflowStep>::Output == <B as WorkflowStep>::Input",
+        "kind": "evidence"
+      }
+    ],
+    "rule": "Pipeline<A, B> formation constraint",
+    "conclusion": {
+      "id": "conclusion",
+      "label": "Pipeline<A, B>",
+      "kind": "data"
+    },
+    "obligations": [
+      "Behavioral correctness of each stage remains separate."
+    ]
+  },
+  "scope": "source-backed",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/capability_workflow.telos",
+    "docs/spec/lang/typing/generic-constraints.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/associated-stage-composition.md"
+  ],
+  "source_links": [
+    {
+      "element": "a",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 45,
+      "text": "where A |= WorkflowStep, B |= WorkflowStep, <A as WorkflowStep>::Output == <B as WorkflowStep>::Input"
+    },
+    {
+      "element": "b",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 45,
+      "text": "where A |= WorkflowStep, B |= WorkflowStep, <A as WorkflowStep>::Output == <B as WorkflowStep>::Input"
+    },
+    {
+      "element": "eq",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 45,
+      "text": "where A |= WorkflowStep, B |= WorkflowStep, <A as WorkflowStep>::Output == <B as WorkflowStep>::Input"
+    },
+    {
+      "element": "conclusion",
+      "path": "examples/ecom/src/capability_workflow.telos",
+      "line": 44,
+      "text": "export data Pipeline<A, B>(_ first: A, _ second: B)"
+    }
+  ]
+}

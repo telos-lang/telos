@@ -1,0 +1,35 @@
+//! Roots of nominal product and sum data values.
+//!
+//! [`Data`] values are immutable values whose complete semantic state comes
+//! from their declared components. [`SumData`] adds a closed variant choice.
+
+from universe.value import Value
+
+/// The root of immutable data values whose complete state comes from declared components.
+///
+/// A concrete product `data` value is defined by its declared components
+/// after generic substitution. Components remain part of the value's semantic
+/// state even when their source access is private.
+///
+/// `Data` extends [`Value`], so data values do not acquire identity from a
+/// particular allocation and cannot be observably mutated in place.
+///
+/// ## When to use
+///
+/// Use a `data` declaration when the value's state is exactly its declared
+/// components. Use an ordinary `class` under [`Object`] when identity or
+/// mutable instance state is part of the abstraction.
+export primitive abstract base class Data is Value {}
+
+/// The root of closed sum data types with distinct variants.
+///
+/// A sum value belongs to exactly one variant of its declaration. The active
+/// variant and that variant's declared components form the value's semantic
+/// state.
+///
+/// `Option`, `Result`, `Bool`, and user-defined sum `data` declarations are
+/// representative sum values.
+///
+/// Like all [`Data`], sum values are immutable values rather than
+/// identity-bearing objects.
+export primitive abstract base class SumData is Data {}

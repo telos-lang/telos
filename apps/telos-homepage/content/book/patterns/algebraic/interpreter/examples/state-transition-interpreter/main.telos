@@ -1,0 +1,16 @@
+data Account(_ balance: Int)
+data Command {
+  Deposit(_ amount: Int)
+  Withdraw(_ amount: Int)
+}
+
+fn apply(_ command: Command, on account: Account) -> Account {
+  match command {
+    Deposit(amount) => Account(account.balance + amount)
+    Withdraw(amount) => Account(account.balance - amount)
+  }
+}
+let old = Account(10)
+let updated = apply(Deposit(5), on: old)
+System.print(old.balance)
+System.print(updated.balance)

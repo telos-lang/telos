@@ -1,0 +1,1 @@
+import {BookNav} from "@/components/book-nav";import {navData} from "@/lib/content";export default function Layout({children}:{children:React.ReactNode}){return <div className="book-layout"><BookNav pages={navData()}/>{children}</div>}

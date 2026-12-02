@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 908 876" width="908" height="876" role="img" aria-labelledby="independent-cursors-title independent-cursors-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="independent-cursors-title">Independent cursor pulls</title><desc id="independent-cursors-desc">Selected calls from the cursor factory miniature: two List.iter results have independent positions. The List is shared; mutation during traversal is a separate policy.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Independent cursor pulls</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<rect x="36" y="87" width="191" height="55" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="109" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Consumer</text>
+<rect x="251" y="87" width="191" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="263" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="263" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">List&lt;Int&gt;</text>
+<rect x="466" y="87" width="191" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="478" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="478" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">First cursor</text>
+<rect x="681" y="87" width="191" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="693" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="693" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Second cursor</text>
+<path d="M131 142 L131 798" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M346 142 L346 798" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M561 142 L561 798" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path d="M776 142 L776 798" fill="none" stroke="#657383" stroke-width="1.6" stroke-dasharray="3 5"/>
+<text x="24" y="172" font-size="11" font-weight="600" text-anchor="start" fill="#657383">01</text>
+<text x="238" y="173" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">iter</text>
+<path d="M131 185 L346 185" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="236" font-size="11" font-weight="600" text-anchor="start" fill="#657383">02</text>
+<text x="238" y="237" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">first cursor</text>
+<path d="M346 249 L131 249" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="300" font-size="11" font-weight="600" text-anchor="start" fill="#657383">03</text>
+<text x="238" y="301" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">iter</text>
+<path d="M131 313 L346 313" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="364" font-size="11" font-weight="600" text-anchor="start" fill="#657383">04</text>
+<text x="238" y="365" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">second cursor</text>
+<path d="M346 377 L131 377" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="428" font-size="11" font-weight="600" text-anchor="start" fill="#657383">05</text>
+<text x="346" y="429" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">next</text>
+<path d="M131 441 L561 441" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="492" font-size="11" font-weight="600" text-anchor="start" fill="#657383">06</text>
+<text x="346" y="493" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">Some(4)</text>
+<path d="M561 505 L131 505" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="556" font-size="11" font-weight="600" text-anchor="start" fill="#657383">07</text>
+<text x="346" y="557" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">next</text>
+<path d="M131 569 L561 569" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="620" font-size="11" font-weight="600" text-anchor="start" fill="#657383">08</text>
+<text x="346" y="621" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">Some(9)</text>
+<path d="M561 633 L131 633" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="684" font-size="11" font-weight="600" text-anchor="start" fill="#657383">09</text>
+<text x="453" y="685" font-size="13" font-weight="600" text-anchor="middle" fill="#586574">next</text>
+<path d="M131 697 L776 697" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="748" font-size="11" font-weight="600" text-anchor="start" fill="#657383">10</text>
+<text x="453" y="749" font-size="13" font-weight="600" text-anchor="middle" fill="#16715B">Some(4)</text>
+<path d="M776 761 L131 761" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="822" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Selected calls from the cursor factory miniature: two List.iter results have independent positions. The</text>
+<text x="24" y="840" font-size="13" font-weight="400" text-anchor="start" fill="#465566">List is shared; mutation during traversal is a separate policy.</text>
+</svg>

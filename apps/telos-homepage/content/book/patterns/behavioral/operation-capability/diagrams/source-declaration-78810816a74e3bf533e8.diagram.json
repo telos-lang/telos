@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "id": "source-declaration-78810816a74e3bf533e8",
+  "kind": "declaration-map",
+  "title": "Family · source declaration",
+  "description": "Automatically projected from the lexical source outline. Signatures and source lines are retained as written; membership, visibility, conformance and compiler identity are not resolved.",
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/callable/family.telos"
+  ],
+  "source_links": [
+    {
+      "element": "declaration",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 11,
+      "text": "export primitive class Family<+P> is Function"
+    },
+    {
+      "element": "member-1",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 15,
+      "text": "native spec -> FamilySpec"
+    },
+    {
+      "element": "member-2",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 28,
+      "text": "native selector -> Selector"
+    },
+    {
+      "element": "member-3",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 31,
+      "text": "native pattern -> SelectorPattern"
+    },
+    {
+      "element": "member-4",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 34,
+      "text": "native isExact -> Bool"
+    },
+    {
+      "element": "member-5",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 45,
+      "text": "native value -> Dynamic"
+    },
+    {
+      "element": "member-6",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 23,
+      "text": "native restrict<Q>() -> Family<Q::Closed>"
+    },
+    {
+      "element": "member-7",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 37,
+      "text": "native get() -> Dynamic"
+    },
+    {
+      "element": "member-8",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 42,
+      "text": "native set(_ method: Dynamic) -> Dynamic"
+    },
+    {
+      "element": "member-9",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 50,
+      "text": "native value=(_ newValue: Dynamic) -> Dynamic"
+    },
+    {
+      "element": "member-10",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 57,
+      "text": "native get(_ shape: Dynamic) -> Dynamic"
+    },
+    {
+      "element": "member-11",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 65,
+      "text": "native set(_ shape: Dynamic, _ value: Dynamic) -> Dynamic"
+    },
+    {
+      "element": "member-12",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 25,
+      "text": "P <: Q::Requirements::Open"
+    }
+  ],
+  "body": {
+    "declarations": [
+      {
+        "id": "declaration",
+        "label": "export primitive class Family<+P> is Function",
+        "kind": "class",
+        "sections": [
+          {
+            "label": "Properties",
+            "members": [
+              {
+                "id": "member-1",
+                "label": "Family#spec",
+                "kind": "method",
+                "detail": "spec -> FamilySpec"
+              },
+              {
+                "id": "member-2",
+                "label": "Family#selector",
+                "kind": "method",
+                "detail": "selector -> Selector"
+              },
+              {
+                "id": "member-3",
+                "label": "Family#pattern",
+                "kind": "method",
+                "detail": "pattern -> SelectorPattern"
+              },
+              {
+                "id": "member-4",
+                "label": "Family#isExact",
+                "kind": "method",
+                "detail": "isExact -> Bool"
+              },
+              {
+                "id": "member-5",
+                "label": "Family#value",
+                "kind": "method",
+                "detail": "value -> Dynamic"
+              }
+            ]
+          },
+          {
+            "label": "Methods",
+            "members": [
+              {
+                "id": "member-6",
+                "label": "Family#restrict()",
+                "kind": "method",
+                "detail": "restrict<Q>() -> Family<Q::Closed>"
+              },
+              {
+                "id": "member-7",
+                "label": "Family#get()",
+                "kind": "method",
+                "detail": "get() -> Dynamic"
+              },
+              {
+                "id": "member-8",
+                "label": "Family#set(_)",
+                "kind": "method",
+                "detail": "set(_ method: Dynamic) -> Dynamic"
+              },
+              {
+                "id": "member-9",
+                "label": "Family#value=(_)",
+                "kind": "method",
+                "detail": "value=(_ newValue: Dynamic) -> Dynamic"
+              },
+              {
+                "id": "member-10",
+                "label": "Family#get(_)",
+                "kind": "method",
+                "detail": "get(_ shape: Dynamic) -> Dynamic"
+              },
+              {
+                "id": "member-11",
+                "label": "Family#set(_, _)",
+                "kind": "method",
+                "detail": "set(_ shape: Dynamic, _ value: Dynamic) -> Dynamic"
+              }
+            ]
+          },
+          {
+            "label": "Written constraints",
+            "members": [
+              {
+                "id": "member-12",
+                "label": "P <: Q::Requirements::Open",
+                "kind": "evidence"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

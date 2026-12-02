@@ -1,0 +1,18 @@
+data Row(_ revision: Int, _ value: String)
+
+fn replace(_ row: Row, expected: Int, value: String) -> Option<Row> {
+  if row.revision != expected { return None }
+  Some(Row(row.revision + 1, value))
+}
+
+let row = Row(2, "old")
+match replace(row, expected: 2, value: "new") {
+  Some(updated) => {
+    System.print(updated.revision)
+    match replace(updated, expected: 2, value: "stale") {
+      None => System.print("conflict")
+      Some(_) => System.print("unexpected")
+    }
+  }
+  None => System.print("unexpected")
+}

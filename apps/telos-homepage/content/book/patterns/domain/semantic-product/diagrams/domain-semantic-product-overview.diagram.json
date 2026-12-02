@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "domain-semantic-product-overview",
+  "kind": "anatomy",
+  "title": "Product state and derived behavior",
+  "description": "Illustrative product anatomy. Computed behavior does not add another stored coordinate.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/model.md",
+    "apps/telos-homepage/content/book/patterns/domain/semantic-product/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Ordered coordinates",
+        "members": [
+          {
+            "label": "x: Int"
+          },
+          {
+            "label": "y: Int"
+          }
+        ]
+      },
+      {
+        "label": "Derived behavior",
+        "members": [
+          {
+            "label": "translated(_): revised value"
+          },
+          {
+            "label": "distance: computed observation"
+          }
+        ]
+      }
+    ]
+  }
+}

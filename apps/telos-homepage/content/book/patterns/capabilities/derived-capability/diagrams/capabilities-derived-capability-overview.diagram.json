@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "capabilities-derived-capability-overview",
+  "kind": "organization-map",
+  "title": "Conditional derivation",
+  "description": "Missing prerequisite evidence does not establish derived conformance.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/derived-capability/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Prerequisite",
+        "members": [
+          {
+            "label": "Element capability evidence"
+          }
+        ]
+      },
+      {
+        "label": "Derived contract",
+        "members": [
+          {
+            "label": "Container evidence under constraint"
+          }
+        ]
+      },
+      {
+        "label": "Non-admission",
+        "members": [
+          {
+            "label": "Missing prerequisite: no derived evidence"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,93 @@
+//! Detachable future-readiness registrations.
+
+from universe.system import System
+from .fiber import Fiber
+
+/// A detachable registration for one future-readiness notification.
+///
+/// A subscription may represent a parked fiber wakeup or a callback
+/// notification. Detaching an active subscription prevents future delivery
+/// through that registration and releases the references retained by it.
+///
+/// Most application code encounters subscription handles only when it needs
+/// explicit cancellation of a readiness registration.
+export class FutureSubscription {
+  mut _id
+  mut _kind
+  mut _fiber: Option<Fiber>
+  mut _generation
+  mut _callback: Option<() -> Unit>
+  mut _onDetach: Option<() -> Unit>
+  mut _state
+
+  init Self.fiber(_ id: Int, _ fiber: Fiber, _ generation: Int, _ onDetach: () -> Unit) {
+    _id = id
+    _kind = "fiber"
+    _fiber = Option::Some(fiber)
+    _generation = generation
+    _callback = None
+    _onDetach = Option::Some(onDetach)
+    _state = "active"
+  }
+
+
+  init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
+    _id = id
+    _kind = "callback"
+    _fiber = None
+    _generation = 0
+    _callback = Option::Some(callback)
+    _onDetach = Option::Some(onDetach)
+    _state = "active"
+  }
+
+  /// Subscription identifier.
+  id -> Int = _id
+
+  /// Returns `true` if this subscription is actively awaiting delivery.
+  isActive -> Bool = _state == "active"
+
+  /// Returns `true` if this subscription has been cancelled or detached.
+  isDetached -> Bool = _state == "detached"
+
+  /// Detaches this registration when it is still active.
+  ///
+  /// @returns `true` when the active registration was detached; `false` when it
+  /// was already delivered or detached.
+  detach() -> Bool {
+    if _state == "active" {
+      _state = "detached"
+      _fiber = None
+      _callback = None
+      if _onDetach.isSome {
+        let hook = _onDetach.unwrap
+        _onDetach = None
+        hook.call()
+      }
+      return true
+    }
+    return false
+  }
+
+  /// Delivers readiness notification by waking the parked fiber or executing the callback.
+  deliver() -> Unit {
+    if _state == "active" {
+      _state = "delivered"
+      if _kind == "fiber" {
+        let f = _fiber.unwrap
+        let gen = _generation
+        _fiber = None
+        _onDetach = None
+        System.wake(f, gen)
+      } else {
+        let cb = _callback
+        _callback = None
+        _onDetach = None
+        if cb.isSome {
+          cb.unwrap.call()
+        }
+      }
+    }
+    ()
+  }
+}

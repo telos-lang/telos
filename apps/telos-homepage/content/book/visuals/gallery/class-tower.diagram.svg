@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 844 1482" width="844" height="1482" role="img" aria-labelledby="class-tower-title class-tower-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="class-tower-title">Telos class tower</title><desc id="class-tower-desc">Selected nominal superclass tree; nesting runs from parent to child. Kernel-only Nil and many other types are omitted. Abstract Data bases are state-free; Point is an illustrative leaf.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Telos class tower</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SPECIFICATION</text>
+<rect x="292" y="87" width="260" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="304" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="304" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Any</text>
+<text x="304" y="146" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Root class and top type</text>
+<path d="M422 164 L422 184 L219 184" fill="none" stroke="#657383" stroke-width="1.6"/>
+<path d="M219 184 L625 184" fill="none" stroke="#657383" stroke-width="1.6"/>
+<path d="M219 184 L219 208" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="24" y="208" width="390" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="223" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="36" y="245" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Object</text>
+<text x="36" y="267" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Allocation identity</text>
+<path d="M36 285 L36 313 L48 313" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="48" y="295" width="366" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="60" y="310" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="60" y="332" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Behavior</text>
+<path d="M60 350 L60 378 L72 378" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="72" y="360" width="342" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="84" y="375" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="84" y="397" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Class</text>
+<path d="M60 350 L60 443 L72 443" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="72" y="425" width="342" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="84" y="440" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="84" y="462" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Metaclass</text>
+<path d="M36 285 L36 508 L48 508" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="48" y="490" width="366" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="60" y="505" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="60" y="527" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Account</text>
+<text x="60" y="549" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Illustrative ordinary class</text>
+<path d="M625 184 L625 208" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="430" y="208" width="390" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="442" y="223" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="442" y="245" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Value</text>
+<text x="442" y="267" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Value semantics</text>
+<path d="M442 285 L442 313 L454 313" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="454" y="295" width="366" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="466" y="310" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="466" y="332" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Number</text>
+<path d="M466 350 L466 378 L478 378" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="478" y="360" width="342" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="490" y="375" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="490" y="397" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Int</text>
+<path d="M466 350 L466 443 L478 443" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="478" y="425" width="342" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="490" y="440" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="490" y="462" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Float</text>
+<path d="M442 285 L442 508 L454 508" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="454" y="490" width="366" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="466" y="505" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="466" y="527" font-size="15" font-weight="600" text-anchor="start" fill="#182432">String / Symbol / Char</text>
+<text x="466" y="549" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Grouped opaque kernel values</text>
+<path d="M442 285 L442 595 L454 595" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="454" y="577" width="366" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="466" y="592" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="466" y="614" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Data</text>
+<text x="466" y="636" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Complete structural state</text>
+<path d="M466 654 L466 682 L478 682" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="478" y="664" width="342" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="490" y="679" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="490" y="701" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Abstract Data base</text>
+<text x="490" y="723" font-size="12" font-weight="400" text-anchor="start" fill="#465566">State-free nominal base</text>
+<path d="M490 741 L490 769 L502 769" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="502" y="751" width="318" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="514" y="766" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="514" y="788" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Point</text>
+<text x="514" y="810" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Illustrative product leaf</text>
+<path d="M466 654 L466 856 L478 856" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="478" y="838" width="342" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="490" y="853" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="490" y="875" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Tuple / Record / Pack</text>
+<text x="490" y="897" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Grouped recognized products</text>
+<path d="M466 654 L466 943 L478 943" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="478" y="925" width="342" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="490" y="940" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="490" y="962" font-size="15" font-weight="600" text-anchor="start" fill="#182432">SumData</text>
+<path d="M490 980 L490 1008 L502 1008" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="502" y="990" width="318" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="514" y="1005" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="514" y="1027" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Bool</text>
+<path d="M514 1045 L514 1073 L526 1073" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="526" y="1055" width="294" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="538" y="1070" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="538" y="1092" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Bool::True</text>
+<path d="M514 1045 L514 1138 L526 1138" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="526" y="1120" width="294" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="538" y="1135" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="538" y="1157" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Bool::False</text>
+<path d="M490 980 L490 1203 L502 1203" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="502" y="1185" width="318" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="514" y="1200" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="514" y="1222" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Option&lt;T&gt;</text>
+<path d="M514 1240 L514 1268 L526 1268" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="526" y="1250" width="294" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="538" y="1265" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="538" y="1287" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Option::Some</text>
+<path d="M514 1240 L514 1333 L526 1333" fill="none" stroke="#657383" stroke-width="1.6"/>
+<rect x="526" y="1315" width="294" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="538" y="1330" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="538" y="1352" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Option::None</text>
+<text x="24" y="1398" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Branches: nominal superclass to subclass (selected hierarchy)</text>
+<text x="24" y="1428" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Selected nominal superclass tree; nesting runs from parent to child. Kernel-only Nil and many</text>
+<text x="24" y="1446" font-size="13" font-weight="400" text-anchor="start" fill="#465566">other types are omitted. Abstract Data bases are state-free; Point is an illustrative leaf.</text>
+</svg>

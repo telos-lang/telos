@@ -1,0 +1,96 @@
+//! Kinds and binder modes for type-level forms.
+//!
+//! A kind classifies a reified type-level form. Arrow kinds describe
+//! type-level functions and constructors; binder modes describe how their
+//! arguments are collected.
+
+from universe.pack import PositionalPack
+
+/// Describes what kind of type-level form a value represents.
+///
+/// A kind plays for type-level forms roughly the role that a type plays for
+/// ordinary values:
+///
+/// - a type classifies values;
+/// - a kind classifies type-level forms.
+///
+/// [`Kind::Type`] is the kind of proper types such as `Int`, `String`,
+/// `List<Int>`, unions, records, and callable types.
+///
+/// [`Kind::Arrow`] describes type-level functions and constructors. For
+/// example:
+///
+/// ```text
+/// Int       : Type
+/// List      : TypeForm<(Type) -> Type>
+/// List<Int> : Type
+/// ```
+///
+/// ## When kinds matter
+///
+/// Most application code does not manipulate kinds directly. Kinds matter in
+/// generic type-level programming and reflection over forms that are not
+/// necessarily proper types.
+///
+/// Use [`Type`] when an operation specifically requires a proper type. Use
+/// [`TypeForm`] when an operation should retain or constrain a form's kind.
+///
+/// Kinds classify type-level forms; they are not runtime classes.
+export const intrinsic data Kind {
+  /// The kind of proper types: forms that classify Telos values.
+  Type
+
+  /// A type-level function with the supplied parameter classifiers and result
+  /// classifier.
+  Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+
+  /// A record-row kind whose fields have the supplied classifier.
+  Row(_ field: Type)
+
+  /// Refers to an earlier arrow parameter whose classifier is `Kind`.
+  ///
+  /// `level` counts from the first parameter of the enclosing arrow.
+  Bound(_ level: Int)
+}
+
+/// Describes one parameter of an arrow kind.
+///
+/// A parameter records both the classifier of accepted arguments and how the
+/// binder collects them.
+export const intrinsic data Parameter(
+  /// How arguments are collected for this parameter.
+  _ mode: BinderMode,
+
+  /// Classifier required for each accepted argument.
+  _ element: Type,
+)
+
+/// Describes how one type-level parameter collects arguments.
+export const intrinsic data BinderMode {
+  /// Accepts one argument, as in `T`.
+  Single
+
+  /// Collects positional arguments, as in `*Ts`.
+  Positional
+
+  /// Collects labeled pack arguments, as in `**Ls`.
+  Labeled
+
+  /// Collects both positional and labeled arguments, as in `***Es`.
+  Complete
+
+  /// Collects record fields, as in `**Fs`.
+  Fields
+}
+
+/// Refers to an earlier type-valued parameter of an enclosing arrow kind.
+///
+/// `BoundType<L>` appears in dependent type-level signatures whose later
+/// parameter or result classifier depends on an earlier parameter classified
+/// by [`Type`].
+///
+/// `L` counts from the first parameter of the enclosing arrow. Most
+/// application code does not name `BoundType` directly.
+///
+/// @typeparam L — Binder level of the earlier type-valued parameter.
+export intrinsic type BoundType<L: Int>

@@ -1,0 +1,23 @@
+data ProductKey()
+data WarehouseKey()
+
+data EntityId<E: Type>(_ value: Int)
+
+data StockLocation(
+  _ product: EntityId<ProductKey>,
+  _ warehouse: EntityId<WarehouseKey>,
+)
+
+fn locate(
+  _ product: EntityId<ProductKey>,
+  at warehouse: EntityId<WarehouseKey>,
+) -> StockLocation {
+  StockLocation(product, warehouse)
+}
+
+let product = EntityId<ProductKey>(7)
+let warehouse = EntityId<WarehouseKey>(7)
+let location = locate(product, at: warehouse)
+
+System.print("product: \(location.product.value)")
+System.print("warehouse: \(location.warehouse.value)")

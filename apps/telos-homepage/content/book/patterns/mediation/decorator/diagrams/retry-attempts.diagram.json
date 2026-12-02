@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "id": "retry-attempts",
+  "kind": "sequence",
+  "title": "Repeated proceed calls",
+  "description": "Illustrative retry policy with one failed attempt and one successful attempt. Each proceed is a fresh invocation; safe retry requires an appropriate operation contract.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/interception.md",
+    "apps/telos-homepage/content/book/patterns/mediation/decorator/retry-decorator.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "client",
+        "label": "Caller"
+      },
+      {
+        "id": "retry",
+        "label": "Retry policy",
+        "kind": "callable"
+      },
+      {
+        "id": "target",
+        "label": "Target",
+        "kind": "class"
+      }
+    ],
+    "messages": [
+      {
+        "from": "client",
+        "to": "retry",
+        "label": "send(args)",
+        "kind": "call"
+      },
+      {
+        "from": "retry",
+        "to": "target",
+        "label": "proceed() · attempt 1",
+        "kind": "call"
+      },
+      {
+        "from": "target",
+        "to": "retry",
+        "label": "retryable failure",
+        "kind": "exception"
+      },
+      {
+        "from": "retry",
+        "to": "target",
+        "label": "proceed() · attempt 2",
+        "kind": "call"
+      },
+      {
+        "from": "target",
+        "to": "retry",
+        "label": "result",
+        "kind": "return"
+      },
+      {
+        "from": "retry",
+        "to": "client",
+        "label": "result",
+        "kind": "return"
+      }
+    ],
+    "activations": [
+      {
+        "participant": "retry",
+        "start": 0,
+        "end": 5
+      },
+      {
+        "participant": "target",
+        "start": 1,
+        "end": 2
+      },
+      {
+        "participant": "target",
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "fragments": [
+      {
+        "kind": "loop",
+        "start": 1,
+        "end": 4,
+        "label": "Retryable failure followed by a successful attempt"
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+data ProductKey()
+data WarehouseKey()
+
+data EntityId<E: Type>(_ value: Int)
+
+fn reject(
+  _ product: EntityId<ProductKey>,
+) -> EntityId<WarehouseKey> {
+  product // ERROR: distinct applied nominal types
+}

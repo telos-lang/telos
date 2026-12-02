@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 788 375" width="788" height="375" role="img" aria-labelledby="reflection-structural-derivation-overview-title reflection-structural-derivation-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="reflection-structural-derivation-overview-title">Snapshot changes at named paths</title><desc id="reflection-structural-derivation-overview-desc">Expected snapshot changes from the Weave example, not a passing execution receipt.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Snapshot changes at named paths</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="87" font-size="13" font-weight="600" text-anchor="start" fill="#182432">Getter path / Comparison</text>
+<rect x="224" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="234" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Before</text>
+<rect x="404" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="414" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">After</text>
+<rect x="584" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="594" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Delta</text>
+<rect x="24" y="159" width="196" height="53" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="182" font-size="15" font-weight="600" text-anchor="start" fill="#182432">.radius</text>
+<rect x="224" y="159" width="176" height="53" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="182" font-size="15" font-weight="400" text-anchor="start" fill="#182432">2</text>
+<rect x="404" y="159" width="176" height="53" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="182" font-size="15" font-weight="400" text-anchor="start" fill="#182432">3</text>
+<rect x="584" y="159" width="176" height="53" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="594" y="173" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="594" y="197" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Changed</text>
+<rect x="24" y="216" width="196" height="53" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="239" font-size="15" font-weight="600" text-anchor="start" fill="#182432">.area</text>
+<rect x="224" y="216" width="176" height="53" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="239" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Derived from 2</text>
+<rect x="404" y="216" width="176" height="53" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="239" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Derived from 3</text>
+<rect x="584" y="216" width="176" height="53" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="594" y="230" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="594" y="254" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Changed</text>
+<rect x="24" y="273" width="196" height="38" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="296" font-size="15" font-weight="600" text-anchor="start" fill="#182432">.name</text>
+<rect x="224" y="273" width="176" height="38" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="296" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Circle</text>
+<rect x="404" y="273" width="176" height="38" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="296" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Circle</text>
+<rect x="584" y="273" width="176" height="38" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="594" y="296" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Unchanged</text>
+<text x="24" y="339" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Expected snapshot changes from the Weave example, not a passing execution receipt.</text>
+</svg>

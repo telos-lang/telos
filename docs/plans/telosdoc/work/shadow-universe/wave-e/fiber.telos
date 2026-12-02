@@ -1,0 +1,87 @@
+//! Low-level cooperative execution contexts.
+//!
+//! [`Fiber`] is the resumable execution primitive used beneath higher-level
+//! asynchronous facilities such as [`Future`].
+
+/// A lightweight cooperative execution context.
+///
+/// Telos fibers are single-threaded and non-preemptive. A running fiber keeps
+/// control until it explicitly yields, awaits, returns, or raises.
+///
+/// A fiber owns a resumable computation. It can yield control explicitly and
+/// later continue from the same execution point.
+///
+/// Fibers are the lower-level concurrency primitive beneath facilities such as
+/// [`Future`]. Most application code should prefer futures unless it
+/// specifically needs explicit cooperative control.
+///
+/// A terminated fiber cannot resume normal execution. Its terminal state and
+/// error can be inspected through the public status properties.
+export primitive class Fiber is Object {
+  /// Creates a new fiber wrapping the given callable entry point.
+  ///
+  /// @param body Function or closure to execute.
+  primitive Self(_ body: Function) -> Fiber
+
+  /// Resumes or starts this fiber without arguments.
+  primitive call() -> Dynamic
+
+  /// Resumes or starts this fiber, passing a value to the yield point.
+  primitive call(with value: Dynamic) -> Dynamic
+
+  /// Starts or resumes this fiber in protected mode.
+  ///
+  /// Normal yields/returns are delivered normally. If the resumed fiber
+  /// terminates with an uncaught `Error`, that error is delivered as the return
+  /// value instead of being re-raised into the caller.
+  native try() -> Dynamic
+
+  /// Starts or resumes this fiber in protected mode, supplying `value` to the
+  /// suspended yield point.
+  ///
+  /// Uncaught fiber failure is delivered as an `Error` value rather than
+  /// re-raised into the caller.
+  primitive try(with value: Dynamic) -> Dynamic
+
+  /// Resumes the next scheduled fiber in the cooperative scheduler.
+  internal primitive resumeScheduled() -> Dynamic
+
+  /// Prepares a park generation for this fiber, returning the generation number.
+  internal primitive preparePark() -> Int
+
+  /// Suspends this fiber until the given park generation is reached.
+  internal primitive park(_ generation: Int) -> Dynamic
+
+  /// Returns a subscription handle for observing when this fiber completes.
+  internal native onComplete(_ observer: () -> Unit) -> Fiber
+
+  /// Returns the value produced by this fiber when it completes successfully.
+  internal native terminalValue -> Dynamic
+
+  /// Yields from the currently executing fiber to its caller or scheduler.
+  ///
+  /// @raises CannotYieldAcrossNativeFrame — When suspension would cross an
+  /// active native callback frame.
+  primitive Self.yield() -> Dynamic
+
+  /// Yields `value` from the currently executing fiber.
+  ///
+  /// @raises CannotYieldAcrossNativeFrame — When suspension would cross an
+  /// active native callback frame.
+  primitive Self.yield(_ value: Dynamic) -> Dynamic
+
+  /// Returns the currently executing fiber context.
+  primitive Self.current -> Fiber
+
+  /// Aborts the active fiber immediately with the given error.
+  primitive Self.abort(_ error: Error) -> Never
+
+  /// Returns `true` if this fiber has terminated.
+  native isDone -> Bool
+
+  /// Returns `true` if this fiber is the root execution fiber.
+  native isRoot -> Bool
+
+  /// Returns the error that caused this fiber to abort, if any.
+  native error -> Option<Error>
+}

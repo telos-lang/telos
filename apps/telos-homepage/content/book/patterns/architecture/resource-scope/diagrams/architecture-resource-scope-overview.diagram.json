@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "architecture-resource-scope-overview",
+  "kind": "matrix",
+  "title": "Resource admission by lifetime",
+  "description": "Closing rejects future operations; it need not cancel previously admitted calls.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/capabilities.md",
+    "apps/telos-homepage/content/book/patterns/architecture/resource-scope/README.md"
+  ],
+  "body": {
+    "row_axis": "Resource state",
+    "column_axis": "Operation",
+    "columns": [
+      "Read / write",
+      "Close"
+    ],
+    "rows": [
+      {
+        "label": "Open",
+        "cells": [
+          {
+            "label": "Admitted if authorized",
+            "status": "selected"
+          },
+          {
+            "label": "Transition to closed",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "Closed",
+        "cells": [
+          {
+            "label": "Rejected",
+            "status": "rejected"
+          },
+          {
+            "label": "Policy-defined repeated close",
+            "status": "conditional"
+          }
+        ]
+      }
+    ]
+  }
+}

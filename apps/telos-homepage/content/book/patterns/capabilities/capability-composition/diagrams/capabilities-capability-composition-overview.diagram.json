@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "capabilities-capability-composition-overview",
+  "kind": "relation-graph",
+  "title": "Conjunctive evidence",
+  "description": "Independent conformance facts do not identify associated types without a further constraint.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/associated-types.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/capability-composition/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "provider",
+        "label": "Provider",
+        "kind": "class",
+        "rank": 0
+      },
+      {
+        "id": "read",
+        "label": "Readable",
+        "kind": "trait",
+        "rank": 1
+      },
+      {
+        "id": "write",
+        "label": "Writable",
+        "kind": "trait",
+        "rank": 1
+      }
+    ],
+    "relations": [
+      {
+        "from": "provider",
+        "to": "read",
+        "kind": "conformance"
+      },
+      {
+        "from": "provider",
+        "to": "write",
+        "kind": "conformance"
+      }
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "algebraic-interpreter-overview",
+  "kind": "relation-graph",
+  "title": "One description, independent interpreters",
+  "description": "Interpreters depend on a shared description and own their respective effects.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/sums-and-variants.md",
+    "apps/telos-homepage/content/book/patterns/algebraic/interpreter/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "description",
+        "label": "Command<R>",
+        "kind": "data",
+        "rank": 0
+      },
+      {
+        "id": "live",
+        "label": "Live interpreter",
+        "kind": "callable",
+        "rank": 1
+      },
+      {
+        "id": "sim",
+        "label": "Simulation interpreter",
+        "kind": "callable",
+        "rank": 1
+      }
+    ],
+    "relations": [
+      {
+        "from": "live",
+        "to": "description",
+        "kind": "dependency"
+      },
+      {
+        "from": "sim",
+        "to": "description",
+        "kind": "dependency"
+      }
+    ]
+  }
+}

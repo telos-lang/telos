@@ -1,0 +1,86 @@
+{
+  "id": "pack-selector-mapping",
+  "kind": "coordinate-map",
+  "title": "Argument coordinates bind to selector lanes",
+  "description": "Illustrative mapping of the complete replay example. Positions match in order and named arguments retain their labels; this diagram does not implement binding.",
+  "body": {
+    "source_label": "Pack arguments",
+    "target_label": "summarize parameters",
+    "source": [
+      {
+        "id": "s0",
+        "label": "0",
+        "kind": "shape",
+        "type": "Int"
+      },
+      {
+        "id": "s1",
+        "label": "1",
+        "kind": "shape",
+        "type": "Int"
+      },
+      {
+        "id": "sc",
+        "label": "currency",
+        "kind": "shape",
+        "type": "String"
+      },
+      {
+        "id": "sa",
+        "label": "audited",
+        "kind": "shape",
+        "type": "Bool"
+      }
+    ],
+    "target": [
+      {
+        "id": "p0",
+        "label": "_ id",
+        "kind": "shape",
+        "type": "Int"
+      },
+      {
+        "id": "p1",
+        "label": "_ amount",
+        "kind": "shape",
+        "type": "Int"
+      },
+      {
+        "id": "pc",
+        "label": "currency",
+        "kind": "shape",
+        "type": "String"
+      },
+      {
+        "id": "pa",
+        "label": "audited",
+        "kind": "shape",
+        "type": "Bool"
+      }
+    ],
+    "mappings": [
+      {
+        "from": "s0",
+        "to": "p0"
+      },
+      {
+        "from": "s1",
+        "to": "p1"
+      },
+      {
+        "from": "sc",
+        "to": "pc"
+      },
+      {
+        "from": "sa",
+        "to": "pa"
+      }
+    ]
+  },
+  "scope": "illustrative",
+  "version": 1,
+  "sources": [
+    "docs/spec/lang/typing/type-level-domains.md",
+    "apps/telos-homepage/content/book/patterns/structural/typed-variadics/README.md"
+  ]
+}

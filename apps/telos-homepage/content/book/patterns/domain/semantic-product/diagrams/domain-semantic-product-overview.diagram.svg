@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 493" width="650" height="493" role="img" aria-labelledby="domain-semantic-product-overview-title domain-semantic-product-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="domain-semantic-product-overview-title">Product state and derived behavior</title><desc id="domain-semantic-product-overview-desc">Illustrative product anatomy. Computed behavior does not add another stored coordinate.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Product state and derived behavior</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<rect x="24" y="87" width="602" height="148" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="110" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Ordered coordinates</text>
+<rect x="36" y="130" width="578" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="152" font-size="15" font-weight="600" text-anchor="start" fill="#182432">x: Int</text>
+<rect x="36" y="178" width="578" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="200" font-size="15" font-weight="600" text-anchor="start" fill="#182432">y: Int</text>
+<rect x="24" y="251" width="602" height="148" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="274" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Derived behavior</text>
+<rect x="36" y="294" width="578" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="316" font-size="15" font-weight="600" text-anchor="start" fill="#182432">translated(_): revised value</text>
+<rect x="36" y="342" width="578" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="364" font-size="15" font-weight="600" text-anchor="start" fill="#182432">distance: computed observation</text>
+<text x="24" y="439" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Illustrative product anatomy. Computed behavior does not add another</text>
+<text x="24" y="457" font-size="13" font-weight="400" text-anchor="start" fill="#465566">stored coordinate.</text>
+</svg>

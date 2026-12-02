@@ -1,0 +1,117 @@
+{
+  "id": "record-coordinate-projection",
+  "kind": "coordinate-map",
+  "title": "Named coordinate projection",
+  "description": "A consumer requires order and total. The left side expands the source-backed InvoiceFields shape; the right side is an illustrative required view. The arrows express matching coordinates, not a proven width-subtyping judgment.",
+  "body": {
+    "source_label": "InvoiceFields (expanded)",
+    "target_label": "Required report view",
+    "source": [
+      {
+        "id": "s-order",
+        "label": "order",
+        "kind": "shape",
+        "type": "OrderId"
+      },
+      {
+        "id": "s-customer",
+        "label": "customer",
+        "kind": "shape",
+        "type": "CustomerId"
+      },
+      {
+        "id": "s-issued",
+        "label": "issuedAt",
+        "kind": "shape",
+        "type": "OrderTime"
+      },
+      {
+        "id": "s-due",
+        "label": "dueAt",
+        "kind": "shape",
+        "type": "OrderTime"
+      },
+      {
+        "id": "s-total",
+        "label": "total",
+        "kind": "shape",
+        "type": "Money"
+      }
+    ],
+    "target": [
+      {
+        "id": "t-order",
+        "label": "order",
+        "kind": "shape",
+        "type": "OrderId"
+      },
+      {
+        "id": "t-total",
+        "label": "total",
+        "kind": "shape",
+        "type": "Money"
+      }
+    ],
+    "mappings": [
+      {
+        "from": "s-order",
+        "to": "t-order"
+      },
+      {
+        "from": "s-total",
+        "to": "t-total"
+      }
+    ]
+  },
+  "scope": "illustrative",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/product_shapes.telos",
+    "docs/spec/lang/typing/tuple-and-record-typing.md",
+    "apps/telos-homepage/content/book/patterns/structural/structural-projection/row-preserving-transform.md"
+  ],
+  "source_links": [
+    {
+      "element": "s-order",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 7,
+      "text": "order: OrderId"
+    },
+    {
+      "element": "s-customer",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 8,
+      "text": "customer: CustomerId"
+    },
+    {
+      "element": "s-issued",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 12,
+      "text": "issuedAt: OrderTime"
+    },
+    {
+      "element": "s-due",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 13,
+      "text": "dueAt: OrderTime"
+    },
+    {
+      "element": "s-total",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 19,
+      "text": "total: Money"
+    },
+    {
+      "element": "t-order",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 7,
+      "text": "order: OrderId"
+    },
+    {
+      "element": "t-total",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 19,
+      "text": "total: Money"
+    }
+  ]
+}

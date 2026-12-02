@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "id": "independent-cursors",
+  "kind": "sequence",
+  "title": "Independent cursor pulls",
+  "description": "Selected calls from the cursor factory miniature: two List.iter results have independent positions. The List is shared; mutation during traversal is a separate policy.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/collections/iterator/README.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "client",
+        "label": "Consumer"
+      },
+      {
+        "id": "source",
+        "label": "List<Int>",
+        "kind": "class"
+      },
+      {
+        "id": "a",
+        "label": "First cursor",
+        "kind": "class"
+      },
+      {
+        "id": "b",
+        "label": "Second cursor",
+        "kind": "class"
+      }
+    ],
+    "messages": [
+      {
+        "from": "client",
+        "to": "source",
+        "label": "iter",
+        "kind": "call"
+      },
+      {
+        "from": "source",
+        "to": "client",
+        "label": "first cursor",
+        "kind": "return"
+      },
+      {
+        "from": "client",
+        "to": "source",
+        "label": "iter",
+        "kind": "call"
+      },
+      {
+        "from": "source",
+        "to": "client",
+        "label": "second cursor",
+        "kind": "return"
+      },
+      {
+        "from": "client",
+        "to": "a",
+        "label": "next",
+        "kind": "call"
+      },
+      {
+        "from": "a",
+        "to": "client",
+        "label": "Some(4)",
+        "kind": "return"
+      },
+      {
+        "from": "client",
+        "to": "a",
+        "label": "next",
+        "kind": "call"
+      },
+      {
+        "from": "a",
+        "to": "client",
+        "label": "Some(9)",
+        "kind": "return"
+      },
+      {
+        "from": "client",
+        "to": "b",
+        "label": "next",
+        "kind": "call"
+      },
+      {
+        "from": "b",
+        "to": "client",
+        "label": "Some(4)",
+        "kind": "return"
+      }
+    ]
+  }
+}

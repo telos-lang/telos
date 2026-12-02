@@ -1,0 +1,16 @@
+data Row(_ id: Int, _ name: String)
+
+data Field<T: Type> {
+  Id -> Field<Int>
+  Name -> Field<String>
+}
+
+fn read<T: Type>(_ field: Field<T>, from row: Row) -> T {
+  match field {
+    Id => row.id
+    Name => row.name
+  }
+}
+
+let row = Row(7, "Ada")
+let invalid: String = read(Field<Int>::Id, from: row)

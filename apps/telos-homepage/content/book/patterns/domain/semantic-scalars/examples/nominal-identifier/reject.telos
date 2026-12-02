@@ -1,0 +1,10 @@
+data OrderId(_ value: Int)
+data CustomerId(_ value: Int)
+
+fn receiptFor(_ order: OrderId) -> OrderId {
+  order
+}
+
+fn reject(_ customer: CustomerId) -> OrderId {
+  receiptFor(customer) // ERROR: incompatible identifier domain
+}

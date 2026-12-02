@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "id": "class-metaclass",
+  "kind": "parallel-hierarchy",
+  "title": "Class and metaclass correspondence",
+  "description": "Selected parallel superclass chains. Vertical arrows point to a superclass; horizontal arrows denote class-of. The closure below is the continuation of the right-hand root, not a second class-of relation.",
+  "sources": [
+    "docs/spec/lang/objects/class-tower.md",
+    "docs/spec/lang/objects/class-model.md"
+  ],
+  "scope": "specification",
+  "body": {
+    "left_label": "Nominal instance hierarchy",
+    "right_label": "Parallel metaclass hierarchy",
+    "vertical_relation": "superclass",
+    "horizontal_relation": "class-of",
+    "pairs": [
+      {
+        "left": {
+          "label": "Any",
+          "kind": "class"
+        },
+        "right": {
+          "label": "Any class",
+          "kind": "metaclass"
+        }
+      },
+      {
+        "left": {
+          "label": "Value",
+          "kind": "class"
+        },
+        "right": {
+          "label": "Value class",
+          "kind": "metaclass"
+        }
+      },
+      {
+        "left": {
+          "label": "Data",
+          "kind": "class"
+        },
+        "right": {
+          "label": "Data class",
+          "kind": "metaclass"
+        }
+      },
+      {
+        "left": {
+          "label": "SumData",
+          "kind": "class"
+        },
+        "right": {
+          "label": "SumData class",
+          "kind": "metaclass"
+        }
+      },
+      {
+        "left": {
+          "label": "Option",
+          "kind": "class"
+        },
+        "right": {
+          "label": "Option class",
+          "kind": "metaclass"
+        }
+      }
+    ],
+    "closure": [
+      "Any class",
+      "Class",
+      "Behavior",
+      "Object",
+      "Any"
+    ]
+  }
+}

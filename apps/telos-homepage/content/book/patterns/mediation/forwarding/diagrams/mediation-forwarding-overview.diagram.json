@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "mediation-forwarding-overview",
+  "kind": "relation-graph",
+  "title": "Delegation retains explicit recipients",
+  "description": "Forwarding points from delegator to recipient; it is not superclass inheritance.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/forwarding.md",
+    "apps/telos-homepage/content/book/patterns/mediation/forwarding/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "facade",
+        "label": "Facade",
+        "kind": "class",
+        "rank": 0
+      },
+      {
+        "id": "read",
+        "label": "Read provider",
+        "kind": "class",
+        "rank": 1
+      },
+      {
+        "id": "write",
+        "label": "Write provider",
+        "kind": "class",
+        "rank": 1
+      }
+    ],
+    "relations": [
+      {
+        "from": "facade",
+        "to": "read",
+        "kind": "forwarding"
+      },
+      {
+        "from": "facade",
+        "to": "write",
+        "kind": "forwarding"
+      }
+    ]
+  }
+}

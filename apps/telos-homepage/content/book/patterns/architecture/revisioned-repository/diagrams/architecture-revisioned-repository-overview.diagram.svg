@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 351" width="608" height="351" role="img" aria-labelledby="architecture-revisioned-repository-overview-title architecture-revisioned-repository-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="architecture-revisioned-repository-overview-title">Optimistic revision admission</title><desc id="architecture-revisioned-repository-overview-desc">Only a matching expected revision admits the update; atomicity is an implementation obligation.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Optimistic revision admission</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="87" font-size="13" font-weight="600" text-anchor="start" fill="#182432">Expected revision / Current revision</text>
+<rect x="224" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="234" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">7</text>
+<rect x="404" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="414" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">8</text>
+<rect x="24" y="159" width="196" height="53" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="182" font-size="15" font-weight="600" text-anchor="start" fill="#182432">7</text>
+<rect x="224" y="159" width="176" height="53" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="234" y="173" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="234" y="197" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Admit update</text>
+<rect x="404" y="159" width="176" height="53" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="414" y="173" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="414" y="197" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Conflict</text>
+<rect x="24" y="216" width="196" height="53" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="239" font-size="15" font-weight="600" text-anchor="start" fill="#182432">8</text>
+<rect x="224" y="216" width="176" height="53" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="234" y="230" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="234" y="254" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Conflict</text>
+<rect x="404" y="216" width="176" height="53" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="414" y="230" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="414" y="254" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Admit update</text>
+<text x="24" y="297" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Only a matching expected revision admits the update; atomicity is an</text>
+<text x="24" y="315" font-size="13" font-weight="400" text-anchor="start" fill="#465566">implementation obligation.</text>
+</svg>

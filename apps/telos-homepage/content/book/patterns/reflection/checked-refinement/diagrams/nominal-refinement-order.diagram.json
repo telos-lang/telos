@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "id": "nominal-refinement-order",
+  "kind": "type-lattice",
+  "title": "Refinement narrows the static type",
+  "description": "Selected subtype relations of the illustrative Identifier data type. A successful membership test admits the narrower Identifier observation. The arrows are subtype facts, not control-flow transitions.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/objects/class-tower.md",
+    "docs/spec/lang/typing/type-tests.md",
+    "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/flow-refinement.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "any",
+        "label": "Any",
+        "rank": 0,
+        "kind": "shape"
+      },
+      {
+        "id": "value",
+        "label": "Value",
+        "rank": 1,
+        "kind": "shape"
+      },
+      {
+        "id": "data",
+        "label": "Data",
+        "rank": 2,
+        "kind": "shape"
+      },
+      {
+        "id": "identifier",
+        "label": "Identifier",
+        "rank": 3,
+        "kind": "shape"
+      }
+    ],
+    "relations": [
+      {
+        "from": "value",
+        "to": "any",
+        "kind": "subtype"
+      },
+      {
+        "from": "data",
+        "to": "value",
+        "kind": "subtype"
+      },
+      {
+        "from": "identifier",
+        "to": "data",
+        "kind": "subtype"
+      }
+    ]
+  },
+  "navigation": [
+    {
+      "element": "any",
+      "kind": "atlas",
+      "target": "any"
+    },
+    {
+      "element": "value",
+      "kind": "atlas",
+      "target": "value"
+    },
+    {
+      "element": "data",
+      "kind": "atlas",
+      "target": "data"
+    }
+  ]
+}

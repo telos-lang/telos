@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 354" width="900" height="354" role="img" aria-labelledby="source-declaration-bddda21987abacbacca9-title source-declaration-bddda21987abacbacca9-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="source-declaration-bddda21987abacbacca9-title">PositionalPackView · source declaration</title><desc id="source-declaration-bddda21987abacbacca9-desc">Automatically projected from the lexical source outline. Signatures and source lines are retained as written; membership, visibility, conformance and compiler identity are not resolved.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">PositionalPackView · source declaration</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<rect x="24" y="87" width="852" height="55" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="36" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="36" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">export data PositionalPackView&lt;T&gt; {</text>
+<text x="24" y="165" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Variants</text>
+<rect x="24" y="181" width="420" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="36" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="36" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">PositionalPackView::Empty</text>
+<text x="36" y="240" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Empty</text>
+<rect x="456" y="181" width="420" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="468" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="468" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">PositionalPackView::Entry(_, _)</text>
+<text x="468" y="240" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Entry(_ value: T, _ rest: PositionalPack&lt;T&gt;)</text>
+<text x="24" y="300" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Automatically projected from the lexical source outline. Signatures and source lines are retained as</text>
+<text x="24" y="318" font-size="13" font-weight="400" text-anchor="start" fill="#465566">written; membership, visibility, conformance and compiler identity are not resolved.</text>
+</svg>

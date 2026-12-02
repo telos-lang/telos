@@ -1,0 +1,189 @@
+{
+  "scope": "Syntax only, whole package test modules; no semantic or execution claim",
+  "recorded_at": "2026-12-01T18:27:38.636333+00:00",
+  "compiler_sha256": "36378642ab575cb818602eb514832be3f4022c8b71f503a18508738fc4af7113",
+  "compiler_version": "telos 0.1.0\nBuilt at: 2026-12-01T07:11:02Z\nUniverse: live",
+  "baseline_head": "d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8",
+  "results": [
+    {
+      "source": "examples/ecom/src/capability_workflow.telos",
+      "sha256": "4bfc1f378b6b1668dd824b3d68c01a4113e3fab55c9f0892b3d61460a1205a4d",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "examples/ecom/src/capability_workflow.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "examples/ecom/src/commercial_units.telos",
+      "sha256": "98f255f43fbe6e02fe3ca386133dbeec008bab9b2d2726b3924176177866531d",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "examples/ecom/src/commercial_units.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "examples/ecom/src/dispatch_pricing.telos",
+      "sha256": "e8fe94cd55ad340055608a86faf309b9a8472db5eb9e63ee9c6712d11f12b078",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "examples/ecom/src/dispatch_pricing.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "examples/ecom/src/historical_pricing.telos",
+      "sha256": "f4beb96bf7ee2c14d017935df123845689d0b7d1089c28779e0cdf65675f5521",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "examples/ecom/src/historical_pricing.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "examples/ecom/src/schema.telos",
+      "sha256": "d46fcd05b6f59819d2b097b36891c3d1fd3c4bdb889eae706e5f2e0467423376",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "examples/ecom/src/schema.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/aspects_test.telos",
+      "sha256": "c48c70bf0ba8ba6dbf2dda39289bccaf73adea314b94820c70eb856091915cd6",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/aspects_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/capability_test.telos",
+      "sha256": "15c0f110a4df0818dcdb56f058323d1b822d4cc908cba78ce9ee26dc4e1e10ed",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/capability_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/compat_test.telos",
+      "sha256": "c2f8abdb842e45bee4fab2333f0e71b3753659ceb218cb2ef892a61ee00bccf6",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/compat_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/dispatch_test.telos",
+      "sha256": "8edb697b80df77640abffe9bf2f3f944a0e740160add1c6f970e89f5f6d54e57",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/dispatch_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/interception_test.telos",
+      "sha256": "9a0d736c6d2422bf46de26539262f371595929d63a775b7962a89bb4abdc8c65",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/interception_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/mirror_test.telos",
+      "sha256": "637b59d0af33b6599bc3c1cb360c1299663468e4573c526d1554fa24a00c8d62",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/mirror_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/reflective_test.telos",
+      "sha256": "43136a2eab1c6238ab543b623c4505ae67888ac9f5544a2802251b0c16e1a93f",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/reflective_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/snapshot_test.telos",
+      "sha256": "b5b932e4ba0502af306b16205ca29633674e1638123c9c6d775fecd98256b636",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/snapshot_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/tape_test.telos",
+      "sha256": "b530085d18c2d0db17f05491c0cfb78e0b80a71cc139bf082b10908dd3a9bf9c",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/tape_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "source": "packages/weave/tests/src/transformers_test.telos",
+      "sha256": "dd590d6f7893fee0ddb77c82f1c33be8faf89686d70c29d38e58e541064d9659",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "packages/weave/tests/src/transformers_test.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    }
+  ]
+}

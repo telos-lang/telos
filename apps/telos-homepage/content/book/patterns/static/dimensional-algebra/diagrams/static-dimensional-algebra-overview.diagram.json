@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "static-dimensional-algebra-overview",
+  "kind": "matrix",
+  "title": "Dimension and currency constraints",
+  "description": "Dimensions must match and the currency classifier remains part of the result.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type-level-domains.md",
+    "apps/telos-homepage/content/book/patterns/static/dimensional-algebra/README.md"
+  ],
+  "body": {
+    "row_axis": "Quantity",
+    "column_axis": "Tariff",
+    "columns": [
+      "USD/kg",
+      "USD/h",
+      "EUR/kg"
+    ],
+    "rows": [
+      {
+        "label": "Mass (kg)",
+        "cells": [
+          {
+            "label": "USD charge",
+            "status": "selected"
+          },
+          {
+            "label": "Dimension mismatch",
+            "status": "rejected"
+          },
+          {
+            "label": "EUR charge",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "Duration (h)",
+        "cells": [
+          {
+            "label": "Dimension mismatch",
+            "status": "rejected"
+          },
+          {
+            "label": "USD charge",
+            "status": "selected"
+          },
+          {
+            "label": "Dimension mismatch",
+            "status": "rejected"
+          }
+        ]
+      }
+    ]
+  }
+}

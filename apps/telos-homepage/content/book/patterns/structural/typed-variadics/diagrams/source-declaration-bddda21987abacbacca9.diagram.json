@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "source-declaration-bddda21987abacbacca9",
+  "kind": "declaration-map",
+  "title": "PositionalPackView · source declaration",
+  "description": "Automatically projected from the lexical source outline. Signatures and source lines are retained as written; membership, visibility, conformance and compiler identity are not resolved.",
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/pack.telos"
+  ],
+  "source_links": [
+    {
+      "element": "declaration",
+      "path": "packages/universe/src/pack.telos",
+      "line": 15,
+      "text": "export data PositionalPackView<T> {"
+    },
+    {
+      "element": "member-1",
+      "path": "packages/universe/src/pack.telos",
+      "line": 16,
+      "text": "Empty"
+    },
+    {
+      "element": "member-2",
+      "path": "packages/universe/src/pack.telos",
+      "line": 17,
+      "text": "Entry(_ value: T, _ rest: PositionalPack<T>)"
+    }
+  ],
+  "body": {
+    "declarations": [
+      {
+        "id": "declaration",
+        "label": "export data PositionalPackView<T> {",
+        "kind": "data",
+        "sections": [
+          {
+            "label": "Variants",
+            "members": [
+              {
+                "id": "member-1",
+                "label": "PositionalPackView::Empty",
+                "kind": "data",
+                "detail": "Empty"
+              },
+              {
+                "id": "member-2",
+                "label": "PositionalPackView::Entry(_, _)",
+                "kind": "data",
+                "detail": "Entry(_ value: T, _ rest: PositionalPack<T>)"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "route-coverage",
+  "kind": "matrix",
+  "title": "Multimethod route coverage",
+  "description": "Selected Offering and Channel cases from the commerce example. The explicit Physical × Online arm resolves the intersection. This matrix depicts expected route selection, not an execution receipt. Highlighted cells use specialized arms; the neutral cell uses the general arm.",
+  "sources": [
+    "examples/ecom/src/dispatch_pricing.telos",
+    "docs/spec/lang/dispatch/route-sets.md"
+  ],
+  "scope": "source-backed",
+  "body": {
+    "columns": [
+      "Store",
+      "Online"
+    ],
+    "row_axis": "Offering",
+    "column_axis": "Channel",
+    "rows": [
+      {
+        "label": "Physical",
+        "cells": [
+          {
+            "label": "physical",
+            "status": "selected"
+          },
+          {
+            "label": "physical-online",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "Digital",
+        "cells": [
+          {
+            "label": "general",
+            "status": "neutral"
+          },
+          {
+            "label": "online",
+            "status": "selected"
+          }
+        ]
+      }
+    ]
+  }
+}

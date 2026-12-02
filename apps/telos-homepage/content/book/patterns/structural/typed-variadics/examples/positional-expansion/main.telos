@@ -1,0 +1,6 @@
+fn describe(_ id: Int, _ name: String) -> String {
+  "\(id):\(name)"
+}
+
+let args = Pack(7, "Ada")
+System.print(describe(*args))

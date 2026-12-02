@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "behavioral-behavioral-composite-overview",
+  "kind": "matrix",
+  "title": "Delegate delivery policies",
+  "description": "Delivery and return selection differ by policy; the Broadcast last-answer behavior is specific to the current Weave example.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-dispatch.md",
+    "apps/telos-homepage/content/book/patterns/behavioral/behavioral-composite/README.md"
+  ],
+  "body": {
+    "row_axis": "Policy",
+    "column_axis": "Delivery",
+    "columns": [
+      "Target selection",
+      "Result behavior"
+    ],
+    "rows": [
+      {
+        "label": "Composite",
+        "cells": [
+          {
+            "label": "First admitting delegate",
+            "status": "neutral"
+          },
+          {
+            "label": "Selected answer",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Broadcast",
+        "cells": [
+          {
+            "label": "Every delegate",
+            "status": "neutral"
+          },
+          {
+            "label": "Last answer",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Failover",
+        "cells": [
+          {
+            "label": "Try next after failure",
+            "status": "neutral"
+          },
+          {
+            "label": "First successful answer",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Registry.publish",
+        "cells": [
+          {
+            "label": "All matching handlers",
+            "status": "neutral"
+          },
+          {
+            "label": "Delivery count",
+            "status": "neutral"
+          }
+        ]
+      }
+    ]
+  }
+}

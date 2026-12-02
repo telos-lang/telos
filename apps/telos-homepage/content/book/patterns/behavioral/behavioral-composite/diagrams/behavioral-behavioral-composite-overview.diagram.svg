@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 465" width="608" height="465" role="img" aria-labelledby="behavioral-behavioral-composite-overview-title behavioral-behavioral-composite-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="behavioral-behavioral-composite-overview-title">Delegate delivery policies</title><desc id="behavioral-behavioral-composite-overview-desc">Delivery and return selection differ by policy; the Broadcast last-answer behavior is specific to the current Weave example.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Delegate delivery policies</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="87" font-size="13" font-weight="600" text-anchor="start" fill="#182432">Policy / Delivery</text>
+<rect x="224" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="234" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Target selection</text>
+<rect x="404" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="414" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Result behavior</text>
+<rect x="24" y="159" width="196" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="182" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Composite</text>
+<rect x="224" y="159" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="182" font-size="15" font-weight="400" text-anchor="start" fill="#182432">First admitting</text>
+<text x="234" y="202" font-size="15" font-weight="400" text-anchor="start" fill="#182432">delegate</text>
+<rect x="404" y="159" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="182" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Selected answer</text>
+<rect x="24" y="221" width="196" height="38" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="244" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Broadcast</text>
+<rect x="224" y="221" width="176" height="38" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="244" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Every delegate</text>
+<rect x="404" y="221" width="176" height="38" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="244" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Last answer</text>
+<rect x="24" y="263" width="196" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="286" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Failover</text>
+<rect x="224" y="263" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="286" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Try next after</text>
+<text x="234" y="306" font-size="15" font-weight="400" text-anchor="start" fill="#182432">failure</text>
+<rect x="404" y="263" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="286" font-size="15" font-weight="400" text-anchor="start" fill="#182432">First successful</text>
+<text x="414" y="306" font-size="15" font-weight="400" text-anchor="start" fill="#182432">answer</text>
+<rect x="24" y="325" width="196" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="348" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Registry.publish</text>
+<rect x="224" y="325" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="348" font-size="15" font-weight="400" text-anchor="start" fill="#182432">All matching</text>
+<text x="234" y="368" font-size="15" font-weight="400" text-anchor="start" fill="#182432">handlers</text>
+<rect x="404" y="325" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="348" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Delivery count</text>
+<text x="24" y="411" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Delivery and return selection differ by policy; the Broadcast</text>
+<text x="24" y="429" font-size="13" font-weight="400" text-anchor="start" fill="#465566">last-answer behavior is specific to the current Weave example.</text>
+</svg>

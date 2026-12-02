@@ -1,0 +1,37 @@
+//! Runtime classes of class objects.
+//!
+//! Metaclasses carry class-side behavior and inherit in parallel with the
+//! ordinary class hierarchy.
+
+from .behavior import Behavior
+
+/// Represents metaclass objects: the runtime classes of class objects.
+///
+/// Every class object has an exact runtime class of its own. That class is its
+/// metaclass and governs behavior invoked on the class object itself,
+/// including class-side methods.
+///
+/// Metaclass inheritance parallels ordinary class inheritance:
+///
+/// ```text
+/// Dog                 Dog.class
+///  ↓                    ↓
+/// Animal              Animal.class
+/// ```
+///
+/// This allows class-side behavior inherited by `Animal`'s subclasses to
+/// follow the same nominal relationship as instance-side behavior.
+///
+/// ## When to use
+///
+/// Most code does not manipulate `Metaclass` values directly. Use a class
+/// object—or [`Meta`] when its represented instance type matters—when the goal
+/// is to pass or store a class.
+///
+/// `Metaclass` is primarily useful for reflection over class-side behavior,
+/// inheritance, methods, and declaration metadata.
+///
+/// `Metaclass` is distinct from [`Meta`]: `Meta<C>` classifies class objects
+/// by their represented instance type, while `Metaclass` is the runtime class
+/// of those class objects.
+export primitive class Metaclass is Behavior {}

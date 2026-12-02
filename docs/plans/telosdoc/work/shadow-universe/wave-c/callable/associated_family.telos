@@ -1,0 +1,36 @@
+//! First-class callable capabilities over associated (`::`) surfaces.
+//!
+//! [`AssociatedFamily`] retains an associated owner and typed associated
+//! selector fragment without synthesizing an instance receiver.
+
+from universe.reflect.type_descriptor import TypeDescriptor
+from .dispatch import Protocol
+from .spec import FamilySpec
+
+/// A complete callable capability over an associated (`::`) surface.
+///
+/// An `AssociatedFamily<P>` retains its associated owner, selector-domain
+/// specification, and typed associated protocol fragment `P`. It has no hidden
+/// instance receiver.
+///
+/// Associated activation is distinct from ordinary dot dispatch on a class
+/// object. Constructors, data cases, singleton getters, and other associated
+/// operations keep their associated-call semantics.
+///
+/// A getter-shaped associated capability is distinct from the getter's value:
+/// acquiring the capability does not eagerly fetch the associated value.
+export primitive class AssociatedFamily<+P> is Function
+  where P |= Protocol
+{
+  /// Canonical selector-domain specification acquired by this associated family.
+  native spec -> FamilySpec
+
+  /// Canonical descriptor of the associated owner type.
+  native owner -> TypeDescriptor
+
+  /// Invokes a getter-shaped associated family.
+  native get() -> Dynamic
+
+  /// Reads a getter-shaped associated family value.
+  native value -> Dynamic
+}

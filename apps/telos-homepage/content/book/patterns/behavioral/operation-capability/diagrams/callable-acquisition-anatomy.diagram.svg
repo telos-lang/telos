@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1147" width="900" height="1147" role="img" aria-labelledby="callable-acquisition-anatomy-title callable-acquisition-anatomy-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="callable-acquisition-anatomy-title">Family and Method acquisition contracts</title><desc id="callable-acquisition-anatomy-desc">The four acquisition forms illustrate receiver binding and live versus frozen selection. Exact Method invocation takes a checked message and an explicit receiver. The cards annotate source usages rather than claiming these are literal Universe declarations.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Family and Method acquisition contracts</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<rect x="24" y="87" width="852" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">family</text>
+<text x="36" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">&amp;policy.apply(_)</text>
+<text x="24" y="165" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Binding</text>
+<rect x="24" y="181" width="852" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">object</text>
+<text x="36" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">policy</text>
+<text x="36" y="240" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Bound receiver</text>
+<text x="24" y="291" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Selector and dispatch</text>
+<rect x="24" y="307" width="420" height="77" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="322" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="344" font-size="15" font-weight="600" text-anchor="start" fill="#182432">#apply(_)</text>
+<text x="36" y="366" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Live selection</text>
+<rect x="456" y="307" width="420" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="322" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="468" y="344" font-size="15" font-weight="600" text-anchor="start" fill="#182432">(Money) -&gt; Money</text>
+<rect x="24" y="402" width="852" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="417" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">family</text>
+<text x="36" y="439" font-size="15" font-weight="600" text-anchor="start" fill="#182432">&amp;DiscountPolicy#apply(_)</text>
+<text x="24" y="480" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Binding</text>
+<rect x="24" y="496" width="852" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="511" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="36" y="533" font-size="15" font-weight="600" text-anchor="start" fill="#182432">DiscountPolicy</text>
+<text x="36" y="555" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Bind later</text>
+<text x="24" y="606" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Dispatch</text>
+<rect x="24" y="622" width="852" height="77" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="637" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="659" font-size="15" font-weight="600" text-anchor="start" fill="#182432">#apply(_)</text>
+<text x="36" y="681" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Live selection</text>
+<rect x="24" y="717" width="852" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="732" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">family</text>
+<text x="36" y="754" font-size="15" font-weight="600" text-anchor="start" fill="#182432">DiscountPolicy.frozenFamily(#apply(_))</text>
+<text x="24" y="795" font-size="14" font-weight="600" text-anchor="start" fill="#182432">World and binding</text>
+<rect x="24" y="811" width="420" height="55" rx="8" fill="#EEF0F3" stroke="#586574"/>
+<text x="36" y="826" font-size="10" font-weight="600" text-anchor="start" fill="#586574">static</text>
+<text x="36" y="848" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Frozen family</text>
+<rect x="456" y="811" width="420" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="826" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="848" font-size="15" font-weight="600" text-anchor="start" fill="#182432">bind(policy)</text>
+<rect x="24" y="884" width="852" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="899" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="921" font-size="15" font-weight="600" text-anchor="start" fill="#182432">methodFor&lt;Pack&lt;Money&gt;, #apply(_)&gt;</text>
+<text x="24" y="962" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Checked call</text>
+<rect x="24" y="978" width="420" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="993" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="1015" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Message&lt;Selector, Pack&lt;Money&gt;, Money&gt;</text>
+<rect x="456" y="978" width="420" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="993" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="1015" font-size="15" font-weight="600" text-anchor="start" fill="#182432">invoke(message, on: policy)</text>
+<text x="24" y="1075" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The four acquisition forms illustrate receiver binding and live versus frozen selection. Exact Method</text>
+<text x="24" y="1093" font-size="13" font-weight="400" text-anchor="start" fill="#465566">invocation takes a checked message and an explicit receiver. The cards annotate source usages rather</text>
+<text x="24" y="1111" font-size="13" font-weight="400" text-anchor="start" fill="#465566">than claiming these are literal Universe declarations.</text>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 420" width="608" height="420" role="img" aria-labelledby="capabilities-authority-delegation-overview-title capabilities-authority-delegation-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="capabilities-authority-delegation-overview-title">Attenuated receiver authority</title><desc id="capabilities-authority-delegation-overview-desc">A restricted surface omits operations. A separate revocation gate rejects future calls without revoking the owner.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Attenuated receiver authority</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="87" font-size="13" font-weight="600" text-anchor="start" fill="#182432">Receiver / Operation</text>
+<rect x="224" y="109" width="176" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="234" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">balance(_)</text>
+<rect x="404" y="109" width="176" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="414" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">deposit(_,</text>
+<text x="414" y="152" font-size="15" font-weight="600" text-anchor="start" fill="#182432">amount:)</text>
+<rect x="24" y="171" width="196" height="53" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="194" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Owner target</text>
+<rect x="224" y="171" width="176" height="53" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="234" y="185" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="234" y="209" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Admitted</text>
+<rect x="404" y="171" width="176" height="53" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="414" y="185" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="414" y="209" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Admitted</text>
+<rect x="24" y="228" width="196" height="53" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="251" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Read-only facet</text>
+<rect x="224" y="228" width="176" height="53" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="234" y="242" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">selected</text>
+<text x="234" y="266" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Admitted</text>
+<rect x="404" y="228" width="176" height="53" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="414" y="242" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="414" y="266" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Omitted</text>
+<rect x="24" y="285" width="196" height="53" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="308" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Revoked grant</text>
+<rect x="224" y="285" width="176" height="53" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="234" y="299" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="234" y="323" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Denied</text>
+<rect x="404" y="285" width="176" height="53" rx="8" fill="#FDEAEA" stroke="#A33B3B"/>
+<text x="414" y="299" font-size="10" font-weight="600" text-anchor="start" fill="#A33B3B">rejected</text>
+<text x="414" y="323" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Denied</text>
+<text x="24" y="366" font-size="13" font-weight="400" text-anchor="start" fill="#465566">A restricted surface omits operations. A separate revocation gate</text>
+<text x="24" y="384" font-size="13" font-weight="400" text-anchor="start" fill="#465566">rejects future calls without revoking the owner.</text>
+</svg>

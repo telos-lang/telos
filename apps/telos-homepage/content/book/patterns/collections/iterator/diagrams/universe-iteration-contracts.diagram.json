@@ -1,0 +1,169 @@
+{
+  "id": "universe-iteration-contracts",
+  "kind": "declaration-map",
+  "title": "Iterable source versus stateful cursor",
+  "description": "The Universe Iterate and Iter traits define separate source and pull capabilities. Their associated Item types must agree; selecting a member opens the corresponding source line.",
+  "body": {
+    "declarations": [
+      {
+        "id": "iterate",
+        "label": "Iterate",
+        "kind": "trait",
+        "sections": [
+          {
+            "label": "Associated types",
+            "members": [
+              {
+                "id": "source-item",
+                "label": "type Item",
+                "kind": "shape"
+              },
+              {
+                "id": "cursor",
+                "label": "type Cursor",
+                "kind": "shape"
+              }
+            ]
+          },
+          {
+            "label": "Formation constraints",
+            "members": [
+              {
+                "id": "conforms",
+                "label": "Self::Cursor |= Iter",
+                "kind": "evidence"
+              },
+              {
+                "id": "equal",
+                "label": "<Self::Cursor as Iter>::Item == Self::Item",
+                "kind": "evidence"
+              }
+            ]
+          },
+          {
+            "label": "Cursor acquisition",
+            "members": [
+              {
+                "id": "iter",
+                "label": "iter -> Self::Cursor",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "iter-trait",
+        "label": "Iter",
+        "kind": "trait",
+        "sections": [
+          {
+            "label": "Associated item",
+            "members": [
+              {
+                "id": "item",
+                "label": "type Item",
+                "kind": "shape"
+              }
+            ]
+          },
+          {
+            "label": "Pull and adapt",
+            "members": [
+              {
+                "id": "next",
+                "label": "next -> Option<Self::Item>",
+                "kind": "method"
+              },
+              {
+                "id": "map",
+                "label": "map<U>(_ f: (Self::Item) -> U) -> MappedIter<Self, U>",
+                "kind": "method"
+              },
+              {
+                "id": "take",
+                "label": "take(_ n: Int) -> TakeIter<Self>",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "version": 1,
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/iteration/iterate.telos",
+    "packages/universe/src/iteration/iter.telos",
+    "docs/spec/lang/traits/iteration.md"
+  ],
+  "source_links": [
+    {
+      "element": "iterate",
+      "path": "packages/universe/src/iteration/iterate.telos",
+      "line": 7,
+      "text": "trait Iterate"
+    },
+    {
+      "element": "source-item",
+      "path": "packages/universe/src/iteration/iterate.telos",
+      "line": 12,
+      "text": "type Item"
+    },
+    {
+      "element": "cursor",
+      "path": "packages/universe/src/iteration/iterate.telos",
+      "line": 13,
+      "text": "type Cursor"
+    },
+    {
+      "element": "conforms",
+      "path": "packages/universe/src/iteration/iterate.telos",
+      "line": 9,
+      "text": "Self::Cursor |= Iter,"
+    },
+    {
+      "element": "equal",
+      "path": "packages/universe/src/iteration/iterate.telos",
+      "line": 10,
+      "text": "<Self::Cursor as Iter>::Item == Self::Item"
+    },
+    {
+      "element": "iter",
+      "path": "packages/universe/src/iteration/iterate.telos",
+      "line": 18,
+      "text": "iter -> Self::Cursor"
+    },
+    {
+      "element": "iter-trait",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 13,
+      "text": "trait Iter {"
+    },
+    {
+      "element": "item",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 14,
+      "text": "type Item"
+    },
+    {
+      "element": "next",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 19,
+      "text": "next -> Option<Self::Item>"
+    },
+    {
+      "element": "map",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 26,
+      "text": "map<U>(_ f: (Self::Item) -> U) -> MappedIter<Self, U> = MappedIter(self, f)"
+    },
+    {
+      "element": "take",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 82,
+      "text": "take(_ n: Int) -> TakeIter<Self> = TakeIter(self, n)"
+    }
+  ]
+}

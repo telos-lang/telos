@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "id": "stock-balance",
+  "kind": "anatomy",
+  "title": "StockBalance anatomy",
+  "description": "The complete ordered structural state is onHand and reserved in this miniature. The available getter is computed. Construction and transitions produce optional new snapshots.",
+  "sources": [
+    "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/invariant-preserving-transition/main.telos",
+    "docs/spec/lang/product/model.md"
+  ],
+  "scope": "source-backed",
+  "body": {
+    "groups": [
+      {
+        "label": "Structural components · private constructor",
+        "kind": "neutral",
+        "members": [
+          {
+            "label": "0  onHand: Int",
+            "kind": "neutral"
+          },
+          {
+            "label": "1  reserved: Int",
+            "kind": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Derived behavior",
+        "kind": "neutral",
+        "members": [
+          {
+            "label": "available → Int",
+            "kind": "callable",
+            "detail": "onHand − reserved; not additional structural state"
+          }
+        ]
+      },
+      {
+        "label": "Construction and transitions",
+        "kind": "neutral",
+        "members": [
+          {
+            "label": "Self.open(_)",
+            "kind": "callable",
+            "detail": "→ Option<StockBalance>"
+          },
+          {
+            "label": "reserve(_)",
+            "kind": "callable",
+            "detail": "→ Option<StockBalance>"
+          },
+          {
+            "label": "ship(_)",
+            "kind": "callable",
+            "detail": "→ Option<StockBalance>"
+          }
+        ]
+      }
+    ]
+  }
+}

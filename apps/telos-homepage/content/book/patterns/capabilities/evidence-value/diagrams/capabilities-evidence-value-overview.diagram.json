@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "capabilities-evidence-value-overview",
+  "kind": "organization-map",
+  "title": "Witness issuance and scoped use",
+  "description": "An evidence value carries scope; the issuer and consumer have separate obligations.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/construction.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Trusted issuer",
+        "members": [
+          {
+            "label": "Constructs evidence"
+          }
+        ]
+      },
+      {
+        "label": "Permission value",
+        "members": [
+          {
+            "label": "Operation classifier"
+          },
+          {
+            "label": "Application scope"
+          }
+        ]
+      },
+      {
+        "label": "Consumer",
+        "members": [
+          {
+            "label": "Requires evidence"
+          },
+          {
+            "label": "Checks scope"
+          }
+        ]
+      }
+    ]
+  }
+}

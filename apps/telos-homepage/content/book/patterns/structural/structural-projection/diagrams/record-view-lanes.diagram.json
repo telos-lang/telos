@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "record-view-lanes",
+  "kind": "structural-lanes",
+  "title": "Record view preserves named coordinates",
+  "description": "Illustrative consumer view selects required named fields; additional fields may exist in the source. Width admission is controlled by the row contract, not by this drawing.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/tuple-and-record-typing.md",
+    "apps/telos-homepage/content/book/patterns/structural/structural-projection/authorized-decomposition.md"
+  ],
+  "body": {
+    "lanes": [
+      {
+        "label": "Full record",
+        "kind": "keyed",
+        "cells": [
+          {
+            "label": "order: OrderId",
+            "detail": "Required"
+          },
+          {
+            "label": "total: Money",
+            "detail": "Required"
+          },
+          {
+            "label": "customer: CustomerId",
+            "detail": "Additional coordinate"
+          }
+        ]
+      },
+      {
+        "label": "Consumer view",
+        "kind": "keyed",
+        "cells": [
+          {
+            "label": "order: OrderId",
+            "detail": "Selected"
+          },
+          {
+            "label": "total: Money",
+            "detail": "Selected"
+          }
+        ]
+      }
+    ]
+  }
+}

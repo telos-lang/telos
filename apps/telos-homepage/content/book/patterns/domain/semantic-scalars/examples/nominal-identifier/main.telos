@@ -1,0 +1,15 @@
+data OrderId(_ value: Int)
+data CustomerId(_ value: Int)
+
+data Receipt(_ order: OrderId)
+
+fn receiptFor(_ order: OrderId) -> Receipt {
+  Receipt(order)
+}
+
+let order = OrderId(42)
+let customer = CustomerId(42)
+let receipt = receiptFor(order)
+
+System.print("order: \(receipt.order.value)")
+System.print("customer: \(customer.value)")

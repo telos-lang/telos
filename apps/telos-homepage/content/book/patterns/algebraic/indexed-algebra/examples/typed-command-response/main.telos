@@ -1,0 +1,16 @@
+data Command<R: Type> {
+  Count -> Command<Int>
+  Label(_ value: String) -> Command<String>
+}
+
+fn interpret<R: Type>(_ command: Command<R>) -> R {
+  match command {
+    Count => 3
+    Label(value) => value
+  }
+}
+
+let count: Int = interpret(Command<Int>::Count)
+let label: String = interpret(Command<String>::Label("ready"))
+System.print(count)
+System.print(label)

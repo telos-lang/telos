@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "id": "revocable-grant",
+  "kind": "state-machine",
+  "title": "Revocable capability state",
+  "description": "Revocation changes future admission for the delegated grant. The receiver's owner authority remains distinct, and in-flight behavior is outside this model.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/authority.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/authority-delegation/behavioral-membrane.md"
+  ],
+  "body": {
+    "initial": "live",
+    "states": [
+      {
+        "id": "live",
+        "label": "Live grant",
+        "kind": "class"
+      },
+      {
+        "id": "revoked",
+        "label": "Revoked grant",
+        "kind": "class"
+      }
+    ],
+    "transitions": [
+      {
+        "from": "live",
+        "to": "live",
+        "label": "invoke",
+        "guard": "admitted route",
+        "effect": "Forward to target."
+      },
+      {
+        "from": "live",
+        "to": "revoked",
+        "label": "revoke"
+      },
+      {
+        "from": "revoked",
+        "to": "revoked",
+        "label": "invoke",
+        "effect": "Reject; do not forward."
+      }
+    ]
+  }
+}

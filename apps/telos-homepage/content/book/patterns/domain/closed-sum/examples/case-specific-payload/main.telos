@@ -1,0 +1,14 @@
+data PaymentOutcome {
+  Approved(_ reference: String)
+  Declined(_ reason: String)
+}
+
+fn describe(_ outcome: PaymentOutcome) -> String {
+  match outcome {
+    Approved(reference) => reference
+    Declined(reason) => reason
+  }
+}
+
+System.print(describe(Approved("txn-7")))
+System.print(describe(Declined("limit")))

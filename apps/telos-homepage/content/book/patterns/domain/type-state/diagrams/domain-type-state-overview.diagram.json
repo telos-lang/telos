@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "domain-type-state-overview",
+  "kind": "matrix",
+  "title": "Phase-indexed operation admission",
+  "description": "The phase contract rejects a wrong-stage operation; it does not consume aliases.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/sums-and-variants.md",
+    "apps/telos-homepage/content/book/patterns/domain/type-state/README.md"
+  ],
+  "body": {
+    "row_axis": "Receiver",
+    "column_axis": "Operation",
+    "columns": [
+      "approve(_)",
+      "settle(_)"
+    ],
+    "rows": [
+      {
+        "label": "Order<Pending>",
+        "cells": [
+          {
+            "label": "Order<Approved>",
+            "status": "selected"
+          },
+          {
+            "label": "Not admitted",
+            "status": "rejected"
+          }
+        ]
+      },
+      {
+        "label": "Order<Approved>",
+        "cells": [
+          {
+            "label": "Not admitted",
+            "status": "rejected"
+          },
+          {
+            "label": "Settlement",
+            "status": "selected"
+          }
+        ]
+      }
+    ]
+  }
+}

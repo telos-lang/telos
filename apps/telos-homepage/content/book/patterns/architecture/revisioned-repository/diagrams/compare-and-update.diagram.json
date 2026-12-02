@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "id": "compare-and-update",
+  "kind": "sequence",
+  "title": "Compare and update transaction",
+  "description": "Illustrative successful optimistic update. The repository must implement the revision comparison and update atomically; a separate client-side read is not sufficient.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/model.md",
+    "apps/telos-homepage/content/book/patterns/architecture/revisioned-repository/optimistic-revision.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "client",
+        "label": "Client"
+      },
+      {
+        "id": "repo",
+        "label": "Repository",
+        "kind": "class"
+      },
+      {
+        "id": "store",
+        "label": "Atomic storage"
+      }
+    ],
+    "messages": [
+      {
+        "from": "client",
+        "to": "repo",
+        "label": "update(expected = 7)",
+        "kind": "call"
+      },
+      {
+        "from": "repo",
+        "to": "store",
+        "label": "compare and update",
+        "kind": "call"
+      },
+      {
+        "from": "store",
+        "to": "repo",
+        "label": "revision 8",
+        "kind": "return"
+      },
+      {
+        "from": "repo",
+        "to": "client",
+        "label": "success",
+        "kind": "return"
+      }
+    ]
+  }
+}

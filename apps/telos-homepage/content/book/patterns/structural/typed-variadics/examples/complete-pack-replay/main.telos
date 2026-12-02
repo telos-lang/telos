@@ -1,0 +1,7 @@
+fn summarize(_ id: Int, _ amount: Int, currency: String, audited: Bool) -> String {
+  if audited { return currency + ":audited" }
+  currency
+}
+
+let arguments = Pack(7, 300, currency: "USD", audited: true)
+System.print(summarize(***arguments))

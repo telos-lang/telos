@@ -1,0 +1,329 @@
+//! Immutable persistent sets with canonical key semantics.
+//!
+//! [`Set<T>`] stores one representative per key-equivalence class and
+//! preserves deterministic first-insertion encounter order for traversal.
+
+from universe.iteration import Iter, Iterate
+from universe.traits import Collect, Eq, Hash
+from universe.text.builder import StringBuilder
+
+/// An immutable persistent set of hashable values.
+///
+/// `Set<T>` stores one representative from each canonical key-equivalence
+/// class defined by `T`'s [`Hash`] capability. Membership and duplicate
+/// detection use that relation rather than ordinary `==`.
+///
+/// `adding` and `removing` return new set values without mutating the receiver.
+/// Adding a value equivalent to an existing member preserves the existing
+/// representative and encounter position.
+///
+/// Encounter order is first-insertion order, but set equality and hashing are
+/// extensional and independent of encounter order.
+///
+/// ## When to use
+///
+/// Use `Set` for persistent immutable membership values. Use [`MutSet`] when
+/// one identity-bearing set should be updated in place.
+///
+/// @typeparam T — Member type with canonical key-equivalence/hash evidence.
+export native class Set<T |= Hash> is Value {
+
+  /// Constructs the canonical empty Set for the exact applied type.
+  native Self() -> Set<T>
+
+  /// Number of distinct key-equivalence classes stored in this set. O(1).
+  native size -> Int
+
+  /// Returns the canonical stored representative equivalent to `query`, or `None`.
+  ///
+  /// `query` is intentionally `Any`. The `Hash<T>` witness first determines
+  /// whether the query belongs to T's key domain. Values outside that domain
+  /// simply miss; they are not force-cast to T and are not compared with
+  /// ordinary `==`.
+  native get(_ query: Any) -> Option<T>
+
+  /// Returns this set with `value` present.
+  ///
+  /// If an equivalent member already exists, returns the receiver itself and
+  /// preserves the existing representative and encounter ordinal.
+  native adding(_ value: T) -> Set<T>
+
+  /// Returns this set without the member equivalent to `value`.
+  ///
+  /// If no equivalent member exists, returns the receiver itself.
+  native removing(_ value: T) -> Set<T>
+
+  /// Cached, order-independent hash of the extensional set value.
+  ///
+  /// Equal sets hash equally regardless of encounter order or the exact
+  /// representative retained for an equivalent key class.
+  native hash -> Int
+
+
+  // -------------------------------------------------------------------------
+  // Observation
+  // -------------------------------------------------------------------------
+
+  /// Reports whether `query` belongs to a stored key-equivalence class.
+  ///
+  /// Unlike a generic linear `Iterate.contains`, Set membership uses the
+  /// canonical Hash witness and therefore preserves SameValueZero/custom
+  /// key-equivalence semantics.
+  contains(_ query: Any) -> Bool = get(query).isSome
+
+
+  // -------------------------------------------------------------------------
+  // Persistent updates
+  // -------------------------------------------------------------------------
+
+  /// Returns this set with every value from `source` present.
+  ///
+  /// Existing members retain their representatives and ordinals. New members
+  /// are appended in first-occurrence order from `source`.
+  addingAll<I>(_ source: I) -> Set<T>
+    where I |= Iterate, <I as Iterate>::Item == T
+  {
+    let mut result = self
+    let mut it = source.iter
+
+    while let Option::Some(value) = it.next {
+      result = result.adding(value)
+    }
+
+    return result
+  }
+
+  /// Returns this set with every value from `source` absent.
+  removingAll<I>(_ source: I) -> Set<T>
+    where I |= Iterate, <I as Iterate>::Item == T
+  {
+    let mut result = self
+    let mut it = source.iter
+
+    while let Option::Some(value) = it.next {
+      result = result.removing(value)
+    }
+
+    return result
+  }
+
+
+  // -------------------------------------------------------------------------
+  // Set algebra
+  // -------------------------------------------------------------------------
+
+  /// Returns the union of this set and `other`.
+  ///
+  /// Encounter order is this set's order followed by previously absent
+  /// members of `other` in `other`'s encounter order.
+  union(_ other: Set<T>) -> Set<T> = addingAll(other)
+
+  /// Returns members present in both sets.
+  ///
+  /// Retained members use this set's representatives and encounter order.
+  intersection(_ other: Set<T>) -> Set<T> {
+    let mut result = Set<T>()
+    let mut it = iter
+
+    while let Option::Some(value) = it.next {
+      if other.contains(value) {
+        result = result.adding(value)
+      }
+    }
+
+    return result
+  }
+
+  /// Returns members present in this set but absent from `other`.
+  ///
+  /// Surviving members retain this set's representatives and relative order.
+  difference(_ other: Set<T>) -> Set<T> = removingAll(other)
+
+  /// Returns members belonging to exactly one operand.
+  ///
+  /// Encounter order is:
+  /// 1. members unique to this set, in this set's order;
+  /// 2. members unique to `other`, in `other`'s order.
+  symmetricDifference(_ other: Set<T>) -> Set<T> {
+    let mut result = Set<T>()
+
+    let mut left = iter
+    while let Option::Some(value) = left.next {
+      if not other.contains(value) {
+        result = result.adding(value)
+      }
+    }
+
+    let mut right = other.iter
+    while let Option::Some(value) = right.next {
+      if not contains(value) {
+        result = result.adding(value)
+      }
+    }
+
+    return result
+  }
+
+
+  // -------------------------------------------------------------------------
+  // Set relations
+  // -------------------------------------------------------------------------
+
+  isSubset(of other: Set<T>) -> Bool {
+    if size > other.size {
+      return false
+    }
+
+    let mut it = iter
+    while let Option::Some(value) = it.next {
+      if not other.contains(value) {
+        return false
+      }
+    }
+
+    return true
+  }
+
+  isProperSubset(of other: Set<T>) -> Bool = size < other.size and isSubset(of: other)
+
+  isSuperset(of other: Set<T>) -> Bool = other.isSubset(of: self)
+
+  isProperSuperset(of other: Set<T>) -> Bool = size > other.size and isSuperset(of: other)
+
+  isDisjoint(with other: Set<T>) -> Bool {
+    if size <= other.size {
+      let mut it = iter
+      while let Option::Some(value) = it.next {
+        if other.contains(value) {
+          return false
+        }
+      }
+      return true
+    }
+
+    let mut it = other.iter
+    while let Option::Some(value) = it.next {
+      if contains(value) {
+        return false
+      }
+    }
+
+    return true
+  }
+}
+
+
+// -------------------------------------------------------------------------
+// Iteration
+// -------------------------------------------------------------------------
+
+/// O(n)-total-time traversal over immutable Set encounter order.
+///
+/// The native cursor owns only traversal state and a strong reference to the
+/// immutable Set. It must not materialize an Array snapshot.
+export native class SetIter<T |= Hash> is Object {
+  native Self(_ source: Set<T>) -> SetIter<T>
+
+  /// Returns the next member in encounter order.
+  ///
+  /// Once `None` is returned, every later call returns `None`.
+  native next -> Option<T>
+}
+
+impl<T |= Hash> Iter for SetIter<T> {
+  // `SetIter` uses a native persistent-order cursor; Set intentionally exposes
+  // no public integer indexing and does not conform to `Seq`.
+  type Item = T
+}
+
+impl<T |= Hash> Iterate for Set<T> {
+  type Item = T
+  type Cursor = SetIter<T>
+
+  iter -> SetIter<T> = SetIter<T>(self)
+}
+
+
+// -------------------------------------------------------------------------
+// Equality
+// -------------------------------------------------------------------------
+
+impl<T |= Hash> Eq for Set<T> {
+  /// Extensional set equality.
+  ///
+  /// Equality is defined only against the same exact applied `Set<T>` type.
+  /// Encounter order and the exact representative chosen for a key-equivalence
+  /// class do not participate in `==`.
+  ==(_ other: Any) -> Bool {
+    if not (other is Self) {
+      return false
+    }
+
+    if size != other.size {
+      return false
+    }
+
+    let mut it = iter
+    while let Option::Some(value) = it.next {
+      if not other.contains(value) {
+        return false
+      }
+    }
+
+    return true
+  }
+}
+
+
+// -------------------------------------------------------------------------
+// Collection
+// -------------------------------------------------------------------------
+
+impl<T |= Hash> Collect for Set<T> {
+  type Item = T
+
+  /// Collects values from `source`.
+  ///
+  /// The first encountered representative of each key-equivalence class is
+  /// retained, and first occurrence determines encounter order.
+  Self.collect<I>(_ source: I) -> Set<T>
+    where I |= Iterate<Item = Self::Item>
+  {
+    let mut result = Set<T>()
+    let mut it = source.iter
+
+    while let Option::Some(value) = it.next {
+      result = result.adding(value)
+    }
+
+    return result
+  }
+}
+
+
+// -------------------------------------------------------------------------
+// Rendering
+// -------------------------------------------------------------------------
+
+impl<T |= Hash> Set<T> {
+  /// Renders members in deterministic encounter order.
+  toString -> String {
+    let out = StringBuilder()
+    out.append("Set{")
+
+    let mut first = true
+    let mut it = iter
+
+    while let Option::Some(value) = it.next {
+      if not first {
+        out.append(", ")
+      }
+
+      first = false
+      out.append(value.toString)
+    }
+
+    out.append("}")
+    return out.toString
+  }
+}

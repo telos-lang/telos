@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "structural-typed-variadics-overview",
+  "kind": "anatomy",
+  "title": "Argument replay lanes",
+  "description": "Complete replay preserves positional and keyed lanes, not just the number of arguments.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type-level-domains.md",
+    "apps/telos-homepage/content/book/patterns/structural/typed-variadics/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Positional lane",
+        "members": [
+          {
+            "label": "*values: positional coordinates"
+          }
+        ]
+      },
+      {
+        "label": "Keyed lane",
+        "members": [
+          {
+            "label": "**fields: labeled coordinates"
+          }
+        ]
+      },
+      {
+        "label": "Complete replay",
+        "members": [
+          {
+            "label": "***arguments: both lanes"
+          }
+        ]
+      }
+    ]
+  }
+}

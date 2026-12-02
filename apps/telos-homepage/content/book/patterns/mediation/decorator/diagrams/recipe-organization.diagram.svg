@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 733" width="900" height="733" role="img" aria-labelledby="decorator-recipes-title decorator-recipes-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="decorator-recipes-title">Decorator recipe organization</title><desc id="decorator-recipes-desc">An editorial grouping, not a type hierarchy. The mechanisms can be reused across several observation, policy, and operational recipes. Decorator Stack is a separate related family.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Decorator recipe organization</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">EDITORIAL</text>
+<rect x="24" y="87" width="418" height="196" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="110" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Implementation mechanisms</text>
+<rect x="36" y="130" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="152" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Semantic Decorator</text>
+<rect x="36" y="178" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="200" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Associated-Type-Preserving Decorator</text>
+<rect x="36" y="226" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="248" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Typed Interceptor Decorator</text>
+<rect x="458" y="87" width="418" height="244" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="470" y="110" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Observation</text>
+<rect x="470" y="130" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="152" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Logging Decorator</text>
+<rect x="470" y="178" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="200" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Tracing Decorator</text>
+<rect x="470" y="226" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="248" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Metrics Decorator</text>
+<rect x="470" y="274" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="296" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Auditing Decorator</text>
+<rect x="24" y="347" width="418" height="196" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="370" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Policy and contract</text>
+<rect x="36" y="390" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="412" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Contract Decorator</text>
+<rect x="36" y="438" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="460" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Authorization Decorator</text>
+<rect x="36" y="486" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="48" y="508" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Argument-Normalizing Decorator</text>
+<rect x="458" y="347" width="418" height="292" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="470" y="370" font-size="16" font-weight="600" text-anchor="start" fill="#182432">Operational behavior</text>
+<rect x="470" y="390" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="412" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Memoizing Decorator</text>
+<rect x="470" y="438" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="460" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Retry Decorator</text>
+<rect x="470" y="486" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="508" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Timeout Decorator</text>
+<rect x="470" y="534" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="556" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Transaction Decorator</text>
+<rect x="470" y="582" width="394" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="482" y="604" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Single-Flight Decorator</text>
+<text x="24" y="679" font-size="13" font-weight="400" text-anchor="start" fill="#465566">An editorial grouping, not a type hierarchy. The mechanisms can be reused across several observation,</text>
+<text x="24" y="697" font-size="13" font-weight="400" text-anchor="start" fill="#465566">policy, and operational recipes. Decorator Stack is a separate related family.</text>
+</svg>

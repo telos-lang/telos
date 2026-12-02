@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "id": "exact-method-call",
+  "kind": "sequence",
+  "title": "Exact Method selection and checked invocation",
+  "description": "Illustrative selection from a frozen family, followed by checked message construction and invocation. An exact Method is distinct from a live family dispatch.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-callables.md",
+    "apps/telos-homepage/content/book/patterns/behavioral/operation-capability/frozen-family.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "client",
+        "label": "Consumer"
+      },
+      {
+        "id": "family",
+        "label": "Frozen Family",
+        "kind": "callable"
+      },
+      {
+        "id": "method",
+        "label": "Method",
+        "kind": "callable"
+      },
+      {
+        "id": "receiver",
+        "label": "Receiver",
+        "kind": "class"
+      }
+    ],
+    "messages": [
+      {
+        "from": "client",
+        "to": "family",
+        "label": "methodFor(...)",
+        "kind": "call"
+      },
+      {
+        "from": "family",
+        "to": "client",
+        "label": "Ok(method)",
+        "kind": "return"
+      },
+      {
+        "from": "client",
+        "to": "method",
+        "label": "invoke(message, on: receiver)",
+        "kind": "call",
+        "detail": "A compatible Message has already been constructed."
+      },
+      {
+        "from": "method",
+        "to": "receiver",
+        "label": "exact implementation",
+        "kind": "call"
+      },
+      {
+        "from": "receiver",
+        "to": "method",
+        "label": "result",
+        "kind": "return"
+      },
+      {
+        "from": "method",
+        "to": "client",
+        "label": "result",
+        "kind": "return"
+      }
+    ],
+    "activations": [
+      {
+        "participant": "family",
+        "start": 0,
+        "end": 1
+      },
+      {
+        "participant": "method",
+        "start": 2,
+        "end": 5
+      },
+      {
+        "participant": "receiver",
+        "start": 3,
+        "end": 4
+      }
+    ]
+  }
+}

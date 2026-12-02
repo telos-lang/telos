@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "architecture-dependency-injection-overview",
+  "kind": "relation-graph",
+  "title": "Consumer-owned capability requirements",
+  "description": "Production and test adapters can satisfy one consumer-owned contract.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/objects/traits.md",
+    "apps/telos-homepage/content/book/patterns/architecture/dependency-injection/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "consumer",
+        "label": "Workflow",
+        "kind": "callable",
+        "rank": 0
+      },
+      {
+        "id": "contract",
+        "label": "Repository contract",
+        "kind": "protocol",
+        "rank": 1
+      },
+      {
+        "id": "live",
+        "label": "Live repository",
+        "kind": "class",
+        "rank": 2
+      },
+      {
+        "id": "memory",
+        "label": "Memory repository",
+        "kind": "class",
+        "rank": 2
+      }
+    ],
+    "relations": [
+      {
+        "from": "consumer",
+        "to": "contract",
+        "kind": "dependency"
+      },
+      {
+        "from": "live",
+        "to": "contract",
+        "kind": "subtype"
+      },
+      {
+        "from": "memory",
+        "to": "contract",
+        "kind": "subtype"
+      }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "id": "semantic-relations",
+  "kind": "relation-graph",
+  "title": "Three different semantic relationships",
+  "description": "Illustrative application type. Nominal ancestry, conformance evidence and structural subtyping are distinct relationships. The labels identify the relation independently of line color.",
+  "sources": [
+    "docs/spec/lang/objects/traits.md",
+    "docs/spec/lang/dispatch/surfaces.md"
+  ],
+  "scope": "illustrative",
+  "body": {
+    "nodes": [
+      {
+        "id": "object",
+        "rank": 0,
+        "label": "Object",
+        "kind": "class"
+      },
+      {
+        "id": "store",
+        "rank": 1,
+        "label": "MemoryOrderStore",
+        "kind": "class",
+        "detail": "Concrete provider"
+      },
+      {
+        "id": "readable",
+        "rank": 2,
+        "label": "Readable",
+        "kind": "trait",
+        "detail": "Item = Order"
+      },
+      {
+        "id": "reader",
+        "rank": 2,
+        "label": "OrderReader",
+        "kind": "protocol",
+        "detail": "find(_) → Option<Order>"
+      }
+    ],
+    "relations": [
+      {
+        "from": "store",
+        "to": "object",
+        "kind": "superclass"
+      },
+      {
+        "from": "store",
+        "to": "readable",
+        "kind": "conformance"
+      },
+      {
+        "from": "store",
+        "to": "reader",
+        "kind": "subtype"
+      }
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "shared-admission-cell",
+  "kind": "state-machine",
+  "title": "Shared resource admission gate",
+  "description": "A retained alias consults shared state before every operation. Close is modeled as one-way; the closed-state self-loop means rejected future calls, not a reopened resource.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/sums-and-variants.md",
+    "apps/telos-homepage/content/book/patterns/domain/type-state/stateful-resource-gate.md"
+  ],
+  "body": {
+    "initial": "open",
+    "states": [
+      {
+        "id": "open",
+        "label": "Open gate",
+        "kind": "class"
+      },
+      {
+        "id": "closed",
+        "label": "Closed gate",
+        "kind": "class"
+      }
+    ],
+    "transitions": [
+      {
+        "from": "open",
+        "to": "open",
+        "label": "send(_)",
+        "guard": "admitted by policy",
+        "effect": "Deliver the operation."
+      },
+      {
+        "from": "open",
+        "to": "closed",
+        "label": "close()",
+        "effect": "Disable future admission."
+      },
+      {
+        "from": "closed",
+        "to": "closed",
+        "label": "send(_)",
+        "effect": "Reject without delivering."
+      }
+    ]
+  }
+}

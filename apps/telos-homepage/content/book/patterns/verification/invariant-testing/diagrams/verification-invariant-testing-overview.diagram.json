@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "id": "verification-invariant-testing-overview",
+  "kind": "matrix",
+  "title": "Evidence obligations for a pattern",
+  "description": "Syntax, type evidence and behavioral evidence are different verification obligations.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/verification/invariant-testing/README.md"
+  ],
+  "body": {
+    "row_axis": "Check",
+    "column_axis": "Evidence",
+    "columns": [
+      "Syntax",
+      "Type contract",
+      "Behavior"
+    ],
+    "rows": [
+      {
+        "label": "Parse",
+        "cells": [
+          {
+            "label": "Yes",
+            "status": "selected"
+          },
+          {
+            "label": "No",
+            "status": "neutral"
+          },
+          {
+            "label": "No",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Semantic acceptance",
+        "cells": [
+          {
+            "label": "Prerequisite",
+            "status": "neutral"
+          },
+          {
+            "label": "Positive case",
+            "status": "selected"
+          },
+          {
+            "label": "No",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Intended rejection",
+        "cells": [
+          {
+            "label": "Prerequisite",
+            "status": "neutral"
+          },
+          {
+            "label": "Negative case",
+            "status": "selected"
+          },
+          {
+            "label": "No",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "Runtime law",
+        "cells": [
+          {
+            "label": "Prerequisite",
+            "status": "neutral"
+          },
+          {
+            "label": "Prerequisite",
+            "status": "neutral"
+          },
+          {
+            "label": "Observed assertions",
+            "status": "selected"
+          }
+        ]
+      }
+    ]
+  }
+}

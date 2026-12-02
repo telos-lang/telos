@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 964" width="780" height="964" role="img" aria-labelledby="class-metaclass-title class-metaclass-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="class-metaclass-title">Class and metaclass correspondence</title><desc id="class-metaclass-desc">Selected parallel superclass chains. Vertical arrows point to a superclass; horizontal arrows denote class-of. The closure below is the continuation of the right-hand root, not a second class-of relation.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Class and metaclass correspondence</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SPECIFICATION</text>
+<text x="36" y="87" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Nominal instance hierarchy</text>
+<text x="464" y="87" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Parallel metaclass hierarchy</text>
+<rect x="36" y="107" width="280" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="48" y="122" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="48" y="144" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Any</text>
+<rect x="464" y="107" width="280" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="476" y="122" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">metaclass</text>
+<text x="476" y="144" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Any class</text>
+<path d="M316 134 L464 134" fill="none" stroke="#7452A4" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-7452A4)"/>
+<text x="390" y="126" font-size="12" font-weight="600" text-anchor="middle" fill="#7452A4">class-of</text>
+<path d="M176 196 L176 162" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<path d="M604 196 L604 162" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="36" y="196" width="280" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="48" y="211" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="48" y="233" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Value</text>
+<rect x="464" y="196" width="280" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="476" y="211" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">metaclass</text>
+<text x="476" y="233" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Value class</text>
+<path d="M316 223 L464 223" fill="none" stroke="#7452A4" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-7452A4)"/>
+<text x="390" y="215" font-size="12" font-weight="600" text-anchor="middle" fill="#7452A4">class-of</text>
+<path d="M176 285 L176 251" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<path d="M604 285 L604 251" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="36" y="285" width="280" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="48" y="300" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="48" y="322" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Data</text>
+<rect x="464" y="285" width="280" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="476" y="300" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">metaclass</text>
+<text x="476" y="322" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Data class</text>
+<path d="M316 312 L464 312" fill="none" stroke="#7452A4" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-7452A4)"/>
+<text x="390" y="304" font-size="12" font-weight="600" text-anchor="middle" fill="#7452A4">class-of</text>
+<path d="M176 374 L176 340" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<path d="M604 374 L604 340" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="36" y="374" width="280" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="48" y="389" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="48" y="411" font-size="15" font-weight="600" text-anchor="start" fill="#182432">SumData</text>
+<rect x="464" y="374" width="280" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="476" y="389" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">metaclass</text>
+<text x="476" y="411" font-size="15" font-weight="600" text-anchor="start" fill="#182432">SumData class</text>
+<path d="M316 401 L464 401" fill="none" stroke="#7452A4" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-7452A4)"/>
+<text x="390" y="393" font-size="12" font-weight="600" text-anchor="middle" fill="#7452A4">class-of</text>
+<path d="M176 463 L176 429" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<path d="M604 463 L604 429" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="36" y="463" width="280" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="48" y="478" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="48" y="500" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Option</text>
+<rect x="464" y="463" width="280" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="476" y="478" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">metaclass</text>
+<text x="476" y="500" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Option class</text>
+<path d="M316 490 L464 490" fill="none" stroke="#7452A4" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrow-7452A4)"/>
+<text x="390" y="482" font-size="12" font-weight="600" text-anchor="middle" fill="#7452A4">class-of</text>
+<text x="36" y="550" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Superclass closure (child to parent)</text>
+<rect x="260" y="568" width="260" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="272" y="590" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Any class</text>
+<path d="M390 608 L390 633" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="260" y="633" width="260" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="272" y="655" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Class</text>
+<path d="M390 673 L390 698" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="260" y="698" width="260" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="272" y="720" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Behavior</text>
+<path d="M390 738 L390 763" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="260" y="763" width="260" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="272" y="785" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Object</text>
+<path d="M390 803 L390 828" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="260" y="828" width="260" height="40" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="272" y="850" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Any</text>
+<text x="24" y="892" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Selected parallel superclass chains. Vertical arrows point to a superclass; horizontal</text>
+<text x="24" y="910" font-size="13" font-weight="400" text-anchor="start" fill="#465566">arrows denote class-of. The closure below is the continuation of the right-hand root, not</text>
+<text x="24" y="928" font-size="13" font-weight="400" text-anchor="start" fill="#465566">a second class-of relation.</text>
+</svg>

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 545" width="900" height="545" role="img" aria-labelledby="invoice-coordinate-expansion-title invoice-coordinate-expansion-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="invoice-coordinate-expansion-title">Record expansion with member-level mapping</title><desc id="invoice-coordinate-expansion-desc">The actual InvoiceFields declaration expands DocumentIdentity and DocumentDates, then adds total. Each named coordinate retains its provenance and type.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Record expansion with member-level mapping</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<text x="24" y="87" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Contributing fragments</text>
+<text x="566" y="87" font-size="15" font-weight="600" text-anchor="start" fill="#182432">InvoiceFields</text>
+<rect x="24" y="107" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="122" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="144" font-size="15" font-weight="600" text-anchor="start" fill="#182432">order</text>
+<text x="36" y="166" font-size="12" font-weight="400" text-anchor="start" fill="#465566">OrderId</text>
+<rect x="24" y="179" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="194" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="216" font-size="15" font-weight="600" text-anchor="start" fill="#182432">customer</text>
+<text x="36" y="238" font-size="12" font-weight="400" text-anchor="start" fill="#465566">CustomerId</text>
+<rect x="24" y="251" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="266" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="288" font-size="15" font-weight="600" text-anchor="start" fill="#182432">issuedAt</text>
+<text x="36" y="310" font-size="12" font-weight="400" text-anchor="start" fill="#465566">OrderTime</text>
+<rect x="24" y="323" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="338" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="360" font-size="15" font-weight="600" text-anchor="start" fill="#182432">dueAt</text>
+<text x="36" y="382" font-size="12" font-weight="400" text-anchor="start" fill="#465566">OrderTime</text>
+<rect x="24" y="395" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="410" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="432" font-size="15" font-weight="600" text-anchor="start" fill="#182432">total</text>
+<text x="36" y="454" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Money</text>
+<rect x="566" y="107" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="578" y="122" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="578" y="144" font-size="15" font-weight="600" text-anchor="start" fill="#182432">order</text>
+<text x="578" y="166" font-size="12" font-weight="400" text-anchor="start" fill="#465566">OrderId</text>
+<rect x="566" y="179" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="578" y="194" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="578" y="216" font-size="15" font-weight="600" text-anchor="start" fill="#182432">customer</text>
+<text x="578" y="238" font-size="12" font-weight="400" text-anchor="start" fill="#465566">CustomerId</text>
+<rect x="566" y="251" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="578" y="266" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="578" y="288" font-size="15" font-weight="600" text-anchor="start" fill="#182432">issuedAt</text>
+<text x="578" y="310" font-size="12" font-weight="400" text-anchor="start" fill="#465566">OrderTime</text>
+<rect x="566" y="323" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="578" y="338" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="578" y="360" font-size="15" font-weight="600" text-anchor="start" fill="#182432">dueAt</text>
+<text x="578" y="382" font-size="12" font-weight="400" text-anchor="start" fill="#465566">OrderTime</text>
+<rect x="566" y="395" width="310" height="66" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="578" y="410" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="578" y="432" font-size="15" font-weight="600" text-anchor="start" fill="#182432">total</text>
+<text x="578" y="454" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Money</text>
+<path d="M334 143 L450 143 L450 143 L566 143" fill="none" stroke="#16715B" stroke-width="1.6" marker-end="url(#arrow-16715B)"/>
+<path d="M334 215 L450 215 L450 215 L566 215" fill="none" stroke="#16715B" stroke-width="1.6" marker-end="url(#arrow-16715B)"/>
+<path d="M334 287 L450 287 L450 287 L566 287" fill="none" stroke="#16715B" stroke-width="1.6" marker-end="url(#arrow-16715B)"/>
+<path d="M334 359 L450 359 L450 359 L566 359" fill="none" stroke="#16715B" stroke-width="1.6" marker-end="url(#arrow-16715B)"/>
+<path d="M334 431 L450 431 L450 431 L566 431" fill="none" stroke="#16715B" stroke-width="1.6" marker-end="url(#arrow-16715B)"/>
+<text x="24" y="491" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The actual InvoiceFields declaration expands DocumentIdentity and DocumentDates, then adds total. Each</text>
+<text x="24" y="509" font-size="13" font-weight="400" text-anchor="start" fill="#465566">named coordinate retains its provenance and type.</text>
+</svg>

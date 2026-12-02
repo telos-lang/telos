@@ -1,0 +1,13 @@
+fn lookup(_ id: Int) -> Option<Int> {
+  if id == 7 { return Some(42) }
+  None
+}
+
+fn display(_ value: Option<Int>) -> String {
+  match value {
+    Some(code) => "\(code)"
+    None => "missing"
+  }
+}
+System.print(display(lookup(7)))
+System.print(display(lookup(8)))

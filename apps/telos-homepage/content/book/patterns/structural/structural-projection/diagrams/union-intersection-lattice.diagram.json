@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "id": "union-intersection-lattice",
+  "kind": "type-lattice",
+  "title": "Union and intersection in the subtype order",
+  "description": "Selected algebraic relations for incomparable proper types A and B, with distinct displayed nodes. Union is their least upper bound, intersection their greatest lower bound. For some concrete choices nodes coincide; this is not the full type lattice.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type/type.algebra.md",
+    "docs/spec/lang/typing/type/type.union.md",
+    "docs/spec/lang/typing/type/type.intersection.md",
+    "docs/spec/lang/typing/tuple-and-record-typing.md",
+    "apps/telos-homepage/content/book/patterns/structural/structural-projection/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "any",
+        "label": "Any",
+        "rank": 0,
+        "kind": "shape"
+      },
+      {
+        "id": "union",
+        "label": "A | B",
+        "rank": 1,
+        "kind": "shape"
+      },
+      {
+        "id": "a",
+        "label": "A",
+        "rank": 2,
+        "kind": "shape"
+      },
+      {
+        "id": "b",
+        "label": "B",
+        "rank": 2,
+        "kind": "shape"
+      },
+      {
+        "id": "meet",
+        "label": "A & B",
+        "rank": 3,
+        "kind": "shape"
+      },
+      {
+        "id": "never",
+        "label": "Never",
+        "rank": 4,
+        "kind": "shape"
+      }
+    ],
+    "relations": [
+      {
+        "from": "union",
+        "to": "any",
+        "kind": "subtype"
+      },
+      {
+        "from": "a",
+        "to": "union",
+        "kind": "subtype"
+      },
+      {
+        "from": "b",
+        "to": "union",
+        "kind": "subtype"
+      },
+      {
+        "from": "meet",
+        "to": "a",
+        "kind": "subtype"
+      },
+      {
+        "from": "meet",
+        "to": "b",
+        "kind": "subtype"
+      },
+      {
+        "from": "never",
+        "to": "meet",
+        "kind": "subtype"
+      }
+    ]
+  },
+  "navigation": [
+    {
+      "element": "any",
+      "kind": "atlas",
+      "target": "any"
+    },
+    {
+      "element": "never",
+      "kind": "atlas",
+      "target": "never"
+    }
+  ]
+}

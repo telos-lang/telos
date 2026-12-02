@@ -1,0 +1,103 @@
+{
+  "id": "payment-terms-evaluation",
+  "kind": "evaluation-phases",
+  "title": "Compile-time construction and runtime reuse",
+  "description": "The source defines PaymentTerms with defaults observing earlier components and a const standardTerms value. Runtime observation is depicted conceptually; no static evaluation or execution result is asserted by this figure.",
+  "body": {
+    "phases": [
+      {
+        "label": "Compile-time",
+        "steps": [
+          {
+            "id": "default",
+            "label": "PaymentTerms()",
+            "kind": "data"
+          },
+          {
+            "id": "days",
+            "label": "days = 30",
+            "kind": "static"
+          },
+          {
+            "id": "grace",
+            "label": "graceDays = 5",
+            "kind": "static"
+          },
+          {
+            "id": "total",
+            "label": "totalDays = days + graceDays",
+            "kind": "static"
+          },
+          {
+            "id": "constant",
+            "label": "const standardTerms",
+            "kind": "static"
+          }
+        ]
+      },
+      {
+        "label": "Runtime observation",
+        "steps": [
+          {
+            "id": "read",
+            "label": "standardTerms.totalDays",
+            "kind": "callable",
+            "detail": "Read materialized constant"
+          }
+        ]
+      }
+    ],
+    "transfers": [
+      {
+        "from": "constant",
+        "to": "read",
+        "label": "Reuse static value"
+      }
+    ]
+  },
+  "scope": "source-backed",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/product_shapes.telos",
+    "docs/spec/lang/typing/static-evaluation.md",
+    "apps/telos-homepage/content/book/patterns/static/static-computation/cross-phase-function.md"
+  ],
+  "source_links": [
+    {
+      "element": "default",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 42,
+      "text": "const standardTerms = PaymentTerms()"
+    },
+    {
+      "element": "days",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 37,
+      "text": "_ days: Int = 30,"
+    },
+    {
+      "element": "grace",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 38,
+      "text": "_ graceDays: Int = 5,"
+    },
+    {
+      "element": "total",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 39,
+      "text": "_ totalDays: Int = days + graceDays,"
+    },
+    {
+      "element": "constant",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 42,
+      "text": "const standardTerms = PaymentTerms()"
+    },
+    {
+      "element": "read",
+      "path": "examples/ecom/src/product_shapes.telos",
+      "line": 73,
+      "text": "expectEqual(standardTerms.totalDays, 35)"
+    }
+  ]
+}

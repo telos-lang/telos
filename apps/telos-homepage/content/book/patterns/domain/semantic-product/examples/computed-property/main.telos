@@ -1,0 +1,8 @@
+data PurchaseTerms(_ quantity: Int, _ unitPrice: Int)
+
+impl PurchaseTerms {
+  total -> Int = quantity * unitPrice
+}
+
+let terms = PurchaseTerms(4, 250)
+System.print(terms.total)

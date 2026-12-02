@@ -1,0 +1,61 @@
+//! First-class callable values.
+//!
+//! [`Function`] is the common runtime base of callable objects such as
+//! closures, bound methods, live callable families, and continuations.
+
+from universe.callable.dispatch import ArmOf
+
+/// The common runtime base class of first-class callable values.
+///
+/// `Function` values can be invoked independently of the source construct that
+/// produced them. Closures, bound methods, live families, and continuations
+/// are all callable objects.
+///
+/// A more specific callable value may retain a statically known parameter and
+/// result contract. When that value is erased to `Function`, invocation crosses
+/// a checked boundary that validates the attempted call against the concrete
+/// callable's retained runtime contract.
+///
+/// ## When to use
+///
+/// Use `Function` when an API intentionally erases the precise callable kind
+/// or signature. Prefer a typed callable signature when parameter and result
+/// types should remain statically visible.
+export primitive abstract base class Function is Object {
+  /// Returns the number of positional parameters expected by this callable.
+  native arity -> Int
+
+  /// Returns the declared or reflected name of this callable.
+  native name -> Symbol
+
+  /// Invokes this callable with a single argument `value`.
+  ///
+  /// @param value — Positional argument passed to the callable.
+  native call(with value: Dynamic) -> Dynamic
+
+  /// Invokes this callable with arbitrary positional arguments.
+  ///
+  /// @param args — Positional arguments passed to the callable.
+  primitive call(***args: Dynamic) -> Dynamic
+
+  /// Executes this zero-argument callable, capturing any raised `Error` into a `Result`.
+  ///
+  /// Returns `Result::Ok(value)` upon successful completion, or `Result::Error(e)`
+  /// if an error was raised.
+  ///
+  /// @returns Execution outcome as a `Result`.
+  attempt() -> Result<Dynamic, Error> {
+    return || {
+      Result::Ok(self.call())
+    }.on(Error) |e| {
+      Result::Error(e)
+    }
+  }
+}
+
+/// VM-constructed continuation for one selected call arm. Captures remain
+/// opaque; each invocation starts a fresh live target send.
+export primitive class Proceed<S, Arm |= ArmOf<S>> is Function {
+  /// Invokes the selected call arm with the provided arguments.
+  native call(with arguments: Arm::Arguments) -> Arm::Result
+}

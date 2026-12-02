@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "reflection-semantic-mirror-overview",
+  "kind": "relation-graph",
+  "title": "Exact descriptor and observation",
+  "description": "Exact metadata and viewer-specific observation are distinct. Reflection is not invocation authority.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/reflection/metadata.md",
+    "apps/telos-homepage/content/book/patterns/reflection/semantic-mirror/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "mirror",
+        "label": "Mirror",
+        "kind": "class",
+        "rank": 0
+      },
+      {
+        "id": "type",
+        "label": "TypeDescriptor",
+        "kind": "value",
+        "rank": 1
+      },
+      {
+        "id": "viewer",
+        "label": "Viewer",
+        "kind": "value",
+        "rank": 1
+      },
+      {
+        "id": "obs",
+        "label": "Structural observation",
+        "kind": "data",
+        "rank": 2
+      }
+    ],
+    "relations": [
+      {
+        "from": "mirror",
+        "to": "type",
+        "kind": "dependency"
+      },
+      {
+        "from": "obs",
+        "to": "type",
+        "kind": "dependency"
+      },
+      {
+        "from": "obs",
+        "to": "viewer",
+        "kind": "dependency"
+      }
+    ]
+  }
+}

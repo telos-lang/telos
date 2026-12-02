@@ -1,0 +1,13 @@
+data Expr {
+  Literal(_ value: Int)
+  Add(_ left: Expr, _ right: Expr)
+}
+
+fn evaluate(_ expression: Expr) -> Int {
+  match expression {
+    Literal(value) => value
+    Add(left, right) => evaluate(left) + evaluate(right)
+  }
+}
+
+System.print(evaluate(Add(Literal(3), Literal(4))))

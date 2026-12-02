@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "id": "source-declaration-d3dc12e8d875616fe681",
+  "kind": "declaration-map",
+  "title": "Iter · source declaration",
+  "description": "Automatically projected from the lexical source outline. Signatures and source lines are retained as written; membership, visibility, conformance and compiler identity are not resolved.",
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/iteration/iter.telos"
+  ],
+  "source_links": [
+    {
+      "element": "declaration",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 13,
+      "text": "trait Iter {"
+    },
+    {
+      "element": "member-1",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 14,
+      "text": "type Item"
+    },
+    {
+      "element": "member-2",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 19,
+      "text": "next -> Option<Self::Item>"
+    },
+    {
+      "element": "member-3",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 53,
+      "text": "flatten -> FlattenIter<Self>"
+    },
+    {
+      "element": "member-4",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 26,
+      "text": "map<U>(_ f: (Self::Item) -> U) -> MappedIter<Self, U> = MappedIter(self, f)"
+    },
+    {
+      "element": "member-5",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 32,
+      "text": "filter(_ pred: (Self::Item) -> Bool) -> FilterIter<Self> = FilterIter(self, pred)"
+    },
+    {
+      "element": "member-6",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 39,
+      "text": "filterMap<U>(_ f: (Self::Item) -> Option<U>) -> FilterMapIter<Self, U> = FilterMapIter(self, f)"
+    },
+    {
+      "element": "member-7",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 46,
+      "text": "flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIter<Self, S>"
+    },
+    {
+      "element": "member-8",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 62,
+      "text": "chain<J>(_ other: J) -> ChainIter<Self, J>"
+    },
+    {
+      "element": "member-9",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 70,
+      "text": "skip(_ n: Int) -> SkipIter<Self> = SkipIter(self, n)"
+    },
+    {
+      "element": "member-10",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 76,
+      "text": "skipWhile(_ pred: (Self::Item) -> Bool) -> SkipWhileIter<Self> = SkipWhileIter(self, pred)"
+    },
+    {
+      "element": "member-11",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 82,
+      "text": "take(_ n: Int) -> TakeIter<Self> = TakeIter(self, n)"
+    },
+    {
+      "element": "member-12",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 88,
+      "text": "takeWhile(_ pred: (Self::Item) -> Bool) -> TakeWhileIter<Self> = TakeWhileIter(self, pred)"
+    },
+    {
+      "element": "member-13",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 95,
+      "text": "mapWhile<U>(_ f: (Self::Item) -> Option<U>) -> MapWhileIter<Self, U> = MapWhileIter(self, f)"
+    },
+    {
+      "element": "member-14",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 101,
+      "text": "inspect(_ f: (Self::Item) -> Unit) -> InspectIter<Self> = InspectIter(self, f)"
+    },
+    {
+      "element": "member-15",
+      "path": "packages/universe/src/iteration/iter.telos",
+      "line": 109,
+      "text": "zip<J>(_ other: J) -> StrictZipIter<Self, J>"
+    }
+  ],
+  "body": {
+    "declarations": [
+      {
+        "id": "declaration",
+        "label": "trait Iter {",
+        "kind": "trait",
+        "sections": [
+          {
+            "label": "Associated types",
+            "members": [
+              {
+                "id": "member-1",
+                "label": "type Item",
+                "kind": "shape"
+              }
+            ]
+          },
+          {
+            "label": "Properties",
+            "members": [
+              {
+                "id": "member-2",
+                "label": "Iter#next",
+                "kind": "method",
+                "detail": "next -> Option<Self::Item>"
+              },
+              {
+                "id": "member-3",
+                "label": "Iter#flatten",
+                "kind": "method",
+                "detail": "flatten -> FlattenIter<Self>"
+              }
+            ]
+          },
+          {
+            "label": "Methods",
+            "members": [
+              {
+                "id": "member-4",
+                "label": "Iter#map(_)",
+                "kind": "method",
+                "detail": "map<U>(_ f: (Self::Item) -> U) -> MappedIter<Self, U>"
+              },
+              {
+                "id": "member-5",
+                "label": "Iter#filter(_)",
+                "kind": "method",
+                "detail": "filter(_ pred: (Self::Item) -> Bool) -> FilterIter<Self>"
+              },
+              {
+                "id": "member-6",
+                "label": "Iter#filterMap(_)",
+                "kind": "method",
+                "detail": "filterMap<U>(_ f: (Self::Item) -> Option<U>) -> FilterMapIter<Self, U>"
+              },
+              {
+                "id": "member-7",
+                "label": "Iter#flatMap(_)",
+                "kind": "method",
+                "detail": "flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIter<Self, S>"
+              },
+              {
+                "id": "member-8",
+                "label": "Iter#chain(_)",
+                "kind": "method",
+                "detail": "chain<J>(_ other: J) -> ChainIter<Self, J>"
+              },
+              {
+                "id": "member-9",
+                "label": "Iter#skip(_)",
+                "kind": "method",
+                "detail": "skip(_ n: Int) -> SkipIter<Self>"
+              },
+              {
+                "id": "member-10",
+                "label": "Iter#skipWhile(_)",
+                "kind": "method",
+                "detail": "skipWhile(_ pred: (Self::Item) -> Bool) -> SkipWhileIter<Self>"
+              },
+              {
+                "id": "member-11",
+                "label": "Iter#take(_)",
+                "kind": "method",
+                "detail": "take(_ n: Int) -> TakeIter<Self>"
+              },
+              {
+                "id": "member-12",
+                "label": "Iter#takeWhile(_)",
+                "kind": "method",
+                "detail": "takeWhile(_ pred: (Self::Item) -> Bool) -> TakeWhileIter<Self>"
+              },
+              {
+                "id": "member-13",
+                "label": "Iter#mapWhile(_)",
+                "kind": "method",
+                "detail": "mapWhile<U>(_ f: (Self::Item) -> Option<U>) -> MapWhileIter<Self, U>"
+              },
+              {
+                "id": "member-14",
+                "label": "Iter#inspect(_)",
+                "kind": "method",
+                "detail": "inspect(_ f: (Self::Item) -> Unit) -> InspectIter<Self>"
+              },
+              {
+                "id": "member-15",
+                "label": "Iter#zip(_)",
+                "kind": "method",
+                "detail": "zip<J>(_ other: J) -> StrictZipIter<Self, J>"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

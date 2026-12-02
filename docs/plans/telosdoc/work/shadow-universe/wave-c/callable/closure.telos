@@ -1,0 +1,36 @@
+//! First-class lexical closures.
+//!
+//! A [`Closure`] captures values from its surrounding lexical environment and
+//! remains callable after the creating scope has returned.
+
+/// A first-class callable that captures its surrounding lexical environment.
+///
+/// A closure may reference values from the scope in which it was created, and
+/// those captures remain available when the closure is invoked later.
+///
+/// Use closures for local callbacks, deferred computation, control helpers,
+/// and behavior that naturally depends on lexical context.
+///
+/// Use [`Method`] or [`BoundMethod`] when the object of reflection is behavior
+/// declared on a class rather than an anonymous lexical callable.
+export primitive class Closure is Function {
+  /// Returns the arity of this closure.
+  native arity -> Int
+
+  /// Returns the synthetic or debug name of this closure.
+  native name -> Symbol
+
+  /// Executes this closure repeatedly while evaluating `body`.
+  ///
+  /// @param body — Loop body closure to execute on each iteration.
+  native whileTrue(_ body: Dynamic) -> Dynamic
+
+  /// Executes this closure with a handler for raised values matching `error`.
+  ///
+  /// When a matching error is raised, `handler` receives the caught error value.
+  native on(_ error: Dynamic, _ handler: Dynamic) -> Dynamic
+
+  /// Executes `cleanup` when this closure finishes, whether it returns normally
+  /// or unwinds through an error.
+  native ensure(_ cleanup: Dynamic) -> Dynamic
+}

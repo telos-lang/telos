@@ -1,0 +1,168 @@
+{
+  "id": "callable-acquisition-anatomy",
+  "kind": "declaration-map",
+  "title": "Family and Method acquisition contracts",
+  "description": "The four acquisition forms illustrate receiver binding and live versus frozen selection. Exact Method invocation takes a checked message and an explicit receiver. The cards annotate source usages rather than claiming these are literal Universe declarations.",
+  "body": {
+    "declarations": [
+      {
+        "id": "live",
+        "label": "&policy.apply(_)",
+        "kind": "family",
+        "sections": [
+          {
+            "label": "Binding",
+            "members": [
+              {
+                "id": "live-receiver",
+                "label": "policy",
+                "kind": "object",
+                "detail": "Bound receiver"
+              }
+            ]
+          },
+          {
+            "label": "Selector and dispatch",
+            "members": [
+              {
+                "id": "live-selector",
+                "label": "#apply(_)",
+                "kind": "shape",
+                "detail": "Live selection"
+              },
+              {
+                "id": "live-type",
+                "label": "(Money) -> Money",
+                "kind": "callable"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "unbound",
+        "label": "&DiscountPolicy#apply(_)",
+        "kind": "family",
+        "sections": [
+          {
+            "label": "Binding",
+            "members": [
+              {
+                "id": "unbound-receiver",
+                "label": "DiscountPolicy",
+                "kind": "class",
+                "detail": "Bind later"
+              }
+            ]
+          },
+          {
+            "label": "Dispatch",
+            "members": [
+              {
+                "id": "unbound-selector",
+                "label": "#apply(_)",
+                "kind": "shape",
+                "detail": "Live selection"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "frozen",
+        "label": "DiscountPolicy.frozenFamily(#apply(_))",
+        "kind": "family",
+        "sections": [
+          {
+            "label": "World and binding",
+            "members": [
+              {
+                "id": "world",
+                "label": "Frozen family",
+                "kind": "static"
+              },
+              {
+                "id": "bind",
+                "label": "bind(policy)",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "exact",
+        "label": "methodFor<Pack<Money>, #apply(_)>",
+        "kind": "method",
+        "sections": [
+          {
+            "label": "Checked call",
+            "members": [
+              {
+                "id": "message",
+                "label": "Message<Selector, Pack<Money>, Money>",
+                "kind": "shape"
+              },
+              {
+                "id": "invoke",
+                "label": "invoke(message, on: policy)",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scope": "source-backed",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/historical_pricing.telos",
+    "docs/spec/lang/dispatch/typed-callables.md",
+    "apps/telos-homepage/content/book/patterns/behavioral/operation-capability/exact-method.md"
+  ],
+  "source_links": [
+    {
+      "element": "live",
+      "path": "examples/ecom/src/historical_pricing.telos",
+      "line": 31,
+      "text": "let live = &policy.apply(_)"
+    },
+    {
+      "element": "unbound",
+      "path": "examples/ecom/src/historical_pricing.telos",
+      "line": 32,
+      "text": "let unbound = &DiscountPolicy#apply(_)"
+    },
+    {
+      "element": "frozen",
+      "path": "examples/ecom/src/historical_pricing.telos",
+      "line": 33,
+      "text": "let frozen = DiscountPolicy.frozenFamily(#apply(_))"
+    },
+    {
+      "element": "bind",
+      "path": "examples/ecom/src/historical_pricing.telos",
+      "line": 38,
+      "text": "expectEqual(frozen.bind(policy)(Money(8000)).minorUnits, direct.minorUnits)"
+    },
+    {
+      "element": "exact",
+      "path": "examples/ecom/src/historical_pricing.telos",
+      "line": 41,
+      "text": "match frozen.methodFor<Pack<Money>, #apply(_)>(#apply(_)) {"
+    },
+    {
+      "element": "message",
+      "path": "examples/ecom/src/historical_pricing.telos",
+      "line": 43,
+      "text": "match Message<Selector, Pack<Money>, Money>(for: #apply(_), with: Pack(Money(8000))) {"
+    },
+    {
+      "element": "invoke",
+      "path": "examples/ecom/src/historical_pricing.telos",
+      "line": 44,
+      "text": "Ok(message) => expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)"
+    }
+  ]
+}

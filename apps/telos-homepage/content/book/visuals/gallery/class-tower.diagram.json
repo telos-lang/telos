@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "id": "class-tower",
+  "kind": "hierarchy",
+  "title": "Telos class tower",
+  "description": "Selected nominal superclass tree; nesting runs from parent to child. Kernel-only Nil and many other types are omitted. Abstract Data bases are state-free; Point is an illustrative leaf.",
+  "sources": [
+    "docs/spec/lang/objects/class-tower.md"
+  ],
+  "scope": "specification",
+  "body": {
+    "edge_label": "Branches: nominal superclass to subclass (selected hierarchy)",
+    "root": {
+      "id": "any",
+      "label": "Any",
+      "kind": "class",
+      "detail": "Root class and top type",
+      "children": [
+        {
+          "id": "object",
+          "label": "Object",
+          "kind": "class",
+          "detail": "Allocation identity",
+          "children": [
+            {
+              "id": "behavior",
+              "label": "Behavior",
+              "kind": "class",
+              "children": [
+                {
+                  "id": "class",
+                  "label": "Class",
+                  "kind": "class"
+                },
+                {
+                  "id": "meta",
+                  "label": "Metaclass",
+                  "kind": "class"
+                }
+              ]
+            },
+            {
+              "id": "account",
+              "label": "Account",
+              "kind": "class",
+              "detail": "Illustrative ordinary class"
+            }
+          ]
+        },
+        {
+          "id": "value",
+          "label": "Value",
+          "kind": "value",
+          "detail": "Value semantics",
+          "children": [
+            {
+              "id": "number",
+              "label": "Number",
+              "kind": "value",
+              "children": [
+                {
+                  "id": "int",
+                  "label": "Int",
+                  "kind": "value"
+                },
+                {
+                  "id": "float",
+                  "label": "Float",
+                  "kind": "value"
+                }
+              ]
+            },
+            {
+              "id": "opaque",
+              "label": "String / Symbol / Char",
+              "kind": "value",
+              "detail": "Grouped opaque kernel values"
+            },
+            {
+              "id": "data",
+              "label": "Data",
+              "kind": "data",
+              "detail": "Complete structural state",
+              "children": [
+                {
+                  "id": "abstract",
+                  "label": "Abstract Data base",
+                  "kind": "class",
+                  "detail": "State-free nominal base",
+                  "children": [
+                    {
+                      "id": "point",
+                      "label": "Point",
+                      "kind": "data",
+                      "detail": "Illustrative product leaf"
+                    }
+                  ]
+                },
+                {
+                  "id": "products",
+                  "label": "Tuple / Record / Pack",
+                  "kind": "data",
+                  "detail": "Grouped recognized products"
+                },
+                {
+                  "id": "sum",
+                  "label": "SumData",
+                  "kind": "data",
+                  "children": [
+                    {
+                      "id": "bool",
+                      "label": "Bool",
+                      "kind": "data",
+                      "children": [
+                        {
+                          "id": "true",
+                          "label": "Bool::True",
+                          "kind": "data"
+                        },
+                        {
+                          "id": "false",
+                          "label": "Bool::False",
+                          "kind": "data"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "option",
+                      "label": "Option<T>",
+                      "kind": "data",
+                      "children": [
+                        {
+                          "id": "some",
+                          "label": "Option::Some",
+                          "kind": "data"
+                        },
+                        {
+                          "id": "none",
+                          "label": "Option::None",
+                          "kind": "data"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "navigation": [
+    {
+      "element": "any",
+      "kind": "atlas",
+      "target": "any"
+    },
+    {
+      "element": "object",
+      "kind": "atlas",
+      "target": "object"
+    },
+    {
+      "element": "value",
+      "kind": "atlas",
+      "target": "value"
+    },
+    {
+      "element": "data",
+      "kind": "atlas",
+      "target": "data"
+    },
+    {
+      "element": "behavior",
+      "kind": "atlas",
+      "target": "behavior"
+    },
+    {
+      "element": "number",
+      "kind": "atlas",
+      "target": "number"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+data ReportRow<*Ts>(_ cells: Pack<*Ts>)
+
+fn reportRow<*Ts>(*cells: *Ts) -> ReportRow<*Ts> {
+  ReportRow<*Ts>(cells)
+}
+
+let invalid: ReportRow<Int, String> = reportRow(7, "USD", true)

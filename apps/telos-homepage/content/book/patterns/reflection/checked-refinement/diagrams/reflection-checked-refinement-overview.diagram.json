@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "reflection-checked-refinement-overview",
+  "kind": "matrix",
+  "title": "Runtime membership and evidence",
+  "description": "A successful fixed-target membership test permits refinement; a failed test grants no positive witness.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type-tests.md",
+    "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/README.md"
+  ],
+  "body": {
+    "row_axis": "Observed test",
+    "column_axis": "Control path",
+    "columns": [
+      "True branch",
+      "False branch"
+    ],
+    "rows": [
+      {
+        "label": "value is T",
+        "cells": [
+          {
+            "label": "Refine using T",
+            "status": "selected"
+          },
+          {
+            "label": "No positive T witness",
+            "status": "rejected"
+          }
+        ]
+      },
+      {
+        "label": "Dynamic target",
+        "cells": [
+          {
+            "label": "Requires supported target evidence",
+            "status": "conditional"
+          },
+          {
+            "label": "No positive evidence",
+            "status": "rejected"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "id": "universe-dense-storage-contract",
+  "kind": "declaration-map",
+  "title": "Bounded and frozen storage contracts",
+  "description": "Actual internal storage declarations. BoundedStorage owns mutable capacity and initialized elements; FrozenStorage exposes the stable read surface. Freeze copies initialized values without a deep freeze of payloads, according to the source documentation.",
+  "body": {
+    "declarations": [
+      {
+        "id": "bounded",
+        "label": "BoundedStorage<T> is Object",
+        "kind": "class",
+        "sections": [
+          {
+            "label": "Internal allocation and capacity",
+            "members": [
+              {
+                "id": "allocate",
+                "label": "Self.call(_ capacity: Int) -> BoundedStorage<T>",
+                "kind": "method"
+              },
+              {
+                "id": "size",
+                "label": "size -> Int",
+                "kind": "method"
+              },
+              {
+                "id": "capacity",
+                "label": "capacity -> Int",
+                "kind": "method"
+              }
+            ]
+          },
+          {
+            "label": "Mutation",
+            "members": [
+              {
+                "id": "push",
+                "label": "rawPush(_ value: T) -> Unit",
+                "kind": "method"
+              },
+              {
+                "id": "set",
+                "label": "rawSet(_ index: Int, _ value: T) -> Unit",
+                "kind": "method"
+              }
+            ]
+          },
+          {
+            "label": "Snapshot",
+            "members": [
+              {
+                "id": "freeze",
+                "label": "freeze -> FrozenStorage<T>",
+                "kind": "method"
+              },
+              {
+                "id": "slice",
+                "label": "freezeSlice(_ start: Int, _ end: Int) -> FrozenStorage<T>",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "frozen",
+        "label": "FrozenStorage<T> is Value",
+        "kind": "class",
+        "sections": [
+          {
+            "label": "Observation",
+            "members": [
+              {
+                "id": "read",
+                "label": "rawAt(_ index: Int) -> T",
+                "kind": "method"
+              },
+              {
+                "id": "frozen-size",
+                "label": "size -> Int",
+                "kind": "method"
+              }
+            ]
+          },
+          {
+            "label": "Return to bounded storage",
+            "members": [
+              {
+                "id": "thaw",
+                "label": "thaw(_ capacity: Int) -> BoundedStorage<T>",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "version": 1,
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/collection/dense_storage.telos",
+    "docs/spec/lang/traits/collection-capabilities.md"
+  ],
+  "source_links": [
+    {
+      "element": "bounded",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 13,
+      "text": "export native class BoundedStorage<T> is Object {"
+    },
+    {
+      "element": "allocate",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 14,
+      "text": "internal native Self.call(_ capacity: Int) -> BoundedStorage<T>"
+    },
+    {
+      "element": "size",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 16,
+      "text": "internal native size -> Int"
+    },
+    {
+      "element": "capacity",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 17,
+      "text": "internal native capacity -> Int"
+    },
+    {
+      "element": "push",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 20,
+      "text": "internal native rawPush(_ value: T) -> Unit"
+    },
+    {
+      "element": "set",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 19,
+      "text": "internal native rawSet(_ index: Int, _ value: T) -> Unit"
+    },
+    {
+      "element": "freeze",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 23,
+      "text": "internal native freeze -> FrozenStorage<T>"
+    },
+    {
+      "element": "slice",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 24,
+      "text": "internal native freezeSlice(_ start: Int, _ end: Int) -> FrozenStorage<T>"
+    },
+    {
+      "element": "frozen",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 6,
+      "text": "export native class FrozenStorage<T> is Value {"
+    },
+    {
+      "element": "read",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 9,
+      "text": "internal native rawAt(_ index: Int) -> T"
+    },
+    {
+      "element": "frozen-size",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 8,
+      "text": "internal native size -> Int"
+    },
+    {
+      "element": "thaw",
+      "path": "packages/universe/src/collection/dense_storage.telos",
+      "line": 10,
+      "text": "internal native thaw(_ capacity: Int) -> BoundedStorage<T>"
+    }
+  ]
+}

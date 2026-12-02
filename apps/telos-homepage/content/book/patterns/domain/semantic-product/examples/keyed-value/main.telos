@@ -1,0 +1,11 @@
+data Address {
+  street: String
+  postalCode: String
+}
+
+let address = Address {
+  postalCode: "34000",
+  street: "Main Street"
+}
+System.print(address.street)
+System.print(address.postalCode)

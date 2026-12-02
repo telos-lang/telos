@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "domain-semantic-scalars-overview",
+  "kind": "matrix",
+  "title": "Nominal identity, shared representation",
+  "description": "Equal underlying representation does not imply interchangeability. The matrix describes intended admission, not observed diagnostics.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/model.md",
+    "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/README.md"
+  ],
+  "body": {
+    "row_axis": "Value type",
+    "column_axis": "Required parameter",
+    "columns": [
+      "OrderId",
+      "CustomerId",
+      "Int"
+    ],
+    "rows": [
+      {
+        "label": "OrderId",
+        "cells": [
+          {
+            "label": "Admitted",
+            "status": "selected"
+          },
+          {
+            "label": "Different nominal type",
+            "status": "rejected"
+          },
+          {
+            "label": "Extract component",
+            "status": "conditional"
+          }
+        ]
+      },
+      {
+        "label": "CustomerId",
+        "cells": [
+          {
+            "label": "Different nominal type",
+            "status": "rejected"
+          },
+          {
+            "label": "Admitted",
+            "status": "selected"
+          },
+          {
+            "label": "Extract component",
+            "status": "conditional"
+          }
+        ]
+      }
+    ]
+  }
+}

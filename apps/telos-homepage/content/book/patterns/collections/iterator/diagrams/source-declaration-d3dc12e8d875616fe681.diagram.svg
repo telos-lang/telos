@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 894" width="900" height="894" role="img" aria-labelledby="source-declaration-d3dc12e8d875616fe681-title source-declaration-d3dc12e8d875616fe681-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="source-declaration-d3dc12e8d875616fe681-title">Iter · source declaration</title><desc id="source-declaration-d3dc12e8d875616fe681-desc">Automatically projected from the lexical source outline. Signatures and source lines are retained as written; membership, visibility, conformance and compiler identity are not resolved.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Iter · source declaration</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<rect x="24" y="87" width="852" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="36" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">trait</text>
+<text x="36" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">trait Iter {</text>
+<text x="24" y="165" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Associated types</text>
+<rect x="24" y="181" width="852" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">type Item</text>
+<text x="24" y="269" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Properties</text>
+<rect x="24" y="285" width="420" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="300" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="322" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#next</text>
+<text x="36" y="344" font-size="12" font-weight="400" text-anchor="start" fill="#465566">next -&gt; Option&lt;Self::Item&gt;</text>
+<rect x="456" y="285" width="420" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="300" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="322" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#flatten</text>
+<text x="468" y="344" font-size="12" font-weight="400" text-anchor="start" fill="#465566">flatten -&gt; FlattenIter&lt;Self&gt;</text>
+<text x="24" y="395" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Methods</text>
+<rect x="24" y="411" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="426" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="448" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#map(_)</text>
+<text x="36" y="470" font-size="12" font-weight="400" text-anchor="start" fill="#465566">map&lt;U&gt;(_ f:</text>
+<text x="36" y="487" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt; U) -&gt;</text>
+<text x="36" y="504" font-size="12" font-weight="400" text-anchor="start" fill="#465566">MappedIter&lt;Self, U&gt;</text>
+<rect x="240" y="411" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="252" y="426" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="252" y="448" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#filter(_)</text>
+<text x="252" y="470" font-size="12" font-weight="400" text-anchor="start" fill="#465566">filter(_ pred:</text>
+<text x="252" y="487" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt; Bool)</text>
+<text x="252" y="504" font-size="12" font-weight="400" text-anchor="start" fill="#465566">-&gt; FilterIter&lt;Self&gt;</text>
+<rect x="456" y="411" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="426" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="448" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#filterMap(_)</text>
+<text x="468" y="470" font-size="12" font-weight="400" text-anchor="start" fill="#465566">filterMap&lt;U&gt;(_ f:</text>
+<text x="468" y="487" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt;</text>
+<text x="468" y="504" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Option&lt;U&gt;) -&gt;</text>
+<text x="468" y="521" font-size="12" font-weight="400" text-anchor="start" fill="#465566">FilterMapIter&lt;Self, U&gt;</text>
+<rect x="672" y="411" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="684" y="426" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="684" y="448" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#flatMap(_)</text>
+<text x="684" y="470" font-size="12" font-weight="400" text-anchor="start" fill="#465566">flatMap&lt;S&gt;(_ f:</text>
+<text x="684" y="487" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt; S) -&gt;</text>
+<text x="684" y="504" font-size="12" font-weight="400" text-anchor="start" fill="#465566">FlatMapIter&lt;Self, S&gt;</text>
+<rect x="24" y="549" width="204" height="111" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="564" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="586" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#chain(_)</text>
+<text x="36" y="608" font-size="12" font-weight="400" text-anchor="start" fill="#465566">chain&lt;J&gt;(_ other: J) -&gt;</text>
+<text x="36" y="625" font-size="12" font-weight="400" text-anchor="start" fill="#465566">ChainIter&lt;Self, J&gt;</text>
+<rect x="240" y="549" width="204" height="111" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="252" y="564" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="252" y="586" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#skip(_)</text>
+<text x="252" y="608" font-size="12" font-weight="400" text-anchor="start" fill="#465566">skip(_ n: Int) -&gt;</text>
+<text x="252" y="625" font-size="12" font-weight="400" text-anchor="start" fill="#465566">SkipIter&lt;Self&gt;</text>
+<rect x="456" y="549" width="204" height="111" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="564" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="586" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#skipWhile(_)</text>
+<text x="468" y="608" font-size="12" font-weight="400" text-anchor="start" fill="#465566">skipWhile(_ pred:</text>
+<text x="468" y="625" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt; Bool)</text>
+<text x="468" y="642" font-size="12" font-weight="400" text-anchor="start" fill="#465566">-&gt; SkipWhileIter&lt;Self&gt;</text>
+<rect x="672" y="549" width="204" height="111" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="684" y="564" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="684" y="586" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#take(_)</text>
+<text x="684" y="608" font-size="12" font-weight="400" text-anchor="start" fill="#465566">take(_ n: Int) -&gt;</text>
+<text x="684" y="625" font-size="12" font-weight="400" text-anchor="start" fill="#465566">TakeIter&lt;Self&gt;</text>
+<rect x="24" y="670" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="685" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="707" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#takeWhile(_)</text>
+<text x="36" y="729" font-size="12" font-weight="400" text-anchor="start" fill="#465566">takeWhile(_ pred:</text>
+<text x="36" y="746" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt; Bool)</text>
+<text x="36" y="763" font-size="12" font-weight="400" text-anchor="start" fill="#465566">-&gt; TakeWhileIter&lt;Self&gt;</text>
+<rect x="240" y="670" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="252" y="685" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="252" y="707" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#mapWhile(_)</text>
+<text x="252" y="729" font-size="12" font-weight="400" text-anchor="start" fill="#465566">mapWhile&lt;U&gt;(_ f:</text>
+<text x="252" y="746" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt;</text>
+<text x="252" y="763" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Option&lt;U&gt;) -&gt;</text>
+<text x="252" y="780" font-size="12" font-weight="400" text-anchor="start" fill="#465566">MapWhileIter&lt;Self, U&gt;</text>
+<rect x="456" y="670" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="685" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="707" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#inspect(_)</text>
+<text x="468" y="729" font-size="12" font-weight="400" text-anchor="start" fill="#465566">inspect(_ f:</text>
+<text x="468" y="746" font-size="12" font-weight="400" text-anchor="start" fill="#465566">(Self::Item) -&gt; Unit)</text>
+<text x="468" y="763" font-size="12" font-weight="400" text-anchor="start" fill="#465566">-&gt; InspectIter&lt;Self&gt;</text>
+<rect x="672" y="670" width="204" height="128" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="684" y="685" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="684" y="707" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter#zip(_)</text>
+<text x="684" y="729" font-size="12" font-weight="400" text-anchor="start" fill="#465566">zip&lt;J&gt;(_ other: J) -&gt;</text>
+<text x="684" y="746" font-size="12" font-weight="400" text-anchor="start" fill="#465566">StrictZipIter&lt;Self, J&gt;</text>
+<text x="24" y="840" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Automatically projected from the lexical source outline. Signatures and source lines are retained as</text>
+<text x="24" y="858" font-size="13" font-weight="400" text-anchor="start" fill="#465566">written; membership, visibility, conformance and compiler identity are not resolved.</text>
+</svg>

@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "typed-command-delivery",
+  "kind": "sequence",
+  "title": "Registration and checked command delivery",
+  "description": "Illustrative registry use: registration establishes an admitted handler contract, then delivery checks the runtime command before calling the selected handler.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-dispatch.md",
+    "apps/telos-homepage/content/book/patterns/dispatch/typed-router/reflective-command-bus.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "client",
+        "label": "Client"
+      },
+      {
+        "id": "registry",
+        "label": "Registry",
+        "kind": "class"
+      },
+      {
+        "id": "handler",
+        "label": "Handler",
+        "kind": "callable"
+      }
+    ],
+    "messages": [
+      {
+        "from": "client",
+        "to": "registry",
+        "label": "register handler",
+        "kind": "call"
+      },
+      {
+        "from": "registry",
+        "to": "client",
+        "label": "registration result",
+        "kind": "return"
+      },
+      {
+        "from": "client",
+        "to": "registry",
+        "label": "send command",
+        "kind": "call"
+      },
+      {
+        "from": "registry",
+        "to": "handler",
+        "label": "selected checked invocation",
+        "kind": "call"
+      },
+      {
+        "from": "handler",
+        "to": "registry",
+        "label": "typed answer",
+        "kind": "return"
+      },
+      {
+        "from": "registry",
+        "to": "client",
+        "label": "delivery result",
+        "kind": "return"
+      }
+    ]
+  }
+}

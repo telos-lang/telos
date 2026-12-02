@@ -1,0 +1,98 @@
+{
+  "id": "restricted-authority-boundaries",
+  "kind": "authority-boundary",
+  "title": "Owner, delegated surface and admission boundary",
+  "description": "Illustrative separation of owner authority, a restricted read-only grant and a dynamic admission gate. A retained reference is not automatically confined by static typing; returned values may carry authority of their own.",
+  "body": {
+    "boundaries": [
+      {
+        "id": "owner-zone",
+        "label": "Owner domain",
+        "detail": "Full receiver authority",
+        "members": [
+          {
+            "id": "owner",
+            "label": "Owner target",
+            "kind": "object"
+          },
+          {
+            "id": "write",
+            "label": "deposit(_, amount:)",
+            "kind": "method"
+          },
+          {
+            "id": "read",
+            "label": "balance(_)",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "grant-zone",
+        "label": "Delegated surface",
+        "detail": "Read-only facet",
+        "members": [
+          {
+            "id": "grant",
+            "label": "Read-only grant",
+            "kind": "family"
+          },
+          {
+            "id": "gate",
+            "label": "Revocable admission",
+            "kind": "evidence"
+          }
+        ]
+      },
+      {
+        "id": "caller-zone",
+        "label": "Consumer",
+        "members": [
+          {
+            "id": "consumer",
+            "label": "Client",
+            "kind": "object"
+          }
+        ]
+      }
+    ],
+    "grants": [
+      {
+        "from": "consumer",
+        "to": "grant",
+        "label": "Use restricted facet",
+        "status": "admitted"
+      },
+      {
+        "from": "grant",
+        "to": "gate",
+        "label": "Check current authority",
+        "status": "conditional"
+      },
+      {
+        "from": "gate",
+        "to": "read",
+        "label": "Forward admitted read",
+        "status": "conditional"
+      },
+      {
+        "from": "grant",
+        "to": "write",
+        "label": "Omitted selector",
+        "status": "denied"
+      },
+      {
+        "from": "owner",
+        "to": "write",
+        "label": "Owner operation",
+        "status": "admitted"
+      }
+    ]
+  },
+  "scope": "illustrative",
+  "version": 1,
+  "sources": [
+    "docs/spec/lang/dispatch/authority.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/authority-delegation/revocable-capability.md"
+  ]
+}

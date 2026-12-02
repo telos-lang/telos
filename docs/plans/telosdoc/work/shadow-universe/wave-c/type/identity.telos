@@ -1,0 +1,21 @@
+//! Canonical declaration identities used by public type-shape reflection.
+
+from universe.reflect.module_identity import ModuleIdentity
+
+/// Canonically identifies one nominal declaration by owner and source name.
+///
+/// A declaration reference combines the owning module identity with the
+/// declaration name, so identity does not depend on an unqualified spelling
+/// alone.
+///
+/// Construction is internal: reflection produces declaration references;
+/// source code does not manufacture declaration identity from arbitrary text.
+const intrinsic data DeclarationRef internal(
+  /// Module that owns the declaration.
+  module: ModuleIdentity,
+
+  /// Declaration name within its module.
+  name: Symbol,
+)
+
+export DeclarationRef

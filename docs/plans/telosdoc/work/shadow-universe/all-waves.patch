@@ -1,0 +1,3235 @@
+# ===== WAVE A =====
+--- a/packages/universe/src/any.telos
++++ b/packages/universe/src/any.telos
+@@ -1,3 +1,9 @@
++//! Universal value behavior and the root of the Telos class tower.
++//!
++//! [`Any`] is both the root class of observable values and the top proper type.
++//! Universal operations such as runtime-class observation, semantic type
++//! testing, equality, exact sameness, and dynamic message sends live here.
++
+ from universe.symbol import Symbol
+ from universe.behavior import Behavior
+ from universe.message import Message
+@@ -6,31 +12,76 @@
+ from universe.pack import Pack
+ from universe.type.type import TestOf
+ 
+-/// The top type and root class of the object model (B2-TOWER-01, B2-TYPE-01).
++/// The root class and top proper type of all observable Telos values.
++///
++/// Every runtime value belongs to `Any`, including identity-bearing objects,
++/// immutable values, class objects, numbers, strings, and reified type-level
++/// forms.
++///
++/// The two primary value strata below `Any` are:
++///
++/// - [`Object`], for values whose semantic identity belongs to the particular
++///   object;
++/// - [`Value`], for immutable values whose exact sameness does not depend on
++///   a particular allocation.
++///
++/// `Any` is also a first-class type value: the `Any` class object is the
++/// runtime value that denotes the top proper type.
++///
++/// ## When to use
++///
++/// Use `Any` when an API genuinely accepts every Telos value. Prefer a more
++/// specific type whenever the operation depends on stronger guarantees.
++///
++/// [`AnyForm`] is a more specific type for values known to be reified
++/// type-level forms. `Dynamic` is different: it marks a gradual typing
++/// boundary rather than an ordinary proper type.
++///
++/// ## Equality and exact sameness
++///
++/// `==` is semantic equality and may be specialized by a type. `===` asks
++/// whether two values are exactly the same Telos value under their value
++/// category: object identity for [`Object`] values and exact semantic value
++/// for [`Value`] values.
+ export primitive abstract base class Any {
+-  /// Returns the class of this object.
++  /// Returns this value's exact runtime behavior.
++  ///
++  /// Runtime class and semantic type are related but are not interchangeable.
++  /// Generic arguments, structural types, unions, intersections, and other
++  /// semantic type information can be more precise than runtime class identity.
+   primitive class -> Behavior
+ 
+   /// Returns a human-readable string representation of this object.
+   native toString -> String
+ 
+-  /// Tests equality between this object and `other`.
++  /// Tests semantic equality with `other`.
+   ///
+-  /// @param other — The value to compare against.
+-  /// @returns `true` if this object equals `other`; otherwise `false`.
++  /// Equality is type-defined and need not mean object identity. Use `===` when
++  /// exact sameness rather than the type's ordinary equality relation is
++  /// required.
+   const native ==(_ other: Any) -> Bool
+ 
+-  /// Tests inequality between this object and `other`.
+-  ///
+-  /// @param other — The value to compare against.
+-  /// @returns `true` if this object is not equal to `other`; otherwise `false`.
++  /// Tests the inverse of semantic equality with `other`.
+   const native !=(_ other: Any) -> Bool
+ 
+-  /// Compiler-owned semantic type-test facade. This declaration has no runtime Method,
+-  /// selector dispatch, override point, or reflective callable representation.
++  /// Tests whether this value belongs to the type represented by `target`.
++  ///
++  /// This follows Telos's semantic type-membership relation. It is more general
++  /// than class-ancestry reflection: structural types, applied generic types,
++  /// unions, intersections, and other semantic types are not reducible to
++  /// `value.class` alone.
++  ///
++  /// Use [`Behavior.hasInstance`] only when the question is specifically about
++  /// runtime class ancestry.
+   final const intrinsic is<B>(_ target: TestOf<B>) -> Bool
+ 
+-  /// `x === y`. Total over every pair of values (VALUE-EGAL).
++  /// Tests exact sameness with `other`.
++  ///
++  /// For [`Object`] values, exact sameness is object identity. For [`Value`]
++  /// values, it is exact semantic value rather than allocation identity.
++  ///
++  /// `===` is total over Telos values and is distinct from `==`, which is the
++  /// type's ordinary semantic equality relation.
+   final const intrinsic ===(_ other: Any) -> Bool
+ 
+   /// Tests pattern or classification matching against `other`.
+@@ -61,17 +112,20 @@
+   /// @returns `true` if this object handles `selector`.
+   native respondsTo(_ selector: Symbol) -> Bool
+ 
+-  /// Fallback handler invoked when dynamic dispatch fails to locate a method for `message`.
++  /// Handles a message that normal dynamic dispatch could not resolve.
+   ///
+-  /// @param message — The reified invocation message that failed to dispatch.
+-  /// @returns The fallback outcome or raises an error.
++  /// Implementations may provide fallback behavior or raise an error.
+   native doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(
+     _ message: Message<TSel, A, R>
+   ) -> R
+ 
+-  /// Observes the unique logical method arm implementing the exact selector.
+-  /// Does not acquire an executable Method or expose a hidden receiver.
+-  /// @param selector — The exact message selector to inspect.
+-  /// @returns The visible descriptor, or None for a miss, inaccessible arm, or multi-arm route.
++  /// Returns the visible method descriptor for one exact selector, when a
++  /// unique logical method arm is available.
++  ///
++  /// This is reflective observation; it does not bind or acquire an executable
++  /// method.
++  ///
++  /// @returns The visible descriptor, or `None` when no unique visible arm is
++  /// available.
+   final primitive methodFor(_ selector: Selector) -> Option<MethodDescriptor>
+ }
+--- a/packages/universe/src/object.telos
++++ b/packages/universe/src/object.telos
+@@ -1,18 +1,37 @@
+-//! Root object model and foundational class hierarchy for Telos.
++//! Identity-bearing values in the Telos class tower.
+ //!
+-//! [`Object`] is the root superclass of reference-identity allocations in Telos (object stratum).
+-//! Universal reflection, conversion, and classification operations are inherited from [`Any`].
++//! [`Object`] is the root of values whose semantic identity belongs to a
++//! particular object. Universal behavior is inherited from [`Any`].
+ 
+ from universe.any import Any
+ from universe.collection.list import List
+ 
+-/// Root class for reference-identity allocated objects in Telos (object stratum).
++/// The root class of identity-bearing Telos objects.
++///
++/// An `Object` has stable semantic identity independent of its visible state.
++/// Two distinct objects remain distinct under `===` even when their fields or
++/// other observable properties compare equal.
++///
++/// Ordinary `class` declarations belong to the `Object` stratum unless the
++/// language construct explicitly defines value semantics.
++///
++/// ## Relationship to `Value`
++///
++/// [`Object`] and [`Value`] are sibling strata beneath [`Any`]. `Object` is
++/// therefore not the universal type of all Telos values.
++///
++/// Use an `Object` bound when an API specifically requires object identity,
++/// mutation, identity-based lifecycle, or another facility that does not
++/// apply to `Value` values.
+ export primitive base class Object is Any {
+-  /// Returns the reflection name of this object's class.
++  /// Returns the reflective name associated with this object's runtime class.
+   native name -> String
+ 
+-  /// Returns an integer hash code for this object.
+-  primitive hash -> Int
++  /// Returns a hash derived from this object's stable identity.
++  ///
++  /// Identity hashing does not by itself make the object's type a lawful
++  /// [`Hash`] key. Generic hash-key capability still requires `Hash` evidence.
++  primitive identityHash -> Int
+ 
+   /// Enters a guarded invariant-checking section for this object.
+   ///
+--- a/packages/universe/src/value.telos
++++ b/packages/universe/src/value.telos
+@@ -1,8 +1,26 @@
+-//! Value stratum root for Telos (B2-TOWER-02).
++//! Immutable value semantics in the Telos class tower.
+ //!
+-//! Values are immutable structural types whose exact sameness is determined
+-//! by exact semantic type and structural/canonical representation.
++//! [`Value`] is the root of values whose exact sameness is determined by
++//! semantic value rather than object identity.
+ 
+ from universe.any import Any
+ 
++/// The root class of immutable values whose identity does not depend on allocation.
++///
++/// A `Value` is identified by its exact semantic value, not by which runtime
++/// allocation happens to represent it. Copying, sharing, moving, or
++/// rematerializing its representation cannot create a new observable identity.
++///
++/// Values are immutable through aliases. A value may contain references to
++/// mutable [`Object`] values, but the value's own semantic state does not
++/// change in place.
++///
++/// Numbers, strings, symbols, structural products, and `data` values are
++/// examples of the `Value` stratum.
++///
++/// ## Relationship to `Object`
++///
++/// `Value` and [`Object`] are sibling strata beneath [`Any`]. Use `Value`
++/// when an API requires immutable value semantics but does not require the
++/// complete declared-component structure of [`Data`].
+ export primitive abstract base class Value is Any {}
+--- a/packages/universe/src/data.telos
++++ b/packages/universe/src/data.telos
+@@ -1,9 +1,35 @@
+-//! Root of product and sum data types
++//! Roots of nominal product and sum data values.
++//!
++//! [`Data`] values are immutable values whose complete semantic state comes
++//! from their declared components. [`SumData`] adds a closed variant choice.
+ 
+ from universe.value import Value
+ 
+-/// Product data type
++/// The root of immutable data values whose complete state comes from declared components.
++///
++/// A concrete product `data` value is defined by its declared components
++/// after generic substitution. Components remain part of the value's semantic
++/// state even when their source access is private.
++///
++/// `Data` extends [`Value`], so data values do not acquire identity from a
++/// particular allocation and cannot be observably mutated in place.
++///
++/// ## When to use
++///
++/// Use a `data` declaration when the value's state is exactly its declared
++/// components. Use an ordinary `class` under [`Object`] when identity or
++/// mutable instance state is part of the abstraction.
+ export primitive abstract base class Data is Value {}
+ 
+-/// Sum data type
++/// The root of closed sum data types with distinct variants.
++///
++/// A sum value belongs to exactly one variant of its declaration. The active
++/// variant and that variant's declared components form the value's semantic
++/// state.
++///
++/// `Option`, `Result`, `Bool`, and user-defined sum `data` declarations are
++/// representative sum values.
++///
++/// Like all [`Data`], sum values are immutable values rather than
++/// identity-bearing objects.
+ export primitive abstract base class SumData is Data {}
+--- a/packages/universe/src/class.telos
++++ b/packages/universe/src/class.telos
+@@ -1,15 +1,42 @@
+-//! First-class class representation.
++//! First-class class objects.
+ //!
+-//! [`Class`] represents instantiable object types in Telos. It inherits
+-//! from [`Behavior`] to provide method dictionary reflection, instantiation,
+-//! and member definition.
++//! A class declaration introduces a class object that participates in normal
++//! runtime behavior while also denoting the nominal type of its instances.
+ 
+ from .behavior import Behavior
+ 
+-/// First-class instantiable class in Telos.
++/// The common base type of first-class class objects.
++///
++/// Every Telos class declaration has a corresponding class object. A class
++/// object can be passed as a value, reflected upon, receive class-side
++/// messages, and itself has a runtime class.
++///
++/// In value position, a class name denotes that class object:
++///
++/// ```telos
++/// class User {}
++///
++/// let userClass: Class = User
++/// ```
++///
++/// `User` here is the class object, not an instance of `User`.
++///
++/// A class object also denotes the nominal instance domain of the class and
++/// its subclasses. If `Dog` extends `Animal`, the class object `Animal`
++/// denotes a type that includes both `Animal` instances and `Dog` instances.
++///
++/// ## When to use
++///
++/// Use `Class` when working with class objects without preserving their
++/// represented instance type. Prefer [`Meta`] when an API should retain that
++/// relationship statically.
++///
++/// ## Metaclasses
++///
++/// A class object is itself an object and therefore has an exact runtime
++/// class. That class is its [`Metaclass`]. Class-side behavior follows the
++/// metaclass hierarchy.
+ export primitive base class Class is Behavior {
+-  /// Allocates a new instance of this class.
+-  ///
+-  /// @return — A new instance of the class.
++  /// Allocates an uninitialized instance for internal construction machinery.
+   internal primitive allocate() -> Dynamic
+ }
+--- a/packages/universe/src/metaclass.telos
++++ b/packages/universe/src/metaclass.telos
+@@ -1,9 +1,37 @@
+-//! Metaclass reflection for class objects.
++//! Runtime classes of class objects.
+ //!
+-//! In Telos, every class is an instance of its metaclass. [`Metaclass`]
+-//! encapsulates class-side behavior and class methods.
++//! Metaclasses carry class-side behavior and inherit in parallel with the
++//! ordinary class hierarchy.
+ 
+ from .behavior import Behavior
+ 
+-/// Metaclass defining class-side behavior for a specific class.
++/// Represents metaclass objects: the runtime classes of class objects.
++///
++/// Every class object has an exact runtime class of its own. That class is its
++/// metaclass and governs behavior invoked on the class object itself,
++/// including class-side methods.
++///
++/// Metaclass inheritance parallels ordinary class inheritance:
++///
++/// ```text
++/// Dog                 Dog.class
++///  ↓                    ↓
++/// Animal              Animal.class
++/// ```
++///
++/// This allows class-side behavior inherited by `Animal`'s subclasses to
++/// follow the same nominal relationship as instance-side behavior.
++///
++/// ## When to use
++///
++/// Most code does not manipulate `Metaclass` values directly. Use a class
++/// object—or [`Meta`] when its represented instance type matters—when the goal
++/// is to pass or store a class.
++///
++/// `Metaclass` is primarily useful for reflection over class-side behavior,
++/// inheritance, methods, and declaration metadata.
++///
++/// `Metaclass` is distinct from [`Meta`]: `Meta<C>` classifies class objects
++/// by their represented instance type, while `Metaclass` is the runtime class
++/// of those class objects.
+ export primitive class Metaclass is Behavior {}
+--- a/packages/universe/src/behavior.telos
++++ b/packages/universe/src/behavior.telos
+@@ -1,7 +1,7 @@
+-//! Reflection surface for classes and metaclass behaviors.
++//! Reflection shared by classes and metaclasses.
+ //!
+-//! [`Behavior`] provides introspection capabilities for class hierarchy, methods,
+-//! selector binding, and attached attributes.
++//! [`Behavior`] exposes hierarchy, method, acquisition, and declaration
++//! metadata for both instance-side and class-side runtime behavior.
+ 
+ from universe.reflect.attribute import DeclarationMetadata
+ from universe.reflect.dynamic_route import MethodTable
+@@ -11,21 +11,40 @@
+ from universe.collection.list import List
+ from universe.class import Class
+ 
+-/// Abstract root class for class behaviors and metaclasses.
++/// The shared reflection surface of classes and metaclasses.
+ ///
+-/// Implemented by [`Class`] and [`Metaclass`]. Supplies reflection for methods,
+-/// superclass navigation, and decorator attribute inspection.
++/// `Behavior` lets reflective code inspect runtime behavior without first
++/// distinguishing whether the reflected value is a [`Class`] or
++/// [`Metaclass`]. It exposes hierarchy information, declared and effective
++/// methods, method acquisition, and declaration metadata.
++///
++/// ## Instance classification
++///
++/// `hasInstance(value)` follows `value`'s runtime class ancestry. It is
++/// therefore a class-hierarchy query, not a replacement for semantic type
++/// membership.
++///
++/// Use the `is` operation when testing whether a value belongs to an
++/// arbitrary Telos type, including types whose semantics are more precise
++/// than runtime class ancestry.
+ export primitive abstract base class Behavior is Object {
+-  /// Returns the superclass of this behavior.
+-  native superclass -> Option<Class>
++  /// Returns the direct superclass behavior, or `None` at the root of this
++  /// hierarchy.
++  native superclass -> Option<Behavior>
+ 
+-  /// Returns the name of this behavior.
++  /// Returns the source-facing name of this behavior.
+   native name -> String
+ 
+-  /// Returns this behavior's declared methods, with each rest arm listed once.
++  /// Returns the methods declared directly by this behavior.
++  ///
++  /// Symbolic-rest declarations are represented once at their declaration
++  /// level rather than expanded into every selector they may accept.
+   native methods -> MethodTable
+ 
+-  /// Returns declared, inherited, trait-provided, and forwarded methods.
++  /// Returns the methods visible through this behavior after composition.
++  ///
++  /// The result includes declared, inherited, trait-provided, and forwarded
++  /// behavior as visible to this reflective surface.
+   native effectiveMethods -> MethodTable
+ 
+   /// Acquires one authorized exact implementation described by this behavior.
+@@ -50,14 +69,15 @@
+   /// Descriptive nominal declaration metadata for source-backed behavior.
+   native declarationMetadata -> Option<DeclarationMetadata>
+ 
+-  /// Tests whether `value` is a direct or inherited instance of this behavior.
++  /// Tests whether this behavior appears in `value`'s runtime class ancestry.
+   ///
+-  /// This is explicit class-ancestry reflection, not semantic type membership: it
+-  /// walks `value.class` through its superclass chain and compares by identity, so
+-  /// applied generic arguments are never consulted. Use `is` for type membership.
++  /// This query follows `value.class` and its runtime superclasses. It does not
++  /// inspect applied generic arguments or structural type membership.
+   ///
+-  /// @param value — The object to classify.
+-  /// @returns `true` if this behavior appears in the ancestor chain of `value.class`.
++  /// Use `value.is(type)` for semantic type membership.
++  ///
++  /// @returns `true` when this behavior classifies `value` directly or appears
++  /// in its runtime superclass chain.
+   hasInstance(_ value: Dynamic) -> Bool {
+     let mut c: Behavior = value.class
+     let mut done = false
+--- a/packages/universe/src/type/type.telos
++++ b/packages/universe/src/type/type.telos
+@@ -1,30 +1,122 @@
+-//! Canonical classifiers for reified type values.
++//! Reified type-level forms and runtime type-membership capabilities.
++//!
++//! This module distinguishes arbitrary type-level forms, proper type values,
++//! subtype-bounded type values, runtime-testable type values, and class-object
++//! metatypes.
+ 
+ from .domain import Kind
+ from .shape import TypeShape
+ 
+-/// The proper type of type-level entities with kind `K`.
++/// The type of reified type-level forms whose kind is `K`.
++///
++/// A type-level form is a type, type constructor, row, or other entity that
++/// participates in Telos's type-level language. Its [`Kind`] describes what
++/// sort of form it is.
++///
++/// Proper types such as `Int` and `List<Int>` have kind `Kind::Type`.
++/// An unapplied constructor such as `List` has an arrow kind because it
++/// accepts a type and produces another type.
++///
++/// ## When to use
++///
++/// Most APIs that specifically require a proper type should use [`Type`]. Use
++/// `TypeForm<K>` when generic or reflective code needs to preserve or
++/// constrain the kind of a type-level form.
++///
++/// Use [`AnyForm`] when the kind is intentionally unknown or erased.
++///
++/// @typeparam K — Kind of the represented type-level form.
+ intrinsic type TypeForm<K: Kind>
+ 
+-/// The proper type of every type-level entity, independent of kind.
++/// The common type of all reified type-level forms, regardless of kind.
++///
++/// `AnyForm` can hold proper types, type constructors, rows, and other
++/// type-level forms when their specific kind is unknown or intentionally
++/// erased.
++///
++/// ```text
++/// Int       : Type
++/// List      : TypeForm<(Type) -> Type>
++/// List<Int> : Type
++/// ```
++///
++/// All three are type-level forms and can therefore be viewed as `AnyForm`.
++///
++/// ## When to use
++///
++/// Use `AnyForm` for heterogeneous type-level reflection or APIs that accept
++/// forms of different kinds. Prefer [`Type`] when the API requires a proper
++/// type, and [`TypeForm`] when the kind should remain statically visible.
++///
++/// Reified forms are themselves Telos values and therefore also belong to
++/// [`Any`]. `AnyForm` is the more specific type when the value is known to be
++/// a type-level form.
+ intrinsic type AnyForm
+ 
+-/// The proper type classifier for reified types.
++/// The type of reified proper types.
++///
++/// A proper type classifies Telos values. Proper types include nominal
++/// classes and data types, applied generic types, structural types, callable
++/// types, unions, intersections, exact types, `Any`, and `Never`.
++///
++/// `Type` is the `Kind::Type` specialization of [`TypeForm`].
++///
++/// An unapplied type constructor is not necessarily a `Type`. For example,
++/// `List` has an arrow kind while `List<Int>` is a proper type.
++///
++/// ## When to use
++///
++/// Use `Type` for APIs that accept or return proper types as values. Use
++/// [`AnyForm`] only when non-type forms such as unapplied constructors must
++/// also be accepted.
+ type Type = TypeForm<Kind::Type>
+ 
+-/// The proper type of reified types known to be subtypes of `B`.
++/// The type of reified proper types known to be subtypes of `B`.
++///
++/// `SubtypeOf<B>` preserves a subtype bound while the type itself is passed
++/// as a value. A value of this type may represent `B` or any more specific
++/// proper type.
++///
++/// A subtype bound does not by itself guarantee that arbitrary runtime values
++/// can be tested against the represented type. Use [`TestOf`] when runtime
++/// membership testing is required.
++///
++/// @typeparam B — Upper bound of the represented proper type.
+ intrinsic type SubtypeOf<B: Type>
+ 
+-/// The proper type of reified types with complete runtime membership evidence
+-/// bounded by `B`.
++/// The type of runtime-testable proper types bounded by `B`.
++///
++/// A `TestOf<B>` is a reified type value that can decide whether an arbitrary
++/// value belongs to the represented type and, on success, narrow that value
++/// to `B`.
++///
++/// `TestOf<B>` uses Telos's ordinary semantic type-membership relation; it
++/// does not define a separate runtime notion of type identity.
++///
++/// ## When to use
++///
++/// Use `TestOf<B>` when the type being tested is selected at runtime. Use
++/// [`SubtypeOf`] when only a static subtype bound is needed.
++///
++/// @typeparam B — Static upper bound of a successfully narrowed value.
+ intrinsic type TestOf<B: Type>
+ 
+-/// Runtime membership capability carried by a concrete testable type value.
++/// Provides runtime membership testing and narrowing to `B`.
++///
++/// `Narrow<B>` is the reusable capability behind runtime-selected type tests.
++/// Successful narrowing means that the value satisfies Telos's ordinary
++/// semantic membership relation for the represented type.
++///
++/// `admits(value)` is true exactly when `narrow(value)` succeeds.
++///
++/// @typeparam B — Static upper bound of a successfully narrowed value.
+ trait Narrow<B> {
+   /// Tests whether `value` belongs to the represented type.
+   admits(_ value: Any) -> Bool = self.narrow(value).isSome
+ 
+-  /// Narrows `value` to `B` when it belongs to the represented type.
++  /// Returns `value` narrowed to `B` when membership succeeds.
++  ///
++  /// @returns The narrowed value, or `None` when `value` is not a member.
+   narrow(_ value: Any) -> Option<B>
+ }
+ 
+@@ -32,65 +124,109 @@
+ // `narrow`. The checker has no synthesized witness for it yet, so the empty
+ // impl was rejected as incomplete; it returns once that witness exists.
+ 
+-/// The proper type of class objects whose instance types are subtypes of `C`.
++/// The type of class objects whose represented instance types are subtypes of `C`.
++///
++/// `Meta<C>` represents a class itself while preserving a static bound on the
++/// instances denoted by that class object.
++///
++/// ```text
++/// Animal : Meta<Animal>
++/// Dog    : Meta<Animal>    when Dog <: Animal
++/// ```
++///
++/// ## When to use
++///
++/// Use `Meta<C>` when an API receives a class object rather than an instance
++/// and still needs to preserve the represented instance type. Typical uses
++/// include factories, registries, class-based reflection, and operations over
++/// a subclass family.
++///
++/// Use [`Class`] when the represented instance type is intentionally erased.
++///
++/// ## Relationship to `Metaclass`
++///
++/// `Meta<C>` classifies **class objects**. It is not the runtime metaclass of
++/// a class.
++///
++/// ```text
++/// Dog        class object; may inhabit Meta<Animal>
++/// Dog.class  Dog's metaclass
++/// ```
++///
++/// @typeparam C — Upper bound of the instance types represented by accepted
++/// class objects.
+ intrinsic type Meta<C: Type>
+ 
+-/// The top proper type.
+-intrinsic type Any
+-
+-/// The bottom proper type.
++/// The bottom proper type, with no runtime inhabitants.
++///
++/// `Never` is a subtype of every proper type. It describes expressions,
++/// branches, or generic states that cannot produce a value.
++///
++/// Functions that never return normally may use `Never` as their result type.
+ intrinsic type Never
+ 
+ impl<K: Kind> TypeForm<K> {
+-  /// Kind of the represented type-level entity.
++  /// The kind that classifies this type-level form.
+   const native kind -> Kind
+ 
+-  /// Authority-filtered one-level shape of the represented type-level entity.
++  /// Returns a one-level public structural view of this type-level form.
++  ///
++  /// Use the shape for structural reflection without depending on compiler
++  /// representation.
+   const native shape -> TypeShape
+ 
+-  /// Human-readable display of the represented type-level entity.
++  /// Returns a human-readable representation of this type-level form.
++  ///
++  /// Use this for diagnostics and presentation, not for semantic identity.
+   const native display -> String
+ 
+-  /// Semantic equality for reified type-level entities.
++  /// Tests whether this and `other` denote the same type-level form.
+   const native ==(_ other: AnyForm) -> Bool
+ 
+-  /// Stable hash derived from canonical type identity.
++  /// Returns a hash consistent with type-form semantic identity.
+   const native hash -> Int
+ 
+-  /// Applies an arrow-kinded type-level entity to its arguments.
++  /// Applies this arrow-kinded form to `arguments`.
++  ///
++  /// Use `apply` when the constructor itself is selected as a value. Ordinary
++  /// source type application should use normal type-application syntax.
+   const native apply(***arguments: Any) -> Any
+ }
+ 
+ impl TypeForm<Kind::Type> {
+-  /// Tests the semantic subtype relation.
++  /// Tests whether this proper type is a subtype of `other`.
+   const native isSubtype(of other: Type) -> Bool
+ 
+-  /// Tests semantic type identity.
++  /// Tests whether this and `other` denote the same proper type.
+   const native isEquivalent(to other: Type) -> Bool
+ 
+-  /// Constructs the normalized union of two types.
++  /// Returns the normalized union of this type and `other`.
+   const native |(_ other: Type) -> Type
+ 
+-  /// Constructs the normalized intersection of two types.
++  /// Returns the normalized intersection of this type and `other`.
+   const native &(_ other: Type) -> Type
+ }
+ 
+ impl<B: Type> SubtypeOf<B> {
+-  /// Returns complete membership evidence when the represented type is testable.
++  /// Returns a runtime-testable view when complete membership testing is
++  /// available for the represented type.
+   const native asTest -> Option<TestOf<B>>
+ }
+ 
+ impl<B: Type> TestOf<B> {
+-  /// Tests membership through the canonical runtime membership kernel.
++  /// Tests whether `value` belongs to the represented type.
+   const native admits(_ value: Any) -> Bool
+ 
+-  /// Narrows a member value through the canonical runtime membership kernel.
++  /// Returns `value` narrowed to `B` when it belongs to the represented type.
+   const native narrow(_ value: Any) -> Option<B>
+ }
+ 
+ impl<C: Type> Meta<C> {
+-  /// Returns the declaration-level type form for this class object.
++  /// Returns the declaration-level type form associated with this class object.
++  ///
++  /// For a generic class, this may be a constructor form rather than a proper
++  /// applied type.
+   const native constructor -> AnyForm
+ }
+ 
+-export TypeForm, AnyForm, Type, SubtypeOf, TestOf, Narrow, Meta, Any, Never
++export TypeForm, AnyForm, Type, SubtypeOf, TestOf, Narrow, Meta, Never
+--- a/packages/universe/src/type/domain.telos
++++ b/packages/universe/src/type/domain.telos
+@@ -1,50 +1,96 @@
+-//! Kinds and binder modes: the classifiers of type-level entities.
++//! Kinds and binder modes for type-level forms.
++//!
++//! A kind classifies a reified type-level form. Arrow kinds describe
++//! type-level functions and constructors; binder modes describe how their
++//! arguments are collected.
+ 
+ from universe.pack import PositionalPack
+ 
+-/// A kind classifies type-level entities.
++/// Describes what kind of type-level form a value represents.
++///
++/// A kind plays for type-level forms roughly the role that a type plays for
++/// ordinary values:
++///
++/// - a type classifies values;
++/// - a kind classifies type-level forms.
++///
++/// [`Kind::Type`] is the kind of proper types such as `Int`, `String`,
++/// `List<Int>`, unions, records, and callable types.
++///
++/// [`Kind::Arrow`] describes type-level functions and constructors. For
++/// example:
++///
++/// ```text
++/// Int       : Type
++/// List      : TypeForm<(Type) -> Type>
++/// List<Int> : Type
++/// ```
++///
++/// ## When kinds matter
++///
++/// Most application code does not manipulate kinds directly. Kinds matter in
++/// generic type-level programming and reflection over forms that are not
++/// necessarily proper types.
++///
++/// Use [`Type`] when an operation specifically requires a proper type. Use
++/// [`TypeForm`] when an operation should retain or constrain a form's kind.
++///
++/// Kinds classify type-level forms; they are not runtime classes.
+ export const intrinsic data Kind {
+-  /// The kind of proper types.
++  /// The kind of proper types: forms that classify Telos values.
+   Type
+ 
+-  /// A type function whose parameters and result have the supplied classifiers.
++  /// A type-level function with the supplied parameter classifiers and result
++  /// classifier.
+   Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+ 
+-  /// A row kind whose fields have the supplied classifier.
++  /// A record-row kind whose fields have the supplied classifier.
+   Row(_ field: Type)
+ 
+-  /// The kind of an earlier Arrow parameter, addressed by its binder level.
++  /// Refers to an earlier arrow parameter whose classifier is `Kind`.
++  ///
++  /// `level` counts from the first parameter of the enclosing arrow.
+   Bound(_ level: Int)
+ }
+ 
+-/// One arrow parameter: how arguments are collected and the classifier of each element.
++/// Describes one parameter of an arrow kind.
++///
++/// A parameter records both the classifier of accepted arguments and how the
++/// binder collects them.
+ export const intrinsic data Parameter(
+-  /// Argument collection mode of this arrow parameter.
++  /// How arguments are collected for this parameter.
+   _ mode: BinderMode,
+ 
+-  /// Kind classifier of each collected argument.
++  /// Classifier required for each accepted argument.
+   _ element: Type,
+ )
+ 
+-/// How a type-level binder collects its arguments.
++/// Describes how one type-level parameter collects arguments.
+ export const intrinsic data BinderMode {
+-  /// One argument, as in `T`.
++  /// Accepts one argument, as in `T`.
+   Single
+ 
+-  /// A positional pack, as in `*Ts`.
++  /// Collects positional arguments, as in `*Ts`.
+   Positional
+ 
+-  /// A labeled pack, as in `**Ls`.
++  /// Collects labeled pack arguments, as in `**Ls`.
+   Labeled
+ 
+-  /// A complete positional and labeled argument pack, as in `***Es`.
++  /// Collects both positional and labeled arguments, as in `***Es`.
+   Complete
+ 
+-  /// A record field pack, as in `**Fs`.
++  /// Collects record fields, as in `**Fs`.
+   Fields
+ }
+ 
+-/// An earlier arrow parameter classified by `Type`, referenced by level.
++/// Refers to an earlier type-valued parameter of an enclosing arrow kind.
+ ///
+-/// @typeparam L Binder level of the earlier arrow parameter to reference.
++/// `BoundType<L>` appears in dependent type-level signatures whose later
++/// parameter or result classifier depends on an earlier parameter classified
++/// by [`Type`].
++///
++/// `L` counts from the first parameter of the enclosing arrow. Most
++/// application code does not name `BoundType` directly.
++///
++/// @typeparam L — Binder level of the earlier type-valued parameter.
+ export intrinsic type BoundType<L: Int>
+--- a/packages/universe/src/type/boundary.telos
++++ b/packages/universe/src/type/boundary.telos
+@@ -1,7 +1,21 @@
+-//! The gradual type-level boundary.
++//! The gradual typing boundary.
++//!
++//! [`Dynamic`] marks a boundary where precise static type information is
++//! intentionally deferred. It is not an ordinary proper type value.
+ 
+-/// The static marker for a dynamic typing boundary.
+-export const intrinsic data Boundary { Dynamic }
++/// Identifies type-system boundary markers that are not ordinary proper types.
++export const intrinsic data Boundary {
++  /// The gradual boundary where precise static type information is deferred.
++  Dynamic
++}
+ 
+-/// The gradual boundary value.
++/// Marks a gradual typing boundary.
++///
++/// `Dynamic` allows a value to cross a boundary where its precise static type
++/// is intentionally not tracked. Static guarantees are recovered only when
++/// the value crosses back into statically typed code.
++///
++/// `Dynamic` is not a proper type value and is not an inhabitant of [`Type`].
++/// Use [`Any`] when an API is statically known to accept every Telos value;
++/// use `Dynamic` only when static type information is intentionally deferred.
+ export const Dynamic = Boundary::Dynamic
+# ===== WAVE B =====
+--- a/packages/universe/src/option.telos
++++ b/packages/universe/src/option.telos
+@@ -1,30 +1,37 @@
+-//! Representation of optional values and absence handling.
++//! Optional values and explicit absence.
+ //!
+-//! [`Option<T>`] is the foundational type for representing values that may or may not be
+-//! present. It encapsulates either `Some(value)` of type `T` or `None` representing absence.
++//! [`Option<T>`] represents either a present `T` value or absence. It is the
++//! standard surface representation of absence in Telos.
+ 
+ from universe.diagnostic.argument import ArgumentError
+ 
+-/// Represents the presence or absence of a value.
++/// Represents a value that may be present or absent.
+ ///
+-/// `Option<T>` contains either `Some(value)`, which carries a value of type `T`,
+-/// or `None`, which represents absence.
++/// `Option<T>` is either `Some(value)`, containing a value of type `T`, or
++/// `None`, representing absence.
+ ///
+-/// `Option` is the standard way to represent values that may be absent. Telos
+-/// does not expose a general-purpose `nil` value for this purpose.
++/// Use `Option` when absence is an expected part of an operation's result:
++/// a lookup may have no match, a collection may be empty, or a value may be
++/// intentionally omitted.
+ ///
+-/// Most operations preserve absence: transformations are applied to `Some`
+-/// values while `None` propagates through the operation.
++/// Telos does not expose a general-purpose `null`, `nil`, or `undefined` value
++/// for surface absence.
+ ///
+-/// @typeparam T The type of value carried by `Some`.
++/// Most transformations operate only on `Some` and propagate `None` without
++/// invoking their callback.
++///
++/// ## `Option` or `Result`?
++///
++/// Use `Option` when only presence versus absence matters. Use [`Result`] when
++/// the unsuccessful case should preserve an explanation or error value.
++///
++/// @typeparam T — Type of the value carried by `Some`.
+ export const native data Option<T> {
+ 
+-  /// An `Option` containing a value.
+-  ///
+-  /// @param value The wrapped value.
++  /// A present value.
+   Some(_ value: T)
+ 
+-  /// An `Option` containing no value.
++  /// Absence.
+   None
+ }
+ 
+@@ -37,7 +44,7 @@
+     }
+   }
+ 
+-  /// Extracts a value or computes a fallback once, only for None.
++  /// Returns the present value, or lazily computes a fallback for `None`.
+   unwrapOrElse(_ fallback: () -> T) -> T {
+     match self {
+       Option::Some(value) => value
+@@ -45,7 +52,7 @@
+     }
+   }
+ 
+-  /// Converts absence into an error computed lazily, only for None.
++  /// Converts this option to a `Result`, lazily computing the error for absence.
+   okOrElse<E>(_ error: () -> E) -> Result<T, E> {
+     match self {
+       Option::Some(value) => Result::Ok(value)
+@@ -177,16 +184,10 @@
+     }
+   }
+ 
+-  /// Transforms the value contained by this option.
++  /// Transforms the present value without changing absence.
+   ///
+-  /// If this option is `Some(value)`, invokes `f` with `value` and wraps the
+-  /// returned value in `Some`. If this option is `None`, the callback is not
+-  /// invoked and absence is propagated unchanged.
+-  ///
+-  /// @typeparam U The transformed payload type.
+-  /// @param f A one-argument callback that transforms the wrapped value.
+-  /// @returns `Some` containing the transformed value when this option is
+-  /// `Some`; otherwise `None`.
++  /// The callback is invoked only for `Some`; `None` propagates without
++  /// invoking `f`.
+   map<U>(_ f: (T) -> U) -> Option<U> {
+     match self {
+       Option::Some(v) => Option::Some(f.call(v))
+@@ -194,19 +195,10 @@
+     }
+   }
+ 
+-  /// Transforms the value contained by this option using an operation that
+-  /// itself returns an `Option`.
++  /// Chains another optional computation after a present value.
+   ///
+-  /// Unlike `map`, the option returned by `f` is used directly rather than
+-  /// being wrapped in another `Some`. This allows option-producing operations
+-  /// to be chained without creating nested options.
+-  ///
+-  /// If this option is `None`, `f` is not invoked and absence is propagated.
+-  ///
+-  /// @typeparam U The payload type of the returned option.
+-  /// @param f A one-argument callback that receives the wrapped value and
+-  /// returns an option.
+-  /// @returns The option returned by `f` when this option is `Some`; otherwise
++  /// The callback is invoked only for `Some`, and its returned `Option` is used
++  /// directly. Use this instead of `map` when the callback may itself produce
+   /// `None`.
+   flatMap<U>(_ f: (T) -> Option<U>) -> Option<U> {
+     match self {
+@@ -261,18 +253,10 @@
+     }
+   }
+ 
+-  /// Extracts the contained value or returns a fallback value.
++  /// Returns the present value, or `default` when this option is `None`.
+   ///
+-  /// If this option is `Some(value)`, returns `value`. If this option is
+-  /// `None`, returns `default`.
+-  ///
+-  /// The fallback value is evaluated before this method is called. Use
+-  /// `orElse` when the fallback should be produced lazily as another option.
+-  ///
+-  /// @param default A value of the option's payload type `T` to return when
+-  /// this option is `None`.
+-  /// @returns The contained value when this option is `Some`; otherwise
+-  /// `default`. The result type is `T`.
++  /// `default` is evaluated before the call. Use `unwrapOrElse` when fallback
++  /// computation should occur only for `None`.
+   unwrapOr(_ default: T) -> T {
+     match self {
+       Option::Some(v) => v
+@@ -280,10 +264,13 @@
+     }
+   }
+ 
+-  /// Extracts the contained value from this option.
++  /// Returns the present value.
+   ///
+-  /// If this option is `Some(value)`, returns `value`. If this option is
+-  /// `None`, raises an error.
++  /// Use `unwrap` only when surrounding logic guarantees that this option is
++  /// `Some`. Prefer `match`, `unwrapOr`, or `unwrapOrElse` when absence is an
++  /// expected case.
++  ///
++  /// @raises ArgumentError — When this option is `None`.
+   unwrap -> T {
+     match self {
+       Option::Some(v) => v
+@@ -304,17 +291,9 @@
+     }
+   }
+ 
+-  /// Converts this option into a `Result`, supplying an error for the absent
+-  /// case.
++  /// Converts this option to a `Result`, using `err` for absence.
+   ///
+-  /// `Some(value)` becomes `Ok(value)`. `None` becomes `Error(err)`.
+-  ///
+-  /// The error value is used only for the `None` case.
+-  ///
+-  /// @typeparam E The error type of the resulting `Result`.
+-  /// @param err The error value to use when this option is `None`.
+-  /// @returns `Ok` containing the wrapped value when this option is `Some`;
+-  /// otherwise `Error` containing `err`.
++  /// `Some(value)` becomes `Ok(value)` and `None` becomes `Error(err)`.
+   okOr<E>(_ err: E) -> Result<T, E> {
+     match self {
+       Option::Some(v) => Result::Ok(v)
+--- a/packages/universe/src/result.telos
++++ b/packages/universe/src/result.telos
+@@ -1,32 +1,40 @@
+-//! Error handling and operations on computation outcomes with `Result<T, E>`.
++//! Recoverable success and failure outcomes.
+ //!
+-//! A `Result` represents either success (`Result::Ok(T)`) or failure (`Result::Error(E)`). It is
+-//! the standard mechanism for recoverable error propagation in Telos.
++//! [`Result<T, E>`] keeps recoverable failure explicit in a return value:
++//! `Ok(T)` represents success and `Error(E)` preserves the failure value.
+ 
+ from universe.diagnostic.error import UnwrapError
+ 
+ /// Represents the outcome of an operation that may succeed or fail.
+ ///
+-/// A `Result<T, E>` is either `Ok(value)`, containing a successful value of
+-/// type `T`, or `Error(error)`, containing a failure value of type `E`.
++/// `Result<T, E>` is either `Ok(value)`, containing a successful value of
++/// type `T`, or `Error(error)`, containing a recoverable failure value of
++/// type `E`.
+ ///
+-/// Operations on a result generally act on one variant while propagating the
+-/// other. Success transformations preserve `Error` values, while error
+-/// transformations preserve `Ok` values. Sequencing operations short-circuit
+-/// when they encounter the variant they do not handle.
++/// Use `Result` when callers are expected to handle failure as part of normal
++/// control flow and the failure carries useful information.
+ ///
+-/// @typeparam T The type of value carried by `Ok`.
+-/// @typeparam E The type of error carried by `Error`.
++/// Success-side transformations such as `map` and `andThen` operate on `Ok`
++/// and propagate `Error` without invoking their callback. Error-side
++/// transformations such as `mapErr` do the inverse.
++///
++/// ## `Result` or raised `Error`?
++///
++/// Keep failure in `Result` while it remains an expected recoverable outcome
++/// that callers should inspect or transform. Raise an [`Error`] when control
++/// should leave the current operation through Telos's error-handling
++/// mechanism.
++///
++/// Use [`Option`] instead when only presence or absence matters.
++///
++/// @typeparam T — Type of the value carried by `Ok`.
++/// @typeparam E — Type of the value carried by `Error`.
+ export const native data Result<T, E> {
+ 
+-    /// A successful result containing a value.
+-    ///
+-    /// @param value The successful value.
++    /// A successful outcome.
+     Ok(_ value: T)
+ 
+-    /// A failed result containing an error.
+-    ///
+-    /// @param error The failure value.
++    /// A recoverable failure.
+     Error(_ error: E)
+ }
+ 
+@@ -90,16 +98,9 @@
+         }
+     }
+ 
+-    /// Transforms the successful value of this result.
++    /// Transforms the successful value while preserving errors.
+     ///
+-    /// If this result is `Ok(value)`, invokes `f` with `value` and returns a
+-    /// new `Ok` containing the transformed value. If this result is `Error`, the
+-    /// callback is not invoked and the error is propagated unchanged.
+-    ///
+-    /// @typeparam U The type of successful value produced by the transformation.
+-    /// @param f A callback that transforms the successful value.
+-    /// @returns A result containing the transformed success value, or the
+-    /// original error when this result is `Error`.
++    /// The callback is invoked only for `Ok`.
+     map<U>(_ f: (T) -> U) -> Result<U, E> {
+         match self {
+             Result::Ok(v) => Result::Ok(f.call(v))
+@@ -107,17 +108,9 @@
+         }
+     }
+ 
+-    /// Transforms the error of this result.
++    /// Transforms the failure value while preserving success.
+     ///
+-    /// If this result is `Error(error)`, invokes `f` with `error` and returns a
+-    /// new `Error` containing the transformed error. If this result is `Ok`, the
+-    /// callback is not invoked and the successful value is propagated
+-    /// unchanged.
+-    ///
+-    /// @typeparam F The error type produced by the transformation.
+-    /// @param f A callback that transforms the error value.
+-    /// @returns A result containing the original successful value, or the
+-    /// transformed error when this result is `Error`.
++    /// The callback is invoked only for `Error`.
+     mapErr<F>(_ f: (E) -> F) -> Result<T, F> {
+         match self {
+             Result::Ok(v) => Result::Ok(v)
+@@ -149,21 +142,10 @@
+         }
+     }
+ 
+-    /// Chains another result-producing operation after a successful result.
++    /// Chains another result-producing operation after success.
+     ///
+-    /// If this result is `Ok(value)`, invokes `f` with `value` and returns the
+-    /// result produced by `f` directly. If this result is `Error`, `f` is not
+-    /// invoked and the error is propagated unchanged.
+-    ///
+-    /// Unlike `map`, this method does not wrap the callback result in another
+-    /// `Ok`, allowing result-producing operations to be chained without
+-    /// creating nested results.
+-    ///
+-    /// @typeparam U The successful value type of the result produced by `f`.
+-    /// @param f A callback that receives the successful value and produces
+-    /// another result.
+-    /// @returns The result produced by `f` when this result is `Ok`; otherwise
+-    /// the original error.
++    /// The callback is invoked only for `Ok`, and its returned `Result` is used
++    /// directly. An existing `Error` propagates unchanged.
+     andThen<U>(
+         _ f: (T) -> Result<U, E>
+     ) -> Result<U, E> {
+@@ -173,19 +155,10 @@
+         }
+     }
+ 
+-    /// Recovers from a failed result using another result-producing operation.
++    /// Chains an alternative result-producing operation after failure.
+     ///
+-    /// If this result is `Error(error)`, invokes `f` with `error` and returns the
+-    /// result produced by `f` directly. If this result is `Ok`, `f` is not
+-    /// invoked and the successful value is propagated unchanged.
+-    ///
+-    /// `orElse` is the error-side counterpart of `andThen`.
+-    ///
+-    /// @typeparam F The error type of the result produced by `f`.
+-    /// @param f A callback that receives the current error and produces an
+-    /// alternative result.
+-    /// @returns The original successful value when this result is `Ok`;
+-    /// otherwise the result produced by `f`.
++    /// The callback is invoked only for `Error`; an existing `Ok` propagates
++    /// unchanged.
+     orElse<F>(
+         _ f: (E) -> Result<T, F>
+     ) -> Result<T, F> {
+@@ -273,16 +246,13 @@
+         }
+     }
+ 
+-    /// Extracts the successful value from this result.
++    /// Returns the successful value or raises the contained failure value.
+     ///
+-    /// If this result is `Ok(value)`, returns `value`. If this result is
+-    /// `Error(error)`, re-raises the contained error.
+-    ///
+-    /// Use this operation only when failure represents an unrecoverable
+-    /// condition or has already been ruled out. Prefer `match`, `map`,
+-    /// `andThen`, or the defaulting operations when failure is expected.
++    /// Use `unwrap` only when success is guaranteed by surrounding logic or
++    /// when the current boundary intentionally converts a recoverable result
++    /// into raised error control flow.
+     ///
+-    /// @returns The successful value carried by `Ok`.
++    /// When this result is `Error(error)`, `error.raise()` is invoked.
+     unwrap -> T {
+         match self {
+             Result::Ok(value) => value
+@@ -290,12 +260,9 @@
+         }
+     }
+ 
+-    /// Extracts the error from this result.
++    /// Returns the failure value.
+     ///
+-    /// If this result is `Error(error)`, returns `error`. If this result is
+-    /// `Ok(value)`, raises a fresh `Error`.
+-    ///
+-    /// @returns The error carried by `Error`.
++    /// When this result is `Ok`, a fresh generic `Error` is raised.
+     unwrapErr -> E {
+         match self {
+             Result::Ok(_) => Error().raise()
+--- a/packages/universe/src/iteration/iter.telos
++++ b/packages/universe/src/iteration/iter.telos
+@@ -1,3 +1,8 @@
++//! Stateful single-pass iteration.
++//!
++//! [`Iter`] represents one traversal in progress. Iterator adapters are lazy
++//! and produce new cursors that consume their sources as items are requested.
++
+ from .map import MappedIter, MapWhileIter
+ from .filter import FilterIter, FilterMapIter
+ from .flatmap import FlatMapIter
+@@ -9,26 +14,43 @@
+ from .zip import StrictZipIter
+ from .iterate import Iterate
+ 
+-/// Iter protocol defining sequential item production.
++/// A stateful, single-pass traversal that produces items sequentially.
++///
++/// An `Iter` represents one traversal in progress. Reading `next` advances
++/// that traversal and returns the next item when one is available.
++///
++/// Iterators are consumable. Once an iterator is exhausted, later reads remain
++/// exhausted.
++///
++/// ## Laziness
++///
++/// Adapters such as `map`, `filter`, `flatMap`, `skip`, and `take` are lazy:
++/// creating the adapter does not consume the source. Work occurs as items are
++/// requested from the returned cursor.
++///
++/// An iterator may be finite or unbounded. Operations that require complete
++/// traversal therefore do not terminate for an unbounded source.
++///
++/// ## When to use
++///
++/// Use `Iter` when an API receives or returns a traversal already in progress.
++/// Use [`Iterate`] for a value that can provide a traversal through `iter`.
+ trait Iter {
++  /// Type of item produced by this iterator.
+   type Item
+ 
+-  /// Returns the next item, or `None` when the cursor is exhausted.
++  /// Advances this iterator and returns the next item.
+   ///
+-  /// @returns The next item when available.
++  /// Once this returns `None`, later reads must continue to return `None`.
+   next -> Option<Self::Item>
+ 
+-  /// Lazily transforms each item from this cursor.
++  /// Lazily transforms each remaining item.
+   ///
+-  /// @typeparam U Mapped item type.
+-  /// @param f Transformation applied to each item.
+-  /// @returns A cursor over transformed items.
++  /// `f` is invoked as the returned iterator is consumed, not when `map` is
++  /// called.
+   map<U>(_ f: (Self::Item) -> U) -> MappedIter<Self, U> = MappedIter(self, f)
+ 
+-  /// Lazily retains items for which `pred` returns true.
+-  ///
+-  /// @param pred Predicate tested for each item.
+-  /// @returns A cursor over matching items.
++  /// Lazily yields remaining items for which `pred` returns `true`.
+   filter(_ pred: (Self::Item) -> Bool) -> FilterIter<Self> = FilterIter(self, pred)
+ 
+   /// Lazily maps items and skips callback results that are `None`.
+@@ -100,12 +122,9 @@
+   /// @returns A cursor that yields the original items.
+   inspect(_ f: (Self::Item) -> Unit) -> InspectIter<Self> = InspectIter(self, f)
+ 
+-  /// Lazily pairs items with those from `other`, requiring equal lengths.
++  /// Lazily pairs items with `other` in traversal order.
+   ///
+-  /// @typeparam J Other cursor type.
+-  /// @param other Cursor to pair with this one.
+-  /// @returns A cursor yielding corresponding item pairs.
+-  /// @raises ZipLengthMismatchError — When one cursor ends before the other.
++  /// @raises ZipLengthMismatchError — When one iterator ends before the other.
+   zip<J>(_ other: J) -> StrictZipIter<Self, J>
+     where J |= Iter
+   { StrictZipIter(self, other) }
+--- a/packages/universe/src/iteration/iterate.telos
++++ b/packages/universe/src/iteration/iterate.telos
+@@ -1,20 +1,43 @@
++//! Source-side iteration and traversal algorithms.
++//!
++//! [`Iterate`] describes values that can provide an [`Iter`] cursor and
++//! supplies common traversal operations in terms of that cursor.
++
+ from .iter import Iter
+ from .indexed import IndexedIter
+ from universe.traits import Hash
+ from universe.text.builder import StringBuilder
+ from universe.diagnostic.argument import ArgumentError
+ 
++/// Describes a value that can provide an iterator over its items.
++///
++/// `Iterate` is the source-side iteration capability. Its `iter` property
++/// produces the cursor used to traverse the source in iteration order.
++///
++/// `Iterate` does **not** by itself promise repeatable traversal. Collections
++/// typically return a fresh independent cursor, while an [`Iter`] may conform
++/// to `Iterate` by returning itself.
++///
++/// Concrete source types should document whether successive calls to `iter`
++/// are independent when that distinction matters.
++///
++/// ## When to use
++///
++/// Accept `Iterate` when an algorithm needs to traverse a source but should
++/// not require a particular collection representation. Accept [`Iter`] when
++/// the caller is explicitly handing over a traversal already in progress.
+ trait Iterate
+   where
+     Self::Cursor |= Iter,
+     <Self::Cursor as Iter>::Item == Self::Item
+ {
++  /// Type of item produced by this source.
+   type Item
++
++  /// Iterator type used to traverse this source.
+   type Cursor
+ 
+-  /// Creates a cursor for this iterable value.
+-  ///
+-  /// @returns A cursor that yields items in iteration order.
++  /// Returns an iterator over this source in iteration order.
+   iter -> Self::Cursor
+ 
+   /// Creates an iterator that pairs each item with its zero-based index.
+@@ -54,10 +77,11 @@
+     return ()
+   }
+ 
+-  /// Tests whether any item equals `x`.
++  /// Tests whether iteration yields an item equal to `x` under ordinary `==`.
+   ///
+-  /// @param x Value to search for.
+-  /// @returns `true` when an equal item is present.
++  /// This is a linear traversal operation. Hash-keyed collections may provide
++  /// more specialized membership operations with canonical key-equivalence
++  /// semantics.
+   contains(_ x: Self::Item) -> Bool {
+     let mut it = self.iter
+     let mut step = it.next
+@@ -75,9 +99,10 @@
+   /// @returns `true` when an equal item is present.
+   includes(_ x: Self::Item) -> Bool = self.contains(x)
+ 
+-  /// Counts all items in this iterable.
++  /// Counts all items by traversing the source.
+   ///
+-  /// @returns The number of items.
++  /// This operation does not use a collection's stored size unless the concrete
++  /// type overrides it. It does not terminate for an unbounded source.
+   count -> Int {
+     let mut it = self.iter
+     let mut n = 0
+@@ -105,9 +130,10 @@
+     return n
+   }
+ 
+-  /// Returns the first item for which `f` returns true.
++  /// Returns the first item satisfying `f` in iteration order.
+   ///
+-  /// @param f Predicate tested in iteration order.
++  /// Traversal stops when a match is found.
++  ///
+   /// @returns The first matching item, or `None` when there is no match.
+   find(where f: (Self::Item) -> Bool) -> Option<Self::Item> {
+     let mut it = self.iter
+--- a/packages/universe/src/traits.telos
++++ b/packages/universe/src/traits.telos
+@@ -1,42 +1,69 @@
+-//! Core capability traits for equality, hashing, ordering, and enums.
++//! Core capability traits for equality, canonical key semantics, ordering,
++//! and enumerable value domains.
+ 
+ from universe.any import Any
+ from universe.iteration import Iterate
+ from universe.ordering import Ordering
+ from universe.int import Int
+ 
+-/// Equivalence relation on Self: reflexive, symmetric, and transitive.
++/// Describes values whose `==` operation is an equivalence relation.
++///
++/// Implementations must make `==` reflexive, symmetric, and transitive.
++/// Generic algorithms and collections may rely on those laws.
++///
++/// Equality represents semantic equivalence, not necessarily object identity.
++/// Two distinct [`Object`] values may compare equal while remaining distinct
++/// under `===`.
++///
++/// Implement `Eq` only when `==` satisfies the full equivalence laws for every
++/// value of the type.
+ export trait Eq {
+-  /// Tests whether this value is equivalent to `other`.
+-  ///
+-  /// @param other Value to compare with this one.
+-  /// @returns `true` when the values are equivalent.
++  /// Tests whether this value is semantically equivalent to `other`.
+   ==(_ other: Any) -> Bool
+ }
+ 
+-/// Stable while the value is stored. Equivalent keys hash equally.
++/// Provides canonical key semantics for hash-based collections.
++///
++/// A `Hash` conformance carries two linked obligations:
++///
++/// - a canonical key-equivalence relation for the type's key domain;
++/// - a hash function that gives equal hashes to key-equivalent values.
++///
++/// Key equivalence is distinct from ordinary `==` and exact sameness `===`.
++/// A type can therefore be a lawful hash key even when its public `==` is not
++/// an [`Eq`] equivalence relation.
++///
++/// The hash must remain stable while the value is stored as a key. Different
++/// key-equivalence classes may still produce the same hash.
+ export trait Hash {
+-  /// Returns the hash code for this value.
+-  ///
+-  /// @returns An integer hash code.
++  /// Returns this value's hash code under its canonical key semantics.
+   hash -> Int
+ }
+ 
+-/// Companion trait for custom key-equivalence when Eq is not implemented.
++/// Supplies explicit key equivalence when a `Hash` conformance cannot use a
++/// lawful [`Eq`] relation.
++///
++/// `KeyEq` affects membership and duplicate detection in hash-keyed
++/// collections. It does not redefine the type's ordinary `==` operation.
+ export trait KeyEq {
+-  /// Tests whether `other` should be treated as the same key.
+-  ///
+-  /// @param other Candidate key to compare.
+-  /// @returns `true` when the keys are equivalent.
++  /// Tests whether `other` belongs to the same canonical key-equivalence
++  /// class.
+   keyEquivalent(_ other: Any) -> Bool
+ }
+ 
+-/// Partial ordering with three-way comparison.
++/// Describes values with a possibly unordered three-way comparison.
++///
++/// `<=>` returns [`Ordering::Unordered`] when a pair does not participate in
++/// one total order. The relational operators `<`, `<=`, `>`, and `>=` are
++/// derived from the ordered outcomes.
++///
++/// Use `PartialOrd` when comparison is meaningful but some pairs may be
++/// unordered. Use [`Ord`] only when every pair has a total ordering.
+ export trait PartialOrd {
+   /// Compares this value with `other`.
+   ///
+-  /// @param other Value to compare against.
+-  /// @returns `Less`, `Equal`, or `Greater` according to the ordering.
++  /// @returns `Less`, `Equal`, `Greater`, or `Unordered` according to the
++  /// comparison.
+   <=>(_ other: Self) -> Ordering
+ 
+   /// Tests whether this value is less than `other`.
+@@ -70,7 +97,14 @@
+       (order === Ordering::Greater) or (order === Ordering::Equal)
+ }
+ 
+-/// Total ordering consistent with Eq.
++/// Describes a total ordering consistent with semantic equality.
++///
++/// Every pair of values must compare as less, equal, or greater; `<=>` must
++/// never produce `Ordering::Unordered`. An `Equal` comparison must agree with
++/// the type's [`Eq`] relation.
++///
++/// Sorting, ordered collections, range operations, and min/max algorithms may
++/// rely on this total-order contract.
+ export trait Ord
+   where Self |= Eq + PartialOrd
+ {
+@@ -94,7 +128,7 @@
+   clamp(_ low: Self, _ high: Self) -> Self
+ }
+ 
+-/// Provides the lowest and highest values in a type's domain.
++/// Provides the lowest and highest values of a bounded value domain.
+ export trait Bounded {
+   /// Returns the lowest value in the domain.
+   ///
+--- a/packages/universe/src/ordering.telos
++++ b/packages/universe/src/ordering.telos
+@@ -1,25 +1,33 @@
+-//! Three-way comparison outcome enum.
++//! Outcomes of three-way comparison.
+ //!
+-//! [`Ordering`] represents the result of bilateral comparisons (`<=>`),
+-//! categorizing relations into [`Ordering::Less`], [`Ordering::Equal`],
+-//! [`Ordering::Greater`], or [`Ordering::Unordered`].
++//! [`Ordering`] distinguishes less, equal, greater, and unordered pairs.
+ 
+-/// Outcome of a three-way comparison (`<=>`).
++/// The outcome of a three-way comparison.
++///
++/// `Less`, `Equal`, and `Greater` describe an ordered pair. `Unordered`
++/// represents a pair for which no ordering relation is defined.
++///
++/// [`PartialOrd`] may produce any of the four cases. [`Ord`] requires that
++/// comparisons never produce `Unordered`.
+ export const native data Ordering {
+-    /// Indicates the first operand is strictly less than the second.
++    /// The left operand is strictly less than the right.
+     Less
+-    /// Indicates both operands are equal.
++
++    /// The operands compare equal.
+     Equal
+-    /// Indicates the first operand is strictly greater than the second.
++
++    /// The left operand is strictly greater than the right.
+     Greater
+-    /// Indicates operands cannot be compared in a total ordering (e.g. NaN floats).
++
++    /// The operands have no defined ordering relation.
+     Unordered
+ }
+ 
+ impl Ordering {
+-    /// Reverses the ordering outcome: Less becomes Greater, Greater becomes Less.
++    /// Reverses this comparison outcome.
+     ///
+-    /// [`Ordering::Equal`] and [`Ordering::Unordered`] remain unchanged.
++    /// `Less` becomes `Greater` and `Greater` becomes `Less`. `Equal` and
++    /// `Unordered` are unchanged.
+     reverse -> Ordering {
+         match self {
+             Less => Ordering::Greater
+--- a/packages/universe/src/diagnostic/error.telos
++++ b/packages/universe/src/diagnostic/error.telos
+@@ -1,14 +1,24 @@
+-//! Base error hierarchy and runtime exception definitions.
++//! Catchable errors and core runtime failure categories.
+ //!
+-//! All catchable exceptions in Telos inherit from `Error`. This module defines the
+-//! base `Error` class carrying messages, causes, kinds, and displaced payloads.
++//! [`Error`] is the base class of failures that participate in Telos's
++//! raised-error handling mechanism.
+ 
+-/// Base class for all exception and error types in Telos.
++/// The base class of catchable Telos errors.
+ ///
+-/// `Error` instances carry a message string, an optional diagnostic error kind, an optional
+-/// causal error chain, and an optional displaced payload.
++/// Raising an `Error` transfers control to the nearest matching error handler.
++/// Error subclasses distinguish failure categories, while an instance may
++/// carry a human-readable message and additional causal or diagnostic context.
++///
++/// ## `Error` or `Result`?
++///
++/// Use [`Result`] when failure is an expected recoverable outcome that should
++/// remain explicit in the return type. Raise an `Error` when control should
++/// leave the current operation through Telos's error-handling mechanism.
+ native base class Error is Object {
++  /// Human-readable description of this error.
+   native message -> String
++
++  /// Raises this error and transfers control to the nearest matching handler.
+   native raise() -> Dynamic
+ 
+   mut _message
+@@ -16,8 +26,7 @@
+   mut _cause
+   mut _displaced
+ 
+-  /// Creates a blank `Error` with no message.
+-
++  /// Creates an error without a message.
+   init Self() {
+     _message = Option<Dynamic>::None
+     _kind = Option<Dynamic>::None
+@@ -25,10 +34,7 @@
+     _displaced = Option<Dynamic>::None
+   }
+ 
+-  /// Creates an `Error` initialized with a message string.
+-  ///
+-  /// @param msg The error description.
+-
++  /// Creates an error with `msg` as its human-readable description.
+   init Self(_ msg) {
+     _message = msg
+   }
+@@ -41,13 +47,21 @@
+     _displaced = displaced
+   }
+ 
+-  /// The symbolic error classification kind, if set.
++  /// Symbolic classification of this error, when one is available.
++  ///
++  /// Error kinds provide a machine-readable condition such as `#range`,
++  /// `#type`, or `#useAfterClose` without requiring a distinct error subclass
++  /// for every condition. Reading the property returns `None` when unset.
+   kind=(_) via mut _kind
+ 
+-  /// The underlying cause of this error, if chained.
++  /// Explicit causal error chained beneath this error, when present.
++  ///
++  /// Reading the property returns `None` when no cause is attached.
+   cause=(_) via mut _cause
+ 
+-  /// The displaced object associated with this error, if any.
++  /// Outcome displaced when cleanup supersedes a body outcome, when present.
++  ///
++  /// Reading the property returns `None` when no displaced payload exists.
+   displaced=(_) via mut _displaced
+ 
+ }
+--- a/packages/universe/src/unit.telos
++++ b/packages/universe/src/unit.telos
+@@ -1,6 +1,11 @@
+-//! Unit scalar type.
++//! The one-valued `Unit` type.
+ //!
+-//! [`Unit`] represents the empty tuple type `Tuple<>` carrying zero informative bits,
+-//! used as the return type for side-effecting operations.
++//! [`Unit`] is the empty tuple type and is commonly used when an operation
++//! completes without producing an informative result value.
+ 
++/// The type with exactly one value, written `()`.
++///
++/// `Unit` is the empty tuple type `Tuple<>`. It carries no informative
++/// payload and is commonly used as the result of an operation performed only
++/// for its effects.
+ export intrinsic type Unit = Tuple<>
+--- a/packages/universe/src/bool.telos
++++ b/packages/universe/src/bool.telos
+@@ -1,27 +1,31 @@
+-//! Boolean logic and truth values.
++//! Boolean truth values and boolean operations.
+ //!
+-//! Bool is the canonical closed two-variant truth-value sum.
+-//! The VM may represent both variants as immediates.
++//! [`Bool`] is the closed two-variant truth type with the values `true` and
++//! `false`.
+ 
+ from universe.text.errors import BoolParseError
+ 
++/// The closed two-value truth type.
++///
++/// `Bool` has exactly the values `true` and `false`, represented by the
++/// variants `Bool::True` and `Bool::False`.
++///
++/// Boolean operators and conditions use these truth values. Explicit
++/// conversion through `Bool(value)` applies Telos's truthiness rules; it does
++/// not introduce additional boolean values.
+ export const native data Bool {
+-  /// The boolean value representing truth.
++  /// Truth.
+   True
+-  /// The boolean value representing falsehood.
++
++  /// Falsehood.
+   False
+ }
+ 
+ impl Bool {
+-  /// Constructs the default boolean value.
+-  ///
+-  /// @returns `false`.
++  /// Returns the default boolean value, `false`.
+   native Self() -> Bool
+ 
+-  /// Converts a value to a boolean using Telos truthiness.
+-  ///
+-  /// @param value Value to convert.
+-  /// @returns Its boolean interpretation.
++  /// Converts `value` to `Bool` using Telos truthiness.
+   native Self(_ value: Dynamic) -> Bool
+ 
+   /// Parses the exact strings `true` and `false` as boolean values.
+@@ -56,24 +60,20 @@
+   /// @returns `false` for `true` and `true` for `false`.
+   const native not -> Bool
+ 
+-  /// Runs `thenValue` when this value is true.
++  /// Invokes `thenValue` when this value is `true`.
+   ///
+-  /// @param thenValue Value or callback used for the true case.
+-  /// @returns The selected branch result.
+-  native ifTrue(_ thenValue: Dynamic) -> Dynamic
++  /// @returns `Some(result)` for the taken branch or `None` when this value is
++  /// `false`.
++  native ifTrue<R>(_ thenValue: () -> R) -> Option<R>
+ 
+-  /// Runs `otherwise` when this value is false.
++  /// Invokes `otherwise` when this value is `false`.
+   ///
+-  /// @param otherwise Value or callback used for the false case.
+-  /// @returns The selected branch result.
+-  native ifFalse(_ otherwise: Dynamic) -> Dynamic
++  /// @returns `Some(result)` for the taken branch or `None` when this value is
++  /// `true`.
++  native ifFalse<R>(_ otherwise: () -> R) -> Option<R>
+ 
+-  /// Runs the branch corresponding to this value.
+-  ///
+-  /// @param thenValue Value or callback used for the true case.
+-  /// @param ifFalse Value or callback used for the false case.
+-  /// @returns The result of the selected branch.
+-  native ifTrue(_ thenValue: Dynamic, ifFalse: Dynamic) -> Dynamic
++  /// Invokes exactly one branch and returns that branch's result.
++  native ifTrue<R>(_ thenValue: () -> R, ifFalse: () -> R) -> R
+ 
+   /// Returns the hash code for this boolean value.
+   ///
+# ===== WAVE C =====
+--- a/packages/universe/src/selector.telos
++++ b/packages/universe/src/selector.telos
+@@ -1,8 +1,7 @@
+-//! First-class dispatch selector representations.
++//! First-class identities for dispatched operations.
+ //!
+-//! [`Selector`] represents canonical message selectors used for dynamic dispatch,
+-//! method dictionaries, and reflective calls. [`SelectorPattern`] enables pattern-matching
+-//! and filtering over selector families.
++//! [`Selector`] names one exact operation shape. [`SelectorPattern`] matches
++//! sets of exact selectors for reflection and callable-family acquisition.
+ 
+ from universe.pack import PositionalPack
+ from universe.traits import Eq, Hash
+@@ -34,10 +33,20 @@
+   Label(_ name: Symbol)
+ }
+ 
+-/// Exact selector identity: base + kind + ordered slots.
+-/// A setter's assigned value is not a slot. The constructor is internal: values
+-/// come from literals, `parse` or `make`, which enforce slot order and that the
+-/// kind fits the base.
++/// Identifies one exact operation shape used for dispatch and reflection.
++///
++/// A selector's identity is exactly its base, operation kind, and ordered
++/// argument slots. Parameter types, generic arguments, route selection, and
++/// implementation identity are not part of a selector.
++///
++/// Rest-capable declarations do not create wildcard selectors. Every actual
++/// send still carries one exact selector.
++///
++/// ## When to use
++///
++/// Most source code uses ordinary member syntax and does not construct
++/// selectors directly. Use `Selector` when reflecting over methods, building
++/// messages, performing dynamic dispatch, or acquiring callable families.
+ export const intrinsic data Selector internal(
+   base: SelectorBase,
+   kind: SelectorKind,
+@@ -45,22 +54,24 @@
+ )
+ 
+ impl Selector {
+-  /// Canonical text: `render(_,debug)`, `name=(_)`, `[_]=(_)`. Inverse of `parse`.
++  /// Returns the canonical text for this exact selector.
++  ///
++  /// Passing this text to `Selector.parse` reconstructs the same selector.
+   native toString -> String
+ 
+-  /// Hash code agreeing with selector equality.
+-  ///
+-  /// Canonical text is injective over exact selectors, so equal selectors
+-  /// render equal text and therefore hash equally (HASH-AGREE).
++  /// Returns a hash consistent with exact selector equality.
+   hash -> Int = toString.hash
+ 
+   /// Parses canonical exact-selector text.
+   ///
+-  /// @param text — Canonical selector text.
+-  /// @returns The selector, or a [`SelectorSyntaxError`] for invalid text.
++  /// @returns The exact selector, or `SelectorSyntaxError` when `text` is not
++  /// valid selector syntax.
+   native Self.parse(_ text: String) -> Result<Selector, SelectorSyntaxError>
+ 
+-  /// Builds a selector from components, enforcing slot order and kind/base fit.
++  /// Builds an exact selector from structural components.
++  ///
++  /// The components are validated for legal slot order and compatibility
++  /// between the selector base and operation kind.
+   native Self.make(
+     base: SelectorBase,
+     kind: SelectorKind,
+@@ -78,7 +89,9 @@
+     }
+   }
+ 
+-  /// Number of structural slots.
++  /// Returns the number of structural argument slots in this selector.
++  ///
++  /// A setter's assigned value is not included in this count.
+   arity -> Int { slots.size }
+ 
+   /// Number of positional slots in this exact selector.
+@@ -88,7 +101,14 @@
+   native labels -> PositionalPack<Symbol>
+ }
+ 
+-/// Pattern for matching selectors by name, arity, or slot structure.
++/// Describes a set of exact selectors for reflection and family acquisition.
++///
++/// Unlike [`Selector`], which identifies one exact operation, a
++/// `SelectorPattern` may match multiple selectors by base, kind, arity, or
++/// slot structure.
++///
++/// Patterns select or filter selector domains; they never change the identity
++/// of an actual send.
+ export native data SelectorPattern internal()
+ 
+ impl SelectorPattern {
+--- a/packages/universe/src/message.telos
++++ b/packages/universe/src/message.telos
+@@ -1,7 +1,7 @@
+-//! Reified message invocation object.
++//! First-class typed message invocations.
+ //!
+-//! [`Message`] represents an unhandled or dynamically captured invocation,
+-//! containing the message selector, string name, label components, and arguments.
++//! [`Message`] captures an exact selector, a complete argument pack, retained
++//! route-generic arguments, and the result type expected by the caller.
+ 
+ from .reflect.type_descriptor import TypeDescriptor
+ from universe.diagnostic.argument import ArgumentError
+@@ -9,8 +9,27 @@
+ from universe.pack import Pack, PositionalPack
+ from universe.selector import Selector
+ 
+-/// A send, typed by what the caller knows: A is its argument pack, R the result it
+-/// expects. Covariant in A and R. The data constructor stays internal.
++/// A first-class invocation value carrying what the caller knows about a send.
++///
++/// `Message<TSel, A, R>` preserves three parts of the caller contract:
++///
++/// - `TSel` identifies the exact selector;
++/// - `A` describes the complete positional and labeled argument pack;
++/// - `R` is the result type expected by the caller.
++///
++/// A message may also retain already-fixed route-generic arguments. Once
++/// fixed, those arguments remain part of the represented operation rather
++/// than being silently inferred again.
++///
++/// Messages are useful when an invocation must be captured, forwarded,
++/// inspected, or sent dynamically without discarding its typed call shape.
++///
++/// Use [`AnyMessage`] when the precise selector, argument, and result indices
++/// are intentionally erased.
++///
++/// @typeparam TSel — Exact selector type carried by the message.
++/// @typeparam A — Complete argument-pack type.
++/// @typeparam R — Result type expected by the caller.
+ intrinsic data Message<
+   +TSel <: Selector,
+   +A <: Pack<***: Any>,
+@@ -26,8 +45,10 @@
+   arguments: A,
+ )
+ 
+-/// Erased message type. The runtime specialization may retain narrower
+-/// selector/argument/result indices even when observed through this alias.
++/// Type-erased view of an arbitrary message.
++///
++/// The underlying runtime message may retain a more precise selector, argument
++/// pack, and result contract even when observed through this alias.
+ export type AnyMessage = Message<Selector, Pack<***: Any>, Any>
+ 
+ impl<
+@@ -35,11 +56,13 @@
+   A <: Pack<***: Any>,
+   R
+ > Message<TSel, A, R> {
+-  /// Builds a message from Telos code. See MSG-OF-CHECKED.
++  /// Builds a message after checking that `arguments` match the selector shape.
+   ///
+-  /// @param selector — The exact selector to send.
+-  /// @param arguments — The complete positional and labeled argument pack.
+-  /// @returns A checked message, or an [`ArgumentError`] when the selector and arguments do not agree.
++  /// This validates structural call shape: positional slots, labels, and the
++  /// assigned value of a setter when applicable.
++  ///
++  /// @returns A checked message, or `ArgumentError` when the argument pack does
++  /// not agree with the selector.
+   Self(for selector: TSel, with arguments: A) -> Result<Message<TSel, A, R>, ArgumentError> {
+     if not Message.rawShapeAgrees(selector, arguments) {
+       return Result::Error(ArgumentError("message arguments do not match the slots of \(selector)"))
+@@ -55,20 +78,21 @@
+   /// @returns Whether the pack's shape agrees with the selector.
+   internal native Self.rawShapeAgrees(_ selector: Selector, _ arguments: Pack<***: Any>) -> Bool
+ 
+-  /// Caller-static argument types in value/slot order, read from reified A.
+-  /// Labels are not duplicated here: they remain in selector.slots.
++  /// Returns the caller-static argument types in argument-value order.
+   ///
+-  /// @returns The caller's argument types in value/slot order.
++  /// Selector labels remain part of the selector rather than being duplicated
++  /// in this positional descriptor list.
+   native argumentTypes -> PositionalPack<TypeDescriptor>
+ 
+-  /// The caller's expected result type, read from the reified R. Survives upcasting.
++  /// Returns the result type expected by the caller.
+   ///
+-  /// @returns The expected result type descriptor.
++  /// This contract survives type erasure/upcasting of the surrounding message
++  /// value and is checked when a message crosses a checked dynamic boundary.
+   native expects -> TypeDescriptor
+ 
+-  /// For Setter and SubscriptSet selectors, the assigned value; otherwise None.
++  /// Returns the assigned value of a setter or subscript-set message.
+   ///
+-  /// @returns The assigned value when this is a setter message; otherwise `None`.
++  /// @returns The assigned value, or `None` for non-setter selectors.
+   native assigned -> Option<Any>
+ 
+   /// Exact checked view of the arguments as pack type `B`, using their reified types.
+@@ -77,13 +101,14 @@
+   /// @returns The arguments typed as `B`, or a [`TypeError`] identifying the incompatible selector slot.
+   native decode<B <: Pack<***: Any>>() -> Result<B, TypeError>
+ 
+-  /// Sends this message through the Dynamic boundary.
+-  /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
+-  /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
+-  /// The result is checked against reified R (DSP-RESULT-EXPECTS).
++  /// Sends this message to `receiver` through the checked dynamic boundary.
+   ///
+-  /// @param receiver — The receiver for the dynamic send.
+-  /// @returns The send result after checking it against the reified expected result type.
++  /// Already-fixed route-generic arguments are preserved. If no generic
++  /// arguments have yet been fixed, the boundary may infer them once according
++  /// to dynamic dispatch rules.
++  ///
++  /// The produced value is checked against the caller-expected result type `R`
++  /// before it is returned.
+   native send(to receiver: Any) -> R
+ }
+ 
+--- a/packages/universe/src/callable/function.telos
++++ b/packages/universe/src/callable/function.telos
+@@ -1,13 +1,26 @@
+-//! Abstract function and callable representation.
++//! First-class callable values.
+ //!
+-//! [`Function`] is the root class for first-class callable values.
++//! [`Function`] is the common runtime base of callable objects such as
++//! closures, bound methods, live callable families, and continuations.
+ 
+ from universe.callable.dispatch import ArmOf
+ 
+-/// Root abstract class for callable values in Telos.
++/// The common runtime base class of first-class callable values.
+ ///
+-/// Superclass of Closure, BoundMethod, Family, BoundMethodFamily, and Proceed.
+-/// Provides dynamic invocation, arity inspection, and error-capturing helpers.
++/// `Function` values can be invoked independently of the source construct that
++/// produced them. Closures, bound methods, live families, and continuations
++/// are all callable objects.
++///
++/// A more specific callable value may retain a statically known parameter and
++/// result contract. When that value is erased to `Function`, invocation crosses
++/// a checked boundary that validates the attempted call against the concrete
++/// callable's retained runtime contract.
++///
++/// ## When to use
++///
++/// Use `Function` when an API intentionally erases the precise callable kind
++/// or signature. Prefer a typed callable signature when parameter and result
++/// types should remain statically visible.
+ export primitive abstract base class Function is Object {
+   /// Returns the number of positional parameters expected by this callable.
+   native arity -> Int
+--- a/packages/universe/src/callable/closure.telos
++++ b/packages/universe/src/callable/closure.telos
+@@ -1,9 +1,18 @@
+-//! First-class closure capturing lexical scope.
++//! First-class lexical closures.
+ //!
+-//! [`Closure`] represents an anonymous function or block that captures its
+-//! enclosing lexical environment, supporting invocation, error handling, and loops.
++//! A [`Closure`] captures values from its surrounding lexical environment and
++//! remains callable after the creating scope has returned.
+ 
+-/// First-class closure value inheriting from [`Function`].
++/// A first-class callable that captures its surrounding lexical environment.
++///
++/// A closure may reference values from the scope in which it was created, and
++/// those captures remain available when the closure is invoked later.
++///
++/// Use closures for local callbacks, deferred computation, control helpers,
++/// and behavior that naturally depends on lexical context.
++///
++/// Use [`Method`] or [`BoundMethod`] when the object of reflection is behavior
++/// declared on a class rather than an anonymous lexical callable.
+ export primitive class Closure is Function {
+   /// Returns the arity of this closure.
+   native arity -> Int
+@@ -16,14 +25,12 @@
+   /// @param body — Loop body closure to execute on each iteration.
+   native whileTrue(_ body: Dynamic) -> Dynamic
+ 
+-  /// Executes this closure with an active error handler for `error`.
++  /// Executes this closure with a handler for raised values matching `error`.
+   ///
+-  /// @param error — Error class or pattern to catch.
+-  /// @param handler — Callback invoked with the caught error value.
++  /// When a matching error is raised, `handler` receives the caught error value.
+   native on(_ error: Dynamic, _ handler: Dynamic) -> Dynamic
+ 
+-  /// Registers a guaranteed cleanup block that executes when this closure completes.
+-  ///
+-  /// @param cleanup — Zero-argument callable executed after completion or unwind.
++  /// Executes `cleanup` when this closure finishes, whether it returns normally
++  /// or unwinds through an error.
+   native ensure(_ cleanup: Dynamic) -> Dynamic
+ }
+--- a/packages/universe/src/callable/method.telos
++++ b/packages/universe/src/callable/method.telos
+@@ -1,7 +1,7 @@
+-//! Reified method reflection and invocation.
++//! Reflected exact method capabilities.
+ //!
+-//! [`Method`] represents a compiled method stored in a behavior's method table,
+-//! exposing declaration metadata and runtime invocation.
++//! [`Method`] represents one acquired implementation arm. It is distinct from
++//! descriptive method metadata and from live virtual [`Family`] dispatch.
+ 
+ from universe.pack import PositionalPack
+ from universe.reflect.routes import DispatchRoute, ImplementationKind, MethodDescriptor
+@@ -9,7 +9,20 @@
+ from universe.selector import Selector
+ from universe.callable.dispatch import Understands
+ 
+-/// Reified method object belonging to a behavior's method table.
++/// An acquired exact method implementation for holder `H` and selector `Sel`.
++///
++/// `Method` denotes one concrete implementation arm rather than a live
++/// virtual lookup. Its holder, exact selector, and callable contract are part
++/// of the capability's identity.
++///
++/// Binding a receiver produces a [`BoundMethod`] that invokes the same acquired
++/// implementation.
++///
++/// A reflected descriptor describes an arm but is not executable authority.
++/// `Method` is the executable capability obtained after successful acquisition.
++///
++/// A [`Family`] is different: it retains a live virtual operation capability
++/// and performs normal dispatch each time it is activated.
+ export primitive class Method<H, Sel: Selector, F> is Object
+   where H |= Understands<Sel>
+ {
+@@ -52,5 +65,9 @@
+   native attributes<T>() -> PositionalPack<T>
+ }
+ 
+-/// Method bound to a specific receiver instance, behaving as a [`Function`].
++/// An exact method implementation bound to one receiver.
++///
++/// A `BoundMethod` is a first-class [`Function`] that preserves the frozen
++/// implementation identity of its originating [`Method`]. It does not perform
++/// a fresh virtual lookup merely because it is invoked later.
+ export primitive class BoundMethod<H, Sel: Selector, F> is Function {}
+\ No newline at end of file
+--- a/packages/universe/src/callable/dispatch.telos
++++ b/packages/universe/src/callable/dispatch.telos
+@@ -1,12 +1,8 @@
+-//! Call-key identities and compiler-derived typed-dispatch capabilities.
++//! Typed callable surfaces, dispatch evidence, and interception contexts.
+ //!
+-//! These declarations name call applications and compiler-derived evidence
+-//! used by typed interception. Their evidence is produced by the semantic
+-//! layer; source `impl`s for these canonical traits are forbidden.
+-//!
+-//! The parser currently accepts ordinary `trait` declarations but not the
+-//! ratified `intrinsic trait` spelling. Canonical identity and semantic
+-//! derivation still make these declarations compiler-owned.
++//! Protocols describe callable surfaces. Compiler-derived dispatch traits
++//! preserve the exact selector, generic arguments, argument pack, and result
++//! facts needed by generic call and interception APIs.
+ 
+ from universe.pack import CompletePack, PositionalPack
+ from universe.selector import Selector, SelectorPattern
+@@ -25,13 +21,16 @@
+   type Associated
+ }
+ 
+-/// Compiler-derived for protocol forms and surface rows.
++/// Describes a typed callable surface.
+ ///
+-/// The compiler owns Closed, Open and Requirements as intrinsic projections:
+-/// Closed closes the extension tail, Open replaces it with an anonymous open
+-/// tail, and Requirements removes optional exact/rest entries without changing
+-/// the tail. These are not ordinary associated-type witness requirements.
+-/// The intrinsic trait source spelling is not yet supported.
++/// A protocol represents a set of selectors together with the call contracts
++/// admitted for those selectors. It is used to type callable-family
++/// capabilities, protocol/surface transformations, interception, and other
++/// APIs that operate over behavior structurally rather than by nominal class.
++///
++/// This is compiler-derived evidence. User conformances are not permitted;
++/// the current ordinary `trait` spelling is temporary until `intrinsic trait`
++/// syntax is supported.
+ export trait Protocol {}
+ 
+ /// Compiler-derived monomorphic callable shape with one argument pack and result type.
+@@ -143,7 +142,7 @@
+   /// The declared source arm on `S` the exposed arm was formed from. It is
+   /// declared-arm evidence; it does not claim that source dispatch selected
+   /// it (XFORM-SOURCE-ARM).
+-  type Source: Intercepted<S>
++  type Source |= ArmOf<S>
+ }
+ 
+ /// Non-transforming typed interception handler for surface `S`.
+@@ -167,8 +166,15 @@
+           ExposedArm |= MappedArmOf<S, FA, FR>
+ }
+ 
+-/// VM-constructed typed interception context. Source code cannot construct
+-/// this value or choose its type indices.
++/// The typed context for one intercepted call.
++///
++/// `Invocation` exposes both the initiating caller contract (`Site`) and the
++/// actual declared arm selected for the call (`Arm`). These may carry different
++/// argument/result precision while referring to the same exact selector and
++/// already-fixed route-generic arguments.
++///
++/// Invocation values are supplied by the interception mechanism; source code
++/// does not construct them or choose their type indices.
+ export primitive class Invocation<
+   S,
+   Site |= CallSite<S>,
+@@ -178,13 +184,13 @@
+   native arguments -> Arm::Arguments
+ 
+   /// Exact selector of the initiating call site.
+-  selector -> Selector { self.message.selector }
++  selector -> Site::Sel { Site::Sel }
+ 
+   /// Already-fixed generic arguments from the initiating call site.
+   native typeArguments -> PositionalPack<TypeDescriptor>
+ 
+   /// Caller-site message projection, materialized only when requested.
+-  native message -> Message<Selector, Site::Arguments, Site::Result>
++  native message -> Message<Site::Sel, Site::Arguments, Site::Result>
+ 
+   /// Starts a fresh live target send with the captured selected-arm arguments.
+   native proceed() -> Arm::Result
+@@ -204,11 +210,13 @@
+   native continuation -> Proceed<S, Arm>
+ }
+ 
+-/// VM-constructed typed transformation context for one call of a transforming
+-/// proxy. `Site` and `ExposedArm` belong to the exposed surface
+-/// `TransformedSurface<S, FA, FR>`; `ExposedArm::Source` is the source arm the
+-/// mapping derivation formed the exposed arm from. Source code cannot
+-/// construct this value.
++/// The typed context for a call intercepted through a uniformly transformed
++/// callable surface.
++///
++/// `ExposedArm` describes the mapped caller-facing contract while its retained
++/// source-arm provenance supplies the contract used by `proceed` and explicit
++/// forwarding. Source code cannot construct this value or choose its type
++/// indices.
+ export class Transformation<S, FA: Type -> Type, FR: Type -> Type, Site, ExposedArm> is Object
+   where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+         ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+@@ -225,13 +233,13 @@
+   arguments -> ExposedArm::Arguments { _site.arguments }
+ 
+   /// Exact selector of the initiating call site.
+-  selector -> Selector { _site.selector }
++  selector -> Site::Sel { Site::Sel }
+ 
+   /// Already-fixed generic arguments from the initiating call site.
+   typeArguments -> PositionalPack<TypeDescriptor> { _site.typeArguments }
+ 
+   /// Caller-site message projection on the exposed surface.
+-  message -> Message<Selector, Site::Arguments, Site::Result> { _site.message }
++  message -> Message<Site::Sel, Site::Arguments, Site::Result> { _site.message }
+ 
+   /// First-class repeatable continuation for the source arm.
+   continuation -> Proceed<S, ExposedArm::Source> { _source.continuation }
+--- a/packages/universe/src/callable/family.telos
++++ b/packages/universe/src/callable/family.telos
+@@ -1,34 +1,46 @@
+-//! Live bound selector-family capabilities produced by reference acquisition.
++//! Live receiver-bound callable-family capabilities.
+ //!
+-//! [`Family`] wraps a hidden receiver and a selector-domain specification,
+-//! activating through live dispatch in the latest published world.
++//! [`Family<P>`] captures one receiver and a typed selector-domain capability.
++//! Each activation performs ordinary live dispatch rather than invoking a
++//! frozen method implementation.
+ 
+ from universe.selector import Selector, SelectorPattern
+ from .dispatch import Protocol
+ from .spec import FamilySpec
+ 
+-/// Live bound selector-family capability over a hidden receiver.
++/// A live callable capability over selector fragment `P`, bound to one receiver.
++///
++/// A `Family<P>` captures a receiver and the callable operations admitted by
++/// protocol fragment `P`. Activating the family performs a normal live send to
++/// that receiver, including ordinary route selection.
++///
++/// The family therefore captures **operation capability and receiver**, not one
++/// frozen method implementation.
++///
++/// A [`Method`] is different: it represents one acquired exact implementation
++/// arm, while a `Family` remains live virtual dispatch.
+ export primitive class Family<+P> is Function
+   where P |= Protocol
+ {
+   /// Canonical selector-domain specification acquired by this family.
+   native spec -> FamilySpec
+ 
+-  /// Forms a new live capability restricted to Q's required closed surface.
++  /// Returns a live family restricted to the required closed surface of `Q`.
+   ///
+-  /// Restriction never reacquires behavior from the hidden receiver. The
+-  /// compiler certifies coverage from P and attaches the effective selector
+-  /// scope to this exact call site; the VM authenticates non-expansion against
+-  /// the Family's retained acquisition inventory.
++  /// Restriction is proven from the capability already held by this family; it
++  /// does not reacquire behavior from the hidden receiver and never widens the
++  /// selector domain.
+   native restrict<Q>() -> Family<Q::Closed>
+     where Q |= Protocol,
+           P <: Q::Requirements::Open
+ 
+-  /// Canonical selector identifying this method family.
+-  native selector -> Selector
++  /// Returns the exact selector retained by this family, when the capability
++  /// is exact-selector scoped.
++  native selector -> Option<Selector>
+ 
+-  /// Selector pattern for family member lookup.
+-  native pattern -> SelectorPattern
++  /// Returns the selector pattern retained by this family, when the capability
++  /// is pattern scoped.
++  native pattern -> Option<SelectorPattern>
+ 
+   /// Indicates whether this family resolution was exact.
+   native isExact -> Bool
+--- a/packages/universe/src/callable/unbound_family.telos
++++ b/packages/universe/src/callable/unbound_family.telos
+@@ -1,13 +1,19 @@
+-//! Live unbound selector-family capabilities awaiting a receiver of type `S`.
++//! Live callable-family capabilities awaiting a receiver.
+ //!
+-//! [`UnboundFamily`] captures acquisition-site authority and a selector-domain
+-//! specification without evaluating or retaining a receiver.
++//! [`UnboundFamily`] retains a typed selector-family capability without
++//! retaining an instance receiver.
+ 
+ from .dispatch import Protocol
+ from .family import Family
+ from .spec import FamilySpec
+ 
+-/// Live unbound selector-family capability awaiting a receiver of type `S`.
++/// A live callable-family capability awaiting a receiver of type `S`.
++///
++/// `UnboundFamily<S, P>` retains the acquired selector fragment and capability
++/// but does not retain a receiver. Binding supplies only the receiver; it does
++/// not freeze an implementation or repeat selector-pattern acquisition.
++///
++/// Activation after binding remains ordinary live dispatch.
+ export primitive class UnboundFamily<-S, +P> is Object
+   where P |= Protocol
+ {
+--- a/packages/universe/src/callable/associated_family.telos
++++ b/packages/universe/src/callable/associated_family.telos
+@@ -1,13 +1,24 @@
+-//! Complete callable capabilities over associated (`::`) surfaces.
++//! First-class callable capabilities over associated (`::`) surfaces.
+ //!
+-//! [`AssociatedFamily`] retains an associated owner type, selector specification,
+-//! and viewer authority without synthesizing an instance receiver.
++//! [`AssociatedFamily`] retains an associated owner and typed associated
++//! selector fragment without synthesizing an instance receiver.
+ 
+ from universe.reflect.type_descriptor import TypeDescriptor
+ from .dispatch import Protocol
+ from .spec import FamilySpec
+ 
+-/// Complete callable capability over an associated (`::`) surface.
++/// A complete callable capability over an associated (`::`) surface.
++///
++/// An `AssociatedFamily<P>` retains its associated owner, selector-domain
++/// specification, and typed associated protocol fragment `P`. It has no hidden
++/// instance receiver.
++///
++/// Associated activation is distinct from ordinary dot dispatch on a class
++/// object. Constructors, data cases, singleton getters, and other associated
++/// operations keep their associated-call semantics.
++///
++/// A getter-shaped associated capability is distinct from the getter's value:
++/// acquiring the capability does not eagerly fetch the associated value.
+ export primitive class AssociatedFamily<+P> is Function
+   where P |= Protocol
+ {
+--- a/packages/universe/src/callable/spec.telos
++++ b/packages/universe/src/callable/spec.telos
+@@ -1,7 +1,7 @@
+-//! Structural selector-domain specifications for family capabilities.
++//! Selector-domain specifications retained by callable-family capabilities.
+ //!
+-//! Defines [`DispatchSide`] and [`FamilySpec`], which describe the selector
+-//! domain and dispatch side captured by live and frozen family capabilities.
++//! [`FamilySpec`] records the selector pattern and dispatch side acquired by a
++//! family without exposing the hidden receiver or implementation identity.
+ 
+ from universe.selector import SelectorPattern
+ 
+@@ -14,7 +14,8 @@
+   Class
+ }
+ 
+-/// Structural selector-domain specification acquired by a family capability.
++/// Describes the selector domain and dispatch side retained by a callable
++/// family capability.
+ export intrinsic data FamilySpec(
+   /// Canonical selector pattern describing the admitted selector domain.
+   pattern: SelectorPattern,
+--- a/packages/universe/src/reflect/type_descriptor.telos
++++ b/packages/universe/src/reflect/type_descriptor.telos
+@@ -1,4 +1,8 @@
+-//! Canonical, interned descriptors for reified semantic types.
++//! Runtime reflection of semantic type structure.
++//!
++//! [`TypeDescriptor`] describes reified semantic types for reflection without
++//! reducing them to runtime class identity. Descriptor operations preserve
++//! generic, structural, callable, union/intersection, and other type structure.
+ 
+ from universe.module import Module
+ from universe.pack import PositionalPack
+@@ -14,7 +18,14 @@
+ /// Opaque identity of a source-less generated runtime type.
+ intrinsic data GeneratedTypeIdentity internal()
+ 
+-/// Interned handle of a nominal declaration.
++/// Canonically identifies one reflected nominal type declaration.
++///
++/// A `TypeConstructor` retains the declaration's owning module, declaration
++/// form, and source-order type parameters. Applying it inside a
++/// [`TypeDescriptor::Applied`] value supplies the semantic type arguments.
++///
++/// This is reflection data for a declaration, not a class object and not an
++/// arbitrary type-level constructor value.
+ intrinsic data TypeConstructor internal(
+   /// Declaration name.
+   name: Symbol,
+@@ -150,7 +161,29 @@
+   labeledTail: PackTailDescriptor,
+ )
+ 
+-/// A reified type. Parameters occur only inside generic declarations.
++/// A canonical reflective description of a Telos semantic type.
++///
++/// `TypeDescriptor` exposes runtime-inspectable type structure including
++/// nominal applications, variants, structural products, callables, unions,
++/// intersections, metatypes, singleton types, and generated types.
++///
++/// A descriptor **describes** a semantic type. It is not the represented
++/// [`Type`] value itself and it is not a value's runtime class.
++///
++/// ## Runtime class versus semantic type
++///
++/// `value.class` returns the exact runtime behavior object used for dispatch.
++/// `TypeDescriptor.of(value)` describes the value's semantic runtime type and
++/// may retain information that runtime class identity alone does not express,
++/// such as applied generic arguments, exact variants, or structural shape.
++///
++/// ## When to use
++///
++/// Use `TypeDescriptor` for runtime type reflection, diagnostics, declaration
++/// metadata, and APIs that need to inspect semantic type structure.
++///
++/// Use [`Type`] or [`TypeForm`] when the type itself must participate as a
++/// type-level value rather than be inspected through reflection data.
+ intrinsic data TypeDescriptor {
+   Applied(_ head: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+   Variant(_ sum: TypeDescriptor, _ selector: Selector)
+@@ -172,23 +205,41 @@
+ }
+ 
+ impl TypeDescriptor {
+-  /// Exact reified type of a value.
++  /// Returns the exact reified semantic type of `value` as a descriptor.
++  ///
++  /// Generic arguments and other semantic specialization are taken from retained
++  /// semantic type information rather than reconstructed from an erased runtime
++  /// class name.
+   native Self(of value: Any) -> TypeDescriptor
+ 
+-  /// Descriptor of a type in scope, including active generic parameters.
++  /// Returns the descriptor of type `T` in the current generic scope.
++  ///
++  /// Active generic parameters remain represented as parameter descriptors rather
++  /// than being approximated as unrelated concrete types.
+   native Self.reflect<T>() -> TypeDescriptor
+ 
+   /// Subtype relation through the public surface.
+   // Deferred until `<:` is accepted as a method selector by the parser.
+   // native <:(_ other: TypeDescriptor) -> Bool
+ 
+-  /// Viewer-relative subtype relation.
++  /// Tests whether this descriptor denotes a subtype of `other` as visible from
++  /// `viewer`.
++  ///
++  /// Viewer-relative visibility affects the observable type surface; the
++  /// descriptor's semantic identity itself does not depend on the viewer.
+   native isSubtype(of other: TypeDescriptor, viewedFrom viewer: Module) -> Bool
+ 
+-  /// Behavioral surface visible to `viewer`.
++  /// Returns the callable/member surface of this type visible from `viewer`.
++  ///
++  /// Private or otherwise inaccessible entries may be omitted according to the
++  /// viewer's reflection authority without changing the represented type's
++  /// semantic identity.
+   native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+ 
+-  /// Viewer-scoped structural product/sum projection.
++  /// Returns the viewer-scoped structural product/sum observation for this type.
++  ///
++  /// The projection reveals structural shape without changing this descriptor's
++  /// semantic identity or granting stronger declaration metadata authority.
+   native structural(viewedFrom viewer: Module) -> StructuralObservation
+ 
+   /// Structural hash agreeing with structural descriptor equality.
+--- a/packages/universe/src/type/shape.telos
++++ b/packages/universe/src/type/shape.telos
+@@ -1,4 +1,7 @@
+-//! One-level public observations of closed type forms.
++//! One-level public structure of closed type-level forms.
++//!
++//! [`TypeShape`] lets reflective type-level code inspect the outer structure of
++//! a [`TypeForm`] without depending on compiler representation.
+ 
+ from universe.pack import PositionalPack
+ from universe.reflect.structural import ProductShape
+@@ -50,7 +53,17 @@
+   result: Type,
+ )
+ 
+-/// One-level structural observation of a closed type value.
++/// A one-level structural view of a closed reified type form.
++///
++/// `TypeShape` reveals the outer form of a type—such as nominal, applied,
++/// union, intersection, exact, product, or callable—while retaining nested
++/// types as public type values.
++///
++/// This is intentionally a one-level observation. Callers can inspect nested
++/// forms deliberately rather than receiving one recursively expanded compiler
++/// representation.
++///
++/// Obtain this view through [`TypeForm.shape`].
+ const intrinsic data TypeShape {
+   /// The top type.
+   Top
+--- a/packages/universe/src/type/identity.telos
++++ b/packages/universe/src/type/identity.telos
+@@ -1,11 +1,15 @@
+-//! Canonical identities carried by public type shapes.
++//! Canonical declaration identities used by public type-shape reflection.
+ 
+ from universe.reflect.module_identity import ModuleIdentity
+ 
+-/// Canonical reference to a nominal declaration.
++/// Canonically identifies one nominal declaration by owner and source name.
+ ///
+-/// The constructor is internal so source code cannot manufacture a declaration
+-/// identity from a spelling alone.
++/// A declaration reference combines the owning module identity with the
++/// declaration name, so identity does not depend on an unqualified spelling
++/// alone.
++///
++/// Construction is internal: reflection produces declaration references;
++/// source code does not manufacture declaration identity from arbitrary text.
+ const intrinsic data DeclarationRef internal(
+   /// Module that owns the declaration.
+   module: ModuleIdentity,
+# ===== WAVE D =====
+--- a/packages/universe/src/tuple.telos
++++ b/packages/universe/src/tuple.telos
+@@ -1,7 +1,7 @@
+-//! Fixed-length ordered structural tuple types.
++//! Ordered heterogeneous product values.
+ //!
+-//! [`Tuple`] provides ordered heterogeneous product types carrying positional
+-//! and labeled components with compile-time index and label access.
++//! [`Tuple`] is an immutable fixed-shape product whose positional and labeled
++//! element structure is part of its type.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import IndexError, KeyError
+@@ -33,9 +33,24 @@
+   intrinsic type Map<F: Type -> Type>: CompleteTypePack
+ }
+ 
++/// An immutable fixed-shape product of positional and labeled elements.
++///
++/// A tuple's type records its complete element shape: positional arity and
++/// element types together with any labels and their element types.
++///
++/// Tuple order is semantic. Positional elements retain position, and labeled
++/// elements retain their ordered labeled structure.
++///
++/// ## When to use
++///
++/// Use a tuple for a small fixed product whose ordered positional or local
++/// labeled structure is sufficient. Use [`Record`] when fields are primarily
++/// addressed by key and key order should not define semantic identity.
++///
++/// Use a nominal `data` declaration when the value's product shape should also
++/// carry a domain-specific nominal type and associated behavior.
+ export intrinsic data Tuple<***Es>(***Es)
+ 
+-/// Immutable fixed-arity product collection.
+ impl<***Es> Tuple<***Es> {
+   intrinsic type Positionals: TypePack
+ 
+--- a/packages/universe/src/record.telos
++++ b/packages/universe/src/record.telos
+@@ -1,7 +1,7 @@
+-//! Immutable structural record types with named fields.
++//! Immutable key-addressed structural records.
+ //!
+-//! [`Record`] represents an immutable structural record carrying statically
+-//! typed fields accessed by name or key.
++//! [`Record`] is an unordered product whose field keys and field types form its
++//! structural type.
+ 
+ export intrinsic type data RecordFields
+ 
+@@ -12,13 +12,29 @@
+   intrinsic type Map<F: Type -> Type>: RecordFields
+ }
+ 
++/// An immutable structural product whose fields are identified by keys.
++///
++/// A record's type records its field keys and field types. Record semantic
++/// identity is key-based: source or enumeration order does not make two
++/// otherwise identical record shapes different types or values.
++///
++/// An API may expose a deterministic field enumeration order for reflection,
++/// rendering, or traversal. That order does not become part of record
++/// coordinate identity merely because it is observable.
++///
++/// ## When to use
++///
++/// Use `Record` when named/keyed structural fields are the value's primary
++/// interface. Use [`Tuple`] for an ordered fixed product, and use a nominal
++/// `data` declaration when the same fields should carry a domain-specific
++/// nominal identity and behavior.
+ export intrinsic data Record<**Fs> where Fs: RecordFields {
+   **Fs
+ }
+ 
++/// The record type with no fields.
+ export intrinsic type EmptyRecord = Record<>
+ 
+-/// Immutable labeled collection with insertion-ordered fields.
+ impl<**Fs> Record<**Fs> where Fs: RecordFields {
+   /// Returns the number of fields in this record.
+   ///
+--- a/packages/universe/src/pack.telos
++++ b/packages/universe/src/pack.telos
+@@ -1,11 +1,23 @@
+-//! First-class type and value pack abstractions.
++//! First-class positional and labeled argument packs.
+ //!
+-//! [`Pack`] provides structural heterogeneous packs for positional, labeled,
+-//! and complete argument lists or tuple projections.
++//! [`Pack`] preserves positional and labeled lanes as one heterogeneous value
++//! for calls, generic abstractions, and structural decomposition.
+ 
+ from universe.tuple import CompleteTypePack
+ 
+-/// Heterogeneous pack of elements.
++/// A heterogeneous pack of positional and labeled values.
++///
++/// A pack models a complete argument shape while preserving its positional and
++/// labeled lanes. Its applied type retains the corresponding element shape.
++///
++/// `PositionalPack<T>`, `LabeledPack<T>`, and `CompletePack<T>` are homogeneous
++/// aliases used by APIs that constrain one or both lanes to element type `T`.
++///
++/// ## Relationship to `Tuple`
++///
++/// A [`Tuple`] is a general ordered product value. `Pack` specifically models
++/// packed argument/decomposition lanes used by calls and type-level
++/// abstractions. It is not a general-purpose growable sequence.
+ export intrinsic data Pack<***Es>(***Es)
+ 
+ export type PositionalPack<T: Type> = Pack<*: T>
+--- a/packages/universe/src/collection/list.telos
++++ b/packages/universe/src/collection/list.telos
+@@ -1,17 +1,34 @@
+-//! Ordered growable indexed sequence collection.
++//! Mutable growable indexed sequences.
+ //!
+-//! [`List<T>`] provides a dynamically resizable array of elements with
+-//! constant-time indexing and amortized constant-time append operations.
++//! [`List<T>`] is the default general-purpose sequence when elements are
++//! ordered, indexed, and the sequence may grow or shrink over time.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import ArgumentError, IndexError, SliceError
+ from universe.text.builder import StringBuilder
+ 
+-/// Dynamically sized ordered sequence of elements.
++/// A mutable, growable ordered sequence of `T` values.
+ ///
+-/// Elements are stored sequentially and accessed by zero-based integer index.
++/// `List<T>` supports zero-based indexed access and in-place structural
++/// mutation such as appending, inserting, replacing, and removing elements.
++/// Iteration follows sequence order.
+ ///
+-/// @typeparam T — Element type contained in this list.
++/// `List` is an [`Object`]: each list has identity independently of the values
++/// it currently contains.
++///
++/// ## When to use
++///
++/// Use `List` as the default mutable sequence when the number of elements may
++/// change. Use [`Array`] when the runtime length should remain fixed,
++/// [`Vector`] when the exact dimension belongs in the static type and the
++/// sequence should have value semantics, and [`Buffer`] for bounded
++/// incremental construction.
++///
++/// ## Complexity
++///
++/// Indexed access is constant time. Appending is amortized constant time.
++///
++/// @typeparam T — Element type.
+ native class List<T> is Object {
+ 
+   native Self.call() -> List<T>
+--- a/packages/universe/src/collection/array.telos
++++ b/packages/universe/src/collection/array.telos
+@@ -1,16 +1,25 @@
+-//! Fixed-capacity indexed sequence collection.
+-//!
+-//! [`Array<T>`] provides a fixed-size contiguous sequence of elements with
+-//! indexed lookup, slice projections, and iteration.
++//! Mutable indexed sequences with fixed runtime length.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import IndexError
+ 
+ export Array
+ 
+-/// Fixed-capacity indexed array of elements.
++/// A mutable indexed sequence whose element count is fixed.
+ ///
+-/// @typeparam T — Element type contained in this array.
++/// Array elements can be replaced in place, but the array does not grow or
++/// shrink. Indexing is zero-based and iteration follows index order.
++///
++/// `Array` is an identity-bearing [`Object`].
++///
++/// ## When to use
++///
++/// Use `Array` when code needs mutable indexed storage with a stable runtime
++/// length. Use [`List`] when the sequence must grow or shrink, and [`Vector`]
++/// when the exact dimension should be part of the type and mutation is not
++/// required.
++///
++/// @typeparam T — Element type.
+ native class Array<T> is Object {
+   internal native rawLength -> Int
+   internal native rawAt(_ index: Int) -> T
+--- a/packages/universe/src/collection/vector.telos
++++ b/packages/universe/src/collection/vector.telos
+@@ -1,15 +1,25 @@
+-//! Statically dimensioned homogeneous vector sequence.
+-//!
+-//! [`Vector<T, N>`] represents an immutable sequence of elements of type `T`
+-//! with a statically verified element count `N`.
++//! Immutable homogeneous sequences with a static dimension.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ from universe.diagnostic.argument import IndexError
+ 
+-/// An immutable homogeneous sequence with an exact static dimension.
++/// An immutable homogeneous sequence with exactly `N` elements.
+ ///
+-/// @typeparam T — Element type contained in the vector.
+-/// @typeparam N — Static dimension specifying the element count.
++/// The dimension `N` is part of the vector's type, so APIs can require an
++/// exact element count statically rather than checking length only at runtime.
++///
++/// `Vector` has [`Value`] semantics: exact sameness is determined by its
++/// applied type and element values rather than by a particular allocation.
++///
++/// ## When to use
++///
++/// Use `Vector<T, N>` for fixed-dimension values such as coordinates,
++/// statically sized algorithm inputs, and APIs where dimension mismatch
++/// should be a type error. Use [`Array`] for mutable fixed-length runtime
++/// storage.
++///
++/// @typeparam T — Element type.
++/// @typeparam N — Exact element count.
+ export native class Vector<T, N: Int> is Value {
+   internal native rawLength -> Int
+   internal native rawAt(_ index: Int) -> T
+--- a/packages/universe/src/collection/buffer.telos
++++ b/packages/universe/src/collection/buffer.telos
+@@ -1,13 +1,19 @@
+-//! Bounded mutable construction buffer.
+-//!
+-//! [`Buffer<T>`] provides pre-allocated, bounded mutable storage optimized for
+-//! incremental building of collection values.
++//! Bounded mutable storage for incremental sequence construction.
+ 
+ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+ 
+-/// Owned bounded mutable storage used to construct collection values.
++/// Bounded mutable storage for incrementally constructing a sequence.
+ ///
+-/// @typeparam T — Element type held by this buffer.
++/// A buffer has a fixed capacity and a current initialized prefix. `push`
++/// appends while capacity remains and reports exhaustion as a recoverable
++/// error.
++///
++/// ## When to use
++///
++/// Use `Buffer` when a maximum element count is known and exceeding it should
++/// be handled explicitly. Use [`List`] when capacity should grow automatically.
++///
++/// @typeparam T — Element type.
+ native class Buffer<T> is Object {
+ 
+   native Self.call(_ capacity: Int) -> Buffer<T>
+--- a/packages/universe/src/collection/map.telos
++++ b/packages/universe/src/collection/map.telos
+@@ -1,30 +1,7 @@
+-//! Persistent immutable hash map.
++//! Immutable persistent hash maps.
+ //!
+-//! `Map<K, V>` stores one key representative for each canonical
+-//! key-equivalence class supplied by `K`'s `Hash` evidence, together with one
+-//! mapped value.
+-//!
+-//! Key lookup and duplicate detection use canonical key equivalence, not
+-//! ordinary `==`. Encounter order is first-key-insertion order. Setting a value
+-//! for an equivalent key preserves the existing stored key representative and
+-//! encounter position while replacing only the mapped value.
+-//!
+-//! `Map` is an opaque native `Value`. Persistent hash-trie and order-index roots
+-//! are representation details and are not semantic components. `===` for Map is
+-//! therefore provided by the opaque-Value kernel: exact applied type, size,
+-//! encounter order, positional key representative `===`, and positional mapped
+-//! value `===` determine EGAL.
+-//!
+-//! Native implementation invariants:
+-//! - `K |= Hash` supplies the canonical key-hash/key-equivalence witness.
+-//! - `setting` preserves the first stored key representative and ordinal.
+-//! - `setting` returns the receiver itself when the key is present and the
+-//!   replacement value is `===` to the currently mapped value.
+-//! - `removing` returns the receiver itself for an absent key class.
+-//! - `hash`, where available, is order-independent and key-representative
+-//!   independent; it uses canonical key hashes and the `Hash<V>` witness.
+-//! - `MapIter` traverses encounter order in O(n) total time without allocating
+-//!   an Array snapshot or repeatedly indexing an order tree.
++//! [`Map<K, V>`] stores one association per canonical key-equivalence class and
++//! preserves deterministic first-insertion encounter order for traversal.
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+@@ -33,11 +10,28 @@
+ from universe.diagnostic.argument import KeyError
+ 
+ 
+-/// Persistent immutable mapping from hashable keys to values.
++/// An immutable persistent mapping from hashable keys to values.
+ ///
+-/// `Map<K, V>` is invariant in `K`: its update domain and canonical key witness
+-/// are specific to the exact key type.
++/// `Map<K, V>` stores one association for each canonical key-equivalence
++/// class defined by `K`'s [`Hash`] capability. Lookup and duplicate detection
++/// use that key relation rather than ordinary `==`.
++///
++/// Updates are persistent: `setting` and `removing` return map values without
++/// mutating the receiver. Existing map values remain valid.
++///
++/// Encounter order is the first-insertion order of distinct key classes.
++/// Replacing a value through an equivalent key preserves the original stored
++/// key representative and its encounter position.
+ ///
++/// Map equality, when available, is extensional: encounter order and the exact
++/// representative retained for an equivalent key class do not participate.
++///
++/// ## When to use
++///
++/// Use `Map` when callers should observe immutable [`Value`] semantics and
++/// persistent updates. Use [`MutMap`] when one identity-bearing map should be
++/// updated in place.
++///
+ /// @typeparam K — Key type with canonical key-equivalence/hash evidence.
+ /// @typeparam V — Mapped value type.
+ export native class Map<K |= Hash, V> is Value {
+--- a/packages/universe/src/collection/mutable_map.telos
++++ b/packages/universe/src/collection/mutable_map.telos
+@@ -1,30 +1,6 @@
+-//! Mutable insertion-ordered hash map.
++//! Mutable insertion-ordered hash maps.
+ //!
+-//! `MutMap<K, V>` is the identity-bearing mutable peer of `Map<K, V>`. It uses
+-//! the same canonical `Hash<K>` witness and first-key-representative semantics,
+-//! but updates storage in place.
+-//!
+-//! `MutMap` never conforms to `Hash`. Structural `==` is conditionally lawful
+-//! when `V |= Eq`: key comparison uses canonical key equivalence supplied by
+-//! `Hash<K>`, while mapped values use `V#==`.
+-//!
+-//! Encounter order is first-key-insertion order. Inserting through an
+-//! equivalent key preserves the original stored key representative and
+-//! encounter position while replacing only the mapped value. Removing a key
+-//! and inserting an equivalent key later appends the new representative at the
+-//! end.
+-//!
+-//! Iteration is fail-fast for structural mutation. The backing store maintains
+-//! a monotonic mutation version that changes whenever the observable entry
+-//! sequence changes under `===`: insertion of a new key class, removal,
+-//! non-empty clear, or replacement by a mapped value that is not `===` to the
+-//! previous value. Semantic no-ops do not advance it.
+-//!
+-//! After an iterator has returned `None`, it remains exhausted forever and does
+-//! not check later mutation.
+-//!
+-//! A structural change observed by an active iterator or a rendering pass raises
+-//! the catchable `ConcurrentMutation` runtime error for the `MutMap` collection.
++//! [`MutMap<K, V>`] is the identity-bearing mutable peer of [`Map<K, V>`].
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+@@ -33,10 +9,28 @@
+ from universe.diagnostic.argument import KeyError
+ 
+ 
+-/// Mutable identity-bearing mapping from hashable keys to values.
++/// A mutable, insertion-ordered mapping from hashable keys to values.
+ ///
+-/// `MutMap<K, V>` is invariant in `K` and `V`.
++/// `MutMap` uses the same canonical key-equivalence rules as [`Map`] but
++/// updates one identity-bearing [`Object`] in place.
+ ///
++/// Inserting through an equivalent key preserves the first stored key
++/// representative and encounter position while replacing the mapped value.
++/// Removing that key class and later inserting an equivalent key creates a new
++/// representative at the end of encounter order.
++///
++/// ## Iteration and mutation
++///
++/// Active iterators are fail-fast for structural changes to the observable
++/// entry sequence. Such a change raises an `Error` with kind
++/// `#concurrentMutation`. Once an iterator has reported exhaustion, later
++/// mutation does not revive it.
++///
++/// ## Persistent conversion
++///
++/// `freeze` returns an immutable persistent [`Map`] with the same key
++/// representatives, mapped values, and encounter order.
++///
+ /// @typeparam K — Key type with canonical key-equivalence/hash evidence.
+ /// @typeparam V — Mapped value type.
+ export native class MutMap<K |= Hash, V> is Object {
+--- a/packages/universe/src/collection/set.telos
++++ b/packages/universe/src/collection/set.telos
+@@ -1,36 +1,30 @@
+-//! Persistent immutable hash set.
++//! Immutable persistent sets with canonical key semantics.
+ //!
+-//! `Set<T>` stores one representative of each canonical key-equivalence class
+-//! supplied by `T`'s `Hash` evidence.
+-//!
+-//! Membership and duplicate detection use canonical key equivalence, not
+-//! ordinary `==`. Encounter order is first-insertion order. Adding a value
+-//! equivalent to an existing member is a semantic no-op: the existing stored
+-//! representative and encounter position are preserved.
+-//!
+-//! `Set` is an opaque native `Value`. Persistent hash-trie and order-index roots
+-//! are representation details and are not semantic components. `===` for Set is
+-//! therefore provided by the opaque-Value kernel: exact applied type, size,
+-//! encounter order, and positional representative `===` determine EGAL.
+-//!
+-//! Native implementation invariants:
+-//! - `T |= Hash` supplies the canonical key-hash/key-equivalence witness.
+-//! - `adding` returns the receiver itself for an already-present key class.
+-//! - `removing` returns the receiver itself for an absent key class.
+-//! - `hash` is order-independent, representative-independent within one
+-//!   key-equivalence class, and computed from cached key hashes.
+-//! - `SetIter` traverses encounter order in O(n) total time without allocating
+-//!   an Array snapshot or repeatedly indexing an order tree.
++//! [`Set<T>`] stores one representative per key-equivalence class and
++//! preserves deterministic first-insertion encounter order for traversal.
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+ from universe.text.builder import StringBuilder
+ 
+-/// Persistent immutable set of hashable values.
++/// An immutable persistent set of hashable values.
+ ///
+-/// `Set<T>` is invariant in `T`: its update domain and canonical key witness are
+-/// both specific to the exact member type.
++/// `Set<T>` stores one representative from each canonical key-equivalence
++/// class defined by `T`'s [`Hash`] capability. Membership and duplicate
++/// detection use that relation rather than ordinary `==`.
++///
++/// `adding` and `removing` return new set values without mutating the receiver.
++/// Adding a value equivalent to an existing member preserves the existing
++/// representative and encounter position.
+ ///
++/// Encounter order is first-insertion order, but set equality and hashing are
++/// extensional and independent of encounter order.
++///
++/// ## When to use
++///
++/// Use `Set` for persistent immutable membership values. Use [`MutSet`] when
++/// one identity-bearing set should be updated in place.
++///
+ /// @typeparam T — Member type with canonical key-equivalence/hash evidence.
+ export native class Set<T |= Hash> is Value {
+ 
+--- a/packages/universe/src/collection/mutable_set.telos
++++ b/packages/universe/src/collection/mutable_set.telos
+@@ -1,36 +1,29 @@
+-//! Mutable insertion-ordered hash set.
++//! Mutable insertion-ordered sets with canonical key semantics.
+ //!
+-//! `MutSet<T>` is the identity-bearing mutable peer of `Set<T>`. It uses the
+-//! same canonical Hash witness and first-representative membership semantics,
+-//! but updates storage in place.
+-//!
+-//! `MutSet` never conforms to `Hash`. Structural `==` is nevertheless a lawful
+-//! equivalence relation because member comparison uses canonical key
+-//! equivalence supplied by `Hash<T>` rather than requiring `T |= Eq`.
+-//!
+-//! Encounter order is first-insertion order. Inserting an equivalent member is
+-//! a semantic no-op: the stored representative and encounter position remain
+-//! unchanged. Removing a member and inserting an equivalent value later places
+-//! the new representative at the end.
+-//!
+-//! Iteration is fail-fast for structural mutation. The backing store maintains
+-//! a monotonic mutation version that changes only when membership/order changes.
+-//! No-op insertion/removal and clearing an already-empty set do not advance it.
+-//! After an iterator has returned `None`, it remains exhausted forever and does
+-//! not check later mutation.
+-//!
+-//! A structural change observed by an active iterator or a rendering pass raises
+-//! the catchable `ConcurrentMutation` runtime error for the `MutSet` collection.
++//! [`MutSet<T>`] is the identity-bearing mutable peer of [`Set<T>`].
+ 
+ from universe.iteration import Iter, Iterate
+ from universe.traits import Collect, Eq, Hash
+ from universe.text.builder import StringBuilder
+ 
+ 
+-/// Mutable identity-bearing set of hashable values.
++/// A mutable, insertion-ordered set of hashable values.
+ ///
+-/// `MutSet<T>` is invariant in `T`.
++/// `MutSet` uses the same canonical key-equivalence rules as [`Set`] while
++/// maintaining identity-bearing mutable state.
+ ///
++/// Inserting an equivalent member is a semantic no-op that preserves the
++/// existing representative and encounter position. Removing a member and
++/// later inserting an equivalent value places the new representative at the
++/// end.
++///
++/// Active iterators are fail-fast for structural membership/order changes,
++/// raising an `Error` with kind `#concurrentMutation`. Once an iterator
++/// reports exhaustion, later mutation does not revive it.
++///
++/// `freeze` returns an immutable persistent [`Set`] preserving representatives
++/// and encounter order.
++///
+ /// @typeparam T — Member type with canonical key-equivalence/hash evidence.
+ export native class MutSet<T |= Hash> is Object {
+ 
+# ===== WAVE E =====
+--- a/packages/universe/src/concurrency/future.telos
++++ b/packages/universe/src/concurrency/future.telos
+@@ -1,14 +1,39 @@
++//! Settle-once asynchronous outcomes and composition.
++//!
++//! [`Future<T>`] represents an eventual value or raised error. Futures can be
++//! awaited, transformed, chained, recovered, combined, raced, and timed out.
++
+ from universe.diagnostic.argument import ArgumentError
+ from universe.diagnostic.error import TimeoutError
+ from universe.system import System
+ from .fiber import Fiber
+ from .subscription import FutureSubscription
+ 
+-/// Settle-once representation of an asynchronous computation outcome.
++/// A settle-once value representing the eventual outcome of asynchronous work.
+ ///
+-/// A `Future<T>` transitions from pending to either fulfilled (with `T`) or
+-/// rejected (with `Error`). It provides combinators for chaining, transformation,
+-/// recovery, and concurrency orchestration.
++/// A future begins pending and settles exactly once as either:
++///
++/// - fulfilled with a value of type `T`; or
++/// - rejected with an [`Error`].
++///
++/// Once settled, its outcome does not change.
++///
++/// ## Waiting and composition
++///
++/// `await` suspends the current execution until the future settles. A
++/// fulfilled future returns its value; a rejected future re-raises its error.
++///
++/// Prefer composition methods such as `map`, `then`, and recovery operations
++/// when asynchronous work should remain represented as a future rather than
++/// being awaited immediately.
++///
++/// ## Creating asynchronous work
++///
++/// `Future.async` runs a callable asynchronously and returns a future for its
++/// eventual result. Use [`CompletionSource`] when another producer needs to
++/// settle a future explicitly.
++///
++/// @typeparam T — Fulfilled value type.
+ export class Future<T> {
+   mut _outcome: Option<Result<T, Error>>
+   mut _registrations
+@@ -48,7 +73,7 @@
+     settleError(e)
+   }
+ 
+-  /// Returns `true` if this future has settled (fulfilled or rejected).
++  /// Returns whether this future has settled.
+   isReady -> Bool = _outcome.isSome
+ 
+   /// Internal settlement transition.
+@@ -69,29 +94,31 @@
+     true
+   }
+ 
+-  /// Settles this future as fulfilled with `v` if pending; otherwise no-op.
++  /// Fulfills this future with `v` when it is still pending.
+   ///
+-  /// @param v Success value.
+-  /// @returns `self` for chaining.
++  /// If the future has already settled, this call has no effect.
++  ///
++  /// @returns This future.
+   settleValue(_ v: T) -> Future<T> {
+     let res: Result<T, Error> = Result::Ok(v)
+     trySettle(res)
+     self
+   }
+ 
+-  /// Settles this future as rejected with `e` if pending; otherwise no-op.
++  /// Rejects this future with `e` when it is still pending.
+   ///
+-  /// @param e Error instance.
+-  /// @returns `self` for chaining.
++  /// If the future has already settled, this call has no effect.
++  ///
++  /// @returns This future.
+   settleError(_ e: Error) -> Future<T> {
+     let res: Result<T, Error> = Result::Error(e)
+     trySettle(res)
+     self
+   }
+ 
+-  /// Returns the settled value as an `Option<T>`.
++  /// Returns the fulfilled value, when available.
+   ///
+-  /// Returns `Some(value)` when fulfilled, or `None` when pending or rejected.
++  /// Pending and rejected futures both return `None`.
+   value -> Option<T> {
+     match _outcome {
+       Option::Some(out) => {
+@@ -104,7 +131,10 @@
+     }
+   }
+ 
+-  /// Returns the complete settlement outcome as `Option<Result<T, Error>>`.
++  /// Returns the complete settled outcome.
++  ///
++  /// @returns `Some(Ok(value))` when fulfilled, `Some(Error(error))` when
++  /// rejected, or `None` while pending.
+   outcome -> Option<Result<T, Error>> {
+     _outcome
+   }
+@@ -154,9 +184,10 @@
+     reg
+   }
+ 
+-  /// Suspends the current fiber until this future settles, returning the value or re-raising the error.
++  /// Suspends until this future settles.
+   ///
+-  /// @returns Fulfilled value of type `T`.
++  /// @returns The fulfilled value.
++  /// @raises Error — Re-raises the rejection error when this future is rejected.
+   await -> T {
+     while not isReady {
+       let current = Fiber.current
+--- a/packages/universe/src/concurrency/completion_source.telos
++++ b/packages/universe/src/concurrency/completion_source.telos
+@@ -1,14 +1,22 @@
+-//! Manual future completion and settlement handles.
+-//!
+-//! [`CompletionSource<T>`] manages a pending [`Future<T>`], allowing explicit
+-//! asynchronous resolution or rejection by a producer.
++//! Producer-side manual completion of futures.
+ 
+ from .future import Future
+ from universe.result import Result
+ 
+-/// Producer-side controller for resolving or rejecting an asynchronous [`Future`].
++/// Producer-side control for manually settling a `Future<T>`.
+ ///
+-/// @typeparam T — Value type produced upon resolution.
++/// A completion source owns one pending future and exposes explicit attempts
++/// to fulfill or reject it. Only the first successful settlement changes the
++/// future; later attempts return `false`.
++///
++/// ## When to use
++///
++/// Use `CompletionSource` when adapting callback-, event-, resource-, or
++/// externally driven work whose result arrives outside the normal return path
++/// of [`Future.async`]. Give consumers the `future` and retain the completion
++/// source on the producer side.
++///
++/// @typeparam T — Value type used to fulfill the managed future.
+ export class CompletionSource<T> {
+   ///
+   mut _future
+--- a/packages/universe/src/concurrency/subscription.telos
++++ b/packages/universe/src/concurrency/subscription.telos
+@@ -1,7 +1,16 @@
++//! Detachable future-readiness registrations.
++
+ from universe.system import System
+ from .fiber import Fiber
+ 
+-/// Registration handle representing a listener subscribed to future readiness.
++/// A detachable registration for one future-readiness notification.
++///
++/// A subscription may represent a parked fiber wakeup or a callback
++/// notification. Detaching an active subscription prevents future delivery
++/// through that registration and releases the references retained by it.
++///
++/// Most application code encounters subscription handles only when it needs
++/// explicit cancellation of a readiness registration.
+ export class FutureSubscription {
+   mut _id
+   mut _kind
+@@ -41,9 +50,10 @@
+   /// Returns `true` if this subscription has been cancelled or detached.
+   isDetached -> Bool = _state == "detached"
+ 
+-  /// Detaches and cancels this subscription, releasing all references immediately.
++  /// Detaches this registration when it is still active.
+   ///
+-  /// @returns `true` if the subscription was active and successfully detached.
++  /// @returns `true` when the active registration was detached; `false` when it
++  /// was already delivered or detached.
+   detach() -> Bool {
+     if _state == "active" {
+       _state = "detached"
+--- a/packages/universe/src/concurrency/fiber.telos
++++ b/packages/universe/src/concurrency/fiber.telos
+@@ -1,9 +1,22 @@
+-//! Concurrency primitives and `Fiber`
++//! Low-level cooperative execution contexts.
++//!
++//! [`Fiber`] is the resumable execution primitive used beneath higher-level
++//! asynchronous facilities such as [`Future`].
+ 
+-/// Low-level system interface for scheduling, I/O, garbage collection, and diagnostics.
+-/// Lightweight cooperative execution context (coroutine / fiber).
++/// A lightweight cooperative execution context.
+ ///
+-/// Fibers encapsulate a stack, execution state, and completion lifecycle.
++/// Telos fibers are single-threaded and non-preemptive. A running fiber keeps
++/// control until it explicitly yields, awaits, returns, or raises.
++///
++/// A fiber owns a resumable computation. It can yield control explicitly and
++/// later continue from the same execution point.
++///
++/// Fibers are the lower-level concurrency primitive beneath facilities such as
++/// [`Future`]. Most application code should prefer futures unless it
++/// specifically needs explicit cooperative control.
++///
++/// A terminated fiber cannot resume normal execution. Its terminal state and
++/// error can be inspected through the public status properties.
+ export primitive class Fiber is Object {
+   /// Creates a new fiber wrapping the given callable entry point.
+   ///
+@@ -16,10 +29,18 @@
+   /// Resumes or starts this fiber, passing a value to the yield point.
+   primitive call(with value: Dynamic) -> Dynamic
+ 
+-  /// Resumes this fiber in protected mode, capturing runtime errors.
++  /// Starts or resumes this fiber in protected mode.
++  ///
++  /// Normal yields/returns are delivered normally. If the resumed fiber
++  /// terminates with an uncaught `Error`, that error is delivered as the return
++  /// value instead of being re-raised into the caller.
+   native try() -> Dynamic
+ 
+-  /// Resumes this fiber with an argument in protected mode.
++  /// Starts or resumes this fiber in protected mode, supplying `value` to the
++  /// suspended yield point.
++  ///
++  /// Uncaught fiber failure is delivered as an `Error` value rather than
++  /// re-raised into the caller.
+   primitive try(with value: Dynamic) -> Dynamic
+ 
+   /// Resumes the next scheduled fiber in the cooperative scheduler.
+@@ -37,10 +58,16 @@
+   /// Returns the value produced by this fiber when it completes successfully.
+   internal native terminalValue -> Dynamic
+ 
+-  /// Yields execution from the currently active fiber back to its caller or scheduler.
++  /// Yields from the currently executing fiber to its caller or scheduler.
++  ///
++  /// @raises CannotYieldAcrossNativeFrame — When suspension would cross an
++  /// active native callback frame.
+   primitive Self.yield() -> Dynamic
+ 
+-  /// Yields execution from the active fiber, producing a value for the caller.
++  /// Yields `value` from the currently executing fiber.
++  ///
++  /// @raises CannotYieldAcrossNativeFrame — When suspension would cross an
++  /// active native callback frame.
+   primitive Self.yield(_ value: Dynamic) -> Dynamic
+ 
+   /// Returns the currently executing fiber context.

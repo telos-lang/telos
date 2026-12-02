@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "mediation-surface-adapter-overview",
+  "kind": "matrix",
+  "title": "Uniform result transformation",
+  "description": "Catching changes the result contract while preserving selector shape and existing Option nesting.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/transformers.md",
+    "apps/telos-homepage/content/book/patterns/mediation/surface-adapter/README.md"
+  ],
+  "body": {
+    "row_axis": "Selector",
+    "column_axis": "Surface",
+    "columns": [
+      "Original",
+      "Attempted"
+    ],
+    "rows": [
+      {
+        "label": "deposit(_, amount:)",
+        "cells": [
+          {
+            "label": "Int",
+            "status": "neutral"
+          },
+          {
+            "label": "Result<Int, Error>",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "balance(_)",
+        "cells": [
+          {
+            "label": "Option<Int>",
+            "status": "neutral"
+          },
+          {
+            "label": "Result<Option<Int>, Error>",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "describe(_, verbose:)",
+        "cells": [
+          {
+            "label": "String",
+            "status": "neutral"
+          },
+          {
+            "label": "Result<String, Error>",
+            "status": "selected"
+          }
+        ]
+      }
+    ]
+  }
+}

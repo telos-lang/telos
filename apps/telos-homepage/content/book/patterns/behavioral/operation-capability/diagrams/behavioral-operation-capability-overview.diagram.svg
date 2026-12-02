@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 465" width="608" height="465" role="img" aria-labelledby="behavioral-operation-capability-overview-title behavioral-operation-capability-overview-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="behavioral-operation-capability-overview-title">Callable acquisition modes</title><desc id="behavioral-operation-capability-overview-desc">Receiver binding, dispatch-world policy and exact implementation identity are distinct axes.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Callable acquisition modes</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="87" font-size="13" font-weight="600" text-anchor="start" fill="#182432">Acquisition / Semantics</text>
+<rect x="224" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="234" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Receiver</text>
+<rect x="404" y="109" width="176" height="46" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="414" y="132" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Selection</text>
+<rect x="24" y="159" width="196" height="38" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="182" font-size="15" font-weight="600" text-anchor="start" fill="#182432">&amp;policy.apply(_)</text>
+<rect x="224" y="159" width="176" height="38" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="182" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Bound</text>
+<rect x="404" y="159" width="176" height="38" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="182" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Live family</text>
+<rect x="24" y="201" width="196" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="224" font-size="15" font-weight="600" text-anchor="start" fill="#182432">&amp;DiscountPolicy#app</text>
+<text x="34" y="244" font-size="15" font-weight="600" text-anchor="start" fill="#182432">ly(_)</text>
+<rect x="224" y="201" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="224" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Bind later</text>
+<rect x="404" y="201" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="224" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Live family</text>
+<rect x="24" y="263" width="196" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="286" font-size="15" font-weight="600" text-anchor="start" fill="#182432">frozenFamily(#apply</text>
+<text x="34" y="306" font-size="15" font-weight="600" text-anchor="start" fill="#182432">(_))</text>
+<rect x="224" y="263" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="286" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Bind later</text>
+<rect x="404" y="263" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="286" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Frozen family</text>
+<rect x="24" y="325" width="196" height="58" rx="8" fill="#EEF0F3" stroke="#A8B1BE"/>
+<text x="34" y="348" font-size="15" font-weight="600" text-anchor="start" fill="#182432">methodFor(...)</text>
+<rect x="224" y="325" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="234" y="348" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Explicit</text>
+<text x="234" y="368" font-size="15" font-weight="400" text-anchor="start" fill="#182432">receiver</text>
+<rect x="404" y="325" width="176" height="58" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="414" y="348" font-size="15" font-weight="400" text-anchor="start" fill="#182432">Exact</text>
+<text x="414" y="368" font-size="15" font-weight="400" text-anchor="start" fill="#182432">implementation</text>
+<text x="24" y="411" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Receiver binding, dispatch-world policy and exact implementation</text>
+<text x="24" y="429" font-size="13" font-weight="400" text-anchor="start" fill="#465566">identity are distinct axes.</text>
+</svg>

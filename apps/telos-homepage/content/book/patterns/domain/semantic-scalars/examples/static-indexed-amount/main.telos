@@ -1,0 +1,14 @@
+const data Currency {
+  USD
+  EUR
+}
+
+const data Amount<C: Currency>(_ minorUnits: Int)
+
+impl<C: Currency> Amount<C> {
+  const plus(_ other: Amount<C>) -> Amount<C>
+    = Amount<C>(minorUnits + other.minorUnits)
+}
+
+let total = Amount<Currency::USD>(120).plus(Amount<Currency::USD>(30))
+System.print(total.minorUnits)

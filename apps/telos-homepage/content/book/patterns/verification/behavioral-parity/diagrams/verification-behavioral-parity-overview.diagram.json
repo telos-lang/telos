@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "verification-behavioral-parity-overview",
+  "kind": "relation-graph",
+  "title": "Same contract, multiple execution routes",
+  "description": "Compare the same input and observation across independent routes; sample agreement is not a universal proof.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-dispatch.md",
+    "apps/telos-homepage/content/book/patterns/verification/behavioral-parity/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "direct",
+        "label": "Direct send",
+        "kind": "callable",
+        "rank": 0
+      },
+      {
+        "id": "family",
+        "label": "Bound family",
+        "kind": "callable",
+        "rank": 0
+      },
+      {
+        "id": "exact",
+        "label": "Exact method",
+        "kind": "callable",
+        "rank": 0
+      },
+      {
+        "id": "compare",
+        "label": "Parity assertion",
+        "kind": "callable",
+        "rank": 1
+      }
+    ],
+    "relations": [
+      {
+        "from": "compare",
+        "to": "direct",
+        "kind": "dependency"
+      },
+      {
+        "from": "compare",
+        "to": "family",
+        "kind": "dependency"
+      },
+      {
+        "from": "compare",
+        "to": "exact",
+        "kind": "dependency"
+      }
+    ]
+  }
+}

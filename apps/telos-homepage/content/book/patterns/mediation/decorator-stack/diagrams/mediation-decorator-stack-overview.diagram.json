@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "mediation-decorator-stack-overview",
+  "kind": "relation-graph",
+  "title": "Nested interceptor order",
+  "description": "Calls enter the outermost layer first and returns unwind in reverse order.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/proxies.md",
+    "apps/telos-homepage/content/book/patterns/mediation/decorator-stack/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "caller",
+        "label": "Caller",
+        "kind": "callable",
+        "rank": 0
+      },
+      {
+        "id": "outer",
+        "label": "Layer c",
+        "kind": "callable",
+        "rank": 1
+      },
+      {
+        "id": "middle",
+        "label": "Layer b",
+        "kind": "callable",
+        "rank": 2
+      },
+      {
+        "id": "inner",
+        "label": "Layer a",
+        "kind": "callable",
+        "rank": 3
+      },
+      {
+        "id": "target",
+        "label": "Target",
+        "kind": "class",
+        "rank": 4
+      }
+    ],
+    "relations": [
+      {
+        "from": "caller",
+        "to": "outer",
+        "kind": "invocation"
+      },
+      {
+        "from": "outer",
+        "to": "middle",
+        "kind": "invocation"
+      },
+      {
+        "from": "middle",
+        "to": "inner",
+        "kind": "invocation"
+      },
+      {
+        "from": "inner",
+        "to": "target",
+        "kind": "invocation"
+      }
+    ]
+  }
+}

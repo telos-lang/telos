@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "collections-lazy-pipeline-overview",
+  "kind": "pipeline",
+  "title": "Lazy iterator stages",
+  "description": "Typed stages are lazy; matching displayed ports are not proof of canonical type identity.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/README.md"
+  ],
+  "body": {
+    "stages": [
+      {
+        "label": "map",
+        "input": "Iter<Int>",
+        "output": "Iter<String>",
+        "kind": "callable"
+      },
+      {
+        "label": "filter",
+        "input": "Iter<String>",
+        "output": "Iter<String>",
+        "kind": "callable"
+      },
+      {
+        "label": "take",
+        "input": "Iter<String>",
+        "output": "Iter<String>",
+        "kind": "callable"
+      }
+    ],
+    "connections": [
+      {
+        "kind": "equal"
+      },
+      {
+        "kind": "equal"
+      }
+    ]
+  }
+}

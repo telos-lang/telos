@@ -1,0 +1,12 @@
+data Quantity private(_ count: Int)
+
+impl Quantity {
+  Self.of(_ count: Int) -> Option<Quantity> {
+    if count <= 0 { return None }
+    Some(Quantity(count))
+  }
+}
+
+System.print(Quantity.of(-1).isNone)
+System.print(Quantity.of(0).isNone)
+System.print(Quantity.of(1).isSome)

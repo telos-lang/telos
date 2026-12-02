@@ -1,0 +1,52 @@
+//! Outcomes of three-way comparison.
+//!
+//! [`Ordering`] distinguishes less, equal, greater, and unordered pairs.
+
+/// The outcome of a three-way comparison.
+///
+/// `Less`, `Equal`, and `Greater` describe an ordered pair. `Unordered`
+/// represents a pair for which no ordering relation is defined.
+///
+/// [`PartialOrd`] may produce any of the four cases. [`Ord`] requires that
+/// comparisons never produce `Unordered`.
+export const native data Ordering {
+    /// The left operand is strictly less than the right.
+    Less
+
+    /// The operands compare equal.
+    Equal
+
+    /// The left operand is strictly greater than the right.
+    Greater
+
+    /// The operands have no defined ordering relation.
+    Unordered
+}
+
+impl Ordering {
+    /// Reverses this comparison outcome.
+    ///
+    /// `Less` becomes `Greater` and `Greater` becomes `Less`. `Equal` and
+    /// `Unordered` are unchanged.
+    reverse -> Ordering {
+        match self {
+            Less => Ordering::Greater
+            Equal => Ordering::Equal
+            Greater => Ordering::Less
+            Unordered => Ordering::Unordered
+        }
+    }
+
+    /// Returns a human-readable string representation of this ordering.
+    toString -> String = toRepr
+
+    /// Returns the debug representation of this ordering.
+    toRepr -> String {
+        match self {
+            Less => "Ordering.less"
+            Equal => "Ordering.equal"
+            Greater => "Ordering.greater"
+            Unordered => "Ordering.unordered"
+        }
+    }
+}

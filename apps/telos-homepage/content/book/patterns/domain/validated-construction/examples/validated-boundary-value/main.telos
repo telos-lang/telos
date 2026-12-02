@@ -1,0 +1,19 @@
+data PositiveAmount private(_ value: Int)
+
+impl PositiveAmount {
+  Self.of(_ raw: Int) -> Option<PositiveAmount> {
+    if raw <= 0 { return None }
+    Some(PositiveAmount(raw))
+  }
+}
+
+fn charge(_ amount: PositiveAmount) -> Int = amount.value
+
+match PositiveAmount.of(12) {
+  Some(amount) => System.print(charge(amount))
+  None => System.print("invalid")
+}
+match PositiveAmount.of(0) {
+  Some(amount) => System.print(charge(amount))
+  None => System.print("invalid")
+}

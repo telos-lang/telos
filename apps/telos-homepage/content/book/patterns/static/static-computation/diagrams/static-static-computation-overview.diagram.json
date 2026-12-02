@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "static-static-computation-overview",
+  "kind": "organization-map",
+  "title": "Compile-time evaluation and runtime use",
+  "description": "Eligible const computation produces a value reusable at runtime; not every runtime operation is const.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/static-evaluation.md",
+    "apps/telos-homepage/content/book/patterns/static/static-computation/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Compile-time",
+        "members": [
+          {
+            "label": "Const input"
+          },
+          {
+            "label": "Eligible const operation"
+          },
+          {
+            "label": "Static result"
+          }
+        ]
+      },
+      {
+        "label": "Runtime",
+        "members": [
+          {
+            "label": "Reuse static result"
+          },
+          {
+            "label": "Evaluate ordinary operations"
+          }
+        ]
+      }
+    ]
+  }
+}

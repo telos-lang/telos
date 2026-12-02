@@ -1,0 +1,6 @@
+fn deadline(_ ttl: Int, now: () -> Int) -> Int {
+  now.call() + ttl
+}
+
+let fixed = || { 100 }
+System.print(deadline(30, now: fixed))

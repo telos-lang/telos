@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "report-pack-lanes",
+  "kind": "structural-lanes",
+  "title": "Complete Pack replay retains both lanes",
+  "description": "The miniature Pack(7, 300, currency: USD, audited: true) carries two positional and two keyed arguments. Complete replay preserves the lane distinction and labels.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/typing/type-level-domains.md",
+    "apps/telos-homepage/content/book/patterns/structural/typed-variadics/positional-expansion.md"
+  ],
+  "body": {
+    "lanes": [
+      {
+        "label": "Positional coordinates",
+        "kind": "positional",
+        "cells": [
+          {
+            "label": "7 : Int",
+            "detail": "id"
+          },
+          {
+            "label": "300 : Int",
+            "detail": "amount"
+          }
+        ]
+      },
+      {
+        "label": "Keyed coordinates",
+        "kind": "keyed",
+        "cells": [
+          {
+            "label": "currency: String",
+            "detail": "USD"
+          },
+          {
+            "label": "audited: Bool",
+            "detail": "true"
+          }
+        ]
+      },
+      {
+        "label": "Call boundary",
+        "kind": "replay",
+        "cells": [
+          {
+            "label": "***arguments",
+            "detail": "Replay both lanes"
+          },
+          {
+            "label": "summarize(_, _, currency:, audited:)",
+            "detail": "Admitted selector shape"
+          }
+        ]
+      }
+    ]
+  }
+}

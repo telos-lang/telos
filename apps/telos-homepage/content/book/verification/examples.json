@@ -1,0 +1,2354 @@
+{
+  "schema_version": 1,
+  "scope": "Initial documentation source inventory; source digests are not execution receipts",
+  "baseline_head": "d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8",
+  "examples": [
+    {
+      "id": "D01-nominal-id",
+      "chapter": "patterns/domain/semantic-scalars.md",
+      "source": {
+        "path": "examples/ecom/verification/negative/nominal-id.telos",
+        "selection": "fn reject",
+        "sha256": "abd11d7d8cad477bb2fa5dc8effeb6915fc8bf7adabe13cb968938d0aeb5aff6"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Distinct entity key types; diagnostic identity pending",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "D03-stock-transition",
+      "chapter": "patterns/domain/validated-construction.md",
+      "source": {
+        "path": "examples/ecom/src/inventory.telos",
+        "selection": "fn reservationPreservesStockInvariant",
+        "sha256": "07d77a14d53e4ac52d58dafffae5bcdcb1f3e95b48a042be99d6e675e8fda1a6"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Reserve 4 of 10; ship 4; on hand 6, reserved 0",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "D03-private-constructor",
+      "chapter": "patterns/domain/validated-construction.md",
+      "source": {
+        "path": "examples/ecom/verification/negative/private-constructor.telos",
+        "selection": "fn reject",
+        "sha256": "a831651d425c623bfcdf672d0d4dea11824aa8a1e7b025e1aeaa037063d4b727"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Reject inaccessible StockBalance construction",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "CAP05-pipeline-compatible",
+      "chapter": "patterns/capabilities/typed-pipelines.md",
+      "source": {
+        "path": "examples/ecom/src/capability_workflow.telos",
+        "selection": "fn associatedTypesComposeAValidatedPricingPipeline",
+        "sha256": "4bfc1f378b6b1668dd824b3d68c01a4113e3fab55c9f0892b3d61460a1205a4d"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "2000 -> 1800; negative input -> None",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "CAP05-pipeline-mismatch",
+      "chapter": "patterns/capabilities/typed-pipelines.md",
+      "source": {
+        "path": "examples/ecom/verification/negative/pipeline-mismatch.telos",
+        "selection": "fn reject",
+        "sha256": "30a2113e9ce1670a1e544660e7c5df51467959db5efb4da8bee2a6c29082ed23"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Reject incompatible associated output and input",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "CAP12-quote-service",
+      "chapter": "patterns/capabilities/foundations.md",
+      "source": {
+        "path": "examples/ecom/src/dispatch_pricing.telos",
+        "selection": "fn dispatchUsesRuntimeVariantThroughRootType",
+        "sha256": "e8fe94cd55ad340055608a86faf309b9a8472db5eb9e63ee9c6712d11f12b078"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Structural service accepts engine; quote rule physical, net 1000",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "CAP18-permission-classifier",
+      "chapter": "patterns/capabilities/authority-and-delegation.md",
+      "source": {
+        "path": "examples/ecom/src/authorization.telos",
+        "selection": "fn staticPermissionClassifierRetainsItsValue",
+        "sha256": "910c51c67db8aceb440f3479638013b7d18a3cb4ce98efad6ead631d4bcf9799"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Buyer permits ApprovePurchase, not IssueRefund",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "CAP19-permission-mismatch",
+      "chapter": "patterns/capabilities/authority-and-delegation.md",
+      "source": {
+        "path": "examples/ecom/verification/negative/permission-mismatch.telos",
+        "selection": "fn reject",
+        "sha256": "c77c53621139933e57eb4856ac178b800beb5b60956443d66acdf3b167f4450a"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Wrong static permission classifier rejected",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "CASE01-family-parity",
+      "chapter": "case-studies/commerce-workflow.md",
+      "source": {
+        "path": "examples/ecom/src/dispatch_pricing.telos",
+        "selection": "fn callableRoutesAgreeWithDirectMultiDispatch",
+        "sha256": "e8fe94cd55ad340055608a86faf309b9a8472db5eb9e63ee9c6712d11f12b078"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Direct/bound/rebound physical-online; digital Online/Store route results",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": []
+    },
+    {
+      "id": "domain/semantic-scalars/nominal-identifier/positive",
+      "chapter": "patterns/domain/semantic-scalars/nominal-identifier.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos",
+        "selection": "complete file",
+        "sha256": "d6e0dbbe5868dcbec76e1964c9921f4d4595821ca13bafe6559ec6c4f705f096"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "order: 42\ncustomer: 42",
+      "checks": [
+        "dev-run-output"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "run_attempt": "apps/telos-homepage/content/book/verification/receipts/first-recipes-run-attempt.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/semantic-scalars/nominal-identifier/negative",
+      "chapter": "patterns/domain/semantic-scalars/nominal-identifier.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier/reject.telos",
+        "selection": "complete file",
+        "sha256": "bb4bf0b410e45eb20d81b667b66d36567d4bbe2c6cac68ead451f5d3f0408e13"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "The call supplies CustomerId where OrderId is required. Both contain Int, but their exact nominal types differ.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/semantic-scalars/phantom-indexed-identifier/positive",
+      "chapter": "patterns/domain/semantic-scalars/phantom-indexed-identifier.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/main.telos",
+        "selection": "complete file",
+        "sha256": "c43c63c28940a9a9ff70a3c5dc24b5d7dac0a6771020ce2cfc27a67c2ace728d"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "product: 7\nwarehouse: 7",
+      "checks": [
+        "dev-run-output"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/semantic-scalars/phantom-indexed-identifier/negative",
+      "chapter": "patterns/domain/semantic-scalars/phantom-indexed-identifier.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/reject.telos",
+        "selection": "complete file",
+        "sha256": "808ad113327cd44cbdb2cc7bb672231308c7913993a1c6c36921c10796413100"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "EntityId<ProductKey> and EntityId<WarehouseKey> are different exact applied types. A phantom parameter is not a license to erase the distinction.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/validated-construction/smart-constructor/positive",
+      "chapter": "patterns/domain/validated-construction/smart-constructor.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/smart-constructor/main.telos",
+        "selection": "complete file",
+        "sha256": "3cb2c669b1a91b1d642bb08449bba462609315ba1e9e91985dbe18285822a520"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "accepted: 4\nrejected\nrejected",
+      "checks": [
+        "dev-run-output"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/validated-construction/invariant-preserving-transition/positive",
+      "chapter": "patterns/domain/validated-construction/invariant-preserving-transition.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/invariant-preserving-transition/main.telos",
+        "selection": "complete file",
+        "sha256": "ad93c1a900e3fe547ed10336af684e175c01da3c24aff18c2635d8ce5b097494"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "10/0/10\n10/4/6\n6/0/6\nover-reservation rejected\n10/0/10\n10/4/6",
+      "checks": [
+        "dev-run-output"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "capabilities/typed-pipeline/associated-stage-composition/positive",
+      "chapter": "patterns/capabilities/typed-pipeline/associated-stage-composition.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/main.telos",
+        "selection": "complete file",
+        "sha256": "e04580198588eb23986e7001b5b976ba210350317f9b5bab853d38b395bae751"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "net: 1800\ninvalid amount",
+      "checks": [
+        "dev-run-output"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "capabilities/typed-pipeline/associated-stage-composition/negative",
+      "chapter": "patterns/capabilities/typed-pipeline/associated-stage-composition.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/reject.telos",
+        "selection": "complete file",
+        "sha256": "4052b96281c3f202d38ef2d29748cc9c916e4f8ca654ac5de2034b7eb6775f00"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Both ValidateAmount stages satisfy WorkflowStep, but the first returns Option<ValidatedAmount> and the second expects Money. Their adjacent types are not equal.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/semantic-scalars/static-indexed-amount/positive",
+      "chapter": "patterns/domain/semantic-scalars/static-indexed-amount.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/static-indexed-amount/main.telos",
+        "sha256": "bf559d3bce8bd2686b3213185901be4f2d2ba3d1587d243a15a34ff261cde8d5"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "150",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/semantic-scalars/static-indexed-amount/negative",
+      "chapter": "patterns/domain/semantic-scalars/static-indexed-amount.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/static-indexed-amount/reject.telos",
+        "sha256": "2d67fecee1154efdecb261a9dfa3eab74791c957956848fb8aed28c1b5529456"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Reject incompatible index or lifecycle phase; intended diagnostic pending",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/semantic-product/ordered-value/positive",
+      "chapter": "patterns/domain/semantic-product/ordered-value.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/main.telos",
+        "sha256": "b667d3f69bc796719815c23d5ccd9f7a5443048f258fa5c893e659524b6e7cad"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "5\n3",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [
+        "Existing debug toolchain semantic check timed out after 25 seconds without a diagnostic."
+      ],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json",
+      "check_attempt_receipt": "receipts/pattern-expansion-check-attempt.json"
+    },
+    {
+      "id": "domain/semantic-product/keyed-value/positive",
+      "chapter": "patterns/domain/semantic-product/keyed-value.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/keyed-value/main.telos",
+        "sha256": "c6d9784a43a9278c6a34beea8bfbffed3f345f87f392526f9445fa30fadbc917"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Main Street\n34000",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/semantic-product/computed-property/positive",
+      "chapter": "patterns/domain/semantic-product/computed-property.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/computed-property/main.telos",
+        "sha256": "105d5cb2260f36718ab68033c420385cf64623573f9f147d1d16fd006f76bd2e"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "1000",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/closed-sum/case-specific-payload/positive",
+      "chapter": "patterns/domain/closed-sum/case-specific-payload.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/case-specific-payload/main.telos",
+        "sha256": "b21fc26f1b46c1a6a40637c9d4af66fcb4d39f3f526fedf941cceceb61ce8f22"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "txn-7\nlimit",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/closed-sum/shared-variant-contract/positive",
+      "chapter": "patterns/domain/closed-sum/shared-variant-contract.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/shared-variant-contract/main.telos",
+        "sha256": "f3da05037acde7ad53aaffe5da1d8af77d626c9e3d11300b5de32575e39578d2"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "10\n20",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [
+        "Error: data.mixed_body: algebraic declaration body cannot mix product components and sum cases (at bytes 11..121)"
+      ],
+      "parse_status": "failed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/type-state/indexed-lifecycle/positive",
+      "chapter": "patterns/domain/type-state/indexed-lifecycle.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle/main.telos",
+        "sha256": "c62ed5d48209ef78411fd4cc1d930bf564a3b868148675f463002f25abe5da9a"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/type-state/indexed-lifecycle/negative",
+      "chapter": "patterns/domain/type-state/indexed-lifecycle.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle/reject.telos",
+        "sha256": "6f52eb60acb59275de9be64c690098ee3851a481a0807ddf5ab69ef3e052134b"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Reject incompatible index or lifecycle phase; intended diagnostic pending",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/indexed-algebra/typed-field-query/positive",
+      "chapter": "patterns/algebraic/indexed-algebra/typed-field-query.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query/main.telos",
+        "sha256": "60c503a0616533edf9b206785ced8018ec97f2b35e1f62d289e0411072874dc3"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7\nAda",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/indexed-algebra/typed-command-response/positive",
+      "chapter": "patterns/algebraic/indexed-algebra/typed-command-response.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-command-response/main.telos",
+        "sha256": "e34da2edba00dd8fb78b6354c46dbe48f41ce08e76eea06a681dbf68a5d11999"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "3\nready",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/interpreter/pure-interpreter/positive",
+      "chapter": "patterns/algebraic/interpreter/pure-interpreter.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/pure-interpreter/main.telos",
+        "sha256": "b04ce074e6a2fd99247375f5226c7666479f8b34018f276dcfef25a5fb7832c0"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "structural/shape-composition/record-fragment/positive",
+      "chapter": "patterns/structural/shape-composition/record-fragment.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+        "sha256": "bc07d1124fa5e6e1e60034956d709d661b87625593742af5e12e4d5d81f72593"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "2\n1000",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [
+        "Error: record row tail or remainder must be the last entry in record type (at bytes 135..137)"
+      ],
+      "parse_status": "failed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "structural/typed-variadics/heterogeneous-row/positive",
+      "chapter": "patterns/structural/typed-variadics/heterogeneous-row.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row/main.telos",
+        "sha256": "41b2226c737cb6caa18500475d0609b2ec5df7f299395eda27e87251007d55e6"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "3",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "structural/typed-variadics/complete-pack-replay/positive",
+      "chapter": "patterns/structural/typed-variadics/complete-pack-replay.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/complete-pack-replay/main.telos",
+        "sha256": "2023d5c67153dbfd957ce9d5a9d13731d0112980014fe36b15ed369c6abe3709"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "USD:audited",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "capabilities/capability-contract/capability-segregation/positive",
+      "chapter": "patterns/capabilities/capability-contract/capability-segregation.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation/main.telos",
+        "sha256": "d7ff677b544f05faddf6604f1f4fbcd3ca0029ef95b36e900b2f228b81d764de"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "42",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "capabilities/evidence-value/directed-witness/positive",
+      "chapter": "patterns/capabilities/evidence-value/directed-witness.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/directed-witness/main.telos",
+        "sha256": "5fae7aa06e03e16de7d9d9ba1b98e1c220c4b3bc3d24d2ea47dbc4ee554ef9d7"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "90",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "behavioral/strategy/closure-strategy/positive",
+      "chapter": "patterns/behavioral/strategy/closure-strategy.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/behavioral/strategy/examples/closure-strategy/main.telos",
+        "sha256": "ff346eb1329dc49e7fe0bec2f86d038753e887442567e99ba3f75e10f5389f90"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "80",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "dispatch/multimethod/intersection-route/positive",
+      "chapter": "patterns/dispatch/multimethod/intersection-route.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos",
+        "sha256": "fdbe9a067477ffbfe8e4f906280f6d3a246ea561cc4ef47bdbfa88acda59d353"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "physical-online",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "reflection/checked-refinement/flow-refinement/positive",
+      "chapter": "patterns/reflection/checked-refinement/flow-refinement.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/examples/flow-refinement/main.telos",
+        "sha256": "dbcaea6039fbb210280560f10dcbbde042ad707bf0f35efac5d670ed3c91a071"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7\nnot an identifier",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "errors/typed-failure/optional-outcome/positive",
+      "chapter": "patterns/errors/typed-failure/optional-outcome.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/optional-outcome/main.telos",
+        "sha256": "15f7e4f3ab4b2da4bb15242fde2b25fab4b7bf00e1a382e0307e65d45aed1308"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "42\nmissing",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "errors/typed-failure/domain-result/positive",
+      "chapter": "patterns/errors/typed-failure/domain-result.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/domain-result/main.telos",
+        "sha256": "b146dd4985243aab191b16dc3ae31badfd1e9d1590b043a8147adde868bd80dd"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7\ninsufficient",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "architecture/event-sourcing/event-reducer/positive",
+      "chapter": "patterns/architecture/event-sourcing/event-reducer.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-reducer/main.telos",
+        "sha256": "ab1026276f378dfa34b5303bbc9497431e730ab2711320b42647994506949a6a"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "5",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "architecture/revisioned-repository/optimistic-revision/positive",
+      "chapter": "patterns/architecture/revisioned-repository/optimistic-revision.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/architecture/revisioned-repository/examples/optimistic-revision/main.telos",
+        "sha256": "afc50310561796812f9746078fc0bf30fa06c3c6612cea5d683391b57374794d"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "3\nconflict",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "verification/invariant-testing/property-invariant/positive",
+      "chapter": "patterns/verification/invariant-testing/property-invariant.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/property-invariant/main.telos",
+        "sha256": "ae2b9a49a85b24d324ad15dfcc4c65a8364d97ed2f98482284343e616d396ff2"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "0",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/validated-construction/validated-boundary-value/positive",
+      "chapter": "patterns/domain/validated-construction/validated-boundary-value.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/validated-boundary-value/main.telos",
+        "sha256": "26358794080136d5d986feb2a98f2e904690cbed7dd974664b666b581e279b6c"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "12\ninvalid",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/closed-sum/variant-specific-behavior/positive",
+      "chapter": "patterns/domain/closed-sum/variant-specific-behavior.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/variant-specific-behavior/main.telos",
+        "sha256": "105f4ad51acb7d0babb938ef273215180220fad977aa58da411631be51450cd2"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "-8",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/indexed-algebra/typed-expression-tree/positive",
+      "chapter": "patterns/algebraic/indexed-algebra/typed-expression-tree.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-expression-tree/main.telos",
+        "sha256": "bda043494516ca0d78277f1b4d0f6db90a0e92ca6d3d8def10a9287920a30eda"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7\ntrue",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/interpreter/state-transition-interpreter/positive",
+      "chapter": "patterns/algebraic/interpreter/state-transition-interpreter.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/state-transition-interpreter/main.telos",
+        "sha256": "fec954f2eb01252d3f9bd265776e0168ebebda98ab75a6a2e290d41c063934f0"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "10\n15",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "capabilities/typed-pipeline/short-circuit-pipeline/positive",
+      "chapter": "patterns/capabilities/typed-pipeline/short-circuit-pipeline.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/short-circuit-pipeline/main.telos",
+        "sha256": "2c6d47dc6d5b5b1031725cd26a10542e470a36816dbaa53321ba325ea8e2b873"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "12\ninvalid",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "capabilities/evidence-value/indexed-permission/positive",
+      "chapter": "patterns/capabilities/evidence-value/indexed-permission.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/indexed-permission/main.telos",
+        "sha256": "86653f3d60c92b9850f4210d4a9a146af28333d429c6b836bf0be5f7f6406195"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7\ndenied",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "structural/typed-variadics/positional-expansion/positive",
+      "chapter": "patterns/structural/typed-variadics/positional-expansion.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/positional-expansion/main.telos",
+        "sha256": "50f871ee9ce6c4255a5d523c31f5013e5cb0c4ae7d91a20518324eb14ff15be6"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "7:Ada",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "structural/typed-variadics/labeled-expansion/positive",
+      "chapter": "patterns/structural/typed-variadics/labeled-expansion.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/labeled-expansion/main.telos",
+        "sha256": "c5f2a856de4d5702e37cd7ff89571d5ebc4cb6639481e709e6531d95882329ff"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "EUR",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "collections/iterator/cursor-factory/positive",
+      "chapter": "patterns/collections/iterator/cursor-factory.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/collections/iterator/examples/cursor-factory/main.telos",
+        "sha256": "ea3f07469342969cd9a5b704c610d63e5a9ad429e32749d6e415963ef5683c80"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "4\n9\n4\ntrue\ntrue",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "collections/lazy-pipeline/map-filter/positive",
+      "chapter": "patterns/collections/lazy-pipeline/map-filter.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/map-filter/main.telos",
+        "sha256": "a033843f2e4b64551485c10ed2b7cd11c1d4ef6a8e652842db98963fd9117ce9"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "4\n6\ntrue",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "collections/lazy-pipeline/bounded-traversal/positive",
+      "chapter": "patterns/collections/lazy-pipeline/bounded-traversal.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/bounded-traversal/main.telos",
+        "sha256": "711517ff62c1b711562727ec01fc3a9bbe07d94e321222669f1ec2e5c327da8f"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "4\n9\ntrue\ntrue",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "collections/lazy-pipeline/strict-zip/positive",
+      "chapter": "patterns/collections/lazy-pipeline/strict-zip.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/strict-zip/main.telos",
+        "sha256": "7e71b060249e7bc45bddf4081433c1748a31655a64a4a421db31da3177cdcada"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "1\nA\n2\nB\ntrue",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "collections/collection-builder/persistent-update/positive",
+      "chapter": "patterns/collections/collection-builder/persistent-update.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/collections/collection-builder/examples/persistent-update/main.telos",
+        "sha256": "60890d0c0860f3b40aeabefff3633666a57e9e0ad9a164038403fbc0e70975c0"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "1\n2",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "architecture/event-sourcing/event-algebra/positive",
+      "chapter": "patterns/architecture/event-sourcing/event-algebra.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-algebra/main.telos",
+        "sha256": "25c6b6811206bb56bf2e5af4ee6076488ac5095f92a85d2088574d083e500804"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "credited 8\nclosed finished",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "architecture/functional-core/boundary-normalization/positive",
+      "chapter": "patterns/architecture/functional-core/boundary-normalization.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/architecture/functional-core/examples/boundary-normalization/main.telos",
+        "sha256": "bdc37dc69c84fad747ea57d81ef085be54bc28846deb82069b1d259ca9a77936"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "1000\ninvalid",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "architecture/dependency-injection/deterministic-environment/positive",
+      "chapter": "patterns/architecture/dependency-injection/deterministic-environment.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/architecture/dependency-injection/examples/deterministic-environment/main.telos",
+        "sha256": "043936412bff4755a04270b3e219ff443533fcf41ee64ccc3288cade86b2cb05"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "130",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "static/static-computation/cross-phase-function/positive",
+      "chapter": "patterns/static/static-computation/cross-phase-function.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/static/static-computation/examples/cross-phase-function/main.telos",
+        "sha256": "658c2d3cee4fda172a2888ff14dfe062ddcb8827bd93f8e4bbd42553e0633ffe"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "42\n42\ntrue",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "verification/invariant-testing/boundary-value/positive",
+      "chapter": "patterns/verification/invariant-testing/boundary-value.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/boundary-value/main.telos",
+        "sha256": "a797e36afd72e4ac455edf89586dc25c119dd6469b025ee83fbc8f16f310621c"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "true\ntrue\ntrue",
+      "checks": [
+        "parse",
+        "check",
+        "run"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "capabilities/evidence-value/indexed-permission/negative",
+      "chapter": "patterns/capabilities/evidence-value/indexed-permission.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/indexed-permission/reject.telos",
+        "sha256": "36c1cf942d3018d90c4dc237a3c1eb27db26e606c911d83a49f49416fda07a15"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "A Refund witness cannot satisfy the Approve permission parameter.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/indexed-algebra/typed-field-query/negative",
+      "chapter": "patterns/algebraic/indexed-algebra/typed-field-query.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query/reject.telos",
+        "sha256": "273bf26002da030ea781baba7b09bc6cc04a3357bafd5726d111b95af38c0eeb"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "The integer-indexed field cannot produce a String result.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/indexed-algebra/typed-expression-tree/negative",
+      "chapter": "patterns/algebraic/indexed-algebra/typed-expression-tree.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-expression-tree/reject.telos",
+        "sha256": "d8a22e733136b62eca1b17767a9dc658b218fcac4539e251353a38b38a18ede4"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "A Boolean expression cannot be used as an integer operand.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "algebraic/indexed-algebra/typed-command-response/negative",
+      "chapter": "patterns/algebraic/indexed-algebra/typed-command-response.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-command-response/reject.telos",
+        "sha256": "cc4c771ff0d1b691bf44d5ad49c1ea4c15b4855924ebefb4c966add28d5bcfb5"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "The Count command determines Int, not String.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "structural/typed-variadics/complete-pack-replay/negative",
+      "chapter": "patterns/structural/typed-variadics/complete-pack-replay.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/complete-pack-replay/reject.telos",
+        "sha256": "37a6b0736b788522ae9d25fd77fdcf888935756e91131b3a35b123d9fbd9d17b"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "Complete replay cannot omit the required audited label.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "structural/typed-variadics/heterogeneous-row/negative",
+      "chapter": "patterns/structural/typed-variadics/heterogeneous-row.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row/reject.telos",
+        "sha256": "3cbfd9921e04a38a3725ffe103be1648ae3099ff5646233bb7a2d5c5b636962e"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "The inferred pack arity is three, not two.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "capabilities/capability-contract/capability-segregation/negative",
+      "chapter": "patterns/capabilities/capability-contract/capability-segregation.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation/reject.telos",
+        "sha256": "9371c7f1e0c8d3ab91217005a1ae676710849e69e03772c124df9728a6d14028"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "The provider has no Readable conformance.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "domain/semantic-product/ordered-value/negative",
+      "chapter": "patterns/domain/semantic-product/ordered-value.md",
+      "source": {
+        "path": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/reject.telos",
+        "sha256": "c7316fb5b68ac3c6b394273149629cac72adf5abdc6995aae2c964d233148ff9"
+      },
+      "intent": "compile_fail",
+      "status": "unverified",
+      "expected": "The second ordered coordinate must be Int.",
+      "checks": [
+        "check-intended-diagnostic"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-expansion-parse.json"
+    },
+    {
+      "id": "capabilities/authority-delegation/revocable-capability/package-case",
+      "chapter": "patterns/capabilities/authority-delegation/revocable-capability.md",
+      "source": {
+        "path": "packages/weave/tests/src/capability_test.telos",
+        "selection": "a revoked proxy rejects every call and the target is unharmed",
+        "sha256": "15c0f110a4df0818dcdb56f058323d1b822d4cc908cba78ce9ee26dc4e1e10ed",
+        "selection_sha256": "066bd55d4e3f7b6b4e72847c410364efbda844a36de45c65f27501bb930ac097"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Grant.revocable separates ownership and authority; first deposit returns 4, revocation denies the next call, owner reaches 5.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "capabilities/authority-delegation/interface-as-authority-segregation/package-case",
+      "chapter": "patterns/capabilities/authority-delegation/interface-as-authority-segregation.md",
+      "source": {
+        "path": "packages/weave/tests/src/capability_test.telos",
+        "selection": "an attenuated facet exposes only the entries it names",
+        "sha256": "15c0f110a4df0818dcdb56f058323d1b822d4cc908cba78ce9ee26dc4e1e10ed",
+        "selection_sha256": "fc5465f229f9c92679925f4cb8ce686ea770b8955b438d44d1083ab62723e08d"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "A balance-only facet returns Some(8); erased deposit returns Error. This miniature demonstrates attenuation rather than the full warehouse scenario.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "capabilities/authority-delegation/behavioral-membrane/package-case",
+      "chapter": "patterns/capabilities/authority-delegation/behavioral-membrane.md",
+      "source": {
+        "path": "packages/weave/tests/src/capability_test.telos",
+        "selection": "reflection never reaches the target or the interceptor",
+        "sha256": "15c0f110a4df0818dcdb56f058323d1b822d4cc908cba78ce9ee26dc4e1e10ed",
+        "selection_sha256": "b16f3d66fc9460afe14074e690b519807844d283c184247807468f164476e33b"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "No target or interceptor selector appears; this is reflection opacity, not transitive confinement.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/behavioral-composite/dynamic-composite/package-case",
+      "chapter": "patterns/behavioral/behavioral-composite/dynamic-composite.md",
+      "source": {
+        "path": "packages/weave/tests/src/dispatch_test.telos",
+        "selection": "a composite forwards unknown messages to the first delegate that understands them",
+        "sha256": "8edb697b80df77640abffe9bf2f3f944a0e740160add1c6f970e89f5f6d54e57",
+        "selection_sha256": "5c65b397f15375bc80e5b76536392cda513e69eaeeb49fabffdbe386e8fa01eb"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Composite selects the first admitting delegate; greet returns hello ada, twice(4) returns 8, missing raises.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/behavioral-composite/failover-chain/package-case",
+      "chapter": "patterns/behavioral/behavioral-composite/failover-chain.md",
+      "source": {
+        "path": "packages/weave/tests/src/dispatch_test.telos",
+        "selection": "broadcast reaches every delegate and failover skips failing ones",
+        "sha256": "8edb697b80df77640abffe9bf2f3f944a0e740160add1c6f970e89f5f6d54e57",
+        "selection_sha256": "a95432fec8b956fd35aed3ecf5df7e0fbee4245eb87747ce7ef8693a6edd12b0"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "The second half checks Failover; fetch(1) returns 2 after primary failure.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/behavioral-composite/broadcast-observer/package-case",
+      "chapter": "patterns/behavioral/behavioral-composite/broadcast-observer.md",
+      "source": {
+        "path": "packages/weave/tests/src/dispatch_test.telos",
+        "selection": "broadcast reaches every delegate and failover skips failing ones",
+        "sha256": "8edb697b80df77640abffe9bf2f3f944a0e740160add1c6f970e89f5f6d54e57",
+        "selection_sha256": "a95432fec8b956fd35aed3ecf5df7e0fbee4245eb87747ce7ef8693a6edd12b0"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "The first half checks Broadcast; greet returns HELLO ada. It checks last-result policy, not independent delivery counts.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/behavioral-composite/hierarchical-event-bus/package-case",
+      "chapter": "patterns/behavioral/behavioral-composite/hierarchical-event-bus.md",
+      "source": {
+        "path": "packages/weave/tests/src/dispatch_test.telos",
+        "selection": "publish runs every admitting handler, most specific first",
+        "sha256": "8edb697b80df77640abffe9bf2f3f944a0e740160add1c6f970e89f5f6d54e57",
+        "selection_sha256": "a0b9570a1a0c0ffe37ef82f53547cb0812e56ef528b5437887b33c90132c7f61"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Registry.publish delivers BigDeposit to three handlers in order big,deposit,any.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "dispatch/typed-router/plugin-registry/package-case",
+      "chapter": "patterns/dispatch/typed-router/plugin-registry.md",
+      "source": {
+        "path": "packages/weave/tests/src/dispatch_test.telos",
+        "selection": "a registry dispatches by the exact type of the command",
+        "sha256": "8edb697b80df77640abffe9bf2f3f944a0e740160add1c6f970e89f5f6d54e57",
+        "selection_sha256": "f328f2d02a80ecc794966280613e3bd350181db5b17a1d8fc85b01e7b918acff"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Discover attributed handlers; Deposit returns 1, BigDeposit 2, Withdrawal 3; three cached choices.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "dispatch/typed-router/reflective-command-bus/package-case",
+      "chapter": "patterns/dispatch/typed-router/reflective-command-bus.md",
+      "source": {
+        "path": "packages/weave/tests/src/dispatch_test.telos",
+        "selection": "a registry reports missing and ambiguous handlers",
+        "sha256": "8edb697b80df77640abffe9bf2f3f944a0e740160add1c6f970e89f5f6d54e57",
+        "selection_sha256": "725b5b2916c635266b93db1457b908823dcdaf0da19a0ff1c75fbdfbfc173379"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Missing dispatch raises; tryDispatch is None; binding onDeposit returns 1; incompatible shape raises.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/typed-interceptor-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/typed-interceptor-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/interception_test.telos",
+        "selection": "proceed is repeatable and each call is a fresh send",
+        "sha256": "9a0d736c6d2422bf46de26539262f371595929d63a775b7962a89bb4abdc8c65",
+        "selection_sha256": "2f00a7b020057aae0e127c7ed36bf6555f77befb8e5254caeb087d730f776083"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Twice implements Intercept<S> and returns Arm::Result. double(21) returns 42, target runs twice.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/tracing-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/tracing-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/interception_test.telos",
+        "selection": "nested intercepted calls form one call tree",
+        "sha256": "9a0d736c6d2422bf46de26539262f371595929d63a775b7962a89bb4abdc8c65",
+        "selection_sha256": "b9633ed62b5dae29f4eed74ba06e4d58c8a9ac8372073a80bb65949dd6944f2b"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Shared Tracer joins teller and ledger calls; payday returns 5, depths 0,1,1, maximum depth 2.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/authorization-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/authorization-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/interception_test.telos",
+        "selection": "a handler can veto one selector and pass the rest",
+        "sha256": "9a0d736c6d2422bf46de26539262f371595929d63a775b7962a89bb4abdc8c65",
+        "selection_sha256": "d4ee53ba3a6e4701d0750d7422cade50e762a0afe72dc8fa53c00571c5f420c9"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Veto rejects transfer, deposit returns 6; selector denial is not a full identity policy.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/argument-normalizing-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/argument-normalizing-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/interception_test.telos",
+        "selection": "proceed(with:) replaces the selected arm's arguments",
+        "sha256": "9a0d736c6d2422bf46de26539262f371595929d63a775b7962a89bb4abdc8c65",
+        "selection_sha256": "f692342d418c48eb67b450c3f68a983c89885001a35a525ab7bdaa645920a553"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Bump verifies Arm::Arguments before replay; double(4) returns 10 and add(1,2) stays 3.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator-stack/observable-command-stack/package-case",
+      "chapter": "patterns/mediation/decorator-stack/observable-command-stack.md",
+      "source": {
+        "path": "packages/weave/tests/src/interception_test.telos",
+        "selection": "the last layer added runs first",
+        "sha256": "9a0d736c6d2422bf46de26539262f371595929d63a775b7962a89bb4abdc8c65",
+        "selection_sha256": "531ff1d9cd1232d54209e9b4d69c216705a8cb88f864fc7759448acc2e36e30d"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Tags compose inside-out: c> b> a> <a <b <c. This checks order, not a production logging policy.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/metrics-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/metrics-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/aspects_test.telos",
+        "selection": "timing feeds per-selector latency statistics",
+        "sha256": "c48c70bf0ba8ba6dbf2dda39289bccaf73adea314b94820c70eb856091915cd6",
+        "selection_sha256": "50581f01b21dec158c928231f2cb23074d666f99efdcb6f8f10794b828695396"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "ManualClock and Histogram: three double calls at 5ms, four observations, two selectors.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/memoizing-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/memoizing-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/aspects_test.telos",
+        "selection": "memoization caches by arguments and evicts by recency",
+        "sha256": "c48c70bf0ba8ba6dbf2dda39289bccaf73adea314b94820c70eb856091915cd6",
+        "selection_sha256": "119e5dc791255189dceaebfe7c1dc3b0c4c8f19c56216f5c85fb0301d271babf"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Memoize capacity two; repeated square(3) hits, eviction triggers recomputation.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/retry-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/retry-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/aspects_test.telos",
+        "selection": "retry delivers again until success and records backoff",
+        "sha256": "c48c70bf0ba8ba6dbf2dda39289bccaf73adea314b94820c70eb856091915cd6",
+        "selection_sha256": "ff22749dc5a39506d4efa535e46a764151785a9beab49392a381d3db5aa92fd9"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "fetch(10) succeeds at 13 on attempt three; pauses 10ms and 20ms.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator/contract-decorator/package-case",
+      "chapter": "patterns/mediation/decorator/contract-decorator.md",
+      "source": {
+        "path": "packages/weave/tests/src/aspects_test.telos",
+        "selection": "contracts check preconditions and postconditions against caller types",
+        "sha256": "c48c70bf0ba8ba6dbf2dda39289bccaf73adea314b94820c70eb856091915cd6",
+        "selection_sha256": "eb0522dc5e64c1c231605ff4f9c7f2d75601949874b794c71cba65e1dc8f8075"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "double(2) returns 4; negative argument fails before delivery; one violation.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator-stack/resilience-stack/package-case",
+      "chapter": "patterns/mediation/decorator-stack/resilience-stack.md",
+      "source": {
+        "path": "packages/weave/tests/src/aspects_test.telos",
+        "selection": "proxy circuit ignores inner weave policy rejections",
+        "sha256": "c48c70bf0ba8ba6dbf2dda39289bccaf73adea314b94820c70eb856091915cd6",
+        "selection_sha256": "c8d69a9d21f2775690bcec6ec4fe0ad71f163eeb67ab7ba774027fdacd0dbae0"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Metered inside CircuitBreaker: first call succeeds; quota rejections leave target runs at one and breaker failures zero.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "dispatch/typed-router/selector-indexed-policy/package-case",
+      "chapter": "patterns/dispatch/typed-router/selector-indexed-policy.md",
+      "source": {
+        "path": "packages/weave/tests/src/aspects_test.telos",
+        "selection": "rewrite edits only packs of the registered type",
+        "sha256": "c48c70bf0ba8ba6dbf2dda39289bccaf73adea314b94820c70eb856091915cd6",
+        "selection_sha256": "37a89cb42a4199f89c7cbfa8c30188ef3d388c7453e4a6b7e4104fd0206cb9a7"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Rewrite selects #double(_) and Pack<Int>; double(4) returns 10, add(1,2) stays 3.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/surface-adapter/uniform-result-map/package-case",
+      "chapter": "patterns/mediation/surface-adapter/uniform-result-map.md",
+      "source": {
+        "path": "packages/weave/tests/src/transformers_test.telos",
+        "selection": "catching turns raised errors into results on a new surface",
+        "sha256": "dd590d6f7893fee0ddb77c82f1c33be8faf89686d70c29d38e58e541064d9659",
+        "selection_sha256": "1b8de41fdf7d2aa4b52aa73b3850c57ec774a5d6c9fb258c55d591ede3336ba8"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Attempted preserves successful value type: deposit Ok(5), overdraft Error.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/surface-adapter/transformation-coherence/package-case",
+      "chapter": "patterns/mediation/surface-adapter/transformation-coherence.md",
+      "source": {
+        "path": "packages/weave/tests/src/transformers_test.telos",
+        "selection": "the transformed surface keeps every selector of the source",
+        "sha256": "dd590d6f7893fee0ddb77c82f1c33be8faf89686d70c29d38e58e541064d9659",
+        "selection_sha256": "84945b637506d339846ebc8a748cf362fa3a5fcb13947cffcd4a952d6d4996e6"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Attempted preserves Option nesting and overloads: balance Ok(None), labeled describe Ok(a: 0).",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "errors/contract-boundary/checked-result-boundary/package-case",
+      "chapter": "patterns/errors/contract-boundary/checked-result-boundary.md",
+      "source": {
+        "path": "packages/weave/tests/src/transformers_test.telos",
+        "selection": "catching turns raised errors into results on a new surface",
+        "sha256": "dd590d6f7893fee0ddb77c82f1c33be8faf89686d70c29d38e58e541064d9659",
+        "selection_sha256": "1b8de41fdf7d2aa4b52aa73b3850c57ec774a5d6c9fb258c55d591ede3336ba8"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Catching normalizes raised errors: deposit Ok(5), overdraft Error.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-test-double/spy/package-case",
+      "chapter": "patterns/verification/behavioral-test-double/spy.md",
+      "source": {
+        "path": "packages/weave/tests/src/tape_test.telos",
+        "selection": "a spy records arguments, results and failures",
+        "sha256": "b530085d18c2d0db17f05491c0cfb78e0b80a71cc139bf082b10908dd3a9bf9c",
+        "selection_sha256": "ed75bb4b1e5d60be991fc7d323bb70f0c3380ff2e588368aaae4c44df4ca1ef5"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "CallLog observes three calls and exact deposit arguments; failed withdrawal has failure but no result.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-test-double/typed-stub/package-case",
+      "chapter": "patterns/verification/behavioral-test-double/typed-stub.md",
+      "source": {
+        "path": "packages/weave/tests/src/tape_test.telos",
+        "selection": "stubs answer without delivering, after a reified type check",
+        "sha256": "b530085d18c2d0db17f05491c0cfb78e0b80a71cc139bf082b10908dd3a9bf9c",
+        "selection_sha256": "4a77e2338a64a30c2934ed4ef74fbf30d0aa564b9456474309bd2458709010de"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Stubbing checks result at invocation; add returns 100, double 40, target runs zero; adjacent wrong-type test rejects String.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-parity/record-replay-differential/package-case",
+      "chapter": "patterns/verification/behavioral-parity/record-replay-differential.md",
+      "source": {
+        "path": "packages/weave/tests/src/tape_test.telos",
+        "selection": "a recording replays identically on a fresh instance",
+        "sha256": "b530085d18c2d0db17f05491c0cfb78e0b80a71cc139bf082b10908dd3a9bf9c",
+        "selection_sha256": "bafde4f1eeda311d3cf0ad718a43aee45284d610b5fde1f59669cb95a1e786e7"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Five takes including failure, zero divergences on fresh Accounts.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-parity/behavioral-migration-harness/package-case",
+      "chapter": "patterns/verification/behavioral-parity/behavioral-migration-harness.md",
+      "source": {
+        "path": "packages/weave/tests/src/tape_test.telos",
+        "selection": "replaying on a different implementation reports exactly where it differs",
+        "sha256": "b530085d18c2d0db17f05491c0cfb78e0b80a71cc139bf082b10908dd3a9bf9c",
+        "selection_sha256": "52c894617847247adeb1d717f94d5bfd8b8fae9dc56feb3582978130eb5867aa"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Replay against SavingsAccounts yields one divergence named interest; not universal equivalence.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/structural-derivation/structural-diff/package-case",
+      "chapter": "patterns/reflection/structural-derivation/structural-diff.md",
+      "source": {
+        "path": "packages/weave/tests/src/snapshot_test.telos",
+        "selection": "snapshot diffs name exactly the paths that changed",
+        "sha256": "b5b932e4ba0502af306b16205ca29633674e1638123c9c6d775fecd98256b636",
+        "selection_sha256": "d7c3e588be44e2546834b61361414588045e07ae476c6217864a9137a87d7aa8"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Equal snapshots have no delta; radius and area change, name does not.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-test-double/structural-snapshot-test/package-case",
+      "chapter": "patterns/verification/behavioral-test-double/structural-snapshot-test.md",
+      "source": {
+        "path": "packages/weave/tests/src/snapshot_test.telos",
+        "selection": "snapshot diffs name exactly the paths that changed",
+        "sha256": "b5b932e4ba0502af306b16205ca29633674e1638123c9c6d775fecd98256b636",
+        "selection_sha256": "d7c3e588be44e2546834b61361414588045e07ae476c6217864a9137a87d7aa8"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Equal circles have no delta; changed radius and area are reported independently of identity.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/structural-derivation/behavioral-compatibility/package-case",
+      "chapter": "patterns/reflection/structural-derivation/behavioral-compatibility.md",
+      "source": {
+        "path": "packages/weave/tests/src/compat_test.telos",
+        "selection": "a narrowed result is covered and a widened one is not",
+        "sha256": "c2f8abdb842e45bee4fab2333f0e71b3753659ceb218cb2ef892a61ee00bccf6",
+        "selection_sha256": "4902c79af88a9709519acf23245fd1a3bd35c3402f728da1daa8c777f1894db1"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "SurfaceCompat: Int covers Number; reverse is incompatible and names interest.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "capabilities/structural-contract/consumer-defined-protocol/package-case",
+      "chapter": "patterns/capabilities/structural-contract/consumer-defined-protocol.md",
+      "source": {
+        "path": "packages/weave/tests/src/compat_test.telos",
+        "selection": "conformance explains and agrees with the is operator",
+        "sha256": "c2f8abdb842e45bee4fab2333f0e71b3753659ceb218cb2ef892a61ee00bccf6",
+        "selection_sha256": "56aba5b256dad805dc361b3f975d34723f2729697378df86c59607a4b48290b6"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Consumer-defined HasArea: Circle agrees with membership; Text lacks area.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/semantic-mirror/exact-type-descriptor/package-case",
+      "chapter": "patterns/reflection/semantic-mirror/exact-type-descriptor.md",
+      "source": {
+        "path": "packages/weave/tests/src/mirror_test.telos",
+        "selection": "a value's mirror is its exact reified type",
+        "sha256": "637b59d0af33b6599bc3c1cb360c1299663468e4573c526d1554fa24a00c8d62",
+        "selection_sha256": "d39e137dfe81bec677377a3b4c87116b8f2ef0aeafd548034c484ebc375cebf4"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "List<Int> and List<String> descriptors differ; 1 has Int descriptor.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/semantic-mirror/authorized-reflective-invocation/package-case",
+      "chapter": "patterns/reflection/semantic-mirror/authorized-reflective-invocation.md",
+      "source": {
+        "path": "packages/weave/tests/src/reflective_test.telos",
+        "selection": "an exact invocation runs the reflected arm and never re-dispatches",
+        "sha256": "43136a2eab1c6238ab543b623c4505ae67888ac9f5544a2802251b0c16e1a93f",
+        "selection_sha256": "36b4b629de8b8c8abcf88ff2c5a7f49434e4c75a5539ec01225711fe6b27d8af"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Live SavingsAccounts interest returns 20; exact base Method returns 0; no private access is granted.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/operation-capability/bound-family/package-case",
+      "chapter": "patterns/behavioral/operation-capability/bound-family.md",
+      "source": {
+        "path": "examples/ecom/src/historical_pricing.telos",
+        "selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+        "sha256": "f4beb96bf7ee2c14d017935df123845689d0b7d1089c28779e0cdf65675f5521",
+        "selection_sha256": "0d3c4b88a65e6d4673e51ad434d1dea26408ff14f9fd58bf48a2c5fcb3e65460"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Live bound family returns 7000, as do direct, rebound, frozen and exact calls in one world.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/operation-capability/unbound-operation-template/package-case",
+      "chapter": "patterns/behavioral/operation-capability/unbound-operation-template.md",
+      "source": {
+        "path": "examples/ecom/src/historical_pricing.telos",
+        "selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+        "sha256": "f4beb96bf7ee2c14d017935df123845689d0b7d1089c28779e0cdf65675f5521",
+        "selection_sha256": "0d3c4b88a65e6d4673e51ad434d1dea26408ff14f9fd58bf48a2c5fcb3e65460"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Acquire &DiscountPolicy#apply(_) and bind a receiver; result 7000.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/operation-capability/frozen-family/package-case",
+      "chapter": "patterns/behavioral/operation-capability/frozen-family.md",
+      "source": {
+        "path": "examples/ecom/src/historical_pricing.telos",
+        "selection": "historicalPriceDoesNotReadNewPolicyConfiguration",
+        "sha256": "f4beb96bf7ee2c14d017935df123845689d0b7d1089c28779e0cdf65675f5521",
+        "selection_sha256": "26c76dde58e3d92eb00358c480d4cf35c3932880beefcb9ef0cd700b6f4aadf4"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Historical replay returns 900; replacement returns 800. This checks configuration retention, not world publication.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/operation-capability/exact-method/package-case",
+      "chapter": "patterns/behavioral/operation-capability/exact-method.md",
+      "source": {
+        "path": "examples/ecom/src/historical_pricing.telos",
+        "selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+        "sha256": "f4beb96bf7ee2c14d017935df123845689d0b7d1089c28779e0cdf65675f5521",
+        "selection_sha256": "0d3c4b88a65e6d4673e51ad434d1dea26408ff14f9fd58bf48a2c5fcb3e65460"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "methodFor selects a Method; checked Message invokes it; result 7000.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/operation-capability/associated-factory/package-case",
+      "chapter": "patterns/behavioral/operation-capability/associated-factory.md",
+      "source": {
+        "path": "examples/ecom/src/historical_pricing.telos",
+        "selection": "associatedVariantConstructionPreservesType",
+        "sha256": "f4beb96bf7ee2c14d017935df123845689d0b7d1089c28779e0cdf65675f5521",
+        "selection_sha256": "7e26f870f2a3b3569b2f594b9463f1516e4098a207303acfe29957ae0260eef7"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Option<Money> Some constructor produces Money(1250); None.value remains None.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-parity/direct-family-parity/package-case",
+      "chapter": "patterns/verification/behavioral-parity/direct-family-parity.md",
+      "source": {
+        "path": "examples/ecom/src/historical_pricing.telos",
+        "selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+        "sha256": "f4beb96bf7ee2c14d017935df123845689d0b7d1089c28779e0cdf65675f5521",
+        "selection_sha256": "0d3c4b88a65e6d4673e51ad434d1dea26408ff14f9fd58bf48a2c5fcb3e65460"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Each callable acquisition and exact invocation returns 7000 in one world.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/operation-capability/selector-pattern-family/package-case",
+      "chapter": "patterns/behavioral/operation-capability/selector-pattern-family.md",
+      "source": {
+        "path": "examples/ecom/src/dispatch_pricing.telos",
+        "selection": "patternFamilyPreservesDistinctSelectors",
+        "sha256": "e8fe94cd55ad340055608a86faf309b9a8472db5eb9e63ee9c6712d11f12b078",
+        "selection_sha256": "26601b54f4f2e42811572ce2cab46b5ed98491e1fb73618e8b3eb51c71e88764"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "price(...) preserves both selectors; shorter call returns physical; quantity:4 gives net 3600.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "capabilities/capability-composition/associated-type-join/package-case",
+      "chapter": "patterns/capabilities/capability-composition/associated-type-join.md",
+      "source": {
+        "path": "examples/ecom/src/capability_workflow.telos",
+        "selection": "associatedTypesComposeAValidatedPricingPipeline",
+        "sha256": "4bfc1f378b6b1668dd824b3d68c01a4113e3fab55c9f0892b3d61460a1205a4d",
+        "selection_sha256": "1ffe18eca5d8c1f857562767b6af6ffac89980f56bef68b03b0f519c15fe41e8"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Pipeline requires A.Output == B.Input; Money(2000) becomes Some(1800); negative input None; runStep agrees.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "dispatch/bilateral-operation/associated-output-operator/package-case",
+      "chapter": "patterns/dispatch/bilateral-operation/associated-output-operator.md",
+      "source": {
+        "path": "examples/ecom/src/commercial_units.telos",
+        "selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+        "sha256": "98f255f43fbe6e02fe3ca386133dbeec008bab9b2d2726b3924176177866531d",
+        "selection_sha256": "bb5be5bd5e7581509fd41d1ef12fa6c9fa4b9ac8c968377287c1774e8e995afc"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "tariffProduct projects Mul<B>::Output; generic rate times 50kg yields numerator 50000.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "dispatch/bilateral-operation/reflected-operator/package-case",
+      "chapter": "patterns/dispatch/bilateral-operation/reflected-operator.md",
+      "source": {
+        "path": "examples/ecom/src/commercial_units.telos",
+        "selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+        "sha256": "98f255f43fbe6e02fe3ca386133dbeec008bab9b2d2726b3924176177866531d",
+        "selection_sha256": "bb5be5bd5e7581509fd41d1ef12fa6c9fa4b9ac8c968377287c1774e8e995afc"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "reflectedTariffProduct projects RMul<A>::Output; mass times rate equals rate times mass, numerator 50000.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "static/dimensional-algebra/unit-indexed-quantity/package-case",
+      "chapter": "patterns/static/dimensional-algebra/unit-indexed-quantity.md",
+      "source": {
+        "path": "examples/ecom/src/commercial_units.telos",
+        "selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+        "sha256": "98f255f43fbe6e02fe3ca386133dbeec008bab9b2d2726b3924176177866531d",
+        "selection_sha256": "bb5be5bd5e7581509fd41d1ef12fa6c9fa4b9ac8c968377287c1774e8e995afc"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "50kg * 10usdPerKg settles to 50000 USD minor units; EUR stays EUR; 2h labor settles to 9000.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "static/dimensional-algebra/custom-numeric-literal/package-case",
+      "chapter": "patterns/static/dimensional-algebra/custom-numeric-literal.md",
+      "source": {
+        "path": "examples/ecom/src/commercial_units.telos",
+        "selection": "commercialSuffixCallsRetainValueClassifiers",
+        "sha256": "98f255f43fbe6e02fe3ca386133dbeec008bab9b2d2726b3924176177866531d",
+        "selection_sha256": "38664183550be8b66122a8171b4a2ae95caa5b1a8bc8b679a71476252ae6a563"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "20usd plus 75usdCents yields 2075; 5eur retains EUR; suffix and function agree.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "static/dimensional-algebra/exact-tariff-settlement/package-case",
+      "chapter": "patterns/static/dimensional-algebra/exact-tariff-settlement.md",
+      "source": {
+        "path": "examples/ecom/src/commercial_units.telos",
+        "selection": "exactChargesRoundOnceAfterAggregation",
+        "sha256": "98f255f43fbe6e02fe3ca386133dbeec008bab9b2d2726b3924176177866531d",
+        "selection_sha256": "e36f779ce85187679680bb644da3a0aeb1b0f2345e71b436d0e1c21c1081822a"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Half-cent rounds to zero; two aggregated halves round to one.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-parity/static-runtime-parity/package-case",
+      "chapter": "patterns/verification/behavioral-parity/static-runtime-parity.md",
+      "source": {
+        "path": "examples/ecom/src/commercial_units.telos",
+        "selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+        "sha256": "98f255f43fbe6e02fe3ca386133dbeec008bab9b2d2726b3924176177866531d",
+        "selection_sha256": "bb5be5bd5e7581509fd41d1ef12fa6c9fa4b9ac8c968377287c1774e8e995afc"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Const-computed and runtime generic direct/reflected products give numerator 50000 and settlement 50000.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/semantic-mirror/product-mirror/package-case",
+      "chapter": "patterns/reflection/semantic-mirror/product-mirror.md",
+      "source": {
+        "path": "examples/ecom/src/schema.telos",
+        "selection": "exactVariantAndSumHaveDifferentStructuralClassification",
+        "sha256": "d46fcd05b6f59819d2b097b36891c3d1fd3c4bdb889eae706e5f2e0467423376",
+        "selection_sha256": "f1cb3fb02be73ae16f0a1b45d0496d418a5dabc8c181dc24f143782632e59ad0"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "Variant is Product; root is Sum with three requirements and four variants.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/structural-derivation/schema-derivation/package-case",
+      "chapter": "patterns/reflection/structural-derivation/schema-derivation.md",
+      "source": {
+        "path": "examples/ecom/src/schema.telos",
+        "selection": "appliedEntityTypesDoNotCollapseToRawClass",
+        "sha256": "d46fcd05b6f59819d2b097b36891c3d1fd3c4bdb889eae706e5f2e0467423376",
+        "selection_sha256": "f2020ea13e26c7acf4722f14d995f509eceef3e5e24174cc51332e36b11600ca"
+      },
+      "intent": "runnable",
+      "status": "unverified",
+      "expected": "USD and EUR descriptors differ; USD value descriptor and hash match static USD descriptor.",
+      "checks": [
+        "check",
+        "test"
+      ],
+      "receipt": null,
+      "blockers": [],
+      "parse_status": "passed",
+      "parse_receipt": "receipts/pattern-package-source-parse.json"
+    }
+  ]
+}

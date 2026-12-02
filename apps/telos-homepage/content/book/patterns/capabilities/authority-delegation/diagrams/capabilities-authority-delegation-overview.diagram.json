@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "capabilities-authority-delegation-overview",
+  "kind": "matrix",
+  "title": "Attenuated receiver authority",
+  "description": "A restricted surface omits operations. A separate revocation gate rejects future calls without revoking the owner.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/authority.md",
+    "apps/telos-homepage/content/book/patterns/capabilities/authority-delegation/README.md"
+  ],
+  "body": {
+    "row_axis": "Receiver",
+    "column_axis": "Operation",
+    "columns": [
+      "balance(_)",
+      "deposit(_, amount:)"
+    ],
+    "rows": [
+      {
+        "label": "Owner target",
+        "cells": [
+          {
+            "label": "Admitted",
+            "status": "selected"
+          },
+          {
+            "label": "Admitted",
+            "status": "selected"
+          }
+        ]
+      },
+      {
+        "label": "Read-only facet",
+        "cells": [
+          {
+            "label": "Admitted",
+            "status": "selected"
+          },
+          {
+            "label": "Omitted",
+            "status": "rejected"
+          }
+        ]
+      },
+      {
+        "label": "Revoked grant",
+        "cells": [
+          {
+            "label": "Denied",
+            "status": "rejected"
+          },
+          {
+            "label": "Denied",
+            "status": "rejected"
+          }
+        ]
+      }
+    ]
+  }
+}

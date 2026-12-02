@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 805" width="900" height="805" role="img" aria-labelledby="restricted-authority-boundaries-title restricted-authority-boundaries-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="restricted-authority-boundaries-title">Owner, delegated surface and admission boundary</title><desc id="restricted-authority-boundaries-desc">Illustrative separation of owner authority, a restricted read-only grant and a dynamic admission gate. A retained reference is not automatically confined by static typing; returned values may carry authority of their own.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Owner, delegated surface and admission boundary</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="102" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Owner domain · Full receiver authority</text>
+<rect x="24" y="118" width="276" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">object</text>
+<text x="36" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Owner target</text>
+<rect x="312" y="118" width="276" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="324" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="324" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">deposit(_, amount:)</text>
+<rect x="600" y="118" width="276" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="612" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="612" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">balance(_)</text>
+<text x="24" y="206" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Delegated surface · Read-only facet</text>
+<rect x="24" y="222" width="420" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="237" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">family</text>
+<text x="36" y="259" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Read-only grant</text>
+<rect x="456" y="222" width="420" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="468" y="237" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">evidence</text>
+<text x="468" y="259" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Revocable admission</text>
+<text x="24" y="310" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Consumer</text>
+<rect x="24" y="326" width="852" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="341" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">object</text>
+<text x="36" y="363" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Client</text>
+<rect x="24" y="399" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="421" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Client</text>
+<rect x="624" y="399" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="636" y="421" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Read-only grant</text>
+<text x="450" y="416" font-size="13" font-weight="600" text-anchor="middle" fill="#182432">Use restricted facet · admitted</text>
+<path d="M276 435 L624 435" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="24" y="457" width="252" height="68" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="479" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Read-only grant</text>
+<rect x="624" y="457" width="252" height="68" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="636" y="479" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Revocable admission</text>
+<text x="450" y="474" font-size="13" font-weight="600" text-anchor="middle" fill="#182432">Check current authority · conditional</text>
+<path d="M276 513 L624 513" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="24" y="535" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="557" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Revocable admission</text>
+<rect x="624" y="535" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="636" y="557" font-size="15" font-weight="600" text-anchor="start" fill="#182432">balance(_)</text>
+<text x="450" y="552" font-size="13" font-weight="600" text-anchor="middle" fill="#182432">Forward admitted read · conditional</text>
+<path d="M276 571 L624 571" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="24" y="593" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="615" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Read-only grant</text>
+<rect x="624" y="593" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="636" y="615" font-size="15" font-weight="600" text-anchor="start" fill="#182432">deposit(_, amount:)</text>
+<text x="450" y="610" font-size="13" font-weight="600" text-anchor="middle" fill="#182432">Omitted selector · denied</text>
+<path d="M276 629 L624 629" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="24" y="651" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="673" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Owner target</text>
+<rect x="624" y="651" width="252" height="48" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="636" y="673" font-size="15" font-weight="600" text-anchor="start" fill="#182432">deposit(_, amount:)</text>
+<text x="450" y="668" font-size="13" font-weight="600" text-anchor="middle" fill="#182432">Owner operation · admitted</text>
+<path d="M276 687 L624 687" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<text x="24" y="733" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Illustrative separation of owner authority, a restricted read-only grant and a dynamic admission gate. A</text>
+<text x="24" y="751" font-size="13" font-weight="400" text-anchor="start" fill="#465566">retained reference is not automatically confined by static typing; returned values may carry authority</text>
+<text x="24" y="769" font-size="13" font-weight="400" text-anchor="start" fill="#465566">of their own.</text>
+</svg>

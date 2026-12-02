@@ -1,0 +1,20 @@
+data RawLine(_ quantity: Int, _ unitPrice: Int)
+data Line private(_ quantity: Int, _ unitPrice: Int)
+
+impl Line {
+  Self.normalize(_ raw: RawLine) -> Option<Line> {
+    if raw.quantity <= 0 or raw.unitPrice < 0 { return None }
+    Some(Line(raw.quantity, raw.unitPrice))
+  }
+
+  subtotal -> Int = quantity * unitPrice
+}
+
+match Line.normalize(RawLine(4, 250)) {
+  Some(line) => System.print(line.subtotal)
+  None => System.print("invalid")
+}
+match Line.normalize(RawLine(0, 250)) {
+  Some(line) => System.print(line.subtotal)
+  None => System.print("invalid")
+}

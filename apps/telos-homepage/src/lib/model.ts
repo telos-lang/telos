@@ -1,0 +1,17 @@
+import type {DiagramModel,DiagramNavigation} from "./diagram-model";
+import {sourceUrl} from "./source-model";
+export type PageLink={kind:"page"|"asset"|"unavailable";id?:string;path?:string;anchor?:string;diagram?:DiagramModel;modelPath?:string;sourcePages?:string[];diagramNavigation?:DiagramNavigation[]};
+export type DocPage={id:string;title:string;body:string;kind:"markdown"|"source";links:Record<string,PageLink>};
+export type NavPage={id:string;title:string;excerpt:string};
+export type InventoryItem={id:string;name:string;kind:string;module:string;group:string;source:string;line:number;signature:string;status:string;exported:boolean};
+export type AtlasNode={id:string;label:string;kind:string;group:string;summary:string;source:string;rank:number};
+export type AtlasEdge={from:string;to:string;kind:string;source:string;label?:string};
+export type Atlas={nodes:AtlasNode[];edges:AtlasEdge[]};
+export type ApiSpan={kind:string;text:string;target?:string;targetEntityKey?:string;ref?:string;anchor?:string};
+export type ApiMember={id:string;anchor:string;name:string;kind:string;group:string;signature:ApiSpan[];summary?:string;body?:string};
+export type ApiSymbol={id:string;identityKey:string;name:string;kind:string;module:string[];signature:ApiSpan[];members:ApiMember[];summary?:string;body?:string};
+export type ApiPackage={id:string;name:string;version:string;summary:string;symbols:ApiSymbol[]};
+export type Snapshot={api:ApiPackage[];pages:DocPage[];book:string[];spec:string[];inventory:InventoryItem[];atlas:Atlas;catalogue:{families:{id:string;title:string;path:string;status:string;recipes:{id:string;title:string;path:string;status:string}[]}[]}};
+export const BOOK="apps/telos-homepage/content/book/";
+export const bookUrl=(id:string,anchor?:string)=>/^packages\/[^/]+\/src\/.*\.telos$/.test(id)?sourceUrl(id,anchor):"/book/"+id.split("/").map(encodeURIComponent).join("/")+(anchor?"#"+encodeURIComponent(anchor):"");
+export const headingId=(text:string)=>text.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu,"").trim().replace(/\s+/g,"-");

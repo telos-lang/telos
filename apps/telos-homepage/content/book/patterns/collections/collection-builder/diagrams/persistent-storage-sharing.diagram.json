@@ -1,0 +1,68 @@
+{
+  "id": "persistent-storage-sharing",
+  "kind": "storage-graph",
+  "title": "Persistent update and shared storage",
+  "description": "Illustrative persistent tree update: a new root and changed branch coexist with the old version, while an unchanged leaf can be shared. This is a storage design illustration, not a claim about exact Map allocation or current implementation layout.",
+  "body": {
+    "nodes": [
+      {
+        "id": "old",
+        "label": "Old root",
+        "kind": "value",
+        "detail": "Original mapping"
+      },
+      {
+        "id": "new",
+        "label": "New root",
+        "kind": "value",
+        "detail": "Updated mapping"
+      },
+      {
+        "id": "left",
+        "label": "Old changed branch",
+        "kind": "data",
+        "detail": "x ↦ 1"
+      },
+      {
+        "id": "changed",
+        "label": "New changed branch",
+        "kind": "data",
+        "detail": "x ↦ 2"
+      },
+      {
+        "id": "shared",
+        "label": "Unchanged branch",
+        "kind": "data",
+        "detail": "y ↦ 3"
+      }
+    ],
+    "references": [
+      {
+        "from": "old",
+        "to": "left",
+        "label": "retained"
+      },
+      {
+        "from": "old",
+        "to": "shared",
+        "label": "shared"
+      },
+      {
+        "from": "new",
+        "to": "changed",
+        "label": "new"
+      },
+      {
+        "from": "new",
+        "to": "shared",
+        "label": "shared"
+      }
+    ]
+  },
+  "scope": "illustrative",
+  "version": 1,
+  "sources": [
+    "docs/spec/lang/traits/collection-capabilities.md",
+    "apps/telos-homepage/content/book/patterns/collections/collection-builder/persistent-update.md"
+  ]
+}

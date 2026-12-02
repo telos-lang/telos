@@ -1,0 +1,138 @@
+{
+  "id": "universe-callable-class-relations",
+  "kind": "relation-graph",
+  "title": "Universe callable class relationships",
+  "description": "Selected nominal superclass declarations in the current Universe sources. UnboundFamily and Method are Object subclasses, whereas Family, BoundMethod and Proceed inherit Function. Ranks organize the drawing; only the labeled edges assert immediate superclass relations.",
+  "body": {
+    "nodes": [
+      {
+        "id": "object",
+        "label": "Object",
+        "kind": "class",
+        "rank": 0
+      },
+      {
+        "id": "function",
+        "label": "Function",
+        "kind": "class",
+        "rank": 1
+      },
+      {
+        "id": "unbound",
+        "label": "UnboundFamily<-S, +P>",
+        "kind": "class",
+        "rank": 2
+      },
+      {
+        "id": "method",
+        "label": "Method<H, Sel, F>",
+        "kind": "class",
+        "rank": 2
+      },
+      {
+        "id": "family",
+        "label": "Family<+P>",
+        "kind": "class",
+        "rank": 2
+      },
+      {
+        "id": "bound",
+        "label": "BoundMethod<H, Sel, F>",
+        "kind": "class",
+        "rank": 2
+      },
+      {
+        "id": "proceed",
+        "label": "Proceed<S, Arm>",
+        "kind": "class",
+        "rank": 2
+      }
+    ],
+    "relations": [
+      {
+        "from": "function",
+        "to": "object",
+        "kind": "superclass"
+      },
+      {
+        "from": "unbound",
+        "to": "object",
+        "kind": "superclass"
+      },
+      {
+        "from": "method",
+        "to": "object",
+        "kind": "superclass"
+      },
+      {
+        "from": "family",
+        "to": "function",
+        "kind": "superclass"
+      },
+      {
+        "from": "bound",
+        "to": "function",
+        "kind": "superclass"
+      },
+      {
+        "from": "proceed",
+        "to": "function",
+        "kind": "superclass"
+      }
+    ]
+  },
+  "version": 1,
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/callable/function.telos",
+    "packages/universe/src/callable/unbound_family.telos",
+    "packages/universe/src/callable/method.telos",
+    "packages/universe/src/callable/family.telos",
+    "docs/spec/lang/dispatch/typed-callables.md"
+  ],
+  "source_links": [
+    {
+      "element": "function",
+      "path": "packages/universe/src/callable/function.telos",
+      "line": 11,
+      "text": "export primitive abstract base class Function is Object {"
+    },
+    {
+      "element": "unbound",
+      "path": "packages/universe/src/callable/unbound_family.telos",
+      "line": 11,
+      "text": "export primitive class UnboundFamily<-S, +P> is Object"
+    },
+    {
+      "element": "method",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 13,
+      "text": "export primitive class Method<H, Sel: Selector, F> is Object"
+    },
+    {
+      "element": "family",
+      "path": "packages/universe/src/callable/family.telos",
+      "line": 11,
+      "text": "export primitive class Family<+P> is Function"
+    },
+    {
+      "element": "bound",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 56,
+      "text": "export primitive class BoundMethod<H, Sel: Selector, F> is Function {}"
+    },
+    {
+      "element": "proceed",
+      "path": "packages/universe/src/callable/function.telos",
+      "line": 45,
+      "text": "export primitive class Proceed<S, Arm |= ArmOf<S>> is Function {"
+    }
+  ],
+  "navigation": [
+    {
+      "element": "object",
+      "kind": "atlas",
+      "target": "object"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "sticky-exhaustion",
+  "kind": "state-machine",
+  "title": "Cursor exhaustion is sticky",
+  "description": "A finite cursor yields an element while available, and once exhausted returns None on every subsequent pull. The model does not define concurrent source mutation.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/collections/iterator/shared-cursor-base.md"
+  ],
+  "body": {
+    "initial": "ready",
+    "states": [
+      {
+        "id": "ready",
+        "label": "Ready",
+        "kind": "class"
+      },
+      {
+        "id": "done",
+        "label": "Exhausted",
+        "kind": "class"
+      }
+    ],
+    "transitions": [
+      {
+        "from": "ready",
+        "to": "ready",
+        "label": "next",
+        "guard": "element available",
+        "effect": "Return Some(element), advance state."
+      },
+      {
+        "from": "ready",
+        "to": "done",
+        "label": "next",
+        "guard": "no element remains",
+        "effect": "Return None."
+      },
+      {
+        "from": "done",
+        "to": "done",
+        "label": "next",
+        "effect": "Return None without another source read."
+      }
+    ]
+  }
+}

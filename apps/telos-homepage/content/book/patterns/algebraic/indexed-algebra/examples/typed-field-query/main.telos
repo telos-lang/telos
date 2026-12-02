@@ -1,0 +1,19 @@
+data Row(_ id: Int, _ name: String)
+
+data Field<T: Type> {
+  Id -> Field<Int>
+  Name -> Field<String>
+}
+
+fn read<T: Type>(_ field: Field<T>, from row: Row) -> T {
+  match field {
+    Id => row.id
+    Name => row.name
+  }
+}
+
+let row = Row(7, "Ada")
+let id: Int = read(Field<Int>::Id, from: row)
+let name: String = read(Field<String>::Name, from: row)
+System.print(id)
+System.print(name)

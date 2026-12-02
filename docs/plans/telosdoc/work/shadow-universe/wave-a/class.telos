@@ -1,0 +1,42 @@
+//! First-class class objects.
+//!
+//! A class declaration introduces a class object that participates in normal
+//! runtime behavior while also denoting the nominal type of its instances.
+
+from .behavior import Behavior
+
+/// The common base type of first-class class objects.
+///
+/// Every Telos class declaration has a corresponding class object. A class
+/// object can be passed as a value, reflected upon, receive class-side
+/// messages, and itself has a runtime class.
+///
+/// In value position, a class name denotes that class object:
+///
+/// ```telos
+/// class User {}
+///
+/// let userClass: Class = User
+/// ```
+///
+/// `User` here is the class object, not an instance of `User`.
+///
+/// A class object also denotes the nominal instance domain of the class and
+/// its subclasses. If `Dog` extends `Animal`, the class object `Animal`
+/// denotes a type that includes both `Animal` instances and `Dog` instances.
+///
+/// ## When to use
+///
+/// Use `Class` when working with class objects without preserving their
+/// represented instance type. Prefer [`Meta`] when an API should retain that
+/// relationship statically.
+///
+/// ## Metaclasses
+///
+/// A class object is itself an object and therefore has an exact runtime
+/// class. That class is its [`Metaclass`]. Class-side behavior follows the
+/// metaclass hierarchy.
+export primitive base class Class is Behavior {
+  /// Allocates an uninitialized instance for internal construction machinery.
+  internal primitive allocate() -> Dynamic
+}

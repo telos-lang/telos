@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "errors-typed-failure-overview",
+  "kind": "organization-map",
+  "title": "Explicit failure alternatives",
+  "description": "A Result-shaped sum separates successful and failed values from raised diagnostics.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/diagnostic/result.md",
+    "apps/telos-homepage/content/book/patterns/errors/typed-failure/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Result<T, E>",
+        "members": [
+          {
+            "label": "Ok(T): successful payload"
+          },
+          {
+            "label": "Error(E): failure payload"
+          }
+        ]
+      },
+      {
+        "label": "Separate boundary",
+        "members": [
+          {
+            "label": "Raised diagnostic: distinct control path"
+          }
+        ]
+      }
+    ]
+  }
+}

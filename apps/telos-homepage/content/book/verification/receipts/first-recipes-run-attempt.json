@@ -1,0 +1,12 @@
+{
+  "recorded_at": "2026-12-01T14:52:17.718830+00:00",
+  "command": [
+    "target/debug/telos",
+    "dev",
+    "run",
+    "docs/dev/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos"
+  ],
+  "observation": "cancelled by documentation agent after prolonged execution with no output; no semantic or runtime outcome established",
+  "process_observation": "01:27 target/debug/telos dev run docs/dev/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos",
+  "status": "inconclusive"
+}

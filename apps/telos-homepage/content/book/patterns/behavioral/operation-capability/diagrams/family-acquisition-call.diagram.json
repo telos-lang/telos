@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "id": "family-acquisition-call",
+  "kind": "sequence",
+  "title": "Bound family acquisition and invocation",
+  "description": "Conceptual live-family acquisition and later invocation. The selected route can depend on admitted arguments at invocation, rather than being frozen at acquisition.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-callables.md",
+    "apps/telos-homepage/content/book/patterns/behavioral/operation-capability/selector-pattern-family.md"
+  ],
+  "body": {
+    "participants": [
+      {
+        "id": "client",
+        "label": "Consumer"
+      },
+      {
+        "id": "family",
+        "label": "Bound Family",
+        "kind": "callable"
+      },
+      {
+        "id": "dispatch",
+        "label": "Live dispatch"
+      },
+      {
+        "id": "receiver",
+        "label": "Receiver",
+        "kind": "class"
+      }
+    ],
+    "messages": [
+      {
+        "from": "client",
+        "to": "family",
+        "label": "acquire selector on receiver",
+        "kind": "call"
+      },
+      {
+        "from": "family",
+        "to": "client",
+        "label": "typed bound value",
+        "kind": "return"
+      },
+      {
+        "from": "client",
+        "to": "family",
+        "label": "invoke(args)",
+        "kind": "call"
+      },
+      {
+        "from": "family",
+        "to": "dispatch",
+        "label": "select admitted route",
+        "kind": "call"
+      },
+      {
+        "from": "dispatch",
+        "to": "receiver",
+        "label": "invoke selected implementation",
+        "kind": "call"
+      },
+      {
+        "from": "receiver",
+        "to": "dispatch",
+        "label": "result",
+        "kind": "return"
+      },
+      {
+        "from": "dispatch",
+        "to": "family",
+        "label": "result",
+        "kind": "return"
+      },
+      {
+        "from": "family",
+        "to": "client",
+        "label": "typed result",
+        "kind": "return"
+      }
+    ],
+    "activations": [
+      {
+        "participant": "family",
+        "start": 0,
+        "end": 1
+      },
+      {
+        "participant": "family",
+        "start": 2,
+        "end": 7
+      },
+      {
+        "participant": "dispatch",
+        "start": 3,
+        "end": 6
+      },
+      {
+        "participant": "receiver",
+        "start": 4,
+        "end": 5
+      }
+    ]
+  }
+}

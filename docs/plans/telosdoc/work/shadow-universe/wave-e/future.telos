@@ -1,0 +1,671 @@
+//! Settle-once asynchronous outcomes and composition.
+//!
+//! [`Future<T>`] represents an eventual value or raised error. Futures can be
+//! awaited, transformed, chained, recovered, combined, raced, and timed out.
+
+from universe.diagnostic.argument import ArgumentError
+from universe.diagnostic.error import TimeoutError
+from universe.system import System
+from .fiber import Fiber
+from .subscription import FutureSubscription
+
+/// A settle-once value representing the eventual outcome of asynchronous work.
+///
+/// A future begins pending and settles exactly once as either:
+///
+/// - fulfilled with a value of type `T`; or
+/// - rejected with an [`Error`].
+///
+/// Once settled, its outcome does not change.
+///
+/// ## Waiting and composition
+///
+/// `await` suspends the current execution until the future settles. A
+/// fulfilled future returns its value; a rejected future re-raises its error.
+///
+/// Prefer composition methods such as `map`, `then`, and recovery operations
+/// when asynchronous work should remain represented as a future rather than
+/// being awaited immediately.
+///
+/// ## Creating asynchronous work
+///
+/// `Future.async` runs a callable asynchronously and returns a future for its
+/// eventual result. Use [`CompletionSource`] when another producer needs to
+/// settle a future explicitly.
+///
+/// @typeparam T — Fulfilled value type.
+export class Future<T> {
+  mut _outcome: Option<Result<T, Error>>
+  mut _registrations
+  mut _nextRegId
+  mut _detachCount
+
+  /// Creates a pending future.
+
+  init Self() {
+    _outcome = None
+    _registrations = List<FutureSubscription>()
+    _nextRegId = 0
+    _detachCount = 0
+  }
+
+  /// Creates an already-fulfilled future containing `v`.
+  ///
+  /// @param v Value to fulfill with.
+
+  init Self.value(_ v: T) {
+    _outcome = None
+    _registrations = List<FutureSubscription>()
+    _nextRegId = 0
+    _detachCount = 0
+    settleValue(v)
+  }
+
+  /// Creates an already-rejected future containing `e`.
+  ///
+  /// @param e Error to reject with.
+
+  init Self.error(_ e: Error) {
+    _outcome = None
+    _registrations = List<FutureSubscription>()
+    _nextRegId = 0
+    _detachCount = 0
+    settleError(e)
+  }
+
+  /// Returns whether this future has settled.
+  isReady -> Bool = _outcome.isSome
+
+  /// Internal settlement transition.
+  internal trySettle(_ outcome: Result<T, Error>) -> Bool {
+    if isReady {
+      return false
+    }
+    _outcome = Option::Some(outcome)
+    let regs = _registrations
+    _registrations = List<FutureSubscription>()
+    let mut i = 0
+    let n = regs.size
+    while i < n {
+      let r = regs.at(i)
+      r.deliver()
+      i = i + 1
+    }
+    true
+  }
+
+  /// Fulfills this future with `v` when it is still pending.
+  ///
+  /// If the future has already settled, this call has no effect.
+  ///
+  /// @returns This future.
+  settleValue(_ v: T) -> Future<T> {
+    let res: Result<T, Error> = Result::Ok(v)
+    trySettle(res)
+    self
+  }
+
+  /// Rejects this future with `e` when it is still pending.
+  ///
+  /// If the future has already settled, this call has no effect.
+  ///
+  /// @returns This future.
+  settleError(_ e: Error) -> Future<T> {
+    let res: Result<T, Error> = Result::Error(e)
+    trySettle(res)
+    self
+  }
+
+  /// Returns the fulfilled value, when available.
+  ///
+  /// Pending and rejected futures both return `None`.
+  value -> Option<T> {
+    match _outcome {
+      Option::Some(out) => {
+        match out {
+          Result::Ok(v) => Option<T>::Some(v)
+          _ => Option<T>::None
+        }
+      }
+      _ => Option<T>::None
+    }
+  }
+
+  /// Returns the complete settled outcome.
+  ///
+  /// @returns `Some(Ok(value))` when fulfilled, `Some(Error(error))` when
+  /// rejected, or `None` while pending.
+  outcome -> Option<Result<T, Error>> {
+    _outcome
+  }
+
+  // Amortized compaction to discard detached registration tombstones.
+  private compactRegistrations() -> Unit {
+    let compacted = List<FutureSubscription>()
+    let mut i = 0
+    let n = _registrations.size
+    while i < n {
+      let r = _registrations.at(i)
+      if r.isActive {
+        compacted.rawPush(r)
+      }
+      i = i + 1
+    }
+    _registrations = compacted
+    ()
+  }
+
+  /// Internal subscription seam for callbacks.
+  internal subscribeReady(_ callback: () -> Unit) -> FutureSubscription {
+    let regId = _nextRegId
+    _nextRegId = _nextRegId + 1
+
+    let reg = FutureSubscription.callback(
+      regId,
+      callback
+    ) {
+      _detachCount = _detachCount + 1
+      if _detachCount >= 16 {
+        compactRegistrations()
+        _detachCount = 0
+      }
+    }
+
+
+    if isReady {
+      reg.deliver()
+      return reg
+    }
+
+    _registrations.rawPush(reg)
+    if isReady {
+      reg.deliver()
+    }
+    reg
+  }
+
+  /// Suspends until this future settles.
+  ///
+  /// @returns The fulfilled value.
+  /// @raises Error — Re-raises the rejection error when this future is rejected.
+  await -> T {
+    while not isReady {
+      let current = Fiber.current
+      if current.isRoot {
+        System.runScheduled()
+      } else {
+        let generation = current.preparePark()
+        if isReady {
+          break
+        }
+        let regId = _nextRegId
+        _nextRegId = _nextRegId + 1
+        let reg = FutureSubscription.fiber(
+          regId,
+          current,
+          generation
+        ) {
+          _detachCount = _detachCount + 1
+          if _detachCount >= 16 {
+            compactRegistrations()
+            _detachCount = 0
+          }
+        }
+
+        _registrations.rawPush(reg)
+        try {
+          current.park(generation)
+        } catch e {
+          reg.detach()
+          e.raise()
+        }
+      }
+    }
+
+    match _outcome {
+      Option::Some(out) => {
+        match out {
+          Result::Ok(v) => v
+          Result::Error(e) => e.raise()
+        }
+      }
+      _ => {
+        Error("await: future settled without outcome").raise()
+      }
+    }
+  }
+
+  // Runs `action` to terminal completion and invokes the matching callback.
+
+  private Self.runToTerminal<U>(_ action: () -> U, _ onSuccess: (U) -> Unit, _ onError: (Error) -> Unit) -> Fiber {
+    let fiber = Fiber(action)
+    fiber.onComplete(|| {
+      let error = fiber.error
+      if error.isSome {
+        onError.call(error.unwrap)
+      } else {
+        onSuccess.call(fiber.terminalValue)
+      }
+    })
+    System.schedule(fiber)
+    fiber
+  }
+
+  /// Executes an asynchronous block on a new fiber, returning a `Future` for its result.
+  ///
+  /// @typeparam U Return type of the asynchronous action.
+  /// @param action Block to execute asynchronously.
+  /// @returns Future tracking execution of the action.
+
+  Self.async<U>(_ action: () -> U) -> Future<U> {
+    let result: Future<U> = Future()
+    Future.runToTerminal(
+      action,
+      |value| { result.settleValue(value); () },
+      |error| { result.settleError(error); () }
+    )
+    result
+  }
+
+  /// Transforms the fulfilled value of this future with a synchronous function.
+  ///
+  /// @typeparam U Target transformed value type.
+  /// @param callback Function mapping `T` to `U`.
+  /// @returns A new future resolving to the transformed value.
+  map<U>(_ callback: (T) -> U) -> Future<U> {
+    let result: Future<U> = Future()
+    subscribeReady(|| {
+      match _outcome {
+        Option::Some(out) => {
+          match out {
+            Result::Ok(v) => {
+              Future.runToTerminal(
+                || { callback.call(v) },
+                |value| { result.settleValue(value); () },
+                |error| { result.settleError(error); () }
+              )
+              ()
+            }
+            Result::Error(e) => {
+              result.settleError(e)
+              ()
+            }
+          }
+        }
+        _ => ()
+      }
+      ()
+    })
+    result
+  }
+
+  /// Chains an asynchronous computation after this future fulfills.
+  ///
+  /// @typeparam U Value type of the subsequent future.
+  /// @param callback Function returning a new future from the fulfilled value.
+  /// @returns A future tracking the chained computation.
+  then<U>(_ callback: (T) -> Future<U>) -> Future<U> {
+    let result: Future<U> = Future()
+    subscribeReady(|| {
+      match _outcome {
+        Option::Some(out) => {
+          match out {
+            Result::Ok(v) => {
+              Future.runToTerminal(
+                || {
+                  let next = callback.call(v)
+                  if next == result { throw Error("Future callback cannot adopt its own result") }
+                  next.await
+                },
+                |value| { result.settleValue(value); () },
+                |error| { result.settleError(error); () }
+              )
+              ()
+            }
+            Result::Error(e) => {
+              result.settleError(e)
+              ()
+            }
+          }
+        }
+        _ => ()
+      }
+      ()
+    })
+    result
+  }
+
+  /// Recovers from a rejection by computing a fallback value of type `T`.
+  ///
+  /// @param callback Error recovery function returning `T`.
+  /// @returns A future recovering to a valid value on error.
+  catch(_ callback: (Error) -> T) -> Future<T> {
+    let result: Future<T> = Future()
+    subscribeReady(|| {
+      match _outcome {
+        Option::Some(out) => {
+          match out {
+            Result::Ok(v) => {
+              result.settleValue(v)
+              ()
+            }
+            Result::Error(e) => {
+              Future.runToTerminal(
+                || { callback.call(e) },
+                |value| { result.settleValue(value); () },
+                |error| { result.settleError(error); () }
+              )
+              ()
+            }
+          }
+        }
+        _ => ()
+      }
+      ()
+    })
+    result
+  }
+
+  /// Recovers from a rejection using an asynchronous fallback operation.
+  ///
+  /// @param callback Error recovery function returning `Future<T>`.
+  /// @returns A future tracking the recovery operation.
+  recoverWith(_ callback: (Error) -> Future<T>) -> Future<T> {
+    let result: Future<T> = Future()
+    subscribeReady(|| {
+      match _outcome {
+        Option::Some(out) => {
+          match out {
+            Result::Ok(v) => {
+              result.settleValue(v)
+              ()
+            }
+            Result::Error(e) => {
+              Future.runToTerminal(
+                || {
+                  let next = callback.call(e)
+                  if next == result { throw Error("Future callback cannot adopt its own result") }
+                  next.await
+                },
+                |value| { result.settleValue(value); () },
+                |error| { result.settleError(error); () }
+              )
+              ()
+            }
+          }
+        }
+        _ => ()
+      }
+      ()
+    })
+    result
+  }
+
+  /// Flattens a nested future `Future<Future<U>>` into `Future<U>`.
+  ///
+  /// @typeparam U Value type of inner future.
+  /// @param nested Outer future containing an inner future.
+  /// @returns Flattened future.
+
+  Self.flatten<U>(_ nested: Future<Future<U>>) -> Future<U> {
+    nested.then(|inner| inner)
+  }
+
+  /// Waits for all input futures to fulfill, or rejects with the first observed rejection.
+  ///
+  /// @typeparam U Element value type.
+  /// @param inputs List of futures to await.
+  /// @returns Future resolving to a list of fulfilled values.
+
+  Self.all<U>(_ inputs: List<Future<U>>) -> Future<List<U>> {
+    let n = inputs.size
+    if n == 0 {
+      return Future.value(List<U>())
+    }
+    let result: Future<List<U>> = Future()
+    let mut remaining = n
+    let values = List<Option<U>>()
+    let mut idx = 0
+    while idx < n {
+      values.rawPush(Option<U>::None)
+      idx = idx + 1
+    }
+    let mut settled = false
+    let subs = List<FutureSubscription>()
+
+    let mut i = 0
+    while i < n {
+      if settled {
+        break
+      }
+      let index = i
+      let input: Future<U> = inputs.at(i)
+      let sub = input.subscribeReady(|| {
+        if settled {
+          return ()
+        }
+        match input.outcome {
+          Option::Some(out) => {
+            match out {
+              Result::Ok(v) => {
+                if not settled {
+                  values.at(index, put: Option<U>::Some(v))
+                  remaining = remaining - 1
+                  if remaining == 0 {
+                    settled = true
+                    let completed = List<U>()
+                    let mut j = 0
+                    while j < n {
+                      completed.rawPush(values.at(j).unwrap)
+                      j = j + 1
+                    }
+                    result.settleValue(completed)
+                  }
+                }
+                ()
+              }
+              Result::Error(e) => {
+                if not settled {
+                  settled = true
+                  let mut j = 0
+                  while j < subs.size {
+                    let s = subs.at(j)
+                    s.detach()
+                    j = j + 1
+                  }
+                  result.settleError(e)
+                }
+                ()
+              }
+            }
+          }
+          _ => ()
+        }
+        ()
+      })
+      subs.rawPush(sub)
+      if settled {
+        sub.detach()
+      }
+      i = i + 1
+    }
+
+    result
+  }
+
+  /// Waits for all input futures to settle, preserving outcome order as `List<Result<U, Error>>`.
+  ///
+  /// @typeparam U Element value type.
+  /// @param inputs List of futures to monitor.
+  /// @returns Future resolving to a list of settlement results.
+
+  Self.allSettled<U>(_ inputs: List<Future<U>>) -> Future<List<Result<U, Error>>> {
+    let n = inputs.size
+    if n == 0 {
+      return Future.value(List<Result<U, Error>>())
+    }
+    let result: Future<List<Result<U, Error>>> = Future()
+    let mut remaining = n
+    let outcomes = List<Option<Result<U, Error>>>()
+    let mut idx = 0
+    while idx < n {
+      outcomes.rawPush(Option<Result<U, Error>>::None)
+      idx = idx + 1
+    }
+    let subs = List<FutureSubscription>()
+
+    let mut i = 0
+    while i < n {
+      let index = i
+      let input: Future<U> = inputs.at(i)
+      let sub = input.subscribeReady(|| {
+        match input.outcome {
+          Option::Some(out) => {
+            outcomes.at(index, put: Option<Result<U, Error>>::Some(out))
+            remaining = remaining - 1
+            if remaining == 0 {
+              let completed = List<Result<U, Error>>()
+              let mut j = 0
+              while j < n {
+                completed.rawPush(outcomes.at(j).unwrap)
+                j = j + 1
+              }
+              result.settleValue(completed)
+            }
+            ()
+          }
+          _ => ()
+        }
+        ()
+      })
+      subs.rawPush(sub)
+      i = i + 1
+    }
+
+    result
+  }
+
+  /// Races input futures against each other; first observed settlement wins.
+  ///
+  /// @typeparam U Element value type.
+  /// @param inputs List of futures to race.
+  /// @returns Future reflecting the winning outcome.
+
+  Self.race<U>(_ inputs: List<Future<U>>) -> Future<U> {
+    let n = inputs.size
+    if n == 0 {
+      return Future.error(ArgumentError("Future.race: cannot race on an empty list"))
+    }
+    let result: Future<U> = Future()
+    let mut settled = false
+    let subs = List<FutureSubscription>()
+
+    let mut i = 0
+    while i < n {
+      if settled {
+        break
+      }
+      let index = i
+      let input: Future<U> = inputs.at(i)
+      let sub = input.subscribeReady(|| {
+        if settled {
+          return ()
+        }
+        match input.outcome {
+          Option::Some(out) => {
+            settled = true
+            let mut j = 0
+            while j < subs.size {
+              let s = subs.at(j)
+              s.detach()
+              j = j + 1
+            }
+            match out {
+              Result::Ok(v) => {
+                result.settleValue(v)
+                ()
+              }
+              Result::Error(e) => {
+                result.settleError(e)
+                ()
+              }
+            }
+          }
+          _ => ()
+        }
+        ()
+      })
+      subs.rawPush(sub)
+      if settled {
+        sub.detach()
+      }
+      i = i + 1
+    }
+
+    result
+  }
+
+  /// Returns a future that rejects with `TimeoutError` if this future does not settle within `duration`.
+  ///
+  /// @param duration Maximum allowed waiting duration.
+  /// @returns A future bounded by the specified timeout.
+  timeout(_ duration: Duration) -> Future<T> {
+    if duration.isNegative {
+      throw ArgumentError("Future#timeout: duration must be non-negative")
+    }
+    if isReady {
+      return self
+    }
+    let result: Future<T> = Future()
+    let mut settled = false
+    let mut sourceSub: Option<FutureSubscription> = Option<FutureSubscription>::None
+    let mut timerSub: Option<FutureSubscription> = Option<FutureSubscription>::None
+
+    let timer = System.sleep(duration)
+
+    sourceSub = Option<FutureSubscription>::Some(subscribeReady(|| {
+      if not settled {
+        settled = true
+        if timerSub.isSome {
+          timerSub.unwrap.detach()
+        }
+        match outcome {
+          Option::Some(out) => {
+            match out {
+              Result::Ok(v) => {
+                result.settleValue(v)
+                ()
+              }
+              Result::Error(e) => {
+                result.settleError(e)
+                ()
+              }
+            }
+          }
+          _ => ()
+        }
+      }
+      ()
+    }))
+
+    if not settled {
+      timerSub = Option<FutureSubscription>::Some(timer.subscribeReady(|| {
+        if not settled {
+          settled = true
+          if sourceSub.isSome {
+            sourceSub.unwrap.detach()
+          }
+          result.settleError(TimeoutError("Future timed out after " + duration.toString))
+        }
+        ()
+      }))
+      if settled {
+        if timerSub.isSome {
+          timerSub.unwrap.detach()
+        }
+      }
+    }
+
+    result
+  }
+}

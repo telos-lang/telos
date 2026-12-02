@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 653" width="650" height="653" role="img" aria-labelledby="semantic-relations-title semantic-relations-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="semantic-relations-title">Three different semantic relationships</title><desc id="semantic-relations-desc">Illustrative application type. Nominal ancestry, conformance evidence and structural subtyping are distinct relationships. The labels identify the relation independently of line color.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Three different semantic relationships</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<path d="M325.0 232 L325.0 142" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="332.0" y="177.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#315B99"/>
+<text x="347.0" y="191.0" font-size="11" font-weight="600" text-anchor="middle" fill="#315B99">is</text>
+<path d="M313.0 309 L313.0 389 L183.0 389 L183.0 399" fill="none" stroke="#7452A4" stroke-width="1.6" stroke-dasharray="6 3" marker-end="url(#arrow-7452A4)"/>
+<rect x="320.0" y="339.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#7452A4"/>
+<text x="335.0" y="353.0" font-size="11" font-weight="600" text-anchor="middle" fill="#7452A4">|=</text>
+<path d="M337.0 309 L337.0 389 L467.0 389 L467.0 399" fill="none" stroke="#16715B" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#arrow-16715B)"/>
+<rect x="344.0" y="363.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#16715B"/>
+<text x="359.0" y="377.0" font-size="11" font-weight="600" text-anchor="middle" fill="#16715B">&lt;:</text>
+<rect x="205" y="87" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="217" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="217" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Object</text>
+<rect x="205" y="232" width="240" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="217" y="247" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="217" y="269" font-size="15" font-weight="600" text-anchor="start" fill="#182432">MemoryOrderStore</text>
+<text x="217" y="291" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Concrete provider</text>
+<rect x="63" y="399" width="240" height="77" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="75" y="414" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">trait</text>
+<text x="75" y="436" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Readable</text>
+<text x="75" y="458" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Item = Order</text>
+<rect x="347" y="399" width="240" height="77" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="359" y="414" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">protocol</text>
+<text x="359" y="436" font-size="15" font-weight="600" text-anchor="start" fill="#182432">OrderReader</text>
+<text x="359" y="458" font-size="12" font-weight="400" text-anchor="start" fill="#465566">find(_) → Option&lt;Order&gt;</text>
+<text x="24" y="521" font-size="12" font-weight="400" text-anchor="start" fill="#465566">MemoryOrderStore  is  →  Object</text>
+<text x="24" y="538" font-size="12" font-weight="400" text-anchor="start" fill="#465566">MemoryOrderStore  |=  →  Readable</text>
+<text x="24" y="555" font-size="12" font-weight="400" text-anchor="start" fill="#465566">MemoryOrderStore  &lt;:  →  OrderReader</text>
+<text x="24" y="581" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Illustrative application type. Nominal ancestry, conformance evidence and</text>
+<text x="24" y="599" font-size="13" font-weight="400" text-anchor="start" fill="#465566">structural subtyping are distinct relationships. The labels identify the</text>
+<text x="24" y="617" font-size="13" font-weight="400" text-anchor="start" fill="#465566">relation independently of line color.</text>
+</svg>

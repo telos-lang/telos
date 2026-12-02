@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "id": "strict-zip-state",
+  "kind": "state-machine",
+  "title": "Strict zip termination and mismatch",
+  "description": "Illustrative control paths: two values yield a pair, two exhausted inputs end iteration, unequal exhaustion reports a mismatch. Failure endpoint represents the reported error, not a specified post-error recovery policy.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/traits/iteration.md",
+    "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/strict-zip.md"
+  ],
+  "body": {
+    "initial": "active",
+    "states": [
+      {
+        "id": "active",
+        "label": "Pull both cursors",
+        "kind": "class"
+      },
+      {
+        "id": "done",
+        "label": "Exhausted",
+        "kind": "class"
+      },
+      {
+        "id": "error",
+        "label": "Length mismatch",
+        "kind": "value",
+        "terminal": true
+      }
+    ],
+    "transitions": [
+      {
+        "from": "active",
+        "to": "active",
+        "label": "next",
+        "guard": "Some / Some",
+        "effect": "Yield pair."
+      },
+      {
+        "from": "active",
+        "to": "done",
+        "label": "next",
+        "guard": "None / None",
+        "effect": "Return None."
+      },
+      {
+        "from": "active",
+        "to": "error",
+        "label": "next",
+        "guard": "Some / None or None / Some",
+        "effect": "Report ZipLengthMismatchError."
+      },
+      {
+        "from": "done",
+        "to": "done",
+        "label": "next",
+        "effect": "Return None."
+      }
+    ]
+  }
+}

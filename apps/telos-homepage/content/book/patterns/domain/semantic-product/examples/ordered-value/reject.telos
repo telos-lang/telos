@@ -1,0 +1,7 @@
+data Point(_ x: Int, _ y: Int)
+
+impl Point {
+  moved(_ dx: Int, _ dy: Int) -> Point = Point(x + dx, y + dy)
+}
+
+let invalid = Point(3, "four")

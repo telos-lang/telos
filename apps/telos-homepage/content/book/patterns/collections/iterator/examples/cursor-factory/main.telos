@@ -1,0 +1,11 @@
+let values = List<Int>()
+values.append(4)
+values.append(9)
+
+let first = values.iter
+let second = values.iter
+System.print(first.next.unwrap)
+System.print(first.next.unwrap)
+System.print(second.next.unwrap)
+System.print(first.next.isNone)
+System.print(first.next.isNone)

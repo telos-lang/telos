@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 825" width="660" height="825" role="img" aria-labelledby="strict-zip-state-title strict-zip-state-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="strict-zip-state-title">Strict zip termination and mismatch</title><desc id="strict-zip-state-desc">Illustrative control paths: two values yield a pair, two exhausted inputs end iteration, unequal exhaustion reports a mismatch. Failure endpoint represents the reported error, not a specified post-error recovery policy.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Strict zip termination and mismatch</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<circle cx="330.0" cy="106" r="5" fill="#586574"/>
+<path d="M330.0 112 L330.0 135" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<path d="M440.0 173.5 L450.0 173.5 L450.0 125 L330.0 125 L330.0 135" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="457.0" y="139.25" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="479.0" y="153.25" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">next</text>
+<path d="M318.0 212 L318.0 302 L186.0 302 L186.0 312" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="325.0" y="247.0" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="347.0" y="261.0" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">next</text>
+<path d="M342.0 212 L342.0 302 L486.0 302 L486.0 312" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="349.0" y="274.0" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="371.0" y="288.0" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">next</text>
+<path d="M284.0 350.5 L294.0 350.5 L294.0 262 L162.0 262 L162.0 312" fill="none" stroke="#586574" stroke-width="1.6" marker-end="url(#arrow-586574)"/>
+<rect x="206.0" y="252.0" width="44" height="20" rx="5" fill="#FFFFFF" stroke="#A8B1BE"/>
+<text x="228.0" y="266.0" font-size="11" font-weight="600" text-anchor="middle" fill="#182432">next</text>
+<rect x="220.0" y="135" width="220" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="232.0" y="150" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="232.0" y="172" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Pull both cursors</text>
+<text x="232.0" y="194" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Initial state</text>
+<rect x="64.0" y="312" width="220" height="77" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="76.0" y="327" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="76.0" y="349" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Exhausted</text>
+<text x="76.0" y="371" font-size="12" font-weight="400" text-anchor="start" fill="#465566">State</text>
+<rect x="372.0" y="308" width="228" height="85" rx="11" fill="#FFFFFF" stroke="#657383"/>
+<rect x="376.0" y="312" width="220" height="77" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="388.0" y="327" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">value</text>
+<text x="388.0" y="349" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Length mismatch</text>
+<text x="388.0" y="371" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Terminal</text>
+<text x="24" y="434" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Transition inventory</text>
+<text x="24" y="469" font-size="13" font-weight="600" text-anchor="start" fill="#182432">1. Pull both cursors → Pull both cursors · next</text>
+<text x="40" y="490" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Guard: Some / Some</text>
+<text x="40" y="511" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Yield pair.</text>
+<text x="24" y="543" font-size="13" font-weight="600" text-anchor="start" fill="#182432">2. Pull both cursors → Exhausted · next</text>
+<text x="40" y="564" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Guard: None / None</text>
+<text x="40" y="585" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Return None.</text>
+<text x="24" y="617" font-size="13" font-weight="600" text-anchor="start" fill="#182432">3. Pull both cursors → Length mismatch · next</text>
+<text x="40" y="638" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Guard: Some / None or None / Some</text>
+<text x="40" y="659" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Report ZipLengthMismatchError.</text>
+<text x="24" y="691" font-size="13" font-weight="600" text-anchor="start" fill="#182432">4. Exhausted → Exhausted · next</text>
+<text x="40" y="712" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Effect: Return None.</text>
+<text x="24" y="753" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Illustrative control paths: two values yield a pair, two exhausted inputs</text>
+<text x="24" y="771" font-size="13" font-weight="400" text-anchor="start" fill="#465566">end iteration, unequal exhaustion reports a mismatch. Failure endpoint</text>
+<text x="24" y="789" font-size="13" font-weight="400" text-anchor="start" fill="#465566">represents the reported error, not a specified post-error recovery policy.</text>
+</svg>

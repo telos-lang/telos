@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 522" width="850" height="522" role="img" aria-labelledby="tuple-prefix-lanes-title tuple-prefix-lanes-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="tuple-prefix-lanes-title">Tuple prefix and positional expansion</title><desc id="tuple-prefix-lanes-desc">Illustrative ordered shape construction: a fixed prefix is followed by the remaining positional coordinates. Keyed coordinates are not implicitly converted into positions.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Tuple prefix and positional expansion</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">ILLUSTRATIVE</text>
+<text x="24" y="102" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Prefix · positional</text>
+<rect x="24" y="120" width="802" height="62" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="142" font-size="15" font-weight="600" text-anchor="start" fill="#182432">OrderId</text>
+<text x="36" y="164" font-size="12" font-weight="400" text-anchor="start" fill="#465566">First coordinate</text>
+<text x="24" y="221" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Remaining tuple · positional</text>
+<rect x="24" y="239" width="396" height="62" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="261" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Money</text>
+<text x="36" y="283" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Amount</text>
+<rect x="430" y="239" width="396" height="62" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="442" y="261" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Bool</text>
+<text x="442" y="283" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Flag</text>
+<text x="24" y="340" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Expanded tuple · positional</text>
+<rect x="24" y="358" width="260" height="62" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="380" font-size="15" font-weight="600" text-anchor="start" fill="#182432">OrderId</text>
+<text x="36" y="402" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Prefix</text>
+<rect x="294" y="358" width="260" height="62" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="306" y="380" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Money</text>
+<text x="306" y="402" font-size="12" font-weight="400" text-anchor="start" fill="#465566">From remaining tuple</text>
+<rect x="564" y="358" width="260" height="62" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="576" y="380" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Bool</text>
+<text x="576" y="402" font-size="12" font-weight="400" text-anchor="start" fill="#465566">From remaining tuple</text>
+<text x="24" y="468" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Illustrative ordered shape construction: a fixed prefix is followed by the remaining positional</text>
+<text x="24" y="486" font-size="13" font-weight="400" text-anchor="start" fill="#465566">coordinates. Keyed coordinates are not implicitly converted into positions.</text>
+</svg>

@@ -1,0 +1,3129 @@
+{
+  "schema_version": 1,
+  "scope": "Editorial chapter catalogue; verification fields record observed evidence independently of authoring status",
+  "families": [
+    {
+      "id": "domain/semantic-scalars",
+      "title": "Semantic Scalar",
+      "path": "domain/semantic-scalars/README.md",
+      "status": "head-draft",
+      "intent": "Model distinctions independently of representation.",
+      "legacy_ids": [
+        "D01",
+        "D08"
+      ],
+      "source_seed": "examples/ecom/src/foundation.telos",
+      "spec_owner": "docs/spec/lang/product/model.md",
+      "recipes": [
+        {
+          "id": "domain/semantic-scalars/nominal-identifier",
+          "title": "Nominal Identifier",
+          "path": "domain/semantic-scalars/nominal-identifier.md",
+          "scenario": "OrderId and CustomerId; reject accidental interchange",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/foundation.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/semantic-scalars/phantom-indexed-identifier",
+          "title": "Phantom-Indexed Identifier",
+          "path": "domain/semantic-scalars/phantom-indexed-identifier.md",
+          "scenario": "EntityId<ProductKey> vs WarehouseKey; negative fixture",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/foundation.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/semantic-scalars/static-indexed-amount",
+          "title": "Static-Indexed Amount",
+          "path": "domain/semantic-scalars/static-indexed-amount.md",
+          "scenario": "USD vs EUR fiscal amounts; reject mixed addition",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/fiscal.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/static-indexed-amount",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        }
+      ],
+      "existing_drafts": [
+        "domain/semantic-scalars.md"
+      ],
+      "representative_source": "apps/telos-homepage/content/book/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/semantic-product",
+      "title": "Semantic Product",
+      "path": "domain/semantic-product/README.md",
+      "status": "head-draft",
+      "intent": "Choose domain-owned structural state and coordinates.",
+      "legacy_ids": [
+        "D02"
+      ],
+      "source_seed": "examples/ecom/src/product_shapes.telos",
+      "spec_owner": "docs/spec/lang/product/model.md",
+      "recipes": [
+        {
+          "id": "domain/semantic-product/ordered-value",
+          "title": "Ordered Value",
+          "path": "domain/semantic-product/ordered-value.md",
+          "scenario": "Point or money; positional coordinates and exact identity",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/semantic-product/keyed-value",
+          "title": "Keyed Value",
+          "path": "domain/semantic-product/keyed-value.md",
+          "scenario": "Named address or order metadata; field identity",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/keyed-value",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/semantic-product/computed-property",
+          "title": "Computed Property",
+          "path": "domain/semantic-product/computed-property.md",
+          "scenario": "Purchase terms total; no extra semantic storage",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/computed-property",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/domain/semantic-product/examples/ordered-value/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/validated-construction",
+      "title": "Validated Construction",
+      "path": "domain/validated-construction/README.md",
+      "status": "head-draft",
+      "intent": "Restrict creation and preserve domain invariants.",
+      "legacy_ids": [
+        "D03"
+      ],
+      "source_seed": "examples/ecom/src/inventory.telos",
+      "spec_owner": "docs/spec/lang/product/construction.md",
+      "recipes": [
+        {
+          "id": "domain/validated-construction/smart-constructor",
+          "title": "Smart Constructor",
+          "path": "domain/validated-construction/smart-constructor.md",
+          "scenario": "StockBalance.open; reject negative stock and private construction",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/inventory.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/smart-constructor",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/validated-construction/invariant-preserving-transition",
+          "title": "Invariant-Preserving Transition",
+          "path": "domain/validated-construction/invariant-preserving-transition.md",
+          "scenario": "Reserve, ship, release; verify balance law",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/inventory.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/invariant-preserving-transition",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/validated-construction/validated-boundary-value",
+          "title": "Validated Boundary Value",
+          "path": "domain/validated-construction/validated-boundary-value.md",
+          "scenario": "ValidateAmount; raw versus validated amount",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/inventory.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/validated-boundary-value",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        }
+      ],
+      "existing_drafts": [
+        "domain/validated-construction.md"
+      ],
+      "representative_source": "apps/telos-homepage/content/book/patterns/domain/validated-construction/examples/smart-constructor/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/closed-sum",
+      "title": "Closed Sum",
+      "path": "domain/closed-sum/README.md",
+      "status": "head-draft",
+      "intent": "Model exhaustive alternatives and shared contracts.",
+      "legacy_ids": [
+        "D04",
+        "D05"
+      ],
+      "source_seed": "examples/ecom/src/authorization.telos",
+      "spec_owner": "docs/spec/lang/product/sums-and-variants.md",
+      "recipes": [
+        {
+          "id": "domain/closed-sum/case-specific-payload",
+          "title": "Case-Specific Payload",
+          "path": "domain/closed-sum/case-specific-payload.md",
+          "scenario": "Payment outcome; each variant has only meaningful fields",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/authorization.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/case-specific-payload",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/closed-sum/shared-variant-contract",
+          "title": "Shared Variant Contract",
+          "path": "domain/closed-sum/shared-variant-contract.md",
+          "scenario": "Event source across differently shaped variants",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/authorization.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/shared-variant-contract",
+          "verification": "unverified",
+          "parse_status": "failed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/closed-sum/variant-specific-behavior",
+          "title": "Variant-Specific Behavior",
+          "path": "domain/closed-sum/variant-specific-behavior.md",
+          "scenario": "Expression cases with shared evaluation requirement",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/authorization.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/variant-specific-behavior",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/domain/closed-sum/examples/case-specific-payload/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "domain/type-state",
+      "title": "Type-State",
+      "path": "domain/type-state/README.md",
+      "status": "head-draft",
+      "intent": "Represent permitted lifecycle stages in types without claiming linearity.",
+      "legacy_ids": [
+        "D06"
+      ],
+      "source_seed": "examples/ecom/src/procurement.telos",
+      "spec_owner": "docs/spec/lang/product/sums-and-variants.md",
+      "recipes": [
+        {
+          "id": "domain/type-state/indexed-lifecycle",
+          "title": "Indexed Lifecycle",
+          "path": "domain/type-state/indexed-lifecycle.md",
+          "scenario": "PurchaseOrder requisition to approved; reject wrong phase",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/procurement.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "domain/type-state/transition-witness",
+          "title": "Transition Witness",
+          "path": "domain/type-state/transition-witness.md",
+          "scenario": "Evidence linking approved input and next phase",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/procurement.telos",
+          "implementation_reference": "examples/ecom/src/procurement.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "domain/type-state/stateful-resource-gate",
+          "title": "Stateful Resource Gate",
+          "path": "domain/type-state/stateful-resource-gate.md",
+          "scenario": "Closed session rejects stale capability dynamically",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/procurement.telos",
+          "implementation_reference": "packages/weave/src/intercept/gate.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/domain/type-state/examples/indexed-lifecycle/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "algebraic/indexed-algebra",
+      "title": "Indexed Algebra",
+      "path": "algebraic/indexed-algebra/README.md",
+      "status": "head-draft",
+      "intent": "Preserve case-specific type relationships through an algebra.",
+      "legacy_ids": [
+        "D07",
+        "A01",
+        "A02",
+        "A03"
+      ],
+      "source_seed": "examples/ecom/src/commands.telos",
+      "spec_owner": "docs/spec/lang/product/sums-and-variants.md",
+      "recipes": [
+        {
+          "id": "algebraic/indexed-algebra/typed-expression-tree",
+          "title": "Typed Expression Tree",
+          "path": "algebraic/indexed-algebra/typed-expression-tree.md",
+          "scenario": "Parser AST with result index; evaluate exact result",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/commands.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-expression-tree",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "algebraic/indexed-algebra/typed-field-query",
+          "title": "Typed Field Query",
+          "path": "algebraic/indexed-algebra/typed-field-query.md",
+          "scenario": "OrderField<T>; query returns matching value type",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/commands.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "algebraic/indexed-algebra/typed-command-response",
+          "title": "Typed Command–Response",
+          "path": "algebraic/indexed-algebra/typed-command-response.md",
+          "scenario": "Command<R>; interpret returns R",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/commands.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-command-response",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "algebraic/indexed-algebra/existential-case-package",
+          "title": "Existential Case Package",
+          "path": "algebraic/indexed-algebra/existential-case-package.md",
+          "scenario": "Comparison query carries hidden element type and evidence",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/commands.telos",
+          "implementation_reference": "examples/ecom/src/query.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/algebraic/indexed-algebra/examples/typed-field-query/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "algebraic/interpreter",
+      "title": "Interpreter",
+      "path": "algebraic/interpreter/README.md",
+      "status": "head-draft",
+      "intent": "Separate description of computation from execution.",
+      "legacy_ids": [
+        "A04"
+      ],
+      "source_seed": "examples/ecom/src/commands.telos",
+      "spec_owner": "docs/spec/lang/product/sums-and-variants.md",
+      "recipes": [
+        {
+          "id": "algebraic/interpreter/pure-interpreter",
+          "title": "Pure Interpreter",
+          "path": "algebraic/interpreter/pure-interpreter.md",
+          "scenario": "Evaluate expression or query without external effects",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/commands.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/pure-interpreter",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "algebraic/interpreter/state-transition-interpreter",
+          "title": "State-Transition Interpreter",
+          "path": "algebraic/interpreter/state-transition-interpreter.md",
+          "scenario": "SimulationCommand returns new snapshot explicitly",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/commands.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/state-transition-interpreter",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "algebraic/interpreter/alternative-interpreter",
+          "title": "Alternative Interpreter",
+          "path": "algebraic/interpreter/alternative-interpreter.md",
+          "scenario": "Same command algebra interpreted by simulation and real provider",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/commands.telos",
+          "implementation_reference": "examples/ecom/src/commands.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/algebraic/interpreter/examples/pure-interpreter/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "structural/shape-composition",
+      "title": "Shape Composition",
+      "path": "structural/shape-composition/README.md",
+      "status": "head-draft",
+      "intent": "Reuse structural components and keep coordinate lanes distinct.",
+      "legacy_ids": [
+        "S01",
+        "S02"
+      ],
+      "source_seed": "examples/ecom/src/product_shapes.telos",
+      "spec_owner": "docs/spec/lang/product/composition.md",
+      "recipes": [
+        {
+          "id": "structural/shape-composition/record-fragment",
+          "title": "Record Fragment",
+          "path": "structural/shape-composition/record-fragment.md",
+          "scenario": "Identity and audit record shapes; duplicate keys rejected",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment",
+          "verification": "unverified",
+          "parse_status": "failed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "structural/shape-composition/tuple-prefix",
+          "title": "Tuple Prefix",
+          "path": "structural/shape-composition/tuple-prefix.md",
+          "scenario": "XY extended with Z; preserve ordinal order",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "structural/shape-composition/nominal-product-expansion",
+          "title": "Nominal Product Expansion",
+          "path": "structural/shape-composition/nominal-product-expansion.md",
+          "scenario": "Location components reused without nominal inheritance",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "structural/shape-composition/constructor-shape-forwarding",
+          "title": "Constructor Shape Forwarding",
+          "path": "structural/shape-composition/constructor-shape-forwarding.md",
+          "scenario": "Class/header super shape; verify owner and labels",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "verification": "unverified",
+      "parse_status": "failed"
+    },
+    {
+      "id": "structural/structural-projection",
+      "title": "Structural Projection",
+      "path": "structural/structural-projection/README.md",
+      "status": "head-design-draft",
+      "intent": "Accept the minimum shape, not an unnecessary nominal owner.",
+      "legacy_ids": [
+        "S03"
+      ],
+      "source_seed": "examples/ecom/src/product_shapes.telos",
+      "spec_owner": "docs/spec/lang/typing/tuple-and-record-typing.md",
+      "recipes": [
+        {
+          "id": "structural/structural-projection/minimal-record-view",
+          "title": "Minimal Record View",
+          "path": "structural/structural-projection/minimal-record-view.md",
+          "scenario": "Report consumes required fields; extra fields allowed where specified",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/product_shapes.telos"
+        },
+        {
+          "id": "structural/structural-projection/row-preserving-transform",
+          "title": "Row-Preserving Transform",
+          "path": "structural/structural-projection/row-preserving-transform.md",
+          "scenario": "Add audit field while retaining a captured row",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "structural/structural-projection/authorized-decomposition",
+          "title": "Authorized Decomposition",
+          "path": "structural/structural-projection/authorized-decomposition.md",
+          "scenario": "Project getter-visible component; hidden slot negative",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/product_shapes.telos",
+          "implementation_reference": "examples/ecom/src/product_shapes.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified"
+    },
+    {
+      "id": "structural/typed-variadics",
+      "title": "Typed Variadic",
+      "path": "structural/typed-variadics/README.md",
+      "status": "head-draft",
+      "intent": "Carry heterogeneous argument and result lanes without erasure.",
+      "legacy_ids": [
+        "S04"
+      ],
+      "source_seed": "examples/ecom/src/report_packs.telos",
+      "spec_owner": "docs/spec/lang/typing/type-level-domains.md",
+      "recipes": [
+        {
+          "id": "structural/typed-variadics/heterogeneous-row",
+          "title": "Heterogeneous Row",
+          "path": "structural/typed-variadics/heterogeneous-row.md",
+          "scenario": "ReportRow<*Ts> retains cell types",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/report_packs.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "structural/typed-variadics/positional-expansion",
+          "title": "Positional Expansion",
+          "path": "structural/typed-variadics/positional-expansion.md",
+          "scenario": "Replay positional pack",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/report_packs.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/positional-expansion",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "structural/typed-variadics/labeled-expansion",
+          "title": "Labeled Expansion",
+          "path": "structural/typed-variadics/labeled-expansion.md",
+          "scenario": "Pass labeled pack separately",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/report_packs.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/labeled-expansion",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "structural/typed-variadics/complete-pack-replay",
+          "title": "Complete Pack Replay",
+          "path": "structural/typed-variadics/complete-pack-replay.md",
+          "scenario": "Preserve both lanes; negative report arity",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/report_packs.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/complete-pack-replay",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/structural/typed-variadics/examples/heterogeneous-row/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "capabilities/capability-contract",
+      "title": "Capability Contract",
+      "path": "capabilities/capability-contract/README.md",
+      "status": "head-draft",
+      "intent": "Define a cohesive law-bearing semantic ability.",
+      "legacy_ids": [
+        "CAP01",
+        "CAP03",
+        "CAP04"
+      ],
+      "source_seed": "examples/ecom/src/capability_workflow.telos",
+      "spec_owner": "docs/spec/lang/objects/traits.md",
+      "recipes": [
+        {
+          "id": "capabilities/capability-contract/capability-segregation",
+          "title": "Capability Segregation",
+          "path": "capabilities/capability-contract/capability-segregation.md",
+          "scenario": "Separate reading and writing; consumer requires only reading",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "capabilities/capability-contract/law-bearing-trait",
+          "title": "Law-Bearing Trait",
+          "path": "capabilities/capability-contract/law-bearing-trait.md",
+          "scenario": "Hash/key coherence or sticky iterator exhaustion",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "implementation_reference": "packages/universe/src/iteration/iter.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/capability-contract/capability-taxonomy",
+          "title": "Capability Taxonomy",
+          "path": "capabilities/capability-contract/capability-taxonomy.md",
+          "scenario": "Numeric Mul/RMul distinct from ordering",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "implementation_reference": "examples/ecom/src/commercial_units.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/foundations.md"
+      ],
+      "representative_source": "apps/telos-homepage/content/book/patterns/capabilities/capability-contract/examples/capability-segregation/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "capabilities/capability-composition",
+      "title": "Capability Composition",
+      "path": "capabilities/capability-composition/README.md",
+      "status": "head-package-draft",
+      "intent": "Combine evidence and explicitly relate associated members.",
+      "legacy_ids": [
+        "CAP02"
+      ],
+      "source_seed": "examples/ecom/src/capability_workflow.telos",
+      "spec_owner": "docs/spec/lang/typing/associated-types.md",
+      "recipes": [
+        {
+          "id": "capabilities/capability-composition/conjunctive-capabilities",
+          "title": "Conjunctive Capabilities",
+          "path": "capabilities/capability-composition/conjunctive-capabilities.md",
+          "scenario": "Read and write evidence on same type",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/capability-composition/associated-type-join",
+          "title": "Associated-Type Join",
+          "path": "capabilities/capability-composition/associated-type-join.md",
+          "scenario": "Copy between stores with equal key and value domains",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/capability_workflow.telos",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/capability_workflow.telos",
+          "source_selection": "associatedTypesComposeAValidatedPricingPipeline",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "capabilities/capability-composition/capability-refinement",
+          "title": "Capability Refinement",
+          "path": "capabilities/capability-composition/capability-refinement.md",
+          "scenario": "Refine a base capability through supertrait evidence",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "implementation_reference": "docs/spec/lang/objects/traits.md",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/foundations.md",
+        "capabilities/typed-pipelines.md"
+      ],
+      "verification": "unverified",
+      "representative_source": "examples/ecom/src/capability_workflow.telos",
+      "representative_selection": "associatedTypesComposeAValidatedPricingPipeline",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "capabilities/typed-pipeline",
+      "title": "Typed Pipeline",
+      "path": "capabilities/typed-pipeline/README.md",
+      "status": "head-draft",
+      "intent": "Compose stages with precise intermediate relationships.",
+      "legacy_ids": [
+        "CAP05",
+        "CAP06"
+      ],
+      "source_seed": "examples/ecom/src/capability_workflow.telos",
+      "spec_owner": "docs/spec/lang/typing/generic-constraints.md",
+      "recipes": [
+        {
+          "id": "capabilities/typed-pipeline/associated-stage-composition",
+          "title": "Associated-Stage Composition",
+          "path": "capabilities/typed-pipeline/associated-stage-composition.md",
+          "scenario": "ValidateAmount and DiscountStep; reject pipeline-mismatch",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "capabilities/typed-pipeline/recursive-pipeline",
+          "title": "Recursive Pipeline",
+          "path": "capabilities/typed-pipeline/recursive-pipeline.md",
+          "scenario": "Pipeline itself conforms to stage contract; proposed extension",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "implementation_reference": "examples/ecom/src/capability_workflow.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/typed-pipeline/short-circuit-pipeline",
+          "title": "Short-Circuit Pipeline",
+          "path": "capabilities/typed-pipeline/short-circuit-pipeline.md",
+          "scenario": "First failure prevents next stage activation",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/short-circuit-pipeline",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "capabilities/typed-pipeline/stage-indexed-failure",
+          "title": "Stage-Indexed Failure",
+          "path": "capabilities/typed-pipeline/stage-indexed-failure.md",
+          "scenario": "Sum retains originating stage error type",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/capability_workflow.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/typed-pipelines.md"
+      ],
+      "representative_source": "apps/telos-homepage/content/book/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "capabilities/derived-capability",
+      "title": "Derived Capability",
+      "path": "capabilities/derived-capability/README.md",
+      "status": "head-design-draft",
+      "intent": "Derive, promote or specialize capabilities under justified evidence.",
+      "legacy_ids": [
+        "CAP08",
+        "CAP09",
+        "CAP10",
+        "CAP11"
+      ],
+      "source_seed": "packages/universe",
+      "spec_owner": "docs/spec/lang/traits/iteration.md",
+      "recipes": [
+        {
+          "id": "capabilities/derived-capability/conditional-conformance",
+          "title": "Conditional Conformance",
+          "path": "capabilities/derived-capability/conditional-conformance.md",
+          "scenario": "Generic pair hash only when component laws permit",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "docs/spec/lang/traits/hashing.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/derived-capability/blanket-adaptation",
+          "title": "Blanket Adaptation",
+          "path": "capabilities/derived-capability/blanket-adaptation.md",
+          "scenario": "Iter implies Iterate; sticky exhaustion",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "verification": "unverified",
+          "implementation_reference": "packages/universe/src/iteration/iterate.telos"
+        },
+        {
+          "id": "capabilities/derived-capability/representation-promotion",
+          "title": "Representation Promotion",
+          "path": "capabilities/derived-capability/representation-promotion.md",
+          "scenario": "Finite sequential source buffered into seekable source",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "packages/universe/src/iteration/iterate.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/derived-capability/evidence-directed-specialization",
+          "title": "Evidence-Directed Specialization",
+          "path": "capabilities/derived-capability/evidence-directed-specialization.md",
+          "scenario": "Hash dedup vs linear; compare semantics and cost",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "docs/spec/lang/traits/hashing.md",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/derived-capabilities.md"
+      ],
+      "verification": "unverified"
+    },
+    {
+      "id": "capabilities/structural-contract",
+      "title": "Structural Contract",
+      "path": "capabilities/structural-contract/README.md",
+      "status": "head-package-draft",
+      "intent": "Describe a consumer-owned behavioral surface.",
+      "legacy_ids": [
+        "CAP12",
+        "CAP13",
+        "P01"
+      ],
+      "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+      "spec_owner": "docs/spec/lang/dispatch/surfaces.md",
+      "recipes": [
+        {
+          "id": "capabilities/structural-contract/consumer-defined-protocol",
+          "title": "Consumer-Defined Protocol",
+          "path": "capabilities/structural-contract/consumer-defined-protocol.md",
+          "scenario": "QuoteService accepts independent provider",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/compat_test.telos",
+          "source_selection": "conformance explains and agrees with the is operator",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "capabilities/structural-contract/open-surface",
+          "title": "Open Surface",
+          "path": "capabilities/structural-contract/open-surface.md",
+          "scenario": "Additional selectors admitted by open tail",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/structural-contract/closed-surface",
+          "title": "Closed Surface",
+          "path": "capabilities/structural-contract/closed-surface.md",
+          "scenario": "Exact extension shape, root base remains",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/structural-contract/optional-operation",
+          "title": "Optional Operation",
+          "path": "capabilities/structural-contract/optional-operation.md",
+          "scenario": "Optional route is not guaranteed to exist",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/foundations.md"
+      ],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/compat_test.telos",
+      "representative_selection": "conformance explains and agrees with the is operator",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "capabilities/evidence-value",
+      "title": "Evidence Value",
+      "path": "capabilities/evidence-value/README.md",
+      "status": "head-draft",
+      "intent": "Represent domain evidence through controlled construction and precise indices.",
+      "legacy_ids": [
+        "CAP18",
+        "CAP19",
+        "CAP22",
+        "CAP30",
+        "X04"
+      ],
+      "source_seed": "examples/ecom/src/authorization.telos",
+      "spec_owner": "docs/spec/lang/product/construction.md",
+      "recipes": [
+        {
+          "id": "capabilities/evidence-value/indexed-permission",
+          "title": "Indexed Permission",
+          "path": "capabilities/evidence-value/indexed-permission.md",
+          "scenario": "ApprovePurchase versus IssueRefund; reject mismatch",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/authorization.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/indexed-permission",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "capabilities/evidence-value/scoped-grant",
+          "title": "Scoped Grant",
+          "path": "capabilities/evidence-value/scoped-grant.md",
+          "scenario": "Static permission category plus runtime tenant check",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/authorization.telos",
+          "implementation_reference": "examples/ecom/src/procurement.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/evidence-value/directed-witness",
+          "title": "Directed Witness",
+          "path": "capabilities/evidence-value/directed-witness.md",
+          "scenario": "ExchangeRate<From,To>; wrong direction rejected",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/authorization.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/directed-witness",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "capabilities/evidence-value/authority-amplification",
+          "title": "Authority Amplification",
+          "path": "capabilities/evidence-value/authority-amplification.md",
+          "scenario": "Trusted dual approval checks resource, principals, freshness",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/authorization.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/authority-and-delegation.md"
+      ],
+      "representative_source": "apps/telos-homepage/content/book/patterns/capabilities/evidence-value/examples/directed-witness/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "capabilities/authority-delegation",
+      "title": "Authority Delegation",
+      "path": "capabilities/authority-delegation/README.md",
+      "status": "head-package-draft",
+      "intent": "Constrain actual delegated executable authority, not just static views.",
+      "legacy_ids": [
+        "CAP20",
+        "CAP21",
+        "CAP23",
+        "P06",
+        "B05"
+      ],
+      "source_seed": "docs/spec/lang/dispatch/capabilities.md",
+      "spec_owner": "docs/spec/lang/dispatch/authority.md",
+      "recipes": [
+        {
+          "id": "capabilities/authority-delegation/protection-proxy",
+          "title": "Protection Proxy",
+          "path": "capabilities/authority-delegation/protection-proxy.md",
+          "scenario": "Generated read-only surface; omitted routes and downcasts rejected",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/capabilities.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/authority-delegation/restricted-family",
+          "title": "Restricted Family",
+          "path": "capabilities/authority-delegation/restricted-family.md",
+          "scenario": "Restrict broad send fragment; omitted activations rejected",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/capabilities.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/authority-delegation/revocable-capability",
+          "title": "Revocable Capability",
+          "path": "capabilities/authority-delegation/revocable-capability.md",
+          "scenario": "Shared gate; explicit failure and in-flight policy",
+          "status": "package-source-draft",
+          "source_seed": "docs/spec/lang/dispatch/capabilities.md",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/gate.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/capability_test.telos",
+          "source_selection": "a revoked proxy rejects every call and the target is unharmed",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "capabilities/authority-delegation/behavioral-membrane",
+          "title": "Behavioral Membrane",
+          "path": "capabilities/authority-delegation/behavioral-membrane.md",
+          "scenario": "Prevent authority leaks through results and callbacks",
+          "status": "package-source-draft",
+          "source_seed": "docs/spec/lang/dispatch/capabilities.md",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/capability_test.telos",
+          "source_selection": "reflection never reaches the target or the interceptor",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "capabilities/authority-delegation/interface-as-authority-segregation",
+          "title": "Interface as Authority Segregation",
+          "path": "capabilities/authority-delegation/interface-as-authority-segregation.md",
+          "scenario": "Different service roles receive independently confined capabilities",
+          "status": "package-source-draft",
+          "source_seed": "docs/spec/lang/dispatch/capabilities.md",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/capability_test.telos",
+          "source_selection": "an attenuated facet exposes only the entries it names",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/authority-and-delegation.md"
+      ],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/capability_test.telos",
+      "representative_selection": "a revoked proxy rejects every call and the target is unharmed",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "capabilities/higher-kinded-capability",
+      "title": "Higher-Kinded Capability",
+      "path": "capabilities/higher-kinded-capability/README.md",
+      "status": "head-design-draft",
+      "intent": "Preserve a generic representation family through computation.",
+      "legacy_ids": [
+        "CAP29"
+      ],
+      "source_seed": "docs/spec/lang/typing/type-level-domains.md",
+      "spec_owner": "docs/spec/lang/typing/type-level-domains.md",
+      "recipes": [
+        {
+          "id": "capabilities/higher-kinded-capability/representation-mapping",
+          "title": "Representation Mapping",
+          "path": "capabilities/higher-kinded-capability/representation-mapping.md",
+          "scenario": "F<A> to F<B>; proposed Mapping contract",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/typing/type-level-domains.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "capabilities/higher-kinded-capability/fixed-parameter-constructor",
+          "title": "Fixed-Parameter Constructor",
+          "path": "capabilities/higher-kinded-capability/fixed-parameter-constructor.md",
+          "scenario": "Bind Result error parameter through a type function",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/typing/type-level-domains.md",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified"
+    },
+    {
+      "id": "behavioral/strategy",
+      "title": "Strategy",
+      "path": "behavioral/strategy/README.md",
+      "status": "head-draft",
+      "intent": "Supply interchangeable executable behavior with a precise contract.",
+      "legacy_ids": [
+        "B01"
+      ],
+      "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+      "spec_owner": "docs/spec/lang/callables/callable-values.md",
+      "recipes": [
+        {
+          "id": "behavioral/strategy/closure-strategy",
+          "title": "Closure Strategy",
+          "path": "behavioral/strategy/closure-strategy.md",
+          "scenario": "Capture pricing context; verify parameter labels",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/behavioral/strategy/examples/closure-strategy",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "behavioral/strategy/callable-value-strategy",
+          "title": "Callable Value Strategy",
+          "path": "behavioral/strategy/callable-value-strategy.md",
+          "scenario": "Domain policy value implements call",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "behavioral/strategy/dispatch-strategy",
+          "title": "Dispatch Strategy",
+          "path": "behavioral/strategy/dispatch-strategy.md",
+          "scenario": "Runtime variant selects typed operation arm",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/behavioral/strategy/examples/closure-strategy/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "behavioral/operation-capability",
+      "title": "Operation Capability",
+      "path": "behavioral/operation-capability/README.md",
+      "status": "head-package-draft",
+      "intent": "Acquire and pass behavior without losing selector or owner relationships.",
+      "legacy_ids": [
+        "B02",
+        "B03",
+        "B04",
+        "CAP15",
+        "CAP16",
+        "CAP17"
+      ],
+      "source_seed": "examples/ecom/src/historical_pricing.telos",
+      "spec_owner": "docs/spec/lang/dispatch/typed-callables.md",
+      "recipes": [
+        {
+          "id": "behavioral/operation-capability/bound-family",
+          "title": "Bound Family",
+          "path": "behavioral/operation-capability/bound-family.md",
+          "scenario": "Acquire price selector and retain live receiver",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/historical_pricing.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/historical_pricing.telos",
+          "source_selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/operation-capability/unbound-operation-template",
+          "title": "Unbound Operation Template",
+          "path": "behavioral/operation-capability/unbound-operation-template.md",
+          "scenario": "Bind route family to multiple engines",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/historical_pricing.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/historical_pricing.telos",
+          "source_selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/operation-capability/associated-factory",
+          "title": "Associated Factory",
+          "path": "behavioral/operation-capability/associated-factory.md",
+          "scenario": "Acquire associated constructor or parse behavior",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/historical_pricing.telos",
+          "implementation_reference": "docs/spec/lang/dispatch/associated-family.md",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/historical_pricing.telos",
+          "source_selection": "associatedVariantConstructionPreservesType",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/operation-capability/exact-method",
+          "title": "Exact Method",
+          "path": "behavioral/operation-capability/exact-method.md",
+          "scenario": "Acquire implementation handle; verify invariance",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/historical_pricing.telos",
+          "implementation_reference": "docs/spec/lang/callables/references.md",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/historical_pricing.telos",
+          "source_selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/operation-capability/frozen-family",
+          "title": "Frozen Family",
+          "path": "behavioral/operation-capability/frozen-family.md",
+          "scenario": "Capture typed arm set; distinguish from mutable state snapshot",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/historical_pricing.telos",
+          "implementation_reference": "docs/spec/lang/dispatch/typed-callables.md",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/historical_pricing.telos",
+          "source_selection": "historicalPriceDoesNotReadNewPolicyConfiguration",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/operation-capability/selector-pattern-family",
+          "title": "Selector-Pattern Family",
+          "path": "behavioral/operation-capability/selector-pattern-family.md",
+          "scenario": "Acquire multiple selectors and preserve labels",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/historical_pricing.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/dispatch_pricing.telos",
+          "source_selection": "patternFamilyPreservesDistinctSelectors",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "examples/ecom/src/historical_pricing.telos",
+      "representative_selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "behavioral/behavioral-composite",
+      "title": "Behavioral Composite",
+      "path": "behavioral/behavioral-composite/README.md",
+      "status": "head-package-draft",
+      "intent": "Compose multiple behavioral providers under a single orchestration policy.",
+      "legacy_ids": [],
+      "source_seed": "packages/weave/src/dispatch",
+      "spec_owner": "docs/spec/lang/dispatch/typed-dispatch.md",
+      "recipes": [
+        {
+          "id": "behavioral/behavioral-composite/dynamic-composite",
+          "title": "Dynamic Composite",
+          "path": "behavioral/behavioral-composite/dynamic-composite.md",
+          "scenario": "Forward selected operation across compatible providers",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/dispatch/delegation.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/dispatch_test.telos",
+          "source_selection": "a composite forwards unknown messages to the first delegate that understands them",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/behavioral-composite/broadcast-observer",
+          "title": "Broadcast Observer",
+          "path": "behavioral/behavioral-composite/broadcast-observer.md",
+          "scenario": "Fan-out to observers; specify failure handling",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/dispatch/delegation.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/dispatch_test.telos",
+          "source_selection": "broadcast reaches every delegate and failover skips failing ones",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/behavioral-composite/failover-chain",
+          "title": "Failover Chain",
+          "path": "behavioral/behavioral-composite/failover-chain.md",
+          "scenario": "Try alternative provider under explicit failure policy",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/dispatch/delegation.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/dispatch_test.telos",
+          "source_selection": "broadcast reaches every delegate and failover skips failing ones",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "behavioral/behavioral-composite/hierarchical-event-bus",
+          "title": "Hierarchical Event Bus",
+          "path": "behavioral/behavioral-composite/hierarchical-event-bus.md",
+          "scenario": "Route typed events through nested handlers",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "implementation_reference": "examples/ecom/src/events.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/dispatch_test.telos",
+          "source_selection": "publish runs every admitting handler, most specific first",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/dispatch_test.telos",
+      "representative_selection": "a composite forwards unknown messages to the first delegate that understands them",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "dispatch/multimethod",
+      "title": "Multimethod",
+      "path": "dispatch/multimethod/README.md",
+      "status": "head-draft",
+      "intent": "Select behavior using multiple typed inputs without manual visitor plumbing.",
+      "legacy_ids": [
+        "M01",
+        "M02"
+      ],
+      "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+      "spec_owner": "docs/spec/lang/dispatch/route-sets.md",
+      "recipes": [
+        {
+          "id": "dispatch/multimethod/variant-specific-route",
+          "title": "Variant-Specific Route",
+          "path": "dispatch/multimethod/variant-specific-route.md",
+          "scenario": "Offering root and Physical case; runtime selection",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "dispatch/multimethod/intersection-route",
+          "title": "Intersection Route",
+          "path": "dispatch/multimethod/intersection-route.md",
+          "scenario": "Physical × Online; explicit overlap arm",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "dispatch/multimethod/exact-value-route",
+          "title": "Exact-Value Route",
+          "path": "dispatch/multimethod/exact-value-route.md",
+          "scenario": "Historical fib; verify current syntax before publication",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "implementation_reference": "examples/ecom/src/historical_pricing.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "dispatch/multimethod/visitor-replacement",
+          "title": "Visitor Replacement",
+          "path": "dispatch/multimethod/visitor-replacement.md",
+          "scenario": "AST rendering or evaluation across variant pairs",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "dispatch/multimethod/open-operation",
+          "title": "Open Operation",
+          "path": "dispatch/multimethod/open-operation.md",
+          "scenario": "Extend operation over closed domain without altering its representation",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "dispatch/bilateral-operation",
+      "title": "Bilateral Operation",
+      "path": "dispatch/bilateral-operation/README.md",
+      "status": "head-package-draft",
+      "intent": "Model operand-sensitive operations and exact result relationships.",
+      "legacy_ids": [
+        "M03"
+      ],
+      "source_seed": "examples/ecom/src/commercial_units.telos",
+      "spec_owner": "docs/spec/lang/dispatch/bilateral-operators.md",
+      "recipes": [
+        {
+          "id": "dispatch/bilateral-operation/associated-output-operator",
+          "title": "Associated-Output Operator",
+          "path": "dispatch/bilateral-operation/associated-output-operator.md",
+          "scenario": "MassTariff × Quantity -> ExactCharge",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/commercial_units.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/commercial_units.telos",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/commercial_units.telos",
+          "source_selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "dispatch/bilateral-operation/reflected-operator",
+          "title": "Reflected Operator",
+          "path": "dispatch/bilateral-operation/reflected-operator.md",
+          "scenario": "RMul and direction; verify both operand orders",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/commercial_units.telos",
+          "implementation_reference": "examples/ecom/src/commercial_units.telos",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/commercial_units.telos",
+          "source_selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "dispatch/bilateral-operation/ambiguous-operator",
+          "title": "Ambiguous Operator",
+          "path": "dispatch/bilateral-operation/ambiguous-operator.md",
+          "scenario": "Competing arms rejected; explicit resolution",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/commercial_units.telos",
+          "implementation_reference": "docs/spec/lang/dispatch/bilateral-operators.md",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "examples/ecom/src/commercial_units.telos",
+      "representative_selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "dispatch/typed-router",
+      "title": "Typed Router",
+      "path": "dispatch/typed-router/README.md",
+      "status": "head-package-draft",
+      "intent": "Select executable contracts within a certified behavioral envelope.",
+      "legacy_ids": [],
+      "source_seed": "packages/weave/src/dispatch",
+      "spec_owner": "docs/spec/lang/dispatch/typed-dispatch.md",
+      "recipes": [
+        {
+          "id": "dispatch/typed-router/selector-indexed-policy",
+          "title": "Selector-Indexed Policy",
+          "path": "dispatch/typed-router/selector-indexed-policy.md",
+          "scenario": "Select policy by exact selector and admitted route",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "implementation_reference": "packages/weave/src/intercept/retry.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/aspects_test.telos",
+          "source_selection": "rewrite edits only packs of the registered type",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "dispatch/typed-router/reflective-command-bus",
+          "title": "Reflective Command Bus",
+          "path": "dispatch/typed-router/reflective-command-bus.md",
+          "scenario": "Checked activation preserving result contract",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/dispatch/reflective.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/dispatch_test.telos",
+          "source_selection": "a registry reports missing and ambiguous handlers",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "dispatch/typed-router/plugin-registry",
+          "title": "Plugin Registry",
+          "path": "dispatch/typed-router/plugin-registry.md",
+          "scenario": "Typed executable plugin entry with checked registration",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "implementation_reference": "packages/weave/src/dispatch/registry.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/dispatch_test.telos",
+          "source_selection": "a registry dispatches by the exact type of the command",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "dispatch/typed-router/dynamic-configuration",
+          "title": "Dynamic Configuration",
+          "path": "dispatch/typed-router/dynamic-configuration.md",
+          "scenario": "Replace behavior within a static surface envelope",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/dispatch",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/dispatch_test.telos",
+      "representative_selection": "a registry dispatches by the exact type of the command",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator",
+      "title": "Decorator",
+      "path": "mediation/decorator/README.md",
+      "status": "head-package-draft",
+      "intent": "Wrap behavior to observe or enforce additional semantics while preserving the promised contract.",
+      "legacy_ids": [
+        "P03",
+        "P04",
+        "CAP07",
+        "CAP24"
+      ],
+      "source_seed": "packages/weave/src/intercept",
+      "spec_owner": "docs/spec/lang/dispatch/interception.md",
+      "recipes": [
+        {
+          "id": "mediation/decorator/semantic-decorator",
+          "title": "Semantic Decorator",
+          "path": "mediation/decorator/semantic-decorator.md",
+          "scenario": "Guarded payment capture; preserve domain failure contract",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/decorator/associated-type-preserving-decorator",
+          "title": "Associated-Type-Preserving Decorator",
+          "path": "mediation/decorator/associated-type-preserving-decorator.md",
+          "scenario": "Measured decoder projects Input, Output, Failure",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "implementation_reference": "examples/ecom/src/capability_workflow.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/decorator/typed-interceptor-decorator",
+          "title": "Typed Interceptor Decorator",
+          "path": "mediation/decorator/typed-interceptor-decorator.md",
+          "scenario": "Generic Proxy with Site/Arm and proceed",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/retry.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/interception_test.telos",
+          "source_selection": "proceed is repeatable and each call is a fresh send",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator/logging-decorator",
+          "title": "Logging Decorator",
+          "path": "mediation/decorator/logging-decorator.md",
+          "scenario": "Log selector and admitted context; handle exceptional exit",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/record.telos"
+        },
+        {
+          "id": "mediation/decorator/tracing-decorator",
+          "title": "Tracing Decorator",
+          "path": "mediation/decorator/tracing-decorator.md",
+          "scenario": "Nested spans and outcome; do not leak private data",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/tracing.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/interception_test.telos",
+          "source_selection": "nested intercepted calls form one call tree",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator/metrics-decorator",
+          "title": "Metrics Decorator",
+          "path": "mediation/decorator/metrics-decorator.md",
+          "scenario": "Count and time invocations; preserve results",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/timing.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/aspects_test.telos",
+          "source_selection": "timing feeds per-selector latency statistics",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator/auditing-decorator",
+          "title": "Auditing Decorator",
+          "path": "mediation/decorator/auditing-decorator.md",
+          "scenario": "Record business action, actor and outcome with explicit retention policy",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "implementation_reference": "packages/weave/src/intercept/record.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/decorator/contract-decorator",
+          "title": "Contract Decorator",
+          "path": "mediation/decorator/contract-decorator.md",
+          "scenario": "Pre/postconditions and defined failure contract",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/contracts.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/aspects_test.telos",
+          "source_selection": "contracts check preconditions and postconditions against caller types",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator/authorization-decorator",
+          "title": "Authorization Decorator",
+          "path": "mediation/decorator/authorization-decorator.md",
+          "scenario": "Policy gate; distinguish denial from arbitrary result substitution",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "implementation_reference": "packages/weave/src/intercept/gate.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/interception_test.telos",
+          "source_selection": "a handler can veto one selector and pass the rest",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator/memoizing-decorator",
+          "title": "Memoizing Decorator",
+          "path": "mediation/decorator/memoizing-decorator.md",
+          "scenario": "Reified generic cache key; purity/freshness and hash laws",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/memoize.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/aspects_test.telos",
+          "source_selection": "memoization caches by arguments and evicts by recency",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator/retry-decorator",
+          "title": "Retry Decorator",
+          "path": "mediation/decorator/retry-decorator.md",
+          "scenario": "Retry only admitted failures and safe/idempotent effects",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/retry.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/aspects_test.telos",
+          "source_selection": "retry delivers again until success and records backoff",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator/timeout-decorator",
+          "title": "Timeout Decorator",
+          "path": "mediation/decorator/timeout-decorator.md",
+          "scenario": "Explicit timeout contract; do not imply cancellation",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/decorator/transaction-decorator",
+          "title": "Transaction Decorator",
+          "path": "mediation/decorator/transaction-decorator.md",
+          "scenario": "Unit of work; commit/rollback and nested boundaries",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/decorator/single-flight-decorator",
+          "title": "Single-Flight Decorator",
+          "path": "mediation/decorator/single-flight-decorator.md",
+          "scenario": "Coalesce concurrent equivalent requests; explicit cancellation semantics",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/decorator/argument-normalizing-decorator",
+          "title": "Argument-Normalizing Decorator",
+          "path": "mediation/decorator/argument-normalizing-decorator.md",
+          "scenario": "Rewrite arguments only within certified selected contract",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "implementation_reference": "packages/weave/src/intercept/rewrite.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/interception_test.telos",
+          "source_selection": "proceed(with:) replaces the selected arm's arguments",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [
+        "capabilities/typed-pipelines.md"
+      ],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/interception_test.telos",
+      "representative_selection": "proceed is repeatable and each call is a fresh send",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/decorator-stack",
+      "title": "Decorator Stack",
+      "path": "mediation/decorator-stack/README.md",
+      "status": "head-package-draft",
+      "intent": "Compose mediation layers while making order and effects explicit.",
+      "legacy_ids": [
+        "P05"
+      ],
+      "source_seed": "packages/weave/src/intercept",
+      "spec_owner": "docs/spec/lang/dispatch/proxies.md",
+      "recipes": [
+        {
+          "id": "mediation/decorator-stack/resilience-stack",
+          "title": "Resilience Stack",
+          "path": "mediation/decorator-stack/resilience-stack.md",
+          "scenario": "Retry, timeout and fallback order; typed failure semantics",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/weaver.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/aspects_test.telos",
+          "source_selection": "proxy circuit ignores inner weave policy rejections",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/decorator-stack/secure-audited-stack",
+          "title": "Secure Audited Stack",
+          "path": "mediation/decorator-stack/secure-audited-stack.md",
+          "scenario": "Authorization before sensitive work; audit outcome and confinement",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "implementation_reference": "packages/weave/src/intercept/weaver.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/decorator-stack/cache-authorization-order",
+          "title": "Cache–Authorization Order",
+          "path": "mediation/decorator-stack/cache-authorization-order.md",
+          "scenario": "Prevent cached results bypassing policy",
+          "status": "design-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/memoize.telos"
+        },
+        {
+          "id": "mediation/decorator-stack/observable-command-stack",
+          "title": "Observable Command Stack",
+          "path": "mediation/decorator-stack/observable-command-stack.md",
+          "scenario": "Tracing, replay evidence and command interpreter",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/intercept",
+          "implementation_reference": "packages/weave/src/testing/tape.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/interception_test.telos",
+          "source_selection": "the last layer added runs first",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/interception_test.telos",
+      "representative_selection": "the last layer added runs first",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "mediation/forwarding",
+      "title": "Forwarding",
+      "path": "mediation/forwarding/README.md",
+      "status": "head-design-draft",
+      "intent": "Compose behavioral providers without reproducing every method.",
+      "legacy_ids": [
+        "P02",
+        "CAP14"
+      ],
+      "source_seed": "docs/spec/lang/dispatch/forwarding.md",
+      "spec_owner": "docs/spec/lang/dispatch/forwarding.md",
+      "recipes": [
+        {
+          "id": "mediation/forwarding/compile-time-facade",
+          "title": "Compile-Time Facade",
+          "path": "mediation/forwarding/compile-time-facade.md",
+          "scenario": "Storage and search forwarding; explicit local override",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/forwarding.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/forwarding/selective-delegation",
+          "title": "Selective Delegation",
+          "path": "mediation/forwarding/selective-delegation.md",
+          "scenario": "Expose only chosen protocol entries",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/forwarding.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/forwarding/prototype-like-delegation",
+          "title": "Prototype-Like Delegation",
+          "path": "mediation/forwarding/prototype-like-delegation.md",
+          "scenario": "Delegate behavior without inventing ancestry",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/forwarding.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/forwarding/forwarding-conflict",
+          "title": "Forwarding Conflict",
+          "path": "mediation/forwarding/forwarding-conflict.md",
+          "scenario": "Reject competing forwarded selector contracts",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/forwarding.md",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified"
+    },
+    {
+      "id": "mediation/surface-adapter",
+      "title": "Surface Adapter",
+      "path": "mediation/surface-adapter/README.md",
+      "status": "head-package-draft",
+      "intent": "Transform a typed surface through a uniform argument/result relationship.",
+      "legacy_ids": [
+        "P07",
+        "CAP25"
+      ],
+      "source_seed": "docs/spec/lang/dispatch/transformers.md",
+      "spec_owner": "docs/spec/lang/dispatch/transformers.md",
+      "recipes": [
+        {
+          "id": "mediation/surface-adapter/uniform-argument-map",
+          "title": "Uniform Argument Map",
+          "path": "mediation/surface-adapter/uniform-argument-map.md",
+          "scenario": "Encoded arguments; preserve labels and route coherence",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/transformers.md",
+          "implementation_reference": "docs/spec/lang/dispatch/transformers.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/surface-adapter/uniform-result-map",
+          "title": "Uniform Result Map",
+          "path": "mediation/surface-adapter/uniform-result-map.md",
+          "scenario": "Authorization-aware result representation",
+          "status": "package-source-draft",
+          "source_seed": "docs/spec/lang/dispatch/transformers.md",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/transform.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/transformers_test.telos",
+          "source_selection": "catching turns raised errors into results on a new surface",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "mediation/surface-adapter/bidirectional-codec-adapter",
+          "title": "Bidirectional Codec Adapter",
+          "path": "mediation/surface-adapter/bidirectional-codec-adapter.md",
+          "scenario": "Encode/decode concrete values across remote boundary",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/transformers.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/surface-adapter/virtual-proxy",
+          "title": "Virtual Proxy",
+          "path": "mediation/surface-adapter/virtual-proxy.md",
+          "scenario": "Lazy realization under preserved or transformed contract",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/dispatch/transformers.md",
+          "implementation_reference": "packages/weave/src/intercept/transform.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "mediation/surface-adapter/transformation-coherence",
+          "title": "Transformation Coherence",
+          "path": "mediation/surface-adapter/transformation-coherence.md",
+          "scenario": "Reject map that collapses distinguishable routes",
+          "status": "package-source-draft",
+          "source_seed": "docs/spec/lang/dispatch/transformers.md",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/transformers_test.telos",
+          "source_selection": "the transformed surface keeps every selector of the source",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/transformers_test.telos",
+      "representative_selection": "catching turns raised errors into results on a new surface",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/semantic-mirror",
+      "title": "Semantic Mirror",
+      "path": "reflection/semantic-mirror/README.md",
+      "status": "head-package-draft",
+      "intent": "Inspect reified semantic metadata without assuming authority to execute.",
+      "legacy_ids": [
+        "R01"
+      ],
+      "source_seed": "examples/ecom/src/schema.telos",
+      "spec_owner": "docs/spec/lang/reflection/metadata.md",
+      "recipes": [
+        {
+          "id": "reflection/semantic-mirror/exact-type-descriptor",
+          "title": "Exact Type Descriptor",
+          "path": "reflection/semantic-mirror/exact-type-descriptor.md",
+          "scenario": "Reify applied and indexed types; equality and hash",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/schema.telos",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/mirror/mirror.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/mirror_test.telos",
+          "source_selection": "a value's mirror is its exact reified type",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "reflection/semantic-mirror/product-mirror",
+          "title": "Product Mirror",
+          "path": "reflection/semantic-mirror/product-mirror.md",
+          "scenario": "Observe components under viewer authority",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/schema.telos",
+          "implementation_reference": "examples/ecom/src/schema.telos",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/schema.telos",
+          "source_selection": "exactVariantAndSumHaveDifferentStructuralClassification",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "reflection/semantic-mirror/callable-mirror",
+          "title": "Callable Mirror",
+          "path": "reflection/semantic-mirror/callable-mirror.md",
+          "scenario": "Inspect selectors and typed route contracts",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/schema.telos",
+          "implementation_reference": "packages/weave/src/mirror/mirror.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "reflection/semantic-mirror/authorized-reflective-invocation",
+          "title": "Authorized Reflective Invocation",
+          "path": "reflection/semantic-mirror/authorized-reflective-invocation.md",
+          "scenario": "Acquire executable capability only under admitted authority",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/schema.telos",
+          "implementation_reference": "docs/spec/lang/reflection/authority.md",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/reflective_test.telos",
+          "source_selection": "an exact invocation runs the reflected arm and never re-dispatches",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/mirror_test.telos",
+      "representative_selection": "a value's mirror is its exact reified type",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "reflection/checked-refinement",
+      "title": "Checked Refinement",
+      "path": "reflection/checked-refinement/README.md",
+      "status": "head-draft",
+      "intent": "Establish membership facts at dynamic boundaries.",
+      "legacy_ids": [
+        "R02"
+      ],
+      "source_seed": "docs/spec/lang/typing/type-tests.md",
+      "spec_owner": "docs/spec/lang/typing/type-tests.md",
+      "recipes": [
+        {
+          "id": "reflection/checked-refinement/flow-refinement",
+          "title": "Flow Refinement",
+          "path": "reflection/checked-refinement/flow-refinement.md",
+          "scenario": "value is T; true and false branches",
+          "status": "draft",
+          "source_seed": "docs/spec/lang/typing/type-tests.md",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/examples/flow-refinement",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "reflection/checked-refinement/runtime-type-witness",
+          "title": "Runtime Type Witness",
+          "path": "reflection/checked-refinement/runtime-type-witness.md",
+          "scenario": "Runtime-selected TestOf target; implementation gate",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/typing/type-tests.md",
+          "implementation_reference": "docs/spec/lang/typing/type-tests.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "reflection/checked-refinement/checked-dynamic-send",
+          "title": "Checked Dynamic Send",
+          "path": "reflection/checked-refinement/checked-dynamic-send.md",
+          "scenario": "Validate result contract; terminal miss",
+          "status": "design-draft",
+          "source_seed": "docs/spec/lang/typing/type-tests.md",
+          "implementation_reference": "packages/weave/src/dispatch/reflective.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/reflection/checked-refinement/examples/flow-refinement/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "reflection/structural-derivation",
+      "title": "Structural Derivation",
+      "path": "reflection/structural-derivation/README.md",
+      "status": "head-package-draft",
+      "intent": "Derive useful metadata and comparisons from admitted structure.",
+      "legacy_ids": [
+        "R03",
+        "R04"
+      ],
+      "source_seed": "examples/ecom/src/schema.telos",
+      "spec_owner": "docs/spec/lang/reflection/structural.md",
+      "recipes": [
+        {
+          "id": "reflection/structural-derivation/schema-derivation",
+          "title": "Schema Derivation",
+          "path": "reflection/structural-derivation/schema-derivation.md",
+          "scenario": "Product and sum schema; hidden components policy",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/schema.telos",
+          "implementation_reference": "examples/ecom/src/schema.telos",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/schema.telos",
+          "source_selection": "appliedEntityTypesDoNotCollapseToRawClass",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "reflection/structural-derivation/structural-diff",
+          "title": "Structural Diff",
+          "path": "reflection/structural-derivation/structural-diff.md",
+          "scenario": "Compare authorized snapshots",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/schema.telos",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/mirror/snapshot.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/snapshot_test.telos",
+          "source_selection": "snapshot diffs name exactly the paths that changed",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "reflection/structural-derivation/behavioral-compatibility",
+          "title": "Behavioral Compatibility",
+          "path": "reflection/structural-derivation/behavioral-compatibility.md",
+          "scenario": "Compare route contracts across versions",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/schema.telos",
+          "implementation_reference": "packages/weave/src/mirror/surface_compat.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/compat_test.telos",
+          "source_selection": "a narrowed result is covered and a widened one is not",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/snapshot_test.telos",
+      "representative_selection": "snapshot diffs name exactly the paths that changed",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "static/static-computation",
+      "title": "Static Computation",
+      "path": "static/static-computation/README.md",
+      "status": "head-draft",
+      "intent": "Compute eligible values and types at compile time while preserving phase semantics.",
+      "legacy_ids": [
+        "T01",
+        "T02",
+        "T03"
+      ],
+      "source_seed": "examples/ecom/src/fiscal.telos",
+      "spec_owner": "docs/spec/lang/typing/static-evaluation.md",
+      "recipes": [
+        {
+          "id": "static/static-computation/type-level-function",
+          "title": "Type-Level Function",
+          "path": "static/static-computation/type-level-function.md",
+          "scenario": "Compute pack arity or derived type",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/fiscal.telos",
+          "implementation_reference": "docs/spec/lang/typing/type-level-domains.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "static/static-computation/proof-refining-specialization",
+          "title": "Proof-Refining Specialization",
+          "path": "static/static-computation/proof-refining-specialization.md",
+          "scenario": "Branch using established static proposition",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/fiscal.telos",
+          "implementation_reference": "docs/spec/lang/typing/type-tests.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "static/static-computation/cross-phase-function",
+          "title": "Cross-Phase Function",
+          "path": "static/static-computation/cross-phase-function.md",
+          "scenario": "Same const arithmetic runtime and static",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/fiscal.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/fiscal.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/static/static-computation/examples/cross-phase-function",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "static/static-computation/precomputed-table",
+          "title": "Precomputed Table",
+          "path": "static/static-computation/precomputed-table.md",
+          "scenario": "Eligible bounded static table; resource limits",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/fiscal.telos",
+          "implementation_reference": "docs/spec/lang/typing/static-evaluation.md",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "apps/telos-homepage/content/book/patterns/static/static-computation/examples/cross-phase-function/main.telos",
+      "parse_status": "passed"
+    },
+    {
+      "id": "static/dimensional-algebra",
+      "title": "Dimensional Algebra",
+      "path": "static/dimensional-algebra/README.md",
+      "status": "head-package-draft",
+      "intent": "Represent physical, fiscal and affine domains in algebra.",
+      "legacy_ids": [
+        "T04",
+        "T05"
+      ],
+      "source_seed": "examples/ecom/src/commercial_units.telos",
+      "spec_owner": "docs/spec/lang/typing/type-level-domains.md",
+      "recipes": [
+        {
+          "id": "static/dimensional-algebra/unit-indexed-quantity",
+          "title": "Unit-Indexed Quantity",
+          "path": "static/dimensional-algebra/unit-indexed-quantity.md",
+          "scenario": "Mass versus time; incompatible addition rejected",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/commercial_units.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/commercial_units.telos",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/commercial_units.telos",
+          "source_selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "static/dimensional-algebra/custom-numeric-literal",
+          "title": "Custom Numeric Literal",
+          "path": "static/dimensional-algebra/custom-numeric-literal.md",
+          "scenario": "50kg and 10usdPerKg; lexer/static gates",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/commercial_units.telos",
+          "implementation_reference": "examples/ecom/src/literal_resolution.telos",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/commercial_units.telos",
+          "source_selection": "commercialSuffixCallsRetainValueClassifiers",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "static/dimensional-algebra/exact-tariff-settlement",
+          "title": "Exact Tariff Settlement",
+          "path": "static/dimensional-algebra/exact-tariff-settlement.md",
+          "scenario": "Rational exact charge then explicit rounding",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/commercial_units.telos",
+          "implementation_reference": "examples/ecom/src/commercial_units.telos",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/commercial_units.telos",
+          "source_selection": "exactChargesRoundOnceAfterAggregation",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "static/dimensional-algebra/affine-point-and-delta",
+          "title": "Affine Point and Delta",
+          "path": "static/dimensional-algebra/affine-point-and-delta.md",
+          "scenario": "Temperature point vs interval; reject point addition",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/commercial_units.telos",
+          "implementation_reference": "examples/ecom/src/cold_chain.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "examples/ecom/src/commercial_units.telos",
+      "representative_selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "collections/iterator",
+      "title": "Iterator",
+      "path": "collections/iterator/README.md",
+      "status": "head-draft",
+      "intent": "Separate stateful traversal from source creation.",
+      "legacy_ids": [
+        "I01",
+        "I02"
+      ],
+      "source_seed": "packages/universe",
+      "spec_owner": "docs/spec/lang/traits/iteration.md",
+      "recipes": [
+        {
+          "id": "collections/iterator/pull-cursor",
+          "title": "Pull Cursor",
+          "path": "collections/iterator/pull-cursor.md",
+          "scenario": "Next callback drives traversal; proposed factory design",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "packages/universe/src/iteration/iter.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "collections/iterator/indexed-cursor",
+          "title": "Indexed Cursor",
+          "path": "collections/iterator/indexed-cursor.md",
+          "scenario": "Source and indexed reader; bounds and exhaustion",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "verification": "unverified",
+          "implementation_reference": "packages/universe/src/collection/list.telos"
+        },
+        {
+          "id": "collections/iterator/unfolding-cursor",
+          "title": "Unfolding Cursor",
+          "path": "collections/iterator/unfolding-cursor.md",
+          "scenario": "Explicit state transition; sticky exhaustion",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "verification": "unverified"
+        },
+        {
+          "id": "collections/iterator/cursor-factory",
+          "title": "Cursor Factory",
+          "path": "collections/iterator/cursor-factory.md",
+          "scenario": "Fresh independent cursor per source request",
+          "status": "draft",
+          "source_seed": "packages/universe",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/collections/iterator/examples/cursor-factory",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "collections/iterator/shared-cursor-base",
+          "title": "Shared Cursor Base",
+          "path": "collections/iterator/shared-cursor-base.md",
+          "scenario": "Factor exhaustion mechanics; proposed reusable base",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "verification": "unverified",
+          "implementation_reference": "packages/universe/src/iteration/take.telos"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "apps/telos-homepage/content/book/patterns/collections/iterator/examples/cursor-factory/main.telos",
+      "parse_status": "passed"
+    },
+    {
+      "id": "collections/lazy-pipeline",
+      "title": "Lazy Pipeline",
+      "path": "collections/lazy-pipeline/README.md",
+      "status": "head-draft",
+      "intent": "Compose traversal adapters without materializing intermediates unnecessarily.",
+      "legacy_ids": [
+        "I03"
+      ],
+      "source_seed": "packages/universe",
+      "spec_owner": "docs/spec/lang/traits/iteration.md",
+      "recipes": [
+        {
+          "id": "collections/lazy-pipeline/map-filter",
+          "title": "Map–Filter",
+          "path": "collections/lazy-pipeline/map-filter.md",
+          "scenario": "Preserve item relationship through adapters",
+          "status": "draft",
+          "source_seed": "packages/universe",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/map-filter",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "collections/lazy-pipeline/flat-map",
+          "title": "Flat Map",
+          "path": "collections/lazy-pipeline/flat-map.md",
+          "scenario": "Nested traversal; exhaustion propagation",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "packages/universe/src/iteration/iter.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "collections/lazy-pipeline/bounded-traversal",
+          "title": "Bounded Traversal",
+          "path": "collections/lazy-pipeline/bounded-traversal.md",
+          "scenario": "Take from potentially infinite source",
+          "status": "draft",
+          "source_seed": "packages/universe",
+          "verification": "unverified",
+          "implementation_reference": "packages/universe/src/iteration/take.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/bounded-traversal",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "collections/lazy-pipeline/strict-zip",
+          "title": "Strict Zip",
+          "path": "collections/lazy-pipeline/strict-zip.md",
+          "scenario": "Current StrictZipIter semantics; verify mismatch handling",
+          "status": "draft",
+          "source_seed": "packages/universe",
+          "verification": "unverified",
+          "implementation_reference": "packages/universe/src/iteration/zip.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/strict-zip",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "apps/telos-homepage/content/book/patterns/collections/lazy-pipeline/examples/map-filter/main.telos",
+      "parse_status": "passed"
+    },
+    {
+      "id": "collections/collection-builder",
+      "title": "Collection Builder",
+      "path": "collections/collection-builder/README.md",
+      "status": "head-draft",
+      "intent": "Construct persistent values through capability-guided accumulation.",
+      "legacy_ids": [
+        "I04",
+        "I05"
+      ],
+      "source_seed": "packages/universe",
+      "spec_owner": "docs/spec/lang/traits/collection-capabilities.md",
+      "recipes": [
+        {
+          "id": "collections/collection-builder/typed-collector",
+          "title": "Typed Collector",
+          "path": "collections/collection-builder/typed-collector.md",
+          "scenario": "Collect requires matching Item",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "packages/universe/src/traits.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "collections/collection-builder/local-mutation-freeze",
+          "title": "Local Mutation and Freeze",
+          "path": "collections/collection-builder/local-mutation-freeze.md",
+          "scenario": "Build mutable state then freeze; aliases and shallow guarantee",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "packages/universe/src/collection/mutable_map.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "collections/collection-builder/persistent-update",
+          "title": "Persistent Update",
+          "path": "collections/collection-builder/persistent-update.md",
+          "scenario": "Map/List updated values with prior snapshot preserved",
+          "status": "draft",
+          "source_seed": "packages/universe",
+          "verification": "unverified",
+          "implementation_reference": "packages/universe/src/collection/map.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/collections/collection-builder/examples/persistent-update",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "collections/collection-builder/hash-index",
+          "title": "Hash Index",
+          "path": "collections/collection-builder/hash-index.md",
+          "scenario": "Require canonical Hash where keyed semantics need it",
+          "status": "design-draft",
+          "source_seed": "packages/universe",
+          "implementation_reference": "packages/universe/src/collection/map.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "apps/telos-homepage/content/book/patterns/collections/collection-builder/examples/persistent-update/main.telos",
+      "parse_status": "passed"
+    },
+    {
+      "id": "architecture/functional-core",
+      "title": "Functional Core",
+      "path": "architecture/functional-core/README.md",
+      "status": "head-draft",
+      "intent": "Separate domain computation from environmental effects.",
+      "legacy_ids": [
+        "X01"
+      ],
+      "source_seed": "examples/ecom/src/workflows.telos",
+      "spec_owner": "docs/spec/lang/objects/values.md",
+      "recipes": [
+        {
+          "id": "architecture/functional-core/imperative-shell",
+          "title": "Imperative Shell",
+          "path": "architecture/functional-core/imperative-shell.md",
+          "scenario": "Validate and compute then perform external persistence",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/workflows.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/workflows.telos"
+        },
+        {
+          "id": "architecture/functional-core/boundary-normalization",
+          "title": "Boundary Normalization",
+          "path": "architecture/functional-core/boundary-normalization.md",
+          "scenario": "Decode transport data into precise domain types",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/workflows.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/architecture/functional-core/examples/boundary-normalization",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "architecture/functional-core/transactional-outbox",
+          "title": "Transactional Outbox",
+          "path": "architecture/functional-core/transactional-outbox.md",
+          "scenario": "Persist state and message atomically under explicit storage contract",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/workflows.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "apps/telos-homepage/content/book/patterns/architecture/functional-core/examples/boundary-normalization/main.telos",
+      "parse_status": "passed"
+    },
+    {
+      "id": "architecture/dependency-injection",
+      "title": "Dependency Injection",
+      "path": "architecture/dependency-injection/README.md",
+      "status": "head-draft",
+      "intent": "Make environmental dependencies explicit and substitutable.",
+      "legacy_ids": [
+        "CAP26",
+        "CAP27"
+      ],
+      "source_seed": "examples/ecom/src/simulation.telos",
+      "spec_owner": "docs/spec/lang/objects/traits.md",
+      "recipes": [
+        {
+          "id": "architecture/dependency-injection/capability-environment",
+          "title": "Capability Environment",
+          "path": "architecture/dependency-injection/capability-environment.md",
+          "scenario": "Clock, identifier source, writer, publisher",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/simulation.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/simulation.telos"
+        },
+        {
+          "id": "architecture/dependency-injection/behavior-oriented-injection",
+          "title": "Behavior-Oriented Injection",
+          "path": "architecture/dependency-injection/behavior-oriented-injection.md",
+          "scenario": "Pass callable family instead of whole service",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/simulation.telos",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "architecture/dependency-injection/deterministic-environment",
+          "title": "Deterministic Environment",
+          "path": "architecture/dependency-injection/deterministic-environment.md",
+          "scenario": "Fixed clock and ID source for simulation",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/simulation.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/architecture/dependency-injection/examples/deterministic-environment",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "architecture/dependency-injection/replay-environment",
+          "title": "Replay Environment",
+          "path": "architecture/dependency-injection/replay-environment.md",
+          "scenario": "Recorded decisions and effects; define fidelity",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/simulation.telos",
+          "implementation_reference": "packages/weave/src/testing/tape.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "apps/telos-homepage/content/book/patterns/architecture/dependency-injection/examples/deterministic-environment/main.telos",
+      "parse_status": "passed"
+    },
+    {
+      "id": "architecture/resource-scope",
+      "title": "Resource Scope",
+      "path": "architecture/resource-scope/README.md",
+      "status": "head-design-draft",
+      "intent": "Separate lifecycle ownership from delegated resource operations.",
+      "legacy_ids": [
+        "CAP28"
+      ],
+      "source_seed": "packages/http",
+      "spec_owner": "docs/spec/lang/dispatch/capabilities.md",
+      "recipes": [
+        {
+          "id": "architecture/resource-scope/transaction-executor",
+          "title": "Transaction Executor",
+          "path": "architecture/resource-scope/transaction-executor.md",
+          "scenario": "Coordinator retains commit and rollback",
+          "status": "design-draft",
+          "source_seed": "packages/http",
+          "verification": "unverified"
+        },
+        {
+          "id": "architecture/resource-scope/scoped-resource-delegation",
+          "title": "Scoped Resource Delegation",
+          "path": "architecture/resource-scope/scoped-resource-delegation.md",
+          "scenario": "Network/file capability limited to operation",
+          "status": "design-draft",
+          "source_seed": "packages/http",
+          "verification": "unverified"
+        },
+        {
+          "id": "architecture/resource-scope/use-after-close-gate",
+          "title": "Use-After-Close Gate",
+          "path": "architecture/resource-scope/use-after-close-gate.md",
+          "scenario": "Detect escaped stale authority; no automatic lifetime proof",
+          "status": "design-draft",
+          "source_seed": "packages/http",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/intercept/gate.telos"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified"
+    },
+    {
+      "id": "architecture/event-sourcing",
+      "title": "Event Sourcing",
+      "path": "architecture/event-sourcing/README.md",
+      "status": "head-draft",
+      "intent": "Represent domain transitions as explicit events and reproducible evolution.",
+      "legacy_ids": [
+        "X02"
+      ],
+      "source_seed": "examples/ecom/src/events.telos",
+      "spec_owner": "docs/spec/lang/product/sums-and-variants.md",
+      "recipes": [
+        {
+          "id": "architecture/event-sourcing/event-algebra",
+          "title": "Event Algebra",
+          "path": "architecture/event-sourcing/event-algebra.md",
+          "scenario": "Closed event sum with case-specific payload",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/events.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-algebra",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "architecture/event-sourcing/event-reducer",
+          "title": "Event Reducer",
+          "path": "architecture/event-sourcing/event-reducer.md",
+          "scenario": "State plus event yields next state",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/events.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-reducer",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "architecture/event-sourcing/idempotent-command",
+          "title": "Idempotent Command",
+          "path": "architecture/event-sourcing/idempotent-command.md",
+          "scenario": "Deduplicate effects under explicit key and transaction policy",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/events.telos",
+          "implementation_reference": "examples/ecom/src/simulation.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/examples/event-reducer/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "architecture/revisioned-repository",
+      "title": "Revisioned Repository",
+      "path": "architecture/revisioned-repository/README.md",
+      "status": "head-draft",
+      "intent": "Preserve value snapshots and detect conflicting updates.",
+      "legacy_ids": [
+        "X03"
+      ],
+      "source_seed": "examples/ecom/src/repository.telos",
+      "spec_owner": "docs/spec/lang/product/model.md",
+      "recipes": [
+        {
+          "id": "architecture/revisioned-repository/persistent-repository",
+          "title": "Persistent Repository",
+          "path": "architecture/revisioned-repository/persistent-repository.md",
+          "scenario": "Write returns new repository and row",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/repository.telos",
+          "implementation_reference": "examples/ecom/src/repository.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "architecture/revisioned-repository/optimistic-revision",
+          "title": "Optimistic Revision",
+          "path": "architecture/revisioned-repository/optimistic-revision.md",
+          "scenario": "Reject stale update; verify version policy",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/repository.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/architecture/revisioned-repository/examples/optimistic-revision",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "architecture/revisioned-repository/historical-snapshot",
+          "title": "Historical Snapshot",
+          "path": "architecture/revisioned-repository/historical-snapshot.md",
+          "scenario": "Retain previous value for reporting and replay",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/repository.telos",
+          "implementation_reference": "examples/ecom/src/repository.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/architecture/revisioned-repository/examples/optimistic-revision/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "errors/typed-failure",
+      "title": "Typed Failure",
+      "path": "errors/typed-failure/README.md",
+      "status": "head-draft",
+      "intent": "Preserve expected failure semantics through the public contract.",
+      "legacy_ids": [
+        "E01"
+      ],
+      "source_seed": "examples/ecom/src/workflows.telos",
+      "spec_owner": "docs/spec/lang/diagnostic/result.md",
+      "recipes": [
+        {
+          "id": "errors/typed-failure/optional-outcome",
+          "title": "Optional Outcome",
+          "path": "errors/typed-failure/optional-outcome.md",
+          "scenario": "Absence without reason where appropriate",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/workflows.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/optional-outcome",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "errors/typed-failure/domain-result",
+          "title": "Domain Result",
+          "path": "errors/typed-failure/domain-result.md",
+          "scenario": "Failure alternatives with meaningful payloads",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/workflows.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/domain-result",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "errors/typed-failure/failure-normalization",
+          "title": "Failure Normalization",
+          "path": "errors/typed-failure/failure-normalization.md",
+          "scenario": "Translate provider-specific error to domain failure",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/workflows.telos",
+          "implementation_reference": "examples/ecom/src/workflows.telos",
+          "verification": "unverified"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/errors/typed-failure/examples/optional-outcome/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "errors/contract-boundary",
+      "title": "Contract Boundary",
+      "path": "errors/contract-boundary/README.md",
+      "status": "head-package-draft",
+      "intent": "Distinguish expected failure from invalid contracts or external representations.",
+      "legacy_ids": [
+        "E02",
+        "E03"
+      ],
+      "source_seed": "packages/telos-parser/src/diagnostic.telos",
+      "spec_owner": "docs/spec/lang/diagnostic/README.md",
+      "recipes": [
+        {
+          "id": "errors/contract-boundary/contract-violation",
+          "title": "Contract Violation",
+          "path": "errors/contract-boundary/contract-violation.md",
+          "scenario": "Document preconditions and appropriate violation behavior",
+          "status": "design-draft",
+          "source_seed": "packages/telos-parser/src/diagnostic.telos",
+          "implementation_reference": "docs/spec/lang/diagnostic/argument-and-contract-errors.md",
+          "verification": "unverified"
+        },
+        {
+          "id": "errors/contract-boundary/external-input-refinement",
+          "title": "External Input Refinement",
+          "path": "errors/contract-boundary/external-input-refinement.md",
+          "scenario": "Parse/check before constructing domain evidence",
+          "status": "design-draft",
+          "source_seed": "packages/telos-parser/src/diagnostic.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/capability_workflow.telos"
+        },
+        {
+          "id": "errors/contract-boundary/checked-result-boundary",
+          "title": "Checked Result Boundary",
+          "path": "errors/contract-boundary/checked-result-boundary.md",
+          "scenario": "Validate result at dynamic or interoperability boundary",
+          "status": "package-source-draft",
+          "source_seed": "packages/telos-parser/src/diagnostic.telos",
+          "implementation_reference": "packages/weave/src/dispatch/reflective.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/transformers_test.telos",
+          "source_selection": "catching turns raised errors into results on a new surface",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/transformers_test.telos",
+      "representative_selection": "catching turns raised errors into results on a new surface",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/invariant-testing",
+      "title": "Invariant Testing",
+      "path": "verification/invariant-testing/README.md",
+      "status": "head-draft",
+      "intent": "Check semantic laws as well as positive and negative typing.",
+      "legacy_ids": [
+        "V01",
+        "V02"
+      ],
+      "source_seed": "examples/ecom/src/properties.telos",
+      "spec_owner": "docs/spec/lang/traits/iteration.md",
+      "recipes": [
+        {
+          "id": "verification/invariant-testing/property-invariant",
+          "title": "Property Invariant",
+          "path": "verification/invariant-testing/property-invariant.md",
+          "scenario": "Reserve/release laws; bounded or generated inputs",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/properties.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/property-invariant",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        },
+        {
+          "id": "verification/invariant-testing/compile-negative",
+          "title": "Compile-Negative",
+          "path": "verification/invariant-testing/compile-negative.md",
+          "scenario": "Wrong ID or incompatible pipeline; intended diagnostic",
+          "status": "design-draft",
+          "source_seed": "examples/ecom/src/properties.telos",
+          "implementation_reference": "examples/ecom/verification/negative/nominal-id.telos",
+          "verification": "unverified"
+        },
+        {
+          "id": "verification/invariant-testing/boundary-value",
+          "title": "Boundary Value",
+          "path": "verification/invariant-testing/boundary-value.md",
+          "scenario": "Zero, negative and overflow-sensitive inputs",
+          "status": "draft",
+          "source_seed": "examples/ecom/src/properties.telos",
+          "source_bundle": "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/boundary-value",
+          "verification": "unverified",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-expansion-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "representative_source": "apps/telos-homepage/content/book/patterns/verification/invariant-testing/examples/property-invariant/main.telos",
+      "verification": "unverified",
+      "parse_status": "passed"
+    },
+    {
+      "id": "verification/behavioral-test-double",
+      "title": "Behavioral Test Double",
+      "path": "verification/behavioral-test-double/README.md",
+      "status": "head-package-draft",
+      "intent": "Test behavioral contracts without discarding type relationships.",
+      "legacy_ids": [],
+      "source_seed": "packages/weave/src/testing",
+      "spec_owner": "docs/spec/lang/dispatch/typed-callables.md",
+      "recipes": [
+        {
+          "id": "verification/behavioral-test-double/typed-stub",
+          "title": "Typed Stub",
+          "path": "verification/behavioral-test-double/typed-stub.md",
+          "scenario": "Return admitted exact result; reject incompatible stub",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/testing",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/testing/doubles.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/tape_test.telos",
+          "source_selection": "stubs answer without delivering, after a reified type check",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "verification/behavioral-test-double/spy",
+          "title": "Spy",
+          "path": "verification/behavioral-test-double/spy.md",
+          "scenario": "Record invocation while retaining result semantics",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/testing",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/testing/doubles.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/tape_test.telos",
+          "source_selection": "a spy records arguments, results and failures",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "verification/behavioral-test-double/structural-snapshot-test",
+          "title": "Structural Snapshot Test",
+          "path": "verification/behavioral-test-double/structural-snapshot-test.md",
+          "scenario": "Capture authorized data shape and compare",
+          "status": "package-source-draft",
+          "source_seed": "packages/weave/src/testing",
+          "implementation_reference": "packages/weave/src/mirror/snapshot.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/snapshot_test.telos",
+          "source_selection": "snapshot diffs name exactly the paths that changed",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/tape_test.telos",
+      "representative_selection": "a spy records arguments, results and failures",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    },
+    {
+      "id": "verification/behavioral-parity",
+      "title": "Behavioral Parity",
+      "path": "verification/behavioral-parity/README.md",
+      "status": "head-package-draft",
+      "intent": "Compare semantically equivalent execution mechanisms.",
+      "legacy_ids": [
+        "V03"
+      ],
+      "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+      "spec_owner": "docs/spec/lang/dispatch/typed-dispatch.md",
+      "recipes": [
+        {
+          "id": "verification/behavioral-parity/direct-family-parity",
+          "title": "Direct–Family Parity",
+          "path": "verification/behavioral-parity/direct-family-parity.md",
+          "scenario": "Direct, bound, unbound/rebound calls agree",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified",
+          "implementation_reference": "examples/ecom/src/dispatch_pricing.telos",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/historical_pricing.telos",
+          "source_selection": "exactLiveUnboundAndFrozenPricingAgreeInOneWorld",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "verification/behavioral-parity/static-runtime-parity",
+          "title": "Static–Runtime Parity",
+          "path": "verification/behavioral-parity/static-runtime-parity.md",
+          "scenario": "Same eligible tariff expression",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "implementation_reference": "examples/ecom/src/fiscal.telos",
+          "verification": "unverified",
+          "source_bundle": "examples/ecom",
+          "source_test": "examples/ecom/src/commercial_units.telos",
+          "source_selection": "mixedUnitAndCurrencySuffixesComposeInBothDirections",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "verification/behavioral-parity/record-replay-differential",
+          "title": "Record–Replay Differential",
+          "path": "verification/behavioral-parity/record-replay-differential.md",
+          "scenario": "Replay typed observation and compare outcome",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "verification": "unverified",
+          "implementation_reference": "packages/weave/src/testing/tape.telos",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/tape_test.telos",
+          "source_selection": "a recording replays identically on a fresh instance",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        },
+        {
+          "id": "verification/behavioral-parity/behavioral-migration-harness",
+          "title": "Behavioral Migration Harness",
+          "path": "verification/behavioral-parity/behavioral-migration-harness.md",
+          "scenario": "Old/new surface compatibility and differential behavior",
+          "status": "package-source-draft",
+          "source_seed": "examples/ecom/src/dispatch_pricing.telos",
+          "implementation_reference": "packages/weave/src/mirror/surface_compat.telos",
+          "verification": "unverified",
+          "source_bundle": "packages/weave",
+          "source_test": "packages/weave/tests/src/tape_test.telos",
+          "source_selection": "replaying on a different implementation reports exactly where it differs",
+          "parse_status": "passed",
+          "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+        }
+      ],
+      "existing_drafts": [],
+      "verification": "unverified",
+      "representative_source": "packages/weave/tests/src/tape_test.telos",
+      "representative_selection": "a recording replays identically on a fresh instance",
+      "parse_status": "passed",
+      "parse_receipt": "verification/receipts/pattern-package-source-parse.json"
+    }
+  ],
+  "legacy_aliases": {
+    "D01": "domain/semantic-scalars",
+    "D08": "domain/semantic-scalars",
+    "D02": "domain/semantic-product",
+    "D03": "domain/validated-construction",
+    "D04": "domain/closed-sum",
+    "D05": "domain/closed-sum",
+    "D06": "domain/type-state",
+    "D07": "algebraic/indexed-algebra",
+    "A01": "algebraic/indexed-algebra",
+    "A02": "algebraic/indexed-algebra",
+    "A03": "algebraic/indexed-algebra",
+    "A04": "algebraic/interpreter",
+    "S01": "structural/shape-composition",
+    "S02": "structural/shape-composition",
+    "S03": "structural/structural-projection",
+    "S04": "structural/typed-variadics",
+    "CAP01": "capabilities/capability-contract",
+    "CAP03": "capabilities/capability-contract",
+    "CAP04": "capabilities/capability-contract",
+    "CAP02": "capabilities/capability-composition",
+    "CAP05": "capabilities/typed-pipeline",
+    "CAP06": "capabilities/typed-pipeline",
+    "CAP08": "capabilities/derived-capability",
+    "CAP09": "capabilities/derived-capability",
+    "CAP10": "capabilities/derived-capability",
+    "CAP11": "capabilities/derived-capability",
+    "CAP12": "capabilities/structural-contract",
+    "CAP13": "capabilities/structural-contract",
+    "P01": "capabilities/structural-contract",
+    "CAP18": "capabilities/evidence-value",
+    "CAP19": "capabilities/evidence-value",
+    "CAP22": "capabilities/evidence-value",
+    "CAP30": "capabilities/evidence-value",
+    "X04": "capabilities/evidence-value",
+    "CAP20": "capabilities/authority-delegation",
+    "CAP21": "capabilities/authority-delegation",
+    "CAP23": "capabilities/authority-delegation",
+    "P06": "capabilities/authority-delegation",
+    "B05": "capabilities/authority-delegation",
+    "CAP29": "capabilities/higher-kinded-capability",
+    "B01": "behavioral/strategy",
+    "B02": "behavioral/operation-capability",
+    "B03": "behavioral/operation-capability",
+    "B04": "behavioral/operation-capability",
+    "CAP15": "behavioral/operation-capability",
+    "CAP16": "behavioral/operation-capability",
+    "CAP17": "behavioral/operation-capability",
+    "M01": "dispatch/multimethod",
+    "M02": "dispatch/multimethod",
+    "M03": "dispatch/bilateral-operation",
+    "P03": "mediation/decorator",
+    "P04": "mediation/decorator",
+    "CAP07": "mediation/decorator",
+    "CAP24": "mediation/decorator",
+    "P05": "mediation/decorator-stack",
+    "P02": "mediation/forwarding",
+    "CAP14": "mediation/forwarding",
+    "P07": "mediation/surface-adapter",
+    "CAP25": "mediation/surface-adapter",
+    "R01": "reflection/semantic-mirror",
+    "R02": "reflection/checked-refinement",
+    "R03": "reflection/structural-derivation",
+    "R04": "reflection/structural-derivation",
+    "T01": "static/static-computation",
+    "T02": "static/static-computation",
+    "T03": "static/static-computation",
+    "T04": "static/dimensional-algebra",
+    "T05": "static/dimensional-algebra",
+    "I01": "collections/iterator",
+    "I02": "collections/iterator",
+    "I03": "collections/lazy-pipeline",
+    "I04": "collections/collection-builder",
+    "I05": "collections/collection-builder",
+    "X01": "architecture/functional-core",
+    "CAP26": "architecture/dependency-injection",
+    "CAP27": "architecture/dependency-injection",
+    "CAP28": "architecture/resource-scope",
+    "X02": "architecture/event-sourcing",
+    "X03": "architecture/revisioned-repository",
+    "E01": "errors/typed-failure",
+    "E02": "errors/contract-boundary",
+    "E03": "errors/contract-boundary",
+    "V01": "verification/invariant-testing",
+    "V02": "verification/invariant-testing",
+    "V03": "verification/behavioral-parity"
+  },
+  "historical_pattern_aliases": {
+    "1": "mediation/decorator/typed-interceptor-decorator",
+    "3": "mediation/decorator-stack/resilience-stack",
+    "4": "mediation/decorator/contract-decorator",
+    "5": "mediation/decorator/memoizing-decorator",
+    "6": "mediation/decorator/argument-normalizing-decorator",
+    "7": "capabilities/authority-delegation/protection-proxy",
+    "8": "capabilities/authority-delegation/revocable-capability",
+    "9": "capabilities/authority-delegation",
+    "10": "behavioral/behavioral-composite/dynamic-composite",
+    "11": "behavioral/behavioral-composite/broadcast-observer",
+    "12": "behavioral/behavioral-composite/failover-chain",
+    "13": "dispatch/typed-router/reflective-command-bus",
+    "14": "behavioral/behavioral-composite/hierarchical-event-bus",
+    "15": "dispatch/multimethod/visitor-replacement",
+    "16": "behavioral/strategy/dispatch-strategy",
+    "17": "reflection/semantic-mirror/authorized-reflective-invocation",
+    "18": "dispatch/typed-router/plugin-registry",
+    "19": "reflection/semantic-mirror",
+    "20": "verification/behavioral-test-double/structural-snapshot-test",
+    "21": "reflection/structural-derivation/behavioral-compatibility",
+    "22": "verification/behavioral-test-double/spy",
+    "23": "verification/behavioral-test-double/typed-stub",
+    "24": "verification/behavioral-parity/record-replay-differential",
+    "25": "mediation/surface-adapter",
+    "26": "mediation/surface-adapter/virtual-proxy",
+    "27": "capabilities/authority-delegation/behavioral-membrane",
+    "28": "dispatch/typed-router/selector-indexed-policy",
+    "29": "mediation/decorator/authorization-decorator",
+    "30": "mediation/decorator/transaction-decorator",
+    "31": "mediation/decorator/single-flight-decorator",
+    "32": "architecture/dependency-injection/behavior-oriented-injection",
+    "33": "capabilities/authority-delegation/interface-as-authority-segregation",
+    "34": "mediation/forwarding/compile-time-facade",
+    "35": "mediation/forwarding/prototype-like-delegation",
+    "36": "dispatch/typed-router/dynamic-configuration",
+    "37": "mediation/decorator-stack/secure-audited-stack",
+    "38": "mediation/decorator-stack/observable-command-stack",
+    "39": "verification/behavioral-parity/behavioral-migration-harness"
+  },
+  "historical_note": "Historical index contains numbered headings 1 and 3–39; no heading for 2 was found. Do not fabricate a mapping."
+}

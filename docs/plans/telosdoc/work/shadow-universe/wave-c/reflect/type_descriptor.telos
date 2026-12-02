@@ -1,0 +1,281 @@
+//! Runtime reflection of semantic type structure.
+//!
+//! [`TypeDescriptor`] describes reified semantic types for reflection without
+//! reducing them to runtime class identity. Descriptor operations preserve
+//! generic, structural, callable, union/intersection, and other type structure.
+
+from universe.module import Module
+from universe.pack import PositionalPack
+from universe.record import FieldKey
+from universe.selector import Selector
+from universe.traits import Hash
+from universe.type.domain import Kind
+from universe.reflect.structural import Presence, StructuralObservation
+from .attribute import DeclarationMetadata
+from .routes import SurfaceDescriptor
+from .type_parameter import Variance
+
+/// Opaque identity of a source-less generated runtime type.
+intrinsic data GeneratedTypeIdentity internal()
+
+/// Canonically identifies one reflected nominal type declaration.
+///
+/// A `TypeConstructor` retains the declaration's owning module, declaration
+/// form, and source-order type parameters. Applying it inside a
+/// [`TypeDescriptor::Applied`] value supplies the semantic type arguments.
+///
+/// This is reflection data for a declaration, not a class object and not an
+/// arbitrary type-level constructor value.
+intrinsic data TypeConstructor internal(
+  /// Declaration name.
+  name: Symbol,
+
+  /// Module that owns the declaration.
+  module: Module,
+
+  /// Declaration form and elaborated trait supers.
+  form: DeclarationForm,
+
+  /// Declared type parameters in source order.
+  parameters: PositionalPack<TypeParameterDescriptor>,
+)
+
+impl TypeConstructor {
+  /// Hash by declaration name. Structurally equal handles share a name, so this agrees with equality (HASH-AGREE).
+  hash -> Int = self.name.hash
+
+  /// Viewer-scoped descriptive attribute, storage, component, and variant metadata.
+  native declarationMetadata(
+    viewedFrom viewer: Module
+  ) -> DeclarationMetadata
+}
+
+impl Hash for TypeConstructor {}
+
+/// Runtime-relevant form of a nominal declaration.
+intrinsic data DeclarationForm {
+  /// Class declaration and its inheritance policy.
+  Class(inheritable: Bool)
+
+  /// Algebraic data declaration.
+  Data
+
+  /// Trait declaration with elaborated supertraits.
+  Trait(supertraits: PositionalPack<TypeDescriptor>)
+}
+
+/// A declaration parameter with source spelling and normalized bounds.
+intrinsic data TypeParameterDescriptor(
+  name: Symbol,
+  kind: Kind,
+  variance: Variance,
+  bounds: PositionalPack<BoundDescriptor>,
+)
+
+/// A canonical binder used by callable type descriptors.
+intrinsic data GenericParameterDescriptor(
+  index: Int,
+  kind: Kind,
+  variance: Variance,
+  bounds: PositionalPack<BoundDescriptor>,
+)
+
+/// Semantic identity of a type parameter, independent of its spelling.
+intrinsic data ParameterIdentity {
+  Declaration(_ owner: TypeConstructor, _ index: Int)
+  Binder(_ depth: Int, _ index: Int)
+}
+
+/// A normalized upper bound retained by a type descriptor.
+intrinsic data BoundDescriptor {
+  /// A trait conformance requirement and its canonical arguments.
+  Conforms(_ traitConstructor: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+
+  /// A subtype upper bound.
+  Subtype(_ upper: TypeDescriptor)
+}
+
+/// Collection mode of a callable rest parameter.
+intrinsic data RestKind {
+  Positional
+  Labeled
+  Complete
+}
+
+/// Type contract written on a rest parameter.
+intrinsic data RestContractDescriptor {
+  Unconstrained
+  Element(_ descriptor: TypeDescriptor)
+  Lane(_ descriptor: TypeDescriptor)
+}
+
+/// One parameter of a canonical callable descriptor.
+intrinsic data ParameterDescriptor {
+  Positional(_ descriptor: TypeDescriptor)
+  Labeled(_ label: Symbol, _ descriptor: TypeDescriptor)
+  Rest(_ kind: RestKind, _ contract: RestContractDescriptor)
+  Assigned(_ descriptor: TypeDescriptor)
+}
+
+/// Canonical callable contract used by type and route descriptors.
+intrinsic data CallableSignature(
+  generics: PositionalPack<GenericParameterDescriptor>,
+  parameters: PositionalPack<ParameterDescriptor>,
+  result: TypeDescriptor,
+  isConst: Bool,
+)
+
+/// Whether a reflected record row is closed or may have more fields.
+intrinsic data RowTail { Closed  Open }
+
+/// One canonical field in a structural record row.
+intrinsic data RecordFieldDescriptor(
+  key: FieldKey,
+  type: TypeDescriptor,
+  presence: Presence,
+)
+
+/// Canonical structural record row.
+intrinsic data RecordRowDescriptor(
+  fields: PositionalPack<RecordFieldDescriptor>,
+  tail: RowTail,
+)
+
+/// One fixed entry of an ordered argument pack, retaining its external label.
+intrinsic data PackElementDescriptor {
+  Positional(_ descriptor: TypeDescriptor)
+  Labeled(_ label: Symbol, _ descriptor: TypeDescriptor)
+}
+
+/// Independent remainder contract of one Pack lane.
+intrinsic data PackTailDescriptor {
+  Closed
+  Unconstrained
+  Typed(_ descriptor: TypeDescriptor)
+}
+
+/// Exact semantic Pack shape; never interchangeable with Tuple.
+intrinsic data PackShapeDescriptor(
+  elements: PositionalPack<PackElementDescriptor>,
+  positionalTail: PackTailDescriptor,
+  labeledTail: PackTailDescriptor,
+)
+
+/// A canonical reflective description of a Telos semantic type.
+///
+/// `TypeDescriptor` exposes runtime-inspectable type structure including
+/// nominal applications, variants, structural products, callables, unions,
+/// intersections, metatypes, singleton types, and generated types.
+///
+/// A descriptor **describes** a semantic type. It is not the represented
+/// [`Type`] value itself and it is not a value's runtime class.
+///
+/// ## Runtime class versus semantic type
+///
+/// `value.class` returns the exact runtime behavior object used for dispatch.
+/// `TypeDescriptor.of(value)` describes the value's semantic runtime type and
+/// may retain information that runtime class identity alone does not express,
+/// such as applied generic arguments, exact variants, or structural shape.
+///
+/// ## When to use
+///
+/// Use `TypeDescriptor` for runtime type reflection, diagnostics, declaration
+/// metadata, and APIs that need to inspect semantic type structure.
+///
+/// Use [`Type`] or [`TypeForm`] when the type itself must participate as a
+/// type-level value rather than be inspected through reflection data.
+intrinsic data TypeDescriptor {
+  Applied(_ head: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Variant(_ sum: TypeDescriptor, _ selector: Selector)
+  Existential(_ traitConstructor: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Tuple(_ elements: PositionalPack<TypeDescriptor>)
+  Pack(_ shape: PackShapeDescriptor)
+  Record(_ row: RecordRowDescriptor)
+  Callable(_ signature: CallableSignature)
+  Routes(_ arms: PositionalPack<CallableSignature>)
+  Intersection(_ members: PositionalPack<TypeDescriptor>)
+  Surface(_ surface: SurfaceDescriptor)
+  Generated(_ identity: GeneratedTypeIdentity, _ surface: SurfaceDescriptor)
+  Union(_ members: PositionalPack<TypeDescriptor>)
+  Singleton(_ value: Any)
+  Meta(_ instance: TypeDescriptor)
+  Parameter(_ parameter: ParameterIdentity)
+  Top
+  Bottom
+}
+
+impl TypeDescriptor {
+  /// Returns the exact reified semantic type of `value` as a descriptor.
+  ///
+  /// Generic arguments and other semantic specialization are taken from retained
+  /// semantic type information rather than reconstructed from an erased runtime
+  /// class name.
+  native Self(of value: Any) -> TypeDescriptor
+
+  /// Returns the descriptor of type `T` in the current generic scope.
+  ///
+  /// Active generic parameters remain represented as parameter descriptors rather
+  /// than being approximated as unrelated concrete types.
+  native Self.reflect<T>() -> TypeDescriptor
+
+  /// Subtype relation through the public surface.
+  // Deferred until `<:` is accepted as a method selector by the parser.
+  // native <:(_ other: TypeDescriptor) -> Bool
+
+  /// Tests whether this descriptor denotes a subtype of `other` as visible from
+  /// `viewer`.
+  ///
+  /// Viewer-relative visibility affects the observable type surface; the
+  /// descriptor's semantic identity itself does not depend on the viewer.
+  native isSubtype(of other: TypeDescriptor, viewedFrom viewer: Module) -> Bool
+
+  /// Returns the callable/member surface of this type visible from `viewer`.
+  ///
+  /// Private or otherwise inaccessible entries may be omitted according to the
+  /// viewer's reflection authority without changing the represented type's
+  /// semantic identity.
+  native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+
+  /// Returns the viewer-scoped structural product/sum observation for this type.
+  ///
+  /// The projection reveals structural shape without changing this descriptor's
+  /// semantic identity or granting stronger declaration metadata authority.
+  native structural(viewedFrom viewer: Module) -> StructuralObservation
+
+  /// Structural hash agreeing with structural descriptor equality.
+  native structuralHash -> Int
+
+  /// Hash used by `Hash`; delegates to the native structural hash.
+  hash -> Int = structuralHash
+
+  /// True for a source-less generated type, such as a proxy's type.
+  isGenerated -> Bool {
+    match self {
+      TypeDescriptor::Generated(_, _) => true
+      _ => false
+    }
+  }
+}
+
+export (
+  GeneratedTypeIdentity,
+  TypeConstructor,
+  DeclarationForm,
+  TypeParameterDescriptor,
+  GenericParameterDescriptor,
+  ParameterIdentity,
+  BoundDescriptor,
+  RestKind,
+  RestContractDescriptor,
+  ParameterDescriptor,
+  CallableSignature,
+  RowTail,
+  RecordFieldDescriptor,
+  RecordRowDescriptor,
+  PackElementDescriptor,
+  PackTailDescriptor,
+  PackShapeDescriptor,
+  TypeDescriptor
+)
+
+impl Hash for TypeDescriptor {}

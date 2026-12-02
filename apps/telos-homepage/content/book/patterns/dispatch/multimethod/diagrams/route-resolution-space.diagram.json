@@ -1,0 +1,201 @@
+{
+  "id": "route-resolution-space",
+  "kind": "dispatch-resolution",
+  "title": "Two-dimensional route resolution",
+  "description": "Explore four argument combinations from the commerce route set. Each authored case displays applicability and the most specific expected implementation. This is not a runtime execution receipt.",
+  "body": {
+    "axes": [
+      {
+        "label": "Offering",
+        "values": [
+          "Physical",
+          "Digital"
+        ]
+      },
+      {
+        "label": "Channel",
+        "values": [
+          "Online",
+          "Store"
+        ]
+      }
+    ],
+    "routes": [
+      {
+        "id": "general",
+        "label": "route(Offering, channel: Channel)",
+        "kind": "method"
+      },
+      {
+        "id": "physical",
+        "label": "route(Offering::Physical, channel: Channel)",
+        "kind": "method"
+      },
+      {
+        "id": "online",
+        "label": "route(Offering, channel: Channel::Online)",
+        "kind": "method"
+      },
+      {
+        "id": "intersection",
+        "label": "route(Offering::Physical, channel: Channel::Online)",
+        "kind": "method"
+      }
+    ],
+    "cases": [
+      {
+        "id": "physical-online",
+        "label": "Physical / Online",
+        "args": [
+          "Physical",
+          "Online"
+        ],
+        "candidates": [
+          {
+            "id": "general",
+            "status": "applicable",
+            "reason": "Admitted, but a more specific route exists"
+          },
+          {
+            "id": "physical",
+            "status": "applicable",
+            "reason": "Admitted, but a more specific route exists"
+          },
+          {
+            "id": "online",
+            "status": "applicable",
+            "reason": "Admitted, but a more specific route exists"
+          },
+          {
+            "id": "intersection",
+            "status": "selected",
+            "reason": "Most specific admitting route"
+          }
+        ]
+      },
+      {
+        "id": "physical-store",
+        "label": "Physical / Store",
+        "args": [
+          "Physical",
+          "Store"
+        ],
+        "candidates": [
+          {
+            "id": "general",
+            "status": "applicable",
+            "reason": "Admitted, but a more specific route exists"
+          },
+          {
+            "id": "physical",
+            "status": "selected",
+            "reason": "Most specific admitting route"
+          },
+          {
+            "id": "online",
+            "status": "excluded",
+            "reason": "Channel is not Online"
+          },
+          {
+            "id": "intersection",
+            "status": "excluded",
+            "reason": "At least one argument classifier does not match"
+          }
+        ]
+      },
+      {
+        "id": "digital-online",
+        "label": "Digital / Online",
+        "args": [
+          "Digital",
+          "Online"
+        ],
+        "candidates": [
+          {
+            "id": "general",
+            "status": "applicable",
+            "reason": "Admitted, but a more specific route exists"
+          },
+          {
+            "id": "physical",
+            "status": "excluded",
+            "reason": "Offering is not Physical"
+          },
+          {
+            "id": "online",
+            "status": "selected",
+            "reason": "Most specific admitting route"
+          },
+          {
+            "id": "intersection",
+            "status": "excluded",
+            "reason": "At least one argument classifier does not match"
+          }
+        ]
+      },
+      {
+        "id": "digital-store",
+        "label": "Digital / Store",
+        "args": [
+          "Digital",
+          "Store"
+        ],
+        "candidates": [
+          {
+            "id": "general",
+            "status": "selected",
+            "reason": "Most specific admitting route"
+          },
+          {
+            "id": "physical",
+            "status": "excluded",
+            "reason": "Offering is not Physical"
+          },
+          {
+            "id": "online",
+            "status": "excluded",
+            "reason": "Channel is not Online"
+          },
+          {
+            "id": "intersection",
+            "status": "excluded",
+            "reason": "At least one argument classifier does not match"
+          }
+        ]
+      }
+    ]
+  },
+  "scope": "source-backed",
+  "version": 1,
+  "sources": [
+    "examples/ecom/src/dispatch_pricing.telos",
+    "docs/spec/lang/dispatch/route-sets.md",
+    "apps/telos-homepage/content/book/patterns/dispatch/multimethod/variant-specific-route.md"
+  ],
+  "source_links": [
+    {
+      "element": "general",
+      "path": "examples/ecom/src/dispatch_pricing.telos",
+      "line": 45,
+      "text": "route(_ offering: Offering, channel: Channel) -> String = \"general\""
+    },
+    {
+      "element": "physical",
+      "path": "examples/ecom/src/dispatch_pricing.telos",
+      "line": 46,
+      "text": "route(_ offering: Offering::Physical, channel: Channel) -> String = \"physical\""
+    },
+    {
+      "element": "online",
+      "path": "examples/ecom/src/dispatch_pricing.telos",
+      "line": 47,
+      "text": "route(_ offering: Offering, channel: Channel::Online) -> String = \"online\""
+    },
+    {
+      "element": "intersection",
+      "path": "examples/ecom/src/dispatch_pricing.telos",
+      "line": 48,
+      "text": "route(_ offering: Offering::Physical, channel: Channel::Online) -> String = \"physical-online\""
+    }
+  ]
+}

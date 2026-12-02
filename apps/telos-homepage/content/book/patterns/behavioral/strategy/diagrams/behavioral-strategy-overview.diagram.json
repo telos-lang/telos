@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "behavioral-strategy-overview",
+  "kind": "relation-graph",
+  "title": "Inject behavior through a callable",
+  "description": "Concrete strategies fit a callable contract; that contract alone does not guarantee purity.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/callables/callable-values.md",
+    "apps/telos-homepage/content/book/patterns/behavioral/strategy/README.md"
+  ],
+  "body": {
+    "nodes": [
+      {
+        "id": "consumer",
+        "label": "Pricing consumer",
+        "kind": "callable",
+        "rank": 0
+      },
+      {
+        "id": "contract",
+        "label": "(Money) → Money",
+        "kind": "callable",
+        "rank": 1
+      },
+      {
+        "id": "fixed",
+        "label": "Fixed policy",
+        "kind": "callable",
+        "rank": 2
+      },
+      {
+        "id": "discount",
+        "label": "Discount policy",
+        "kind": "callable",
+        "rank": 2
+      }
+    ],
+    "relations": [
+      {
+        "from": "consumer",
+        "to": "contract",
+        "kind": "dependency"
+      },
+      {
+        "from": "fixed",
+        "to": "contract",
+        "kind": "subtype"
+      },
+      {
+        "from": "discount",
+        "to": "contract",
+        "kind": "subtype"
+      }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1424 642" width="1424" height="642" role="img" aria-labelledby="universe-callable-class-relations-title universe-callable-class-relations-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="universe-callable-class-relations-title">Universe callable class relationships</title><desc id="universe-callable-class-relations-desc">Selected nominal superclass declarations in the current Universe sources. UnboundFamily and Method are Object subclasses, whereas Family, BoundMethod and Proceed inherit Function. Ranks organize the drawing; only the labeled edges assert immediate superclass relations.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Universe callable class relationships</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<path d="M712.0 232 L712.0 152 L736.0 152 L736.0 142" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="719.0" y="182.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#315B99"/>
+<text x="734.0" y="196.0" font-size="11" font-weight="600" text-anchor="middle" fill="#315B99">is</text>
+<path d="M144.0 377 L144.0 152 L688.0 152 L688.0 142" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="401.0" y="142.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#315B99"/>
+<text x="416.0" y="156.0" font-size="11" font-weight="600" text-anchor="middle" fill="#315B99">is</text>
+<path d="M428.0 377 L428.0 187 L712.0 187 L712.0 142" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="555.0" y="177.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#315B99"/>
+<text x="570.0" y="191.0" font-size="11" font-weight="600" text-anchor="middle" fill="#315B99">is</text>
+<path d="M712.0 377 L712.0 297 L688.0 297 L688.0 287" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="719.0" y="327.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#315B99"/>
+<text x="734.0" y="341.0" font-size="11" font-weight="600" text-anchor="middle" fill="#315B99">is</text>
+<path d="M996.0 377 L996.0 297 L712.0 297 L712.0 287" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="881.6" y="287.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#315B99"/>
+<text x="896.6" y="301.0" font-size="11" font-weight="600" text-anchor="middle" fill="#315B99">is</text>
+<path d="M1280.0 377 L1280.0 367 L736.0 367 L736.0 287" fill="none" stroke="#315B99" stroke-width="1.6" marker-end="url(#arrow-315B99)"/>
+<rect x="743.0" y="305.0" width="30" height="20" rx="5" fill="#FFFFFF" stroke="#315B99"/>
+<text x="758.0" y="319.0" font-size="11" font-weight="600" text-anchor="middle" fill="#315B99">is</text>
+<rect x="592" y="87" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="604" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="604" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Object</text>
+<rect x="592" y="232" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="604" y="247" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="604" y="269" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Function</text>
+<rect x="24" y="377" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="36" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">UnboundFamily&lt;-S, +P&gt;</text>
+<rect x="308" y="377" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="320" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="320" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Method&lt;H, Sel, F&gt;</text>
+<rect x="592" y="377" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="604" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="604" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Family&lt;+P&gt;</text>
+<rect x="876" y="377" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="888" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="888" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">BoundMethod&lt;H, Sel, F&gt;</text>
+<rect x="1160" y="377" width="240" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="1172" y="392" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="1172" y="414" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Proceed&lt;S, Arm&gt;</text>
+<text x="24" y="477" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Function  is  →  Object</text>
+<text x="24" y="494" font-size="12" font-weight="400" text-anchor="start" fill="#465566">UnboundFamily&lt;-S, +P&gt;  is  →  Object</text>
+<text x="24" y="511" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Method&lt;H, Sel, F&gt;  is  →  Object</text>
+<text x="24" y="528" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Family&lt;+P&gt;  is  →  Function</text>
+<text x="24" y="545" font-size="12" font-weight="400" text-anchor="start" fill="#465566">BoundMethod&lt;H, Sel, F&gt;  is  →  Function</text>
+<text x="24" y="562" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Proceed&lt;S, Arm&gt;  is  →  Function</text>
+<text x="24" y="588" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Selected nominal superclass declarations in the current Universe sources. UnboundFamily and Method are Object subclasses, whereas Family, BoundMethod and Proceed</text>
+<text x="24" y="606" font-size="13" font-weight="400" text-anchor="start" fill="#465566">inherit Function. Ranks organize the drawing; only the labeled edges assert immediate superclass relations.</text>
+</svg>

@@ -1,0 +1,14 @@
+data AccountEvent {
+  Credited(_ amount: Int)
+  Closed(_ reason: String)
+}
+
+fn describe(_ event: AccountEvent) -> String {
+  match event {
+    Credited(amount) => "credited \(amount)"
+    Closed(reason) => "closed \(reason)"
+  }
+}
+
+System.print(describe(Credited(8)))
+System.print(describe(Closed("finished")))

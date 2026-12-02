@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "architecture-event-sourcing-overview",
+  "kind": "pipeline",
+  "title": "Replay folds events into state",
+  "description": "Illustrative account reducer replay; durable ordering and atomic persistence are separate obligations.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/product/sums-and-variants.md",
+    "apps/telos-homepage/content/book/patterns/architecture/event-sourcing/README.md"
+  ],
+  "body": {
+    "stages": [
+      {
+        "label": "Credit 8",
+        "input": "Balance = 0",
+        "output": "Balance = 8",
+        "kind": "callable"
+      },
+      {
+        "label": "Debit 3",
+        "input": "Balance = 8",
+        "output": "Balance = 5",
+        "kind": "callable"
+      }
+    ],
+    "connections": [
+      {
+        "kind": "equal"
+      }
+    ]
+  }
+}

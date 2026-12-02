@@ -1,0 +1,164 @@
+{
+  "id": "universe-method-reflection",
+  "kind": "declaration-map",
+  "title": "Reified Method metadata and binding",
+  "description": "Selected actual Method and BoundMethod declarations from Universe. Observational metadata belongs to the reified exact method, while binding produces a Function. The drawing does not invent additional invocation methods.",
+  "body": {
+    "declarations": [
+      {
+        "id": "method",
+        "label": "Method<H, Sel: Selector, F>",
+        "kind": "class",
+        "sections": [
+          {
+            "label": "Identity and declaration",
+            "members": [
+              {
+                "id": "selector",
+                "label": "selector -> Selector",
+                "kind": "method"
+              },
+              {
+                "id": "holder",
+                "label": "holder -> TypeDescriptor",
+                "kind": "method"
+              },
+              {
+                "id": "route",
+                "label": "declarationRoute -> DispatchRoute",
+                "kind": "method"
+              },
+              {
+                "id": "signature",
+                "label": "signature -> CallableSignature",
+                "kind": "method"
+              }
+            ]
+          },
+          {
+            "label": "Metadata",
+            "members": [
+              {
+                "id": "descriptor",
+                "label": "descriptor -> MethodDescriptor",
+                "kind": "method"
+              },
+              {
+                "id": "attributes",
+                "label": "attributes<T>() -> PositionalPack<T>",
+                "kind": "method"
+              },
+              {
+                "id": "const",
+                "label": "isConst -> Bool",
+                "kind": "method"
+              }
+            ]
+          },
+          {
+            "label": "Binding",
+            "members": [
+              {
+                "id": "bind",
+                "label": "bind(_ receiver: H) -> BoundMethod<H, Sel, F>",
+                "kind": "method"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bound",
+        "label": "BoundMethod<H, Sel: Selector, F> is Function",
+        "kind": "class",
+        "sections": [
+          {
+            "label": "Inherited callable behavior",
+            "members": [
+              {
+                "id": "function",
+                "label": "Function",
+                "kind": "class"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "version": 1,
+  "scope": "source-backed",
+  "sources": [
+    "packages/universe/src/callable/method.telos",
+    "packages/universe/src/callable/function.telos",
+    "docs/spec/lang/reflection/metadata.md"
+  ],
+  "source_links": [
+    {
+      "element": "method",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 13,
+      "text": "export primitive class Method<H, Sel: Selector, F> is Object"
+    },
+    {
+      "element": "selector",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 31,
+      "text": "selector -> Selector = Sel"
+    },
+    {
+      "element": "holder",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 34,
+      "text": "native holder -> TypeDescriptor"
+    },
+    {
+      "element": "route",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 23,
+      "text": "native declarationRoute -> DispatchRoute"
+    },
+    {
+      "element": "signature",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 37,
+      "text": "native signature -> CallableSignature"
+    },
+    {
+      "element": "descriptor",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 49,
+      "text": "native descriptor -> MethodDescriptor"
+    },
+    {
+      "element": "attributes",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 52,
+      "text": "native attributes<T>() -> PositionalPack<T>"
+    },
+    {
+      "element": "const",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 46,
+      "text": "native isConst -> Bool"
+    },
+    {
+      "element": "bind",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 28,
+      "text": "native bind(_ receiver: H) -> BoundMethod<H, Sel, F>"
+    },
+    {
+      "element": "bound",
+      "path": "packages/universe/src/callable/method.telos",
+      "line": 56,
+      "text": "export primitive class BoundMethod<H, Sel: Selector, F> is Function {}"
+    },
+    {
+      "element": "function",
+      "path": "packages/universe/src/callable/function.telos",
+      "line": 11,
+      "text": "export primitive abstract base class Function is Object {"
+    }
+  ]
+}

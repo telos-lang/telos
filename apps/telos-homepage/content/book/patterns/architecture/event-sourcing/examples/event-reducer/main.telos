@@ -1,0 +1,16 @@
+data AccountEvent {
+  Credited(_ amount: Int)
+  Debited(_ amount: Int)
+}
+
+fn apply(_ balance: Int, event: AccountEvent) -> Int {
+  match event {
+    Credited(amount) => balance + amount
+    Debited(amount) => balance - amount
+  }
+}
+
+let opened = 0
+let credited = apply(opened, event: Credited(8))
+let finalBalance = apply(credited, event: Debited(3))
+System.print(finalBalance)

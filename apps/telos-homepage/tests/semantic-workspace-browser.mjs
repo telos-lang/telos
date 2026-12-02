@@ -1,0 +1,88 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+const page=await browser.newPage({viewport:{width:1500,height:1000}});
+const base=(process.env.TELOS_SITE_URL||'http://127.0.0.1:3102')+'/book/apps/telos-homepage/content/book/';
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+try{
+ await mkdir('.generated/diagram-previews',{recursive:true});
+ await page.goto(base+'patterns/structural/structural-projection/minimal-record-view.md');
+ const map=page.locator('[data-diagram-id=record-coordinate-projection]');await map.waitFor();
+ await map.screenshot({path:'.generated/diagram-previews/coordinate-map.png'});
+ const first=map.locator('.doc-coordinate[data-side=source]').first();await first.click();
+ assert.equal(await map.locator('.doc-coordinate[aria-pressed=true]').count(),2);
+ await map.locator('.doc-source-entry[data-selected=true]').waitFor();
+ assert.match(await map.locator('.doc-source-entry[data-selected=true] a').getAttribute('href'),/#L7$/);
+
+ assert.match(await map.locator('.doc-source-entry[data-selected=true]').innerText(),/order: OrderId/);
+ const total=map.locator('.doc-source-entry').filter({hasText:'L19'}).first().locator('button');
+ await total.click();assert.equal(await map.locator('.doc-coordinate[aria-pressed=true]').count(),2);
+ assert.match(await map.locator('.doc-coordinate[aria-pressed=true]').first().innerText(),/total/);
+ await map.getByRole('button',{name:'Zoom in',exact:true}).click();
+ assert.equal(await map.locator('.doc-workspace-percent').innerText(),'115%');
+ await map.getByRole('button',{name:'Reset zoom'}).click();
+ const alignment=await map.locator('.doc-coordinate-board').evaluate(board=>{
+  const svg=board.querySelector('svg');const path=svg.querySelector('g>path');
+  const pt=svg.createSVGPoint();pt.x=0;pt.y=76;const endpoint=pt.matrixTransform(svg.getScreenCTM());
+  const field=board.querySelector('.doc-coordinate[data-side=source]').getBoundingClientRect();
+  return Math.abs(endpoint.y-(field.top+field.height/2));
+ });
+ assert(alignment<=3,'mapping connector aligned with field row');
+
+ await map.getByRole('button',{name:'Expand diagram'}).click();
+ const dialog=page.getByRole('dialog');await dialog.waitFor();
+ await dialog.getByRole('button',{name:'Source',exact:true}).click();
+ assert(await dialog.locator('.doc-workspace-json').isVisible());
+ await dialog.getByRole('button',{name:'Presentation',exact:true}).click();assert.equal(await dialog.locator('.doc-workspace-inspector').count(),0);
+ assert(Math.abs((await dialog.boundingBox()).width-1500)<=2);
+
+ await page.keyboard.press('Escape');
+ await page.goto(base+'patterns/dispatch/multimethod/intersection-route.md');
+ const route=page.locator('[data-diagram-id=route-resolution-space]');
+ await route.getByRole('button',{name:/Digital \/ Store/}).click();
+ assert.match(await route.locator('.doc-dispatch-outcome').innerText(),/route\(Offering, channel: Channel\)/);
+ const ambiguity=page.locator('[data-diagram-id=route-ambiguity-space]');
+ assert.match(await ambiguity.locator('.doc-dispatch-outcome').innerText(),/Ambiguous/);
+ await route.screenshot({path:'.generated/diagram-previews/dispatch-resolution.png'});
+ await page.goto(base+'patterns/capabilities/capability-contract/README.md');
+ const decl=page.locator('[data-diagram-id=workflow-step-declaration]');await decl.getByRole('button',{name:'type Input',exact:true}).click();
+ assert.match(await decl.locator('.doc-source-entry[data-selected=true]').innerText(),/type Input/);
+ await decl.screenshot({path:'.generated/diagram-previews/declaration-map.png'});
+ await page.goto(base+'patterns/mediation/decorator-stack/cache-authorization-order.md');
+ const alt=page.locator('[data-diagram-id=cache-admission-order]');
+ await alt.getByRole('combobox',{name:'Admission outcome'}).selectOption('1');
+ assert.equal(await alt.locator('.doc-sequence-message[data-alternative=true]').count(),5);
+ await alt.getByRole('button',{name:'Next message'}).click();
+ await alt.getByRole('button',{name:'Next message'}).click();
+ assert.match(await alt.locator('.doc-sequence-message[data-step=true]').innerText(),/admission denied/);
+ await page.goto(base+'visuals/gallery/README.md');
+ const tower=page.locator('[data-diagram-id=class-tower]');
+ await tower.getByRole('button',{name:'Any',exact:true}).click();
+ assert.equal(await tower.getByRole('link',{name:'Open any in Semantic Atlas'}).getAttribute('href'),'/atlas?focus=any');
+ const seq=page.locator('[data-diagram-id=interceptor-round-trip]');assert.equal(await seq.locator('.doc-sequence-activation').count(),3);
+ await seq.getByRole('button',{name:'Next message'}).click();assert.equal(await seq.locator('[data-step=true]').count(),1);
+ await seq.getByRole('button',{name:'Reset trace'}).click();assert.equal(await seq.locator('[data-future=true]').count(),0);
+ const graph=page.locator('[data-diagram-id=semantic-relations]');await graph.getByRole('combobox',{name:'Filter relations'}).selectOption('conformance');assert.equal(await graph.locator('.doc-diagram-legend>div').count(),1);
+ await graph.getByRole('combobox',{name:'Filter relations'}).selectOption('all');
+ const state=page.locator('[data-diagram-id=indexed-order-lifecycle]');await state.locator('.doc-machine-transition button:not(:disabled)').first().click();
+ assert.equal(await state.locator('.doc-state-topology g[data-path=true]').count(),1);
+ await state.screenshot({path:'.generated/diagram-previews/state-topology.png'});
+ for(const kind of ['declaration-map','authority-boundary','derivation','evaluation-phases','storage-graph'])await page.locator('[data-diagram-kind='+kind+']').first().screenshot({path:'.generated/diagram-previews/'+kind+'.png'});
+ await page.setViewportSize({width:390,height:844});
+ await page.goto(base+'patterns/structural/structural-projection/minimal-record-view.md');
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ const mobile=page.locator('[data-diagram-id=record-coordinate-projection]');
+ const scroll=mobile.locator('.doc-coordinate-scroll');
+ await mobile.getByRole('button',{name:'Pan canvas'}).click();
+ const r=await scroll.boundingBox();
+ await page.mouse.move(r.x+r.width-25,r.y+65);await page.mouse.down();await page.mouse.move(r.x+25,r.y+65,{steps:8});await page.mouse.up();
+ assert(await scroll.evaluate(el=>el.scrollLeft)>0,'mobile-width pan scrolls mapping');
+ await mobile.getByRole('button',{name:'Pan canvas'}).click();
+ await mobile.getByRole('button',{name:'Fit diagram'}).click();
+ assert.notEqual(await mobile.locator('.doc-workspace-percent').innerText(),'100%');
+ await page.locator('[data-diagram-id=record-coordinate-projection]').screenshot({path:'.generated/diagram-previews/coordinate-mobile.png'});
+ assert.deepEqual(errors,[]);
+ console.log('Workspace verification: coordinate mapping, bidirectional source selection, zoom, source and presentation modes, authored dispatch cases, ambiguity, activation bars, alternative branches, trace step, Atlas navigation, relationship filtering, state topology, connector alignment, pan, fit and mobile passed.');
+}finally{await browser.close()}
+

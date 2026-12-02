@@ -1,0 +1,113 @@
+{
+  "scope": "Syntax parse only; no semantic or execution claim",
+  "recorded_at": "2026-12-01T14:51:59.658441+00:00",
+  "compiler_sha256": "36378642ab575cb818602eb514832be3f4022c8b71f503a18508738fc4af7113",
+  "compiler_version": "telos 0.1.0\nBuilt at: 2026-12-01T07:11:02Z\nUniverse: live",
+  "baseline_head": "d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8",
+  "results": [
+    {
+      "id": "domain/semantic-scalars/nominal-identifier/positive",
+      "source": "docs/dev/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos",
+      "sha256": "d6e0dbbe5868dcbec76e1964c9921f4d4595821ca13bafe6559ec6c4f705f096",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/domain/semantic-scalars/examples/nominal-identifier/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "id": "domain/semantic-scalars/nominal-identifier/negative",
+      "source": "docs/dev/patterns/domain/semantic-scalars/examples/nominal-identifier/reject.telos",
+      "sha256": "bb4bf0b410e45eb20d81b667b66d36567d4bbe2c6cac68ead451f5d3f0408e13",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/domain/semantic-scalars/examples/nominal-identifier/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "id": "domain/semantic-scalars/phantom-indexed-identifier/positive",
+      "source": "docs/dev/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/main.telos",
+      "sha256": "c43c63c28940a9a9ff70a3c5dc24b5d7dac0a6771020ce2cfc27a67c2ace728d",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "id": "domain/semantic-scalars/phantom-indexed-identifier/negative",
+      "source": "docs/dev/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/reject.telos",
+      "sha256": "808ad113327cd44cbdb2cc7bb672231308c7913993a1c6c36921c10796413100",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/domain/semantic-scalars/examples/phantom-indexed-identifier/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "id": "domain/validated-construction/smart-constructor/positive",
+      "source": "docs/dev/patterns/domain/validated-construction/examples/smart-constructor/main.telos",
+      "sha256": "3cb2c669b1a91b1d642bb08449bba462609315ba1e9e91985dbe18285822a520",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/domain/validated-construction/examples/smart-constructor/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "id": "domain/validated-construction/invariant-preserving-transition/positive",
+      "source": "docs/dev/patterns/domain/validated-construction/examples/invariant-preserving-transition/main.telos",
+      "sha256": "ad93c1a900e3fe547ed10336af684e175c01da3c24aff18c2635d8ce5b097494",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/domain/validated-construction/examples/invariant-preserving-transition/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "id": "capabilities/typed-pipeline/associated-stage-composition/positive",
+      "source": "docs/dev/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/main.telos",
+      "sha256": "e04580198588eb23986e7001b5b976ba210350317f9b5bab853d38b395bae751",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/main.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    },
+    {
+      "id": "capabilities/typed-pipeline/associated-stage-composition/negative",
+      "source": "docs/dev/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/reject.telos",
+      "sha256": "4052b96281c3f202d38ef2d29748cc9c916e4f8ca654ac5de2034b7eb6775f00",
+      "command": [
+        "target/debug/telos",
+        "dev",
+        "parse",
+        "docs/dev/patterns/capabilities/typed-pipeline/examples/associated-stage-composition/reject.telos"
+      ],
+      "exit_code": 0,
+      "stderr": ""
+    }
+  ]
+}

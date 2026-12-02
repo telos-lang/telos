@@ -1,0 +1,60 @@
+data StockBalance private(
+  _ onHand: Int,
+  _ reserved: Int,
+)
+
+impl StockBalance {
+  Self.open(_ quantity: Int) -> Option<StockBalance> {
+    if quantity < 0 { return None }
+    Some(StockBalance(quantity, 0))
+  }
+
+  available -> Int = onHand - reserved
+
+  reserve(_ quantity: Int) -> Option<StockBalance> {
+    if quantity <= 0 or quantity > available {
+      return None
+    }
+
+    Some(StockBalance(onHand, reserved + quantity))
+  }
+
+  ship(_ quantity: Int) -> Option<StockBalance> {
+    if quantity <= 0 or quantity > reserved {
+      return None
+    }
+
+    Some(StockBalance(onHand - quantity, reserved - quantity))
+  }
+}
+
+fn describe(_ balance: StockBalance) -> String {
+  "\(balance.onHand)/\(balance.reserved)/\(balance.available)"
+}
+
+match StockBalance.open(10) {
+  None => System.print("unexpected open failure")
+  Some(initial) => {
+    System.print(describe(initial))
+
+    match initial.reserve(4) {
+      None => System.print("unexpected reserve failure")
+      Some(reserved) => {
+        System.print(describe(reserved))
+
+        match reserved.ship(4) {
+          None => System.print("unexpected ship failure")
+          Some(shipped) => {
+            System.print(describe(shipped))
+            match shipped.reserve(7) {
+              None => System.print("over-reservation rejected")
+              Some(_) => System.print("unexpected reservation")
+            }
+            System.print(describe(initial))
+            System.print(describe(reserved))
+          }
+        }
+      }
+    }
+  }
+}

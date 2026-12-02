@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 869" width="900" height="869" role="img" aria-labelledby="universe-dense-storage-contract-title universe-dense-storage-contract-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="universe-dense-storage-contract-title">Bounded and frozen storage contracts</title><desc id="universe-dense-storage-contract-desc">Actual internal storage declarations. BoundedStorage owns mutable capacity and initialized elements; FrozenStorage exposes the stable read surface. Freeze copies initialized values without a deep freeze of payloads, according to the source documentation.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Bounded and frozen storage contracts</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<rect x="24" y="87" width="852" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="36" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">BoundedStorage&lt;T&gt; is Object</text>
+<text x="24" y="165" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Internal allocation and capacity</text>
+<rect x="24" y="181" width="276" height="75" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Self.call(_ capacity: Int)</text>
+<text x="36" y="238" font-size="15" font-weight="600" text-anchor="start" fill="#182432">-&gt; BoundedStorage&lt;T&gt;</text>
+<rect x="312" y="181" width="276" height="75" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="324" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="324" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">size -&gt; Int</text>
+<rect x="600" y="181" width="276" height="75" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="612" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="612" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">capacity -&gt; Int</text>
+<text x="24" y="289" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Mutation</text>
+<rect x="24" y="305" width="420" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="320" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="342" font-size="15" font-weight="600" text-anchor="start" fill="#182432">rawPush(_ value: T) -&gt; Unit</text>
+<rect x="456" y="305" width="420" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="320" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="342" font-size="15" font-weight="600" text-anchor="start" fill="#182432">rawSet(_ index: Int, _ value: T) -&gt; Unit</text>
+<text x="24" y="393" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Snapshot</text>
+<rect x="24" y="409" width="420" height="75" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="424" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="446" font-size="15" font-weight="600" text-anchor="start" fill="#182432">freeze -&gt; FrozenStorage&lt;T&gt;</text>
+<rect x="456" y="409" width="420" height="75" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="424" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="446" font-size="15" font-weight="600" text-anchor="start" fill="#182432">freezeSlice(_ start: Int, _ end: Int) -&gt;</text>
+<text x="468" y="466" font-size="15" font-weight="600" text-anchor="start" fill="#182432">FrozenStorage&lt;T&gt;</text>
+<rect x="24" y="502" width="852" height="55" rx="8" fill="#E9EFFA" stroke="#315B99"/>
+<text x="36" y="517" font-size="10" font-weight="600" text-anchor="start" fill="#315B99">class</text>
+<text x="36" y="539" font-size="15" font-weight="600" text-anchor="start" fill="#182432">FrozenStorage&lt;T&gt; is Value</text>
+<text x="24" y="580" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Observation</text>
+<rect x="24" y="596" width="420" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="611" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="633" font-size="15" font-weight="600" text-anchor="start" fill="#182432">rawAt(_ index: Int) -&gt; T</text>
+<rect x="456" y="596" width="420" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="468" y="611" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="468" y="633" font-size="15" font-weight="600" text-anchor="start" fill="#182432">size -&gt; Int</text>
+<text x="24" y="684" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Return to bounded storage</text>
+<rect x="24" y="700" width="852" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="715" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="737" font-size="15" font-weight="600" text-anchor="start" fill="#182432">thaw(_ capacity: Int) -&gt; BoundedStorage&lt;T&gt;</text>
+<text x="24" y="797" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Actual internal storage declarations. BoundedStorage owns mutable capacity and initialized elements;</text>
+<text x="24" y="815" font-size="13" font-weight="400" text-anchor="start" fill="#465566">FrozenStorage exposes the stable read surface. Freeze copies initialized values without a deep freeze of</text>
+<text x="24" y="833" font-size="13" font-weight="400" text-anchor="start" fill="#465566">payloads, according to the source documentation.</text>
+</svg>

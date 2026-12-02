@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "behavioral-operation-capability-overview",
+  "kind": "matrix",
+  "title": "Callable acquisition modes",
+  "description": "Receiver binding, dispatch-world policy and exact implementation identity are distinct axes.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/typed-callables.md",
+    "apps/telos-homepage/content/book/patterns/behavioral/operation-capability/README.md"
+  ],
+  "body": {
+    "row_axis": "Acquisition",
+    "column_axis": "Semantics",
+    "columns": [
+      "Receiver",
+      "Selection"
+    ],
+    "rows": [
+      {
+        "label": "&policy.apply(_)",
+        "cells": [
+          {
+            "label": "Bound",
+            "status": "neutral"
+          },
+          {
+            "label": "Live family",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "&DiscountPolicy#apply(_)",
+        "cells": [
+          {
+            "label": "Bind later",
+            "status": "neutral"
+          },
+          {
+            "label": "Live family",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "frozenFamily(#apply(_))",
+        "cells": [
+          {
+            "label": "Bind later",
+            "status": "neutral"
+          },
+          {
+            "label": "Frozen family",
+            "status": "neutral"
+          }
+        ]
+      },
+      {
+        "label": "methodFor(...)",
+        "cells": [
+          {
+            "label": "Explicit receiver",
+            "status": "neutral"
+          },
+          {
+            "label": "Exact implementation",
+            "status": "neutral"
+          }
+        ]
+      }
+    ]
+  }
+}

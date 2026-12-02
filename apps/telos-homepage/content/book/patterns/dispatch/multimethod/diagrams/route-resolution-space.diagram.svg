@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 950" width="900" height="950" role="img" aria-labelledby="route-resolution-space-title route-resolution-space-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="route-resolution-space-title">Two-dimensional route resolution</title><desc id="route-resolution-space-desc">Explore four argument combinations from the commerce route set. Each authored case displays applicability and the most specific expected implementation. This is not a runtime execution receipt.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Two-dimensional route resolution</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<text x="24" y="102" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Physical / Online · Physical × Online</text>
+<rect x="24" y="118" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="140" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="36" y="160" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel: Channel)</text>
+<text x="36" y="182" font-size="12" font-weight="400" text-anchor="start" fill="#465566">applicable · Admitted,</text>
+<text x="36" y="199" font-size="12" font-weight="400" text-anchor="start" fill="#465566">but a more specific</text>
+<text x="36" y="216" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route exists</text>
+<rect x="240" y="118" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="252" y="140" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="252" y="160" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="252" y="180" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel)</text>
+<text x="252" y="202" font-size="12" font-weight="400" text-anchor="start" fill="#465566">applicable · Admitted,</text>
+<text x="252" y="219" font-size="12" font-weight="400" text-anchor="start" fill="#465566">but a more specific</text>
+<text x="252" y="236" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route exists</text>
+<rect x="456" y="118" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="468" y="140" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="468" y="160" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel:</text>
+<text x="468" y="180" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="468" y="202" font-size="12" font-weight="400" text-anchor="start" fill="#465566">applicable · Admitted,</text>
+<text x="468" y="219" font-size="12" font-weight="400" text-anchor="start" fill="#465566">but a more specific</text>
+<text x="468" y="236" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route exists</text>
+<rect x="672" y="118" width="204" height="151" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="684" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="684" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="684" y="175" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="684" y="195" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="684" y="217" font-size="12" font-weight="400" text-anchor="start" fill="#465566">selected · Most</text>
+<text x="684" y="234" font-size="12" font-weight="400" text-anchor="start" fill="#465566">specific admitting</text>
+<text x="684" y="251" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route</text>
+<text x="24" y="302" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Physical / Store · Physical × Store</text>
+<rect x="24" y="318" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="340" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="36" y="360" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel: Channel)</text>
+<text x="36" y="382" font-size="12" font-weight="400" text-anchor="start" fill="#465566">applicable · Admitted,</text>
+<text x="36" y="399" font-size="12" font-weight="400" text-anchor="start" fill="#465566">but a more specific</text>
+<text x="36" y="416" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route exists</text>
+<rect x="240" y="318" width="204" height="151" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="252" y="333" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="252" y="355" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="252" y="375" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="252" y="395" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel)</text>
+<text x="252" y="417" font-size="12" font-weight="400" text-anchor="start" fill="#465566">selected · Most</text>
+<text x="252" y="434" font-size="12" font-weight="400" text-anchor="start" fill="#465566">specific admitting</text>
+<text x="252" y="451" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route</text>
+<rect x="456" y="318" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="468" y="340" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="468" y="360" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel:</text>
+<text x="468" y="380" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="468" y="402" font-size="12" font-weight="400" text-anchor="start" fill="#465566">excluded · Channel is</text>
+<text x="468" y="419" font-size="12" font-weight="400" text-anchor="start" fill="#465566">not Online</text>
+<rect x="672" y="318" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="684" y="340" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="684" y="360" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="684" y="380" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="684" y="402" font-size="12" font-weight="400" text-anchor="start" fill="#465566">excluded · At least one</text>
+<text x="684" y="419" font-size="12" font-weight="400" text-anchor="start" fill="#465566">argument classifier</text>
+<text x="684" y="436" font-size="12" font-weight="400" text-anchor="start" fill="#465566">does not match</text>
+<text x="24" y="502" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Digital / Online · Digital × Online</text>
+<rect x="24" y="518" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="36" y="540" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="36" y="560" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel: Channel)</text>
+<text x="36" y="582" font-size="12" font-weight="400" text-anchor="start" fill="#465566">applicable · Admitted,</text>
+<text x="36" y="599" font-size="12" font-weight="400" text-anchor="start" fill="#465566">but a more specific</text>
+<text x="36" y="616" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route exists</text>
+<rect x="240" y="518" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="252" y="540" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="252" y="560" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="252" y="580" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel)</text>
+<text x="252" y="602" font-size="12" font-weight="400" text-anchor="start" fill="#465566">excluded · Offering is</text>
+<text x="252" y="619" font-size="12" font-weight="400" text-anchor="start" fill="#465566">not Physical</text>
+<rect x="456" y="518" width="204" height="151" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="468" y="533" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="468" y="555" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="468" y="575" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel:</text>
+<text x="468" y="595" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="468" y="617" font-size="12" font-weight="400" text-anchor="start" fill="#465566">selected · Most</text>
+<text x="468" y="634" font-size="12" font-weight="400" text-anchor="start" fill="#465566">specific admitting</text>
+<text x="468" y="651" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route</text>
+<rect x="672" y="518" width="204" height="151" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="684" y="540" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="684" y="560" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="684" y="580" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="684" y="602" font-size="12" font-weight="400" text-anchor="start" fill="#465566">excluded · At least one</text>
+<text x="684" y="619" font-size="12" font-weight="400" text-anchor="start" fill="#465566">argument classifier</text>
+<text x="684" y="636" font-size="12" font-weight="400" text-anchor="start" fill="#465566">does not match</text>
+<text x="24" y="702" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Digital / Store · Digital × Store</text>
+<rect x="24" y="718" width="204" height="136" rx="8" fill="#E5F4EF" stroke="#16715B"/>
+<text x="36" y="733" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
+<text x="36" y="755" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="36" y="775" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel: Channel)</text>
+<text x="36" y="797" font-size="12" font-weight="400" text-anchor="start" fill="#465566">selected · Most</text>
+<text x="36" y="814" font-size="12" font-weight="400" text-anchor="start" fill="#465566">specific admitting</text>
+<text x="36" y="831" font-size="12" font-weight="400" text-anchor="start" fill="#465566">route</text>
+<rect x="240" y="718" width="204" height="136" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="252" y="740" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="252" y="760" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="252" y="780" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel)</text>
+<text x="252" y="802" font-size="12" font-weight="400" text-anchor="start" fill="#465566">excluded · Offering is</text>
+<text x="252" y="819" font-size="12" font-weight="400" text-anchor="start" fill="#465566">not Physical</text>
+<rect x="456" y="718" width="204" height="136" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="468" y="740" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering,</text>
+<text x="468" y="760" font-size="15" font-weight="600" text-anchor="start" fill="#182432">channel:</text>
+<text x="468" y="780" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="468" y="802" font-size="12" font-weight="400" text-anchor="start" fill="#465566">excluded · Channel is</text>
+<text x="468" y="819" font-size="12" font-weight="400" text-anchor="start" fill="#465566">not Online</text>
+<rect x="672" y="718" width="204" height="136" rx="8" fill="#F3F5F7" stroke="#657383"/>
+<text x="684" y="740" font-size="15" font-weight="600" text-anchor="start" fill="#182432">route(Offering::Phy</text>
+<text x="684" y="760" font-size="15" font-weight="600" text-anchor="start" fill="#182432">sical, channel:</text>
+<text x="684" y="780" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Channel::Online)</text>
+<text x="684" y="802" font-size="12" font-weight="400" text-anchor="start" fill="#465566">excluded · At least one</text>
+<text x="684" y="819" font-size="12" font-weight="400" text-anchor="start" fill="#465566">argument classifier</text>
+<text x="684" y="836" font-size="12" font-weight="400" text-anchor="start" fill="#465566">does not match</text>
+<text x="24" y="896" font-size="13" font-weight="400" text-anchor="start" fill="#465566">Explore four argument combinations from the commerce route set. Each authored case displays</text>
+<text x="24" y="914" font-size="13" font-weight="400" text-anchor="start" fill="#465566">applicability and the most specific expected implementation. This is not a runtime execution receipt.</text>
+</svg>

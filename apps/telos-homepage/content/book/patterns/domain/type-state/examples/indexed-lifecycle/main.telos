@@ -1,0 +1,11 @@
+data Pending()
+data Approved()
+
+data Order<S: Type> module(_ id: Int)
+
+fn begin(_ id: Int) -> Order<Pending> = Order<Pending>(id)
+fn approve(_ order: Order<Pending>) -> Order<Approved> = Order<Approved>(order.id)
+fn settle(_ order: Order<Approved>) -> Int = order.id
+
+let order = begin(7)
+System.print(settle(approve(order)))

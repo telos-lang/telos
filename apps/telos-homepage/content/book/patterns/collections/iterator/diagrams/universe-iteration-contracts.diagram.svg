@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 871" width="900" height="871" role="img" aria-labelledby="universe-iteration-contracts-title universe-iteration-contracts-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="universe-iteration-contracts-title">Iterable source versus stateful cursor</title><desc id="universe-iteration-contracts-desc">The Universe Iterate and Iter traits define separate source and pull capabilities. Their associated Item types must agree; selecting a member opens the corresponding source line.</desc>
+<defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Iterable source versus stateful cursor</text>
+<text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
+<rect x="24" y="87" width="852" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="36" y="102" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">trait</text>
+<text x="36" y="124" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iterate</text>
+<text x="24" y="165" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Associated types</text>
+<rect x="24" y="181" width="420" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">type Item</text>
+<rect x="456" y="181" width="420" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="468" y="196" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="468" y="218" font-size="15" font-weight="600" text-anchor="start" fill="#182432">type Cursor</text>
+<text x="24" y="269" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Formation constraints</text>
+<rect x="24" y="285" width="420" height="75" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="36" y="300" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">evidence</text>
+<text x="36" y="322" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Self::Cursor |= Iter</text>
+<rect x="456" y="285" width="420" height="75" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="468" y="300" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">evidence</text>
+<text x="468" y="322" font-size="15" font-weight="600" text-anchor="start" fill="#182432">&lt;Self::Cursor as Iter&gt;::Item ==</text>
+<text x="468" y="342" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Self::Item</text>
+<text x="24" y="393" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Cursor acquisition</text>
+<rect x="24" y="409" width="852" height="55" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="424" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="446" font-size="15" font-weight="600" text-anchor="start" fill="#182432">iter -&gt; Self::Cursor</text>
+<rect x="24" y="482" width="852" height="55" rx="8" fill="#F1EBF9" stroke="#7452A4"/>
+<text x="36" y="497" font-size="10" font-weight="600" text-anchor="start" fill="#7452A4">trait</text>
+<text x="36" y="519" font-size="15" font-weight="600" text-anchor="start" fill="#182432">Iter</text>
+<text x="24" y="560" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Associated item</text>
+<rect x="24" y="576" width="852" height="55" rx="8" fill="#E5F3F7" stroke="#23748A"/>
+<text x="36" y="591" font-size="10" font-weight="600" text-anchor="start" fill="#23748A">shape</text>
+<text x="36" y="613" font-size="15" font-weight="600" text-anchor="start" fill="#182432">type Item</text>
+<text x="24" y="664" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Pull and adapt</text>
+<rect x="24" y="680" width="276" height="95" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="695" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="36" y="717" font-size="15" font-weight="600" text-anchor="start" fill="#182432">next -&gt; Option&lt;Self::Item&gt;</text>
+<rect x="312" y="680" width="276" height="95" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="324" y="695" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="324" y="717" font-size="15" font-weight="600" text-anchor="start" fill="#182432">map&lt;U&gt;(_ f: (Self::Item)</text>
+<text x="324" y="737" font-size="15" font-weight="600" text-anchor="start" fill="#182432">-&gt; U) -&gt; MappedIter&lt;Self,</text>
+<text x="324" y="757" font-size="15" font-weight="600" text-anchor="start" fill="#182432">U&gt;</text>
+<rect x="600" y="680" width="276" height="95" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="612" y="695" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">method</text>
+<text x="612" y="717" font-size="15" font-weight="600" text-anchor="start" fill="#182432">take(_ n: Int) -&gt;</text>
+<text x="612" y="737" font-size="15" font-weight="600" text-anchor="start" fill="#182432">TakeIter&lt;Self&gt;</text>
+<text x="24" y="817" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The Universe Iterate and Iter traits define separate source and pull capabilities. Their associated Item</text>
+<text x="24" y="835" font-size="13" font-weight="400" text-anchor="start" fill="#465566">types must agree; selecting a member opens the corresponding source line.</text>
+</svg>

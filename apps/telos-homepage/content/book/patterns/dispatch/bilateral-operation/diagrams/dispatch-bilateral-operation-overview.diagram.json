@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "id": "dispatch-bilateral-operation-overview",
+  "kind": "organization-map",
+  "title": "Direct and reflected multiplication",
+  "description": "Direct and reflected evidence project respective Output members; result agreement is a separate law.",
+  "scope": "illustrative",
+  "sources": [
+    "docs/spec/lang/dispatch/bilateral-operators.md",
+    "apps/telos-homepage/content/book/patterns/dispatch/bilateral-operation/README.md"
+  ],
+  "body": {
+    "groups": [
+      {
+        "label": "Direct evidence",
+        "members": [
+          {
+            "label": "Mul<B>"
+          },
+          {
+            "label": "Left receiver"
+          }
+        ]
+      },
+      {
+        "label": "Reflected evidence",
+        "members": [
+          {
+            "label": "RMul<A>"
+          },
+          {
+            "label": "Right receiver"
+          }
+        ]
+      },
+      {
+        "label": "Output law",
+        "members": [
+          {
+            "label": "Associated Output"
+          },
+          {
+            "label": "Compare compatible results"
+          }
+        ]
+      }
+    ]
+  }
+}

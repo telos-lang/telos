@@ -1,0 +1,870 @@
+--- a/packages/universe/src/option.telos
++++ b/packages/universe/src/option.telos
+@@ -1,30 +1,37 @@
+-//! Representation of optional values and absence handling.
++//! Optional values and explicit absence.
+ //!
+-//! [`Option<T>`] is the foundational type for representing values that may or may not be
+-//! present. It encapsulates either `Some(value)` of type `T` or `None` representing absence.
++//! [`Option<T>`] represents either a present `T` value or absence. It is the
++//! standard surface representation of absence in Telos.
+ 
+ from universe.diagnostic.argument import ArgumentError
+ 
+-/// Represents the presence or absence of a value.
++/// Represents a value that may be present or absent.
+ ///
+-/// `Option<T>` contains either `Some(value)`, which carries a value of type `T`,
+-/// or `None`, which represents absence.
++/// `Option<T>` is either `Some(value)`, containing a value of type `T`, or
++/// `None`, representing absence.
+ ///
+-/// `Option` is the standard way to represent values that may be absent. Telos
+-/// does not expose a general-purpose `nil` value for this purpose.
++/// Use `Option` when absence is an expected part of an operation's result:
++/// a lookup may have no match, a collection may be empty, or a value may be
++/// intentionally omitted.
+ ///
+-/// Most operations preserve absence: transformations are applied to `Some`
+-/// values while `None` propagates through the operation.
++/// Telos does not expose a general-purpose `null`, `nil`, or `undefined` value
++/// for surface absence.
+ ///
+-/// @typeparam T The type of value carried by `Some`.
++/// Most transformations operate only on `Some` and propagate `None` without
++/// invoking their callback.
++///
++/// ## `Option` or `Result`?
++///
++/// Use `Option` when only presence versus absence matters. Use [`Result`] when
++/// the unsuccessful case should preserve an explanation or error value.
++///
++/// @typeparam T — Type of the value carried by `Some`.
+ export const native data Option<T> {
+ 
+-  /// An `Option` containing a value.
+-  ///
+-  /// @param value The wrapped value.
++  /// A present value.
+   Some(_ value: T)
+ 
+-  /// An `Option` containing no value.
++  /// Absence.
+   None
+ }
+ 
+@@ -37,7 +44,7 @@
+     }
+   }
+ 
+-  /// Extracts a value or computes a fallback once, only for None.
++  /// Returns the present value, or lazily computes a fallback for `None`.
+   unwrapOrElse(_ fallback: () -> T) -> T {
+     match self {
+       Option::Some(value) => value
+@@ -45,7 +52,7 @@
+     }
+   }
+ 
+-  /// Converts absence into an error computed lazily, only for None.
++  /// Converts this option to a `Result`, lazily computing the error for absence.
+   okOrElse<E>(_ error: () -> E) -> Result<T, E> {
+     match self {
+       Option::Some(value) => Result::Ok(value)
+@@ -177,16 +184,10 @@
+     }
+   }
+ 
+-  /// Transforms the value contained by this option.
++  /// Transforms the present value without changing absence.
+   ///
+-  /// If this option is `Some(value)`, invokes `f` with `value` and wraps the
+-  /// returned value in `Some`. If this option is `None`, the callback is not
+-  /// invoked and absence is propagated unchanged.
+-  ///
+-  /// @typeparam U The transformed payload type.
+-  /// @param f A one-argument callback that transforms the wrapped value.
+-  /// @returns `Some` containing the transformed value when this option is
+-  /// `Some`; otherwise `None`.
++  /// The callback is invoked only for `Some`; `None` propagates without
++  /// invoking `f`.
+   map<U>(_ f: (T) -> U) -> Option<U> {
+     match self {
+       Option::Some(v) => Option::Some(f.call(v))
+@@ -194,19 +195,10 @@
+     }
+   }
+ 
+-  /// Transforms the value contained by this option using an operation that
+-  /// itself returns an `Option`.
++  /// Chains another optional computation after a present value.
+   ///
+-  /// Unlike `map`, the option returned by `f` is used directly rather than
+-  /// being wrapped in another `Some`. This allows option-producing operations
+-  /// to be chained without creating nested options.
+-  ///
+-  /// If this option is `None`, `f` is not invoked and absence is propagated.
+-  ///
+-  /// @typeparam U The payload type of the returned option.
+-  /// @param f A one-argument callback that receives the wrapped value and
+-  /// returns an option.
+-  /// @returns The option returned by `f` when this option is `Some`; otherwise
++  /// The callback is invoked only for `Some`, and its returned `Option` is used
++  /// directly. Use this instead of `map` when the callback may itself produce
+   /// `None`.
+   flatMap<U>(_ f: (T) -> Option<U>) -> Option<U> {
+     match self {
+@@ -261,18 +253,10 @@
+     }
+   }
+ 
+-  /// Extracts the contained value or returns a fallback value.
++  /// Returns the present value, or `default` when this option is `None`.
+   ///
+-  /// If this option is `Some(value)`, returns `value`. If this option is
+-  /// `None`, returns `default`.
+-  ///
+-  /// The fallback value is evaluated before this method is called. Use
+-  /// `orElse` when the fallback should be produced lazily as another option.
+-  ///
+-  /// @param default A value of the option's payload type `T` to return when
+-  /// this option is `None`.
+-  /// @returns The contained value when this option is `Some`; otherwise
+-  /// `default`. The result type is `T`.
++  /// `default` is evaluated before the call. Use `unwrapOrElse` when fallback
++  /// computation should occur only for `None`.
+   unwrapOr(_ default: T) -> T {
+     match self {
+       Option::Some(v) => v
+@@ -280,10 +264,13 @@
+     }
+   }
+ 
+-  /// Extracts the contained value from this option.
++  /// Returns the present value.
+   ///
+-  /// If this option is `Some(value)`, returns `value`. If this option is
+-  /// `None`, raises an error.
++  /// Use `unwrap` only when surrounding logic guarantees that this option is
++  /// `Some`. Prefer `match`, `unwrapOr`, or `unwrapOrElse` when absence is an
++  /// expected case.
++  ///
++  /// @raises ArgumentError — When this option is `None`.
+   unwrap -> T {
+     match self {
+       Option::Some(v) => v
+@@ -304,17 +291,9 @@
+     }
+   }
+ 
+-  /// Converts this option into a `Result`, supplying an error for the absent
+-  /// case.
++  /// Converts this option to a `Result`, using `err` for absence.
+   ///
+-  /// `Some(value)` becomes `Ok(value)`. `None` becomes `Error(err)`.
+-  ///
+-  /// The error value is used only for the `None` case.
+-  ///
+-  /// @typeparam E The error type of the resulting `Result`.
+-  /// @param err The error value to use when this option is `None`.
+-  /// @returns `Ok` containing the wrapped value when this option is `Some`;
+-  /// otherwise `Error` containing `err`.
++  /// `Some(value)` becomes `Ok(value)` and `None` becomes `Error(err)`.
+   okOr<E>(_ err: E) -> Result<T, E> {
+     match self {
+       Option::Some(v) => Result::Ok(v)
+--- a/packages/universe/src/result.telos
++++ b/packages/universe/src/result.telos
+@@ -1,32 +1,40 @@
+-//! Error handling and operations on computation outcomes with `Result<T, E>`.
++//! Recoverable success and failure outcomes.
+ //!
+-//! A `Result` represents either success (`Result::Ok(T)`) or failure (`Result::Error(E)`). It is
+-//! the standard mechanism for recoverable error propagation in Telos.
++//! [`Result<T, E>`] keeps recoverable failure explicit in a return value:
++//! `Ok(T)` represents success and `Error(E)` preserves the failure value.
+ 
+ from universe.diagnostic.error import UnwrapError
+ 
+ /// Represents the outcome of an operation that may succeed or fail.
+ ///
+-/// A `Result<T, E>` is either `Ok(value)`, containing a successful value of
+-/// type `T`, or `Error(error)`, containing a failure value of type `E`.
++/// `Result<T, E>` is either `Ok(value)`, containing a successful value of
++/// type `T`, or `Error(error)`, containing a recoverable failure value of
++/// type `E`.
+ ///
+-/// Operations on a result generally act on one variant while propagating the
+-/// other. Success transformations preserve `Error` values, while error
+-/// transformations preserve `Ok` values. Sequencing operations short-circuit
+-/// when they encounter the variant they do not handle.
++/// Use `Result` when callers are expected to handle failure as part of normal
++/// control flow and the failure carries useful information.
+ ///
+-/// @typeparam T The type of value carried by `Ok`.
+-/// @typeparam E The type of error carried by `Error`.
++/// Success-side transformations such as `map` and `andThen` operate on `Ok`
++/// and propagate `Error` without invoking their callback. Error-side
++/// transformations such as `mapErr` do the inverse.
++///
++/// ## `Result` or raised `Error`?
++///
++/// Keep failure in `Result` while it remains an expected recoverable outcome
++/// that callers should inspect or transform. Raise an [`Error`] when control
++/// should leave the current operation through Telos's error-handling
++/// mechanism.
++///
++/// Use [`Option`] instead when only presence or absence matters.
++///
++/// @typeparam T — Type of the value carried by `Ok`.
++/// @typeparam E — Type of the value carried by `Error`.
+ export const native data Result<T, E> {
+ 
+-    /// A successful result containing a value.
+-    ///
+-    /// @param value The successful value.
++    /// A successful outcome.
+     Ok(_ value: T)
+ 
+-    /// A failed result containing an error.
+-    ///
+-    /// @param error The failure value.
++    /// A recoverable failure.
+     Error(_ error: E)
+ }
+ 
+@@ -90,16 +98,9 @@
+         }
+     }
+ 
+-    /// Transforms the successful value of this result.
++    /// Transforms the successful value while preserving errors.
+     ///
+-    /// If this result is `Ok(value)`, invokes `f` with `value` and returns a
+-    /// new `Ok` containing the transformed value. If this result is `Error`, the
+-    /// callback is not invoked and the error is propagated unchanged.
+-    ///
+-    /// @typeparam U The type of successful value produced by the transformation.
+-    /// @param f A callback that transforms the successful value.
+-    /// @returns A result containing the transformed success value, or the
+-    /// original error when this result is `Error`.
++    /// The callback is invoked only for `Ok`.
+     map<U>(_ f: (T) -> U) -> Result<U, E> {
+         match self {
+             Result::Ok(v) => Result::Ok(f.call(v))
+@@ -107,17 +108,9 @@
+         }
+     }
+ 
+-    /// Transforms the error of this result.
++    /// Transforms the failure value while preserving success.
+     ///
+-    /// If this result is `Error(error)`, invokes `f` with `error` and returns a
+-    /// new `Error` containing the transformed error. If this result is `Ok`, the
+-    /// callback is not invoked and the successful value is propagated
+-    /// unchanged.
+-    ///
+-    /// @typeparam F The error type produced by the transformation.
+-    /// @param f A callback that transforms the error value.
+-    /// @returns A result containing the original successful value, or the
+-    /// transformed error when this result is `Error`.
++    /// The callback is invoked only for `Error`.
+     mapErr<F>(_ f: (E) -> F) -> Result<T, F> {
+         match self {
+             Result::Ok(v) => Result::Ok(v)
+@@ -149,21 +142,10 @@
+         }
+     }
+ 
+-    /// Chains another result-producing operation after a successful result.
++    /// Chains another result-producing operation after success.
+     ///
+-    /// If this result is `Ok(value)`, invokes `f` with `value` and returns the
+-    /// result produced by `f` directly. If this result is `Error`, `f` is not
+-    /// invoked and the error is propagated unchanged.
+-    ///
+-    /// Unlike `map`, this method does not wrap the callback result in another
+-    /// `Ok`, allowing result-producing operations to be chained without
+-    /// creating nested results.
+-    ///
+-    /// @typeparam U The successful value type of the result produced by `f`.
+-    /// @param f A callback that receives the successful value and produces
+-    /// another result.
+-    /// @returns The result produced by `f` when this result is `Ok`; otherwise
+-    /// the original error.
++    /// The callback is invoked only for `Ok`, and its returned `Result` is used
++    /// directly. An existing `Error` propagates unchanged.
+     andThen<U>(
+         _ f: (T) -> Result<U, E>
+     ) -> Result<U, E> {
+@@ -173,19 +155,10 @@
+         }
+     }
+ 
+-    /// Recovers from a failed result using another result-producing operation.
++    /// Chains an alternative result-producing operation after failure.
+     ///
+-    /// If this result is `Error(error)`, invokes `f` with `error` and returns the
+-    /// result produced by `f` directly. If this result is `Ok`, `f` is not
+-    /// invoked and the successful value is propagated unchanged.
+-    ///
+-    /// `orElse` is the error-side counterpart of `andThen`.
+-    ///
+-    /// @typeparam F The error type of the result produced by `f`.
+-    /// @param f A callback that receives the current error and produces an
+-    /// alternative result.
+-    /// @returns The original successful value when this result is `Ok`;
+-    /// otherwise the result produced by `f`.
++    /// The callback is invoked only for `Error`; an existing `Ok` propagates
++    /// unchanged.
+     orElse<F>(
+         _ f: (E) -> Result<T, F>
+     ) -> Result<T, F> {
+@@ -273,16 +246,13 @@
+         }
+     }
+ 
+-    /// Extracts the successful value from this result.
++    /// Returns the successful value or raises the contained failure value.
+     ///
+-    /// If this result is `Ok(value)`, returns `value`. If this result is
+-    /// `Error(error)`, re-raises the contained error.
+-    ///
+-    /// Use this operation only when failure represents an unrecoverable
+-    /// condition or has already been ruled out. Prefer `match`, `map`,
+-    /// `andThen`, or the defaulting operations when failure is expected.
++    /// Use `unwrap` only when success is guaranteed by surrounding logic or
++    /// when the current boundary intentionally converts a recoverable result
++    /// into raised error control flow.
+     ///
+-    /// @returns The successful value carried by `Ok`.
++    /// When this result is `Error(error)`, `error.raise()` is invoked.
+     unwrap -> T {
+         match self {
+             Result::Ok(value) => value
+@@ -290,12 +260,9 @@
+         }
+     }
+ 
+-    /// Extracts the error from this result.
++    /// Returns the failure value.
+     ///
+-    /// If this result is `Error(error)`, returns `error`. If this result is
+-    /// `Ok(value)`, raises a fresh `Error`.
+-    ///
+-    /// @returns The error carried by `Error`.
++    /// When this result is `Ok`, a fresh generic `Error` is raised.
+     unwrapErr -> E {
+         match self {
+             Result::Ok(_) => Error().raise()
+--- a/packages/universe/src/iteration/iter.telos
++++ b/packages/universe/src/iteration/iter.telos
+@@ -1,3 +1,8 @@
++//! Stateful single-pass iteration.
++//!
++//! [`Iter`] represents one traversal in progress. Iterator adapters are lazy
++//! and produce new cursors that consume their sources as items are requested.
++
+ from .map import MappedIter, MapWhileIter
+ from .filter import FilterIter, FilterMapIter
+ from .flatmap import FlatMapIter
+@@ -9,26 +14,43 @@
+ from .zip import StrictZipIter
+ from .iterate import Iterate
+ 
+-/// Iter protocol defining sequential item production.
++/// A stateful, single-pass traversal that produces items sequentially.
++///
++/// An `Iter` represents one traversal in progress. Reading `next` advances
++/// that traversal and returns the next item when one is available.
++///
++/// Iterators are consumable. Once an iterator is exhausted, later reads remain
++/// exhausted.
++///
++/// ## Laziness
++///
++/// Adapters such as `map`, `filter`, `flatMap`, `skip`, and `take` are lazy:
++/// creating the adapter does not consume the source. Work occurs as items are
++/// requested from the returned cursor.
++///
++/// An iterator may be finite or unbounded. Operations that require complete
++/// traversal therefore do not terminate for an unbounded source.
++///
++/// ## When to use
++///
++/// Use `Iter` when an API receives or returns a traversal already in progress.
++/// Use [`Iterate`] for a value that can provide a traversal through `iter`.
+ trait Iter {
++  /// Type of item produced by this iterator.
+   type Item
+ 
+-  /// Returns the next item, or `None` when the cursor is exhausted.
++  /// Advances this iterator and returns the next item.
+   ///
+-  /// @returns The next item when available.
++  /// Once this returns `None`, later reads must continue to return `None`.
+   next -> Option<Self::Item>
+ 
+-  /// Lazily transforms each item from this cursor.
++  /// Lazily transforms each remaining item.
+   ///
+-  /// @typeparam U Mapped item type.
+-  /// @param f Transformation applied to each item.
+-  /// @returns A cursor over transformed items.
++  /// `f` is invoked as the returned iterator is consumed, not when `map` is
++  /// called.
+   map<U>(_ f: (Self::Item) -> U) -> MappedIter<Self, U> = MappedIter(self, f)
+ 
+-  /// Lazily retains items for which `pred` returns true.
+-  ///
+-  /// @param pred Predicate tested for each item.
+-  /// @returns A cursor over matching items.
++  /// Lazily yields remaining items for which `pred` returns `true`.
+   filter(_ pred: (Self::Item) -> Bool) -> FilterIter<Self> = FilterIter(self, pred)
+ 
+   /// Lazily maps items and skips callback results that are `None`.
+@@ -100,12 +122,9 @@
+   /// @returns A cursor that yields the original items.
+   inspect(_ f: (Self::Item) -> Unit) -> InspectIter<Self> = InspectIter(self, f)
+ 
+-  /// Lazily pairs items with those from `other`, requiring equal lengths.
++  /// Lazily pairs items with `other` in traversal order.
+   ///
+-  /// @typeparam J Other cursor type.
+-  /// @param other Cursor to pair with this one.
+-  /// @returns A cursor yielding corresponding item pairs.
+-  /// @raises ZipLengthMismatchError — When one cursor ends before the other.
++  /// @raises ZipLengthMismatchError — When one iterator ends before the other.
+   zip<J>(_ other: J) -> StrictZipIter<Self, J>
+     where J |= Iter
+   { StrictZipIter(self, other) }
+--- a/packages/universe/src/iteration/iterate.telos
++++ b/packages/universe/src/iteration/iterate.telos
+@@ -1,20 +1,43 @@
++//! Source-side iteration and traversal algorithms.
++//!
++//! [`Iterate`] describes values that can provide an [`Iter`] cursor and
++//! supplies common traversal operations in terms of that cursor.
++
+ from .iter import Iter
+ from .indexed import IndexedIter
+ from universe.traits import Hash
+ from universe.text.builder import StringBuilder
+ from universe.diagnostic.argument import ArgumentError
+ 
++/// Describes a value that can provide an iterator over its items.
++///
++/// `Iterate` is the source-side iteration capability. Its `iter` property
++/// produces the cursor used to traverse the source in iteration order.
++///
++/// `Iterate` does **not** by itself promise repeatable traversal. Collections
++/// typically return a fresh independent cursor, while an [`Iter`] may conform
++/// to `Iterate` by returning itself.
++///
++/// Concrete source types should document whether successive calls to `iter`
++/// are independent when that distinction matters.
++///
++/// ## When to use
++///
++/// Accept `Iterate` when an algorithm needs to traverse a source but should
++/// not require a particular collection representation. Accept [`Iter`] when
++/// the caller is explicitly handing over a traversal already in progress.
+ trait Iterate
+   where
+     Self::Cursor |= Iter,
+     <Self::Cursor as Iter>::Item == Self::Item
+ {
++  /// Type of item produced by this source.
+   type Item
++
++  /// Iterator type used to traverse this source.
+   type Cursor
+ 
+-  /// Creates a cursor for this iterable value.
+-  ///
+-  /// @returns A cursor that yields items in iteration order.
++  /// Returns an iterator over this source in iteration order.
+   iter -> Self::Cursor
+ 
+   /// Creates an iterator that pairs each item with its zero-based index.
+@@ -54,10 +77,11 @@
+     return ()
+   }
+ 
+-  /// Tests whether any item equals `x`.
++  /// Tests whether iteration yields an item equal to `x` under ordinary `==`.
+   ///
+-  /// @param x Value to search for.
+-  /// @returns `true` when an equal item is present.
++  /// This is a linear traversal operation. Hash-keyed collections may provide
++  /// more specialized membership operations with canonical key-equivalence
++  /// semantics.
+   contains(_ x: Self::Item) -> Bool {
+     let mut it = self.iter
+     let mut step = it.next
+@@ -75,9 +99,10 @@
+   /// @returns `true` when an equal item is present.
+   includes(_ x: Self::Item) -> Bool = self.contains(x)
+ 
+-  /// Counts all items in this iterable.
++  /// Counts all items by traversing the source.
+   ///
+-  /// @returns The number of items.
++  /// This operation does not use a collection's stored size unless the concrete
++  /// type overrides it. It does not terminate for an unbounded source.
+   count -> Int {
+     let mut it = self.iter
+     let mut n = 0
+@@ -105,9 +130,10 @@
+     return n
+   }
+ 
+-  /// Returns the first item for which `f` returns true.
++  /// Returns the first item satisfying `f` in iteration order.
+   ///
+-  /// @param f Predicate tested in iteration order.
++  /// Traversal stops when a match is found.
++  ///
+   /// @returns The first matching item, or `None` when there is no match.
+   find(where f: (Self::Item) -> Bool) -> Option<Self::Item> {
+     let mut it = self.iter
+--- a/packages/universe/src/traits.telos
++++ b/packages/universe/src/traits.telos
+@@ -1,42 +1,69 @@
+-//! Core capability traits for equality, hashing, ordering, and enums.
++//! Core capability traits for equality, canonical key semantics, ordering,
++//! and enumerable value domains.
+ 
+ from universe.any import Any
+ from universe.iteration import Iterate
+ from universe.ordering import Ordering
+ from universe.int import Int
+ 
+-/// Equivalence relation on Self: reflexive, symmetric, and transitive.
++/// Describes values whose `==` operation is an equivalence relation.
++///
++/// Implementations must make `==` reflexive, symmetric, and transitive.
++/// Generic algorithms and collections may rely on those laws.
++///
++/// Equality represents semantic equivalence, not necessarily object identity.
++/// Two distinct [`Object`] values may compare equal while remaining distinct
++/// under `===`.
++///
++/// Implement `Eq` only when `==` satisfies the full equivalence laws for every
++/// value of the type.
+ export trait Eq {
+-  /// Tests whether this value is equivalent to `other`.
+-  ///
+-  /// @param other Value to compare with this one.
+-  /// @returns `true` when the values are equivalent.
++  /// Tests whether this value is semantically equivalent to `other`.
+   ==(_ other: Any) -> Bool
+ }
+ 
+-/// Stable while the value is stored. Equivalent keys hash equally.
++/// Provides canonical key semantics for hash-based collections.
++///
++/// A `Hash` conformance carries two linked obligations:
++///
++/// - a canonical key-equivalence relation for the type's key domain;
++/// - a hash function that gives equal hashes to key-equivalent values.
++///
++/// Key equivalence is distinct from ordinary `==` and exact sameness `===`.
++/// A type can therefore be a lawful hash key even when its public `==` is not
++/// an [`Eq`] equivalence relation.
++///
++/// The hash must remain stable while the value is stored as a key. Different
++/// key-equivalence classes may still produce the same hash.
+ export trait Hash {
+-  /// Returns the hash code for this value.
+-  ///
+-  /// @returns An integer hash code.
++  /// Returns this value's hash code under its canonical key semantics.
+   hash -> Int
+ }
+ 
+-/// Companion trait for custom key-equivalence when Eq is not implemented.
++/// Supplies explicit key equivalence when a `Hash` conformance cannot use a
++/// lawful [`Eq`] relation.
++///
++/// `KeyEq` affects membership and duplicate detection in hash-keyed
++/// collections. It does not redefine the type's ordinary `==` operation.
+ export trait KeyEq {
+-  /// Tests whether `other` should be treated as the same key.
+-  ///
+-  /// @param other Candidate key to compare.
+-  /// @returns `true` when the keys are equivalent.
++  /// Tests whether `other` belongs to the same canonical key-equivalence
++  /// class.
+   keyEquivalent(_ other: Any) -> Bool
+ }
+ 
+-/// Partial ordering with three-way comparison.
++/// Describes values with a possibly unordered three-way comparison.
++///
++/// `<=>` returns [`Ordering::Unordered`] when a pair does not participate in
++/// one total order. The relational operators `<`, `<=`, `>`, and `>=` are
++/// derived from the ordered outcomes.
++///
++/// Use `PartialOrd` when comparison is meaningful but some pairs may be
++/// unordered. Use [`Ord`] only when every pair has a total ordering.
+ export trait PartialOrd {
+   /// Compares this value with `other`.
+   ///
+-  /// @param other Value to compare against.
+-  /// @returns `Less`, `Equal`, or `Greater` according to the ordering.
++  /// @returns `Less`, `Equal`, `Greater`, or `Unordered` according to the
++  /// comparison.
+   <=>(_ other: Self) -> Ordering
+ 
+   /// Tests whether this value is less than `other`.
+@@ -70,7 +97,14 @@
+       (order === Ordering::Greater) or (order === Ordering::Equal)
+ }
+ 
+-/// Total ordering consistent with Eq.
++/// Describes a total ordering consistent with semantic equality.
++///
++/// Every pair of values must compare as less, equal, or greater; `<=>` must
++/// never produce `Ordering::Unordered`. An `Equal` comparison must agree with
++/// the type's [`Eq`] relation.
++///
++/// Sorting, ordered collections, range operations, and min/max algorithms may
++/// rely on this total-order contract.
+ export trait Ord
+   where Self |= Eq + PartialOrd
+ {
+@@ -94,7 +128,7 @@
+   clamp(_ low: Self, _ high: Self) -> Self
+ }
+ 
+-/// Provides the lowest and highest values in a type's domain.
++/// Provides the lowest and highest values of a bounded value domain.
+ export trait Bounded {
+   /// Returns the lowest value in the domain.
+   ///
+--- a/packages/universe/src/ordering.telos
++++ b/packages/universe/src/ordering.telos
+@@ -1,25 +1,33 @@
+-//! Three-way comparison outcome enum.
++//! Outcomes of three-way comparison.
+ //!
+-//! [`Ordering`] represents the result of bilateral comparisons (`<=>`),
+-//! categorizing relations into [`Ordering::Less`], [`Ordering::Equal`],
+-//! [`Ordering::Greater`], or [`Ordering::Unordered`].
++//! [`Ordering`] distinguishes less, equal, greater, and unordered pairs.
+ 
+-/// Outcome of a three-way comparison (`<=>`).
++/// The outcome of a three-way comparison.
++///
++/// `Less`, `Equal`, and `Greater` describe an ordered pair. `Unordered`
++/// represents a pair for which no ordering relation is defined.
++///
++/// [`PartialOrd`] may produce any of the four cases. [`Ord`] requires that
++/// comparisons never produce `Unordered`.
+ export const native data Ordering {
+-    /// Indicates the first operand is strictly less than the second.
++    /// The left operand is strictly less than the right.
+     Less
+-    /// Indicates both operands are equal.
++
++    /// The operands compare equal.
+     Equal
+-    /// Indicates the first operand is strictly greater than the second.
++
++    /// The left operand is strictly greater than the right.
+     Greater
+-    /// Indicates operands cannot be compared in a total ordering (e.g. NaN floats).
++
++    /// The operands have no defined ordering relation.
+     Unordered
+ }
+ 
+ impl Ordering {
+-    /// Reverses the ordering outcome: Less becomes Greater, Greater becomes Less.
++    /// Reverses this comparison outcome.
+     ///
+-    /// [`Ordering::Equal`] and [`Ordering::Unordered`] remain unchanged.
++    /// `Less` becomes `Greater` and `Greater` becomes `Less`. `Equal` and
++    /// `Unordered` are unchanged.
+     reverse -> Ordering {
+         match self {
+             Less => Ordering::Greater
+--- a/packages/universe/src/diagnostic/error.telos
++++ b/packages/universe/src/diagnostic/error.telos
+@@ -1,14 +1,24 @@
+-//! Base error hierarchy and runtime exception definitions.
++//! Catchable errors and core runtime failure categories.
+ //!
+-//! All catchable exceptions in Telos inherit from `Error`. This module defines the
+-//! base `Error` class carrying messages, causes, kinds, and displaced payloads.
++//! [`Error`] is the base class of failures that participate in Telos's
++//! raised-error handling mechanism.
+ 
+-/// Base class for all exception and error types in Telos.
++/// The base class of catchable Telos errors.
+ ///
+-/// `Error` instances carry a message string, an optional diagnostic error kind, an optional
+-/// causal error chain, and an optional displaced payload.
++/// Raising an `Error` transfers control to the nearest matching error handler.
++/// Error subclasses distinguish failure categories, while an instance may
++/// carry a human-readable message and additional causal or diagnostic context.
++///
++/// ## `Error` or `Result`?
++///
++/// Use [`Result`] when failure is an expected recoverable outcome that should
++/// remain explicit in the return type. Raise an `Error` when control should
++/// leave the current operation through Telos's error-handling mechanism.
+ native base class Error is Object {
++  /// Human-readable description of this error.
+   native message -> String
++
++  /// Raises this error and transfers control to the nearest matching handler.
+   native raise() -> Dynamic
+ 
+   mut _message
+@@ -16,8 +26,7 @@
+   mut _cause
+   mut _displaced
+ 
+-  /// Creates a blank `Error` with no message.
+-
++  /// Creates an error without a message.
+   init Self() {
+     _message = Option<Dynamic>::None
+     _kind = Option<Dynamic>::None
+@@ -25,10 +34,7 @@
+     _displaced = Option<Dynamic>::None
+   }
+ 
+-  /// Creates an `Error` initialized with a message string.
+-  ///
+-  /// @param msg The error description.
+-
++  /// Creates an error with `msg` as its human-readable description.
+   init Self(_ msg) {
+     _message = msg
+   }
+@@ -41,13 +47,21 @@
+     _displaced = displaced
+   }
+ 
+-  /// The symbolic error classification kind, if set.
++  /// Symbolic classification of this error, when one is available.
++  ///
++  /// Error kinds provide a machine-readable condition such as `#range`,
++  /// `#type`, or `#useAfterClose` without requiring a distinct error subclass
++  /// for every condition. Reading the property returns `None` when unset.
+   kind=(_) via mut _kind
+ 
+-  /// The underlying cause of this error, if chained.
++  /// Explicit causal error chained beneath this error, when present.
++  ///
++  /// Reading the property returns `None` when no cause is attached.
+   cause=(_) via mut _cause
+ 
+-  /// The displaced object associated with this error, if any.
++  /// Outcome displaced when cleanup supersedes a body outcome, when present.
++  ///
++  /// Reading the property returns `None` when no displaced payload exists.
+   displaced=(_) via mut _displaced
+ 
+ }
+--- a/packages/universe/src/unit.telos
++++ b/packages/universe/src/unit.telos
+@@ -1,6 +1,11 @@
+-//! Unit scalar type.
++//! The one-valued `Unit` type.
+ //!
+-//! [`Unit`] represents the empty tuple type `Tuple<>` carrying zero informative bits,
+-//! used as the return type for side-effecting operations.
++//! [`Unit`] is the empty tuple type and is commonly used when an operation
++//! completes without producing an informative result value.
+ 
++/// The type with exactly one value, written `()`.
++///
++/// `Unit` is the empty tuple type `Tuple<>`. It carries no informative
++/// payload and is commonly used as the result of an operation performed only
++/// for its effects.
+ export intrinsic type Unit = Tuple<>
+--- a/packages/universe/src/bool.telos
++++ b/packages/universe/src/bool.telos
+@@ -1,27 +1,31 @@
+-//! Boolean logic and truth values.
++//! Boolean truth values and boolean operations.
+ //!
+-//! Bool is the canonical closed two-variant truth-value sum.
+-//! The VM may represent both variants as immediates.
++//! [`Bool`] is the closed two-variant truth type with the values `true` and
++//! `false`.
+ 
+ from universe.text.errors import BoolParseError
+ 
++/// The closed two-value truth type.
++///
++/// `Bool` has exactly the values `true` and `false`, represented by the
++/// variants `Bool::True` and `Bool::False`.
++///
++/// Boolean operators and conditions use these truth values. Explicit
++/// conversion through `Bool(value)` applies Telos's truthiness rules; it does
++/// not introduce additional boolean values.
+ export const native data Bool {
+-  /// The boolean value representing truth.
++  /// Truth.
+   True
+-  /// The boolean value representing falsehood.
++
++  /// Falsehood.
+   False
+ }
+ 
+ impl Bool {
+-  /// Constructs the default boolean value.
+-  ///
+-  /// @returns `false`.
++  /// Returns the default boolean value, `false`.
+   native Self() -> Bool
+ 
+-  /// Converts a value to a boolean using Telos truthiness.
+-  ///
+-  /// @param value Value to convert.
+-  /// @returns Its boolean interpretation.
++  /// Converts `value` to `Bool` using Telos truthiness.
+   native Self(_ value: Dynamic) -> Bool
+ 
+   /// Parses the exact strings `true` and `false` as boolean values.
+@@ -56,24 +60,20 @@
+   /// @returns `false` for `true` and `true` for `false`.
+   const native not -> Bool
+ 
+-  /// Runs `thenValue` when this value is true.
++  /// Invokes `thenValue` when this value is `true`.
+   ///
+-  /// @param thenValue Value or callback used for the true case.
+-  /// @returns The selected branch result.
+-  native ifTrue(_ thenValue: Dynamic) -> Dynamic
++  /// @returns `Some(result)` for the taken branch or `None` when this value is
++  /// `false`.
++  native ifTrue<R>(_ thenValue: () -> R) -> Option<R>
+ 
+-  /// Runs `otherwise` when this value is false.
++  /// Invokes `otherwise` when this value is `false`.
+   ///
+-  /// @param otherwise Value or callback used for the false case.
+-  /// @returns The selected branch result.
+-  native ifFalse(_ otherwise: Dynamic) -> Dynamic
++  /// @returns `Some(result)` for the taken branch or `None` when this value is
++  /// `true`.
++  native ifFalse<R>(_ otherwise: () -> R) -> Option<R>
+ 
+-  /// Runs the branch corresponding to this value.
+-  ///
+-  /// @param thenValue Value or callback used for the true case.
+-  /// @param ifFalse Value or callback used for the false case.
+-  /// @returns The result of the selected branch.
+-  native ifTrue(_ thenValue: Dynamic, ifFalse: Dynamic) -> Dynamic
++  /// Invokes exactly one branch and returns that branch's result.
++  native ifTrue<R>(_ thenValue: () -> R, ifFalse: () -> R) -> R
+ 
+   /// Returns the hash code for this boolean value.
+   ///
