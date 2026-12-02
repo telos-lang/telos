@@ -1,0 +1,9 @@
+from .trait_ref import (
+  TraitRequirementRef,
+  formTraitRequirement(_, _, _, _, _, _, _, _, _),
+)
+
+export (
+  TraitRequirementRef,
+  formTraitRequirement(_, _, _, _, _, _, _, _, _),
+)
