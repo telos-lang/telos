@@ -18,26 +18,11 @@ from ..symbol import TypeParameterHead
 from ..workspace_graph import WorkspaceIndex
 from ..workspace_authority import WorkspaceAuthority
 from .store import TypeStore
-from .alias import TypeAliasTemplateAuthority
-from .alias_template import buildTypeAliasTemplateAuthority(_, _, _)
-from .elaborate import (
-  TypeElaborationAuthority,
-  workspaceTypeElaborationAuthority(_, _, _, _),
-  elaborateType(_, _, _, _, _, _, _),
+from .context import (
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
 )
-
-fn authorityWithAliases(
-  _ base: TypeElaborationAuthority,
-  _ aliases: TypeAliasTemplateAuthority,
-) -> TypeElaborationAuthority {
-  TypeElaborationAuthority(
-    base.externalBindings,
-    base.preludeBindings,
-    base.core,
-    base.parameterDomains,
-    aliases,
-  )
-}
+from .elaborate import elaborateType(_, _, _, _, _, _, _)
 
 /// Canonical workspace query for one source type.
 ///
@@ -71,16 +56,10 @@ export fn elaborateWorkspaceType(
     }
   }
 
-  const aliases = buildTypeAliasTemplateAuthority(
+  const typeAuthority = buildWorkspaceTypeAuthority(
     workspace,
     authority,
     store,
-  )
-  const baseAuthority = workspaceTypeElaborationAuthority(
-    workspace,
-    authority,
-    packageId,
-    moduleId,
   )
 
   elaborateType(
@@ -89,7 +68,13 @@ export fn elaborateWorkspaceType(
     workspace.allDeclarations,
     store,
     parameters,
-    authorityWithAliases(baseAuthority, aliases),
+    typeElaborationAuthorityFor(
+      workspace,
+      authority,
+      typeAuthority,
+      packageId,
+      moduleId,
+    ),
     syntax,
   )
 }
