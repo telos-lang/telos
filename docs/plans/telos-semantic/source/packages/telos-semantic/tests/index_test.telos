@@ -256,7 +256,8 @@ fn runGenericBinders() -> Unit {
   }
 
   if not (parameters.at(0).variance === TypeParameterVariance::Covariant) or
-    not (parameters.at(0).constraintKind === TypeParameterConstraintKind::ProperType) or
+    not (parameters.at(0).constraintKind === TypeParameterConstraintKind::Classification) or
+    parameters.at(0).constraintTerms.size != 1 or
     not (parameters.at(1).variance === TypeParameterVariance::Contravariant) or
     not (parameters.at(2).mode === TypeParameterMode::PositionalPack) or
     not (parameters.at(3).mode === TypeParameterMode::LabeledPack) or
