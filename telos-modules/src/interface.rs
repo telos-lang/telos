@@ -251,7 +251,7 @@ fn module_pattern_binding_names(pattern: &Pattern) -> BTreeMap<String, SourceRan
 
 fn collect_module_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<String, SourceRange>) {
     match pattern {
-        Pattern::Name { name, range } => {
+        Pattern::Name { name, range } | Pattern::TypeTest { name, name_range: range, .. } => {
             names
                 .entry(name.clone())
                 .and_modify(|existing| {
@@ -282,6 +282,7 @@ fn collect_module_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<Strin
                 collect_module_pattern_bindings(alternative, names);
             }
         }
+        Pattern::QualifiedProduct { shape, .. } => collect_module_pattern_bindings(shape, names),
         Pattern::Variant(variant) => match &variant.mode {
             VariantPatternMode::ExactCall { arguments } => {
                 for argument in arguments {

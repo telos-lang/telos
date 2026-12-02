@@ -881,7 +881,11 @@ fn static_family_public_getter_survives_source_free_loading() {
         scratch.path(),
         "staticgetter",
         &[],
-        &[(".telos", "expose .main\n"), ("main.telos", r#"
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
 const data Counter(_ count: Int)
 const counter = Counter(42)
 const first = &counter.count
@@ -893,7 +897,9 @@ let c: Dynamic = alias
 System.print(c.get())
 System.print(a === c)
 System.print(a === b)
-"#)],
+"#,
+            ),
+        ],
     );
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish static getter Family");
     remove_package_source(&project);

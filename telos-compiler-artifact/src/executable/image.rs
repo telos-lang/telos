@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use super::compatibility::{ExecutableCompatibilityV1, PortableNativeAnchorV1, PrimordialRoleV1, native_executable_abi_digest};
 use super::constant::ConstantRecipeV1;
-use super::instruction::PortableInstructionV1;
+use super::instruction::{PortableInstructionV1, PortableRuntimeTypeOperationV1};
 use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableClassRecipeV2, PortableDetachedMethodV1, PortableModuleV1, PortableSourceMapV1};
 use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, PrototypeOwnerV1};
 use super::semantic::*;
@@ -29,11 +29,11 @@ fn is_canonical_message_constructor(constructor: &StableDeclarationRef) -> bool 
         && constructor.path.iter().map(AsRef::as_ref).eq(["Message"])
 }
 
-/// `universe.message::Message` stores `selector` and `arguments`, in that
-/// order; a send-site caller contract must construct it through the identity
-/// argument-to-component and component-to-logical mapping.
+/// `universe.message::Message` stores `selector`, `typeArguments`, and
+/// `arguments`, in that order. A send-site caller contract must construct it
+/// through the identity argument-to-component and component-to-logical mapping.
 fn has_canonical_message_construction_shape(construction: &PortableDataConstructionV1) -> bool {
-    const MESSAGE_COMPONENTS: [u32; 2] = [0, 1];
+    const MESSAGE_COMPONENTS: [u32; 3] = [0, 1, 2];
     construction.argument_to_component.as_slice() == MESSAGE_COMPONENTS.as_slice()
         && construction.component_to_logical.as_slice() == MESSAGE_COMPONENTS.as_slice()
         && construction.layout.components.len() == MESSAGE_COMPONENTS.len()
@@ -98,6 +98,11 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    pub fn requires_executable_schema_v21(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.family_restriction_specs.is_empty())
+            || self.prototypes.iter().any(|prototype| !prototype.family_restriction_sites.is_empty())
+    }
+
     pub fn requires_executable_schema_v20(&self) -> bool {
         self.prototypes
             .iter()
@@ -198,6 +203,64 @@ impl ExecutableImageV1 {
                 .iter()
                 .flat_map(|prototype| &prototype.code)
                 .any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. }))
+    }
+
+    /// Reports whether proper-type intersection construction requires
+    /// executable schema 27 and portable bytecode ABI 17.
+    pub fn requires_executable_schema_v27(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::RuntimeTypeIntersection {}))
+    }
+
+    /// Reports whether first-class TypeForm equality or hashing requires
+    /// executable schema 26 and portable bytecode ABI 16.
+    pub fn requires_executable_schema_v26(&self) -> bool {
+        self.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| {
+            matches!(
+                instruction,
+                PortableInstructionV1::RuntimeTypeOp {
+                    operation: PortableRuntimeTypeOperationV1::Equal | PortableRuntimeTypeOperationV1::Hash
+                }
+            )
+        })
+    }
+
+    /// Reports whether runtime type operations require executable schema 25
+    /// and portable bytecode ABI 15.
+    pub fn requires_executable_schema_v25(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::RuntimeTypeOp { .. }))
+    }
+
+    pub fn requires_executable_schema_v24(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::RuntimeTypeUnion {}))
+    }
+
+    pub fn requires_executable_schema_v23(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::ReifyTypeForm { .. }))
+    }
+
+    pub fn requires_executable_schema_v22(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.runtime_test_carriers.is_empty())
+            || self.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| {
+                matches!(
+                    instruction,
+                    PortableInstructionV1::TypeTestRuntime { .. }
+                        | PortableInstructionV1::RuntimeTestAsTest { .. }
+                        | PortableInstructionV1::RuntimeTestAdmits { .. }
+                        | PortableInstructionV1::RuntimeTestNarrow { .. }
+                )
+            })
     }
 
     /// Reports whether membership targets or instructions require schema 8.
@@ -346,6 +409,18 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreGeneralizedFamiliesV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V21 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreFamilyRestrictionV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V22 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreRuntimeTestCarrierV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -412,7 +487,13 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V16 | super::EXECUTABLE_SCHEMA_V17 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V8,
             super::EXECUTABLE_SCHEMA_V18 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V9,
             super::EXECUTABLE_SCHEMA_V19 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V10,
-            super::EXECUTABLE_SCHEMA_V20 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V11,
+            super::EXECUTABLE_SCHEMA_V20 | super::EXECUTABLE_SCHEMA_V21 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V11,
+            super::EXECUTABLE_SCHEMA_V23 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V13,
+            super::EXECUTABLE_SCHEMA_V24 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V14,
+            super::EXECUTABLE_SCHEMA_V25 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V15,
+            super::EXECUTABLE_SCHEMA_V26 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V16,
+            super::EXECUTABLE_SCHEMA_V27 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17,
+            super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
         if !compatible_abi
@@ -466,11 +547,38 @@ impl ExecutableImageV1 {
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
         }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V27 && self.requires_executable_schema_v27() {
+            return Err(invalid("RuntimeTypeIntersection requires executable schema 27 and portable bytecode ABI 17"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V26 && self.requires_executable_schema_v26() {
+            return Err(invalid(
+                "TypeForm equality/hash RuntimeTypeOp requires executable schema 26 and portable bytecode ABI 16",
+            ));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V25 && self.requires_executable_schema_v25() {
+            return Err(invalid("RuntimeTypeOp requires executable schema 25 and portable bytecode ABI 15"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V24 && self.requires_executable_schema_v24() {
+            return Err(invalid("RuntimeTypeUnion requires executable schema 24 and portable bytecode ABI 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V23 && self.requires_executable_schema_v23() {
+            return Err(invalid("ReifyTypeForm requires executable schema 23 and portable bytecode ABI 13"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V22 && self.requires_executable_schema_v22() {
+            return Err(invalid(
+                "runtime test carrier operations require executable schema 22 and portable bytecode ABI 12",
+            ));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V21 && self.requires_executable_schema_v21() {
+            return Err(invalid("Family restriction evidence requires executable schema 21"));
+        }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V20 && self.requires_executable_schema_v20() {
             return Err(invalid("unbound Family acquisition requires executable schema 20 and portable bytecode ABI 11"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V19 && self.requires_executable_schema_v19() {
-            return Err(invalid("assumed/existential pattern or existential exact Family acquisition requires executable schema 19"));
+            return Err(invalid(
+                "assumed/existential pattern or existential exact Family acquisition requires executable schema 19",
+            ));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V18 && self.requires_executable_schema_v18() {
             return Err(invalid("assumed Family acquisition requires executable schema 18"));
@@ -645,7 +753,13 @@ impl ExecutableImageV1 {
                         )));
                     }
                 }
-                if let PortableInstructionV1::MakeUnboundFamily { spec, kind, inventory, callable } = instruction {
+                if let PortableInstructionV1::MakeUnboundFamily {
+                    spec,
+                    kind,
+                    inventory,
+                    callable,
+                } = instruction
+                {
                     let spec_constant = prototype.constants.get(*spec as usize).and_then(|id| self.constants.get(id.0 as usize));
                     let valid_spec = match kind {
                         super::instruction::PortableFamilyKindV1::Exact => matches!(spec_constant, Some(ConstantRecipeV1::Symbol { .. })),
@@ -679,7 +793,7 @@ impl ExecutableImageV1 {
                 }
                 if !has_canonical_message_construction_shape(construction) {
                     return Err(invalid(format!(
-                        "prototype row {index} send-site Message construction must preserve the canonical two-component mapping"
+                        "prototype row {index} send-site Message construction must preserve the canonical three-component mapping"
                     )));
                 }
             }
@@ -687,6 +801,14 @@ impl ExecutableImageV1 {
                 if (site.spec as usize) >= semantic_pool.proxy_creation_specs.len() {
                     return Err(invalid(format!(
                         "prototype row {index} proxy-creation site references absent spec {}",
+                        site.spec
+                    )));
+                }
+            }
+            for site in &prototype.family_restriction_sites {
+                if (site.spec as usize) >= semantic_pool.family_restriction_specs.len() {
+                    return Err(invalid(format!(
+                        "prototype row {index} Family restriction site references absent spec {}",
                         site.spec
                     )));
                 }
@@ -1128,6 +1250,13 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V18
             | super::EXECUTABLE_SCHEMA_V19
             | super::EXECUTABLE_SCHEMA_V20
+            | super::EXECUTABLE_SCHEMA_V21
+            | super::EXECUTABLE_SCHEMA_V22
+            | super::EXECUTABLE_SCHEMA_V23
+            | super::EXECUTABLE_SCHEMA_V24
+            | super::EXECUTABLE_SCHEMA_V25
+            | super::EXECUTABLE_SCHEMA_V26
+            | super::EXECUTABLE_SCHEMA_V27
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1209,6 +1338,16 @@ fn decode_inner(
             .collect()
     } else if schema < super::EXECUTABLE_SCHEMA_V19 {
         read_vec_with_cap::<PortableSemanticPoolPreGeneralizedFamiliesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V21 {
+        read_vec_with_cap::<PortableSemanticPoolPreFamilyRestrictionV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V22 {
+        read_vec_with_cap::<PortableSemanticPoolPreRuntimeTestCarrierV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1558,8 +1697,10 @@ impl PortableSemanticPoolV1 {
             self.existential_packs.len(),
             self.type_parameter_class_receivers.len(),
             self.type_tests.len(),
+            self.runtime_test_carriers.len(),
             self.exact_value_types.len(),
             self.proxy_creation_specs.len(),
+            self.family_restriction_specs.len(),
             self.type_test_surfaces.len(),
         ]
         .into_iter()
@@ -1665,6 +1806,9 @@ impl PortableSemanticPoolV1 {
             add(invocation.antecedent_slots.len())?;
             add(invocation.type_bindings.len())?;
         }
+        for restriction in &self.family_restriction_specs {
+            add(restriction.domains.len())?;
+        }
         for pack in &self.existential_packs {
             add(pack.alternatives.len())?;
             for alt in &pack.alternatives {
@@ -1769,6 +1913,12 @@ impl PortableSemanticPoolV1 {
         }
         for test in &self.type_tests {
             check_runtime_type_recipe(&test.target, type_len)?;
+        }
+        for carrier in &self.runtime_test_carriers {
+            check_runtime_type_recipe(&carrier.bound, type_len)?;
+            if let Some(result_carrier) = &carrier.result_carrier {
+                check_runtime_type_recipe(result_carrier, type_len)?;
+            }
         }
         for recipe in &self.exact_value_types {
             check_runtime_type_recipe(recipe, type_len)?;
@@ -1901,6 +2051,36 @@ impl PortableSemanticPoolV1 {
                     }
                 }
             }
+        }
+        for spec in &self.family_restriction_specs {
+            let mut decoded = Vec::with_capacity(spec.domains.len());
+            for domain in &spec.domains {
+                let selector =
+                    telos_common::selector::Selector::try_decode_exact(&domain.fixed).map_err(|_| invalid("invalid Family restriction selector domain"))?;
+                if selector.encode() != domain.fixed
+                    || ((domain.positional_rest || domain.labeled_rest) && selector.kind != telos_common::selector::SelectorKind::Method)
+                {
+                    return Err(invalid("noncanonical Family restriction selector domain"));
+                }
+                decoded.push(if domain.positional_rest || domain.labeled_rest {
+                    telos_common::selector::SelectorDomain::with_rest(selector, domain.positional_rest, domain.labeled_rest)
+                } else {
+                    telos_common::selector::SelectorDomain::exact(selector)
+                });
+            }
+            let scope = telos_common::selector::SelectorScope::new(decoded.clone());
+            if scope.domains() != decoded.as_slice() {
+                return Err(invalid("Family restriction selector domains must be canonical, sorted, and unique"));
+            }
+            if spec.scope_type.is_some() && !spec.domains.is_empty() {
+                return Err(invalid(
+                    "Family restriction scope must use either concrete domains or a symbolic scope recipe, never both",
+                ));
+            }
+            if let Some(scope_type) = &spec.scope_type {
+                check_runtime_type_recipe(scope_type, type_len)?;
+            }
+            check_runtime_type_recipe(&spec.result_type, type_len)?;
         }
         let trait_len = self.trait_invocations.len();
         for spec in &self.proxy_creation_specs {
@@ -2135,28 +2315,28 @@ mod tests {
             exact_type_digest: [0; 32],
             type_recipe: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
             layout: PortableProductLayoutV1 {
-                components: vec![component(0), component(1)],
+                components: vec![component(0), component(1), component(2)],
             },
-            argument_to_component: vec![0, 1],
-            component_to_logical: vec![0, 1],
+            argument_to_component: vec![0, 1, 2],
+            component_to_logical: vec![0, 1, 2],
         };
         assert!(has_canonical_message_construction_shape(&construction));
 
         construction.argument_to_component.swap(0, 1);
         assert!(!has_canonical_message_construction_shape(&construction));
         construction.argument_to_component.swap(0, 1);
-        construction.component_to_logical.swap(0, 1);
+        construction.component_to_logical.swap(1, 2);
         assert!(!has_canonical_message_construction_shape(&construction));
-        construction.component_to_logical.swap(0, 1);
-        construction.layout.components[1].logical_index = 2;
+        construction.component_to_logical.swap(1, 2);
+        construction.layout.components[2].logical_index = 3;
         assert!(!has_canonical_message_construction_shape(&construction));
-        construction.layout.components[1].logical_index = 1;
-        construction.layout.components.push(component(2));
-        construction.argument_to_component.push(2);
-        construction.component_to_logical.push(2);
+        construction.layout.components[2].logical_index = 2;
+        construction.layout.components.pop();
+        construction.argument_to_component.pop();
+        construction.component_to_logical.pop();
         assert!(
             !has_canonical_message_construction_shape(&construction),
-            "the retired three-component form is rejected"
+            "the retired two-component form is rejected"
         );
     }
 

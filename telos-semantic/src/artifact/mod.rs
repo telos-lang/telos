@@ -531,14 +531,18 @@ impl<'a> ArtifactImportTransaction<'a> {
             // dependency prefix. Validate every reconstructed nominal value
             // against its admitted declaration contract before publication.
             let capability = |owner: &crate::identity::DeclarationId| {
-                semantic_aggregates.algebraic_static_capabilities
+                semantic_aggregates
+                    .algebraic_static_capabilities
                     .binary_search_by(|(candidate, _)| candidate.cmp(owner))
                     .ok()
                     .map(|index| semantic_aggregates.algebraic_static_capabilities[index].1)
             };
             for values in [reconstructed.store.values(), static_values.store()] {
-                values.validate_nominal_static_capabilities(capability)
-                    .map_err(|error| ArtifactError::Validation(ValidationError::ReferentialIntegrity(format!("invalid nominal static value capability: {error}"))))?;
+                values.validate_nominal_static_capabilities(capability).map_err(|error| {
+                    ArtifactError::Validation(ValidationError::ReferentialIntegrity(format!(
+                        "invalid nominal static value capability: {error}"
+                    )))
+                })?;
             }
             let associated_authority = associated_import::reconstruct_associated_authority(&payload.semantic_world, &reconstructed, &owners, child)?;
             let static_case_authority = static_case_import::reconstruct_static_case_authority(
@@ -647,7 +651,9 @@ impl<'a> ArtifactImportTransaction<'a> {
                 &owners,
                 child,
             )?;
-            let needs_structural_query_import = attributes.is_some()
+            let has_test_carriers = payload.semantic_world.type_graph.values.uses_test_carrier() || payload.semantic_world.static_values.uses_test_carrier();
+            let needs_structural_query_import = has_test_carriers
+                || attributes.is_some()
                 || payload.query_image.supported_roots.iter().any(|root| {
                     matches!(
                         root.key.kind,
@@ -664,6 +670,16 @@ impl<'a> ArtifactImportTransaction<'a> {
                     child,
                     Some(&owners),
                 )?;
+                if has_test_carriers {
+                    import::validate_wire_test_carriers(
+                        &payload.semantic_world,
+                        &reconstructed.store,
+                        &type_relocation,
+                        &loaded_structural,
+                        &crate::static_value::EmptyStaticValueContractLookup,
+                        &self.limits,
+                    )?;
+                }
                 let imported_attributes = match attributes {
                     Some(attr_section) => Some(attribute_import::import_semantic_attributes(
                         &attr_section.semantic_modules,

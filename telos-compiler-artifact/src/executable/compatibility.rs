@@ -333,6 +333,104 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    pub fn current_v21(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V21,
+            super::PORTABLE_BYTECODE_ABI_V11,
+        )
+    }
+
+    pub fn current_v22(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V22,
+            super::PORTABLE_BYTECODE_ABI_V12,
+        )
+    }
+
+    pub fn current_v23(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V23,
+            super::PORTABLE_BYTECODE_ABI_V13,
+        )
+    }
+
+    pub fn current_v24(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V24,
+            super::PORTABLE_BYTECODE_ABI_V14,
+        )
+    }
+
+    pub fn current_v25(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V25,
+            super::PORTABLE_BYTECODE_ABI_V15,
+        )
+    }
+
+    pub fn current_v26(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V26,
+            super::PORTABLE_BYTECODE_ABI_V16,
+        )
+    }
+
+    pub fn current_v27(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V27,
+            super::PORTABLE_BYTECODE_ABI_V17,
+        )
+    }
+
     fn current_for_schema(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

@@ -496,18 +496,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) =>
-                {
-                    Self::StaticFuel
-                }
-                7 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) =>
-                {
-                    Self::StaticSemanticBytes
-                }
-                8 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) =>
-                {
-                    Self::StaticCallDepth
-                }
+                6 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticFuel,
+                7 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticSemanticBytes,
+                8 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V9) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -761,13 +752,102 @@ record!(CallableKnownInvalidPositionalExpansionV1 {
 
 // Certified membership decision of one `is` / `is not` expression
 // (type-tests.md). Lowering consumes it without re-solving membership.
-tagged!(CallableTypeTestClassificationV1 {
-    0 => ProvenTrue,
-    1 => ProvenFalse,
-    2 => NominalAncestry { classes: Vec<StableDeclarationRef> },
-    3 => Surface { classes: Vec<StableDeclarationRef>, surfaces: Vec<ArtifactTypeId>, viewer: StableModuleRef },
-    4 => Reified { target: ArtifactTypeId, viewer: StableModuleRef },
-});
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallableTypeTestClassificationV1 {
+    ProvenTrue,
+    ProvenFalse,
+    NominalAncestry {
+        classes: Vec<StableDeclarationRef>,
+    },
+    Surface {
+        classes: Vec<StableDeclarationRef>,
+        surfaces: Vec<ArtifactTypeId>,
+        viewer: StableModuleRef,
+    },
+    Reified {
+        target: ArtifactTypeId,
+        viewer: StableModuleRef,
+    },
+    RuntimeCarrier {
+        binding: u32,
+        carrier_type: ArtifactTypeId,
+        bound: ArtifactTypeId,
+        viewer: StableModuleRef,
+    },
+}
+
+impl Wire for CallableTypeTestClassificationV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::ProvenTrue => out.write_u8(0),
+            Self::ProvenFalse => out.write_u8(1),
+            Self::NominalAncestry { classes } => {
+                out.write_u8(2);
+                classes.write(out)?;
+            }
+            Self::Surface { classes, surfaces, viewer } => {
+                out.write_u8(3);
+                classes.write(out)?;
+                surfaces.write(out)?;
+                viewer.write(out)?;
+            }
+            Self::Reified { target, viewer } => {
+                out.write_u8(4);
+                target.write(out)?;
+                viewer.write(out)?;
+            }
+            Self::RuntimeCarrier {
+                binding,
+                carrier_type,
+                bound,
+                viewer,
+            } => {
+                out.write_u8(5);
+                binding.write(out)?;
+                carrier_type.write(out)?;
+                bound.write(out)?;
+                viewer.write(out)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let tag = input.reader.read_u8()?;
+            Ok(match tag {
+                0 => Self::ProvenTrue,
+                1 => Self::ProvenFalse,
+                2 => Self::NominalAncestry {
+                    classes: Vec::<StableDeclarationRef>::read(input)?,
+                },
+                3 => Self::Surface {
+                    classes: Vec::<StableDeclarationRef>::read(input)?,
+                    surfaces: Vec::<ArtifactTypeId>::read(input)?,
+                    viewer: StableModuleRef::read(input)?,
+                },
+                4 => Self::Reified {
+                    target: ArtifactTypeId::read(input)?,
+                    viewer: StableModuleRef::read(input)?,
+                },
+                5 if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V37) => Self::RuntimeCarrier {
+                    binding: u32::read(input)?,
+                    carrier_type: ArtifactTypeId::read(input)?,
+                    bound: ArtifactTypeId::read(input)?,
+                    viewer: StableModuleRef::read(input)?,
+                },
+                _ => {
+                    return Err(crate::CodecError::CorruptedData("invalid CallableTypeTestClassificationV1 tag for semantic-world schema".into()).into());
+                }
+            })
+        })
+    }
+}
 
 record!(CallableTypeTestV1 {
     expression: u32,
@@ -843,6 +923,7 @@ tagged!(CallableAssociatedResolutionKindV1 {
         result_type: ArtifactTypeId,
         argument_mapping: Option<Vec<u32>>
     },
+    2 => VariantSlotRead { variant: StableVariantRef, index: u32, value_type: ArtifactTypeId },
 });
 
 tagged!(CallableFamilyMemberKindV1 {
@@ -882,8 +963,7 @@ impl Wire for CallableBoundBehavioralMemberV1 {
             let conditional_capability = Option::<CallableConditionalSelectedCallCapabilityV1>::read(input)?;
             let trait_dispatch = match input.semantic_world_schema {
                 Some(schema) if schema < SEMANTIC_WORLD_SCHEMA_V28 => {
-                    Option::<CallableTraitDispatchSelectionV1>::read(input)?
-                        .map(|selection| CallableTraitDispatchSiteV1::Evidenced { selection })
+                    Option::<CallableTraitDispatchSelectionV1>::read(input)?.map(|selection| CallableTraitDispatchSiteV1::Evidenced { selection })
                 }
                 _ => Option::<CallableTraitDispatchSiteV1>::read(input)?,
             };
@@ -964,11 +1044,7 @@ impl Wire for CallableReferenceResolutionV1 {
                     let family_type = ArtifactTypeId::read(input)?;
                     let spec = BehavioralFamilySpecV1::read(input)?;
                     let members = Vec::<CallableBoundBehavioralMemberV1>::read(input)?;
-                    CallableReferenceResolutionKindV1::BoundFamily {
-                        family_type,
-                        spec,
-                        members,
-                    }
+                    CallableReferenceResolutionKindV1::BoundFamily { family_type, spec, members }
                 }
                 _ => CallableReferenceResolutionKindV1::read(input)?,
             };
@@ -996,6 +1072,18 @@ tagged!(CallableFamilyApplicationSelectionV1 {
         result_type: ArtifactTypeId
     },
     1 => Dynamic {
+        candidates: Vec<CallableFamilyApplicationCandidateV1>,
+        result_type: Option<ArtifactTypeId>
+    },
+    2 => StaticSelected {
+        selector: ExactSelectorV1,
+        operation: FamilyOperationShapeV1,
+        target: Option<InvocationTargetV1>,
+        callable_type: ArtifactTypeId,
+        result_type: ArtifactTypeId
+    },
+    3 => DynamicSelected {
+        selector: ExactSelectorV1,
         candidates: Vec<CallableFamilyApplicationCandidateV1>,
         result_type: Option<ArtifactTypeId>
     },
@@ -2153,6 +2241,8 @@ tagged!(IntrinsicTypeOperationV1 {
     28 => ProtocolClosed,
     29 => ProtocolMapResults,
     30 => ProtocolMapArguments,
+    31 => ProtocolOpen,
+    32 => ProtocolRequirements,
 });
 
 tagged!(TypeMemberImplementationV1 {
@@ -2337,6 +2427,7 @@ record!(CanonicalStaticProgramV1 {
     result: StaticValueDomainV1,
     input_fingerprint: u64,
     module_binding_fingerprint: Option<u64>,
+    pattern_table: CanonicalStaticPatternTableV1,
 });
 
 record!(StaticDefinitionRecordV1 {
@@ -2360,8 +2451,7 @@ pub struct StaticConstantInputRevision(pub Fingerprint128);
 impl Wire for StaticConstantInputRevision {
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
         if out.legacy_v3_world {
-            let low = u64::try_from(u128::from_be_bytes(self.0.0))
-                .map_err(|_| invalid("static constant input revision does not fit semantic world V3"))?;
+            let low = u64::try_from(u128::from_be_bytes(self.0.0)).map_err(|_| invalid("static constant input revision does not fit semantic world V3"))?;
             low.write(out)
         } else {
             self.0.write(out)
@@ -2998,7 +3088,10 @@ impl SemanticWorldValidationView<'_> {
             validate_callable_definition(definition, self.type_graph, limits)?;
             if let CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { owner, index } = &definition.body_provenance {
                 if let Some(data) = self.structural.data_contracts().iter().find(|data| &data.owner == owner) {
-                    let component = data.components.get(*index as usize).ok_or_else(|| invalid("generated getter references an absent data component"))?;
+                    let component = data
+                        .components
+                        .get(*index as usize)
+                        .ok_or_else(|| invalid("generated getter references an absent data component"))?;
                     if component.local_name.starts_with('_') || component.local_name.as_ref() != definition.signature.selector.as_ref() {
                         return Err(invalid("generated getter selector disagrees with its data component"));
                     }
@@ -3340,6 +3433,13 @@ impl SemanticWorldValidationView<'_> {
                             self.validate_denotation_type(*surface)?;
                         }
                     }
+                    CallableTypeTestClassificationV1::RuntimeCarrier { carrier_type, bound, .. } => {
+                        self.validate_denotation_type(*carrier_type)?;
+                        self.validate_denotation_type(*bound)?;
+                        if *bound != test.target_type {
+                            return Err(invalid("runtime-carrier type-test bound disagrees with target type"));
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -3386,6 +3486,31 @@ impl SemanticWorldValidationView<'_> {
                         self.validate_associated_member_owner(&resolution.lookup_owner, member)?;
                         self.validate_denotation_type(*value_type)?;
                     }
+                    CallableAssociatedResolutionKindV1::VariantSlotRead { variant, index, value_type } => {
+                        if analysis.callable.side != StableDispatchSide::Instance
+                            || !matches!(&analysis.callable.owner, StableCallableOwnerRef::Variant(owner) if owner == variant)
+                            || resolution.lookup_owner != variant.owner
+                            || resolution.family.is_some()
+                        {
+                            return Err(invalid("variant slot read lacks exact-case instance ownership"));
+                        }
+                        let matches_receiver = self.type_graph.types.get(resolution.owner_form.0 as usize).is_some_and(|entry| {
+                            matches!(&entry.form, crate::semantic::type_store::TypeV1::ExactCase { variant: id, .. }
+                                if self.type_graph.variants.get(id.0 as usize) == Some(variant))
+                        });
+                        if !matches_receiver {
+                            return Err(invalid("variant slot read receiver is not the owning exact case"));
+                        }
+                        if !self
+                            .structural
+                            .variant_contracts()
+                            .iter()
+                            .any(|row| row.variant == *variant && (*index as usize) < row.fields.len())
+                        {
+                            return Err(invalid("variant slot read lacks canonical field authority"));
+                        }
+                        self.validate_denotation_type(*value_type)?;
+                    }
                     CallableAssociatedResolutionKindV1::StaticInvoke {
                         member,
                         target,
@@ -3406,11 +3531,7 @@ impl SemanticWorldValidationView<'_> {
             }
             for resolution in analysis.callable_reference_resolutions {
                 match &resolution.kind {
-                    CallableReferenceResolutionKindV1::BoundFamily {
-                        family_type,
-                        spec,
-                        members,
-                    } => {
+                    CallableReferenceResolutionKindV1::BoundFamily { family_type, spec, members } => {
                         self.validate_denotation_type(*family_type)?;
                         if members.len() > limits.max_semantic_entries_per_family {
                             return Err(invalid("callable reference member count exceeds its owner-local limit"));
@@ -3494,11 +3615,7 @@ impl SemanticWorldValidationView<'_> {
                             return Err(invalid("associated callable-reference family belongs to another lookup owner"));
                         }
                         match &resolution.kind {
-                            CallableReferenceAssociatedKindV1::ExactCallable {
-                                member,
-                                target,
-                                callable_type,
-                            } => {
+                            CallableReferenceAssociatedKindV1::ExactCallable { member, target, callable_type } => {
                                 self.validate_associated_member_owner(&resolution.lookup_owner, member)?;
                                 if !self.invocation_target_matches_associated_member(target, member) {
                                     return Err(invalid("associated callable-reference target does not match its member"));
@@ -3506,10 +3623,7 @@ impl SemanticWorldValidationView<'_> {
                                 self.validate_invocation_target(target, allocations)?;
                                 self.validate_denotation_type(*callable_type)?;
                             }
-                            CallableReferenceAssociatedKindV1::Family {
-                                family_type,
-                                members,
-                            } => {
+                            CallableReferenceAssociatedKindV1::Family { family_type, members } => {
                                 self.validate_denotation_type(*family_type)?;
                                 if members.len() > limits.max_semantic_entries_per_family {
                                     return Err(invalid("associated callable-reference member count exceeds its owner-local limit"));
@@ -3546,7 +3660,35 @@ impl SemanticWorldValidationView<'_> {
                         self.validate_denotation_type(*callable_type)?;
                         self.validate_denotation_type(*result_type)?;
                     }
-                    CallableFamilyApplicationSelectionV1::Dynamic { candidates, result_type } => {
+                    CallableFamilyApplicationSelectionV1::StaticSelected {
+                        selector,
+                        operation,
+                        target,
+                        callable_type,
+                        result_type,
+                    } => {
+                        validate_static_case_selector(selector, limits)?;
+                        validate_family_operation_shape(operation, limits)?;
+                        if selector.kind != operation.kind || selector.slots != operation.slots {
+                            return Err(invalid("selected Family selector disagrees with its operation shape"));
+                        }
+                        if let Some(target) = target {
+                            self.validate_invocation_target(target, allocations)?;
+                        }
+                        self.validate_denotation_type(*callable_type)?;
+                        self.validate_denotation_type(*result_type)?;
+                    }
+                    CallableFamilyApplicationSelectionV1::Dynamic { candidates, result_type }
+                    | CallableFamilyApplicationSelectionV1::DynamicSelected { candidates, result_type, .. } => {
+                        if let CallableFamilyApplicationSelectionV1::DynamicSelected { selector, .. } = &application.selection {
+                            validate_static_case_selector(selector, limits)?;
+                            if candidates
+                                .iter()
+                                .any(|candidate| selector.kind != candidate.operation.kind || selector.slots != candidate.operation.slots)
+                            {
+                                return Err(invalid("selected Family selector disagrees with a dynamic route candidate shape"));
+                            }
+                        }
                         if candidates.len() > limits.max_semantic_entries_per_family {
                             return Err(invalid("family application candidate count exceeds its owner-local limit"));
                         }
@@ -3722,7 +3864,12 @@ impl SemanticWorldValidationView<'_> {
         Ok(())
     }
 
-    fn validate_callable_denotation(&self, denotation: &SemanticDenotationV1, limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
+    fn validate_callable_denotation(
+        &self,
+        denotation: &SemanticDenotationV1,
+        limits: &ValidationLimits,
+        allocations: &mut AllocationBudget,
+    ) -> Result<(), ArtifactError> {
         match denotation {
             SemanticDenotationV1::TypeForm { ty } => self.validate_denotation_type(*ty),
             SemanticDenotationV1::Kind { kind } => self.validate_denotation_kind(*kind),
@@ -3970,7 +4117,9 @@ impl SemanticWorldValidationView<'_> {
         // A scoped admission must never treat a dependency's embedded row as
         // local authority. Only the authenticated prefix may admit that owner.
         if self.external_callable_projects.is_some_and(|projects| projects.contains(project)) {
-            let validate = self.upstream_callable_authority.ok_or_else(|| invalid("external callable has no prefix authority"))?;
+            let validate = self
+                .upstream_callable_authority
+                .ok_or_else(|| invalid("external callable has no prefix authority"))?;
             return validate(callable, allocations);
         }
         let signature = self.callable_signatures.iter().any(|row| &row.callable == callable)
@@ -4061,11 +4210,7 @@ impl SemanticWorldValidationView<'_> {
         }
     }
 
-    fn validate_callable_trait_dispatch_site(
-        &self,
-        site: &CallableTraitDispatchSiteV1,
-        limits: &ValidationLimits,
-    ) -> Result<(), ArtifactError> {
+    fn validate_callable_trait_dispatch_site(&self, site: &CallableTraitDispatchSiteV1, limits: &ValidationLimits) -> Result<(), ArtifactError> {
         let validate_requirement = |requirement: &CallableRequirementIdentityV1| {
             if requirement.selector.is_empty()
                 || requirement.selector.len() > limits.max_string_bytes
@@ -4298,11 +4443,16 @@ impl SemanticWorldValidationView<'_> {
                         .map_err(|_| invalid("local exact static callable target has no canonical callable signature"))?;
                     let target_signature = &self.callable_signatures[target_signature_index];
                     let generated_static_getter = target_signature.static_call_contract == StaticCallContractV1::DeclaredConst
-                        && self.callable_definitions.binary_search_by(|definition| definition.callable.cmp(&call.target))
-                            .ok().is_some_and(|index| matches!(
-                                self.callable_definitions[index].body_provenance,
-                                CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. }
-                            ));
+                        && self
+                            .callable_definitions
+                            .binary_search_by(|definition| definition.callable.cmp(&call.target))
+                            .ok()
+                            .is_some_and(|index| {
+                                matches!(
+                                    self.callable_definitions[index].body_provenance,
+                                    CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. }
+                                )
+                            });
                     if target_signature.implementation == ImplementationKindV1::Telos
                         && !generated_static_getter
                         && bodies.binary_search_by(|target_body| target_body.callable.cmp(&call.target)).is_err()
@@ -4529,7 +4679,39 @@ pub const SEMANTIC_WORLD_SCHEMA_V29: u32 = 29;
 /// Schema V30 transports typed live `UnboundFamily<S, P>` callable-reference
 /// acquisition authority without a captured receiver.
 pub const SEMANTIC_WORLD_SCHEMA_V30: u32 = 30;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V30;
+/// Schema V31 preserves the exact selector proved for Family activation
+/// separately from the legacy base-erased operation shape.
+pub const SEMANTIC_WORLD_SCHEMA_V31: u32 = 31;
+/// Schema V32 transports owner-authorized exact-case logical slot reads.
+pub const SEMANTIC_WORLD_SCHEMA_V32: u32 = 32;
+/// V33 introduces declaration-backed nominal product pattern evidence.
+pub const SEMANTIC_WORLD_SCHEMA_V33: u32 = 33;
+/// V34 adds statically irrefutable declaration product pattern sites.
+pub const SEMANTIC_WORLD_SCHEMA_V34: u32 = 34;
+/// V35 transports checked positive `name is T` pattern membership authority.
+pub const SEMANTIC_WORLD_SCHEMA_V35: u32 = 35;
+pub const SEMANTIC_WORLD_SCHEMA_V36: u32 = 36;
+/// V37 transports runtime-selected `TestOf<B>` membership targets (`CallableTypeTestClassificationV1::RuntimeCarrier`).
+pub const SEMANTIC_WORLD_SCHEMA_V37: u32 = 37;
+/// V38 distinguishes operational descriptor values from kinded results.
+pub const SEMANTIC_WORLD_SCHEMA_V38: u32 = 38;
+/// V39 adds owned static-definition pattern tables, local proof graphs,
+/// explicit kinded-to-descriptor reification, and value-domain static
+/// application arguments in canonical type graphs.
+pub const SEMANTIC_WORLD_SCHEMA_V39: u32 = 39;
+/// V40 transports checked proper-type subtype and equivalence operations.
+pub const SEMANTIC_WORLD_SCHEMA_V40: u32 = 40;
+/// V41 transports compiler-owned first-class TypeForm equality and hashing.
+pub const SEMANTIC_WORLD_SCHEMA_V41: u32 = 41;
+/// V42 transports canonical proper-type intersection operations and graph nodes.
+pub const SEMANTIC_WORLD_SCHEMA_V42: u32 = 42;
+/// V43 transports branch-local/rigid intersection terms in proof evidence.
+pub const SEMANTIC_WORLD_SCHEMA_V43: u32 = 43;
+/// V44 transports compiler-owned proper-type union in canonical static operational programs.
+pub const SEMANTIC_WORLD_SCHEMA_V44: u32 = 44;
+/// V45 transports explicit first-class TypeForm-to-kinded-result denotation in canonical static programs.
+pub const SEMANTIC_WORLD_SCHEMA_V45: u32 = 45;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V45;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -4663,10 +4845,7 @@ impl SemanticWorldV4 {
                 .static_definitions
                 .iter()
                 .any(|definition| has_contract_dependency(&definition.canonical_program.dependencies))
-            || self
-                .static_constants
-                .iter()
-                .any(|constant| has_contract_dependency(&constant.dependencies))
+            || self.static_constants.iter().any(|constant| has_contract_dependency(&constant.dependencies))
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
@@ -4715,6 +4894,30 @@ impl SemanticWorldV4 {
             }
             input.semantic_world_schema = Some(schema);
             let mut world = Self::read(&mut input)?;
+            if schema < SEMANTIC_WORLD_SCHEMA_V39 && world.type_graph.uses_static_application_args() {
+                return Err(invalid("general static application arguments require semantic world schema V39"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V37
+                && (world.static_values.uses_test_carrier()
+                    || world.callable_analyses.iter().any(|analysis| {
+                        analysis
+                            .type_tests
+                            .iter()
+                            .any(|test| matches!(test.classification, CallableTypeTestClassificationV1::RuntimeCarrier { .. }))
+                    }))
+            {
+                return Err(invalid("runtime-selected type-test carriers require semantic world schema V37"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V32
+                && world.callable_analyses.iter().any(|analysis| {
+                    analysis
+                        .associated_resolutions
+                        .iter()
+                        .any(|resolution| matches!(resolution.kind, CallableAssociatedResolutionKindV1::VariantSlotRead { .. }))
+                })
+            {
+                return Err(invalid("variant slot reads require semantic world schema V32"));
+            }
             if schema < SEMANTIC_WORLD_SCHEMA_V30
                 && world.callable_analyses.iter().any(|analysis| {
                     analysis
@@ -4736,15 +4939,16 @@ impl SemanticWorldV4 {
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V23
                 && world.callable_definitions.iter().any(|definition| {
-                    matches!(definition.body_provenance, CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. })
+                    matches!(
+                        definition.body_provenance,
+                        CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. }
+                    )
                 })
             {
                 return Err(invalid("generated data getter provenance requires semantic world schema V23"));
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V20 && world.uses_callable_declaration_contract_dependency() {
-                return Err(invalid(
-                    "callable declaration-contract semantic dependencies require semantic world schema V20",
-                ));
+                return Err(invalid("callable declaration-contract semantic dependencies require semantic world schema V20"));
             }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
@@ -5176,13 +5380,14 @@ fn validate_static_definitions(
         }
         validate_static_definition_signature(&definition.signature, &definition.id, world.type_graph, limits)?;
         let program = &definition.canonical_program;
+        validate_static_definition_patterns(world, definition, limits, allocations)?;
         crate::semantic::operational::validate_op(
             &program.root,
             program.parameter_count,
             program.local_count,
             &program.applications,
             0,
-            0,
+            program.pattern_table.patterns.len(),
             0,
             limits,
             crate::semantic::operational::OperationalValidationContext {
@@ -6035,7 +6240,11 @@ fn validate_callable_definition(definition: &CallableDefinitionRecordV1, type_gr
     validate_callable_signature(&definition.signature, limits)?;
 
     match (&definition.origin, &definition.inherent_body_context, &definition.body_provenance) {
-        (CallableDefinitionOriginV1::PrimaryDeclaration, None, CallableDefinitionBodyProvenanceV1::SourceBody | CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. }) => {
+        (
+            CallableDefinitionOriginV1::PrimaryDeclaration,
+            None,
+            CallableDefinitionBodyProvenanceV1::SourceBody | CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection { .. },
+        ) => {
             if matches!(&definition.callable.owner, StableCallableOwnerRef::Conformance(_)) {
                 return Err(invalid("primary callable definition has a conformance-owned callable identity"));
             }
@@ -7707,7 +7916,13 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                 .known_invalid_positional_expansions
                 .iter()
                 .any(|row| row.expression as usize >= record.expressions.len())
-            || record.type_tests.iter().any(|row| row.expression as usize >= record.expressions.len())
+            || record.type_tests.iter().any(|row| {
+                row.expression as usize >= record.expressions.len()
+                    || matches!(
+                        row.classification,
+                        CallableTypeTestClassificationV1::RuntimeCarrier { binding, .. } if binding as usize >= record.bindings.len()
+                    )
+            })
             || record.sequence_literals.iter().any(|row| row.expression as usize >= record.expressions.len())
             || record
                 .associated_resolutions
@@ -7833,14 +8048,15 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                         CallableAssociatedResolutionKindV1::StaticInvoke { argument_mapping, .. } => {
                             total.checked_add(argument_mapping.as_ref().map_or(0, Vec::len))
                         }
-                        CallableAssociatedResolutionKindV1::ExactValue { .. } => Some(total),
+                        CallableAssociatedResolutionKindV1::ExactValue { .. } | CallableAssociatedResolutionKindV1::VariantSlotRead { .. } => Some(total),
                     })
             })
             .and_then(|total| {
                 record.callable_reference_resolutions.iter().try_fold(total, |total, resolution| {
                     let nested = match &resolution.kind {
-                        CallableReferenceResolutionKindV1::BoundFamily { members, .. }
-                        | CallableReferenceResolutionKindV1::UnboundFamily { members, .. } => members.len(),
+                        CallableReferenceResolutionKindV1::BoundFamily { members, .. } | CallableReferenceResolutionKindV1::UnboundFamily { members, .. } => {
+                            members.len()
+                        }
                         CallableReferenceResolutionKindV1::Associated { resolution } => match &resolution.kind {
                             CallableReferenceAssociatedKindV1::ExactCallable { .. } => 0,
                             CallableReferenceAssociatedKindV1::Family { members, .. } => members.len(),
@@ -7855,11 +8071,19 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                     .iter()
                     .try_fold(total, |total, application| match &application.selection {
                         CallableFamilyApplicationSelectionV1::Static { operation, .. } => total.checked_add(operation.slots.len()),
+                        CallableFamilyApplicationSelectionV1::StaticSelected { selector, operation, .. } => {
+                            total.checked_add(selector.slots.len())?.checked_add(operation.slots.len())
+                        }
                         CallableFamilyApplicationSelectionV1::Dynamic { candidates, .. } => {
                             candidates.iter().try_fold(total.checked_add(candidates.len())?, |total, candidate| {
                                 total.checked_add(candidate.operation.slots.len())
                             })
                         }
+                        CallableFamilyApplicationSelectionV1::DynamicSelected { selector, candidates, .. } => candidates
+                            .iter()
+                            .try_fold(total.checked_add(selector.slots.len())?.checked_add(candidates.len())?, |total, candidate| {
+                                total.checked_add(candidate.operation.slots.len())
+                            }),
                     })
             })
             .ok_or_else(|| invalid("callable resolution nested row count overflow"))?;
@@ -8235,8 +8459,7 @@ fn validate_callable_conformance_evidence_graph(
     }
     for resolution in record.callable_reference_resolutions {
         let members = match &resolution.kind {
-            CallableReferenceResolutionKindV1::BoundFamily { members, .. }
-            | CallableReferenceResolutionKindV1::UnboundFamily { members, .. } => members,
+            CallableReferenceResolutionKindV1::BoundFamily { members, .. } | CallableReferenceResolutionKindV1::UnboundFamily { members, .. } => members,
             CallableReferenceResolutionKindV1::Associated { .. } => continue,
         };
         for member in members {

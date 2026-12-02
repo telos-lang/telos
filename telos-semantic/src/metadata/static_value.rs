@@ -121,6 +121,11 @@ impl<'a> StaticValueTableExporter<'a> {
                 self.table.state.borrow_mut().type_fingerprints.insert(node_id, fp);
                 StaticValueNode::Type(node_id)
             }
+            StaticValueData::TestCarrier(_) => {
+                return Err(MetadataExportError::StaticValue(
+                    "runtime-test carrier cannot enter metadata static value node".into(),
+                ));
+            }
             StaticValueData::Tuple(id) => {
                 let elements = self.store.get_tuple(*id).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?.to_vec();
                 let mut child_ids = Vec::with_capacity(elements.len());
@@ -189,7 +194,9 @@ impl<'a> StaticValueTableExporter<'a> {
                 }
             }
             StaticValueData::BoundFamily(_) => {
-                return Err(MetadataExportError::StaticValue("bound Family values require executable graph transport".into()));
+                return Err(MetadataExportError::StaticValue(
+                    "bound Family values require executable graph transport".into(),
+                ));
             }
             StaticValueData::LayoutSlot(_) => {
                 return Err(MetadataExportError::StaticValue("layout slot handles cannot be exported as metadata".into()));

@@ -188,8 +188,7 @@ fn sample_image() -> CompilerArtifactImage {
             declaration_shells: vec![],
             intrinsic_static_domains: vec![],
             intrinsic_type_owners: vec![],
-            algebraic_static_capabilities:
-                telos_compiler_artifact::semantic::aggregates::AlgebraicStaticCapabilityRowsV1::Available(vec![]),
+            algebraic_static_capabilities: telos_compiler_artifact::semantic::aggregates::AlgebraicStaticCapabilityRowsV1::Available(vec![]),
             hierarchy_edges: vec![],
             type_aliases: vec![],
             generic_signatures: vec![],
@@ -2156,7 +2155,9 @@ fn p7_static_constant_reconstructs_typed_authority_without_checked_body_fabricat
         },
         declaration_source: SpanV1 { start: 4, end: 12 },
         initializer_source: SpanV1 { start: 10, end: 12 },
-        input_fingerprint: telos_compiler_artifact::semantic::world::StaticConstantInputRevision(telos_type_meta::fingerprint::Fingerprint128::from_u128(0x51A71C)),
+        input_fingerprint: telos_compiler_artifact::semantic::world::StaticConstantInputRevision(telos_type_meta::fingerprint::Fingerprint128::from_u128(
+            0x51A71C,
+        )),
         dependencies: vec![],
         static_constant_reads: vec![],
         record_key_static_constant_reads: vec![],
@@ -2222,6 +2223,7 @@ fn p7_static_definition_preserves_source_free_operational_program_without_ast() 
             result: StaticValueDomainV1::ValueType { ty: ArtifactTypeId(0) },
             input_fingerprint: 0x57A71C,
             module_binding_fingerprint: None,
+            pattern_table: Default::default(),
         },
         diagnostics: vec![],
     });
@@ -2295,6 +2297,7 @@ fn p7_static_application_denotation_binds_to_imported_checked_application_identi
             result: StaticValueDomainV1::ValueType { ty: ArtifactTypeId(0) },
             input_fingerprint: 0xA770,
             module_binding_fingerprint: None,
+            pattern_table: Default::default(),
         },
         diagnostics: vec![],
     });

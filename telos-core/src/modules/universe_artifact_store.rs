@@ -283,8 +283,9 @@ fn compile_universe_candidate(prior: Option<&PriorBuild<'_>>, limits: &Validatio
             session.db_mut().begin_incremental_revision(std::sync::Arc::new(previous.clone()));
         }
         let t_sem = std::time::Instant::now();
-        let (image, freeze_ns) = telos_semantic::canonical_image::rebuild_universe_formal_image_with_freeze_timing(&provider, &mut session, module_graph_changed)
-            .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
+        let (image, freeze_ns) =
+            telos_semantic::canonical_image::rebuild_universe_formal_image_with_freeze_timing(&provider, &mut session, module_graph_changed)
+                .map_err(|error| format!("incremental Universe analysis failed: {error}"))?;
         let sem_ns = t_sem.elapsed().as_nanos() as u64;
         // Universe owners are builtin, so an empty project universe suffices.
         let graph = telos_semantic::incremental::capture_incremental_graph(session.db(), &telos_modules::project::ProjectUniverse::new(), producer);
@@ -491,7 +492,10 @@ mod incremental_regressions {
         eprintln!("cold semantic/projection, encoding and validation: {:?}", started.elapsed());
         let canonical = crate::modules::canonical_universe_program().expect("cold Universe");
         let metrics = telos_semantic::canonical_image::canonical_universe_source_build_metrics().expect("captured source construction");
-        assert!(metrics.queries_recomputed.values().sum::<usize>() > 0, "source analysis must capture recomputed query keys");
+        assert!(
+            metrics.queries_recomputed.values().sum::<usize>() > 0,
+            "source analysis must capture recomputed query keys"
+        );
         assert!(!metrics.provider_invocations.is_empty(), "source analysis must capture provider invocations");
         assert!(metrics.freeze_ns > 0);
         // Other tests can have initialized the process-shared image first.
@@ -509,8 +513,7 @@ mod incremental_regressions {
         assert!(cold.stats.queries_reused.is_empty());
         assert!(cold.stats.queries_retired.is_empty());
         if let Some(path) = std::env::var_os("TELOS_TEST_INCREMENTAL_TELOSC_OUTPUT") {
-            std::fs::write(Path::new(&path), &cold.bytes)
-                .expect("save the freshly built and validated cold fixture for focused consumer tests");
+            std::fs::write(Path::new(&path), &cold.bytes).expect("save the freshly built and validated cold fixture for focused consumer tests");
         }
         let sources = canonical
             .compiler_image_view()

@@ -149,13 +149,19 @@ impl<'a> StaticValueImporter<'a> {
                 self.store.intern_symbol(text)
             }
             StaticValueV1::SelectorPattern { encoded } => {
-                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&encoded)
-                    .map_err(|_| referential("invalid static selector pattern"))?;
+                let pattern =
+                    telos_common::selector::SelectorPattern::try_decode_pattern(&encoded).map_err(|_| referential("invalid static selector pattern"))?;
                 self.store.intern_selector_pattern(pattern)
             }
             StaticValueV1::Type { ty } => {
                 let ty = self.type_id(ty)?;
                 self.store.intern_type(ty, &self.types.store).map_err(|error| referential(error.to_string()))?
+            }
+            StaticValueV1::TestCarrier { ty } => {
+                let ty = self.type_id(ty)?;
+                self.store
+                    .intern_test_carrier_imported(ty, &self.types.store)
+                    .map_err(|error| referential(error.to_string()))?
             }
             StaticValueV1::StaticTerm { ty } => {
                 let ty = self.type_id(ty)?;
@@ -297,9 +303,9 @@ impl<'a> StaticValueImporter<'a> {
                 let receiver = self.value_ref(receiver)?;
                 let receiver_type = self.type_id(receiver_type)?;
                 let family_type = self.type_id(family_type)?;
-                let allocation_module = self
-                    .owners
-                    .module_parts_with_allocation_budget(&allocation_module.project, &allocation_module.path, self.allocations)?;
+                let allocation_module =
+                    self.owners
+                        .module_parts_with_allocation_budget(&allocation_module.project, &allocation_module.path, self.allocations)?;
                 let viewer = self
                     .owners
                     .module_parts_with_allocation_budget(&viewer.project, &viewer.path, self.allocations)?;

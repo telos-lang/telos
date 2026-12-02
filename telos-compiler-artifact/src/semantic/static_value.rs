@@ -3,12 +3,12 @@
 use crate::module_world::{Decode, Wire, invalid, record, tagged};
 use crate::semantic::type_store::ArtifactTypeId;
 pub use crate::semantic::type_store::FieldKeyV1;
+use crate::semantic::world::BehavioralFamilySpecV1;
 use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::field_key::FieldKeyRef;
-use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableVariantRef};
 use telos_type_meta::fingerprint::Fingerprint128;
-use crate::semantic::world::BehavioralFamilySpecV1;
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableVariantRef};
 use telos_type_meta::scalar::StaticInt;
 use telos_type_meta::static_value::{StaticSequenceFamilyRef, StaticValueNode, StaticValueNodeEntry, StaticValueNodeId, compute_static_value_fingerprint};
 
@@ -123,6 +123,7 @@ tagged!(#[derive(serde::Serialize)] StaticValueV1 limit max_static_values {
         members: Vec<StableCallableRef>
     },
     16 => SelectorPattern { encoded: String },
+    17 => TestCarrier { ty: ArtifactTypeId },
 });
 
 record!(#[derive(serde::Serialize, Default)] StaticValueGraphV1 {
@@ -195,6 +196,10 @@ impl StaticValueGraphV1 {
 
     pub fn uses_selector_pattern(&self) -> bool {
         self.values.iter().any(|value| matches!(value, StaticValueV1::SelectorPattern { .. }))
+    }
+
+    pub fn uses_test_carrier(&self) -> bool {
+        self.values.iter().any(|value| matches!(value, StaticValueV1::TestCarrier { .. }))
     }
 
     /// Validates the graph while charging traversal scratch to the enclosing
@@ -308,6 +313,7 @@ impl StaticValueGraphV1 {
                 | StaticValueV1::Bool { .. }
                 | StaticValueV1::Float { .. }
                 | StaticValueV1::Type { .. }
+                | StaticValueV1::TestCarrier { .. }
                 | StaticValueV1::StaticTerm { .. } => {}
                 StaticValueV1::Char { scalar } => {
                     if char::from_u32(*scalar).is_none() {
@@ -326,7 +332,17 @@ impl StaticValueGraphV1 {
                 StaticValueV1::Data { id } => check_index(id.0, self.data_values.len(), "data")?,
                 StaticValueV1::Variant { id } => check_index(id.0, self.variant_values.len(), "variant")?,
                 StaticValueV1::Pack { id } => check_index(id.0, self.packs.len(), "pack")?,
-                StaticValueV1::BoundFamily { allocation_module, allocation_owner, allocation_revision, ordinal, receiver, spec, members, viewer, .. } => {
+                StaticValueV1::BoundFamily {
+                    allocation_module,
+                    allocation_owner,
+                    allocation_revision,
+                    ordinal,
+                    receiver,
+                    spec,
+                    members,
+                    viewer,
+                    ..
+                } => {
                     check_index(receiver.0, self.values.len(), "family receiver")?;
                     budget.collection::<StableCallableRef>(members.len(), limits.max_semantic_entries_per_family)?;
                     crate::semantic::world::validate_behavioral_family_spec(spec, limits)?;
@@ -340,8 +356,7 @@ impl StaticValueGraphV1 {
                 }
                 StaticValueV1::SelectorPattern { encoded } => {
                     budget.text(encoded)?;
-                    telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
-                        .map_err(|_| malformed("invalid static selector pattern"))?;
+                    telos_common::selector::SelectorPattern::try_decode_pattern(encoded).map_err(|_| malformed("invalid static selector pattern"))?;
                 }
             }
         }
@@ -430,10 +445,13 @@ impl StaticValueGraphV1 {
     /// Checks every type edge against the shared type graph before materialization.
     pub fn validate_type_references(&self, type_count: usize) -> Result<(), ArtifactError> {
         for value in &self.values {
-            if let StaticValueV1::Type { ty } | StaticValueV1::StaticTerm { ty } = value {
+            if let StaticValueV1::Type { ty } | StaticValueV1::TestCarrier { ty } | StaticValueV1::StaticTerm { ty } = value {
                 check_index(ty.0, type_count, "static type")?;
             }
-            if let StaticValueV1::BoundFamily { receiver_type, family_type, .. } = value {
+            if let StaticValueV1::BoundFamily {
+                receiver_type, family_type, ..
+            } = value
+            {
                 check_index(receiver_type.0, type_count, "family receiver type")?;
                 check_index(family_type.0, type_count, "family type")?;
             }
@@ -467,7 +485,7 @@ impl StaticValueGraphV1 {
                 Ok(())
             };
             match value {
-                StaticValueV1::Type { ty } | StaticValueV1::StaticTerm { ty } => edge(ordinal, StaticValueEdge::Type(*ty))?,
+                StaticValueV1::Type { ty } | StaticValueV1::TestCarrier { ty } | StaticValueV1::StaticTerm { ty } => edge(ordinal, StaticValueEdge::Type(*ty))?,
                 StaticValueV1::Tuple { id } => children(&mut row(&self.tuples, id.0, "tuple")?.iter().copied())?,
                 StaticValueV1::Sequence { id } => {
                     let sequence = row(&self.sequences, id.0, "sequence")?;
@@ -494,7 +512,12 @@ impl StaticValueGraphV1 {
                     let labeled = &backing.labeled_values[slice.labeled_start as usize..][..slice.labeled_len as usize];
                     children(&mut positionals.iter().chain(labeled).copied())?;
                 }
-                StaticValueV1::BoundFamily { receiver, receiver_type, family_type, .. } => {
+                StaticValueV1::BoundFamily {
+                    receiver,
+                    receiver_type,
+                    family_type,
+                    ..
+                } => {
                     children(&mut std::iter::once(*receiver))?;
                     edge(ordinal, StaticValueEdge::Type(*receiver_type))?;
                     edge(ordinal, StaticValueEdge::Type(*family_type))?;
@@ -879,9 +902,7 @@ impl StaticValueGraphV1 {
                     });
                     StaticValueV1::Pack { id: pack_id }
                 }
-                StaticValueNode::SelectorPattern(encoded) => StaticValueV1::SelectorPattern {
-                    encoded: encoded.to_string(),
-                },
+                StaticValueNode::SelectorPattern(encoded) => StaticValueV1::SelectorPattern { encoded: encoded.to_string() },
             };
             values.push(v);
         }
@@ -926,6 +947,9 @@ impl StaticValueGraphV1 {
                     StaticValueNode::Symbol(s.as_str().into())
                 }
                 StaticValueV1::Type { ty } => StaticValueNode::Type(telos_type_meta::type_node::TypeNodeId(ty.0)),
+                StaticValueV1::TestCarrier { .. } => {
+                    return Err(invalid("runtime-test carrier cannot appear in a static type-node value"));
+                }
                 StaticValueV1::StaticTerm { ty } => StaticValueNode::StaticTerm(telos_type_meta::type_node::TypeNodeId(ty.0)),
                 StaticValueV1::Tuple { id } => {
                     let t = self.tuples.get(id.0 as usize).ok_or_else(|| invalid("invalid tuple id"))?;

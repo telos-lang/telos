@@ -166,6 +166,8 @@ pub enum UniverseKey {
     LayoutSlot,
     DynamicLayoutSlot,
     StorageCell,
+    BoundedStorage,
+    FrozenStorage,
 }
 
 /// Canonical relations for classes whose existence is owned by the runtime.
@@ -322,6 +324,14 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     UniverseClassRelationSpec {
         class: UniverseKey::Buffer,
         superclass: Some(UniverseKey::Object),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::BoundedStorage,
+        superclass: Some(UniverseKey::Object),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::FrozenStorage,
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Map,
@@ -538,6 +548,7 @@ impl UniverseKey {
             Self::Vector => &["collection", "vector"],
             Self::Slice => &["collection", "slice"],
             Self::Buffer => &["collection", "buffer"],
+            Self::BoundedStorage | Self::FrozenStorage => &["collection", "dense_storage"],
             Self::Map => &["collection", "map"],
             Self::Set => &["collection", "set"],
             Self::MutMap => &["collection", "mutable_map"],
@@ -656,6 +667,8 @@ impl UniverseKey {
             Self::Vector => "Vector",
             Self::Slice => "Slice",
             Self::Buffer => "Buffer",
+            Self::BoundedStorage => "BoundedStorage",
+            Self::FrozenStorage => "FrozenStorage",
             Self::Map => "Map",
             Self::Set => "Set",
             Self::MutMap => "MutMap",
@@ -779,6 +792,8 @@ impl UniverseKey {
             "Vector" => Some(Self::Vector),
             "Slice" => Some(Self::Slice),
             "Buffer" => Some(Self::Buffer),
+            "BoundedStorage" => Some(Self::BoundedStorage),
+            "FrozenStorage" => Some(Self::FrozenStorage),
             "Map" => Some(Self::Map),
             "Set" => Some(Self::Set),
             "MutMap" => Some(Self::MutMap),
@@ -1148,6 +1163,20 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         prelude: true,
     },
     UniverseBindingSpec {
+        key: UniverseKey::BoundedStorage,
+        name: "BoundedStorage",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: false,
+    },
+    UniverseBindingSpec {
+        key: UniverseKey::FrozenStorage,
+        name: "FrozenStorage",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: false,
+    },
+    UniverseBindingSpec {
         key: UniverseKey::Map,
         name: "Map",
         kind: UniverseBindingKind::Class,
@@ -1498,6 +1527,20 @@ pub const UNIVERSE_TYPE_FORMS: &[UniverseTypeFormSpec] = &[
     },
     UniverseTypeFormSpec {
         owner: UniverseKey::Buffer,
+        parameters: &[TypeParameterDeclSpec {
+            name: "T",
+            kind: KindSpec::Type,
+        }],
+    },
+    UniverseTypeFormSpec {
+        owner: UniverseKey::BoundedStorage,
+        parameters: &[TypeParameterDeclSpec {
+            name: "T",
+            kind: KindSpec::Type,
+        }],
+    },
+    UniverseTypeFormSpec {
+        owner: UniverseKey::FrozenStorage,
         parameters: &[TypeParameterDeclSpec {
             name: "T",
             kind: KindSpec::Type,

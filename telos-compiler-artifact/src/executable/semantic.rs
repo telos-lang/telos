@@ -372,6 +372,16 @@ record!(PortableReifiedTypeTestV1 {
     viewer: StableModuleRef,
 });
 
+// Runtime membership carrier operation target (`TypeTestRuntime`,
+// `RuntimeTestAsTest`, `RuntimeTestAdmits`, `RuntimeTestNarrow`) with its
+// checked upper bound, optional canonical `TestOf<B>` result classifier
+// recipe (for `asTest`), and lexical behavioral-surface authority.
+record!(PortableRuntimeTestCarrierV1 {
+    bound: PortableRuntimeTypeRecipeV1,
+    result_carrier: Option<PortableRuntimeTypeRecipeV1>,
+    viewer: StableModuleRef,
+});
+
 // Kind of typed interception handler carried by a proxy-creation site.
 tagged!(PortableInterceptionHandlerKindV1 {
     0 => Interceptor,
@@ -423,6 +433,18 @@ record!(PortableProxyCreationSpecV1 {
     handler: Option<PortableProxyCreationHandlerV1>,
     transform: Option<PortableRuntimeTypeRecipeV1>,
     argument_map_identity: bool,
+});
+
+record!(PortableSelectorDomainV1 {
+    fixed: String,
+    positional_rest: bool,
+    labeled_rest: bool,
+});
+
+record!(PortableFamilyRestrictionSpecV1 {
+    domains: Vec<PortableSelectorDomainV1>,
+    scope_type: Option<PortableRuntimeTypeRecipeV1>,
+    result_type: PortableRuntimeTypeRecipeV1,
 });
 
 // Portable structural-surface type-test specs (`SurfaceTestSpec`). The
@@ -780,6 +802,153 @@ record!(PortableSemanticPoolV1 {
     existential_packs: Vec<PortableExistentialPackSpecV1>,
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
     type_tests: Vec<PortableReifiedTypeTestV1>,
+    runtime_test_carriers: Vec<PortableRuntimeTestCarrierV1>,
+    exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
+    proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
+    family_restriction_specs: Vec<PortableFamilyRestrictionSpecV1>,
+    type_test_surfaces: Vec<PortableSurfaceTestSpecV1>,
+    variant_constructions: Vec<PortableVariantConstructionV1>,
+    acquired_families: Vec<PortableAcquiredFamilyV1>,
+    trait_family_members: Vec<PortableTraitFamilyMemberV1>,
+    assumed_family_members: Vec<PortableTraitFamilyMemberV1>,
+    existential_family_members: Vec<PortableTraitFamilyMemberV1>,
+    provenance: Option<SpanV1>,
+});
+
+record!(PortableSemanticPoolPreRuntimeTestCarrierV1 {
+    type_recipes: Vec<PortableTypeRecipeV1>,
+    kind_recipes: Vec<PortableKindRecipeV1>,
+    enum_specs: Vec<PortableEnumSpecV1>,
+    variant_targets: Vec<StableVariantRef>,
+    data_specs: Vec<PortableDataSpecV1>,
+    data_targets: Vec<StableDeclarationRef>,
+    data_constructions: Vec<PortableDataConstructionV1>,
+    anonymous_products: Vec<PortableAnonymousProductV1>,
+    call_environments: Vec<PortableCallEnvironmentV1>,
+    associated_targets: Vec<PortableInvocationTargetV1>,
+    family_descriptors: Vec<PortableFamilyDescriptorV1>,
+    conditional_families: Vec<PortableConditionalFamilyV1>,
+    family_operations: Vec<PortableFamilyOperationV1>,
+    family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
+    trait_invocations: Vec<PortableTraitInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
+    existential_packs: Vec<PortableExistentialPackSpecV1>,
+    type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
+    type_tests: Vec<PortableReifiedTypeTestV1>,
+    exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
+    proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
+    family_restriction_specs: Vec<PortableFamilyRestrictionSpecV1>,
+    type_test_surfaces: Vec<PortableSurfaceTestSpecV1>,
+    variant_constructions: Vec<PortableVariantConstructionV1>,
+    acquired_families: Vec<PortableAcquiredFamilyV1>,
+    trait_family_members: Vec<PortableTraitFamilyMemberV1>,
+    assumed_family_members: Vec<PortableTraitFamilyMemberV1>,
+    existential_family_members: Vec<PortableTraitFamilyMemberV1>,
+    provenance: Option<SpanV1>,
+});
+
+impl From<PortableSemanticPoolPreRuntimeTestCarrierV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreRuntimeTestCarrierV1) -> Self {
+        Self {
+            type_recipes: pool.type_recipes,
+            kind_recipes: pool.kind_recipes,
+            enum_specs: pool.enum_specs,
+            variant_targets: pool.variant_targets,
+            data_specs: pool.data_specs,
+            data_targets: pool.data_targets,
+            data_constructions: pool.data_constructions,
+            anonymous_products: pool.anonymous_products,
+            call_environments: pool.call_environments,
+            associated_targets: pool.associated_targets,
+            family_descriptors: pool.family_descriptors,
+            conditional_families: pool.conditional_families,
+            family_operations: pool.family_operations,
+            family_candidate_sets: pool.family_candidate_sets,
+            trait_invocations: pool.trait_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations,
+            existential_requirement_invocations: pool.existential_requirement_invocations,
+            existential_packs: pool.existential_packs,
+            type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: pool.type_tests,
+            runtime_test_carriers: Vec::new(),
+            exact_value_types: pool.exact_value_types,
+            proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: pool.family_restriction_specs,
+            type_test_surfaces: pool.type_test_surfaces,
+            variant_constructions: pool.variant_constructions,
+            acquired_families: pool.acquired_families,
+            trait_family_members: pool.trait_family_members,
+            assumed_family_members: pool.assumed_family_members,
+            existential_family_members: pool.existential_family_members,
+            provenance: pool.provenance,
+        }
+    }
+}
+
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreRuntimeTestCarrierV1 {
+    type Error = ArtifactError;
+
+    fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.runtime_test_carriers.is_empty() {
+            return Err(invalid("runtime test carrier specs require executable schema 22"));
+        }
+        Ok(Self {
+            type_recipes: pool.type_recipes.clone(),
+            kind_recipes: pool.kind_recipes.clone(),
+            enum_specs: pool.enum_specs.clone(),
+            variant_targets: pool.variant_targets.clone(),
+            data_specs: pool.data_specs.clone(),
+            data_targets: pool.data_targets.clone(),
+            data_constructions: pool.data_constructions.clone(),
+            anonymous_products: pool.anonymous_products.clone(),
+            call_environments: pool.call_environments.clone(),
+            associated_targets: pool.associated_targets.clone(),
+            family_descriptors: pool.family_descriptors.clone(),
+            conditional_families: pool.conditional_families.clone(),
+            family_operations: pool.family_operations.clone(),
+            family_candidate_sets: pool.family_candidate_sets.clone(),
+            trait_invocations: pool.trait_invocations.clone(),
+            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
+            existential_packs: pool.existential_packs.clone(),
+            type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
+            type_tests: pool.type_tests.clone(),
+            exact_value_types: pool.exact_value_types.clone(),
+            proxy_creation_specs: pool.proxy_creation_specs.clone(),
+            family_restriction_specs: pool.family_restriction_specs.clone(),
+            type_test_surfaces: pool.type_test_surfaces.clone(),
+            variant_constructions: pool.variant_constructions.clone(),
+            acquired_families: pool.acquired_families.clone(),
+            trait_family_members: pool.trait_family_members.clone(),
+            assumed_family_members: pool.assumed_family_members.clone(),
+            existential_family_members: pool.existential_family_members.clone(),
+            provenance: pool.provenance.clone(),
+        })
+    }
+}
+
+record!(PortableSemanticPoolPreFamilyRestrictionV1 {
+    type_recipes: Vec<PortableTypeRecipeV1>,
+    kind_recipes: Vec<PortableKindRecipeV1>,
+    enum_specs: Vec<PortableEnumSpecV1>,
+    variant_targets: Vec<StableVariantRef>,
+    data_specs: Vec<PortableDataSpecV1>,
+    data_targets: Vec<StableDeclarationRef>,
+    data_constructions: Vec<PortableDataConstructionV1>,
+    anonymous_products: Vec<PortableAnonymousProductV1>,
+    call_environments: Vec<PortableCallEnvironmentV1>,
+    associated_targets: Vec<PortableInvocationTargetV1>,
+    family_descriptors: Vec<PortableFamilyDescriptorV1>,
+    conditional_families: Vec<PortableConditionalFamilyV1>,
+    family_operations: Vec<PortableFamilyOperationV1>,
+    family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
+    trait_invocations: Vec<PortableTraitInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
+    existential_packs: Vec<PortableExistentialPackSpecV1>,
+    type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
+    type_tests: Vec<PortableReifiedTypeTestV1>,
     exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
     proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
     type_test_surfaces: Vec<PortableSurfaceTestSpecV1>,
@@ -790,6 +959,85 @@ record!(PortableSemanticPoolV1 {
     existential_family_members: Vec<PortableTraitFamilyMemberV1>,
     provenance: Option<SpanV1>,
 });
+
+impl From<PortableSemanticPoolPreFamilyRestrictionV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreFamilyRestrictionV1) -> Self {
+        Self {
+            type_recipes: pool.type_recipes,
+            kind_recipes: pool.kind_recipes,
+            enum_specs: pool.enum_specs,
+            variant_targets: pool.variant_targets,
+            data_specs: pool.data_specs,
+            data_targets: pool.data_targets,
+            data_constructions: pool.data_constructions,
+            anonymous_products: pool.anonymous_products,
+            call_environments: pool.call_environments,
+            associated_targets: pool.associated_targets,
+            family_descriptors: pool.family_descriptors,
+            conditional_families: pool.conditional_families,
+            family_operations: pool.family_operations,
+            family_candidate_sets: pool.family_candidate_sets,
+            trait_invocations: pool.trait_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations,
+            existential_requirement_invocations: pool.existential_requirement_invocations,
+            existential_packs: pool.existential_packs,
+            type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: pool.type_tests,
+            exact_value_types: pool.exact_value_types,
+            proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
+            type_test_surfaces: pool.type_test_surfaces,
+            variant_constructions: pool.variant_constructions,
+            acquired_families: pool.acquired_families,
+            trait_family_members: pool.trait_family_members,
+            assumed_family_members: pool.assumed_family_members,
+            existential_family_members: pool.existential_family_members,
+            provenance: pool.provenance,
+        }
+    }
+}
+
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreFamilyRestrictionV1 {
+    type Error = ArtifactError;
+
+    fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.family_restriction_specs.is_empty() {
+            return Err(invalid("Family restriction evidence requires executable schema 21"));
+        }
+        Ok(Self {
+            type_recipes: pool.type_recipes.clone(),
+            kind_recipes: pool.kind_recipes.clone(),
+            enum_specs: pool.enum_specs.clone(),
+            variant_targets: pool.variant_targets.clone(),
+            data_specs: pool.data_specs.clone(),
+            data_targets: pool.data_targets.clone(),
+            data_constructions: pool.data_constructions.clone(),
+            anonymous_products: pool.anonymous_products.clone(),
+            call_environments: pool.call_environments.clone(),
+            associated_targets: pool.associated_targets.clone(),
+            family_descriptors: pool.family_descriptors.clone(),
+            conditional_families: pool.conditional_families.clone(),
+            family_operations: pool.family_operations.clone(),
+            family_candidate_sets: pool.family_candidate_sets.clone(),
+            trait_invocations: pool.trait_invocations.clone(),
+            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
+            existential_packs: pool.existential_packs.clone(),
+            type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
+            type_tests: pool.type_tests.clone(),
+            exact_value_types: pool.exact_value_types.clone(),
+            proxy_creation_specs: pool.proxy_creation_specs.clone(),
+            type_test_surfaces: pool.type_test_surfaces.clone(),
+            variant_constructions: pool.variant_constructions.clone(),
+            acquired_families: pool.acquired_families.clone(),
+            trait_family_members: pool.trait_family_members.clone(),
+            assumed_family_members: pool.assumed_family_members.clone(),
+            existential_family_members: pool.existential_family_members.clone(),
+            provenance: pool.provenance.clone(),
+        })
+    }
+}
 
 record!(PortableSemanticPoolPreGeneralizedFamiliesV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
@@ -845,6 +1093,8 @@ impl From<PortableSemanticPoolPreGeneralizedFamiliesV1> for PortableSemanticPool
             type_tests: pool.type_tests,
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: pool.type_test_surfaces,
             variant_constructions: pool.variant_constructions,
             acquired_families: pool.acquired_families,
@@ -946,6 +1196,8 @@ impl From<PortableSemanticPoolPreTraitFamiliesV1> for PortableSemanticPoolV1 {
             type_tests: pool.type_tests,
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: pool.type_test_surfaces,
             variant_constructions: pool.variant_constructions,
             acquired_families: pool.acquired_families,
@@ -992,7 +1244,6 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreTraitFamiliesV1
         })
     }
 }
-
 
 // The semantic-pool wire layout used by executable schemas 13 through 15.
 record!(PortableSemanticPoolPreAcquisitionV1 {
@@ -1047,6 +1298,8 @@ impl From<PortableSemanticPoolPreAcquisitionV1> for PortableSemanticPoolV1 {
             type_tests: pool.type_tests,
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: pool.type_test_surfaces,
             variant_constructions: pool.variant_constructions,
             provenance: pool.provenance,
@@ -1154,6 +1407,8 @@ impl From<PortableSemanticPoolPreVariantConstructionsV1> for PortableSemanticPoo
             type_tests: pool.type_tests,
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: pool.type_test_surfaces,
             variant_constructions: Vec::new(),
             provenance: pool.provenance,
@@ -1265,6 +1520,8 @@ impl From<PortableSemanticPoolPreSurfaceTestsV1> for PortableSemanticPoolV1 {
             type_tests: pool.type_tests,
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: pool.proxy_creation_specs,
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: pool.provenance,
@@ -1377,6 +1634,8 @@ impl From<PortableSemanticPoolPreProxyCreationV1> for PortableSemanticPoolV1 {
             type_tests: pool.type_tests,
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: Vec::new(),
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: pool.provenance,
@@ -1490,6 +1749,8 @@ impl From<PortableSemanticPoolPreExactValueTypesV1> for PortableSemanticPoolV1 {
             type_tests: pool.type_tests,
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: pool.provenance,
@@ -1604,6 +1865,8 @@ impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
             type_tests: Vec::new(),
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: pool.provenance,
@@ -1719,6 +1982,8 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
             type_tests: Vec::new(),
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
+            family_restriction_specs: Vec::new(),
+            runtime_test_carriers: Vec::new(),
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: pool.provenance,

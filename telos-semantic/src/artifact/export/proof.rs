@@ -20,7 +20,11 @@ pub(super) fn export_callable_proofs(
         .local_proof_graph
         .validate()
         .map_err(|_| referential("published callable proof graph is invalid"))?;
-    let mut export = ProofExport { types, ordinals };
+    let mut export = ProofExport {
+        types,
+        bindings: &ordinals.bindings,
+        allow_runtime_carrier: true,
+    };
     let graph = &analysis.local_proof_graph;
     let graph = if graph.scopes().is_empty() && graph.rigids().is_empty() {
         None
@@ -109,6 +113,7 @@ pub(super) fn export_callable_proofs(
                     native::PatternSiteKind::IfLet => wire::CallablePatternSiteKindV1::IfLet,
                     native::PatternSiteKind::WhileLet => wire::CallablePatternSiteKindV1::WhileLet,
                     native::PatternSiteKind::ForLane => wire::CallablePatternSiteKindV1::ForLane,
+                    native::PatternSiteKind::Declaration => wire::CallablePatternSiteKindV1::Declaration,
                 },
                 range: span(site.range)?,
                 subject: export_type_knowledge(&site.subject, types)?,
@@ -135,9 +140,85 @@ fn usefulness(value: native::PatternUsefulness) -> wire::CallablePatternUsefulne
     }
 }
 
+pub(in crate::artifact) fn export_static_definition_pattern_table(
+    owner: &crate::identity::DeclarationId,
+    local_proof_graph: &CallableProofGraph,
+    patterns: &[crate::static_definition::CanonicalStaticPattern],
+    types: &TypeExportContext<'_>,
+) -> Result<wire::CanonicalStaticPatternTableV1, ArtifactError> {
+    local_proof_graph
+        .validate()
+        .map_err(|_| referential("published static definition proof graph is invalid"))?;
+    let local_proof_graph = if local_proof_graph.scopes().is_empty() && local_proof_graph.rigids().is_empty() {
+        None
+    } else {
+        Some(wire::StaticDefinitionProofGraphV1 {
+            owner: to_stable_declaration_with_context(owner, types.identity_context()),
+            scopes: local_proof_graph
+                .scopes()
+                .iter()
+                .map(|scope| wire::CallableProofScopeV1 {
+                    parent: scope.parent.map(|parent| parent.0),
+                })
+                .collect(),
+            rigids: local_proof_graph
+                .rigids()
+                .iter()
+                .map(|rigid| {
+                    Ok(wire::CallableRigidV1 {
+                        scope: rigid.scope.0,
+                        kind: types.kind(rigid.kind)?,
+                        origin: match &rigid.origin {
+                            RigidOrigin::Synthetic => wire::CallableRigidOriginV1::Synthetic,
+                            RigidOrigin::VariantParameter { variant, parameter } => wire::CallableRigidOriginV1::VariantParameter {
+                                variant: to_stable_variant_with_context(variant, types.identity_context()),
+                                parameter: types.parameter(*parameter)?,
+                            },
+                        },
+                    })
+                })
+                .collect::<Result<_, ArtifactError>>()?,
+        })
+    };
+
+    let mut exported_patterns = Vec::with_capacity(patterns.len());
+    for row in patterns {
+        let mut binding_ordinals = std::collections::BTreeMap::new();
+        let mut wire_bindings = Vec::with_capacity(row.bindings.len());
+        let mut seen_slots = std::collections::BTreeSet::new();
+        for (binding, slot) in row.bindings.iter() {
+            let ordinal = u32::try_from(wire_bindings.len()).map_err(|_| referential("static pattern binding ordinal overflow"))?;
+            if binding_ordinals.insert(*binding, ordinal).is_some() {
+                return Err(referential("static definition pattern contains duplicate bindings"));
+            }
+            if !seen_slots.insert(*slot) {
+                return Err(referential("static definition pattern maps distinct bindings to the same local slot"));
+            }
+            wire_bindings.push(wire::StaticCallablePatternBindingV1 { binding: ordinal, slot: *slot });
+        }
+        let mut export = ProofExport {
+            types,
+            bindings: &binding_ordinals,
+            allow_runtime_carrier: false,
+        };
+        let pattern = export.pattern(&row.pattern)?;
+        exported_patterns.push(wire::CanonicalStaticPatternV1 {
+            arm_index: row.arm_index,
+            pattern,
+            bindings: wire_bindings,
+        });
+    }
+
+    Ok(wire::CanonicalStaticPatternTableV1 {
+        local_proof_graph,
+        patterns: exported_patterns,
+    })
+}
+
 struct ProofExport<'borrow, 'identity> {
     types: &'borrow TypeExportContext<'identity>,
-    ordinals: &'borrow CallableAnalysisOrdinalMap,
+    bindings: &'borrow std::collections::BTreeMap<crate::identity::BindingId, u32>,
+    allow_runtime_carrier: bool,
 }
 
 impl ProofExport<'_, '_> {
@@ -154,6 +235,9 @@ impl ProofExport<'_, '_> {
                 enum_type: Box::new(self.local(enum_type)?),
             },
             LocalType::Union(terms) => wire::CallableLocalTypeV1::Union {
+                members: terms.iter().map(|term| self.local(term)).collect::<Result<_, _>>()?,
+            },
+            LocalType::Intersection(terms) => wire::CallableLocalTypeV1::Intersection {
                 members: terms.iter().map(|term| self.local(term)).collect::<Result<_, _>>()?,
             },
             LocalType::Tuple(elements) => wire::CallableLocalTypeV1::Tuple {
@@ -294,10 +378,9 @@ impl ProofExport<'_, '_> {
             .map(|binding| {
                 Ok(wire::CallablePatternBindingV1 {
                     binding: *self
-                        .ordinals
                         .bindings
                         .get(&binding.binding)
-                        .ok_or_else(|| referential("pattern binding is absent from its callable owner"))?,
+                        .ok_or_else(|| referential("pattern binding is absent from its owner"))?,
                     name: binding.name.clone(),
                     knowledge: export_type_knowledge(&binding.knowledge, self.types)?,
                     local_type: binding.local_type.as_ref().map(|term| self.local(term)).transpose()?,
@@ -313,13 +396,81 @@ impl ProofExport<'_, '_> {
             P::Char(value) => wire::CallablePatternV1::Char { value: *value as u32 },
             P::Binding { binding, name, knowledge } => wire::CallablePatternV1::Binding {
                 binding: *self
-                    .ordinals
                     .bindings
                     .get(binding)
-                    .ok_or_else(|| referential("pattern binding is absent from its callable owner"))?,
+                    .ok_or_else(|| referential("pattern binding is absent from its owner"))?,
                 name: name.clone(),
                 knowledge: export_type_knowledge(knowledge, self.types)?,
             },
+            P::TypeTest(pattern) => {
+                let classification = match &pattern.classification {
+                    Err(reason) => Err(export_callable_block_reason(reason, self.types)?),
+                    Ok(checked) => Ok(match checked {
+                        crate::checker::type_test::TypeTestClassification::ProvenTrue => wire::CallableTypeTestClassificationV1::ProvenTrue,
+                        crate::checker::type_test::TypeTestClassification::ProvenFalse => wire::CallableTypeTestClassificationV1::ProvenFalse,
+                        crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                            classes,
+                        }) => wire::CallableTypeTestClassificationV1::NominalAncestry {
+                            classes: classes
+                                .iter()
+                                .map(|class| to_stable_declaration_with_context(class, self.types.identity_context()))
+                                .collect(),
+                        },
+                        crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified {
+                            target,
+                            viewer,
+                        }) => wire::CallableTypeTestClassificationV1::Reified {
+                            target: self.types.ty(*target)?,
+                            viewer: to_stable_module_with_context(viewer, self.types.identity_context()),
+                        },
+                        crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                            classes,
+                            surfaces,
+                            viewer,
+                        }) => wire::CallableTypeTestClassificationV1::Surface {
+                            classes: classes
+                                .iter()
+                                .map(|class| to_stable_declaration_with_context(class, self.types.identity_context()))
+                                .collect(),
+                            surfaces: surfaces.iter().map(|surface| self.types.ty(*surface)).collect::<Result<_, _>>()?,
+                            viewer: to_stable_module_with_context(viewer, self.types.identity_context()),
+                        },
+                        crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                            binding,
+                            carrier_type,
+                            bound,
+                            viewer,
+                        }) => {
+                            if !self.allow_runtime_carrier {
+                                return Err(referential("runtime-carrier type pattern is not permitted in a static definition"));
+                            }
+                            if *bound != pattern.target_type {
+                                return Err(referential("runtime-carrier type-pattern bound disagrees with target type"));
+                            }
+                            wire::CallableTypeTestClassificationV1::RuntimeCarrier {
+                                binding: *self
+                                    .bindings
+                                    .get(binding)
+                                    .ok_or_else(|| referential("runtime-carrier type-pattern binding is absent from its owner"))?,
+                                carrier_type: self.types.ty(*carrier_type)?,
+                                bound: self.types.ty(*bound)?,
+                                viewer: to_stable_module_with_context(viewer, self.types.identity_context()),
+                            }
+                        }
+                    }),
+                };
+                wire::CallablePatternV1::TypeTest {
+                    binding: *self
+                        .bindings
+                        .get(&pattern.binding)
+                        .ok_or_else(|| referential("type-pattern binding is absent from its owner"))?,
+                    name: pattern.name.clone(),
+                    knowledge: export_type_knowledge(&pattern.knowledge, self.types)?,
+                    subject_type: self.types.ty(pattern.subject_type)?,
+                    target_type: self.types.ty(pattern.target_type)?,
+                    classification,
+                }
+            }
             P::Variant(variant) => wire::CallablePatternV1::Variant {
                 owner: variant
                     .owner
@@ -375,6 +526,37 @@ impl ProofExport<'_, '_> {
                     .as_ref()
                     .map(|reason| export_callable_block_reason(reason, self.types))
                     .transpose()?,
+            },
+            P::Product(product) => wire::CallablePatternV1::Product {
+                owner: to_stable_declaration_with_context(&product.owner, self.types.identity_context()),
+                ty: self.types.ty(product.ty)?,
+                blocked: product
+                    .blocked
+                    .as_ref()
+                    .map(|reason| export_callable_block_reason(reason, self.types))
+                    .transpose()?,
+                fields: product
+                    .fields
+                    .iter()
+                    .map(|field| {
+                        use crate::data_semantics::DataProjectionCoordinate as C;
+                        let coordinate = match &field.coordinate {
+                            C::Positional(index) => wire::CallableProductCoordinateV1::Positional {
+                                index: u32::try_from(*index).map_err(|_| referential("product coordinate overflows artifact index"))?,
+                            },
+                            C::Labeled(label) => wire::CallableProductCoordinateV1::Labeled { label: label.clone() },
+                            C::Key(key) => wire::CallableProductCoordinateV1::Key {
+                                label: key.as_symbol().ok_or_else(|| referential("nominal product key must be a symbol"))?.into(),
+                            },
+                        };
+                        Ok(wire::CallableProductFieldV1 {
+                            component: field.component.index,
+                            coordinate,
+                            ty: self.types.ty(field.ty)?,
+                            child: Box::new(self.pattern(&field.child)?),
+                        })
+                    })
+                    .collect::<Result<_, ArtifactError>>()?,
             },
             P::Or(or) => wire::CallablePatternV1::Or {
                 alternatives: or.alternatives.iter().map(|pattern| self.pattern(pattern)).collect::<Result<_, _>>()?,
@@ -583,6 +765,129 @@ mod tests {
         let fingerprint = |analysis| crate::db::fingerprint::callable_body_product_fingerprint(analysis, &store);
         assert_eq!(fingerprint(&first), fingerprint(&renamed));
         assert_ne!(fingerprint(&first), fingerprint(&shared));
+    }
+
+    #[test]
+    fn callable_proof_round_trips_type_pattern_membership_authority() {
+        let source: Arc<str> = Arc::from(
+            r#"
+class Test {
+  run(_ value: Any) -> Int {
+    match value {
+      n is Int => n
+      _ => 0
+    }
+  }
+}
+"#,
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let module = crate::identity::ModuleId::universe(crate::identity::ModulePath::from_components(vec![
+            crate::identity::ModuleComponent::from_identifier("type_pattern_proof").unwrap(),
+        ]));
+        let analysis = crate::analyze_single_module(module, source, Arc::new(parsed)).unwrap();
+        let snapshot = &analysis.snapshot;
+        let callable = snapshot
+            .callable_analyses
+            .values()
+            .find(|analysis| {
+                analysis
+                    .match_resolutions
+                    .values()
+                    .any(|resolution| matches!(resolution.arms.first().map(|arm| &arm.pattern), Some(native::PatternResolution::TypeTest(_))))
+            })
+            .expect("source publishes a retained type-pattern match");
+        let mut authorities = BTreeMap::new();
+        for (binding, state) in &callable.bindings {
+            if let Some(site) = snapshot.source_index.source_site_for_binding(&callable.callable, *binding) {
+                authorities.insert(
+                    *binding,
+                    CallableBindingSourceAuthority::Source {
+                        site: site.id.clone(),
+                        range: site.range,
+                    },
+                );
+            } else if state.parameter.is_some() {
+                authorities.insert(*binding, CallableBindingSourceAuthority::GeneratedReceiver);
+            }
+        }
+        let limits = ValidationLimits::default();
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut types = TypeExportContext::new(&snapshot.store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
+        crate::artifact::roots::register_callable_analysis_roots(&mut types, callable, &snapshot.store).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        let record = export_callable_analysis_record(&callable.callable, callable, &authorities, &types, &snapshot.store, &limits).unwrap();
+        record.validate_proof_graph(&limits).unwrap();
+        let graph = types.project_graph(&snapshot.store, &limits).unwrap();
+        let (_fresh_store, relocation) = crate::types::TypeStore::import_type_graph(&graph, &limits).unwrap();
+        let mut budget = AllocationBudget::new(1 << 20);
+        let restored =
+            crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(900), &relocation, &limits, &mut budget).unwrap();
+        let source_match = callable.match_resolutions.values().next().unwrap();
+        let restored_match = restored.matches.values().next().unwrap();
+        let native::PatternResolution::TypeTest(source_pattern) = &source_match.arms[0].pattern else {
+            panic!("source type pattern")
+        };
+        let native::PatternResolution::TypeTest(restored_pattern) = &restored_match.arms[0].pattern else {
+            panic!("restored type pattern")
+        };
+        assert_eq!(source_pattern.name, restored_pattern.name);
+        assert_eq!(source_pattern.binding, restored_pattern.binding);
+        assert_eq!(source_pattern.classification, restored_pattern.classification);
+        assert_eq!(
+            relocation.ty(types.ty(source_pattern.target_type).unwrap()).unwrap(),
+            restored_pattern.target_type
+        );
+        assert_eq!(
+            relocation.ty(types.ty(source_pattern.subject_type).unwrap()).unwrap(),
+            restored_pattern.subject_type
+        );
+
+        let exact = budget.requested();
+        assert!(exact > 0);
+        let mut fits = AllocationBudget::new(exact);
+        crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(901), &relocation, &limits, &mut fits).unwrap();
+        assert_eq!(fits.requested(), exact);
+        let mut short = AllocationBudget::new(exact - 1);
+        assert!(crate::artifact::import::proof::import_callable_proofs(&record, crate::identity::BodyId(902), &relocation, &limits, &mut short,).is_err());
+        assert_eq!(short.requested(), 0, "failed import must roll back all allocations");
+
+        use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
+        let mut bad_binding = record.clone();
+        let wire::CallablePatternV1::TypeTest { binding, .. } = &mut bad_binding.match_resolutions[0].arms[0].pattern else {
+            panic!("expected wire type pattern")
+        };
+        *binding = u32::MAX;
+        assert!(bad_binding.validate_proof_graph(&limits).is_err());
+
+        let mut bad_type = record.clone();
+        let wire::CallablePatternV1::TypeTest { target_type, .. } = &mut bad_type.match_resolutions[0].arms[0].pattern else {
+            panic!("expected wire type pattern")
+        };
+        *target_type = ArtifactTypeId(u32::MAX);
+        let mut rollback = AllocationBudget::new(1 << 20);
+        assert!(crate::artifact::import::proof::import_callable_proofs(&bad_type, crate::identity::BodyId(903), &relocation, &limits, &mut rollback,).is_err());
+        assert_eq!(rollback.requested(), 0);
+
+        let mut empty_evidence = record.clone();
+        let wire::CallablePatternV1::TypeTest { classification, .. } = &mut empty_evidence.match_resolutions[0].arms[0].pattern else {
+            panic!("expected wire type pattern")
+        };
+        *classification = Ok(wire::CallableTypeTestClassificationV1::NominalAncestry { classes: Vec::new() });
+        assert!(empty_evidence.validate_proof_graph(&limits).is_err());
+
+        let mut mismatched_reification = record.clone();
+        let wire::CallablePatternV1::TypeTest { classification, .. } = &mut mismatched_reification.match_resolutions[0].arms[0].pattern else {
+            panic!("expected wire type pattern")
+        };
+        *classification = Ok(wire::CallableTypeTestClassificationV1::Reified {
+            target: types.ty(source_pattern.subject_type).unwrap(),
+            viewer: match &record.callable.owner {
+                telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => owner.module.clone(),
+                _ => panic!("expected declaration-owned callable"),
+            },
+        });
+        assert!(mismatched_reification.validate_proof_graph(&limits).is_err());
     }
 
     #[test]

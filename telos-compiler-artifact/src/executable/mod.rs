@@ -62,6 +62,21 @@ pub const EXECUTABLE_SCHEMA_V18: u32 = 18;
 pub const EXECUTABLE_SCHEMA_V19: u32 = 19;
 /// Receiver-independent live `UnboundFamily` acquisition.
 pub const EXECUTABLE_SCHEMA_V20: u32 = 20;
+/// Compiler-certified Family restriction evidence attached to exact call sites.
+pub const EXECUTABLE_SCHEMA_V21: u32 = 21;
+/// Compiler-certified runtime membership carrier operations (`TypeTestRuntime`,
+/// `RuntimeTestAsTest`, `RuntimeTestAdmits`, `RuntimeTestNarrow`) and pool rows.
+pub const EXECUTABLE_SCHEMA_V22: u32 = 22;
+/// Reified applied type-form values use existing exact type recipe rows.
+pub const EXECUTABLE_SCHEMA_V23: u32 = 23;
+/// Compiler-certified proper-type union operation.
+pub const EXECUTABLE_SCHEMA_V24: u32 = 24;
+/// Compiler-certified proper-type relation operations.
+pub const EXECUTABLE_SCHEMA_V25: u32 = 25;
+/// Compiler-certified first-class TypeForm equality and hashing through RuntimeTypeOp.
+pub const EXECUTABLE_SCHEMA_V26: u32 = 26;
+/// Compiler-certified proper-type intersection construction.
+pub const EXECUTABLE_SCHEMA_V27: u32 = 27;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -86,6 +101,18 @@ pub const PORTABLE_BYTECODE_ABI_V9: u32 = 9;
 pub const PORTABLE_BYTECODE_ABI_V10: u32 = 10;
 /// Adds MakeUnboundFamily.
 pub const PORTABLE_BYTECODE_ABI_V11: u32 = 11;
+/// Adds TypeTestRuntime, RuntimeTestAsTest, RuntimeTestAdmits, RuntimeTestNarrow.
+pub const PORTABLE_BYTECODE_ABI_V12: u32 = 12;
+/// Adds ReifyTypeForm.
+pub const PORTABLE_BYTECODE_ABI_V13: u32 = 13;
+/// Adds RuntimeTypeUnion.
+pub const PORTABLE_BYTECODE_ABI_V14: u32 = 14;
+/// Adds RuntimeTypeOp with proper-type subtype/equivalence operations.
+pub const PORTABLE_BYTECODE_ABI_V15: u32 = 15;
+/// Extends RuntimeTypeOp with first-class TypeForm equality and unary hash operations.
+pub const PORTABLE_BYTECODE_ABI_V16: u32 = 16;
+/// Adds RuntimeTypeIntersection.
+pub const PORTABLE_BYTECODE_ABI_V17: u32 = 17;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

@@ -195,8 +195,7 @@ fn sample_semantic_world() -> SemanticWorldV4 {
             declaration_shells: vec![],
             intrinsic_static_domains: vec![],
             intrinsic_type_owners: vec![],
-            algebraic_static_capabilities:
-                telos_compiler_artifact::semantic::aggregates::AlgebraicStaticCapabilityRowsV1::Available(vec![]),
+            algebraic_static_capabilities: telos_compiler_artifact::semantic::aggregates::AlgebraicStaticCapabilityRowsV1::Available(vec![]),
             hierarchy_edges: vec![],
             type_aliases: vec![],
             generic_signatures: vec![],
@@ -1165,6 +1164,7 @@ fn semantic_world_with_static_alias(structural_alias_name: Option<&str>, with_hi
             result: result_domain,
             input_fingerprint: 0,
             module_binding_fingerprint: None,
+            pattern_table: Default::default(),
         },
         diagnostics: vec![],
     });
@@ -1517,4 +1517,279 @@ fn class_instantiation_rows_reject_disorder_unknown_declarations_and_duplicate_r
     };
     repeated_owner.class_instantiations = ClassInstantiationRowsV1::Available(vec![row.clone(), row]);
     assert!(repeated_owner.validate(&limits).is_err(), "rows must be unique");
+}
+
+#[test]
+fn canonical_static_program_pattern_table_validation_and_v39_round_trip() {
+    use telos_compiler_artifact::semantic::operational::{OperationalMatchArmV1, OperationalOpV1};
+    use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
+    use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId};
+    use telos_compiler_artifact::semantic::world::*;
+
+    let limits = ValidationLimits::default();
+    let (mut base, owner) = semantic_world_with_static_alias(Some("MatchDef"), true);
+    base.static_definitions[0].alias_info = None;
+    let known = TypeKnowledgeV1::Known {
+        ty: ArtifactTypeId(0),
+        status: EvidenceStatusV1::Established,
+        origin: EvidenceOriginV1::PatternDecomposition,
+        provenance: EvidenceSetV1 {
+            ranges: vec![],
+            descriptions: vec![],
+        },
+    };
+    let program = &mut base.static_definitions[0].canonical_program;
+    program.local_count = 2;
+    program.root = OperationalOpV1::Match {
+        scrutinee: Box::new(OperationalOpV1::Constant {
+            value: ArtifactStaticValueId(0),
+        }),
+        arms: vec![OperationalMatchArmV1 {
+            pattern: 0,
+            body: OperationalOpV1::ReadLocal { slot: 0 },
+        }],
+    };
+    program.pattern_table = CanonicalStaticPatternTableV1 {
+        local_proof_graph: Some(StaticDefinitionProofGraphV1 {
+            owner: owner.clone(),
+            scopes: vec![CallableProofScopeV1 { parent: None }],
+            rigids: vec![CallableRigidV1 {
+                scope: 0,
+                kind: ArtifactKindId(0),
+                origin: CallableRigidOriginV1::Synthetic,
+            }],
+        }),
+        patterns: vec![CanonicalStaticPatternV1 {
+            arm_index: 0,
+            pattern: CallablePatternV1::Binding {
+                binding: 0,
+                name: "x".into(),
+                knowledge: known.clone(),
+            },
+            bindings: vec![StaticCallablePatternBindingV1 { binding: 0, slot: 0 }],
+        }],
+    };
+
+    // Valid V39 round-trip and validation.
+    base.validate(&limits).expect("valid static definition pattern table");
+    let encoded = base.encode().expect("encode V39 world");
+    let decoded = SemanticWorldV4::decode(&encoded, &limits).expect("decode V39 world");
+    assert_eq!(
+        decoded.static_definitions[0].canonical_program.pattern_table,
+        base.static_definitions[0].canonical_program.pattern_table
+    );
+
+    // Out-of-range pattern ordinal in OperationalOpV1::Match.
+    let mut bad_ordinal = base.clone();
+    bad_ordinal.static_definitions[0].canonical_program.root = OperationalOpV1::Match {
+        scrutinee: Box::new(OperationalOpV1::Constant {
+            value: ArtifactStaticValueId(0),
+        }),
+        arms: vec![OperationalMatchArmV1 {
+            pattern: 1,
+            body: OperationalOpV1::ReadLocal { slot: 0 },
+        }],
+    };
+    assert!(bad_ordinal.validate(&limits).is_err(), "absent pattern ordinal must fail");
+
+    // Local slot >= local_count.
+    let mut bad_slot = base.clone();
+    bad_slot.static_definitions[0].canonical_program.pattern_table.patterns[0].bindings[0].slot = 2;
+    assert!(bad_slot.validate(&limits).is_err(), "out-of-range binding slot must fail");
+
+    // Non-dense binding ordinal.
+    let mut bad_binding_ord = base.clone();
+    bad_binding_ord.static_definitions[0].canonical_program.pattern_table.patterns[0].bindings[0].binding = 1;
+    assert!(bad_binding_ord.validate(&limits).is_err(), "non-dense binding ordinal must fail");
+
+    // Duplicate local slot for distinct bindings.
+    let mut dup_slot = base.clone();
+    dup_slot.static_definitions[0].canonical_program.pattern_table.patterns[0].pattern = CallablePatternV1::Tuple {
+        elements: vec![
+            CallablePatternV1::Binding {
+                binding: 0,
+                name: "a".into(),
+                knowledge: known.clone(),
+            },
+            CallablePatternV1::Binding {
+                binding: 1,
+                name: "b".into(),
+                knowledge: known.clone(),
+            },
+        ],
+    };
+    dup_slot.static_definitions[0].canonical_program.pattern_table.patterns[0].bindings = vec![
+        StaticCallablePatternBindingV1 { binding: 0, slot: 0 },
+        StaticCallablePatternBindingV1 { binding: 1, slot: 0 },
+    ];
+    assert!(dup_slot.validate(&limits).is_err(), "duplicate slot mapping must fail");
+
+    // Orphan binding not referenced by pattern.
+    let mut orphan = base.clone();
+    orphan.static_definitions[0].canonical_program.pattern_table.patterns[0].pattern = CallablePatternV1::Wildcard;
+    assert!(orphan.validate(&limits).is_err(), "unreferenced binding must fail");
+
+    // Wrong local_proof_graph owner.
+    let mut wrong_owner = base.clone();
+    wrong_owner.static_definitions[0]
+        .canonical_program
+        .pattern_table
+        .local_proof_graph
+        .as_mut()
+        .unwrap()
+        .owner = StableDeclarationRef {
+        module: owner.module.clone(),
+        path: vec!["OtherDef".into()].into_boxed_slice(),
+    };
+    assert!(wrong_owner.validate(&limits).is_err(), "foreign proof graph owner must fail");
+
+    // Dangling rigid scope in local_proof_graph.
+    let mut bad_scope = base.clone();
+    bad_scope.static_definitions[0]
+        .canonical_program
+        .pattern_table
+        .local_proof_graph
+        .as_mut()
+        .unwrap()
+        .rigids[0]
+        .scope = 5;
+    assert!(bad_scope.validate(&limits).is_err(), "absent rigid scope must fail");
+
+    // RuntimeCarrier pattern classification rejected in static definitions.
+    let mut bad_carrier = base;
+    bad_carrier.static_definitions[0].canonical_program.pattern_table.patterns[0].pattern = CallablePatternV1::TypeTest {
+        binding: 0,
+        name: "x".into(),
+        knowledge: known,
+        subject_type: ArtifactTypeId(0),
+        target_type: ArtifactTypeId(0),
+        classification: Ok(CallableTypeTestClassificationV1::RuntimeCarrier {
+            binding: 0,
+            carrier_type: ArtifactTypeId(0),
+            bound: ArtifactTypeId(0),
+            viewer: owner.module,
+        }),
+    };
+    assert!(bad_carrier.validate(&limits).is_err(), "runtime carrier pattern in static definition must fail");
+}
+
+#[test]
+fn static_application_args_and_reify_kinded_result_require_v39_and_round_trip() {
+    use telos_compiler_artifact::semantic::operational::OperationalOpV1;
+    use telos_compiler_artifact::semantic::static_value::{ArtifactStaticValueId, StaticValueV1};
+    use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, StaticArgumentV1, TypeEntryV1, TypeV1};
+    use telos_compiler_artifact::semantic::world::*;
+
+    let limits = ValidationLimits::default();
+    let (mut world, owner) = semantic_world_with_static_alias(Some("Select"), true);
+    world.static_definitions[0].alias_info = None;
+    let value_id = ArtifactStaticValueId(world.type_graph.values.values.len() as u32);
+    world.type_graph.values.values.push(StaticValueV1::Bool { value: true });
+    world.type_graph.types.push(TypeEntryV1 {
+        kind: ArtifactKindId(0),
+        form: TypeV1::StaticApplicationArgs {
+            definition: owner,
+            arguments: vec![StaticArgumentV1::Value { value: value_id }],
+            result_kind: ArtifactKindId(0),
+        },
+    });
+    world.static_definitions[0].canonical_program.root = OperationalOpV1::ReifyKindedResult {
+        inner: Box::new(OperationalOpV1::TypeForm { ty: ArtifactTypeId(0) }),
+    };
+
+    world
+        .validate(&limits)
+        .expect("V39 world with StaticApplicationArgs and ReifyKindedResult is valid");
+    let encoded = world.encode().expect("encode V39 world");
+    let decoded = SemanticWorldV4::decode(&encoded, &limits).expect("decode V39 world");
+    assert_eq!(decoded, world);
+    assert_eq!(u32::from_le_bytes(encoded[0..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_CURRENT);
+
+    // Downgrading the schema header to V38 must fail closed.
+    let mut v38_bytes = encoded;
+    v38_bytes[0..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V38.to_le_bytes());
+    assert!(
+        SemanticWorldV4::decode(&v38_bytes, &limits).is_err(),
+        "V38 schema must reject StaticApplicationArgs and ReifyKindedResult"
+    );
+}
+
+#[test]
+fn native_type_relation_binary_operations_require_v40_and_round_trip() {
+    use telos_compiler_artifact::semantic::operational::{OperationalOpV1, StaticBinaryOpV1};
+    use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
+    use telos_compiler_artifact::semantic::world::*;
+
+    let limits = ValidationLimits::default();
+    for op in [StaticBinaryOpV1::TypeSubtype, StaticBinaryOpV1::TypeEquivalent] {
+        let (mut world, _) = semantic_world_with_static_alias(None, false);
+        let definition = &mut world.static_definitions[0];
+        definition.alias_info = None;
+        let result = StaticValueDomainV1::ValueType { ty: ArtifactTypeId(0) };
+        definition.signature.result_domain = result.clone();
+        definition.canonical_program.result = result;
+        definition.canonical_program.root = OperationalOpV1::Binary {
+            op,
+            left: Box::new(OperationalOpV1::TypeValue { ty: ArtifactTypeId(0) }),
+            right: Box::new(OperationalOpV1::TypeValue { ty: ArtifactTypeId(0) }),
+        };
+        let encoded = world.encode().expect("encode current type relation");
+        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_CURRENT);
+        assert_eq!(SemanticWorldV4::decode(&encoded, &limits).expect("decode current type relation"), world);
+
+        let mut v40 = encoded.clone();
+        v40[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V40.to_le_bytes());
+        assert_eq!(
+            SemanticWorldV4::decode(&v40, &limits).expect("V40 must retain native type-relation authority"),
+            world
+        );
+
+        let mut older = encoded;
+        older[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V39.to_le_bytes());
+        assert!(SemanticWorldV4::decode(&older, &limits).is_err(), "V39 must reject the native relation tag");
+    }
+}
+
+#[test]
+fn type_form_identity_operations_require_v41_and_round_trip() {
+    use telos_compiler_artifact::semantic::operational::{OperationalOpV1, StaticBinaryOpV1, StaticUnaryOpV1};
+    use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
+    use telos_compiler_artifact::semantic::world::*;
+
+    let limits = ValidationLimits::default();
+    let roots = [
+        OperationalOpV1::Binary {
+            op: StaticBinaryOpV1::TypeFormEqual,
+            left: Box::new(OperationalOpV1::TypeValue { ty: ArtifactTypeId(0) }),
+            right: Box::new(OperationalOpV1::TypeValue { ty: ArtifactTypeId(0) }),
+        },
+        OperationalOpV1::Unary {
+            op: StaticUnaryOpV1::TypeFormHash,
+            operand: Box::new(OperationalOpV1::TypeValue { ty: ArtifactTypeId(0) }),
+        },
+    ];
+
+    for root in roots {
+        let (mut world, _) = semantic_world_with_static_alias(None, false);
+        let definition = &mut world.static_definitions[0];
+        definition.alias_info = None;
+        let result = StaticValueDomainV1::ValueType { ty: ArtifactTypeId(0) };
+        definition.signature.result_domain = result.clone();
+        definition.canonical_program.result = result;
+        definition.canonical_program.root = root;
+
+        let encoded = world.encode().expect("encode V41 TypeForm identity operation");
+        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V41);
+        assert_eq!(
+            SemanticWorldV4::decode(&encoded, &limits).expect("decode V41 TypeForm identity operation"),
+            world
+        );
+
+        let mut older = encoded;
+        older[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V40.to_le_bytes());
+        assert!(
+            SemanticWorldV4::decode(&older, &limits).is_err(),
+            "V40 must reject V41 TypeForm identity operation tags"
+        );
+    }
 }

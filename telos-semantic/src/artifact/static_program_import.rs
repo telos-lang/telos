@@ -51,6 +51,11 @@ pub enum ImportedStaticBinaryOp {
     And,
     Or,
     Same,
+    TypeSubtype,
+    TypeEquivalent,
+    TypeUnion,
+    TypeIntersection,
+    TypeFormEqual,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,6 +63,7 @@ pub enum ImportedStaticUnaryOp {
     Neg,
     Not,
     BitNot,
+    TypeFormHash,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -78,6 +84,17 @@ pub enum ImportedOperationalNode {
         value: Box<ImportedOperationalNode>,
     },
     TypeForm(TypeId),
+    TypeValue(TypeId),
+    ReifyKindedResult(Box<ImportedOperationalNode>),
+    DenoteTypeValue {
+        inner: Box<ImportedOperationalNode>,
+        expected_kind: crate::types::id::KindId,
+    },
+    Membership {
+        subject: Box<ImportedOperationalNode>,
+        target: TypeId,
+        negated: bool,
+    },
     ProofPredicate {
         goal: ProofPredicateGoal,
         result_type: TypeId,
@@ -127,6 +144,16 @@ pub enum ImportedOperationalNode {
         result: Option<Box<ImportedOperationalNode>>,
     },
     Return(Option<Box<ImportedOperationalNode>>),
+    Match {
+        scrutinee: Box<ImportedOperationalNode>,
+        arms: Box<[ImportedOperationalMatchArm]>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImportedOperationalMatchArm {
+    pub pattern: u32,
+    pub body: ImportedOperationalNode,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -152,6 +179,8 @@ pub struct ImportedCanonicalStaticProgram {
     pub local_count: u32,
     pub root: ImportedOperationalNode,
     pub applications: Box<[ImportedCanonicalCheckedStaticApplication]>,
+    pub patterns: std::sync::Arc<[crate::static_definition::CanonicalStaticPattern]>,
+    pub local_proof_graph: std::sync::Arc<crate::types::proof::CallableProofGraph>,
     pub kinded_parameters: Box<[u32]>,
     pub static_constant_reads: Box<[SymbolId]>,
     pub dependencies: Box<[SemanticDependency]>,
@@ -253,6 +282,41 @@ pub(crate) fn reconstruct_canonical_static_program(
         )?);
     }
 
+    let (local_proof_graph, patterns) = if program.pattern_table.local_proof_graph.is_none() && program.pattern_table.patterns.is_empty() {
+        (
+            allocations
+                .arc(crate::types::proof::CallableProofGraph::default())
+                .map_err(ArtifactError::Allocation)?,
+            allocations.arc_slice(Vec::new()).map_err(ArtifactError::Allocation)?,
+        )
+    } else {
+        let mut relocation_types = allocations.vector::<TypeId>(types.types.len()).map_err(ArtifactError::Allocation)?;
+        relocation_types.extend_from_slice(&types.types);
+        let mut relocation_kinds = allocations
+            .vector::<crate::types::id::KindId>(types.kinds.len())
+            .map_err(ArtifactError::Allocation)?;
+        relocation_kinds.extend_from_slice(&types.kinds);
+        let mut relocation_parameters = allocations
+            .vector::<crate::types::id::TypeParameterId>(types.parameters.len())
+            .map_err(ArtifactError::Allocation)?;
+        relocation_parameters.extend_from_slice(&types.parameters);
+        let relocation = crate::types::store::artifact::TypeRelocation {
+            store_id: types.store.id(),
+            types: relocation_types,
+            kinds: relocation_kinds,
+            parameters: relocation_parameters,
+            rows: Vec::new(),
+            families: Vec::new(),
+            variants: Vec::new(),
+            domains: Vec::new(),
+            constructors: Vec::new(),
+            scoped: Vec::new(),
+            lambdas: Vec::new(),
+            values: Vec::new(),
+        };
+        super::import::proof::import_static_definition_pattern_table(&program.pattern_table, &owner.0, program.local_count, &relocation, allocations)?
+    };
+
     let root = reconstruct_op(&program.root, static_values, types, owners, program, 0, limits, allocations)?;
 
     Ok(ImportedCanonicalStaticProgram {
@@ -261,6 +325,8 @@ pub(crate) fn reconstruct_canonical_static_program(
         local_count: program.local_count,
         root,
         applications: allocations.boxed_slice(applications).map_err(ArtifactError::Allocation)?,
+        patterns,
+        local_proof_graph,
         kinded_parameters: allocations.boxed_slice(kinded_parameters).map_err(ArtifactError::Allocation)?,
         static_constant_reads: allocations.boxed_slice(static_constant_reads).map_err(ArtifactError::Allocation)?,
         dependencies: allocations.boxed_slice(dependencies).map_err(ArtifactError::Allocation)?,
@@ -378,6 +444,22 @@ fn reconstruct_op(
             }
         }
         OperationalOpV1::TypeForm { ty } => ImportedOperationalNode::TypeForm(mapped_type(*ty, types, "operational type form")?),
+        OperationalOpV1::TypeValue { ty } => ImportedOperationalNode::TypeValue(mapped_type(*ty, types, "operational type value")?),
+        OperationalOpV1::ReifyKindedResult { inner } => {
+            ImportedOperationalNode::ReifyKindedResult(boxed_op(inner, static_values, types, owners, program, depth + 1, limits, allocations)?)
+        }
+        OperationalOpV1::DenoteTypeValue { inner, expected_kind } => ImportedOperationalNode::DenoteTypeValue {
+            inner: boxed_op(inner, static_values, types, owners, program, depth + 1, limits, allocations)?,
+            expected_kind: *types
+                .kinds
+                .get(expected_kind.0 as usize)
+                .ok_or_else(|| invalid("operational TypeForm denotation references an absent kind"))?,
+        },
+        OperationalOpV1::Membership { subject, target, negated } => ImportedOperationalNode::Membership {
+            subject: boxed_op(subject, static_values, types, owners, program, depth + 1, limits, allocations)?,
+            target: mapped_type(*target, types, "operational membership target")?,
+            negated: *negated,
+        },
         OperationalOpV1::ProofPredicate { goal, result_type } => ImportedOperationalNode::ProofPredicate {
             goal: match goal {
                 ProofPredicateGoalV1::Equivalent { left, right } => ProofPredicateGoal::Equivalent {
@@ -488,15 +570,33 @@ fn reconstruct_op(
                 .map(|value| boxed_op(value, static_values, types, owners, program, depth + 1, limits, allocations))
                 .transpose()?,
         ),
+        OperationalOpV1::Match { scrutinee, arms } => {
+            let mut imported_arms = allocations
+                .vector::<ImportedOperationalMatchArm>(arms.len())
+                .map_err(ArtifactError::Allocation)?;
+            for arm in arms {
+                if usize::try_from(arm.pattern).map_or(true, |index| index >= program.pattern_table.patterns.len()) {
+                    return Err(invalid("operational match arm references an absent static pattern row"));
+                }
+                imported_arms.push(ImportedOperationalMatchArm {
+                    pattern: arm.pattern,
+                    body: reconstruct_op(&arm.body, static_values, types, owners, program, depth + 1, limits, allocations)?,
+                });
+            }
+            ImportedOperationalNode::Match {
+                scrutinee: boxed_op(scrutinee, static_values, types, owners, program, depth + 1, limits, allocations)?,
+                arms: allocations.boxed_slice(imported_arms).map_err(ArtifactError::Allocation)?,
+            }
+        }
         OperationalOpV1::ReadReceiver
         | OperationalOpV1::Call { .. }
         | OperationalOpV1::BoundFamily { .. }
         | OperationalOpV1::FamilyCall { .. }
         | OperationalOpV1::ComponentProjection { .. }
+        | OperationalOpV1::VariantSlotRead { .. }
         | OperationalOpV1::While { .. }
         | OperationalOpV1::Break
         | OperationalOpV1::Continue
-        | OperationalOpV1::Match { .. }
         | OperationalOpV1::Raise => {
             return Err(invalid("callable operational nodes require the canonical callable importer"));
         }
@@ -605,6 +705,11 @@ fn binary_op(op: &StaticBinaryOpV1) -> ImportedStaticBinaryOp {
         StaticBinaryOpV1::And => ImportedStaticBinaryOp::And,
         StaticBinaryOpV1::Or => ImportedStaticBinaryOp::Or,
         StaticBinaryOpV1::Same => ImportedStaticBinaryOp::Same,
+        StaticBinaryOpV1::TypeSubtype => ImportedStaticBinaryOp::TypeSubtype,
+        StaticBinaryOpV1::TypeEquivalent => ImportedStaticBinaryOp::TypeEquivalent,
+        StaticBinaryOpV1::TypeUnion => ImportedStaticBinaryOp::TypeUnion,
+        StaticBinaryOpV1::TypeIntersection => ImportedStaticBinaryOp::TypeIntersection,
+        StaticBinaryOpV1::TypeFormEqual => ImportedStaticBinaryOp::TypeFormEqual,
     }
 }
 
@@ -613,6 +718,7 @@ fn unary_op(op: &StaticUnaryOpV1) -> ImportedStaticUnaryOp {
         StaticUnaryOpV1::Neg => ImportedStaticUnaryOp::Neg,
         StaticUnaryOpV1::Not => ImportedStaticUnaryOp::Not,
         StaticUnaryOpV1::BitNot => ImportedStaticUnaryOp::BitNot,
+        StaticUnaryOpV1::TypeFormHash => ImportedStaticUnaryOp::TypeFormHash,
     }
 }
 

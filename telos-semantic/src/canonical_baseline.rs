@@ -752,6 +752,26 @@ impl CanonicalUniverseSemanticBaseline {
                     }
                 }
             }
+        }
+
+        // Publish structural declarations to the type resolver before forming
+        // impl heads, including const singleton arguments from other modules.
+        // Attaching tables to the checker alone does not make them available
+        // to annotation formation through the linked resolver.
+        resolver.update_enum_semantics(&base_enum_semantics);
+        resolver.update_data_semantics(&base_data_semantics);
+
+        for node in provider.nodes() {
+            let path = telos_modules::ModulePath::from_components(
+                node.path
+                    .iter()
+                    .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                    .collect::<Vec<_>>(),
+            );
+            let module_id = telos_modules::ModuleId::universe(path);
+            let parsed = provider
+                .load_parsed(&module_id)
+                .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
 
             // Phase 2: form canonical impl contributions only after exact-case
             // target metadata exists. ImplId remains the source-statement ID;

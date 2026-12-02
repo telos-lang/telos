@@ -45,6 +45,8 @@ pub enum OperandDomainV1 {
     ExistentialRequirementInvocation,
     TypeParameterReceiver,
     ReifiedTypeTest,
+    RuntimeTestCarrier,
+    RuntimeTypeOperation,
     ExactValueType,
     Upvalue,
     VariantTarget,
@@ -133,11 +135,13 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::ReifiedTypeTest
+        | Domain::RuntimeTestCarrier
         | Domain::ExactValueType
         | Domain::VariantTarget => Some(RelocationRequirementV1::SemanticPoolEntry),
         Domain::Access
         | Domain::Arity
         | Domain::BottomIntrinsic
+        | Domain::RuntimeTypeOperation
         | Domain::Count
         | Domain::FamilyKind
         | Domain::Field
@@ -177,6 +181,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::ReifiedTypeTest
+        | Domain::RuntimeTestCarrier
         | Domain::ExactValueType
         | Domain::VariantTarget => ValidatorRequirementV1::SemanticPoolReference,
         Domain::Component => ValidatorRequirementV1::SemanticComponentReference,
@@ -187,7 +192,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         Domain::Count => ValidatorRequirementV1::CountAndStackShape,
         Domain::RelativeJump => ValidatorRequirementV1::ControlFlowTarget,
         Domain::Flag => ValidatorRequirementV1::CanonicalFlag,
-        Domain::Access | Domain::BottomIntrinsic | Domain::FamilyKind | Domain::SendKind => ValidatorRequirementV1::OperandTag,
+        Domain::Access | Domain::BottomIntrinsic | Domain::FamilyKind | Domain::SendKind | Domain::RuntimeTypeOperation => ValidatorRequirementV1::OperandTag,
     }
 }
 
@@ -294,6 +299,7 @@ tagged_operand!(PortableFamilyKindV1 { Exact = 0, Pattern = 1 });
 tagged_operand!(PortableSendKindV1 { Method = 0, SubscriptGet = 1, SubscriptSet = 2 });
 tagged_operand!(PortableAccessV1 { Ordinary = 0, CompilerInternal = 1 });
 tagged_operand!(PortableBottomIntrinsicV1 { Unimplemented = 0, Unsupported = 1, Unreachable = 2 });
+tagged_operand!(PortableRuntimeTypeOperationV1 { Subtype = 0, Equivalent = 1, Equal = 2, Hash = 3 });
 
 #[cfg(test)]
 trait TestOperand: Copy {
@@ -318,6 +324,7 @@ test_operand_samples!(
     PortableSendKindV1 => PortableSendKindV1::SubscriptSet,
     PortableAccessV1 => PortableAccessV1::CompilerInternal,
     PortableBottomIntrinsicV1 => PortableBottomIntrinsicV1::Unsupported,
+    PortableRuntimeTypeOperationV1 => PortableRuntimeTypeOperationV1::Equivalent,
 );
 
 macro_rules! instructions {
@@ -537,6 +544,14 @@ instructions! {
     145 => MakeAssumedFamily => Fallthrough { operand0: u16 => TraitRequirementInvocation },
     146 => MakeExistentialFamily => Fallthrough { operand0: u16 => ExistentialRequirementInvocation },
     147 => MakeUnboundFamily => Fallthrough { spec: u16 => SelectorSpecification, kind: PortableFamilyKindV1 => FamilyKind, inventory: u16 => AcquiredFamily, callable: bool => Flag },
+    148 => TypeTestRuntime => Fallthrough { index: u16 => RuntimeTestCarrier, negated: bool => Flag },
+    149 => RuntimeTestAsTest => Fallthrough { index: u16 => RuntimeTestCarrier },
+    150 => RuntimeTestAdmits => Fallthrough { index: u16 => RuntimeTestCarrier },
+    151 => RuntimeTestNarrow => Fallthrough { index: u16 => RuntimeTestCarrier },
+    152 => ReifyTypeForm => Fallthrough { index: u16 => ExactValueType },
+    153 => RuntimeTypeUnion => Fallthrough {},
+    154 => RuntimeTypeOp => Fallthrough { operation: PortableRuntimeTypeOperationV1 => RuntimeTypeOperation },
+    155 => RuntimeTypeIntersection => Fallthrough {},
 }
 
 const _: () = {
@@ -563,7 +578,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 147);
+        assert_eq!(variants.len(), 155);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();
@@ -587,6 +602,25 @@ mod tests {
             assert_eq!(PortableInstructionV1::read_from(&mut reader).unwrap(), instruction, "opcode {}", row.name);
         }
         assert_eq!(seen_tags.len(), OPCODE_MANIFEST_V1.len());
+    }
+
+    #[test]
+    fn runtime_type_operation_rejects_unknown_wire_tag() {
+        use super::PortableRuntimeTypeOperationV1;
+        for operation in [
+            PortableRuntimeTypeOperationV1::Subtype,
+            PortableRuntimeTypeOperationV1::Equivalent,
+            PortableRuntimeTypeOperationV1::Equal,
+            PortableRuntimeTypeOperationV1::Hash,
+        ] {
+            let instruction = PortableInstructionV1::RuntimeTypeOp { operation };
+            let mut writer = BinaryWriter::new();
+            instruction.write_to(&mut writer);
+            let mut bytes = writer.into_vec();
+            assert_eq!(PortableInstructionV1::read_from(&mut BinaryReader::new(&bytes)).unwrap(), instruction);
+            bytes[2] = 255;
+            assert!(PortableInstructionV1::read_from(&mut BinaryReader::new(&bytes)).is_err());
+        }
     }
 
     #[test]

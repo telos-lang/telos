@@ -14,17 +14,167 @@ record!(CallableRigidV1 {
     origin: CallableRigidOriginV1
 });
 record!(CallableProofGraphV1 { owner: StableCallableRef, scopes: Vec<CallableProofScopeV1>, rigids: Vec<CallableRigidV1> });
-
-tagged!(CallableLocalTypeV1 {
-    0 => Canonical { ty: ArtifactTypeId },
-    1 => Rigid { rigid: u32 },
-    2 => Applied { origin: Box<CallableLocalTypeV1>, arguments: Vec<CallableLocalTypeV1> },
-    3 => ExactCase { variant: StableVariantRef, enum_type: Box<CallableLocalTypeV1> },
-    4 => Union { members: Vec<CallableLocalTypeV1> },
-    5 => Tuple { elements: Vec<CallableLocalTupleElementV1> },
-    6 => Record { fields: Vec<CallableLocalRecordFieldV1> },
-    7 => Callable { parameters: Vec<CallableLocalParameterV1>, return_type: Box<CallableLocalTypeV1> },
+record!(StaticDefinitionProofGraphV1 { owner: StableDeclarationRef, scopes: Vec<CallableProofScopeV1>, rigids: Vec<CallableRigidV1> });
+record!(CanonicalStaticPatternV1 {
+    arm_index: u32,
+    pattern: CallablePatternV1,
+    bindings: Vec<StaticCallablePatternBindingV1>,
 });
+
+/// Independently owned pattern and local-proof table for a canonical static
+/// definition program. Worlds prior to schema V39 carry no static-definition
+/// patterns and decode as empty.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CanonicalStaticPatternTableV1 {
+    pub local_proof_graph: Option<StaticDefinitionProofGraphV1>,
+    pub patterns: Vec<CanonicalStaticPatternV1>,
+}
+
+impl Wire for CanonicalStaticPatternTableV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.local_proof_graph.write(out)?;
+        self.patterns.write(out)?;
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V39) {
+            return Ok(Self::default());
+        }
+        Ok(Self {
+            local_proof_graph: Option::<StaticDefinitionProofGraphV1>::read(input)?,
+            patterns: Vec::<CanonicalStaticPatternV1>::read(input)?,
+        })
+    }
+}
+
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallableLocalTypeV1 {
+    Canonical {
+        ty: ArtifactTypeId,
+    },
+    Rigid {
+        rigid: u32,
+    },
+    Applied {
+        origin: Box<CallableLocalTypeV1>,
+        arguments: Vec<CallableLocalTypeV1>,
+    },
+    ExactCase {
+        variant: StableVariantRef,
+        enum_type: Box<CallableLocalTypeV1>,
+    },
+    Union {
+        members: Vec<CallableLocalTypeV1>,
+    },
+    Tuple {
+        elements: Vec<CallableLocalTupleElementV1>,
+    },
+    Record {
+        fields: Vec<CallableLocalRecordFieldV1>,
+    },
+    Callable {
+        parameters: Vec<CallableLocalParameterV1>,
+        return_type: Box<CallableLocalTypeV1>,
+    },
+    Intersection {
+        members: Vec<CallableLocalTypeV1>,
+    },
+}
+
+impl Wire for CallableLocalTypeV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::Canonical { ty } => {
+                out.write_u8(0);
+                ty.write(out)?;
+            }
+            Self::Rigid { rigid } => {
+                out.write_u8(1);
+                rigid.write(out)?;
+            }
+            Self::Applied { origin, arguments } => {
+                out.write_u8(2);
+                origin.write(out)?;
+                arguments.write(out)?;
+            }
+            Self::ExactCase { variant, enum_type } => {
+                out.write_u8(3);
+                variant.write(out)?;
+                enum_type.write(out)?;
+            }
+            Self::Union { members } => {
+                out.write_u8(4);
+                members.write(out)?;
+            }
+            Self::Tuple { elements } => {
+                out.write_u8(5);
+                elements.write(out)?;
+            }
+            Self::Record { fields } => {
+                out.write_u8(6);
+                fields.write(out)?;
+            }
+            Self::Callable { parameters, return_type } => {
+                out.write_u8(7);
+                parameters.write(out)?;
+                return_type.write(out)?;
+            }
+            Self::Intersection { members } => {
+                out.write_u8(8);
+                members.write(out)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(match input.reader.read_u8()? {
+                0 => Self::Canonical {
+                    ty: ArtifactTypeId::read(input)?,
+                },
+                1 => Self::Rigid { rigid: u32::read(input)? },
+                2 => Self::Applied {
+                    origin: Box::<CallableLocalTypeV1>::read(input)?,
+                    arguments: Vec::<CallableLocalTypeV1>::read(input)?,
+                },
+                3 => Self::ExactCase {
+                    variant: StableVariantRef::read(input)?,
+                    enum_type: Box::<CallableLocalTypeV1>::read(input)?,
+                },
+                4 => Self::Union {
+                    members: Vec::<CallableLocalTypeV1>::read(input)?,
+                },
+                5 => Self::Tuple {
+                    elements: Vec::<CallableLocalTupleElementV1>::read(input)?,
+                },
+                6 => Self::Record {
+                    fields: Vec::<CallableLocalRecordFieldV1>::read(input)?,
+                },
+                7 => Self::Callable {
+                    parameters: Vec::<CallableLocalParameterV1>::read(input)?,
+                    return_type: Box::<CallableLocalTypeV1>::read(input)?,
+                },
+                8 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V43) => Self::Intersection {
+                    members: Vec::<CallableLocalTypeV1>::read(input)?,
+                },
+                _ => {
+                    return Err(crate::CodecError::CorruptedData("invalid CallableLocalTypeV1 tag for semantic-world schema".into()).into());
+                }
+            })
+        })
+    }
+}
 record!(CallableLocalTupleElementV1 { label: Option<Box<str>>, ty: CallableLocalTypeV1 });
 record!(CallableLocalRecordFieldV1 {
     key: FieldKeyV1,
@@ -78,6 +228,14 @@ pub enum CallablePatternV1 {
         name: Box<str>,
         knowledge: TypeKnowledgeV1,
     },
+    TypeTest {
+        binding: u32,
+        name: Box<str>,
+        knowledge: TypeKnowledgeV1,
+        subject_type: ArtifactTypeId,
+        target_type: ArtifactTypeId,
+        classification: Result<CallableTypeTestClassificationV1, CallableBlockReasonV1>,
+    },
     Variant {
         owner: Option<StableDeclarationRef>,
         family: Option<AssociatedFamilyIdentityV1>,
@@ -106,6 +264,12 @@ pub enum CallablePatternV1 {
     /// Coordinate-preserving tuple node, introduced in semantic-world V10.
     TupleCoordinates {
         entries: Vec<CallableTuplePatternEntryV1>,
+    },
+    Product {
+        owner: StableDeclarationRef,
+        ty: ArtifactTypeId,
+        fields: Vec<CallableProductFieldV1>,
+        blocked: Option<CallableBlockReasonV1>,
     },
 }
 impl Wire for CallablePatternV1 {
@@ -166,6 +330,41 @@ impl Wire for CallablePatternV1 {
                 out.write_u8(9);
                 entries.write(out)?;
             }
+            Self::Product { owner, ty, fields, blocked } => {
+                out.write_u8(10);
+                owner.write(out)?;
+                ty.write(out)?;
+                fields.write(out)?;
+                blocked.write(out)?;
+            }
+            Self::TypeTest {
+                binding,
+                name,
+                knowledge,
+                subject_type,
+                target_type,
+                classification,
+            } => {
+                out.write_u8(11);
+                binding.write(out)?;
+                name.write(out)?;
+                knowledge.write(out)?;
+                subject_type.write(out)?;
+                target_type.write(out)?;
+                // V35 originally encoded blocked evidence as a false sentinel plus
+                // a reason. Keep that byte layout, not that semantic representation.
+                match classification {
+                    Ok(checked) => {
+                        checked.write(out)?;
+                        Option::<CallableBlockReasonV1>::None.write(out)?;
+                    }
+                    Err(reason) => {
+                        CallableTypeTestClassificationV1::ProvenFalse.write(out)?;
+                        out.write_u8(1);
+                        reason.write(out)?;
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -203,12 +402,30 @@ impl Wire for CallablePatternV1 {
                 8 => Self::Map {
                     entries: Vec::<CallableMapPatternV1>::read(input)?,
                 },
-                9 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V10) =>
-                {
-                    Self::TupleCoordinates {
-                        entries: Vec::<CallableTuplePatternEntryV1>::read(input)?,
-                    }
-                }
+                9 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V10) => Self::TupleCoordinates {
+                    entries: Vec::<CallableTuplePatternEntryV1>::read(input)?,
+                },
+                10 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V33) => Self::Product {
+                    owner: StableDeclarationRef::read(input)?,
+                    ty: ArtifactTypeId::read(input)?,
+                    fields: Vec::<CallableProductFieldV1>::read(input)?,
+                    blocked: Option::<CallableBlockReasonV1>::read(input)?,
+                },
+                11 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V35) => Self::TypeTest {
+                    binding: u32::read(input)?,
+                    name: Box::<str>::read(input)?,
+                    knowledge: TypeKnowledgeV1::read(input)?,
+                    subject_type: ArtifactTypeId::read(input)?,
+                    target_type: ArtifactTypeId::read(input)?,
+                    classification: {
+                        let checked = CallableTypeTestClassificationV1::read(input)?;
+                        match Option::<CallableBlockReasonV1>::read(input)? {
+                            None => Ok(checked),
+                            Some(reason) if checked == CallableTypeTestClassificationV1::ProvenFalse => Err(reason),
+                            Some(_) => return Err(crate::CodecError::CorruptedData("blocked type pattern also carries checked membership".into()).into()),
+                        }
+                    },
+                },
                 _ => return Err(crate::CodecError::CorruptedData("invalid CallablePatternV1 tag for semantic-world schema".into()).into()),
             })
         })
@@ -224,6 +441,17 @@ record!(CallableTuplePatternEntryV1 {
     child: Box<CallablePatternV1>
 });
 record!(CallableVariantCandidateV1 { variant: StableVariantRef, exact_case: ArtifactTypeId, fields: Vec<CallableFieldPatternV1>, proof: CallableBranchProofV1, case_instantiation: Option<CallableCaseInstantiationV1> });
+tagged!(CallableProductCoordinateV1 {
+    0 => Positional { index: u32 },
+    1 => Labeled { label: Box<str> },
+    2 => Key { label: Box<str> },
+});
+record!(CallableProductFieldV1 {
+    component: u32,
+    coordinate: CallableProductCoordinateV1,
+    ty: ArtifactTypeId,
+    child: Box<CallablePatternV1>
+});
 record!(CallableFieldPatternV1 { variant: StableVariantRef, field: u32, field_type: TypeKnowledgeV1, local_type: Option<CallableLocalTypeV1>, child: Box<CallablePatternV1> });
 record!(CallableRecordPatternV1 { label: Box<str>, child: Box<CallablePatternV1> });
 tagged!(CallableMapPatternKeyV1 {
@@ -247,7 +475,33 @@ tagged!(CallableExhaustivenessV1 { 0 => Proven, 1 => Missing { witnesses: Vec<Ca
 record!(CallableMatchArmV1 { arm_index: u32, pattern: CallablePatternV1, reachable_space: CallablePatternSpaceV1, residual_after: CallablePatternSpaceV1,
     bindings: Vec<CallablePatternBindingV1>, proof: CallableBranchProofV1, usefulness: CallablePatternUsefulnessV1, branch_result: TypeKnowledgeV1 });
 record!(CallableMatchResolutionV1 { expression: u32, scrutinee: TypeKnowledgeV1, initial_space: CallablePatternSpaceV1, arms: Vec<CallableMatchArmV1>, result: TypeKnowledgeV1, exhaustiveness: CallableExhaustivenessV1 });
-tagged!(CallablePatternSiteKindV1 { 0 => IfLet, 1 => WhileLet, 2 => ForLane });
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallablePatternSiteKindV1 {
+    IfLet,
+    WhileLet,
+    ForLane,
+    Declaration,
+}
+impl Wire for CallablePatternSiteKindV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(match self {
+            Self::IfLet => 0,
+            Self::WhileLet => 1,
+            Self::ForLane => 2,
+            Self::Declaration => 3,
+        });
+        Ok(())
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        Ok(match input.reader.read_u8()? {
+            0 => Self::IfLet,
+            1 => Self::WhileLet,
+            2 => Self::ForLane,
+            3 if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V34) => Self::Declaration,
+            _ => return Err(crate::CodecError::CorruptedData("invalid callable pattern site kind for semantic-world schema".into()).into()),
+        })
+    }
+}
 record!(CallablePatternSiteResolutionV1 { ordinal: u32, kind: CallablePatternSiteKindV1, range: SpanV1, subject: TypeKnowledgeV1, pattern: CallablePatternV1, bindings: Vec<CallablePatternBindingV1>, usefulness: CallablePatternUsefulnessV1 });
 
 impl CallableAnalysisRecordV1 {
@@ -336,10 +590,197 @@ pub(super) fn validate_callable_proofs(
     )
 }
 
+#[derive(Clone, Copy)]
+struct ProofGraphView<'a> {
+    scopes: &'a [CallableProofScopeV1],
+    rigids: &'a [CallableRigidV1],
+}
+
+impl<'a> From<&'a CallableProofGraphV1> for ProofGraphView<'a> {
+    fn from(graph: &'a CallableProofGraphV1) -> Self {
+        Self {
+            scopes: &graph.scopes,
+            rigids: &graph.rigids,
+        }
+    }
+}
+
+impl<'a> From<&'a StaticDefinitionProofGraphV1> for ProofGraphView<'a> {
+    fn from(graph: &'a StaticDefinitionProofGraphV1) -> Self {
+        Self {
+            scopes: &graph.scopes,
+            rigids: &graph.rigids,
+        }
+    }
+}
+
+fn validate_proof_graph_entries(check: &mut ProofValidator<'_>, graph: ProofGraphView<'_>) -> Result<(), ArtifactError> {
+    for (index, scope) in graph.scopes.iter().enumerate() {
+        check.row(0)?;
+        if scope.parent.is_some_and(|parent| parent as usize >= index) {
+            return Err(invalid("callable proof scope parent is absent, cyclic, or noncanonical"));
+        }
+    }
+    for rigid in graph.rigids {
+        check.row(0)?;
+        check.scope(rigid.scope)?;
+        if let Some(world) = check.world {
+            if rigid.kind.0 as usize >= world.type_graph.kinds.len() {
+                return Err(invalid("callable proof rigid kind is absent"));
+            }
+            if let CallableRigidOriginV1::VariantParameter { variant, parameter } = &rigid.origin {
+                check.variant(variant)?;
+                let parameter = check.parameter(*parameter)?;
+                if let Some(parameter) = parameter {
+                    let constructor_owns_parameter = world
+                        .structural
+                        .variant_contracts()
+                        .iter()
+                        .find(|row| &row.variant == variant)
+                        .and_then(|row| row.constructor.as_ref())
+                        .and_then(|constructor| constructor.generic_signature.as_ref())
+                        .is_some_and(|signature| {
+                            signature.parameters.contains(match &rigid.origin {
+                                CallableRigidOriginV1::VariantParameter { parameter, .. } => parameter,
+                                _ => unreachable!(),
+                            })
+                        });
+                    if parameter.kind != rigid.kind || !constructor_owns_parameter {
+                        return Err(invalid("callable proof rigid origin is not a parameter of its variant constructor"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn mark_wire_pattern_bindings(pattern: &CallablePatternV1, seen: &mut [bool]) {
+    match pattern {
+        CallablePatternV1::Wildcard | CallablePatternV1::Char { .. } => {}
+        CallablePatternV1::Binding { binding, .. } | CallablePatternV1::TypeTest { binding, .. } => {
+            if let Some(slot) = seen.get_mut(*binding as usize) {
+                *slot = true;
+            }
+        }
+        CallablePatternV1::Variant { candidates, .. } => {
+            for candidate in candidates {
+                for field in &candidate.fields {
+                    mark_wire_pattern_bindings(&field.child, seen);
+                }
+            }
+        }
+        CallablePatternV1::Or { alternatives } | CallablePatternV1::Tuple { elements: alternatives } => {
+            for child in alternatives {
+                mark_wire_pattern_bindings(child, seen);
+            }
+        }
+        CallablePatternV1::List { prefix, rest } => {
+            for child in prefix {
+                mark_wire_pattern_bindings(child, seen);
+            }
+            if let Some(rest) = rest {
+                mark_wire_pattern_bindings(rest, seen);
+            }
+        }
+        CallablePatternV1::Record { fields } => {
+            for field in fields {
+                mark_wire_pattern_bindings(&field.child, seen);
+            }
+        }
+        CallablePatternV1::Map { entries } => {
+            for entry in entries {
+                mark_wire_pattern_bindings(&entry.child, seen);
+            }
+        }
+        CallablePatternV1::TupleCoordinates { entries } => {
+            for entry in entries {
+                mark_wire_pattern_bindings(&entry.child, seen);
+            }
+        }
+        CallablePatternV1::Product { fields, .. } => {
+            for field in fields {
+                mark_wire_pattern_bindings(&field.child, seen);
+            }
+        }
+    }
+}
+
+pub(super) fn validate_static_definition_patterns(
+    world: &SemanticWorldValidationView<'_>,
+    definition: &StaticDefinitionRecordV1,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<(), ArtifactError> {
+    let program = &definition.canonical_program;
+    let table = &program.pattern_table;
+    if table.patterns.len() > limits.max_semantic_entries_per_family {
+        return Err(invalid("canonical static program pattern table exceeds limits"));
+    }
+    let proof_world = ProofWorld {
+        type_graph: world.type_graph,
+        structural: world.structural,
+    };
+    let graph_view = table.local_proof_graph.as_ref().map(ProofGraphView::from);
+    if let Some(graph) = &table.local_proof_graph {
+        if graph.owner != definition.id {
+            return Err(invalid("static definition proof graph belongs to another declaration"));
+        }
+        let mut graph_check = ProofValidator {
+            world: Some(proof_world),
+            local_proof_graph: graph_view,
+            binding_limit: 0,
+            allow_runtime_carrier: false,
+            limits,
+            rows: 0,
+        };
+        validate_proof_graph_entries(&mut graph_check, graph.into())?;
+    }
+    let mut rows = 0usize;
+    for row in &table.patterns {
+        if row.bindings.len() > limits.max_semantic_entries_per_family {
+            return Err(invalid("canonical static pattern binding table exceeds limits"));
+        }
+        let mut slots = allocations.vector::<u32>(row.bindings.len()).map_err(ArtifactError::Allocation)?;
+        for (index, binding) in row.bindings.iter().enumerate() {
+            if usize::try_from(binding.binding).ok() != Some(index) {
+                return Err(invalid("canonical static pattern binding ordinals are not dense and ordered"));
+            }
+            if binding.slot >= program.local_count {
+                return Err(invalid("canonical static pattern binding slot exceeds local frame"));
+            }
+            slots.push(binding.slot);
+        }
+        slots.sort_unstable();
+        if slots.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(invalid("canonical static pattern maps distinct bindings to the same local slot"));
+        }
+        let mut check = ProofValidator {
+            world: Some(proof_world),
+            local_proof_graph: graph_view,
+            binding_limit: row.bindings.len(),
+            allow_runtime_carrier: false,
+            limits,
+            rows,
+        };
+        check.pattern(&row.pattern, 0)?;
+        rows = check.rows;
+        let mut seen = allocations.vector::<bool>(row.bindings.len()).map_err(ArtifactError::Allocation)?;
+        seen.resize(row.bindings.len(), false);
+        mark_wire_pattern_bindings(&row.pattern, &mut seen);
+        if seen.iter().any(|bound| !*bound) {
+            return Err(invalid("canonical static pattern binding table contains an unreferenced binding"));
+        }
+    }
+    Ok(())
+}
+
 fn validate_proofs(world: Option<ProofWorld<'_>>, record: CallableAnalysisProofView<'_>, limits: &ValidationLimits) -> Result<usize, ArtifactError> {
     let mut check = ProofValidator {
         world,
-        record,
+        local_proof_graph: record.local_proof_graph.map(ProofGraphView::from),
+        binding_limit: record.bindings.len(),
+        allow_runtime_carrier: true,
         limits,
         rows: 0,
     };
@@ -347,43 +788,7 @@ fn validate_proofs(world: Option<ProofWorld<'_>>, record: CallableAnalysisProofV
         if &graph.owner != record.callable {
             return Err(invalid("callable proof graph belongs to another callable"));
         }
-        for (index, scope) in graph.scopes.iter().enumerate() {
-            check.row(0)?;
-            if scope.parent.is_some_and(|parent| parent as usize >= index) {
-                return Err(invalid("callable proof scope parent is absent, cyclic, or noncanonical"));
-            }
-        }
-        for rigid in &graph.rigids {
-            check.row(0)?;
-            check.scope(rigid.scope)?;
-            if let Some(world) = world {
-                if rigid.kind.0 as usize >= world.type_graph.kinds.len() {
-                    return Err(invalid("callable proof rigid kind is absent"));
-                }
-                if let CallableRigidOriginV1::VariantParameter { variant, parameter } = &rigid.origin {
-                    check.variant(variant)?;
-                    let parameter = check.parameter(*parameter)?;
-                    if let Some(parameter) = parameter {
-                        let constructor_owns_parameter = world
-                            .structural
-                            .variant_contracts()
-                            .iter()
-                            .find(|row| &row.variant == variant)
-                            .and_then(|row| row.constructor.as_ref())
-                            .and_then(|constructor| constructor.generic_signature.as_ref())
-                            .is_some_and(|signature| {
-                                signature.parameters.contains(match &rigid.origin {
-                                    CallableRigidOriginV1::VariantParameter { parameter, .. } => parameter,
-                                    _ => unreachable!(),
-                                })
-                            });
-                        if parameter.kind != rigid.kind || !constructor_owns_parameter {
-                            return Err(invalid("callable proof rigid origin is not a parameter of its variant constructor"));
-                        }
-                    }
-                }
-            }
-        }
+        validate_proof_graph_entries(&mut check, graph.into())?;
     }
     if record.match_resolutions.windows(2).any(|pair| pair[0].expression >= pair[1].expression) {
         return Err(invalid("callable match expressions are not canonical"));
@@ -429,6 +834,7 @@ fn validate_proofs(world: Option<ProofWorld<'_>>, record: CallableAnalysisProofV
                     CallablePatternSiteKindV1::IfLet => 0,
                     CallablePatternSiteKindV1::WhileLet => 1,
                     CallablePatternSiteKindV1::ForLane => 2,
+                    CallablePatternSiteKindV1::Declaration => 3,
                 },
                 site.range.start,
                 site.range.end,
@@ -440,13 +846,58 @@ fn validate_proofs(world: Option<ProofWorld<'_>>, record: CallableAnalysisProofV
         check.knowledge(&site.subject)?;
         check.pattern(&site.pattern, 0)?;
         check.bindings(&site.bindings)?;
+        if site.kind == CallablePatternSiteKindV1::Declaration {
+            validate_declaration_pattern_site(site)?;
+        }
     }
     Ok(check.rows)
 }
 
+/// Declaration sites are not a general refutable-pattern execution lane.
+/// Called only after ordinary recursive proof validation has enforced limits.
+fn validate_declaration_pattern_site(site: &CallablePatternSiteResolutionV1) -> Result<(), ArtifactError> {
+    let TypeKnowledgeV1::Known { ty, .. } = &site.subject else {
+        return Err(invalid("declaration pattern has no established subject type"));
+    };
+    if !matches!(&site.pattern, CallablePatternV1::Product { .. }) || site.usefulness != CallablePatternUsefulnessV1::Useful {
+        return Err(invalid("declaration pattern lacks an irrefutable product root"));
+    }
+    fn visit(pattern: &CallablePatternV1, expected: ArtifactTypeId, bindings: &[CallablePatternBindingV1], count: &mut usize) -> Result<(), ArtifactError> {
+        match pattern {
+            CallablePatternV1::Wildcard => Ok(()),
+            CallablePatternV1::Binding { binding, name, knowledge } => {
+                if !matches!(knowledge, TypeKnowledgeV1::Known { ty, .. } if *ty == expected)
+                    || !bindings
+                        .get(*count)
+                        .is_some_and(|row| row.binding == *binding && row.name == *name && row.knowledge == *knowledge)
+                {
+                    return Err(invalid("declaration binding disagrees with product observation authority"));
+                }
+                *count += 1;
+                Ok(())
+            }
+            CallablePatternV1::Product { ty, fields, blocked: None, .. } if *ty == expected => {
+                for field in fields {
+                    visit(&field.child, field.ty, bindings, count)?;
+                }
+                Ok(())
+            }
+            _ => Err(invalid("declaration pattern contains a refutable or blocked observation")),
+        }
+    }
+    let mut count = 0;
+    visit(&site.pattern, *ty, &site.bindings, &mut count)?;
+    if count != site.bindings.len() {
+        return Err(invalid("declaration site has unobserved bindings"));
+    }
+    Ok(())
+}
+
 struct ProofValidator<'a> {
     world: Option<ProofWorld<'a>>,
-    record: CallableAnalysisProofView<'a>,
+    local_proof_graph: Option<ProofGraphView<'a>>,
+    binding_limit: usize,
+    allow_runtime_carrier: bool,
     limits: &'a ValidationLimits,
     rows: usize,
 }
@@ -502,16 +953,13 @@ impl ProofValidator<'_> {
         Ok(())
     }
     fn scope(&self, ordinal: u32) -> Result<(), ArtifactError> {
-        if self.record.local_proof_graph.is_none_or(|graph| ordinal as usize >= graph.scopes.len()) {
+        if self.local_proof_graph.is_none_or(|graph| ordinal as usize >= graph.scopes.len()) {
             return Err(invalid("callable proof scope is absent"));
         }
         Ok(())
     }
     fn rigid(&self, ordinal: u32, scope: Option<u32>) -> Result<(), ArtifactError> {
-        let graph = self
-            .record
-            .local_proof_graph
-            .ok_or_else(|| invalid("callable proof rigid has no owning graph"))?;
+        let graph = self.local_proof_graph.ok_or_else(|| invalid("callable proof rigid has no owning graph"))?;
         let rigid = graph.rigids.get(ordinal as usize).ok_or_else(|| invalid("callable proof rigid is absent"))?;
         if let Some(mut current) = scope {
             let mut visible = false;
@@ -572,7 +1020,7 @@ impl ProofValidator<'_> {
                 self.variant(variant)?;
                 self.local(enum_type, scope, depth + 1)?;
             }
-            CallableLocalTypeV1::Union { members } => {
+            CallableLocalTypeV1::Union { members } | CallableLocalTypeV1::Intersection { members } => {
                 for term in members {
                     self.local(term, scope, depth + 1)?;
                 }
@@ -664,7 +1112,7 @@ impl ProofValidator<'_> {
     fn bindings(&mut self, bindings: &[CallablePatternBindingV1]) -> Result<(), ArtifactError> {
         for (index, binding) in bindings.iter().enumerate() {
             self.row(0)?;
-            if binding.binding as usize >= self.record.bindings.len()
+            if binding.binding as usize >= self.binding_limit
                 || bindings[..index].iter().any(|other| other.binding == binding.binding)
                 || binding.source.start > binding.source.end
             {
@@ -688,11 +1136,83 @@ impl ProofValidator<'_> {
                 }
             }
             CallablePatternV1::Binding { binding, name, knowledge } => {
-                if *binding as usize >= self.record.bindings.len() {
+                if *binding as usize >= self.binding_limit {
                     return Err(invalid("callable pattern binding references another owner"));
                 }
                 self.text(name)?;
                 self.knowledge(knowledge)?;
+            }
+            CallablePatternV1::TypeTest {
+                binding,
+                name,
+                knowledge,
+                subject_type,
+                target_type,
+                classification,
+            } => {
+                if *binding as usize >= self.binding_limit {
+                    return Err(invalid("callable type-pattern binding references another owner"));
+                }
+                self.text(name)?;
+                self.knowledge(knowledge)?;
+                self.ty(*subject_type)?;
+                self.ty(*target_type)?;
+                match classification {
+                    Err(reason) => self.reason(reason)?,
+                    Ok(CallableTypeTestClassificationV1::ProvenTrue | CallableTypeTestClassificationV1::ProvenFalse) => {}
+                    Ok(CallableTypeTestClassificationV1::NominalAncestry { classes }) => {
+                        if classes.is_empty() {
+                            return Err(invalid("runtime type-pattern nominal ancestry is empty"));
+                        }
+                        if let Some(world) = self.world {
+                            for class in classes {
+                                if !world.structural.has_declaration_or_upstream(class) {
+                                    return Err(invalid("runtime type-pattern class is absent"));
+                                }
+                            }
+                        }
+                    }
+                    Ok(CallableTypeTestClassificationV1::Reified { target, .. }) => {
+                        self.ty(*target)?;
+                        if *target != *target_type {
+                            return Err(invalid("reified type-pattern target disagrees with formed target"));
+                        }
+                    }
+                    Ok(CallableTypeTestClassificationV1::Surface { classes, surfaces, .. }) => {
+                        if surfaces.is_empty() {
+                            return Err(invalid("runtime type-pattern surface classification is empty"));
+                        }
+                        if let Some(world) = self.world {
+                            for class in classes {
+                                if !world.structural.has_declaration_or_upstream(class) {
+                                    return Err(invalid("runtime type-pattern surface class is absent"));
+                                }
+                            }
+                        }
+                        for surface in surfaces {
+                            self.ty(*surface)?;
+                        }
+                    }
+                    Ok(CallableTypeTestClassificationV1::RuntimeCarrier {
+                        binding: target_binding,
+                        carrier_type,
+                        bound,
+                        viewer,
+                    }) => {
+                        if !self.allow_runtime_carrier {
+                            return Err(invalid("runtime carrier type pattern is not permitted in a static definition"));
+                        }
+                        if *target_binding as usize >= self.binding_limit {
+                            return Err(invalid("runtime type-pattern carrier binding references another owner"));
+                        }
+                        self.ty(*carrier_type)?;
+                        self.ty(*bound)?;
+                        if *bound != *target_type {
+                            return Err(invalid("runtime type-pattern carrier bound disagrees with target type"));
+                        }
+                        let _ = viewer;
+                    }
+                }
             }
             CallablePatternV1::Variant {
                 owner,
@@ -753,7 +1273,7 @@ impl ProofValidator<'_> {
                             self.row(depth)?;
                             self.parameter(binder.parameter)?;
                             self.rigid(binder.rigid, Some(case.scope))?;
-                            let rigid = &self.record.local_proof_graph.expect("scope validated").rigids[binder.rigid as usize];
+                            let rigid = &self.local_proof_graph.expect("scope validated").rigids[binder.rigid as usize];
                             if rigid.scope != case.scope
                                 || !matches!(&rigid.origin, CallableRigidOriginV1::VariantParameter { variant, parameter } if variant == &case.variant && parameter == &binder.parameter)
                             {
@@ -796,6 +1316,90 @@ impl ProofValidator<'_> {
             CallablePatternV1::Or { alternatives } | CallablePatternV1::Tuple { elements: alternatives } => {
                 for pattern in alternatives {
                     self.pattern(pattern, depth + 1)?;
+                }
+            }
+            CallablePatternV1::Product { owner, ty, fields, blocked } => {
+                self.ty(*ty)?;
+                if let Some(world) = self.world {
+                    use crate::semantic::type_store::TypeV1;
+                    let form = &world.type_graph.types[ty.0 as usize].form;
+                    let origin = match form {
+                        TypeV1::Applied { origin, .. } => {
+                            &world
+                                .type_graph
+                                .types
+                                .get(origin.0 as usize)
+                                .ok_or_else(|| invalid("product pattern origin is absent"))?
+                                .form
+                        }
+                        _ => form,
+                    };
+                    if !matches!(origin, TypeV1::Nominal { declaration } if declaration == owner) {
+                        return Err(invalid("product pattern type does not name its owner"));
+                    }
+                    if let Some(info) = world.structural.data_contracts().iter().find(|info| &info.owner == owner) {
+                        use crate::semantic::aggregates::{DataProductContributionV1, DataShapeV1};
+                        if info.static_data.is_some()
+                            || info
+                                .shape_contributions
+                                .iter()
+                                .any(|item| matches!(item, DataProductContributionV1::Expansion { .. }))
+                        {
+                            if blocked.is_none() {
+                                return Err(invalid("unsupported product pattern declaration"));
+                            }
+                        }
+                        if blocked.is_none() && fields.len() != info.components.iter().filter(|field| !field.local_name.starts_with('_')).count() {
+                            return Err(invalid("product pattern is incomplete for its projection"));
+                        }
+                        for field in fields {
+                            let component = info
+                                .components
+                                .get(field.component as usize)
+                                .filter(|component| !component.local_name.starts_with('_'))
+                                .ok_or_else(|| invalid("product pattern component is not observable"))?;
+                            let coordinate_matches = match (&info.shape, &field.coordinate) {
+                                (DataShapeV1::Tuple, CallableProductCoordinateV1::Positional { index }) => {
+                                    component.external_label.is_none()
+                                        && *index as usize
+                                            == info.components[..field.component as usize]
+                                                .iter()
+                                                .filter(|c| c.external_label.is_none() && !c.local_name.starts_with('_'))
+                                                .count()
+                                }
+                                (DataShapeV1::Tuple, CallableProductCoordinateV1::Labeled { label }) => {
+                                    component.external_label.as_deref() == Some(label.as_ref())
+                                }
+                                (DataShapeV1::Record, CallableProductCoordinateV1::Key { label }) => {
+                                    component.external_label.as_deref().unwrap_or(&component.local_name) == label.as_ref()
+                                }
+                                _ => false,
+                            };
+                            if !coordinate_matches {
+                                return Err(invalid("product pattern coordinate does not identify its component"));
+                            }
+                        }
+                    } else if !world.structural.is_upstream(owner) {
+                        return Err(invalid("product pattern owner is absent"));
+                    }
+                }
+                if let Some(reason) = blocked {
+                    self.reason(reason)?;
+                }
+                for (index, field) in fields.iter().enumerate() {
+                    self.row(depth)?;
+                    if fields[..index]
+                        .iter()
+                        .any(|prior| prior.component == field.component || prior.coordinate == field.coordinate)
+                    {
+                        return Err(invalid("product pattern coordinate is duplicated"));
+                    }
+                    match &field.coordinate {
+                        CallableProductCoordinateV1::Positional { .. } => {}
+                        CallableProductCoordinateV1::Labeled { label } | CallableProductCoordinateV1::Key { label } => self.text(label)?,
+                    }
+                    self.ty(field.ty)?;
+                    self.pattern(&field.child, depth + 1)?;
                 }
             }
             CallablePatternV1::TupleCoordinates { entries } => {
@@ -915,6 +1519,122 @@ mod tests {
     use super::*;
 
     #[test]
+    fn declaration_pattern_site_tag_is_gated_at_v34() {
+        let mut writer = BinaryWriter::new();
+        CallablePatternSiteKindV1::Declaration.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in [super::super::SEMANTIC_WORLD_SCHEMA_V33, super::super::SEMANTIC_WORLD_SCHEMA_V34] {
+            let mut budget = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut budget,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = CallablePatternSiteKindV1::read(&mut input);
+            if schema < super::super::SEMANTIC_WORLD_SCHEMA_V34 {
+                assert!(decoded.is_err());
+            } else {
+                assert_eq!(decoded.unwrap(), CallablePatternSiteKindV1::Declaration);
+            }
+        }
+    }
+
+    #[test]
+    fn type_test_pattern_tag_is_gated_at_v35() {
+        let pattern = CallablePatternV1::TypeTest {
+            binding: 0,
+            name: "value".into(),
+            knowledge: TypeKnowledgeV1::Known {
+                ty: ArtifactTypeId(1),
+                status: EvidenceStatusV1::Established,
+                origin: EvidenceOriginV1::PatternDecomposition,
+                provenance: EvidenceSetV1 {
+                    ranges: Vec::new(),
+                    descriptions: Vec::new(),
+                },
+            },
+            subject_type: ArtifactTypeId(1),
+            target_type: ArtifactTypeId(2),
+            classification: Ok(CallableTypeTestClassificationV1::ProvenTrue),
+        };
+        let mut writer = BinaryWriter::new();
+        pattern.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in [super::super::SEMANTIC_WORLD_SCHEMA_V34, super::super::SEMANTIC_WORLD_SCHEMA_V35] {
+            let mut budget = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut budget,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = CallablePatternV1::read(&mut input);
+            if schema < super::super::SEMANTIC_WORLD_SCHEMA_V35 {
+                assert!(decoded.is_err(), "schema V{schema} must reject type-test patterns");
+            } else {
+                assert_eq!(decoded.unwrap(), pattern);
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
+
+    #[test]
+    fn blocked_type_test_pattern_round_trips_without_checked_membership() {
+        let pattern = CallablePatternV1::TypeTest {
+            binding: 0,
+            name: "value".into(),
+            knowledge: TypeKnowledgeV1::Known {
+                ty: ArtifactTypeId(1),
+                status: EvidenceStatusV1::Established,
+                origin: EvidenceOriginV1::PatternDecomposition,
+                provenance: EvidenceSetV1 {
+                    ranges: Vec::new(),
+                    descriptions: Vec::new(),
+                },
+            },
+            subject_type: ArtifactTypeId(1),
+            target_type: ArtifactTypeId(1),
+            classification: Err(CallableBlockReasonV1::SuppressedDependency),
+        };
+        let mut writer = BinaryWriter::new();
+        pattern.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        let mut budget = AllocationBudget::new(1 << 20);
+        let mut input = Decode {
+            reader: BinaryReader::new(&bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut budget,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(super::super::SEMANTIC_WORLD_SCHEMA_V35),
+        };
+        assert_eq!(CallablePatternV1::read(&mut input).unwrap(), pattern);
+        assert!(!input.reader.has_remaining());
+
+        // Reject an artifact that combines positive proof and blocked evidence.
+        // Last three bytes: false tag, Some tag, SuppressedDependency tag.
+        let mut malformed = bytes.clone();
+        let classification_tag = malformed.len() - 3;
+        assert_eq!(&malformed[classification_tag..], &[1, 1, 9]);
+        malformed[classification_tag] = 0;
+        let mut budget = AllocationBudget::new(1 << 20);
+        let mut input = Decode {
+            reader: BinaryReader::new(&malformed),
+            limits: ValidationLimits::default(),
+            allocations: &mut budget,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(super::super::SEMANTIC_WORLD_SCHEMA_V35),
+        };
+        assert!(CallablePatternV1::read(&mut input).is_err());
+    }
+
+    #[test]
     fn tuple_coordinate_pattern_accepts_every_supported_schema_since_v10() {
         let pattern = CallablePatternV1::TupleCoordinates {
             entries: vec![CallableTuplePatternEntryV1 {
@@ -1008,5 +1728,115 @@ mod tests {
             semantic_world_schema: None,
         };
         assert!(CallableLocalTypeV1::read(&mut decode).is_err());
+    }
+
+    #[test]
+    fn callable_local_intersection_tag_is_gated_at_v43() {
+        let term = CallableLocalTypeV1::Intersection {
+            members: vec![
+                CallableLocalTypeV1::Rigid { rigid: 1 },
+                CallableLocalTypeV1::Canonical { ty: ArtifactTypeId(2) },
+            ],
+        };
+        let mut writer = BinaryWriter::new();
+        term.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+
+        for schema in [super::super::SEMANTIC_WORLD_SCHEMA_V42, super::super::SEMANTIC_WORLD_SCHEMA_V43] {
+            let mut budget = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut budget,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = CallableLocalTypeV1::read(&mut input);
+            if schema < super::super::SEMANTIC_WORLD_SCHEMA_V43 {
+                assert!(decoded.is_err(), "schema V{schema} must reject local intersection");
+            } else {
+                assert_eq!(decoded.unwrap(), term);
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
+
+    #[test]
+    fn runtime_carrier_type_test_tag_is_gated_at_v37_and_validated_in_patterns() {
+        use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
+
+        let viewer = StableModuleRef {
+            project: StableProjectRef::Builtin {
+                namespace: "universe".into(),
+                version: "0.1.0".into(),
+            },
+            path: Box::new(["test".into()]),
+        };
+        let carrier = CallableTypeTestClassificationV1::RuntimeCarrier {
+            binding: 0,
+            carrier_type: ArtifactTypeId(2),
+            bound: ArtifactTypeId(1),
+            viewer,
+        };
+        let mut writer = BinaryWriter::new();
+        carrier.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in [super::super::SEMANTIC_WORLD_SCHEMA_V36, super::super::SEMANTIC_WORLD_SCHEMA_V37] {
+            let mut budget = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut budget,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = CallableTypeTestClassificationV1::read(&mut input);
+            if schema < super::super::SEMANTIC_WORLD_SCHEMA_V37 {
+                assert!(decoded.is_err(), "schema V{schema} must reject RuntimeCarrier classification");
+            } else {
+                assert_eq!(decoded.unwrap(), carrier);
+                assert!(!input.reader.has_remaining());
+            }
+        }
+
+        // RuntimeCarrier type patterns decode under V37 and retain their classification.
+        let pattern = CallablePatternV1::TypeTest {
+            binding: 0,
+            name: "value".into(),
+            knowledge: TypeKnowledgeV1::Known {
+                ty: ArtifactTypeId(1),
+                status: EvidenceStatusV1::Established,
+                origin: EvidenceOriginV1::PatternDecomposition,
+                provenance: EvidenceSetV1 {
+                    ranges: Vec::new(),
+                    descriptions: Vec::new(),
+                },
+            },
+            subject_type: ArtifactTypeId(1),
+            target_type: ArtifactTypeId(1),
+            classification: Ok(carrier),
+        };
+        let mut writer = BinaryWriter::new();
+        pattern.write(&mut writer).unwrap();
+        let pattern_bytes = writer.into_vec();
+        let mut budget = AllocationBudget::new(1 << 20);
+        let mut input = Decode {
+            reader: BinaryReader::new(&pattern_bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut budget,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(super::super::SEMANTIC_WORLD_SCHEMA_V37),
+        };
+        let decoded_pattern = CallablePatternV1::read(&mut input).expect("wire decode succeeds under V37");
+        assert!(matches!(
+            decoded_pattern,
+            CallablePatternV1::TypeTest {
+                classification: Ok(CallableTypeTestClassificationV1::RuntimeCarrier { .. }),
+                ..
+            }
+        ));
     }
 }

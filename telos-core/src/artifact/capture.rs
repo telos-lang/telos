@@ -832,6 +832,7 @@ impl ExecutableImageCapture {
             spans: Vec::new(),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
         });
@@ -849,6 +850,7 @@ impl ExecutableImageCapture {
             crate::artifact::semantic::ChunkSideTables {
                 send_sites: &callable.chunk.send_sites,
                 proxy_creation_sites: &callable.chunk.proxy_creation_sites,
+                family_restriction_sites: &callable.chunk.family_restriction_sites,
                 type_test_surfaces: &callable.chunk.type_test_surfaces,
                 resolved_call_environments: &callable.chunk.resolved_call_environments,
                 variant_constructions: &callable.chunk.variant_constructions,
@@ -867,6 +869,7 @@ impl ExecutableImageCapture {
             semantics,
             send_sites: projected_semantics.send_sites,
             proxy_creation_sites: projected_semantics.proxy_creation_sites,
+            family_restriction_sites: projected_semantics.family_restriction_sites,
             resolved_call_environments: projected_semantics.resolved_call_environments,
             variant_constructions: projected_semantics.variant_constructions,
         };
@@ -1443,7 +1446,21 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v20() {
+        self.image.compatibility = if self.image.requires_executable_schema_v27() {
+            ExecutableCompatibilityV1::current_v27(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v26() {
+            ExecutableCompatibilityV1::current_v26(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v25() {
+            ExecutableCompatibilityV1::current_v25(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v24() {
+            ExecutableCompatibilityV1::current_v24(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v23() {
+            ExecutableCompatibilityV1::current_v23(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v22() {
+            ExecutableCompatibilityV1::current_v22(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v21() {
+            ExecutableCompatibilityV1::current_v21(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v20() {
             ExecutableCompatibilityV1::current_v20(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v19() {
             ExecutableCompatibilityV1::current_v19(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
@@ -1865,6 +1882,7 @@ fn project_materialization_descriptor(
                 DeferredStructuralKind::Data => PortableDeferredStructuralKindV1::Data,
                 DeferredStructuralKind::Variant => PortableDeferredStructuralKindV1::Variant,
                 DeferredStructuralKind::Pack => PortableDeferredStructuralKindV1::Pack,
+                DeferredStructuralKind::Type => PortableDeferredStructuralKindV1::Type,
             },
         },
         M::Unsupported(reason) => P::Unsupported { reason: reason.clone() },
@@ -1959,6 +1977,10 @@ fn project_static_descriptor(
             dynamic_type: dynamic_type
                 .map(|r| projector.runtime_type_recipe(crate::typing::RuntimeTypeRecipe::Closed(r)))
                 .transpose()?,
+        },
+        S::TypeValue { recipe, certify_test } => P::TypeValue {
+            recipe: projector.runtime_type_recipe(*recipe)?,
+            certify_test: *certify_test,
         },
     })
 }
@@ -2292,10 +2314,12 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
         type_tests: Vec::new(),
+        runtime_test_carriers: Vec::new(),
         exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         proxy_creation_specs: Vec::new(),
+        family_restriction_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
         variant_constructions: Vec::new(),
         provenance: None,
@@ -2317,6 +2341,8 @@ fn object_kind(object: &Object) -> &'static str {
         Object::Array(_) => "array",
         Object::Vector(_) => "vector",
         Object::Buffer(_) => "buffer",
+        Object::BoundedStorage(_) => "bounded storage",
+        Object::FrozenStorage(_) => "frozen storage",
         Object::Slice(_) => "slice",
         Object::ArrayLiteralBuilder(_) => "array literal builder",
         Object::Fiber(_) => "fiber",
@@ -2358,6 +2384,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::AttributeLayoutSlot(_) => "attribute layout slot",
         Object::StorageCell(_) => "storage cell capability",
         Object::AdtCase(_) => "ADT case",
+        Object::OptionSome(_) => "boxed option some",
         Object::Data(_) => "data instance",
         Object::AssociatedFamily(_) => "associated family",
         Object::Existential(_) => "existential carrier",

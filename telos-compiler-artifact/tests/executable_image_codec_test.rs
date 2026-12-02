@@ -76,12 +76,14 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         existential_family_members: Vec::new(),
         family_operations: Vec::new(),
         family_candidate_sets: Vec::new(),
+        family_restriction_specs: Vec::new(),
         trait_invocations: Vec::new(),
         trait_requirement_invocations: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
         type_tests: Vec::new(),
+        runtime_test_carriers: Vec::new(),
         exact_value_types: Vec::new(),
         proxy_creation_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
@@ -124,6 +126,7 @@ fn image() -> ExecutableImageV1 {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            family_restriction_sites: Vec::new(),
             variant_constructions: Vec::new(),
         }],
         constants: Vec::new(),
@@ -1438,7 +1441,6 @@ fn generalized_family_acquisition_requires_schema_nineteen_and_abi_ten() {
     assert!(original.encode().is_err());
 }
 
-
 #[test]
 fn unbound_family_instruction_round_trips_and_requires_schema_twenty() {
     use telos_compiler_artifact::executable::instruction::PortableFamilyKindV1;
@@ -1506,4 +1508,70 @@ fn unbound_family_instruction_round_trips_and_requires_schema_twenty() {
         callable: false,
     };
     assert!(bad_inventory.encode().unwrap_err().to_string().contains("invalid unbound Family operand"));
+}
+
+#[test]
+fn runtime_test_carrier_instructions_round_trip_and_require_schema_twenty_two() {
+    use telos_compiler_artifact::executable::semantic::{
+        PortableRuntimeTestCarrierV1, PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1,
+    };
+
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v21(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    original.semantic_pools[0]
+        .type_recipes
+        .push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    original.semantic_pools[0].runtime_test_carriers.push(PortableRuntimeTestCarrierV1 {
+        bound: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
+        result_carrier: Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) }),
+        viewer: module_ref(),
+    });
+    original.semantic_pools[0].runtime_test_carriers.push(PortableRuntimeTestCarrierV1 {
+        bound: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
+        result_carrier: None,
+        viewer: module_ref(),
+    });
+    original.prototypes[0].code = vec![
+        PortableInstructionV1::RuntimeTestAsTest { index: 0 },
+        PortableInstructionV1::RuntimeTestAdmits { index: 1 },
+        PortableInstructionV1::RuntimeTestNarrow { index: 1 },
+        PortableInstructionV1::TypeTestRuntime { index: 1, negated: true },
+        PortableInstructionV1::Return {},
+    ];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 5];
+
+    assert!(original.encode().unwrap_err().to_string().contains("schema 22"));
+
+    original.compatibility = ExecutableCompatibilityV1::current_v22(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+
+    let mut bad_abi = original;
+    bad_abi.compatibility.portable_bytecode_abi = 11;
+    assert!(bad_abi.encode().is_err());
+}
+
+#[test]
+fn reify_type_form_round_trips_and_requires_schema_twenty_three() {
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v22(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    original.semantic_pools[0]
+        .type_recipes
+        .push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    original.semantic_pools[0]
+        .exact_value_types
+        .push(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) });
+    original.prototypes[0].code = vec![PortableInstructionV1::ReifyTypeForm { index: 0 }, PortableInstructionV1::Return {}];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 2];
+    assert!(original.encode().unwrap_err().to_string().contains("schema 23"));
+    original.compatibility = ExecutableCompatibilityV1::current_v23(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+    original.compatibility.portable_bytecode_abi = 12;
+    assert!(original.encode().is_err(), "V23 requires ABI 13");
 }

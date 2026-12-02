@@ -44,23 +44,54 @@ pub fn resolve_stable_declaration(decl: &StableDeclarationRef, projects: &Projec
     Some(DeclarationId::new(module, name))
 }
 
-fn import_selector_pattern_argument(pattern: &telos_type_meta::type_node::SelectorPatternRef) -> Result<telos_common::selector::SelectorPattern, MetadataExportError> {
+fn import_selector_pattern_argument(
+    pattern: &telos_type_meta::type_node::SelectorPatternRef,
+) -> Result<telos_common::selector::SelectorPattern, MetadataExportError> {
     use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_type_meta::type_node::{SelectorKindPatternRef as Pattern, SelectorKindRef as Kind, SelectorSlotRef as Slot, TypeMemberSelectorRef as Base};
-    let base = match &pattern.base { Base::Named(name) => SelectorBase::Named(name.to_string()), Base::Subscript => SelectorBase::Subscript };
-    let kind = match &pattern.kind {
-        Pattern::AnyNamed => SelectorKindPattern::AnyNamed, Pattern::NamedAccessors => SelectorKindPattern::NamedAccessors,
-        Pattern::AnySubscript => SelectorKindPattern::AnySubscript,
-        Pattern::Exact(kind) => SelectorKindPattern::Exact(match kind { Kind::Getter => SelectorKind::Getter, Kind::Setter => SelectorKind::Setter, Kind::Method => SelectorKind::Method, Kind::SubscriptGet => SelectorKind::SubscriptGet, Kind::SubscriptSet => SelectorKind::SubscriptSet }),
+    let base = match &pattern.base {
+        Base::Named(name) => SelectorBase::Named(name.to_string()),
+        Base::Subscript => SelectorBase::Subscript,
     };
-    let slots = |slots: &[Slot]| slots.iter().map(|slot| match slot { Slot::Positional => SelectorSlot::Positional, Slot::Label(label) => SelectorSlot::Label(label.to_string()) }).collect::<Vec<_>>().into_boxed_slice();
+    let kind = match &pattern.kind {
+        Pattern::AnyNamed => SelectorKindPattern::AnyNamed,
+        Pattern::NamedAccessors => SelectorKindPattern::NamedAccessors,
+        Pattern::AnySubscript => SelectorKindPattern::AnySubscript,
+        Pattern::Exact(kind) => SelectorKindPattern::Exact(match kind {
+            Kind::Getter => SelectorKind::Getter,
+            Kind::Setter => SelectorKind::Setter,
+            Kind::Method => SelectorKind::Method,
+            Kind::SubscriptGet => SelectorKind::SubscriptGet,
+            Kind::SubscriptSet => SelectorKind::SubscriptSet,
+        }),
+    };
+    let slots = |slots: &[Slot]| {
+        slots
+            .iter()
+            .map(|slot| match slot {
+                Slot::Positional => SelectorSlot::Positional,
+                Slot::Label(label) => SelectorSlot::Label(label.to_string()),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    };
     let prefix = slots(&pattern.prefix);
     let suffix = slots(&pattern.suffix);
     let invalid = || MetadataExportError::StaticValue("invalid selector-pattern argument in metadata".into());
-    if !pattern.has_gap && let SelectorKindPattern::Exact(kind) = kind {
-        if !suffix.is_empty() { return Err(invalid()); }
+    if !pattern.has_gap
+        && let SelectorKindPattern::Exact(kind) = kind
+    {
+        if !suffix.is_empty() {
+            return Err(invalid());
+        }
         let selector = Selector::new(base, kind, prefix).map_err(|_| invalid())?;
-        return Ok(SelectorPattern { base: selector.base, kind: SelectorKindPattern::Exact(selector.kind), prefix: selector.slots, suffix, has_gap: false });
+        return Ok(SelectorPattern {
+            base: selector.base,
+            kind: SelectorKindPattern::Exact(selector.kind),
+            prefix: selector.slots,
+            suffix,
+            has_gap: false,
+        });
     }
     SelectorPattern::new(base, kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid())
 }
@@ -152,6 +183,13 @@ impl<'a> SemanticMetadataImporter<'a> {
                 }
                 self.types.union(&member_tys)
             }
+            TypeNode::Intersection(members) => {
+                let mut member_tys = Vec::with_capacity(members.len());
+                for m in members.iter() {
+                    member_tys.push(self.resolve_type(*m)?);
+                }
+                self.types.intersection(&member_tys)
+            }
             TypeNode::Applied { origin, arguments } => {
                 let origin_ty = self.resolve_type(*origin)?;
                 let mut static_args = Vec::with_capacity(arguments.len());
@@ -186,7 +224,7 @@ impl<'a> SemanticMetadataImporter<'a> {
                     .ok_or_else(|| MetadataExportError::StaticValue("unknown static type definition".into()))?;
                 let mut arguments = Vec::with_capacity(application.arguments.len());
                 for argument in application.arguments.iter().copied() {
-                    arguments.push(self.resolve_type(argument)?);
+                    arguments.push(StaticArgument::Term(self.resolve_type(argument)?));
                 }
                 self.types.intern_with_kind(
                     crate::types::store::TypeData::StaticApplication {
@@ -207,11 +245,24 @@ impl<'a> SemanticMetadataImporter<'a> {
                 self.types.recursive_surface(row_id)
             }
             TypeNode::SurfaceSelf(depth) => self.types.surface_self(*depth),
+            TypeNode::ExactCase { variant, enum_type } => {
+                let owner = resolve_stable_declaration(&variant.owner, self.projects)
+                    .ok_or_else(|| MetadataExportError::StaticValue("unknown exact-case enum declaration".into()))?;
+                let selector = telos_common::selector::Selector::try_decode_exact(&variant.selector)
+                    .map_err(|_| MetadataExportError::StaticValue("invalid exact-case variant selector".into()))?;
+                let variant_id = crate::identity::VariantId::new(owner, selector);
+                let enum_ty = self.resolve_type(*enum_type)?;
+                self.types
+                    .exact_case_type(&variant_id, enum_ty)
+                    .map_err(|error| MetadataExportError::StaticValue(format!("invalid exact-case type: {error:?}")))?
+            }
             TypeNode::Callable(callable) => {
                 let mut parameters = Vec::with_capacity(callable.parameters.len());
                 for parameter in callable.parameters.iter() {
                     if parameter.rest {
-                        return Err(MetadataExportError::StaticValue("callable metadata does not preserve the exact rest lane".into()));
+                        return Err(MetadataExportError::StaticValue(
+                            "callable metadata does not preserve the exact rest lane".into(),
+                        ));
                     }
                     parameters.push(crate::types::store::CallableParameterType {
                         label: parameter.label.clone(),
@@ -220,29 +271,53 @@ impl<'a> SemanticMetadataImporter<'a> {
                     });
                 }
                 let return_type = self.resolve_type(callable.return_type)?;
-                self.types.callable(crate::types::store::CallableType { parameters: parameters.into_boxed_slice(), return_type })
+                self.types.callable(crate::types::store::CallableType {
+                    parameters: parameters.into_boxed_slice(),
+                    return_type,
+                })
             }
             TypeNode::TypeMemberProjection(projection) => {
-                use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
+                use crate::types::type_member::{
+                    ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector,
+                };
                 use telos_type_meta::type_node::{TypeMemberArgumentRef, TypeMemberSelectorRef};
                 if !matches!(self.bundle.kinds[entry.kind.0 as usize].node, telos_type_meta::kind::KindNode::Type) {
                     return Err(MetadataExportError::StaticValue("unsupported non-Type projection metadata".into()));
                 }
                 let subject = self.resolve_type(projection.subject)?;
-                let selector = match &projection.selector { TypeMemberSelectorRef::Named(name) => TypeMemberSelector::Named(name.clone()), TypeMemberSelectorRef::Subscript => TypeMemberSelector::Subscript };
+                let selector = match &projection.selector {
+                    TypeMemberSelectorRef::Named(name) => TypeMemberSelector::Named(name.clone()),
+                    TypeMemberSelectorRef::Subscript => TypeMemberSelector::Subscript,
+                };
                 let mut arguments = Vec::with_capacity(projection.arguments.len());
                 for argument in projection.arguments.iter() {
                     arguments.push(match argument {
                         TypeMemberArgumentRef::Type(ty) => TypeMemberArgument::Type(self.resolve_type(*ty)?),
                         TypeMemberArgumentRef::ConstInt(value) => TypeMemberArgument::Const(ConstTerm::Int(value.clone())),
-                        TypeMemberArgumentRef::SelectorPattern(pattern) => TypeMemberArgument::Const(ConstTerm::SelectorPattern(import_selector_pattern_argument(pattern)?)),
+                        TypeMemberArgumentRef::SelectorPattern(pattern) => {
+                            TypeMemberArgument::Const(ConstTerm::SelectorPattern(import_selector_pattern_argument(pattern)?))
+                        }
                     });
                 }
-                let source_declaration = projection.source_declaration.as_ref().map(|source| {
-                    let owner = resolve_stable_declaration(&source.owner, self.projects).ok_or_else(|| MetadataExportError::StaticValue("unknown type-member owner".into()))?;
-                    Ok::<_, MetadataExportError>(TypeMemberDeclarationId::new(owner, TypeMemberSelector::Named(source.selector.clone())))
-                }).transpose()?;
-                self.types.type_member_projection(TypeLevelProjection { subject: ProjectionSubject::Type(subject), selector, arguments: arguments.into_boxed_slice(), source_declaration, viewer: None }, crate::types::id::KindId::TYPE)
+                let source_declaration = projection
+                    .source_declaration
+                    .as_ref()
+                    .map(|source| {
+                        let owner = resolve_stable_declaration(&source.owner, self.projects)
+                            .ok_or_else(|| MetadataExportError::StaticValue("unknown type-member owner".into()))?;
+                        Ok::<_, MetadataExportError>(TypeMemberDeclarationId::new(owner, TypeMemberSelector::Named(source.selector.clone())))
+                    })
+                    .transpose()?;
+                self.types.type_member_projection(
+                    TypeLevelProjection {
+                        subject: ProjectionSubject::Type(subject),
+                        selector,
+                        arguments: arguments.into_boxed_slice(),
+                        source_declaration,
+                        viewer: None,
+                    },
+                    crate::types::id::KindId::TYPE,
+                )
             }
             _ => return Err(MetadataExportError::StaticValue("unsupported type node in metadata import".into())),
         };

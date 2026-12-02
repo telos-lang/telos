@@ -9,8 +9,8 @@ use crate::chunk::Chunk;
 use crate::interner::Interner;
 use crate::parameters::{ParameterShape, RestKind};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableProxyCreationSiteV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId,
-    SourceMapId, UpvalueCaptureV1,
+    ConstantId, ParameterShapeV1, PortableFamilyRestrictionSiteV1, PortablePrototypeV1, PortableProxyCreationSiteV1, PortableSendSiteV2, PrototypeOwnerV1,
+    RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
 };
 use telos_compiler_artifact::module_world::SpanV1;
 
@@ -22,6 +22,7 @@ pub struct PrototypeRelocations {
     pub semantics: SemanticPoolId,
     pub send_sites: Vec<PortableSendSiteV2>,
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
+    pub family_restriction_sites: Vec<PortableFamilyRestrictionSiteV1>,
     pub resolved_call_environments: Vec<telos_compiler_artifact::executable::prototype::PortableResolvedCallEnvironmentSiteV1>,
     pub variant_constructions: Vec<telos_compiler_artifact::executable::prototype::PortableVariantConstructionSiteV1>,
 }
@@ -98,6 +99,8 @@ pub fn project_callable_prototype(
         send_sites_recorded: _,
         // Projected through relocations alongside the prototype's semantic pool.
         proxy_creation_sites: _,
+        // Projected through relocations alongside the prototype's semantic pool.
+        family_restriction_sites: _,
         // Projected into the prototype's semantic pool in source order.
         type_test_surfaces: _,
         executable_semantics,
@@ -178,6 +181,7 @@ pub fn project_callable_prototype(
             .collect(),
         send_sites: relocations.send_sites,
         proxy_creation_sites: relocations.proxy_creation_sites,
+        family_restriction_sites: relocations.family_restriction_sites,
         resolved_call_environments: relocations.resolved_call_environments,
         variant_constructions: relocations.variant_constructions,
     };
@@ -362,6 +366,7 @@ mod tests {
                 semantics: SemanticPoolId(0),
                 send_sites: Vec::new(),
                 proxy_creation_sites: Vec::new(),
+                family_restriction_sites: Vec::new(),
                 resolved_call_environments: Vec::new(),
                 variant_constructions: Vec::new(),
             },

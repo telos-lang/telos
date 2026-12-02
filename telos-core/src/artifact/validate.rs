@@ -523,7 +523,8 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
-        EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20,
+        EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
+        EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -543,6 +544,13 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V18
             | EXECUTABLE_SCHEMA_V19
             | EXECUTABLE_SCHEMA_V20
+            | EXECUTABLE_SCHEMA_V21
+            | EXECUTABLE_SCHEMA_V22
+            | EXECUTABLE_SCHEMA_V23
+            | EXECUTABLE_SCHEMA_V24
+            | EXECUTABLE_SCHEMA_V25
+            | EXECUTABLE_SCHEMA_V26
+            | EXECUTABLE_SCHEMA_V27
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -1654,8 +1662,7 @@ fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableVa
             index,
             detail,
         };
-        let selector = canonical_method_identity_selector(&recipe.signature)
-            .map_err(|error| invalid(format!("method recipe selector is invalid: {error}")))?;
+        let selector = canonical_method_identity_selector(&recipe.signature).map_err(|error| invalid(format!("method recipe selector is invalid: {error}")))?;
         let fixed_slots = &selector.slots;
         let fixed_positionals = u8::try_from(fixed_slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count())
             .map_err(|_| invalid("fixed positional count exceeds the executable ABI".to_owned()))?;
@@ -1793,13 +1800,12 @@ fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableVali
                 detail: format!("method constant {method_constant} is absent or is not a method recipe"),
             });
         };
-        let canonical_selector = canonical_method_identity_selector(&recipe.signature).map_err(|detail| {
-            ExecutableValidationError::InvalidExecutableReference {
+        let canonical_selector =
+            canonical_method_identity_selector(&recipe.signature).map_err(|detail| ExecutableValidationError::InvalidExecutableReference {
                 table: "detached methods",
                 index,
                 detail: format!("method recipe selector is invalid: {detail}"),
-            }
-        })?;
+            })?;
         if canonical_selector.encode() != detached.callable.selector.as_ref() {
             return Err(ExecutableValidationError::InvalidExecutableReference {
                 table: "detached methods",
@@ -1998,15 +2004,19 @@ fn certify_static_getters(
 ) -> Result<BTreeMap<telos_semantic::static_constant::StaticConstantId, telos_semantic::static_value::StaticValueRef>, ExecutableValidationError> {
     use telos_semantic::metadata::stable_identity::to_stable_module;
     use telos_semantic::static_value::StaticValueData;
-    let modules: BTreeSet<_> = snapshot.static_constants().iter().filter_map(|(id, product)| {
-        matches!(snapshot.static_values().get(product.value?), Ok(StaticValueData::BoundFamily(_))).then_some(id.module())
-    }).collect();
+    let modules: BTreeSet<_> = snapshot
+        .static_constants()
+        .iter()
+        .filter_map(|(id, product)| matches!(snapshot.static_values().get(product.value?), Ok(StaticValueData::BoundFamily(_))).then_some(id.module()))
+        .collect();
     let mut getters = BTreeMap::new();
     for module in modules {
         let stable = to_stable_module(module);
         if image.modules.iter().any(|row| row.identity == stable) {
-            getters.extend(telos_semantic::static_constant::getter::certified_static_getter_constants(module, snapshot)
-                .map_err(|reason| ExecutableValidationError::PackageAuthority(format!("static getter in {module}: {reason}")))?);
+            getters.extend(
+                telos_semantic::static_constant::getter::certified_static_getter_constants(module, snapshot)
+                    .map_err(|reason| ExecutableValidationError::PackageAuthority(format!("static getter in {module}: {reason}")))?,
+            );
         }
     }
     Ok(getters)
@@ -2093,15 +2103,10 @@ fn validate_assumed_family_sites(
                 return Err(invalid("no unique checked assumed Family acquisition in lexical caller"));
             };
             let evidence = crate::modules::compile::callable_generic_evidence(snapshot, caller).map_err(|_| invalid("caller evidence layout unavailable"))?;
-            let expected = crate::modules::semantic_lowering::project_trait_requirement_invocation_for_site(
-                site,
-                &requirement_slots,
-                &evidence,
-                caller,
-                snapshot,
-            )
-            .map_err(|_| invalid("checked witness slot unavailable"))?
-            .ok_or_else(|| invalid("checked witness slot unavailable"))?;
+            let expected =
+                crate::modules::semantic_lowering::project_trait_requirement_invocation_for_site(site, &requirement_slots, &evidence, caller, snapshot)
+                    .map_err(|_| invalid("checked witness slot unavailable"))?
+                    .ok_or_else(|| invalid("checked witness slot unavailable"))?;
             if invocation.requirement_slot != expected.requirement_slot
                 || !trait_family_requirement_matches(&invocation.requirement, &expected.requirement)
                 || invocation.call_environment.is_some()
@@ -2127,7 +2132,11 @@ fn validate_existential_family_sites(
     let requirement_slots = crate::modules::semantic_lowering::trait_default_requirement_slots(snapshot)
         .map_err(|error| ExecutableValidationError::PackageAuthority(error.to_string()))?;
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
-        if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::MakeExistentialFamily { .. })) {
+        if !prototype
+            .code
+            .iter()
+            .any(|op| matches!(op, PortableInstructionV1::MakeExistentialFamily { .. }))
+        {
             continue;
         }
         let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
@@ -2243,7 +2252,13 @@ fn validate_unbound_family_sites(
         let mut used_inventories = BTreeSet::new();
 
         for (instruction, op) in prototype.code.iter().enumerate() {
-            let PortableInstructionV1::MakeUnboundFamily { spec, kind, inventory, callable } = op else {
+            let PortableInstructionV1::MakeUnboundFamily {
+                spec,
+                kind,
+                inventory,
+                callable,
+            } = op
+            else {
                 continue;
             };
             let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
@@ -2277,7 +2292,10 @@ fn validate_unbound_family_sites(
                     continue;
                 }
                 for (id, resolution) in analysis.callable_reference_resolutions.iter() {
-                    let CallableReferenceResolutionKind::UnboundFamily { spec, members, callable_type, .. } = &resolution.kind else {
+                    let CallableReferenceResolutionKind::UnboundFamily {
+                        spec, members, callable_type, ..
+                    } = &resolution.kind
+                    else {
                         continue;
                     };
                     let Some(expression) = analysis.expressions.get(id) else {
@@ -2302,8 +2320,7 @@ fn validate_unbound_family_sites(
                 .and_then(|constant| image.constants.get(constant.0 as usize))
                 .ok_or_else(|| invalid("selector specification constant is absent"))?;
             match (*kind, checked_spec, constant) {
-                (PortableFamilyKindV1::Exact, BehavioralFamilySpec::Exact(selector), ConstantRecipeV1::Symbol { text })
-                    if text == &selector.encode() => {}
+                (PortableFamilyKindV1::Exact, BehavioralFamilySpec::Exact(selector), ConstantRecipeV1::Symbol { text }) if text == &selector.encode() => {}
                 (PortableFamilyKindV1::Pattern, BehavioralFamilySpec::Pattern(pattern), ConstantRecipeV1::SelectorPattern { pattern: portable }) => {
                     let portable = super::materialize::portable_selector_pattern(portable.clone()).map_err(|_| invalid("invalid selector pattern"))?;
                     if &portable != pattern {
@@ -2393,10 +2410,9 @@ fn validate_unbound_family_sites(
                                 != matches!(&selection.selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
                             || invocation.requirement_targets.len() != selection.requirement_targets.len()
                             || selection.requirement_targets.iter().any(|(requirement, target)| {
-                                !invocation
-                                    .requirement_targets
-                                    .iter()
-                                    .any(|row| trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target))
+                                !invocation.requirement_targets.iter().any(|row| {
+                                    trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target)
+                                })
                             })
                         {
                             return Err(invalid("unbound trait member evidence disagrees with checked selection"));
@@ -2453,12 +2469,9 @@ fn validate_unbound_family_sites(
                             .existential_requirement_invocations
                             .get(entry.invocation as usize)
                             .ok_or_else(|| invalid("unbound existential invocation is absent"))?;
-                        let expected = crate::modules::semantic_lowering::project_existential_requirement_invocation_spec(
-                            selection,
-                            &requirement_slots,
-                            snapshot,
-                        )
-                        .map_err(|_| invalid("checked unbound existential invocation unavailable"))?;
+                        let expected =
+                            crate::modules::semantic_lowering::project_existential_requirement_invocation_spec(selection, &requirement_slots, snapshot)
+                                .map_err(|_| invalid("checked unbound existential invocation unavailable"))?;
                         if !existential_family_invocation_matches(invocation, &expected) {
                             return Err(invalid("unbound existential evidence disagrees with checked acquisition"));
                         }
@@ -2495,6 +2508,118 @@ fn validate_unbound_family_sites(
     Ok(())
 }
 
+/// Re-certifies portable Family restriction scope against the exact checked
+/// generic application at the attached source send. A scope that is merely a
+/// subset of the acquired Family is insufficient: it must be the scope proved
+/// for this Q at this lexical call site.
+fn validate_family_restriction_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    use telos_compiler_artifact::executable::semantic::PortableSelectorDomainV1;
+    use telos_semantic::identity::SourceOwner;
+    use telos_semantic::metadata::stable_identity::{from_stable_module, to_stable_callable};
+
+    if !image.requires_executable_schema_v21() {
+        return Ok(());
+    }
+
+    let mut modules = BTreeSet::new();
+    for (index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.family_restriction_sites.is_empty() {
+            modules.insert(from_stable_module(prototype_module(image, index)?).map_err(ExecutableValidationError::PackageAuthority)?);
+        }
+    }
+
+    let mut sites = BTreeMap::<_, Vec<_>>::new();
+    for (callable, analysis) in snapshot.executable_analyses() {
+        let module = callable.owner.module();
+        if !modules.contains(module) {
+            continue;
+        }
+        for (_, expression) in analysis.expressions.iter() {
+            let Some(specialization) = expression.call_specialization.as_ref() else {
+                continue;
+            };
+            if telos_semantic::core_surface::family_restriction_protocol_parameter(&specialization.callable).is_none() {
+                continue;
+            }
+            let expected = crate::modules::semantic_lowering::project_family_restriction_scope(specialization, &snapshot.store);
+            sites
+                .entry((module.clone(), expression.range.start as u64, expression.range.end as u64))
+                .or_default()
+                .push((callable, analysis, expected));
+        }
+    }
+
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if prototype.family_restriction_sites.is_empty() {
+            continue;
+        }
+        let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
+        let lexical = activations
+            .get(prototype_index)
+            .and_then(Option::as_ref)
+            .map(|activation| &activation.conformance_caller);
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+
+        for site in &prototype.family_restriction_sites {
+            let instruction = site.instruction as usize;
+            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction,
+                operand: "Family restriction evidence",
+                detail: detail.to_owned(),
+            };
+            let portable = pool
+                .family_restriction_specs
+                .get(site.spec as usize)
+                .ok_or_else(|| invalid("missing Family restriction spec"))?;
+            let span = prototype.spans.get(instruction).ok_or_else(|| invalid("missing source span"))?;
+            let candidates = sites
+                .get(&(module.clone(), span.start, span.end))
+                .ok_or_else(|| invalid("no checked Family restriction at this source site"))?;
+            let mut matching = candidates.iter().filter(|(callable, analysis, _)| match lexical {
+                Some(ProvenanceFact::Exact(Some(owner))) => to_stable_callable(callable) == *owner,
+                Some(ProvenanceFact::Exact(None)) => {
+                    matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
+                        || callable.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>")
+                }
+                _ => false,
+            });
+            let (_, _, expected) = matching
+                .next()
+                .ok_or_else(|| invalid("Family restriction does not belong to the prototype's lexical owner"))?;
+            if matching.next().is_some() {
+                return Err(invalid("ambiguous checked Family restriction site"));
+            }
+
+            if let Some(expected) = expected {
+                let expected_domains = expected
+                    .domains()
+                    .iter()
+                    .map(|domain| PortableSelectorDomainV1 {
+                        fixed: domain.fixed().encode(),
+                        positional_rest: domain.positional_rest(),
+                        labeled_rest: domain.labeled_rest(),
+                    })
+                    .collect::<Vec<_>>();
+                if portable.scope_type.is_some() || portable.domains != expected_domains {
+                    return Err(invalid(
+                        "portable Family restriction scope disagrees with checked ground Q::Requirements::Closed evidence",
+                    ));
+                }
+            } else if portable.scope_type.is_none() || !portable.domains.is_empty() {
+                return Err(invalid(
+                    "generic Family restriction must carry one symbolic protocol scope recipe and no concrete selector domains",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Recertify acquisition inventory against the checked source expression, not
 /// merely against a catalog of existing callable identities. The prototype's
 /// lexical owner and source span must select the same pattern and every member
@@ -2510,6 +2635,7 @@ fn validate_acquired_family_sites(
     use telos_semantic::identity::SourceOwner;
     use telos_semantic::metadata::stable_identity::from_stable_module;
 
+    validate_family_restriction_sites(image, snapshot, activations)?;
     validate_unbound_family_sites(image, snapshot, activations)?;
     validate_assumed_family_sites(image, snapshot, activations)?;
     validate_existential_family_sites(image, snapshot, activations)?;
@@ -2691,10 +2817,9 @@ fn validate_acquired_family_sites(
                                 != matches!(&selection.selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. })
                             || invocation.requirement_targets.len() != selection.requirement_targets.len()
                             || selection.requirement_targets.iter().any(|(requirement, target)| {
-                                !invocation
-                                    .requirement_targets
-                                    .iter()
-                                    .any(|row| trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target))
+                                !invocation.requirement_targets.iter().any(|row| {
+                                    trait_family_requirement_matches(&row.requirement, requirement) && trait_family_target_matches(&row.target, target)
+                                })
                             })
                         {
                             return Err(invalid("trait Family member evidence disagrees with checked selection"));
@@ -2747,12 +2872,9 @@ fn validate_acquired_family_sites(
                             .find(|entry| usize::from(entry.member) == index)
                             .ok_or_else(|| invalid("missing checked existential Family member evidence"))?;
                         let invocation = &pool.existential_requirement_invocations[entry.invocation as usize];
-                        let expected = crate::modules::semantic_lowering::project_existential_requirement_invocation_spec(
-                            selection,
-                            &requirement_slots,
-                            snapshot,
-                        )
-                        .map_err(|_| invalid("checked existential Family member invocation unavailable"))?;
+                        let expected =
+                            crate::modules::semantic_lowering::project_existential_requirement_invocation_spec(selection, &requirement_slots, snapshot)
+                                .map_err(|_| invalid("checked existential Family member invocation unavailable"))?;
                         if !existential_family_invocation_matches(invocation, &expected) {
                             return Err(invalid("existential Family member evidence disagrees with checked acquisition"));
                         }
@@ -3283,6 +3405,7 @@ fn validate_instruction_operand(
         | OperandDomainV1::ExistentialRequirementInvocation
         | OperandDomainV1::TypeParameterReceiver
         | OperandDomainV1::ReifiedTypeTest
+        | OperandDomainV1::RuntimeTestCarrier
         | OperandDomainV1::ExactValueType
         | OperandDomainV1::VariantTarget => {
             let Some(index) = unsigned_operand(value).and_then(|value| usize::try_from(value).ok()) else {
@@ -3298,6 +3421,23 @@ fn validate_instruction_operand(
             if domain == OperandDomainV1::ReifiedTypeTest && &pool.type_tests[index].viewer != prototype_module(image, prototype_index)? {
                 return Err(invalid("reified type-test viewer does not match the prototype's lexical module".to_owned()));
             }
+            if domain == OperandDomainV1::RuntimeTestCarrier {
+                let row = &pool.runtime_test_carriers[index];
+                if &row.viewer != prototype_module(image, prototype_index)? {
+                    return Err(invalid("runtime test carrier viewer does not match the prototype's lexical module".to_owned()));
+                }
+                let expects_result_carrier = matches!(prototype.code[instruction_index], PortableInstructionV1::RuntimeTestAsTest { .. });
+                if row.result_carrier.is_some() != expects_result_carrier {
+                    return Err(invalid(
+                        if expects_result_carrier {
+                            "RuntimeTestAsTest requires a result_carrier recipe"
+                        } else {
+                            "non-asTest carrier instruction must not carry a result_carrier recipe"
+                        }
+                        .to_owned(),
+                    ));
+                }
+            }
         }
         OperandDomainV1::Component => {
             // This operand is a runtime logical component ordinal, not a
@@ -3307,7 +3447,11 @@ fn validate_instruction_operand(
                 return Err(invalid("component ordinal is not unsigned".to_owned()));
             }
         }
-        OperandDomainV1::Access | OperandDomainV1::BottomIntrinsic | OperandDomainV1::FamilyKind | OperandDomainV1::SendKind => {
+        OperandDomainV1::Access
+        | OperandDomainV1::BottomIntrinsic
+        | OperandDomainV1::FamilyKind
+        | OperandDomainV1::SendKind
+        | OperandDomainV1::RuntimeTypeOperation => {
             if !matches!(value, PortableOperandValueV1::Tag(_)) {
                 return Err(invalid("operand is not a validated portable tag".to_owned()));
             }
@@ -3613,7 +3757,8 @@ fn instruction_stack_transfer(
         | I::GetLinked { .. }
         | I::LoadStaticConstant { .. }
         | I::LoadTypeParameterClass { .. }
-        | I::LoadCallKeySelector { .. } => Ok(linear(0, 1)),
+        | I::LoadCallKeySelector { .. }
+        | I::ReifyTypeForm { .. } => Ok(linear(0, 1)),
         I::Pop {} => Ok(linear(1, 0)),
         I::GetLocal { operand0 } | I::GetLocalChecked { operand0, .. } => {
             require_live_local_slot(state, prototype, instruction_index, usize::from(operand0), false)?;
@@ -3945,11 +4090,23 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, operands)?;
             Ok(linear(operands, 1))
         }
-        I::TypeTestAnyOf { .. } => {
+        I::RuntimeTypeOp {
+            operation: telos_compiler_artifact::executable::instruction::PortableRuntimeTypeOperationV1::Hash,
+        } => {
+            require_stack_values(state, prototype, instruction_index, 1)?;
+            Ok(linear(1, 1))
+        }
+        I::TypeTestAnyOf { .. }
+        | I::TypeTestRuntime { .. }
+        | I::RuntimeTestAdmits { .. }
+        | I::RuntimeTestNarrow { .. }
+        | I::RuntimeTypeUnion {}
+        | I::RuntimeTypeIntersection {}
+        | I::RuntimeTypeOp { .. } => {
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 1))
         }
-        I::TypeTestSurface { .. } | I::TypeTestReified { .. } | I::RetainRuntimeType { .. } => {
+        I::TypeTestSurface { .. } | I::TypeTestReified { .. } | I::RuntimeTestAsTest { .. } | I::RetainRuntimeType { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -5790,11 +5947,13 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         OperandDomainV1::ExistentialRequirementInvocation => pool.existential_requirement_invocations.len(),
         OperandDomainV1::TypeParameterReceiver => pool.type_parameter_class_receivers.len(),
         OperandDomainV1::ReifiedTypeTest => pool.type_tests.len(),
+        OperandDomainV1::RuntimeTestCarrier => pool.runtime_test_carriers.len(),
         OperandDomainV1::ExactValueType => pool.exact_value_types.len(),
         OperandDomainV1::VariantTarget => pool.variant_targets.len(),
         OperandDomainV1::Access
         | OperandDomainV1::Arity
         | OperandDomainV1::BottomIntrinsic
+        | OperandDomainV1::RuntimeTypeOperation
         | OperandDomainV1::Component
         | OperandDomainV1::Constant
         | OperandDomainV1::Count
@@ -5821,6 +5980,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::Arity => "arity operand",
         OperandDomainV1::AssociatedTarget => "associated-target reference",
         OperandDomainV1::BottomIntrinsic => "bottom-intrinsic operand",
+        OperandDomainV1::RuntimeTypeOperation => "runtime type operation operand",
         OperandDomainV1::CallEnvironment => "call-environment reference",
         OperandDomainV1::ClosureTemplateConstant => "closure-template constant",
         OperandDomainV1::Component => "component ordinal",
@@ -5852,6 +6012,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::ExistentialRequirementInvocation => "existential-requirement invocation reference",
         OperandDomainV1::TypeParameterReceiver => "type-parameter receiver reference",
         OperandDomainV1::ReifiedTypeTest => "reified type-test reference",
+        OperandDomainV1::RuntimeTestCarrier => "runtime test carrier reference",
         OperandDomainV1::ExactValueType => "exact value-type reference",
         OperandDomainV1::Upvalue => "upvalue operand",
         OperandDomainV1::VariantTarget => "variant target reference",
@@ -6135,6 +6296,19 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
                 return Err(ExecutableValidationError::UnknownSemanticIdentity {
                     pool: pool_index,
                     family: "reified type-test viewer",
+                    row,
+                });
+            }
+        }
+        for (row, carrier) in pool.runtime_test_carriers.iter().enumerate() {
+            validate_runtime_type_recipe(pool_index, "runtime test carrier bound", row, pool, &carrier.bound)?;
+            if let Some(result_carrier) = &carrier.result_carrier {
+                validate_runtime_type_recipe(pool_index, "runtime test carrier result", row, pool, result_carrier)?;
+            }
+            if !context.has_p7_module(&carrier.viewer) {
+                return Err(ExecutableValidationError::UnknownSemanticIdentity {
+                    pool: pool_index,
+                    family: "runtime test carrier viewer",
                     row,
                 });
             }
@@ -6968,6 +7142,19 @@ fn validate_executable_attribute_section(
                 }
                 Ok(())
             }
+            PortableStaticDescriptorV1::TypeValue { recipe, .. } => {
+                let ty = match recipe {
+                    PortableRuntimeTypeRecipeV1::Closed { ty } | PortableRuntimeTypeRecipeV1::Template { ty } => ty.0 as usize,
+                };
+                if ty >= type_len {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table,
+                        index,
+                        detail: format!("TypeValue recipe {ty} out of bounds"),
+                    });
+                }
+                Ok(())
+            }
         }
     }
 
@@ -7633,7 +7820,9 @@ mod tests {
                 }),
             };
             assert_eq!(
-                canonical_method_identity_selector(&signature).expect("runtime rest selector should normalize").encode(),
+                canonical_method_identity_selector(&signature)
+                    .expect("runtime rest selector should normalize")
+                    .encode(),
                 semantic
             );
         }
@@ -7835,6 +8024,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
             spans: vec![],
@@ -7858,6 +8048,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
             spans: vec![],
@@ -7884,6 +8075,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
             spans: vec![],
@@ -8010,10 +8202,12 @@ mod tests {
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
             type_tests: vec![],
+            runtime_test_carriers: vec![],
             exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             proxy_creation_specs: vec![],
+            family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: None,
@@ -8066,10 +8260,12 @@ mod tests {
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
             type_tests: vec![],
+            runtime_test_carriers: vec![],
             exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             proxy_creation_specs: vec![],
+            family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: None,
@@ -8597,6 +8793,7 @@ mod tests {
                 semantics: SemanticPoolId(0),
                 send_sites: Vec::new(),
                 proxy_creation_sites: Vec::new(),
+                family_restriction_sites: Vec::new(),
                 resolved_call_environments: Vec::new(),
                 variant_constructions: Vec::new(),
                 spans: vec![],
@@ -8648,6 +8845,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
             spans: vec![],
@@ -8677,6 +8875,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
             spans: vec![],
@@ -8706,6 +8905,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
             spans: vec![],
@@ -8735,6 +8935,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
             spans: vec![],
@@ -8845,10 +9046,12 @@ mod tests {
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
             type_tests: vec![],
+            runtime_test_carriers: vec![],
             exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             proxy_creation_specs: vec![],
+            family_restriction_specs: vec![],
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: None,
@@ -9064,6 +9267,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
         }
@@ -9323,5 +9527,224 @@ mod tests {
             path: Box::new(["Other".into()]),
         });
         assert!(validate_executable_attribute_section(&image, Some(&bad_reg), None).is_err());
+    }
+
+    #[test]
+    fn runtime_type_operation_requires_v25_and_two_stack_operands() {
+        use telos_compiler_artifact::executable::instruction::{PortableInstructionV1 as I, PortableRuntimeTypeOperationV1};
+        use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, PORTABLE_BYTECODE_ABI_V14, PORTABLE_BYTECODE_ABI_V15};
+        for operation in [PortableRuntimeTypeOperationV1::Subtype, PortableRuntimeTypeOperationV1::Equivalent] {
+            let (mut image, _) = field_method_fixture(&["Example"], false, 0, 1);
+            image.compatibility.executable_schema = EXECUTABLE_SCHEMA_V25;
+            image.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V15;
+            image.prototypes[1].max_slots = 4;
+            image.prototypes[1].code = vec![I::Nil {}, I::Nil {}, I::RuntimeTypeOp { operation }, I::Return {}];
+            assert!(image.requires_executable_schema_v25());
+            require_executable_schema(&image).unwrap();
+            validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).unwrap();
+            let mut old = image.clone();
+            old.compatibility.executable_schema = EXECUTABLE_SCHEMA_V24;
+            old.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V14;
+            assert!(old.encode().is_err());
+            image.prototypes[1].code = vec![I::RuntimeTypeOp { operation }, I::Return {}];
+            assert!(validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).is_err());
+        }
+    }
+
+    #[test]
+    fn runtime_type_form_identity_requires_v26_with_operation_specific_arity() {
+        use telos_compiler_artifact::executable::instruction::{PortableInstructionV1 as I, PortableRuntimeTypeOperationV1};
+        use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, PORTABLE_BYTECODE_ABI_V15, PORTABLE_BYTECODE_ABI_V16};
+
+        for (operation, operands) in [(PortableRuntimeTypeOperationV1::Equal, 2usize), (PortableRuntimeTypeOperationV1::Hash, 1usize)] {
+            let (mut image, _) = field_method_fixture(&["Example"], false, 0, 1);
+            image.compatibility.executable_schema = EXECUTABLE_SCHEMA_V26;
+            image.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V16;
+            image.prototypes[1].max_slots = 4;
+            image.prototypes[1].code = std::iter::repeat_n(I::Nil {}, operands)
+                .chain([I::RuntimeTypeOp { operation }, I::Return {}])
+                .collect();
+            assert!(image.requires_executable_schema_v26());
+            require_executable_schema(&image).unwrap();
+            validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).unwrap();
+
+            let mut old = image.clone();
+            old.compatibility.executable_schema = EXECUTABLE_SCHEMA_V25;
+            old.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V15;
+            assert!(old.encode().is_err(), "V25 must reject the new TypeForm identity operation");
+
+            image.prototypes[1].code = std::iter::repeat_n(I::Nil {}, operands.saturating_sub(1))
+                .chain([I::RuntimeTypeOp { operation }, I::Return {}])
+                .collect();
+            assert!(
+                validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).is_err(),
+                "operation {operation:?} must enforce its exact stack arity"
+            );
+        }
+    }
+
+    #[test]
+    fn runtime_type_intersection_requires_v27_and_two_stack_operands() {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, PORTABLE_BYTECODE_ABI_V16, PORTABLE_BYTECODE_ABI_V17};
+
+        let (mut image, _) = field_method_fixture(&["Example"], false, 0, 1);
+        image.compatibility.executable_schema = EXECUTABLE_SCHEMA_V27;
+        image.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V17;
+        image.prototypes[1].max_slots = 4;
+        image.prototypes[1].code = vec![I::Nil {}, I::Nil {}, I::RuntimeTypeIntersection {}, I::Return {}];
+        assert!(image.requires_executable_schema_v27());
+        require_executable_schema(&image).unwrap();
+        validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).unwrap();
+
+        let mut old = image.clone();
+        old.compatibility.executable_schema = EXECUTABLE_SCHEMA_V26;
+        old.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V16;
+        assert!(old.encode().is_err(), "V26 must reject RuntimeTypeIntersection");
+
+        image.prototypes[1].code = vec![I::RuntimeTypeIntersection {}, I::Return {}];
+        assert!(validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).is_err());
+    }
+
+    #[test]
+    fn runtime_type_union_requires_v24_and_two_stack_operands() {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, PORTABLE_BYTECODE_ABI_V13, PORTABLE_BYTECODE_ABI_V14};
+        let (mut image, _) = field_method_fixture(&["Example"], false, 0, 1);
+        image.compatibility.executable_schema = EXECUTABLE_SCHEMA_V24;
+        image.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V14;
+        image.prototypes[1].max_slots = 4;
+        image.prototypes[1].code = vec![I::Nil {}, I::Nil {}, I::RuntimeTypeUnion {}, I::Return {}];
+        assert!(image.requires_executable_schema_v24());
+        require_executable_schema(&image).unwrap();
+        validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).unwrap();
+        let mut old = image.clone();
+        old.compatibility.executable_schema = EXECUTABLE_SCHEMA_V23;
+        old.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V13;
+        assert!(old.encode().is_err());
+        image.prototypes[1].code = vec![I::RuntimeTypeUnion {}, I::Return {}];
+        assert!(validate_prototype_stack(&image, 1, &image.prototypes[1], PrototypeActivationRoles::default()).is_err());
+    }
+
+    #[test]
+    fn reify_type_form_requires_valid_type_recipe_operand() {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
+        use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V23, PORTABLE_BYTECODE_ABI_V13};
+        let (mut image, context) = field_method_fixture(&["Example"], false, 0, 1);
+        if image.semantic_pools.is_empty() {
+            image.semantic_pools.push(empty_semantic_pool());
+        }
+        let pool = &mut image.semantic_pools[0];
+        pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+        pool.exact_value_types.push(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) });
+        image.compatibility.executable_schema = EXECUTABLE_SCHEMA_V23;
+        image.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V13;
+        image.prototypes[1].code = vec![I::ReifyTypeForm { index: 0 }, I::Return {}];
+        require_executable_schema(&image).unwrap();
+        validate_prototype_operands(&image, &context, 1, &image.prototypes[1]).unwrap();
+        image.prototypes[1].code[0] = I::ReifyTypeForm { index: 1 };
+        assert!(validate_prototype_operands(&image, &context, 1, &image.prototypes[1]).is_err());
+    }
+
+    #[test]
+    fn runtime_test_carrier_validation_enforces_schema_v22_result_carrier_and_viewer() {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::semantic::{
+            PortableRuntimeTestCarrierV1, PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1,
+        };
+        use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22, PORTABLE_BYTECODE_ABI_V12};
+
+        let (mut base_image, context) = field_method_fixture(&["Example"], false, 0, 1);
+        let module = test_module();
+
+        // Populate semantic pool 0 with one ground recipe and two carrier entries:
+        // index 0: result_carrier = Some(...) (valid for RuntimeTestAsTest only)
+        // index 1: result_carrier = None (valid for TypeTestRuntime / Admits / Narrow only)
+        if base_image.semantic_pools.is_empty() {
+            base_image.semantic_pools.push(empty_semantic_pool());
+        }
+        let pool = &mut base_image.semantic_pools[0];
+        pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+        pool.runtime_test_carriers.push(PortableRuntimeTestCarrierV1 {
+            bound: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
+            result_carrier: Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) }),
+            viewer: module.clone(),
+        });
+        pool.runtime_test_carriers.push(PortableRuntimeTestCarrierV1 {
+            bound: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
+            result_carrier: None,
+            viewer: module,
+        });
+        base_image.compatibility.executable_schema = EXECUTABLE_SCHEMA_V22;
+        base_image.compatibility.portable_bytecode_abi = PORTABLE_BYTECODE_ABI_V12;
+        base_image.prototypes[1].code = vec![
+            I::Nil {},
+            I::RuntimeTestAsTest { index: 0 },
+            I::Nil {},
+            I::TypeTestRuntime { index: 1, negated: false },
+            I::Nil {},
+            I::RuntimeTestAdmits { index: 1 },
+            I::Nil {},
+            I::RuntimeTestNarrow { index: 1 },
+            I::Return {},
+        ];
+        base_image.prototypes[1].max_slots = 4;
+
+        require_executable_schema(&base_image).expect("V22 schema is accepted");
+        assert!(
+            matches!(
+                validate_semantic_pools(&base_image, &context),
+                Err(ExecutableValidationError::UnknownSemanticIdentity {
+                    family: "runtime test carrier viewer",
+                    ..
+                })
+            ),
+            "semantic pool validation must reject unregistered carrier viewer modules"
+        );
+        validate_prototype_operands(&base_image, &context, 1, &base_image.prototypes[1]).expect("valid V22 carrier opcodes pass operand validation");
+
+        // 1. Pre-V22 compatibility must reject encoding RuntimeTestCarrier pool/opcodes.
+        let mut old_schema = base_image.clone();
+        old_schema.compatibility.executable_schema = EXECUTABLE_SCHEMA_V21;
+        assert!(old_schema.encode().is_err(), "V21 must reject runtime test carrier pool/instructions");
+
+        // 2. RuntimeTestAsTest requires result_carrier.is_some().
+        let mut missing_result_carrier = base_image.clone();
+        missing_result_carrier.prototypes[1].code[1] = I::RuntimeTestAsTest { index: 1 };
+        assert!(
+            validate_prototype_operands(&missing_result_carrier, &context, 1, &missing_result_carrier.prototypes[1]).is_err(),
+            "RuntimeTestAsTest must reject carrier spec without result_carrier"
+        );
+
+        // 3. TypeTestRuntime / Admits / Narrow must reject result_carrier.is_some().
+        for bad_instr in [
+            I::TypeTestRuntime { index: 0, negated: false },
+            I::RuntimeTestAdmits { index: 0 },
+            I::RuntimeTestNarrow { index: 0 },
+        ] {
+            let mut bad = base_image.clone();
+            bad.prototypes[1].code[3] = bad_instr;
+            assert!(
+                validate_prototype_operands(&bad, &context, 1, &bad.prototypes[1]).is_err(),
+                "non-asTest carrier op must reject result_carrier"
+            );
+        }
+
+        // 4. Viewer module must match prototype's owning module.
+        let mut wrong_viewer = base_image.clone();
+        wrong_viewer.semantic_pools[0].runtime_test_carriers[1].viewer.path = Box::new(["foreign".into()]);
+        assert!(
+            validate_prototype_operands(&wrong_viewer, &context, 1, &wrong_viewer.prototypes[1]).is_err(),
+            "carrier viewer mismatch must be rejected"
+        );
+
+        // 5. Out-of-bounds carrier index must be rejected.
+        let mut oob = base_image.clone();
+        oob.prototypes[1].code[1] = I::RuntimeTestAsTest { index: 99 };
+        assert!(
+            validate_prototype_operands(&oob, &context, 1, &oob.prototypes[1]).is_err(),
+            "out-of-bounds carrier index must be rejected"
+        );
     }
 }

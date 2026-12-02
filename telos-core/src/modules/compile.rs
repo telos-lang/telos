@@ -958,14 +958,18 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                 self.add_declaration(definition);
                 self.add_kind(*result_kind);
                 for argument in arguments.iter().copied() {
-                    self.add_type(argument);
+                    self.add_static_argument(argument);
                 }
             }
             TypeData::ExactCase { variant, enum_type } => {
                 self.add_declaration(&self.store.variant_identity(*variant).owner);
                 self.add_type(*enum_type);
             }
-            TypeData::Union(members) | TypeData::TypePack(members) | TypeData::TypePackConcat(members) | TypeData::LabeledTypePackConcat(members) => {
+            TypeData::Union(members)
+            | TypeData::Intersection(members)
+            | TypeData::TypePack(members)
+            | TypeData::TypePackConcat(members)
+            | TypeData::LabeledTypePackConcat(members) => {
                 for member in members.iter().copied() {
                     self.add_type(member);
                 }
@@ -1123,7 +1127,12 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                 self.add_declaration(definition);
                 self.add_kind(*result_kind);
                 for argument in arguments.iter().copied() {
-                    self.add_scoped_type(argument);
+                    match argument {
+                        telos_semantic::types::type_lambda::ScopedStaticArgument::Term(ty) => self.add_scoped_type(ty),
+                        telos_semantic::types::type_lambda::ScopedStaticArgument::RecordRow(row) => self.add_row(row),
+                        telos_semantic::types::type_lambda::ScopedStaticArgument::DynamicType
+                        | telos_semantic::types::type_lambda::ScopedStaticArgument::Value(_) => {}
+                    }
                 }
             }
             ScopedTypeData::Union(members)
@@ -1480,10 +1489,29 @@ pub(super) fn runtime_metadata_type_requirements(
                     }
                 }
             }
+            for (id, resolution) in analysis.match_resolutions.iter() {
+                if let Some(expression) = analysis.expressions.get(id) {
+                    let mut targets = BTreeSet::new();
+                    for arm in &resolution.arms {
+                        super::semantic_lowering::collect_product_pattern_type_roots(&snapshot.store, &arm.pattern, &mut targets);
+                    }
+                    roots.extend(targets.into_iter().map(|ty| (module.clone(), expression.range, ty)));
+                }
+            }
+            for (site, resolution) in analysis.pattern_site_resolutions.iter() {
+                let mut targets = BTreeSet::new();
+                super::semantic_lowering::collect_product_pattern_type_roots(&snapshot.store, &resolution.pattern, &mut targets);
+                roots.extend(targets.into_iter().map(|ty| (module.clone(), site.range, ty)));
+            }
             for test in analysis.type_tests.values() {
                 for target in super::semantic_lowering::collect_type_test_runtime_roots(&snapshot.store, test) {
                     roots.push((module.clone(), test.source_range, target));
                 }
+            }
+            for expression in analysis.expressions.values() {
+                let mut carrier_roots = BTreeSet::new();
+                super::semantic_lowering::collect_runtime_test_carrier_roots(&snapshot.store, expression, &mut carrier_roots);
+                roots.extend(carrier_roots.into_iter().map(|ty| (module.clone(), expression.range, ty)));
             }
             for literal in analysis.sequence_literals.values() {
                 if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, literal.result_type) {
@@ -1495,7 +1523,8 @@ pub(super) fn runtime_metadata_type_requirements(
                     continue;
                 };
                 if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
-                | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind {
+                | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind
+                {
                     for selection in members.iter().filter_map(|member| match member.trait_dispatch.as_ref() {
                         Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => Some(selection),
                         _ => None,
@@ -1681,19 +1710,43 @@ fn inherent_impl_domain_for_callable<'a>(
     callable: &telos_semantic::identity::CallableId,
     expected_impl: Option<&telos_semantic::identity::ImplId>,
 ) -> Option<&'a telos_semantic::impls::InherentImplDomain> {
-    let telos_semantic::impls::CallableDefinitionOrigin::InherentImpl(source_impl) = &snapshot.callable_definitions.get(callable)?.origin else {
-        return None;
+    // Body-bearing callables retain their defining impl. Native declarations
+    // intentionally have no EffectiveCallableDefinition; their admitted
+    // declaration contract and exact conditional member are the authority.
+    let source_impl = match snapshot.callable_definitions.get(callable) {
+        Some(definition) => match &definition.origin {
+            telos_semantic::impls::CallableDefinitionOrigin::InherentImpl(implementation) => Some(implementation),
+            _ => return None,
+        },
+        None => {
+            let signature = snapshot.callable_signatures.get(callable)?;
+            if signature.implementation != telos_common::modifier::ImplementationKind::Native {
+                return None;
+            }
+            None
+        }
     };
-    if expected_impl.is_some_and(|expected| expected != source_impl) {
+    if let (Some(expected), Some(source)) = (expected_impl, source_impl)
+        && expected != source
+    {
         return None;
     }
-    snapshot
+    let mut members = snapshot
         .dispatch
         .conditional_members()
         .values()
         .flat_map(|members| members.members.iter())
-        .find(|member| &member.impl_id == source_impl)
-        .map(|member| member.domain.as_ref())
+        .filter(|member| {
+            &member.callable == callable
+                && source_impl.is_none_or(|source| &member.impl_id == source)
+                && expected_impl.is_none_or(|expected| &member.impl_id == expected)
+                && (source_impl.is_some() || member.signature_template.implementation == telos_common::modifier::ImplementationKind::Native)
+        });
+    let member = members.next()?;
+    if members.next().is_some() {
+        return None;
+    }
+    Some(member.domain.as_ref())
 }
 
 /// Builds ONLY the method-level generic evidence layout for a trait requirement
@@ -3111,6 +3164,33 @@ impl ProgramCompiler {
                     runtime_root_specs.push((id.clone(), range, ty, format!("anonymous-product-{}-{}", range.start, range.end)));
                 }
             }
+            // Family restriction authority is compiler-certified at the call
+            // site. Runtime Q is retained only as type/reification evidence:
+            // export both the specialized result identity and Q itself so a
+            // generic restriction site can instantiate its certified symbolic
+            // scope without reacquiring receiver behavior.
+            for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
+                for expression in analysis.expressions.values() {
+                    if let Some(specialization) = expression.call_specialization.as_ref()
+                        && telos_semantic::core_surface::family_restriction_protocol_parameter(&specialization.callable).is_some()
+                        && let Some(ty) = expression.knowledge.ty()
+                    {
+                        runtime_root_specs.push((
+                            id.clone(),
+                            expression.range,
+                            ty,
+                            format!("family-restriction-result-{}-{}", expression.range.start, expression.range.end),
+                        ));
+                        if let Some(requested) = super::semantic_lowering::family_restriction_requested_type(specialization, &analyzed.semantic.store) {
+                            runtime_data_root_specs.push((
+                                id.clone(),
+                                requested,
+                                format!("family-restriction-scope-{}-{}", expression.range.start, expression.range.end),
+                            ));
+                        }
+                    }
+                }
+            }
             for (ordinal, ty) in super::semantic_lowering::data_construction_type_roots(id, &analyzed.semantic)
                 .map_err(|error| ProgramCompileError::Io(format!("data-construction root projection error in {id}: {error}")))?
                 .into_iter()
@@ -3157,6 +3237,14 @@ impl ProgramCompiler {
             let mut type_test_targets = BTreeSet::new();
             let mut caller_surfaces = BTreeSet::new();
             for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
+                for resolution in analysis.match_resolutions.values() {
+                    for arm in &resolution.arms {
+                        super::semantic_lowering::collect_product_pattern_type_roots(&analyzed.semantic.store, &arm.pattern, &mut type_test_targets);
+                    }
+                }
+                for resolution in analysis.pattern_site_resolutions.values() {
+                    super::semantic_lowering::collect_product_pattern_type_roots(&analyzed.semantic.store, &resolution.pattern, &mut type_test_targets);
+                }
                 for test in analysis.type_tests.values() {
                     type_test_targets.extend(super::semantic_lowering::collect_type_test_runtime_roots(&analyzed.semantic.store, test));
                 }
@@ -3182,6 +3270,7 @@ impl ProgramCompiler {
                     {
                         type_test_targets.insert(transform);
                     }
+                    super::semantic_lowering::collect_runtime_test_carrier_roots(&analyzed.semantic.store, expression, &mut type_test_targets);
                 }
             }
             if let Some(source) = analyzed.sources.get(id) {
@@ -3303,7 +3392,8 @@ impl ProgramCompiler {
                     };
                     let call_site = CallEnvironmentSite::for_expression(expression);
                     let (telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
-                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. }) = &resolution.kind else {
+                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. }) = &resolution.kind
+                    else {
                         continue;
                     };
                     for selection in members.iter().filter_map(|member| match member.trait_dispatch.as_ref() {
@@ -3745,9 +3835,8 @@ impl ProgramCompiler {
 
             let mut nested_slots = Vec::new();
             for (raw_slot_usize, (requirement, _)) in surface.iter().enumerate() {
-                let raw_slot = u16::try_from(raw_slot_usize).map_err(|_| {
-                    ProgramCompileError::GenericEvidenceLayout(format!("trait-default requirement slot overflows u16: {raw_slot_usize}"))
-                })?;
+                let raw_slot = u16::try_from(raw_slot_usize)
+                    .map_err(|_| ProgramCompileError::GenericEvidenceLayout(format!("trait-default requirement slot overflows u16: {raw_slot_usize}")))?;
                 let selected = match evidence {
                     telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact) => exact.requirements.get(requirement),
                     telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) => derived.requirements().get(requirement),
@@ -3958,7 +4047,8 @@ impl ProgramCompiler {
                         continue;
                     }
                     if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
-                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind {
+                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind
+                    {
                         for capability in members.iter().filter_map(|member| member.conditional_capability.as_ref()) {
                             if !capabilities
                                 .iter()
@@ -3995,13 +4085,16 @@ impl ProgramCompiler {
                     .or_else(|| capability.map(|capability| &capability.selection.callable))
                     .expect("a specialization or conditional capability was checked above");
                 let is_trait_requirement_call = capability.is_none()
-                    && matches!(
+                    && (matches!(
                         expression.trait_dispatch.as_ref(),
                         Some(
                             telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
                                 | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
                         )
-                    );
+                    ) || (analysis.family_applications.contains_key(&expression.id)
+                        && callee
+                            .try_declaration_owner()
+                            .is_some_and(|owner| analyzed.semantic.trait_surfaces.get(owner).is_some())));
                 let callee_evidence = if is_trait_requirement_call {
                     callable_method_generic_evidence(&analyzed.semantic, callee)?
                 } else {

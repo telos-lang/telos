@@ -656,7 +656,10 @@ pub(crate) fn reconstruct_type_environment(
                 if types.store.type_parameter(parameter).value_classifier.is_none() {
                     return Err(invalid("type environment static value requires a value-classified parameter"));
                 }
-                let value = types.values.get(value.0 as usize).copied()
+                let value = types
+                    .values
+                    .get(value.0 as usize)
+                    .copied()
                     .ok_or_else(|| invalid("type environment references an absent paired static value"))?;
                 value_bindings.push((parameter, value));
             }

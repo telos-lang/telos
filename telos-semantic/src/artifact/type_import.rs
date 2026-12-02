@@ -387,11 +387,32 @@ impl<'a> TypeGraphImporter<'a> {
                     definition,
                     arguments,
                     result_kind,
-                } => TypeData::StaticApplication {
-                    definition: self.declaration(definition)?,
-                    arguments: self.resolve_types(arguments)?.into_boxed_slice(),
-                    result_kind: self.kind_id(*result_kind)?,
-                },
+                } => {
+                    let mut converted = self.allocations.vector::<StaticArgument>(arguments.len()).map_err(ArtifactError::Allocation)?;
+                    for argument in arguments {
+                        converted.push(StaticArgument::Term(self.type_id(*argument)?));
+                    }
+                    TypeData::StaticApplication {
+                        definition: self.declaration(definition)?,
+                        arguments: converted.into_boxed_slice(),
+                        result_kind: self.kind_id(*result_kind)?,
+                    }
+                }
+                TypeV1::StaticApplicationArgs {
+                    definition,
+                    arguments,
+                    result_kind,
+                } => {
+                    let mut converted = self.allocations.vector::<StaticArgument>(arguments.len()).map_err(ArtifactError::Allocation)?;
+                    for argument in arguments {
+                        converted.push(self.static_argument(argument)?);
+                    }
+                    TypeData::StaticApplication {
+                        definition: self.declaration(definition)?,
+                        arguments: converted.into_boxed_slice(),
+                        result_kind: self.kind_id(*result_kind)?,
+                    }
+                }
                 TypeV1::ExactCase { variant, enum_type } => TypeData::ExactCase {
                     variant: self.resolve_variant(variant.0 as usize)?,
                     enum_type: self.type_id(*enum_type)?,
@@ -402,6 +423,13 @@ impl<'a> TypeGraphImporter<'a> {
                         converted.push(self.type_id(*member)?);
                     }
                     TypeData::Union(converted.into_boxed_slice())
+                }
+                TypeV1::Intersection { members } => {
+                    let mut converted = self.allocations.vector::<TypeId>(members.len()).map_err(ArtifactError::Allocation)?;
+                    for member in members {
+                        converted.push(self.type_id(*member)?);
+                    }
+                    TypeData::Intersection(converted.into_boxed_slice())
                 }
                 TypeV1::Tuple { tuple } => TypeData::Tuple(self.tuple_type(tuple)?),
                 TypeV1::Record { row } => TypeData::Record(self.row_id(*row)?),
@@ -566,15 +594,7 @@ impl<'a> TypeGraphImporter<'a> {
                             ))
                         })
                         .transpose()?;
-                    match resolve_intrinsic_projection_operation(
-                        &mut self.store,
-                        None,
-                        &subject,
-                        &selector,
-                        &arguments,
-                        source_declaration.as_ref(),
-                        kind,
-                    ) {
+                    match resolve_intrinsic_projection_operation(&mut self.store, None, &subject, &selector, &arguments, source_declaration.as_ref(), kind) {
                         Ok(_) | Err(TypeMemberApplicationError::NotIntrinsic) => {}
                         Err(error) => {
                             return Err(referential(format!("invalid intrinsic type-member projection in artifact: {error:?}")));
@@ -761,6 +781,15 @@ impl<'a> TypeGraphImporter<'a> {
                     return Err(referential("union member is not a proper type"));
                 }
                 self.store.union(&members)
+            }
+            TypeData::Intersection(members) => {
+                if declared_kind != KindId::TYPE {
+                    return Err(referential("intersection type has a non-Type kind"));
+                }
+                if members.iter().any(|member| !self.store.is_proper_type(*member)) {
+                    return Err(referential("intersection member is not a proper type"));
+                }
+                self.store.intersection(&members)
             }
             TypeData::Tuple(tuple) => {
                 if declared_kind != KindId::TYPE {
@@ -1279,11 +1308,45 @@ impl<'a> TypeGraphImporter<'a> {
                     definition,
                     arguments,
                     result_kind,
-                } => ScopedTypeData::StaticApplication {
-                    definition: self.declaration(definition)?,
-                    arguments: self.resolve_scoped_ids(arguments)?.into_boxed_slice(),
-                    result_kind: self.kind_id(*result_kind)?,
-                },
+                } => {
+                    let mut converted = self
+                        .allocations
+                        .vector::<crate::types::type_lambda::ScopedStaticArgument>(arguments.len())
+                        .map_err(ArtifactError::Allocation)?;
+                    for argument in arguments {
+                        converted.push(crate::types::type_lambda::ScopedStaticArgument::Term(self.scoped_id(*argument)?));
+                    }
+                    ScopedTypeData::StaticApplication {
+                        definition: self.declaration(definition)?,
+                        arguments: converted.into_boxed_slice(),
+                        result_kind: self.kind_id(*result_kind)?,
+                    }
+                }
+                ScopedTypeV1::StaticApplicationArgs {
+                    definition,
+                    arguments,
+                    result_kind,
+                } => {
+                    let mut converted = self
+                        .allocations
+                        .vector::<crate::types::type_lambda::ScopedStaticArgument>(arguments.len())
+                        .map_err(ArtifactError::Allocation)?;
+                    for argument in arguments {
+                        converted.push(match argument {
+                            wire::ScopedStaticArgumentV1::Term { ty } => crate::types::type_lambda::ScopedStaticArgument::Term(self.scoped_id(*ty)?),
+                            wire::ScopedStaticArgumentV1::RecordRow { row } => crate::types::type_lambda::ScopedStaticArgument::RecordRow(self.row_id(*row)?),
+                            wire::ScopedStaticArgumentV1::DynamicType => crate::types::type_lambda::ScopedStaticArgument::DynamicType,
+                            wire::ScopedStaticArgumentV1::Value { value } => {
+                                crate::types::type_lambda::ScopedStaticArgument::Value(self.resolve_value(value.0 as usize)?.value_id())
+                            }
+                        });
+                    }
+                    ScopedTypeData::StaticApplication {
+                        definition: self.declaration(definition)?,
+                        arguments: converted.into_boxed_slice(),
+                        result_kind: self.kind_id(*result_kind)?,
+                    }
+                }
                 ScopedTypeV1::Union { members } => ScopedTypeData::Union(self.resolve_scoped_ids(members)?.into_boxed_slice()),
                 ScopedTypeV1::Tuple { elements } => ScopedTypeData::Tuple(self.scoped_elements(elements)?.into_boxed_slice()),
                 ScopedTypeV1::Record { fields } => ScopedTypeData::Record(self.scoped_fields(fields)?.into_boxed_slice()),
@@ -1409,9 +1472,7 @@ impl<'a> TypeGraphImporter<'a> {
                     ) {
                         Ok(_) | Err(TypeMemberApplicationError::NotIntrinsic) => {}
                         Err(error) => {
-                            return Err(referential(format!(
-                                "invalid scoped intrinsic type-member projection in artifact: {error:?}"
-                            )));
+                            return Err(referential(format!("invalid scoped intrinsic type-member projection in artifact: {error:?}")));
                         }
                     }
                     let viewer = projection
@@ -1969,7 +2030,10 @@ mod tests {
                 result_kind,
             } => {
                 assert_eq!(imported_definition, &definition);
-                assert_eq!(arguments.as_ref(), &[imported.types[0], imported.types[1]]);
+                assert_eq!(
+                    arguments.as_ref(),
+                    &[StaticArgument::Term(imported.types[0]), StaticArgument::Term(imported.types[1])]
+                );
                 assert_eq!(*result_kind, crate::types::id::KindId::TYPE);
             }
             other => panic!("expected canonical StaticApplication, got {other:?}"),
@@ -1985,7 +2049,11 @@ mod tests {
             imported.store.arena().get_scoped(lambda.body),
             ScopedTypeData::StaticApplication { definition: imported_definition, arguments, result_kind }
                 if imported_definition == &definition
-                    && arguments.as_ref() == [first_scoped_argument, second_scoped_argument]
+                    && arguments.as_ref()
+                        == [
+                            crate::types::type_lambda::ScopedStaticArgument::Term(first_scoped_argument),
+                            crate::types::type_lambda::ScopedStaticArgument::Term(second_scoped_argument),
+                        ]
                     && *result_kind == crate::types::id::KindId::TYPE
         ));
     }
@@ -2014,7 +2082,7 @@ mod tests {
         source.intern_with_kind(
             TypeData::StaticApplication {
                 definition: definition.clone(),
-                arguments: vec![first_argument, second_argument].into_boxed_slice(),
+                arguments: vec![StaticArgument::Term(first_argument), StaticArgument::Term(second_argument)].into_boxed_slice(),
                 result_kind: KindId::TYPE,
             },
             KindId::TYPE,
@@ -2024,7 +2092,11 @@ mod tests {
         let second_bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 1 });
         let signature_body = source.arena_mut().intern_scoped(ScopedTypeData::StaticApplication {
             definition: definition.clone(),
-            arguments: vec![first_bound, second_bound].into_boxed_slice(),
+            arguments: vec![
+                crate::types::type_lambda::ScopedStaticArgument::Term(first_bound),
+                crate::types::type_lambda::ScopedStaticArgument::Term(second_bound),
+            ]
+            .into_boxed_slice(),
             result_kind: KindId::TYPE,
         });
         source.lambda(vec![KindId::TYPE, KindId::TYPE].into_boxed_slice(), signature_body, KindId::TYPE);
@@ -2068,7 +2140,10 @@ mod tests {
         let parameter_indices = arguments
             .iter()
             .map(|argument| {
-                let TypeData::Parameter(parameter) = imported.store.get(*argument) else {
+                let StaticArgument::Term(argument) = *argument else {
+                    panic!("static application argument must remain a term");
+                };
+                let TypeData::Parameter(parameter) = imported.store.get(argument) else {
                     panic!("static application argument must remain a type parameter");
                 };
                 let parameter = imported.store.type_parameter(*parameter);
@@ -2100,14 +2175,14 @@ mod tests {
         assert_eq!(imported_definition, &definition);
         assert_eq!(*result_kind, KindId::TYPE);
         assert_eq!(arguments.len(), 2);
-        assert!(matches!(
-            imported.store.arena().get_scoped(arguments[0]),
-            ScopedTypeData::Bound { depth: 0, index: 0 }
-        ));
-        assert!(matches!(
-            imported.store.arena().get_scoped(arguments[1]),
-            ScopedTypeData::Bound { depth: 0, index: 1 }
-        ));
+        let crate::types::type_lambda::ScopedStaticArgument::Term(arg0) = arguments[0] else {
+            panic!("expected scoped term argument 0");
+        };
+        let crate::types::type_lambda::ScopedStaticArgument::Term(arg1) = arguments[1] else {
+            panic!("expected scoped term argument 1");
+        };
+        assert!(matches!(imported.store.arena().get_scoped(arg0), ScopedTypeData::Bound { depth: 0, index: 0 }));
+        assert!(matches!(imported.store.arena().get_scoped(arg1), ScopedTypeData::Bound { depth: 0, index: 1 }));
     }
 
     #[test]
@@ -2120,10 +2195,15 @@ mod tests {
         let prefix = source.arena_mut().intern_scoped(ScopedTypeData::Free(unit));
         let bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
         let positionals = source.arena_mut().intern_scoped(ScopedTypeData::TypePack(Box::new([])));
-        let fixed = source.arena_mut().intern_scoped(ScopedTypeData::LabeledTypePack(Box::new([
-            ScopedLabeledTypePackElement { label: "id".into(), element: prefix },
-        ])));
-        let labeled = source.arena_mut().intern_scoped(ScopedTypeData::LabeledTypePackConcat(Box::new([fixed, bound])));
+        let fixed = source
+            .arena_mut()
+            .intern_scoped(ScopedTypeData::LabeledTypePack(Box::new([ScopedLabeledTypePackElement {
+                label: "id".into(),
+                element: prefix,
+            }])));
+        let labeled = source
+            .arena_mut()
+            .intern_scoped(ScopedTypeData::LabeledTypePackConcat(Box::new([fixed, bound])));
         let ordered_body = source.arena_mut().intern_scoped(ScopedTypeData::TupleFromPacks { positionals, labeled });
         let ordered = source.arena_mut().intern_lambda_with_modes(
             Box::new([KindId::LABELED_TYPE_PACK]),
@@ -2159,12 +2239,16 @@ mod tests {
         let mut budget = AllocationBudget::new(1 << 24);
         let imported = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget).expect("import aggregate capture lambdas");
         let imported_form = |kind| {
-            imported.types.iter().copied().find(|&ty| {
-                let TypeData::Lambda(lambda) = imported.store.get(ty) else { return false };
-                let lambda = imported.store.arena().get_lambda(*lambda);
-                lambda.parameter_kinds.as_ref() == [kind]
-                    && lambda.parameter_modes.as_ref() == [GenericParameterMode::LabeledPack]
-            }).expect("relocated capture lambda with exact domain and mode")
+            imported
+                .types
+                .iter()
+                .copied()
+                .find(|&ty| {
+                    let TypeData::Lambda(lambda) = imported.store.get(ty) else { return false };
+                    let lambda = imported.store.arena().get_lambda(*lambda);
+                    lambda.parameter_kinds.as_ref() == [kind] && lambda.parameter_modes.as_ref() == [GenericParameterMode::LabeledPack]
+                })
+                .expect("relocated capture lambda with exact domain and mode")
         };
         let ordered = imported_form(KindId::LABELED_TYPE_PACK);
         let row = imported_form(KindId::RECORD_ROW);
@@ -2180,16 +2264,25 @@ mod tests {
         assert_ne!(ordered_za, ordered_az);
         for (ty, expected) in [(ordered_za, ["id", "z", "a"]), (ordered_az, ["id", "a", "z"])] {
             let TypeData::Tuple(tuple) = store.get(ty) else { panic!("expected tuple") };
-            assert_eq!(tuple.elements.iter().map(|element| element.label.as_deref().unwrap()).collect::<Vec<_>>(), expected);
+            assert_eq!(
+                tuple.elements.iter().map(|element| element.label.as_deref().unwrap()).collect::<Vec<_>>(),
+                expected
+            );
         }
 
         let z = RecordRowField::symbol_required("z", unit);
         let a = RecordRowField::symbol_required("a", any);
         let za = store.record_row_checked(vec![z.clone(), a.clone()], RecordRowTail::Closed).unwrap();
         let az = store.record_row_checked(vec![a.clone(), z.clone()], RecordRowTail::Closed).unwrap();
-        let row_za = store.apply_static_form(row, &[StaticArgument::RecordRow(za)]).expect("apply imported row capture");
-        let row_az = store.apply_static_form(row, &[StaticArgument::RecordRow(az)]).expect("apply imported reordered row capture");
-        let expected = store.record_row_type_checked(vec![RecordRowField::symbol_required("id", unit), a, z], RecordRowTail::Closed).unwrap();
+        let row_za = store
+            .apply_static_form(row, &[StaticArgument::RecordRow(za)])
+            .expect("apply imported row capture");
+        let row_az = store
+            .apply_static_form(row, &[StaticArgument::RecordRow(az)])
+            .expect("apply imported reordered row capture");
+        let expected = store
+            .record_row_type_checked(vec![RecordRowField::symbol_required("id", unit), a, z], RecordRowTail::Closed)
+            .unwrap();
         assert_eq!(row_za, expected);
         assert_eq!(row_az, expected);
         assert!(store.apply_static_form(ordered, &[StaticArgument::RecordRow(za)]).is_err());
@@ -2201,9 +2294,11 @@ mod tests {
         // The exact wire kind is obtained from the exported row lambda's body,
         // not inferred from the spelling of its expansion operator.
         let scoped = &invalid.scoped;
-        let lambda = invalid.lambdas.iter_mut().find(|lambda| {
-            matches!(&scoped[lambda.body.0 as usize], ScopedTypeV1::OpenRecord { .. })
-        }).expect("exported row capture lambda");
+        let lambda = invalid
+            .lambdas
+            .iter_mut()
+            .find(|lambda| matches!(&scoped[lambda.body.0 as usize], ScopedTypeV1::OpenRecord { .. }))
+            .expect("exported row capture lambda");
         lambda.parameter_modes[0] = ParameterModeV1::PositionalPack;
         let mut budget = AllocationBudget::new(1 << 24);
         assert!(reconstruct_type_graph(&invalid, &Default::default(), &owners, &mut budget).is_err());
@@ -2371,16 +2466,16 @@ mod tests {
 
         // Also include a valid scoped intrinsic Record::Fields projection inside a TypeLambda.
         let free_record = source.arena_mut().intern_scoped(ScopedTypeData::Free(concrete_record));
-        let scoped_fields = source.arena_mut().intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(
-            ScopedTypeMemberProjection {
+        let scoped_fields = source
+            .arena_mut()
+            .intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
                 subject: ScopedProjectionSubject::Type(free_record),
                 selector: fields_selector.clone(),
                 arguments: Box::new([]),
                 source_declaration: Some(TypeMemberDeclarationId::new(record_owner, fields_selector)),
                 viewer: None,
                 result_kind: KindId::RECORD_ROW,
-            },
-        )));
+            })));
         source.lambda(vec![KindId::TYPE].into_boxed_slice(), scoped_fields, KindId::RECORD_ROW);
 
         let mut module_world = super::super::identity::empty_owner_inputs().0;
@@ -2418,13 +2513,7 @@ mod tests {
 
         // 2. Tamper ordinary TypeV1::TypeMemberProjection `result_kind`: must fail closed.
         let mut wrong_kind = graph.clone();
-        let type_kind_id = ArtifactKindId(
-            wrong_kind
-                .kinds
-                .iter()
-                .position(|k| matches!(k, KindV1::Type))
-                .expect("KindV1::Type") as u32,
-        );
+        let type_kind_id = ArtifactKindId(wrong_kind.kinds.iter().position(|k| matches!(k, KindV1::Type)).expect("KindV1::Type") as u32);
         let ordinary_entry = wrong_kind
             .types
             .iter_mut()

@@ -125,6 +125,7 @@ fn import_callable_proofs_parts(
             wire::CallablePatternSiteKindV1::IfLet => native::PatternSiteKind::IfLet,
             wire::CallablePatternSiteKindV1::WhileLet => native::PatternSiteKind::WhileLet,
             wire::CallablePatternSiteKindV1::ForLane => native::PatternSiteKind::ForLane,
+            wire::CallablePatternSiteKindV1::Declaration => native::PatternSiteKind::Declaration,
         };
         let range = import_callable_range(&site.range)?;
         Ok((
@@ -155,6 +156,74 @@ fn usefulness(value: &wire::CallablePatternUsefulnessV1) -> native::PatternUsefu
 struct ProofImport<'a> {
     relocation: &'a TypeRelocation,
     allocations: &'a mut AllocationBudget,
+}
+
+pub(in crate::artifact) fn import_static_definition_pattern_table(
+    table: &wire::CanonicalStaticPatternTableV1,
+    owner: &crate::identity::DeclarationId,
+    local_count: u32,
+    relocation: &TypeRelocation,
+    allocations: &mut AllocationBudget,
+) -> Result<(Arc<CallableProofGraph>, Arc<[crate::static_definition::CanonicalStaticPattern]>), ArtifactError> {
+    let mut child = allocations.child(allocations.remaining());
+    let graph = if let Some(graph) = &table.local_proof_graph {
+        let graph_owner = import_stable_declaration_with_allocation_budget(&graph.owner, &mut child)?;
+        if &graph_owner != owner {
+            return Err(referential("imported static definition proof graph belongs to another declaration"));
+        }
+        let mut import = ProofImport {
+            relocation,
+            allocations: &mut child,
+        };
+        CallableProofGraph {
+            scopes: import.map(&graph.scopes, |_, scope| {
+                Ok(CallableProofScope {
+                    parent: scope.parent.map(ProofScopeOrdinal),
+                })
+            })?,
+            rigids: import.map(&graph.rigids, |import, rigid| {
+                Ok(CallableRigid {
+                    scope: ProofScopeOrdinal(rigid.scope),
+                    kind: import.relocation.kind(rigid.kind)?,
+                    origin: match &rigid.origin {
+                        wire::CallableRigidOriginV1::Synthetic => RigidOrigin::Synthetic,
+                        wire::CallableRigidOriginV1::VariantParameter { variant, parameter } => RigidOrigin::VariantParameter {
+                            variant: import_stable_variant_with_allocation_budget(variant, import.allocations)?,
+                            parameter: import.relocation.parameter(*parameter)?,
+                        },
+                    },
+                })
+            })?,
+        }
+    } else {
+        CallableProofGraph::default()
+    };
+    graph.validate().map_err(|_| referential("imported static definition proof graph is invalid"))?;
+    let graph = child.arc(graph).map_err(allocation_error)?;
+
+    let mut patterns = child.vector(table.patterns.len()).map_err(allocation_error)?;
+    for row in &table.patterns {
+        let mut bindings = child.vector(row.bindings.len()).map_err(allocation_error)?;
+        for (index, binding) in row.bindings.iter().enumerate() {
+            if usize::try_from(binding.binding).ok() != Some(index) || binding.slot >= local_count {
+                return Err(referential("imported static definition pattern binding or slot is invalid"));
+            }
+            bindings.push((crate::identity::BindingId(binding.binding), binding.slot));
+        }
+        let pattern = ProofImport {
+            relocation,
+            allocations: &mut child,
+        }
+        .pattern(&row.pattern)?;
+        patterns.push(crate::static_definition::CanonicalStaticPattern {
+            pattern,
+            arm_index: row.arm_index,
+            bindings: child.boxed_slice(bindings).map_err(allocation_error)?,
+        });
+    }
+    let patterns = child.arc_slice(patterns).map_err(allocation_error)?;
+    allocations.commit_child(child).map_err(allocation_error)?;
+    Ok((graph, patterns))
 }
 
 pub(super) fn import_static_callable_pattern(
@@ -211,6 +280,7 @@ impl ProofImport<'_> {
                 }
             }
             L::Union { members } => LocalType::Union(self.map_boxed(members, |import, term| import.local(term))?),
+            L::Intersection { members } => LocalType::Intersection(self.map_boxed(members, |import, term| import.local(term))?),
             L::Tuple { elements } => LocalType::Tuple(self.map_boxed(elements, |import, element| {
                 Ok(LocalTupleElement {
                     label: import.label(&element.label)?,
@@ -331,6 +401,71 @@ impl ProofImport<'_> {
                 name: self.allocations.boxed_str(name).map_err(allocation_error)?,
                 knowledge: self.knowledge(knowledge)?,
             },
+            P::TypeTest {
+                binding,
+                name,
+                knowledge,
+                subject_type,
+                target_type,
+                classification,
+            } => {
+                let classification = match classification {
+                    Err(reason) => Err(self.reason(reason)?),
+                    Ok(checked) => Ok(match checked {
+                        wire::CallableTypeTestClassificationV1::ProvenTrue => crate::checker::type_test::TypeTestClassification::ProvenTrue,
+                        wire::CallableTypeTestClassificationV1::ProvenFalse => crate::checker::type_test::TypeTestClassification::ProvenFalse,
+                        wire::CallableTypeTestClassificationV1::NominalAncestry { classes } => {
+                            let mut imported = self.allocations.vector(classes.len()).map_err(allocation_error)?;
+                            for class in classes {
+                                imported.push(import_stable_declaration_with_allocation_budget(class, self.allocations)?);
+                            }
+                            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                                classes: imported.into_iter().collect(),
+                            })
+                        }
+                        wire::CallableTypeTestClassificationV1::Reified { target, viewer } => {
+                            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified {
+                                target: self.relocation.ty(*target)?,
+                                viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
+                            })
+                        }
+                        wire::CallableTypeTestClassificationV1::Surface { classes, surfaces, viewer } => {
+                            let mut imported_classes = self.allocations.vector(classes.len()).map_err(allocation_error)?;
+                            for class in classes {
+                                imported_classes.push(import_stable_declaration_with_allocation_budget(class, self.allocations)?);
+                            }
+                            let mut imported_surfaces = self.allocations.vector(surfaces.len()).map_err(allocation_error)?;
+                            for surface in surfaces {
+                                imported_surfaces.push(self.relocation.ty(*surface)?);
+                            }
+                            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                                classes: imported_classes.into_iter().collect(),
+                                surfaces: imported_surfaces.into_iter().collect(),
+                                viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
+                            })
+                        }
+                        wire::CallableTypeTestClassificationV1::RuntimeCarrier {
+                            binding: target_binding,
+                            carrier_type,
+                            bound,
+                            viewer,
+                        } => crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                            binding: BindingId(*target_binding),
+                            carrier_type: self.relocation.ty(*carrier_type)?,
+                            bound: self.relocation.ty(*bound)?,
+                            viewer: import_stable_module_with_allocation_budget(viewer, self.allocations)?,
+                        }),
+                    }),
+                };
+                native::PatternResolution::TypeTest(native::ResolvedTypeTestPattern {
+                    binding: BindingId(*binding),
+                    name: self.allocations.boxed_str(name).map_err(allocation_error)?,
+                    knowledge: self.knowledge(knowledge)?,
+                    subject_type: self.relocation.ty(*subject_type)?,
+                    target_type: self.relocation.ty(*target_type)?,
+                    classification,
+                })
+            }
             P::Variant {
                 owner,
                 family,
@@ -391,6 +526,34 @@ impl ProofImport<'_> {
                 })?,
                 blocked: blocked.as_ref().map(|reason| self.reason(reason)).transpose()?,
             }),
+            P::Product { owner, ty, fields, blocked } => {
+                let owner = import_stable_declaration_with_allocation_budget(owner, self.allocations)?;
+                native::PatternResolution::Product(native::ResolvedProductPattern {
+                    owner: owner.clone_with_allocation_budget(self.allocations).map_err(allocation_error)?,
+                    ty: self.relocation.ty(*ty)?,
+                    blocked: blocked.as_ref().map(|reason| self.reason(reason)).transpose()?,
+                    fields: self.map_boxed(fields, |import, field| {
+                        use crate::data_semantics::DataProjectionCoordinate as C;
+                        let coordinate = match &field.coordinate {
+                            wire::CallableProductCoordinateV1::Positional { index } => C::Positional(*index as usize),
+                            wire::CallableProductCoordinateV1::Labeled { label } => C::Labeled(import.allocations.boxed_str(label).map_err(allocation_error)?),
+                            wire::CallableProductCoordinateV1::Key { label } => C::Key(crate::field_key::FieldKey::symbol(
+                                import.allocations.boxed_str(label).map_err(allocation_error)?,
+                            )),
+                        };
+                        let child = import.pattern(&field.child)?;
+                        Ok(native::ResolvedProductField {
+                            component: crate::identity::DataComponentId::new(
+                                owner.clone_with_allocation_budget(import.allocations).map_err(allocation_error)?,
+                                field.component,
+                            ),
+                            coordinate,
+                            ty: import.relocation.ty(field.ty)?,
+                            child: import.allocations.boxed(child).map_err(allocation_error)?,
+                        })
+                    })?,
+                })
+            }
             P::Or { alternatives } => native::PatternResolution::Or(native::ResolvedOrPattern {
                 alternatives: self.map_boxed(alternatives, |import, pattern| import.pattern(pattern))?,
             }),

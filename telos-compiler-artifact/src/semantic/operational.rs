@@ -2,9 +2,9 @@
 
 use crate::module_world::{Decode, Wire, invalid, record, tagged};
 use crate::semantic::static_value::ArtifactStaticValueId;
-use crate::semantic::type_store::{ArtifactTypeId, TypeMemberSelectorV1};
+use crate::semantic::type_store::{ArtifactKindId, ArtifactTypeId, TypeMemberSelectorV1};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
-use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableProjectRef};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableModuleRef, StableProjectRef, StableVariantRef};
 
 tagged!(ProofPredicateGoalV1 {
     0 => Equivalent { left: ArtifactTypeId, right: ArtifactTypeId },
@@ -12,33 +12,167 @@ tagged!(ProofPredicateGoalV1 {
     2 => Conforms { key: super::world::GenericConformanceKeyV1 },
 });
 
-tagged!(StaticBinaryOpV1 {
-    0 => Add,
-    1 => Sub,
-    2 => Mul,
-    3 => Div,
-    4 => Mod,
-    5 => BitAnd,
-    6 => BitOr,
-    7 => BitXor,
-    8 => Shl,
-    9 => Shr,
-    10 => Eq,
-    11 => NotEq,
-    12 => Less,
-    13 => LessEq,
-    14 => Greater,
-    15 => GreaterEq,
-    16 => And,
-    17 => Or,
-    18 => Same,
-});
+// V40 adds compiler-owned proper-type comparisons. Keep the existing
+// binary operand representation and reject the new tags in older schemas.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StaticBinaryOpV1 {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Eq,
+    NotEq,
+    Less,
+    LessEq,
+    Greater,
+    GreaterEq,
+    And,
+    Or,
+    Same,
+    TypeSubtype,
+    TypeEquivalent,
+    TypeUnion,
+    TypeIntersection,
+    TypeFormEqual,
+}
 
-tagged!(StaticUnaryOpV1 {
-    0 => Neg,
-    1 => Not,
-    2 => BitNot,
-});
+impl Wire for StaticBinaryOpV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(match self {
+            Self::Add => 0,
+            Self::Sub => 1,
+            Self::Mul => 2,
+            Self::Div => 3,
+            Self::Mod => 4,
+            Self::BitAnd => 5,
+            Self::BitOr => 6,
+            Self::BitXor => 7,
+            Self::Shl => 8,
+            Self::Shr => 9,
+            Self::Eq => 10,
+            Self::NotEq => 11,
+            Self::Less => 12,
+            Self::LessEq => 13,
+            Self::Greater => 14,
+            Self::GreaterEq => 15,
+            Self::And => 16,
+            Self::Or => 17,
+            Self::Same => 18,
+            Self::TypeSubtype => 19,
+            Self::TypeEquivalent => 20,
+            Self::TypeFormEqual => 21,
+            Self::TypeIntersection => 22,
+            Self::TypeUnion => 23,
+        });
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| match input.reader.read_u8()? {
+            0 => Ok(Self::Add),
+            1 => Ok(Self::Sub),
+            2 => Ok(Self::Mul),
+            3 => Ok(Self::Div),
+            4 => Ok(Self::Mod),
+            5 => Ok(Self::BitAnd),
+            6 => Ok(Self::BitOr),
+            7 => Ok(Self::BitXor),
+            8 => Ok(Self::Shl),
+            9 => Ok(Self::Shr),
+            10 => Ok(Self::Eq),
+            11 => Ok(Self::NotEq),
+            12 => Ok(Self::Less),
+            13 => Ok(Self::LessEq),
+            14 => Ok(Self::Greater),
+            15 => Ok(Self::GreaterEq),
+            16 => Ok(Self::And),
+            17 => Ok(Self::Or),
+            18 => Ok(Self::Same),
+            19 if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V40) =>
+            {
+                Ok(Self::TypeSubtype)
+            }
+            20 if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V40) =>
+            {
+                Ok(Self::TypeEquivalent)
+            }
+            21 if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V41) =>
+            {
+                Ok(Self::TypeFormEqual)
+            }
+            22 if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V42) =>
+            {
+                Ok(Self::TypeIntersection)
+            }
+            23 if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V44) =>
+            {
+                Ok(Self::TypeUnion)
+            }
+            _ => Err(invalid("invalid or unsupported StaticBinaryOpV1 tag")),
+        })
+    }
+}
+
+// V41 adds compiler-owned first-class type-form hashing. Gate the new
+// unary tag so an older semantic-world label cannot claim this authority.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StaticUnaryOpV1 {
+    Neg,
+    Not,
+    BitNot,
+    TypeFormHash,
+}
+
+impl Wire for StaticUnaryOpV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(match self {
+            Self::Neg => 0,
+            Self::Not => 1,
+            Self::BitNot => 2,
+            Self::TypeFormHash => 3,
+        });
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| match input.reader.read_u8()? {
+            0 => Ok(Self::Neg),
+            1 => Ok(Self::Not),
+            2 => Ok(Self::BitNot),
+            3 if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V41) =>
+            {
+                Ok(Self::TypeFormHash)
+            }
+            _ => Err(invalid("invalid or unsupported StaticUnaryOpV1 tag")),
+        })
+    }
+}
 
 tagged!(OperationalTargetV1 {
     0 => Declaration { target: StableDeclarationRef },
@@ -84,7 +218,12 @@ macro_rules! operational_op_v1 {
                     $(
                         $tag if $tag < 25
                             || ($tag < 27 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V26))
-                            || ($tag >= 27 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V29))
+                            || ($tag == 27 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V29))
+                            || ($tag == 28 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V32))
+                            || ($tag == 29 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V36))
+                            || ($tag == 30 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V38))
+                            || ($tag == 31 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V39))
+                            || ($tag == 32 && input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V45))
                             => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
                     )*
                     24 if input.semantic_world_schema.is_some_and(|schema| schema >= super::world::SEMANTIC_WORLD_SCHEMA_V10) => Ok(Self::ProofPredicate {
@@ -127,6 +266,11 @@ operational_op_v1! {
     25 => BoundFamily { provenance: u32, receiver: Box<OperationalOpV1>, receiver_type: ArtifactTypeId, family_type: ArtifactTypeId, spec: super::world::BehavioralFamilySpecV1, viewer: StableModuleRef, members: Vec<StableCallableRef> },
     26 => FamilyCall { provenance: u32, site: u32, family: Box<OperationalOpV1>, family_type: ArtifactTypeId, operation: super::world::FamilyOperationShapeV1, arguments: Vec<OperationalOpV1> },
     27 => TypeMemberProjection { subject: Box<OperationalOpV1>, selector: TypeMemberSelectorV1, arguments: Vec<OperationalOpV1> },
+    28 => VariantSlotRead { variant: StableVariantRef, index: u32 },
+    29 => Membership { subject: Box<OperationalOpV1>, target: ArtifactTypeId, negated: bool },
+    30 => TypeValue { ty: ArtifactTypeId },
+    31 => ReifyKindedResult { inner: Box<OperationalOpV1> },
+    32 => DenoteTypeValue { inner: Box<OperationalOpV1>, expected_kind: ArtifactKindId },
 }
 
 record!(OperationalMatchArmV1 {
@@ -190,6 +334,54 @@ pub(crate) fn validate_op(
             )?;
         }
         OperationalOpV1::TypeForm { .. } => {}
+        OperationalOpV1::TypeValue { ty } => validate_type_id(*ty, context.type_graph)?,
+        OperationalOpV1::ReifyKindedResult { inner } => {
+            validate_op(
+                inner,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
+        }
+        OperationalOpV1::DenoteTypeValue { inner, expected_kind } => {
+            if expected_kind.0 as usize >= context.type_graph.kinds.len() {
+                return Err(invalid("operational TypeForm denotation references an absent kind"));
+            }
+            validate_op(
+                inner,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
+        }
+        OperationalOpV1::Membership { subject, target, .. } => {
+            validate_type_id(*target, context.type_graph)?;
+            let entry = &context.type_graph.types[target.0 as usize];
+            if !matches!(context.type_graph.kinds.get(entry.kind.0 as usize), Some(super::type_store::KindV1::Type)) {
+                return Err(invalid("operational membership target is not a proper type"));
+            }
+            validate_op(
+                subject,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
+        }
         OperationalOpV1::ProofPredicate { goal, result_type } => {
             validate_proof_goal(goal, *result_type, context, limits)?;
         }
@@ -502,9 +694,19 @@ pub(crate) fn validate_op(
                 )?;
             }
         }
-        OperationalOpV1::BoundFamily { provenance, receiver, receiver_type, family_type, spec, viewer, members } => {
+        OperationalOpV1::BoundFamily {
+            provenance,
+            receiver,
+            receiver_type,
+            family_type,
+            spec,
+            viewer,
+            members,
+        } => {
             use super::world::{CallableReferenceResolutionKindV1, InvocationTargetV1, SemanticDenotationV1};
-            let (analysis, _) = context.callable.ok_or_else(|| invalid("operational Family acquisition lacks a checked callable owner"))?;
+            let (analysis, _) = context
+                .callable
+                .ok_or_else(|| invalid("operational Family acquisition lacks a checked callable owner"))?;
             let owner_module = match &analysis.callable.owner {
                 telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => &owner.module,
                 telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) => &owner.owner.module,
@@ -513,23 +715,37 @@ pub(crate) fn validate_op(
             if owner_module != viewer {
                 return Err(invalid("operational Family acquisition viewer differs from its checked owner"));
             }
-            let expression = analysis.expressions.get(*provenance as usize)
+            let expression = analysis
+                .expressions
+                .get(*provenance as usize)
                 .ok_or_else(|| invalid("operational Family acquisition references an absent expression"))?;
-            let row = analysis.callable_reference_resolutions
+            let row = analysis
+                .callable_reference_resolutions
                 .binary_search_by_key(provenance, |row| row.expression)
-                .ok().map(|index| &analysis.callable_reference_resolutions[index])
+                .ok()
+                .map(|index| &analysis.callable_reference_resolutions[index])
                 .ok_or_else(|| invalid("operational Family acquisition has no checked reference resolution"))?;
-            let CallableReferenceResolutionKindV1::BoundFamily { family_type: checked_type, spec: checked_spec, members: checked_members } = &row.kind else {
+            let CallableReferenceResolutionKindV1::BoundFamily {
+                family_type: checked_type,
+                spec: checked_spec,
+                members: checked_members,
+            } = &row.kind
+            else {
                 return Err(invalid("operational Family acquisition references a different capability kind"));
             };
             let Some(SemanticDenotationV1::BehavioralFamily { family: denotation }) = &expression.denotation else {
                 return Err(invalid("operational Family acquisition lacks behavioral denotation"));
             };
-            if *checked_type != *family_type || checked_spec != spec || denotation.receiver_type != *receiver_type || &denotation.spec != spec
+            if *checked_type != *family_type
+                || checked_spec != spec
+                || denotation.receiver_type != *receiver_type
+                || &denotation.spec != spec
                 || checked_members.len() != members.len()
                 || checked_members.iter().zip(members).any(|(checked, member)| {
                     !matches!(&checked.target, InvocationTargetV1::Behavioral { callable } if callable == member)
-                        || checked.conditional.is_some() || checked.conditional_capability.is_some() || checked.trait_dispatch.is_some()
+                        || checked.conditional.is_some()
+                        || checked.conditional_capability.is_some()
+                        || checked.trait_dispatch.is_some()
                 })
             {
                 return Err(invalid("operational Family acquisition disagrees with checked capability authority"));
@@ -546,34 +762,107 @@ pub(crate) fn validate_op(
                     return Err(invalid("operational Family member selector is invalid"));
                 }
             }
-            validate_op(receiver, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                receiver,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
         }
-        OperationalOpV1::FamilyCall { provenance, site, family, family_type, operation, arguments } => {
+        OperationalOpV1::FamilyCall {
+            provenance,
+            site,
+            family,
+            family_type,
+            operation,
+            arguments,
+        } => {
             use super::world::{CallableFamilyApplicationKindV1, CallableFamilyApplicationSelectionV1, InvocationTargetV1, StaticCallableDispatchV1};
-            let (analysis, calls) = context.callable.ok_or_else(|| invalid("operational Family activation lacks a checked callable owner"))?;
-            let call = calls.get(*site as usize).ok_or_else(|| invalid("operational Family activation has no checked call site"))?;
-            let expression = analysis.expressions.get(*provenance as usize)
+            let (analysis, calls) = context
+                .callable
+                .ok_or_else(|| invalid("operational Family activation lacks a checked callable owner"))?;
+            let call = calls
+                .get(*site as usize)
+                .ok_or_else(|| invalid("operational Family activation has no checked call site"))?;
+            let expression = analysis
+                .expressions
+                .get(*provenance as usize)
                 .ok_or_else(|| invalid("operational Family activation references an absent expression"))?;
-            let row = analysis.family_applications.binary_search_by_key(provenance, |row| row.expression)
-                .ok().map(|index| &analysis.family_applications[index])
+            let row = analysis
+                .family_applications
+                .binary_search_by_key(provenance, |row| row.expression)
+                .ok()
+                .map(|index| &analysis.family_applications[index])
                 .ok_or_else(|| invalid("operational Family activation has no checked application resolution"))?;
-            let CallableFamilyApplicationSelectionV1::Static { operation: checked_operation, target: Some(InvocationTargetV1::Behavioral { callable }), result_type, .. } = &row.selection else {
+            let CallableFamilyApplicationSelectionV1::Static {
+                operation: checked_operation,
+                target: Some(InvocationTargetV1::Behavioral { callable }),
+                result_type,
+                ..
+            } = &row.selection
+            else {
                 return Err(invalid("operational Family activation has no exact behavioral application"));
             };
-            if row.kind != CallableFamilyApplicationKindV1::Behavioral || row.family_type != *family_type
-                || checked_operation != operation || callable != &call.target || call.result_type != Some(*result_type)
-                || call.source != expression.range || !matches!(call.dispatch, StaticCallableDispatchV1::Exact) || call.conditional_capability.is_some()
+            if row.kind != CallableFamilyApplicationKindV1::Behavioral
+                || row.family_type != *family_type
+                || checked_operation != operation
+                || callable != &call.target
+                || call.result_type != Some(*result_type)
+                || call.source != expression.range
+                || !matches!(call.dispatch, StaticCallableDispatchV1::Exact)
+                || call.conditional_capability.is_some()
             {
                 return Err(invalid("operational Family activation disagrees with checked application authority"));
             }
             if *site as usize >= call_count || arguments.len() > limits.max_semantic_entries_per_family {
-                return Err(invalid("operational Family activation references an absent call row or exceeds its argument budget"));
+                return Err(invalid(
+                    "operational Family activation references an absent call row or exceeds its argument budget",
+                ));
             }
             validate_type_id(*family_type, context.type_graph)?;
             super::world::validate_family_operation_shape(operation, limits)?;
-            validate_op(family, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                family,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
             for argument in arguments {
-                validate_op(argument, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    argument,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
+            }
+        }
+        OperationalOpV1::VariantSlotRead { variant, index } => {
+            use super::world::CallableAssociatedResolutionKindV1;
+            let (analysis, _) = context.callable.ok_or_else(|| invalid("variant slot read requires a checked callable owner"))?;
+            if analysis.callable.side != telos_type_meta::identity::StableDispatchSide::Instance
+                || !matches!(&analysis.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) if owner == variant)
+                || !analysis.associated_resolutions.iter().any(|resolution| {
+                    matches!(&resolution.kind, CallableAssociatedResolutionKindV1::VariantSlotRead {
+                        variant: checked_variant, index: checked_index, ..
+                    } if checked_variant == variant && checked_index == index)
+                })
+            {
+                return Err(invalid("operational variant slot read lacks matching semantic field authority"));
             }
         }
         OperationalOpV1::ComponentProjection { target, .. } => {
@@ -778,4 +1067,177 @@ fn validate_owner(value: &StableDeclarationRef, limits: &ValidationLimits) -> Re
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod membership_tests {
+    use super::*;
+    use crate::BinaryReader;
+    use crate::semantic::type_store::{ArtifactKindId, KindV1, TypeEntryV1, TypeGraphV1, TypeV1};
+    use crate::semantic::world::{SEMANTIC_WORLD_SCHEMA_V35, SEMANTIC_WORLD_SCHEMA_V36};
+    use telos_type_meta::allocation::AllocationBudget;
+
+    #[test]
+    fn operational_membership_is_gated_at_v36() {
+        let op = OperationalOpV1::Membership {
+            subject: Box::new(OperationalOpV1::ReadParameter { index: 0 }),
+            target: ArtifactTypeId(1),
+            negated: true,
+        };
+        let mut writer = BinaryWriter::new();
+        op.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in [SEMANTIC_WORLD_SCHEMA_V35, SEMANTIC_WORLD_SCHEMA_V36] {
+            let mut allocations = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut allocations,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = OperationalOpV1::read(&mut input);
+            if schema == SEMANTIC_WORLD_SCHEMA_V35 {
+                assert!(decoded.is_err());
+            } else {
+                assert_eq!(decoded.unwrap(), op);
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
+
+    #[test]
+    fn operational_type_value_is_gated_at_v38() {
+        use crate::semantic::world::{SEMANTIC_WORLD_SCHEMA_V37, SEMANTIC_WORLD_SCHEMA_V38};
+        let op = OperationalOpV1::TypeValue { ty: ArtifactTypeId(7) };
+        let mut writer = BinaryWriter::new();
+        op.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in [SEMANTIC_WORLD_SCHEMA_V37, SEMANTIC_WORLD_SCHEMA_V38] {
+            let mut allocations = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut allocations,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = OperationalOpV1::read(&mut input);
+            if schema == SEMANTIC_WORLD_SCHEMA_V37 {
+                assert!(decoded.is_err());
+            } else {
+                assert_eq!(decoded.unwrap(), op);
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
+
+    #[test]
+    fn static_type_union_is_gated_at_v44() {
+        use crate::semantic::world::{SEMANTIC_WORLD_SCHEMA_V43, SEMANTIC_WORLD_SCHEMA_V44};
+
+        let op = StaticBinaryOpV1::TypeUnion;
+        let mut writer = BinaryWriter::new();
+        op.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+
+        for schema in [SEMANTIC_WORLD_SCHEMA_V43, SEMANTIC_WORLD_SCHEMA_V44] {
+            let mut allocations = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut allocations,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = StaticBinaryOpV1::read(&mut input);
+            if schema == SEMANTIC_WORLD_SCHEMA_V43 {
+                assert!(decoded.is_err(), "V43 must reject the V44 TypeUnion static operation");
+            } else {
+                assert_eq!(decoded.unwrap(), op);
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
+
+    #[test]
+    fn operational_type_denotation_is_gated_at_v45() {
+        use crate::semantic::world::{SEMANTIC_WORLD_SCHEMA_V44, SEMANTIC_WORLD_SCHEMA_V45};
+
+        let op = OperationalOpV1::DenoteTypeValue {
+            inner: Box::new(OperationalOpV1::TypeValue { ty: ArtifactTypeId(0) }),
+            expected_kind: ArtifactKindId(0),
+        };
+        let mut writer = BinaryWriter::new();
+        op.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+
+        for schema in [SEMANTIC_WORLD_SCHEMA_V44, SEMANTIC_WORLD_SCHEMA_V45] {
+            let mut allocations = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut allocations,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = OperationalOpV1::read(&mut input);
+            if schema == SEMANTIC_WORLD_SCHEMA_V44 {
+                assert!(decoded.is_err(), "V44 must reject the V45 TypeForm denotation op");
+            } else {
+                assert_eq!(decoded.unwrap(), op);
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
+
+    #[test]
+    fn operational_membership_validates_proper_target_and_subject() {
+        let graph = TypeGraphV1 {
+            types: vec![
+                TypeEntryV1 {
+                    kind: ArtifactKindId(0),
+                    form: TypeV1::Any,
+                },
+                TypeEntryV1 {
+                    kind: ArtifactKindId(1),
+                    form: TypeV1::Any,
+                },
+            ],
+            kinds: vec![KindV1::Type, KindV1::TypePack],
+            parameters: vec![],
+            current_parameters: vec![],
+            rows: vec![],
+            families: vec![],
+            variants: vec![],
+            static_domains: vec![],
+            static_constructors: vec![],
+            scoped: vec![],
+            lambdas: vec![],
+            variance_overrides: vec![],
+            values: Default::default(),
+        };
+        let context = OperationalValidationContext {
+            type_graph: &graph,
+            trait_surfaces: &[],
+            callable: None,
+        };
+        let limits = ValidationLimits::default();
+        for (ty, valid) in [(0, true), (1, true), (2, false)] {
+            let op = OperationalOpV1::TypeValue { ty: ArtifactTypeId(ty) };
+            assert_eq!(validate_op(&op, 1, 0, &[], 0, 0, 0, &limits, context).is_ok(), valid);
+        }
+        for (target, parameter, valid) in [(0, 0, true), (1, 0, false), (2, 0, false), (0, 1, false)] {
+            let op = OperationalOpV1::Membership {
+                subject: Box::new(OperationalOpV1::ReadParameter { index: parameter }),
+                target: ArtifactTypeId(target),
+                negated: false,
+            };
+            assert_eq!(validate_op(&op, 1, 0, &[], 0, 0, 0, &limits, context).is_ok(), valid);
+        }
+    }
 }

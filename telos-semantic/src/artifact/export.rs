@@ -1,7 +1,7 @@
 //! Semantic-owned artifact export for structural primary contracts (`PERF003.C2.P7.T7.A`).
 
 mod explanation;
-mod proof;
+pub(super) mod proof;
 
 use crate::data_semantics::{DataComponentSemantic, DataConstructorParameter, DataProductContribution, DataSemanticTable, DataShape};
 use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact, DeclaredTypeState};
@@ -722,6 +722,45 @@ mod structural_type_roots_tests {
         let reordered = fixture(true);
         assert_eq!(cold.0, reordered.0, "portable union members ignore native allocation order");
         assert_eq!(cold.1, reordered.1, "conjunction order and equality orientation are portable");
+    }
+
+    #[test]
+    fn portable_root_only_union_and_intersection_ignore_native_allocation_order() {
+        fn fixture(reverse: bool, intersection: bool) -> telos_compiler_artifact::semantic::type_store::TypeGraphV1 {
+            let projects = telos_modules::ProjectUniverse::new();
+            let mut store = TypeStore::new();
+            let root_owner = DeclarationId::new(ModuleId::universe_root(), "AlgebraRoot".into());
+            let a_owner = DeclarationId::new(ModuleId::universe_root(), "OrderA".into());
+            let b_owner = DeclarationId::new(ModuleId::universe_root(), "OrderB".into());
+            let (a, b) = if reverse {
+                let b = store.nominal_type(b_owner);
+                (store.nominal_type(a_owner), b)
+            } else {
+                let a = store.nominal_type(a_owner);
+                (a, store.nominal_type(b_owner))
+            };
+            let algebra = if intersection { store.intersection(&[a, b]) } else { store.union(&[a, b]) };
+            let mut roots = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
+            let key = CanonicalTypeRootKey {
+                family_tag: CanonicalRootFamilyTag::DeclarationShell,
+                owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&root_owner, roots.identity_context())),
+                product_subkey: u32::from(intersection),
+            };
+            roots.register_type_root(roots.expected_lineage(), key, algebra).unwrap();
+            roots.close_graph(&store, &ValidationLimits::default()).unwrap();
+            roots.project_graph(&store, &ValidationLimits::default()).unwrap()
+        }
+
+        assert_eq!(
+            fixture(false, false),
+            fixture(true, false),
+            "root-only union export must not depend on native member allocation order"
+        );
+        assert_eq!(
+            fixture(false, true),
+            fixture(true, true),
+            "root-only intersection export must not depend on native member allocation order"
+        );
     }
 
     #[test]
@@ -2971,12 +3010,45 @@ fn export_callable_analysis_record(
                     viewer: to_stable_module_with_context(viewer, types.identity_context()),
                 }
             }
+            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                binding,
+                carrier_type,
+                bound,
+                viewer,
+            }) => {
+                let crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding {
+                    binding: target_binding,
+                    carrier_type: target_carrier,
+                    upper_bound,
+                } = test.target
+                else {
+                    return Err(referential("runtime-carrier classification disagrees with static type-test target"));
+                };
+                if target_binding != *binding || target_carrier != *carrier_type || upper_bound != *bound {
+                    return Err(referential("runtime-carrier classification disagrees with runtime target binding"));
+                }
+                let binding = *ordinals
+                    .bindings
+                    .get(binding)
+                    .ok_or_else(|| referential("runtime-carrier type test references an absent owner-local binding"))?;
+                wire::CallableTypeTestClassificationV1::RuntimeCarrier {
+                    binding,
+                    carrier_type: types.ty(*carrier_type)?,
+                    bound: types.ty(*bound)?,
+                    viewer: to_stable_module_with_context(viewer, types.identity_context()),
+                }
+            }
         };
+        if !matches!(classification, wire::CallableTypeTestClassificationV1::RuntimeCarrier { .. })
+            && matches!(test.target, crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { .. })
+        {
+            return Err(referential("runtime target binding requires runtime-carrier classification"));
+        }
         type_tests.push(wire::CallableTypeTestV1 {
             expression,
             source_range: export_source_range(test.source_range)?,
             subject_type: test.subject_type.map(|ty| types.ty(ty)).transpose()?,
-            target_type: types.ty(test.target_type)?,
+            target_type: types.ty(test.upper_bound_type())?,
             negated: test.negated,
             classification,
         });
@@ -3070,6 +3142,13 @@ fn export_callable_analysis_record(
                 member: export_associated_member(member, types.identity_context()),
                 value_type: types.ty(*value_type)?,
             },
+            crate::checker::associated::AssociatedResolutionKind::VariantSlotRead { field, value_type } => {
+                wire::CallableAssociatedResolutionKindV1::VariantSlotRead {
+                    variant: to_stable_variant_with_context(&field.variant, types.identity_context()),
+                    index: field.index,
+                    value_type: types.ty(*value_type)?,
+                }
+            }
             crate::checker::associated::AssociatedResolutionKind::StaticInvoke {
                 member,
                 target,
@@ -3100,11 +3179,7 @@ fn export_callable_analysis_record(
             .get(expression)
             .ok_or_else(|| referential("callable reference resolution references an absent owner-local expression"))?;
         let kind = match &resolution.kind {
-            crate::checker::associated::CallableReferenceResolutionKind::BoundFamily {
-                family_type,
-                spec,
-                members,
-            } => {
+            crate::checker::associated::CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
                 let spec = match spec {
                     crate::checker::associated::BehavioralFamilySpec::Exact(selector) => wire::BehavioralFamilySpecV1::Exact {
                         selector: export_exact_selector(selector),
@@ -3212,29 +3287,21 @@ fn export_callable_analysis_record(
                     selector: export_associated_selector(&family.base),
                 });
                 let associated_kind = match &associated.kind {
-                    crate::checker::associated::AssociatedResolutionKind::ExactCallable {
-                        member,
-                        target,
-                        callable_type,
-                    } => wire::CallableReferenceAssociatedKindV1::ExactCallable {
-                        member: export_associated_member(member, types.identity_context()),
-                        target: export_invocation_target(target, types.identity_context()),
-                        callable_type: types.ty(*callable_type)?,
-                    },
-                    crate::checker::associated::AssociatedResolutionKind::Family {
-                        family_type,
-                        members,
-                    } => {
+                    crate::checker::associated::AssociatedResolutionKind::ExactCallable { member, target, callable_type } => {
+                        wire::CallableReferenceAssociatedKindV1::ExactCallable {
+                            member: export_associated_member(member, types.identity_context()),
+                            target: export_invocation_target(target, types.identity_context()),
+                            callable_type: types.ty(*callable_type)?,
+                        }
+                    }
+                    crate::checker::associated::AssociatedResolutionKind::Family { family_type, members } => {
                         let mut portable_members = Vec::with_capacity(members.len());
                         for member in members.iter() {
                             portable_members.push(wire::CallableSpecializedAssociatedMemberV1 {
                                 member: export_associated_member(&member.member, types.identity_context()),
                                 operation: export_family_operation_shape(&member.operation),
                                 value_type: types.ty(member.value_type)?,
-                                target: member
-                                    .target
-                                    .as_ref()
-                                    .map(|target| export_invocation_target(target, types.identity_context())),
+                                target: member.target.as_ref().map(|target| export_invocation_target(target, types.identity_context())),
                             });
                         }
                         wire::CallableReferenceAssociatedKindV1::Family {
@@ -3269,32 +3336,58 @@ fn export_callable_analysis_record(
             .expressions
             .get(expression)
             .ok_or_else(|| referential("family application references an absent owner-local expression"))?;
-        let selection = match &application.selection {
-            FamilyApplicationSelection::Static {
-                operation,
-                target,
-                callable_type,
-                result_type,
-            } => wire::CallableFamilyApplicationSelectionV1::Static {
+        let export_candidates = |candidates: &[crate::checker::associated::FamilyApplicationCandidate]| {
+            candidates
+                .iter()
+                .map(|candidate| {
+                    Ok(wire::CallableFamilyApplicationCandidateV1 {
+                        operation: export_family_operation_shape(&candidate.operation),
+                        target: candidate
+                            .target
+                            .as_ref()
+                            .map(|target| export_invocation_target(target, types.identity_context())),
+                        callable_type: types.ty(candidate.callable_type)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, ArtifactError>>()
+        };
+        let selection = match (application.selector.as_ref(), &application.selection) {
+            (
+                Some(selector),
+                FamilyApplicationSelection::Static {
+                    operation,
+                    target,
+                    callable_type,
+                    result_type,
+                },
+            ) => wire::CallableFamilyApplicationSelectionV1::StaticSelected {
+                selector: export_exact_selector(selector),
                 operation: export_family_operation_shape(operation),
                 target: target.as_ref().map(|target| export_invocation_target(target, types.identity_context())),
                 callable_type: types.ty(*callable_type)?,
                 result_type: types.ty(*result_type)?,
             },
-            FamilyApplicationSelection::Dynamic { candidates, result_type } => wire::CallableFamilyApplicationSelectionV1::Dynamic {
-                candidates: candidates
-                    .iter()
-                    .map(|candidate| {
-                        Ok(wire::CallableFamilyApplicationCandidateV1 {
-                            operation: export_family_operation_shape(&candidate.operation),
-                            target: candidate
-                                .target
-                                .as_ref()
-                                .map(|target| export_invocation_target(target, types.identity_context())),
-                            callable_type: types.ty(candidate.callable_type)?,
-                        })
-                    })
-                    .collect::<Result<Vec<_>, ArtifactError>>()?,
+            (
+                None,
+                FamilyApplicationSelection::Static {
+                    operation,
+                    target,
+                    callable_type,
+                    result_type,
+                },
+            ) => wire::CallableFamilyApplicationSelectionV1::Static {
+                operation: export_family_operation_shape(operation),
+                target: target.as_ref().map(|target| export_invocation_target(target, types.identity_context())),
+                callable_type: types.ty(*callable_type)?,
+                result_type: types.ty(*result_type)?,
+            },
+            (Some(selector), FamilyApplicationSelection::Dynamic { candidates, result_type }) => wire::CallableFamilyApplicationSelectionV1::DynamicSelected {
+                selector: export_exact_selector(selector),
+                candidates: export_candidates(candidates)?,
+                result_type: result_type.map(|ty| types.ty(ty)).transpose()?,
+            },
+            (None, FamilyApplicationSelection::Dynamic { candidates, result_type }) => wire::CallableFamilyApplicationSelectionV1::Dynamic {
+                candidates: export_candidates(candidates)?,
                 result_type: result_type.map(|ty| types.ty(ty)).transpose()?,
             },
         };
@@ -3870,10 +3963,12 @@ fn export_callable_definition(
         CallableDefinitionBodyProvenance::GeneratedDelegation { target_field } => CallableDefinitionBodyProvenanceV1::GeneratedDelegation {
             target_field: target_field.clone(),
         },
-        CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component } => CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection {
-            owner: to_stable_declaration_with_context(&component.owner, types.identity_context()),
-            index: component.index,
-        },
+        CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component } => {
+            CallableDefinitionBodyProvenanceV1::GeneratedDataComponentProjection {
+                owner: to_stable_declaration_with_context(&component.owner, types.identity_context()),
+                index: component.index,
+            }
+        }
     };
     let inherent_body_context = definition
         .inherent_body_context
@@ -4150,6 +4245,8 @@ fn export_intrinsic_type_operation(operation: crate::types::type_member::Intrins
         Native::ProtocolOptional => IntrinsicTypeOperationV1::ProtocolOptional,
         Native::ProtocolAllOptional => IntrinsicTypeOperationV1::ProtocolAllOptional,
         Native::ProtocolClosed => IntrinsicTypeOperationV1::ProtocolClosed,
+        Native::ProtocolOpen => IntrinsicTypeOperationV1::ProtocolOpen,
+        Native::ProtocolRequirements => IntrinsicTypeOperationV1::ProtocolRequirements,
         Native::ProtocolMapResults => IntrinsicTypeOperationV1::ProtocolMapResults,
         Native::ProtocolMapArguments => IntrinsicTypeOperationV1::ProtocolMapArguments,
     }
@@ -5063,7 +5160,9 @@ pub fn export_semantic_world_scoped(
             symbol: export_static_constant_symbol(owner, projection.identity_context()),
             declaration_source: export_source_range(product.declaration_range)?,
             initializer_source: export_source_range(product.initializer_range)?,
-            input_fingerprint: wire::StaticConstantInputRevision(telos_type_meta::fingerprint::Fingerprint128(*authority.input_fingerprint.fingerprint().as_bytes())),
+            input_fingerprint: wire::StaticConstantInputRevision(telos_type_meta::fingerprint::Fingerprint128(
+                *authority.input_fingerprint.fingerprint().as_bytes(),
+            )),
             dependencies,
             static_constant_reads,
             record_key_static_constant_reads,
@@ -6201,12 +6300,7 @@ fn export_structural_primary_contracts_v2(
         .collect();
 
     let mut algebraic_static_capabilities_by_owner = BTreeMap::new();
-    for (declaration, info) in snapshot
-        .data_semantics
-        .data_decls
-        .iter()
-        .filter(|(id, _)| scope.owns_declaration(id))
-    {
+    for (declaration, info) in snapshot.data_semantics.data_decls.iter().filter(|(id, _)| scope.owns_declaration(id)) {
         let capability = snapshot
             .declarations
             .algebraic_static_capability(declaration)
@@ -6223,12 +6317,7 @@ fn export_structural_primary_contracts_v2(
             return Err(referential("duplicate data static-capability owner"));
         }
     }
-    for (declaration, info) in snapshot
-        .enum_semantics
-        .enums
-        .iter()
-        .filter(|(id, _)| scope.owns_declaration(id))
-    {
+    for (declaration, info) in snapshot.enum_semantics.enums.iter().filter(|(id, _)| scope.owns_declaration(id)) {
         let capability = snapshot
             .declarations
             .algebraic_static_capability(declaration)
@@ -6865,8 +6954,7 @@ pub fn export_query_image_v4_scoped(
                 return Err(referential("retained query dependency has no current live fingerprint"));
             };
             let portable = PortableQueryKeyV1 {
-                kind: portable_query_kind(dependency.kind())
-                    .ok_or_else(|| referential("retained query dependency has no portable query kind"))?,
+                kind: portable_query_kind(dependency.kind()).ok_or_else(|| referential("retained query dependency has no portable query kind"))?,
                 owner: portable_query_owner_v4(dependency, &query_identity)?,
             };
             let evidence = DependencyEvidenceEntryV4 {
@@ -6902,8 +6990,7 @@ pub fn export_query_image_v4_scoped(
         let mut dependency_indices = Vec::new();
         for edge in entry.dependencies.iter() {
             let portable_dependency = PortableQueryKeyV1 {
-                kind: portable_query_kind(edge.dependency.kind())
-                    .ok_or_else(|| referential("retained query dependency has no portable query kind"))?,
+                kind: portable_query_kind(edge.dependency.kind()).ok_or_else(|| referential("retained query dependency has no portable query kind"))?,
                 owner: portable_query_owner_v4(&edge.dependency, &query_identity)?,
             };
             dependency_indices.push(
@@ -7995,6 +8082,11 @@ mod callable_analysis_status_tests {
                         } else {
                             FamilyApplicationKind::Behavioral
                         },
+                        selector: match index {
+                            0 => Some(Selector::getter("apply").unwrap()),
+                            1 => Some(Selector::setter("apply").unwrap()),
+                            _ => None,
+                        },
                         selection,
                     },
                 )
@@ -8023,6 +8115,7 @@ mod callable_analysis_status_tests {
             assert_eq!(*id, ExpressionId::new(BodyId(0), LocalExpressionId(index as u32)));
             assert_eq!(restored.family_type, relocation.ty(types.ty(source.family_type).unwrap()).unwrap());
             assert_eq!(restored.kind, source.kind);
+            assert_eq!(restored.selector, source.selector);
             match (&restored.selection, &source.selection) {
                 (
                     FamilyApplicationSelection::Static {
@@ -8442,6 +8535,32 @@ mod package_owned_identity_tests {
     use telos_type_meta::identity::StableProjectRef;
 
     #[test]
+    fn wide_enum_match_and_artifact_roots_do_not_exhaust_or_collide() {
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("wide_enum_probe").unwrap()]));
+        let mut source = String::from("export data Wide {\n");
+        for i in 0..128 {
+            source.push_str(&format!("  Case{i}\n"));
+        }
+        source.push_str("}\nexport fn ordinal(_ value: Wide) -> Int {\n  match value {\n");
+        for i in 0..128 {
+            source.push_str(&format!("    Wide::Case{i} => {i}\n"));
+        }
+        source.push_str("  }\n}\n");
+        let source: Arc<str> = Arc::from(source);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
+        assert!(snapshot.callable_analyses.iter().all(|(_, analysis)| analysis.diagnostics.is_empty()));
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &ValidationLimits::default()).unwrap();
+    }
+
+    #[test]
     fn initializer_local_source_authority_survives_scoped_semantic_export_and_import() {
         use crate::artifact::import::{ImportedCallableBindingSourceAuthority, import_callable_binding_rows, import_stable_callable_with_allocation_budget};
 
@@ -8657,8 +8776,14 @@ mod package_owned_identity_tests {
         let (_, requirement) = error_trait.iter().next().unwrap();
         assert!(!requirement.default_present);
         let requirement_id = &requirement.callable;
-        let contract = snapshot.callable_declaration_contracts.get(requirement_id).expect("bodyless requirement contract");
-        let signature = snapshot.callable_signatures.get(requirement_id).expect("bodyless requirement canonical signature");
+        let contract = snapshot
+            .callable_declaration_contracts
+            .get(requirement_id)
+            .expect("bodyless requirement contract");
+        let signature = snapshot
+            .callable_signatures
+            .get(requirement_id)
+            .expect("bodyless requirement canonical signature");
         assert_eq!(contract, &signature.declaration_contract());
         assert_eq!(signature.return_validation, requirement.signature.return_validation);
         assert!(signature.inferred_return.is_none());
@@ -8701,7 +8826,11 @@ mod package_owned_identity_tests {
         );
 
         let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).expect("the existential world imports");
-        let imported_contract = imported.snapshot.callable_declaration_contracts.get(requirement_id).expect("relocated requirement contract");
+        let imported_contract = imported
+            .snapshot
+            .callable_declaration_contracts
+            .get(requirement_id)
+            .expect("relocated requirement contract");
         assert_eq!(
             crate::db::fingerprint::callable_declaration_contract_product_fingerprint(imported_contract, &imported.snapshot.store),
             crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, &snapshot.store),
@@ -8733,7 +8862,9 @@ mod package_owned_identity_tests {
         use crate::types::evidence::EvidenceStatus;
         use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 
-        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("callable_definition_probe").unwrap()]));
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("callable_definition_probe").unwrap(),
+        ]));
         // Primary declaration bodies do not populate the session\u0027s accepted
         // impl-definition table. Exercise the actual admitted definition path.
         let source: Arc<str> = Arc::from("class Api {}\nimpl Api { Self.value() -> Int { 1 } }\n");
@@ -8748,7 +8879,10 @@ mod package_owned_identity_tests {
         let signature = snapshot.callable_signatures.get(&callable).expect("canonical effective signature");
         let definition = snapshot.callable_definitions.get(&callable).expect("accepted inherent definition");
         assert!(matches!(&definition.origin, crate::impls::CallableDefinitionOrigin::InherentImpl(_)));
-        assert!(snapshot.callable_analyses.get(&callable).is_some(), "admitted callable must have a checked body");
+        assert!(
+            snapshot.callable_analyses.get(&callable).is_some(),
+            "admitted callable must have a checked body"
+        );
         assert_eq!(signature.return_validation, ReturnContractValidation::Satisfied(EvidenceStatus::Established));
         assert_ne!(signature.return_validation, definition.contract.initial_return_validation());
         let original_fingerprint = crate::db::fingerprint::callable_definition_product_fingerprint(definition, &snapshot.store);
@@ -8775,8 +8909,7 @@ mod package_owned_identity_tests {
             bootstrap_modules: Vec::new(),
             bootstrap_availability: Vec::new(),
         };
-        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
-            .expect("certified callable definition exports");
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).expect("certified callable definition exports");
         let stable = to_stable_callable_with_context(&callable, &identity);
         let row = world.callable_signatures.iter().find(|row| row.callable == stable).unwrap();
         let definition_row = world.callable_definitions.iter().find(|row| row.callable == stable).unwrap();
@@ -8787,23 +8920,35 @@ mod package_owned_identity_tests {
         // dependency evidence. Both paths must hash the same portable row,
         // excluding body-derived effective signature fields.
         use telos_compiler_artifact::query::{
-            DependencyEvidenceEntryV4, PortableQueryKeyV1, PortableQueryKindV1, PortableQueryOwnerKeyV1,
-            PortableQueryProductFamilyV1, QueryImageV4, QueryProductRefV3, QueryRootEntryV4,
+            DependencyEvidenceEntryV4, PortableQueryKeyV1, PortableQueryKindV1, PortableQueryOwnerKeyV1, PortableQueryProductFamilyV1, QueryImageV4,
+            QueryProductRefV3, QueryRootEntryV4,
         };
         let owner = PortableQueryOwnerKeyV1::Callable(stable.clone());
-        let key = PortableQueryKeyV1 { kind: PortableQueryKindV1::CallableDeclarationContract, owner: owner.clone() };
+        let key = PortableQueryKeyV1 {
+            kind: PortableQueryKindV1::CallableDeclarationContract,
+            owner: owner.clone(),
+        };
         let row_index = world.callable_signatures.iter().position(|row| row.callable == stable).unwrap() as u32;
         let mut queries = QueryImageV4 {
             supported_roots: vec![QueryRootEntryV4 {
                 key: key.clone(),
-                product: QueryProductRefV3 { family: PortableQueryProductFamilyV1::CallableSignature, row_index },
+                product: QueryProductRefV3 {
+                    family: PortableQueryProductFamilyV1::CallableSignature,
+                    row_index,
+                },
                 input_fingerprint: 0,
                 product_fingerprint: 0,
                 dependency_indices: vec![],
             }],
-            dependency_evidence: vec![DependencyEvidenceEntryV4 { key, stable_aggregate_owner: owner, product_fingerprint: 0 }],
+            dependency_evidence: vec![DependencyEvidenceEntryV4 {
+                key,
+                stable_aggregate_owner: owner,
+                product_fingerprint: 0,
+            }],
         };
-        queries.refresh_portable_structural_fingerprints_v4(&world).expect("portable callable contract dependency evidence");
+        queries
+            .refresh_portable_structural_fingerprints_v4(&world)
+            .expect("portable callable contract dependency evidence");
         let product = queries.supported_roots[0].product_fingerprint;
         assert_eq!(queries.dependency_evidence[0].product_fingerprint, product);
         queries.validate_portable_structural_fingerprints_v4(&world).unwrap();
@@ -8815,8 +8960,7 @@ mod package_owned_identity_tests {
         legacy.validate_portable_structural_fingerprints(&v3).unwrap();
 
         let mut changed_effective = world.clone();
-        changed_effective.callable_signatures[row_index as usize].return_validation =
-            export_return_validation(definition.contract.initial_return_validation());
+        changed_effective.callable_signatures[row_index as usize].return_validation = export_return_validation(definition.contract.initial_return_validation());
         queries.validate_portable_structural_fingerprints_v4(&changed_effective).unwrap();
 
         let mut tampered = queries.clone();
@@ -8825,14 +8969,12 @@ mod package_owned_identity_tests {
 
         let mut missing = world.clone();
         missing.callable_signatures.remove(row_index as usize);
-        assert!(telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(
-            &queries.dependency_evidence[0].key, &missing,
-        ).is_err());
+        assert!(telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(&queries.dependency_evidence[0].key, &missing,).is_err());
         let mut duplicate = world.clone();
         duplicate.callable_signatures.push(row.clone());
-        assert!(telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(
-            &queries.dependency_evidence[0].key, &duplicate,
-        ).is_err());
+        assert!(
+            telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(&queries.dependency_evidence[0].key, &duplicate,).is_err()
+        );
 
         let bytes = world.encode().unwrap();
         let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).unwrap();

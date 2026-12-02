@@ -1,7 +1,7 @@
 //! Portable executable prototype rows. References are decoded structurally;
 //! cross-table and control-flow safety belongs to full-image validation.
 
-use crate::executable::instruction::PortableInstructionV1;
+use crate::executable::instruction::{PortableInstructionV1, PortableRuntimeTypeOperationV1};
 use crate::module_world::{Decode, SpanV1, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
@@ -111,6 +111,14 @@ pub struct PortableProxyCreationSiteV1 {
     pub spec: u32,
 }
 
+/// One compiler-certified Family restriction evidence row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableFamilyRestrictionSiteV1 {
+    pub instruction: u32,
+    /// Index into PortableSemanticPoolV1.family_restriction_specs.
+    pub spec: u32,
+}
+
 /// One resolved associated-call environment row of a prototype.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PortableResolvedCallEnvironmentSiteV1 {
@@ -154,6 +162,9 @@ pub struct PortablePrototypeV1 {
     /// Proxy-creation evidence rows, strictly sorted by instruction. Present
     /// from executable schema 11.
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
+    /// Family restriction evidence rows, strictly sorted by instruction.
+    /// Present from executable schema 21.
+    pub family_restriction_sites: Vec<PortableFamilyRestrictionSiteV1>,
     /// Resolved associated-call environment rows, strictly sorted by
     /// instruction. Present from executable schema 12.
     pub resolved_call_environments: Vec<PortableResolvedCallEnvironmentSiteV1>,
@@ -172,6 +183,7 @@ pub struct ExecutablePrototypeLimitsV1 {
     pub max_spans: usize,
     pub max_send_sites: usize,
     pub max_proxy_creation_sites: usize,
+    pub max_family_restriction_sites: usize,
     pub max_resolved_call_environments: usize,
     pub max_variant_constructions: usize,
     pub max_frame_slots: u32,
@@ -188,6 +200,7 @@ impl Default for ExecutablePrototypeLimitsV1 {
             max_spans: 1_000_000,
             max_send_sites: 1_000_000,
             max_proxy_creation_sites: 1_000_000,
+            max_family_restriction_sites: 1_000_000,
             max_resolved_call_environments: 1_000_000,
             max_variant_constructions: 1_000_000,
             max_frame_slots: 65_536,
@@ -338,6 +351,9 @@ impl PortablePrototypeV1 {
         if schema < super::EXECUTABLE_SCHEMA_V11 && !self.proxy_creation_sites.is_empty() {
             return Err(invalid("proxy-creation site rows require executable schema 11"));
         }
+        if schema < super::EXECUTABLE_SCHEMA_V21 && !self.family_restriction_sites.is_empty() {
+            return Err(invalid("Family restriction site rows require executable schema 21"));
+        }
         if schema < super::EXECUTABLE_SCHEMA_V12 && !self.resolved_call_environments.is_empty() {
             return Err(invalid("resolved call-environment rows require executable schema 12"));
         }
@@ -351,6 +367,63 @@ impl PortablePrototypeV1 {
                 .any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. }))
         {
             return Err(invalid("reified type-test instructions require executable schema 8"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V27
+            && self
+                .code
+                .iter()
+                .any(|instruction| matches!(instruction, PortableInstructionV1::RuntimeTypeIntersection {}))
+        {
+            return Err(invalid("RuntimeTypeIntersection requires executable schema 27"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V26
+            && self.code.iter().any(|instruction| {
+                matches!(
+                    instruction,
+                    PortableInstructionV1::RuntimeTypeOp {
+                        operation: PortableRuntimeTypeOperationV1::Equal | PortableRuntimeTypeOperationV1::Hash
+                    }
+                )
+            })
+        {
+            return Err(invalid("TypeForm equality/hash RuntimeTypeOp requires executable schema 26"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V25
+            && self
+                .code
+                .iter()
+                .any(|instruction| matches!(instruction, PortableInstructionV1::RuntimeTypeOp { .. }))
+        {
+            return Err(invalid("RuntimeTypeOp requires executable schema 25"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V24
+            && self
+                .code
+                .iter()
+                .any(|instruction| matches!(instruction, PortableInstructionV1::RuntimeTypeUnion {}))
+        {
+            return Err(invalid("RuntimeTypeUnion requires executable schema 24"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V23
+            && self
+                .code
+                .iter()
+                .any(|instruction| matches!(instruction, PortableInstructionV1::ReifyTypeForm { .. }))
+        {
+            return Err(invalid("ReifyTypeForm requires executable schema 23"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V22
+            && self.code.iter().any(|instruction| {
+                matches!(
+                    instruction,
+                    PortableInstructionV1::TypeTestRuntime { .. }
+                        | PortableInstructionV1::RuntimeTestAsTest { .. }
+                        | PortableInstructionV1::RuntimeTestAdmits { .. }
+                        | PortableInstructionV1::RuntimeTestNarrow { .. }
+                )
+            })
+        {
+            return Err(invalid("runtime test carrier instructions require executable schema 22"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V9
             && self
@@ -469,6 +542,13 @@ impl PortablePrototypeV1 {
         if schema >= super::EXECUTABLE_SCHEMA_V11 {
             put_count(self.proxy_creation_sites.len(), &mut out)?;
             for site in &self.proxy_creation_sites {
+                out.write_u32(site.instruction);
+                out.write_u32(site.spec);
+            }
+        }
+        if schema >= super::EXECUTABLE_SCHEMA_V21 {
+            put_count(self.family_restriction_sites.len(), &mut out)?;
+            for site in &self.family_restriction_sites {
                 out.write_u32(site.instruction);
                 out.write_u32(site.spec);
             }
@@ -697,6 +777,18 @@ fn decode_inner(
     } else {
         Vec::new()
     };
+    let family_restriction_sites = if schema >= super::EXECUTABLE_SCHEMA_V21 {
+        let count = count(&mut input.reader, caps.max_family_restriction_sites, 8, "prototype Family restriction sites")?;
+        let mut sites = input.allocations.vector(count)?;
+        for _ in 0..count {
+            let instruction = input.reader.read_u32()?;
+            let spec = input.reader.read_u32()?;
+            sites.push(PortableFamilyRestrictionSiteV1 { instruction, spec });
+        }
+        sites
+    } else {
+        Vec::new()
+    };
     let resolved_call_environments = if schema >= super::EXECUTABLE_SCHEMA_V12 {
         let count = count(
             &mut input.reader,
@@ -749,6 +841,7 @@ fn decode_inner(
         spans,
         send_sites,
         proxy_creation_sites,
+        family_restriction_sites,
         resolved_call_environments,
         variant_constructions,
     };
@@ -778,6 +871,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         || row.spans.len() > caps.max_spans
         || row.send_sites.len() > caps.max_send_sites
         || row.proxy_creation_sites.len() > caps.max_proxy_creation_sites
+        || row.family_restriction_sites.len() > caps.max_family_restriction_sites
         || row.resolved_call_environments.len() > caps.max_resolved_call_environments
         || row.variant_constructions.len() > caps.max_variant_constructions
     {
@@ -817,6 +911,19 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     }
     if row.proxy_creation_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
         return Err(invalid("prototype proxy-creation sites must be strictly sorted by instruction"));
+    }
+    if row.family_restriction_sites.iter().any(|site| site.instruction as usize >= row.code.len()) {
+        return Err(invalid("prototype Family restriction site instruction is out of bounds"));
+    }
+    if row
+        .family_restriction_sites
+        .iter()
+        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize]))
+    {
+        return Err(invalid("prototype Family restriction site is attached to a non-send instruction"));
+    }
+    if row.family_restriction_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
+        return Err(invalid("prototype Family restriction sites must be strictly sorted by instruction"));
     }
     if row.resolved_call_environments.iter().any(|site| {
         !matches!(

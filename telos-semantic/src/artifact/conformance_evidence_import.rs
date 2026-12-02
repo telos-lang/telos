@@ -23,11 +23,11 @@ use crate::impls::{AssociatedTypeBindingValue, ExactAssociatedTypeBinding};
 use crate::structural::{OrderedProductForm, StructuralClassification, UnorderedProductForm};
 use crate::traits::{AssociatedTypeRequirementId, InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
 use crate::types::id::{TypeId, TypeParameterId};
-use crate::types::store::StaticArgument;
-use telos_compiler_artifact::semantic::type_store::StaticArgumentV1;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterOwner};
+use crate::types::store::StaticArgument;
 use telos_compiler_artifact::semantic::aggregates::TraitRefV1;
 use telos_compiler_artifact::semantic::type_store::ParameterOwnerV1;
+use telos_compiler_artifact::semantic::type_store::StaticArgumentV1;
 use telos_compiler_artifact::semantic::world::{
     CallableCompilerDerivedConformanceEvidenceV1, CallableCompilerDerivedConformanceKindV1, CallableConformanceEvidenceNodeV1,
     CallableDerivedConformanceEvidenceV1, CallableDerivedConformanceOriginV1, CallableDerivedConformanceRuleV1, CallableExactConformanceEvidenceV1,
@@ -381,7 +381,10 @@ fn reconstruct_derived(
         let argument = match &binding.argument {
             StaticArgumentV1::Term { term } => StaticArgument::Term(mapped_type(*term, types, "derived conformance binding")?),
             StaticArgumentV1::Value { value } if types.store.type_parameter(parameter).value_classifier.is_some() => {
-                let relocated = types.values.get(value.0 as usize).copied()
+                let relocated = types
+                    .values
+                    .get(value.0 as usize)
+                    .copied()
                     .ok_or_else(|| invalid("derived conformance binding references an absent paired static value"))?;
                 StaticArgument::Value(relocated)
             }

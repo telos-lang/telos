@@ -3,12 +3,12 @@
 //! These adapters relocate no objects. Table indices remain prototype-local;
 //! the full executable validator must check them before VM installation.
 
-use crate::bytecode::{Bytecode, FamilySpecKind, PackAccess, PackSendKind};
+use crate::bytecode::{Bytecode, FamilySpecKind, PackAccess, PackSendKind, RuntimeTypeOperation};
 use crate::chunk::{ExecutableConditionalInvocation, ExecutableSemanticPool};
 use crate::compiler::lib::CompilerError;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::executable::instruction::{
-    PortableAccessV1, PortableBottomIntrinsicV1, PortableFamilyKindV1, PortableInstructionV1, PortableSendKindV1,
+    PortableAccessV1, PortableBottomIntrinsicV1, PortableFamilyKindV1, PortableInstructionV1, PortableRuntimeTypeOperationV1, PortableSendKindV1,
 };
 use telos_semantic::bottom_intrinsic::BottomIntrinsic;
 
@@ -119,7 +119,12 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::MakeTraitBoundMethod(operand0) => PortableInstructionV1::MakeTraitBoundMethod { operand0 },
         Bytecode::MakeAssumedFamily(operand0) => PortableInstructionV1::MakeAssumedFamily { operand0 },
         Bytecode::MakeExistentialFamily(operand0) => PortableInstructionV1::MakeExistentialFamily { operand0 },
-        Bytecode::MakeUnboundFamily { spec, kind, inventory, callable } => PortableInstructionV1::MakeUnboundFamily {
+        Bytecode::MakeUnboundFamily {
+            spec,
+            kind,
+            inventory,
+            callable,
+        } => PortableInstructionV1::MakeUnboundFamily {
             spec,
             kind: kind.into(),
             inventory,
@@ -284,7 +289,22 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::LoadCallKeySelector(operand0) => PortableInstructionV1::LoadCallKeySelector { operand0 },
         Bytecode::TypeTestSurface { index, negated } => PortableInstructionV1::TypeTestSurface { index, negated },
         Bytecode::TypeTestReified { index, negated } => PortableInstructionV1::TypeTestReified { index, negated },
+        Bytecode::TypeTestRuntime { index, negated } => PortableInstructionV1::TypeTestRuntime { index, negated },
+        Bytecode::RuntimeTestAsTest { index } => PortableInstructionV1::RuntimeTestAsTest { index },
+        Bytecode::RuntimeTestAdmits { index } => PortableInstructionV1::RuntimeTestAdmits { index },
+        Bytecode::RuntimeTestNarrow { index } => PortableInstructionV1::RuntimeTestNarrow { index },
         Bytecode::RetainRuntimeType(index) => PortableInstructionV1::RetainRuntimeType { index },
+        Bytecode::ReifyTypeForm(index) => PortableInstructionV1::ReifyTypeForm { index },
+        Bytecode::RuntimeTypeUnion => PortableInstructionV1::RuntimeTypeUnion {},
+        Bytecode::RuntimeTypeIntersection => PortableInstructionV1::RuntimeTypeIntersection {},
+        Bytecode::RuntimeTypeOp(operation) => PortableInstructionV1::RuntimeTypeOp {
+            operation: match operation {
+                RuntimeTypeOperation::Subtype => PortableRuntimeTypeOperationV1::Subtype,
+                RuntimeTypeOperation::Equivalent => PortableRuntimeTypeOperationV1::Equivalent,
+                RuntimeTypeOperation::Equal => PortableRuntimeTypeOperationV1::Equal,
+                RuntimeTypeOperation::Hash => PortableRuntimeTypeOperationV1::Hash,
+            },
+        },
     })
 }
 
@@ -322,7 +342,12 @@ impl Bytecode {
             PortableInstructionV1::MakeTraitBoundMethod { operand0 } => Self::MakeTraitBoundMethod(operand0),
             PortableInstructionV1::MakeAssumedFamily { operand0 } => Self::MakeAssumedFamily(operand0),
             PortableInstructionV1::MakeExistentialFamily { operand0 } => Self::MakeExistentialFamily(operand0),
-            PortableInstructionV1::MakeUnboundFamily { spec, kind, inventory, callable } => Self::MakeUnboundFamily {
+            PortableInstructionV1::MakeUnboundFamily {
+                spec,
+                kind,
+                inventory,
+                callable,
+            } => Self::MakeUnboundFamily {
                 spec,
                 kind: kind.into(),
                 inventory,
@@ -497,7 +522,20 @@ impl Bytecode {
             PortableInstructionV1::LoadCallKeySelector { operand0 } => Self::LoadCallKeySelector(operand0),
             PortableInstructionV1::TypeTestSurface { index, negated } => Self::TypeTestSurface { index, negated },
             PortableInstructionV1::TypeTestReified { index, negated } => Self::TypeTestReified { index, negated },
+            PortableInstructionV1::TypeTestRuntime { index, negated } => Self::TypeTestRuntime { index, negated },
+            PortableInstructionV1::RuntimeTestAsTest { index } => Self::RuntimeTestAsTest { index },
+            PortableInstructionV1::RuntimeTestAdmits { index } => Self::RuntimeTestAdmits { index },
+            PortableInstructionV1::RuntimeTestNarrow { index } => Self::RuntimeTestNarrow { index },
             PortableInstructionV1::RetainRuntimeType { index } => Self::RetainRuntimeType(index),
+            PortableInstructionV1::ReifyTypeForm { index } => Self::ReifyTypeForm(index),
+            PortableInstructionV1::RuntimeTypeUnion {} => Self::RuntimeTypeUnion,
+            PortableInstructionV1::RuntimeTypeIntersection {} => Self::RuntimeTypeIntersection,
+            PortableInstructionV1::RuntimeTypeOp { operation } => Self::RuntimeTypeOp(match operation {
+                PortableRuntimeTypeOperationV1::Subtype => RuntimeTypeOperation::Subtype,
+                PortableRuntimeTypeOperationV1::Equivalent => RuntimeTypeOperation::Equivalent,
+                PortableRuntimeTypeOperationV1::Equal => RuntimeTypeOperation::Equal,
+                PortableRuntimeTypeOperationV1::Hash => RuntimeTypeOperation::Hash,
+            }),
         })
     }
 }
@@ -527,6 +565,67 @@ mod tests {
         let instruction = Bytecode::TypeTestReified { index: 7, negated: true };
         let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
         assert_eq!(portable, PortableInstructionV1::TypeTestReified { index: 7, negated: true });
+        assert_eq!(
+            Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(),
+            instruction
+        );
+    }
+
+    #[test]
+    fn runtime_test_carrier_instructions_round_trip() {
+        let mut pool = ExecutableSemanticPool::new();
+        for (instruction, expected) in [
+            (
+                Bytecode::TypeTestRuntime { index: 3, negated: false },
+                PortableInstructionV1::TypeTestRuntime { index: 3, negated: false },
+            ),
+            (
+                Bytecode::TypeTestRuntime { index: 4, negated: true },
+                PortableInstructionV1::TypeTestRuntime { index: 4, negated: true },
+            ),
+            (Bytecode::RuntimeTestAsTest { index: 5 }, PortableInstructionV1::RuntimeTestAsTest { index: 5 }),
+            (Bytecode::RuntimeTestAdmits { index: 6 }, PortableInstructionV1::RuntimeTestAdmits { index: 6 }),
+            (Bytecode::RuntimeTestNarrow { index: 7 }, PortableInstructionV1::RuntimeTestNarrow { index: 7 }),
+        ] {
+            let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained carrier opcode");
+            assert_eq!(portable, expected);
+            assert_eq!(
+                Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(),
+                instruction
+            );
+        }
+    }
+
+    #[test]
+    fn runtime_type_union_instruction_round_trips() {
+        let mut pool = ExecutableSemanticPool::new();
+        let instruction = Bytecode::RuntimeTypeUnion;
+        let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
+        assert_eq!(portable, PortableInstructionV1::RuntimeTypeUnion {});
+        assert_eq!(
+            Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(),
+            instruction
+        );
+    }
+
+    #[test]
+    fn runtime_type_intersection_instruction_round_trips() {
+        let mut pool = ExecutableSemanticPool::new();
+        let instruction = Bytecode::RuntimeTypeIntersection;
+        let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
+        assert_eq!(portable, PortableInstructionV1::RuntimeTypeIntersection {});
+        assert_eq!(
+            Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(),
+            instruction
+        );
+    }
+
+    #[test]
+    fn reify_type_form_instruction_round_trips() {
+        let mut pool = ExecutableSemanticPool::new();
+        let instruction = Bytecode::ReifyTypeForm(7);
+        let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
+        assert_eq!(portable, PortableInstructionV1::ReifyTypeForm { index: 7 });
         assert_eq!(
             Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(),
             instruction

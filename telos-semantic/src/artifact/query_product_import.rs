@@ -11,11 +11,10 @@ use crate::checker::declaration_signature::project_semantic_signature_with_alloc
 use crate::db::fingerprint::{
     associated_surface_input_fingerprint, associated_surface_product_fingerprint, attribute_publication_product_fingerprint,
     callable_declaration_contract_input_fingerprint, callable_declaration_contract_product_fingerprint, callable_definition_input_fingerprint,
-    callable_definition_product_fingerprint, data_declaration_input_fingerprint, data_declaration_product_fingerprint,
-    declaration_shell_input_fingerprint, declaration_shell_product_fingerprint, declaration_surface_query_input_fingerprint,
-    declaration_surface_with_generated_product_fingerprint, enum_declaration_input_fingerprint, enum_declaration_product_fingerprint,
-    hierarchy_edge_input_fingerprint, hierarchy_edge_product_fingerprint, type_member_declaration_input_fingerprint,
-    type_member_declaration_product_fingerprint,
+    callable_definition_product_fingerprint, data_declaration_input_fingerprint, data_declaration_product_fingerprint, declaration_shell_input_fingerprint,
+    declaration_shell_product_fingerprint, declaration_surface_query_input_fingerprint, declaration_surface_with_generated_product_fingerprint,
+    enum_declaration_input_fingerprint, enum_declaration_product_fingerprint, hierarchy_edge_input_fingerprint, hierarchy_edge_product_fingerprint,
+    type_member_declaration_input_fingerprint, type_member_declaration_product_fingerprint,
 };
 use crate::db::product::{CallableDeclarationContractProduct, DataDeclarationProduct, DeclarationSurfaceProduct, EnumDeclarationProduct};
 use crate::db::{DependencyEdge, InputFingerprint, ProductFingerprint, QueryKey, SemanticDb, SemanticProduct};
@@ -293,15 +292,9 @@ pub(crate) fn reconstruct_structural_query_products(
                 Kind::DeclarationSurface => {
                     reconstruct_declaration_surface_evidence(evidence, dispatch, callables, store, owners, empty_diagnostics.clone(), allocations)?
                 }
-                Kind::CallableDeclarationContract => reconstruct_callable_declaration_contract_evidence(
-                    evidence,
-                    callables,
-                    store,
-                    owners,
-                    world,
-                    empty_diagnostics.clone(),
-                    allocations,
-                )?,
+                Kind::CallableDeclarationContract => {
+                    reconstruct_callable_declaration_contract_evidence(evidence, callables, store, owners, world, empty_diagnostics.clone(), allocations)?
+                }
                 other => {
                     return Err(invalid(format!("reconstructed root depends on unsupported dependency evidence kind {other:?}")));
                 }
@@ -600,7 +593,9 @@ fn reconstruct_callable_declaration_contract_evidence(
     validate_portable_evidence_fingerprint(evidence, world)?;
     let key = QueryKey::from_portable_owner(evidence.key.kind, &evidence.key.owner, owners)?;
     let QueryKey::CallableDeclarationContract(callable) = &key else {
-        return Err(invalid("callable-declaration-contract evidence did not relocate to CallableDeclarationContract"));
+        return Err(invalid(
+            "callable-declaration-contract evidence did not relocate to CallableDeclarationContract",
+        ));
     };
     let contract = callables
         .contract(callable)

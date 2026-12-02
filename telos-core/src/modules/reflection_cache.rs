@@ -356,9 +356,7 @@ impl ReflectionCache {
         self.method_descriptors
             .retain(|method, descriptor| heap.try_get(*method).is_some() && descriptor.as_obj().is_some_and(|id| heap.try_get(id).is_some()));
         self.specialized_method_descriptors.retain(|(class_id, method), descriptor| {
-            heap.try_get(*class_id).is_some()
-                && heap.try_get(*method).is_some()
-                && descriptor.as_obj().is_some_and(|id| heap.try_get(id).is_some())
+            heap.try_get(*class_id).is_some() && heap.try_get(*method).is_some() && descriptor.as_obj().is_some_and(|id| heap.try_get(id).is_some())
         });
         self.method_descriptor_callables.retain(|descriptor, _| heap.try_get(*descriptor).is_some());
     }

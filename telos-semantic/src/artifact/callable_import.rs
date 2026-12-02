@@ -99,9 +99,7 @@ pub(crate) fn reconstruct_callable_authority(
     for row in rows {
         let contract = reconstruct_callable_declaration_contract(row, types, owners, allocations)?;
         let callable = contract.callable.clone();
-        let retained_contract = contract
-            .clone_with_allocation_budget(allocations)
-            .map_err(ArtifactError::Allocation)?;
+        let retained_contract = contract.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
         let signature = reconstruct_callable_signature_from_contract(row, contract, types, allocations)?;
         contracts.push((callable.clone(), allocations.arc(retained_contract).map_err(ArtifactError::Allocation)?));
         signatures.push((callable, allocations.arc(signature).map_err(ArtifactError::Allocation)?));

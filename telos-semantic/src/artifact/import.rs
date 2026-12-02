@@ -259,6 +259,55 @@ pub(super) fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
 }
 
+/// Validate every newly admitted TestCarrier row, including those in the
+/// paired type/value graph. A checked proper kind alone is not a capability.
+/// Traverse only this artifact's rows, using its relocated canonical types
+/// and authenticated declaration/case authority. No import scratch allocation
+/// is needed, and all carrier roots share one finite traversal budget.
+pub(super) fn validate_wire_test_carriers(
+    world: &SemanticWorldV4,
+    types: &TypeStore,
+    type_relocation: &TypeRelocation,
+    contracts: &LoadedStructuralContracts,
+    upstream: &dyn StaticValueContractLookup,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    use crate::static_value::testability::StaticTestability;
+    use crate::types::outcome::{CancellationToken, QueryBudget};
+    use telos_compiler_artifact::semantic::static_value::StaticValueV1;
+
+    let mut budget = QueryBudget::new(limits.max_semantic_entries_per_family as u64);
+    budget.max_type_depth = limits.max_recursion_depth.min(crate::static_value::RUNTIME_TEST_MAX_DEPTH) as u16;
+    let cancellation = CancellationToken::new();
+    let mut admission = StaticTestability::for_import(
+        types,
+        contracts.hierarchy.as_ref(),
+        contracts.declaration_table.as_ref(),
+        contracts.enum_table.as_ref(),
+        upstream,
+        &mut budget,
+        &cancellation,
+    );
+    for (lane, graph) in [("paired", &world.type_graph.values), ("ordinary", &world.static_values)] {
+        for (index, value) in graph.values.iter().enumerate() {
+            let StaticValueV1::TestCarrier { ty } = value else {
+                continue;
+            };
+            let target = type_relocation.ty(*ty)?;
+            match admission.check_type(target, 0) {
+                Ok(true) => {}
+                Ok(false) => {
+                    return Err(referential(format!(
+                        "{lane} static TestCarrier row {index} has no total runtime-membership authority"
+                    )));
+                }
+                Err(error) => return Err(referential(format!("{lane} static TestCarrier row {index} certification failed: {error:?}"))),
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn import_parameter_owner(owner: &ParameterOwnerV1) -> Result<TypeParameterOwner, ArtifactError> {
     Ok(match owner {
         ParameterOwnerV1::Declaration { owner } => TypeParameterOwner::Declaration(scoped_stable_declaration(owner).map_err(referential)?),
@@ -1083,19 +1132,21 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
     if contracts.algebraic_static_capabilities.rows().is_some() {
         contracts.validate_current_algebraic_static_capability_coverage()?;
     }
-    let capability_for = |owner: &telos_type_meta::identity::StableDeclarationRef| -> Result<crate::algebraic_semantics::AlgebraicStaticCapability, ArtifactError> {
-        use crate::algebraic_semantics::AlgebraicStaticCapability;
-        let Some(rows) = contracts.algebraic_static_capabilities.rows() else {
-            // Version-gated historical interpretation. Current rows must be explicit.
-            return Ok(AlgebraicStaticCapability::DeclaredConst);
+    let capability_for =
+        |owner: &telos_type_meta::identity::StableDeclarationRef| -> Result<crate::algebraic_semantics::AlgebraicStaticCapability, ArtifactError> {
+            use crate::algebraic_semantics::AlgebraicStaticCapability;
+            let Some(rows) = contracts.algebraic_static_capabilities.rows() else {
+                // Version-gated historical interpretation. Current rows must be explicit.
+                return Ok(AlgebraicStaticCapability::DeclaredConst);
+            };
+            let index = rows
+                .binary_search_by(|row| row.declaration.cmp(owner))
+                .map_err(|_| referential("algebraic owner has no static-capability row"))?;
+            Ok(match rows[index].capability {
+                AlgebraicStaticCapabilityV1::RuntimeOnly => AlgebraicStaticCapability::RuntimeOnly,
+                AlgebraicStaticCapabilityV1::DeclaredConst => AlgebraicStaticCapability::DeclaredConst,
+            })
         };
-        let index = rows.binary_search_by(|row| row.declaration.cmp(owner))
-            .map_err(|_| referential("algebraic owner has no static-capability row"))?;
-        Ok(match rows[index].capability {
-            AlgebraicStaticCapabilityV1::RuntimeOnly => AlgebraicStaticCapability::RuntimeOnly,
-            AlgebraicStaticCapabilityV1::DeclaredConst => AlgebraicStaticCapability::DeclaredConst,
-        })
-    };
     let mut capabilities = allocations
         .vector(contracts.data_contracts.len().saturating_add(contracts.enum_contracts.len()))
         .map_err(allocation_error)?;
@@ -1627,7 +1678,8 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
             }
             _ => referential("declaration shell owner is duplicated after stable-identity relocation"),
         })?;
-    declaration_table.install_frozen_algebraic_static_capabilities_with_allocation_budget(capabilities, allocations)
+    declaration_table
+        .install_frozen_algebraic_static_capabilities_with_allocation_budget(capabilities, allocations)
         .map_err(|error| match error {
             crate::declarations::FrozenDeclarationTypeTableError::Allocation(error) => allocation_error(error),
             _ => referential("invalid relocated algebraic static-capability authority"),
@@ -1701,10 +1753,8 @@ pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
 }
 
 use crate::artifact::validate::{compute_witness_layout_fingerprint, validate_pending_static_references};
-use crate::static_value::{
-    EmptyStaticValueContractLookup, StaticRelocation, StaticValueContractLookup, StaticValueStore,
-    import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup, import_static_value_graph_with_allocation_budget_and_contract_lookup,
-};
+use crate::static_value::artifact::{relocate_static_value_graph_for_semantic_world, relocate_static_value_graph_into_store_for_semantic_world};
+use crate::static_value::{EmptyStaticValueContractLookup, StaticRelocation, StaticValueContractLookup, StaticValueStore};
 use telos_compiler_artifact::semantic::type_store::TypeMemberSelectorV1;
 use telos_compiler_artifact::semantic::world::{
     AssociatedFamilyKindV1, AssociatedMemberV1, AssociatedStaticDomainRecordV1, AssociatedSurfaceRecordV1, ConformanceTargetV1, IntrinsicTypeOperationV1,
@@ -1979,6 +2029,7 @@ fn clone_generic_conformance_evidence_with_allocation_budget(
 pub(super) struct CallableEvidenceImporter<'a> {
     relocation: &'a TypeRelocation,
     store: &'a TypeStore,
+    identity: crate::conformance_identity::PortableIdentity<'a>,
     source_plan_fingerprints: &'a [(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     allocations: &'a mut AllocationBudget,
     states: Vec<CallableEvidenceImportState>,
@@ -1999,6 +2050,7 @@ impl<'a> CallableEvidenceImporter<'a> {
         Ok(Self {
             relocation,
             store,
+            identity: crate::conformance_identity::PortableIdentity::new_uncached(store),
             source_plan_fingerprints,
             allocations,
             states,
@@ -2217,7 +2269,7 @@ impl<'a> CallableEvidenceImporter<'a> {
             .transpose()?;
         record_callable_import_allocation_diagnostic_stage(34, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
 
-        let fingerprint = crate::impls::conformance_evidence_fingerprint_uncached(
+        let fingerprint = crate::conformance_identity::conformance_evidence_identity_with_identity(
             source_plan_fingerprint,
             exact_target,
             &exact_trait_ref,
@@ -2226,7 +2278,7 @@ impl<'a> CallableEvidenceImporter<'a> {
             &requirements,
             &associated_types,
             &trait_header_contract,
-            self.store,
+            &self.identity,
         );
         record_callable_import_allocation_diagnostic_stage(35, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         let evidence = crate::impls::ConformanceEvidence::from_frozen_parts(
@@ -2242,7 +2294,12 @@ impl<'a> CallableEvidenceImporter<'a> {
             trait_header_conformance_proofs,
             fingerprint,
         );
-        validate_relocated_conformance_evidence_fingerprint(&evidence, source_plan_fingerprint, self.store)?;
+        // The fingerprint above was computed from these exact frozen parts
+        // immediately before construction. Recomputing it here traverses the
+        // entire evidence graph a second time and cannot discover relocation
+        // drift that was not already present in the computation itself.
+        // Keep validate_relocated_conformance_evidence_fingerprint for callers
+        // that validate independently reconstructed/stored evidence.
         let evidence = self.allocations.arc(evidence).map_err(allocation_error)?;
         record_callable_import_allocation_diagnostic_stage(36, self.allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         Ok(crate::generic_evidence::GenericConformanceEvidence::Exact(evidence))
@@ -4325,6 +4382,8 @@ fn import_intrinsic_type_operation(operation: &IntrinsicTypeOperationV1) -> crat
         IntrinsicTypeOperationV1::ProtocolOptional => Native::ProtocolOptional,
         IntrinsicTypeOperationV1::ProtocolAllOptional => Native::ProtocolAllOptional,
         IntrinsicTypeOperationV1::ProtocolClosed => Native::ProtocolClosed,
+        IntrinsicTypeOperationV1::ProtocolOpen => Native::ProtocolOpen,
+        IntrinsicTypeOperationV1::ProtocolRequirements => Native::ProtocolRequirements,
         IntrinsicTypeOperationV1::ProtocolMapResults => Native::ProtocolMapResults,
         IntrinsicTypeOperationV1::ProtocolMapArguments => Native::ProtocolMapArguments,
     }
@@ -5603,19 +5662,41 @@ pub(super) fn import_callable_family_applications(
         if application.expression as usize >= record.expressions.len() {
             return Err(referential("family application references an absent owner-local expression"));
         }
-        let selection = match &application.selection {
+        let (selector, selection) = match &application.selection {
             Selection::Static {
                 operation,
                 target,
                 callable_type,
                 result_type,
-            } => FamilyApplicationSelection::Static {
-                operation: import_family_operation_shape_with_allocation_budget(operation, &mut child)?,
-                target: target.as_ref().map(|target| import_invocation_target(target, &mut child)).transpose()?,
-                callable_type: relocation.ty(*callable_type)?,
-                result_type: relocation.ty(*result_type)?,
-            },
-            Selection::Dynamic { candidates, result_type } => {
+            } => (
+                None,
+                FamilyApplicationSelection::Static {
+                    operation: import_family_operation_shape_with_allocation_budget(operation, &mut child)?,
+                    target: target.as_ref().map(|target| import_invocation_target(target, &mut child)).transpose()?,
+                    callable_type: relocation.ty(*callable_type)?,
+                    result_type: relocation.ty(*result_type)?,
+                },
+            ),
+            Selection::StaticSelected {
+                selector,
+                operation,
+                target,
+                callable_type,
+                result_type,
+            } => (
+                Some(import_exact_selector_with_budget(selector, &mut child)?),
+                FamilyApplicationSelection::Static {
+                    operation: import_family_operation_shape_with_allocation_budget(operation, &mut child)?,
+                    target: target.as_ref().map(|target| import_invocation_target(target, &mut child)).transpose()?,
+                    callable_type: relocation.ty(*callable_type)?,
+                    result_type: relocation.ty(*result_type)?,
+                },
+            ),
+            Selection::Dynamic { candidates, result_type } | Selection::DynamicSelected { candidates, result_type, .. } => {
+                let selector = match &application.selection {
+                    Selection::DynamicSelected { selector, .. } => Some(import_exact_selector_with_budget(selector, &mut child)?),
+                    _ => None,
+                };
                 let mut imported = child.vector(candidates.len()).map_err(allocation_error)?;
                 for candidate in candidates {
                     imported.push(FamilyApplicationCandidate {
@@ -5628,10 +5709,13 @@ pub(super) fn import_callable_family_applications(
                         callable_type: relocation.ty(candidate.callable_type)?,
                     });
                 }
-                FamilyApplicationSelection::Dynamic {
-                    candidates: child.boxed_slice(imported).map_err(allocation_error)?,
-                    result_type: result_type.map(|ty| relocation.ty(ty)).transpose()?,
-                }
+                (
+                    selector,
+                    FamilyApplicationSelection::Dynamic {
+                        candidates: child.boxed_slice(imported).map_err(allocation_error)?,
+                        result_type: result_type.map(|ty| relocation.ty(ty)).transpose()?,
+                    },
+                )
             }
         };
         rows.push((
@@ -5642,6 +5726,7 @@ pub(super) fn import_callable_family_applications(
                     Kind::Associated => FamilyApplicationKind::Associated,
                     Kind::Behavioral => FamilyApplicationKind::Behavioral,
                 },
+                selector,
                 selection,
             },
         ));
@@ -5747,24 +5832,35 @@ pub(super) fn import_callable_resolution_authority(
     let mut tests = importer.allocations.vector(record.type_tests.len()).map_err(allocation_error)?;
     for test in &record.type_tests {
         let id = expression(test.expression)?;
-        let classification = match &test.classification {
-            wire::CallableTypeTestClassificationV1::ProvenTrue => crate::checker::type_test::TypeTestClassification::ProvenTrue,
-            wire::CallableTypeTestClassificationV1::ProvenFalse => crate::checker::type_test::TypeTestClassification::ProvenFalse,
+        let target_type = relocation.ty(test.target_type)?;
+        let (target, classification) = match &test.classification {
+            wire::CallableTypeTestClassificationV1::ProvenTrue => (
+                crate::checker::type_test::CheckedMembershipTarget::StaticType(target_type),
+                crate::checker::type_test::TypeTestClassification::ProvenTrue,
+            ),
+            wire::CallableTypeTestClassificationV1::ProvenFalse => (
+                crate::checker::type_test::CheckedMembershipTarget::StaticType(target_type),
+                crate::checker::type_test::TypeTestClassification::ProvenFalse,
+            ),
             wire::CallableTypeTestClassificationV1::NominalAncestry { classes } => {
                 let mut imported = importer.allocations.vector(classes.len()).map_err(allocation_error)?;
                 for class in classes {
                     imported.push(import_stable_declaration_with_allocation_budget(class, importer.allocations)?);
                 }
-                crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
-                    classes: imported.into_iter().collect(),
-                })
+                (
+                    crate::checker::type_test::CheckedMembershipTarget::StaticType(target_type),
+                    crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                        classes: imported.into_iter().collect(),
+                    }),
+                )
             }
-            wire::CallableTypeTestClassificationV1::Reified { target, viewer } => {
+            wire::CallableTypeTestClassificationV1::Reified { target, viewer } => (
+                crate::checker::type_test::CheckedMembershipTarget::StaticType(target_type),
                 crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified {
                     target: relocation.ty(*target)?,
                     viewer: import_stable_module_with_allocation_budget(viewer, importer.allocations)?,
-                })
-            }
+                }),
+            ),
             wire::CallableTypeTestClassificationV1::Surface { classes, surfaces, viewer } => {
                 let mut imported_classes = importer.allocations.vector(classes.len()).map_err(allocation_error)?;
                 for class in classes {
@@ -5775,11 +5871,50 @@ pub(super) fn import_callable_resolution_authority(
                     imported_surfaces.push(relocation.ty(*surface)?);
                 }
                 let viewer = import_stable_module_with_allocation_budget(viewer, importer.allocations)?;
-                crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
-                    classes: imported_classes.into_iter().collect(),
-                    surfaces: imported_surfaces.into_iter().collect(),
-                    viewer,
-                })
+                (
+                    crate::checker::type_test::CheckedMembershipTarget::StaticType(target_type),
+                    crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                        classes: imported_classes.into_iter().collect(),
+                        surfaces: imported_surfaces.into_iter().collect(),
+                        viewer,
+                    }),
+                )
+            }
+            wire::CallableTypeTestClassificationV1::RuntimeCarrier {
+                binding,
+                carrier_type,
+                bound,
+                viewer,
+            } => {
+                if *binding as usize >= record.bindings.len() {
+                    return Err(referential("runtime-carrier type test references an absent binding"));
+                }
+                let binding = crate::identity::BindingId(*binding);
+                let carrier_type = relocation.ty(*carrier_type)?;
+                let bound = relocation.ty(*bound)?;
+                if bound != target_type {
+                    return Err(referential("runtime-carrier type-test bound disagrees with target type"));
+                }
+                if importer.store.kind_of(bound) != crate::types::id::KindId::TYPE {
+                    return Err(referential("runtime-carrier type-test bound is not a proper Type"));
+                }
+                if crate::checker::type_test::runtime_test_carrier_bound(importer.store, carrier_type) != Some(bound) {
+                    return Err(referential("runtime-carrier type test carries an invalid or mismatched TestOf<B> carrier"));
+                }
+                let viewer = import_stable_module_with_allocation_budget(viewer, importer.allocations)?;
+                (
+                    crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding {
+                        binding,
+                        carrier_type,
+                        upper_bound: bound,
+                    },
+                    crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                        binding,
+                        carrier_type,
+                        bound,
+                        viewer,
+                    }),
+                )
             }
         };
         tests.push((
@@ -5788,7 +5923,7 @@ pub(super) fn import_callable_resolution_authority(
                 expression: id,
                 source_range: import_callable_range(&test.source_range)?,
                 subject_type: test.subject_type.map(|ty| relocation.ty(ty)).transpose()?,
-                target_type: relocation.ty(test.target_type)?,
+                target,
                 negated: test.negated,
                 classification,
             },
@@ -5882,6 +6017,10 @@ pub(super) fn import_callable_resolution_authority(
                 member: import_associated_member_with_allocation_budget(member, importer.allocations)?,
                 value_type: relocation.ty(*value_type)?,
             },
+            wire::CallableAssociatedResolutionKindV1::VariantSlotRead { variant, index, value_type } => AssociatedResolutionKind::VariantSlotRead {
+                field: crate::identity::VariantFieldId::new(import_stable_variant_with_allocation_budget(variant, importer.allocations)?, *index),
+                value_type: relocation.ty(*value_type)?,
+            },
             wire::CallableAssociatedResolutionKindV1::StaticInvoke {
                 member,
                 target,
@@ -5924,29 +6063,19 @@ pub(super) fn import_callable_resolution_authority(
         .map_err(allocation_error)?;
     for resolution in &record.callable_reference_resolutions {
         let kind = match &resolution.kind {
-            wire::CallableReferenceResolutionKindV1::BoundFamily {
-                family_type,
-                spec,
-                members,
-            } => {
+            wire::CallableReferenceResolutionKindV1::BoundFamily { family_type, spec, members } => {
                 let mut imported_members = importer.allocations.vector(members.len()).map_err(allocation_error)?;
                 for member in members {
                     let conditional_capability = member
                         .conditional_capability
                         .as_ref()
                         .map(|capability| -> Result<_, ArtifactError> {
-                            if member.conditional.as_ref() != Some(&capability.selection)
-                                || capability.selection.impl_id != capability.applicability.impl_id
-                            {
+                            if member.conditional.as_ref() != Some(&capability.selection) || capability.selection.impl_id != capability.applicability.impl_id {
                                 return Err(referential("callable reference capability disagrees with its selected implementation"));
                             }
                             Ok(crate::dispatch::ConditionalSelectedCallCapability {
                                 selection: import_conditional_dispatch_selection(&capability.selection, importer.allocations)?,
-                                applicability: import_callable_inherent_specialization(
-                                    &capability.applicability,
-                                    &record.conformance_evidence,
-                                    &mut importer,
-                                )?,
+                                applicability: import_callable_inherent_specialization(&capability.applicability, &record.conformance_evidence, &mut importer)?,
                             })
                         })
                         .transpose()?;
@@ -5990,18 +6119,12 @@ pub(super) fn import_callable_resolution_authority(
                         .conditional_capability
                         .as_ref()
                         .map(|capability| -> Result<_, ArtifactError> {
-                            if member.conditional.as_ref() != Some(&capability.selection)
-                                || capability.selection.impl_id != capability.applicability.impl_id
-                            {
+                            if member.conditional.as_ref() != Some(&capability.selection) || capability.selection.impl_id != capability.applicability.impl_id {
                                 return Err(referential("unbound callable reference capability disagrees with its selected implementation"));
                             }
                             Ok(crate::dispatch::ConditionalSelectedCallCapability {
                                 selection: import_conditional_dispatch_selection(&capability.selection, importer.allocations)?,
-                                applicability: import_callable_inherent_specialization(
-                                    &capability.applicability,
-                                    &record.conformance_evidence,
-                                    &mut importer,
-                                )?,
+                                applicability: import_callable_inherent_specialization(&capability.applicability, &record.conformance_evidence, &mut importer)?,
                             })
                         })
                         .transpose()?;
@@ -6046,19 +6169,12 @@ pub(super) fn import_callable_resolution_authority(
                     })
                     .transpose()?;
                 let associated_kind = match &associated.kind {
-                    wire::CallableReferenceAssociatedKindV1::ExactCallable {
-                        member,
-                        target,
-                        callable_type,
-                    } => AssociatedResolutionKind::ExactCallable {
+                    wire::CallableReferenceAssociatedKindV1::ExactCallable { member, target, callable_type } => AssociatedResolutionKind::ExactCallable {
                         member: import_associated_member_with_allocation_budget(member, importer.allocations)?,
                         target: import_invocation_target(target, importer.allocations)?,
                         callable_type: relocation.ty(*callable_type)?,
                     },
-                    wire::CallableReferenceAssociatedKindV1::Family {
-                        family_type,
-                        members,
-                    } => {
+                    wire::CallableReferenceAssociatedKindV1::Family { family_type, members } => {
                         let mut imported_members = importer.allocations.vector(members.len()).map_err(allocation_error)?;
                         for member in members {
                             imported_members.push(SpecializedAssociatedMember {
@@ -6087,10 +6203,7 @@ pub(super) fn import_callable_resolution_authority(
                 CallableReferenceResolutionKind::Associated(importer.allocations.boxed(associated).map_err(allocation_error)?)
             }
         };
-        references.push((
-            expression(resolution.expression)?,
-            CallableReferenceResolution { kind },
-        ));
+        references.push((expression(resolution.expression)?, CallableReferenceResolution { kind }));
     }
     let callable_reference_resolutions = import_analysis_map(references, importer.allocations, "callable reference resolutions are not canonical")?;
     let callable_reference_resolutions = importer.allocations.arc(callable_reference_resolutions).map_err(allocation_error)?;
@@ -6518,6 +6631,7 @@ pub(super) fn import_callable_analysis_records(
         let resolutions = import_callable_resolution_authority(record, body, relocation, store, source_plan_fingerprints, limits, &mut child)?;
         record_callable_import_allocation_diagnostic_stage(7, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         let proofs = proof::import_callable_proofs_v2(record, body, relocation, limits, &mut child)?;
+        validate_imported_pattern_runtime_carriers(store, &proofs)?;
         record_callable_import_allocation_diagnostic_stage(8, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         let flow_graph = import_callable_flow_graph_with_allocation_budget(&record.flow_graph, limits, &mut child)?;
         let entry_flow = import_callable_flow_state_summary(&record.entry_flow, relocation, &mut child)?;
@@ -6654,6 +6768,88 @@ pub(super) fn import_callable_analysis_records(
     record_callable_import_allocation_diagnostic_stage(15, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
     allocations.commit_child(child).map_err(allocation_error)?;
     Ok((table, binding_ranges))
+}
+
+fn validate_imported_pattern_runtime_carriers(store: &TypeStore, proofs: &proof::ImportedCallableProofs) -> Result<(), ArtifactError> {
+    fn visit<R, S, K>(store: &TypeStore, pattern: &crate::match_semantics::PatternResolution<R, S, K>) -> Result<(), ArtifactError> {
+        use crate::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence, runtime_test_carrier_bound};
+        use crate::match_semantics::PatternResolution as P;
+
+        match pattern {
+            P::Wildcard | P::Char(_) | P::Binding { .. } => Ok(()),
+            P::TypeTest(pattern) => {
+                if let Ok(TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier { carrier_type, bound, .. })) = &pattern.classification {
+                    if *bound != pattern.target_type {
+                        return Err(referential("runtime-carrier type-pattern bound disagrees with target type"));
+                    }
+                    if store.kind_of(*bound) != crate::types::id::KindId::TYPE {
+                        return Err(referential("runtime-carrier type-pattern bound is not a proper Type"));
+                    }
+                    if runtime_test_carrier_bound(store, *carrier_type) != Some(*bound) {
+                        return Err(referential("runtime-carrier type pattern carries an invalid or mismatched TestOf<B> carrier"));
+                    }
+                }
+                Ok(())
+            }
+            P::Variant(variant) => {
+                for candidate in variant.candidates.iter() {
+                    for field in candidate.fields.iter() {
+                        visit(store, &field.child)?;
+                    }
+                }
+                Ok(())
+            }
+            P::Product(product) => {
+                for field in product.fields.iter() {
+                    visit(store, &field.child)?;
+                }
+                Ok(())
+            }
+            P::Or(or_pattern) => {
+                for alternative in or_pattern.alternatives.iter() {
+                    visit(store, alternative)?;
+                }
+                Ok(())
+            }
+            P::Tuple(entries) => {
+                for entry in entries.iter() {
+                    visit(store, &entry.child)?;
+                }
+                Ok(())
+            }
+            P::List(list) => {
+                for child in list.prefix.iter() {
+                    visit(store, child)?;
+                }
+                if let Some(rest) = list.rest.as_deref() {
+                    visit(store, rest)?;
+                }
+                Ok(())
+            }
+            P::Record(entries) => {
+                for entry in entries.iter() {
+                    visit(store, &entry.child)?;
+                }
+                Ok(())
+            }
+            P::Map(entries) => {
+                for entry in entries.iter() {
+                    visit(store, &entry.child)?;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    for resolution in proofs.matches.values() {
+        for arm in resolution.arms.iter() {
+            visit(store, &arm.pattern)?;
+        }
+    }
+    for site in proofs.sites.values() {
+        visit(store, &site.pattern)?;
+    }
+    Ok(())
 }
 
 fn import_static_callable_body_records(
@@ -7794,7 +7990,9 @@ fn validate_and_import_semantic_world_inner_scoped(
         _ => None,
     };
     let validate_upstream = |stable: &StableCallableRef, budget: &mut AllocationBudget| {
-        let catalog = owner_catalog.as_ref().ok_or_else(|| referential("external callable authority requires a module owner catalog"))?;
+        let catalog = owner_catalog
+            .as_ref()
+            .ok_or_else(|| referential("external callable authority requires a module owner catalog"))?;
         let module = stable_callable_module(stable);
         if !module_world.is_some_and(|world| world.external_projects.contains(&module.project)) {
             return Err(referential("external callable owner is not an allowlisted dependency project"));
@@ -7803,7 +8001,9 @@ fn validate_and_import_semantic_world_inner_scoped(
         if upstream_callable_signatures.iter().any(|table| table.get(&callable).is_some()) {
             Ok(())
         } else {
-            Err(referential(format!("external behavioral invocation has no admitted callable authority: {stable:?}")))
+            Err(referential(format!(
+                "external behavioral invocation has no admitted callable authority: {stable:?}"
+            )))
         }
     };
     world.validate_with_scoped_callable_authority(
@@ -7830,7 +8030,9 @@ fn validate_and_import_semantic_world_inner_scoped(
     // as intrinsic projection rows. Do not resolve them from display names or
     // construct a synthetic project identity during import.
     if owner_catalog.is_none() && (has_intrinsic_projection_rows || module_world.is_some() || projects.is_some()) {
-        return Err(referential("module world and project universe are required to resolve artifact semantic owners"));
+        return Err(referential(
+            "module world and project universe are required to resolve artifact semantic owners",
+        ));
     }
     record_import_allocation_diagnostic_stage(2, allocations);
     // 3. Checked TypeRelocation. Multi-artifact callers may supply a private
@@ -7861,18 +8063,24 @@ fn validate_and_import_semantic_world_inner_scoped(
     )?;
     // Paired values can be reconstructed before the declaration tables exist.
     // Do not publish them until their exact nominal owner authorizes admission.
-    type_store.values().validate_nominal_static_capabilities(|owner| {
-        structural_contracts.declaration_table.algebraic_static_capability(owner)
-            .or_else(|| upstream_static_contracts.data_info(owner).map(|info| info.static_capability))
-            .or_else(|| upstream_static_contracts.enum_static_capability(owner))
-    }).map_err(|error| referential(format!("invalid paired static value capability: {error}")))?;
+    type_store
+        .values()
+        .validate_nominal_static_capabilities(|owner| {
+            structural_contracts
+                .declaration_table
+                .algebraic_static_capability(owner)
+                .or_else(|| upstream_static_contracts.data_info(owner).map(|info| info.static_capability))
+                .or_else(|| upstream_static_contracts.enum_static_capability(owner))
+        })
+        .map_err(|error| referential(format!("invalid paired static value capability: {error}")))?;
+    validate_wire_test_carriers(&world, &type_store, &type_relocation, &structural_contracts, upstream_static_contracts, limits)?;
     record_import_allocation_diagnostic_stage(4, allocations);
 
     // 5. Checked StaticValueStore relocation. Shared-generation callers use a
     // private candidate while legacy imports retain the fresh-store path.
     let (mut static_values, static_relocation) = if let Some(receiver) = receiving_static_values.as_deref_mut() {
         let mut candidate = receiver.clone();
-        let relocation = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+        let relocation = relocate_static_value_graph_into_store_for_semantic_world(
             &mut candidate,
             &world.static_values,
             &type_store,
@@ -7887,7 +8095,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         )?;
         (candidate, relocation)
     } else {
-        import_static_value_graph_with_allocation_budget_and_contract_lookup(
+        relocate_static_value_graph_for_semantic_world(
             &world.static_values,
             &type_store,
             &type_relocation,
@@ -7926,13 +8134,14 @@ fn validate_and_import_semantic_world_inner_scoped(
         callable_signature_entries.push(sig);
     }
     let callable_declaration_contracts =
-        crate::signature::CallableDeclarationContractTable::from_frozen_entries_with_allocation_budget(callable_contract_entries, allocations)
-            .map_err(|error| match error {
+        crate::signature::CallableDeclarationContractTable::from_frozen_entries_with_allocation_budget(callable_contract_entries, allocations).map_err(
+            |error| match error {
                 crate::signature::FrozenCallableSignaturesError::Allocation(error) => allocation_error(error),
                 crate::signature::FrozenCallableSignaturesError::DuplicateCallable => {
                     referential("callable declaration-contract owner is duplicated after stable-identity relocation")
                 }
-            })?;
+            },
+        )?;
     let callable_signatures = crate::signature::CallableSignatureTable::from_frozen_entries_with_allocation_budget(callable_signature_entries, allocations)
         .map_err(|error| match error {
             crate::signature::FrozenCallableSignaturesError::Allocation(error) => allocation_error(error),
@@ -11565,6 +11774,134 @@ mod tests {
             static_callable_bodies: vec![],
             class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
         }
+    }
+
+    #[test]
+    fn imported_test_carrier_requires_total_runtime_membership_in_both_value_graphs() {
+        use crate::types::store::artifact::TypeExportContext;
+        use telos_compiler_artifact::semantic::static_value::StaticValueV1;
+
+        let (module_world, _, _) = runtime_requirement_module_world();
+        let mut world = empty_semantic_world_for_module_world(&module_world);
+        world.module_execution_authority.import_phase_products.clear();
+        let limits = ValidationLimits::default();
+        let store = TypeStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut export = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
+        export.close_graph(&store, &limits).unwrap();
+        world.type_graph = export.project_graph(&store, &limits).unwrap();
+        let unit = export.ty(store.unit()).unwrap();
+        let type_classifier = export.ty(store.type_classifier()).unwrap();
+        // Both rows denote proper types. Only Unit has a total membership
+        // implementation in the admitted runtime fragment.
+        for paired in [false, true] {
+            let mut valid = world.clone();
+            let graph = if paired { &mut valid.type_graph.values } else { &mut valid.static_values };
+            graph.values.push(StaticValueV1::TestCarrier { ty: unit });
+            valid.validate(&limits).expect("valid wire graph");
+            // Public graph-only relocation lacks the declaration authority
+            // required to publish a TestCarrier, even for a supported target.
+            if paired {
+                let error = TypeStore::import_type_graph(&valid.type_graph, &limits)
+                    .err()
+                    .expect("paired carriers require semantic-world import");
+                assert!(error.to_string().contains("requires semantic-world declaration authority"), "{error:?}");
+            } else {
+                let (types, relocation) = TypeStore::import_type_graph(&valid.type_graph, &limits).unwrap();
+                let data = DataSemanticTable::default();
+                let enums = EnumSemanticTable::default();
+                let mut budget = AllocationBudget::new(1 << 24);
+                let error = crate::static_value::import_static_value_graph_with_allocation_budget(
+                    &valid.static_values,
+                    &types,
+                    &relocation,
+                    &data,
+                    &enums,
+                    &|_, _| unreachable!("no nominal rows"),
+                    &|_, _| unreachable!("no variants"),
+                    &limits,
+                    &mut budget,
+                )
+                .err()
+                .expect("ordinary carriers require semantic-world import");
+                assert!(error.to_string().contains("requires semantic-world declaration authority"), "{error:?}");
+                let mut receiver = StaticValueStore::new();
+                let error = crate::static_value::import_static_value_graph_into_store_with_allocation_budget(
+                    &mut receiver,
+                    &valid.static_values,
+                    &types,
+                    &relocation,
+                    &data,
+                    &enums,
+                    &|_, _| unreachable!("no nominal rows"),
+                    &|_, _| unreachable!("no variants"),
+                    &limits,
+                    &mut budget,
+                )
+                .err()
+                .expect("shared ordinary carriers require semantic-world import");
+                assert!(error.to_string().contains("requires semantic-world declaration authority"), "{error:?}");
+                assert_eq!(budget.requested(), 0);
+            }
+            validate_and_import_semantic_world(valid, &limits).expect("certified Unit carrier imports");
+
+            let mut forged = world.clone();
+            let graph = if paired { &mut forged.type_graph.values } else { &mut forged.static_values };
+            graph.values.push(StaticValueV1::TestCarrier { ty: type_classifier });
+            forged.validate(&limits).expect("structurally valid wire graph does not prove capability");
+            let mut transaction = AllocationBudget::new(1 << 24);
+            let error = validate_and_import_semantic_world_with_allocation_budget(forged, &limits, &mut transaction)
+                .err()
+                .expect("uncertified proper Type carrier must not import");
+            let lane = if paired { "paired" } else { "ordinary" };
+            assert!(error.to_string().contains(&format!("{lane} static TestCarrier row")), "{error:?}");
+            assert_eq!(transaction.requested(), 0, "failed admission must not commit allocation ledger");
+        }
+        // A rejected nested target must also leave both receiving stores
+        // unchanged, not merely the standalone allocation transaction.
+        use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, TupleElementV1, TupleRemainderV1, TupleV1, TypeEntryV1, TypeV1};
+        let nested = ArtifactTypeId(world.type_graph.types.len() as u32);
+        world.type_graph.types.push(TypeEntryV1 {
+            kind: ArtifactKindId(0),
+            form: TypeV1::Tuple {
+                tuple: TupleV1 {
+                    elements: vec![TupleElementV1 {
+                        label: None,
+                        ty: type_classifier,
+                    }],
+                    positionals: TupleRemainderV1::None,
+                    labeled: TupleRemainderV1::None,
+                },
+            },
+        });
+        world.static_values.values.push(StaticValueV1::TestCarrier { ty: nested });
+        world.module_execution_authority.import_phase_products = empty_semantic_world_for_module_world(&module_world)
+            .module_execution_authority
+            .import_phase_products;
+        let mut receiving_types = TypeStore::new();
+        let mut receiving_values = StaticValueStore::new();
+        receiving_values.intern_int(42);
+        let before_types = receiving_types.clone();
+        let before_values = receiving_values.clone();
+        let mut transaction = AllocationBudget::new(1 << 24);
+        let error = validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_allocation_budget(
+            world,
+            &module_world,
+            &projects,
+            &mut receiving_types,
+            &mut receiving_values,
+            &[],
+            &limits,
+            &mut transaction,
+        )
+        .err()
+        .expect("nested unsupported target must not import");
+        assert!(error.to_string().contains("ordinary static TestCarrier row"), "{error:?}");
+        assert_eq!(transaction.requested(), 0);
+        assert!(receiving_types.extends_canonical_prefix(&before_types));
+        assert_eq!(receiving_types.len(), before_types.len());
+        assert!(receiving_values.extends_canonical_prefix(&before_values));
+        assert_eq!(receiving_values.value_count(), before_values.value_count());
     }
 
     #[test]

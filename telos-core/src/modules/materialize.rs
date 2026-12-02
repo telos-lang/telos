@@ -157,6 +157,9 @@ fn remap_static_constant_data_recipes(
                     *exact = remap_runtime_type_ref(*exact, pool_id);
                 }
             }
+            D::TypeValue { recipe, .. } => {
+                *recipe = remap_runtime_type_recipe(*recipe, pool_id);
+            }
         }
     }
 
@@ -212,7 +215,11 @@ fn remap_associated_data_recipes(spec: &mut crate::modules::semantic_lowering::A
                 remap_variant_construction(construction, pool_id);
             }
         }
-        A::GetDataComponent { .. } | A::GetDataProductSlot { .. } | A::LoadCallKeySelector { .. } | A::MakeDataComponentThunk { .. } => {}
+        A::GetDataComponent { .. }
+        | A::GetVariantSlot { .. }
+        | A::GetDataProductSlot { .. }
+        | A::LoadCallKeySelector { .. }
+        | A::MakeDataComponentThunk { .. } => {}
     }
 }
 
@@ -244,7 +251,86 @@ fn remap_family_application_data_recipes(spec: &mut crate::modules::semantic_low
     }
 }
 
+fn remap_executable_pattern_recipes(pattern: &mut crate::modules::semantic_lowering::ExecutablePattern, pool_id: crate::typing::MetadataPoolId) {
+    use crate::modules::semantic_lowering::ExecutablePattern as P;
+    match pattern {
+        P::Wildcard | P::Char(_) | P::Binding { .. } => {}
+        P::TypeTest { operation, .. } => match operation {
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(spec) => {
+                let spec = Arc::make_mut(spec);
+                spec.target = remap_runtime_type_recipe(spec.target, pool_id);
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Surface(spec) => {
+                Arc::make_mut(spec).remap_recipes(|recipe| remap_runtime_type_recipe(recipe, pool_id));
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::RuntimeCarrier(spec) => {
+                let spec = Arc::make_mut(spec);
+                spec.bound = remap_runtime_type_recipe(spec.bound, pool_id);
+                if let Some(result_carrier) = &mut spec.result_carrier {
+                    *result_carrier = remap_runtime_type_recipe(*result_carrier, pool_id);
+                }
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Constant(_)
+            | crate::modules::semantic_lowering::TypeTestLoweringOperation::NominalAncestry { .. } => {}
+        },
+        P::Variant { candidates } => {
+            for candidate in candidates.iter_mut() {
+                for field in candidate.fields.iter_mut() {
+                    remap_executable_pattern_recipes(&mut field.child, pool_id);
+                }
+            }
+        }
+        P::Product { membership, fields, .. } => {
+            if let Some(spec) = membership {
+                let spec = Arc::make_mut(spec);
+                spec.target = remap_runtime_type_recipe(spec.target, pool_id);
+            }
+            for (_, child) in fields.iter_mut() {
+                remap_executable_pattern_recipes(child, pool_id);
+            }
+        }
+        P::Or { alternatives } => {
+            for alt in alternatives.iter_mut() {
+                remap_executable_pattern_recipes(alt, pool_id);
+            }
+        }
+        P::Tuple { entries } => {
+            for entry in entries.iter_mut() {
+                remap_executable_pattern_recipes(&mut entry.child, pool_id);
+            }
+        }
+        P::List { elements, rest } => {
+            for element in elements.iter_mut() {
+                remap_executable_pattern_recipes(element, pool_id);
+            }
+            if let Some(rest) = rest {
+                remap_executable_pattern_recipes(rest, pool_id);
+            }
+        }
+        P::Record { entries } => {
+            for (_, child) in entries.iter_mut() {
+                remap_executable_pattern_recipes(child, pool_id);
+            }
+        }
+        P::Map { entries } => {
+            for (_, child) in entries.iter_mut() {
+                remap_executable_pattern_recipes(child, pool_id);
+            }
+        }
+    }
+}
+
 fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering::ModuleLoweringSemantics, pool_id: crate::typing::MetadataPoolId) {
+    for spec in lowering.type_form_values.values_mut() {
+        match spec {
+            crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ReifiedApplication { recipe: Some(recipe), .. }
+            | crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ReifiedTypeForm { recipe: Some(recipe) }
+            | crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { recipe: Some(recipe), .. } => {
+                *recipe = remap_runtime_type_recipe(*recipe, pool_id);
+            }
+            _ => {}
+        }
+    }
     for test in lowering.type_tests.values_mut() {
         match &mut test.operation {
             crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(spec) => {
@@ -254,8 +340,23 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             crate::modules::semantic_lowering::TypeTestLoweringOperation::Surface(spec) => {
                 Arc::make_mut(spec).remap_recipes(|recipe| remap_runtime_type_recipe(recipe, pool_id));
             }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::RuntimeCarrier(spec) => {
+                let spec = Arc::make_mut(spec);
+                spec.bound = remap_runtime_type_recipe(spec.bound, pool_id);
+                if let Some(result_carrier) = &mut spec.result_carrier {
+                    *result_carrier = remap_runtime_type_recipe(*result_carrier, pool_id);
+                }
+            }
             _ => {}
         }
+    }
+    for match_spec in lowering.matches.values_mut() {
+        for arm in match_spec.arms.iter_mut() {
+            remap_executable_pattern_recipes(&mut arm.pattern, pool_id);
+        }
+    }
+    for site_spec in lowering.pattern_sites.values_mut() {
+        remap_executable_pattern_recipes(&mut site_spec.pattern, pool_id);
     }
 
     for constant in lowering.static_constants.values_mut() {
@@ -394,6 +495,20 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             remap_trait_invocation(&mut Arc::make_mut(handler).handler_invocation, pool_id);
         }
     }
+    for spec in lowering.family_restriction_sites.values_mut() {
+        let spec = Arc::make_mut(spec);
+        if let Some(scope_type) = &mut spec.scope_type {
+            *scope_type = remap_runtime_type_recipe(*scope_type, pool_id);
+        }
+        spec.result_type = remap_runtime_type_recipe(spec.result_type, pool_id);
+    }
+    for entry in lowering.runtime_test_carrier_ops.values_mut() {
+        let spec = Arc::make_mut(&mut entry.spec);
+        spec.bound = remap_runtime_type_recipe(spec.bound, pool_id);
+        if let Some(result_carrier) = &mut spec.result_carrier {
+            *result_carrier = remap_runtime_type_recipe(*result_carrier, pool_id);
+        }
+    }
     for arm in lowering.route_arms.values_mut().chain(lowering.effective_route_arms.values_mut()) {
         for expected in Arc::make_mut(&mut arm.expected).iter_mut() {
             for atom in expected.atoms.iter_mut() {
@@ -525,11 +640,7 @@ impl VM {
     /// use two representations: runtime method tables retain the pseudo-slot
     /// (`*`, `**`, or `***`) while semantic callable identity contains only
     /// the fixed selector prefix and carries rest shape in the signature.
-    fn detached_callable_selector_matches(
-        &self,
-        stable_selector: &str,
-        method: &crate::method::MethodObject,
-    ) -> bool {
+    fn detached_callable_selector_matches(&self, stable_selector: &str, method: &crate::method::MethodObject) -> bool {
         let runtime_selector = self.resolve_symbol(method.signature.selector);
         if runtime_selector == stable_selector {
             return true;
@@ -1323,17 +1434,22 @@ impl VM {
         Ok(())
     }
 
-    /// Binds runtime callable metadata for non-Universe declarations after
-    /// module initializers have populated their class-object slots.
+    /// Binds runtime callable metadata for one materialized class.
+    ///
+    /// This is also the on-demand bootstrap path for Universe declarations;
+    /// the final Universe-wide sweep remains the completeness pass.
     pub(crate) fn bind_metadata_for_class(&mut self, class_id: crate::heap::ClassId) -> PhResult<()> {
         let module_id = self
             .classes
             .iter()
             .find(|(_, candidate)| **candidate == class_id)
             .map(|(key, _)| self.heap.module(key.module).id.clone());
-        if module_id.as_ref().is_some_and(|id| id.project.is_universe()) {
-            return Ok(());
-        }
+        // Universe source modules can execute checked sends before the final
+        // post-bootstrap `bind_universe_metadata_callables` sweep. Do not
+        // defer their metadata here: the canonical Pool-0 declaration records
+        // are already loaded before source execution, so bind the exact class
+        // on demand just like any other declaration. The later bulk sweep is
+        // idempotent and remains the completeness pass.
         let class_name = self.heap.class(class_id).name.clone();
         let known_declaration = self.typing_registry.declaration_for_nominal(class_id).cloned().or_else(|| {
             module_id
@@ -1842,6 +1958,25 @@ mod tests {
             .install_semantic_metadata_bundle(test_bundle(SEMANTIC_MODEL_VERSION + 1))
             .expect_err("incompatible pool must fail");
         assert!(err.to_string().contains("semantic model version"));
+    }
+
+    #[test]
+    fn universe_callable_metadata_can_be_rebound_on_demand_before_bulk_sweep() {
+        let mut vm = VM::new();
+        let option = vm.universe.classes.option_class;
+        let selector = vm.get_or_intern("isSome");
+        let method = vm.heap.class(option).get_method(selector).expect("Option source method is installed");
+        let expected = vm
+            .typing_registry
+            .method_semantics
+            .get(method)
+            .expect("completed bootstrap binds Option callable metadata");
+
+        vm.typing_registry.method_semantics.remove(method);
+        assert_eq!(vm.typing_registry.method_semantics.get(method), None);
+
+        vm.bind_metadata_for_class(option).expect("canonical Universe metadata rebinds on demand");
+        assert_eq!(vm.typing_registry.method_semantics.get(method), Some(expected));
     }
 
     #[test]

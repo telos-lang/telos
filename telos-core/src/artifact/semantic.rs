@@ -9,8 +9,8 @@ use telos_compiler_artifact::attribute::{
 };
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, PortableProxyCreationSiteV1, PortableResolvedCallEnvironmentSiteV1, PortableSendSiteKindV1, PortableSendSiteV2,
-    PortableVariantConstructionSiteV1,
+    ConstantId, PortableFamilyRestrictionSiteV1, PortableProxyCreationSiteV1, PortableResolvedCallEnvironmentSiteV1, PortableSendSiteKindV1,
+    PortableSendSiteV2, PortableVariantConstructionSiteV1,
 };
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
@@ -36,6 +36,7 @@ pub(crate) struct ProjectedSemanticPool {
     pub pool: PortableSemanticPoolV1,
     pub send_sites: Vec<PortableSendSiteV2>,
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
+    pub family_restriction_sites: Vec<PortableFamilyRestrictionSiteV1>,
     pub resolved_call_environments: Vec<PortableResolvedCallEnvironmentSiteV1>,
     pub variant_constructions: Vec<PortableVariantConstructionSiteV1>,
 }
@@ -44,6 +45,7 @@ pub(crate) struct ProjectedSemanticPool {
 pub(crate) struct ChunkSideTables<'a> {
     pub send_sites: &'a std::collections::HashMap<usize, crate::chunk::ExecutableSendSite>,
     pub proxy_creation_sites: &'a std::collections::HashMap<usize, Arc<crate::chunk::ExecutableProxyCreationSpec>>,
+    pub family_restriction_sites: &'a std::collections::HashMap<usize, Arc<crate::chunk::ExecutableFamilyRestrictionSpec>>,
     pub type_test_surfaces: &'a [Arc<crate::typing::membership::SurfaceTestSpec>],
     pub resolved_call_environments: &'a std::collections::HashMap<usize, u16>,
     pub variant_constructions: &'a std::collections::HashMap<usize, Arc<crate::modules::semantic_lowering::VariantConstructionLoweringSpec>>,
@@ -59,6 +61,7 @@ pub(crate) fn project_semantic_pool(
     let ChunkSideTables {
         send_sites,
         proxy_creation_sites,
+        family_restriction_sites,
         type_test_surfaces,
         resolved_call_environments,
         variant_constructions,
@@ -92,6 +95,7 @@ pub(crate) fn project_semantic_pool(
         existential_requirement_invocations: _,
         existential_packs: _,
         type_tests: _,
+        runtime_test_carriers: _,
         exact_value_types: _,
         // Runtime-only exact interception handler witnesses; not serialized by this projection.
         interception_handlers: _,
@@ -284,6 +288,15 @@ pub(crate) fn project_semantic_pool(
             viewer: to_stable_module(&test.viewer),
         });
     }
+    for carrier in &source.runtime_test_carriers {
+        let bound = project.runtime_type_recipe(carrier.bound)?;
+        let result_carrier = carrier.result_carrier.map(|recipe| project.runtime_type_recipe(recipe)).transpose()?;
+        project.output.runtime_test_carriers.push(PortableRuntimeTestCarrierV1 {
+            bound,
+            result_carrier,
+            viewer: to_stable_module(&carrier.viewer),
+        });
+    }
     for &recipe in &source.exact_value_types {
         let portable = project.runtime_type_recipe(recipe)?;
         project.output.exact_value_types.push(portable);
@@ -384,6 +397,37 @@ pub(crate) fn project_semantic_pool(
         portable_proxy_creation_sites.push(PortableProxyCreationSiteV1 { instruction, spec: spec_index });
     }
 
+    let mut restriction_site_rows = family_restriction_sites.iter().collect::<Vec<_>>();
+    restriction_site_rows.sort_by_key(|(instruction, _)| **instruction);
+    let mut portable_family_restriction_sites = Vec::with_capacity(restriction_site_rows.len());
+    for (&instruction, spec) in restriction_site_rows {
+        let instruction = u32::try_from(instruction).map_err(|_| SemanticProjectionError {
+            family: "family_restriction_sites",
+            reason: format!("Family restriction instruction {instruction} exceeds u32"),
+        })?;
+        let spec_index = u32::try_from(project.output.family_restriction_specs.len()).map_err(|_| SemanticProjectionError {
+            family: "family_restriction_specs",
+            reason: "Family restriction spec count exceeds u32".into(),
+        })?;
+        let scope_type = spec.scope_type.map(|recipe| project.runtime_type_recipe(recipe)).transpose()?;
+        let result_type = project.runtime_type_recipe(spec.result_type)?;
+        project.output.family_restriction_specs.push(PortableFamilyRestrictionSpecV1 {
+            domains: spec
+                .scope
+                .domains()
+                .iter()
+                .map(|domain| PortableSelectorDomainV1 {
+                    fixed: domain.fixed().encode(),
+                    positional_rest: domain.positional_rest(),
+                    labeled_rest: domain.labeled_rest(),
+                })
+                .collect(),
+            scope_type,
+            result_type,
+        });
+        portable_family_restriction_sites.push(PortableFamilyRestrictionSiteV1 { instruction, spec: spec_index });
+    }
+
     // `TypeTestSurface` operands index this table directly, so source order
     // is preserved.
     for spec in type_test_surfaces {
@@ -455,6 +499,7 @@ pub(crate) fn project_semantic_pool(
         pool: output,
         send_sites: portable_send_sites,
         proxy_creation_sites: portable_proxy_creation_sites,
+        family_restriction_sites: portable_family_restriction_sites,
         resolved_call_environments: portable_resolved_call_environments,
         variant_constructions: portable_variant_constructions,
     })
@@ -955,6 +1000,12 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
     for test in &mut pool.type_tests {
         remap_runtime_type_recipe(&mut test.target, &remap)?;
     }
+    for carrier in &mut pool.runtime_test_carriers {
+        remap_runtime_type_recipe(&mut carrier.bound, &remap)?;
+        if let Some(result_carrier) = &mut carrier.result_carrier {
+            remap_runtime_type_recipe(result_carrier, &remap)?;
+        }
+    }
     for recipe in &mut pool.exact_value_types {
         remap_runtime_type_recipe(recipe, &remap)?;
     }
@@ -962,6 +1013,12 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
         if let Some(transform) = &mut spec.transform {
             remap_runtime_type_recipe(transform, &remap)?;
         }
+    }
+    for spec in &mut pool.family_restriction_specs {
+        if let Some(scope_type) = &mut spec.scope_type {
+            remap_runtime_type_recipe(scope_type, &remap)?;
+        }
+        remap_runtime_type_recipe(&mut spec.result_type, &remap)?;
     }
     for spec in &mut pool.type_test_surfaces {
         spec.for_each_runtime_type_recipe_mut(&mut |recipe| remap_runtime_type_recipe(recipe, &remap))?;
@@ -1094,6 +1151,9 @@ fn remap_attribute_descriptor(descriptor: &mut PortableStaticDescriptorV1, remap
             if let Some(recipe) = dynamic_type {
                 remap_runtime_type_recipe(recipe, remap)?;
             }
+        }
+        D::TypeValue { recipe, .. } => {
+            remap_runtime_type_recipe(recipe, remap)?;
         }
     }
     Ok(())
@@ -1712,6 +1772,12 @@ impl SemanticPoolProjector<'_> {
                             .map(|member| self.type_recipe(*member, depth + 1, preserve_parameter_identity))
                             .collect::<ProjectionResult<Vec<_>>>()?,
                     },
+                    crate::typing::overlay::RuntimeOverlayTypeNode::Intersection(_) => {
+                        return fail(
+                            "type_recipes",
+                            "runtime intersection types require a versioned executable type-recipe representation",
+                        );
+                    }
                     crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
                         let mut positionals = Vec::new();
                         let mut labels = Vec::new();
@@ -1730,6 +1796,12 @@ impl SemanticPoolProjector<'_> {
                     }
                     crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack { .. } => {
                         return fail("type_recipes", "open runtime argument packs are not portable");
+                    }
+                    crate::typing::overlay::RuntimeOverlayTypeNode::OpenTuple { .. } => {
+                        return fail("type_recipes", "open runtime tuples are not portable");
+                    }
+                    crate::typing::overlay::RuntimeOverlayTypeNode::AnonymousRecord { .. } => {
+                        return fail("type_recipes", "open runtime records are not portable");
                     }
                     crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) => PortableTypeRecipeV1::TupleLabeled {
                         elements: elements
@@ -1783,6 +1855,9 @@ impl SemanticPoolProjector<'_> {
                     crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(class) => PortableTypeRecipeV1::SelfType {
                         class: class.map(|class| stable_class(self.vm, class)).transpose()?,
                     },
+                    crate::typing::overlay::RuntimeOverlayTypeNode::ExactCase { .. } => {
+                        return fail("type_recipes", "runtime exact-case evidence is not portable");
+                    }
                     crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(_) => {
                         return fail("type_recipes", "runtime call keys are not portable");
                     }
@@ -1956,10 +2031,12 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
         type_tests: Vec::new(),
+        runtime_test_carriers: Vec::new(),
         exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         proxy_creation_specs: Vec::new(),
+        family_restriction_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
         variant_constructions: Vec::new(),
         provenance: None,
@@ -2324,9 +2401,7 @@ impl SemanticPoolProjector<'_> {
             V::FloatBits(bits) => PortableSurfaceStaticValueV1::FloatBits { bits: *bits },
             V::String(text) => PortableSurfaceStaticValueV1::String { text: text.to_string() },
             V::Symbol(text) => PortableSurfaceStaticValueV1::Symbol { text: text.to_string() },
-            V::SelectorPattern(encoded) => PortableSurfaceStaticValueV1::SelectorPattern {
-                encoded: encoded.to_string(),
-            },
+            V::SelectorPattern(encoded) => PortableSurfaceStaticValueV1::SelectorPattern { encoded: encoded.to_string() },
             V::Type(ty) => PortableSurfaceStaticValueV1::Type {
                 ty: Box::new(self.surface_term(ty)?),
             },
@@ -2493,6 +2568,7 @@ mod type_recipe_canonicalization_tests {
             ChunkSideTables {
                 send_sites: &std::collections::HashMap::new(),
                 proxy_creation_sites: &std::collections::HashMap::new(),
+                family_restriction_sites: &std::collections::HashMap::new(),
                 type_test_surfaces: &[],
                 resolved_call_environments: &std::collections::HashMap::new(),
                 variant_constructions: &std::collections::HashMap::new(),
@@ -2547,6 +2623,7 @@ mod type_recipe_canonicalization_tests {
             ChunkSideTables {
                 send_sites: &std::collections::HashMap::new(),
                 proxy_creation_sites: &std::collections::HashMap::new(),
+                family_restriction_sites: &std::collections::HashMap::new(),
                 type_test_surfaces: &[],
                 resolved_call_environments: &std::collections::HashMap::new(),
                 variant_constructions: &std::collections::HashMap::new(),

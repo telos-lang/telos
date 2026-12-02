@@ -164,10 +164,9 @@ pub const fn query_root_is_reusable(kind: QueryKind) -> bool {
 /// when that identity depends on source-only provenance.
 pub const fn canonical_query_root_requirement(kind: QueryKind) -> CanonicalQueryRootRequirement {
     match kind {
-        QueryKind::DeclarationShell
-        | QueryKind::CallableDeclarationContract
-        | QueryKind::CallableSignature
-        | QueryKind::DeclarationSurface => CanonicalQueryRootRequirement::Required,
+        QueryKind::DeclarationShell | QueryKind::CallableDeclarationContract | QueryKind::CallableSignature | QueryKind::DeclarationSurface => {
+            CanonicalQueryRootRequirement::Required
+        }
         QueryKind::UnlinkedInterface
         | QueryKind::ResolvedImports
         | QueryKind::LinkedInterface
@@ -204,9 +203,11 @@ mod tests {
         assert_eq!(QueryKind::count(), 52);
         assert_eq!(mapped.len(), 50);
         assert!(mapped.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
-        assert!(QueryKind::ALL.iter().all(|kind| {
-            portable_query_kind(*kind).is_none_or(|portable| query_kind_from_portable(portable) == *kind)
-        }));
+        assert!(
+            QueryKind::ALL
+                .iter()
+                .all(|kind| { portable_query_kind(*kind).is_none_or(|portable| query_kind_from_portable(portable) == *kind) })
+        );
         assert_eq!(portable_query_kind(QueryKind::EffectiveWitnessRoute), None);
         assert_eq!(portable_query_kind(QueryKind::ConformanceCandidateCatalog), None);
     }

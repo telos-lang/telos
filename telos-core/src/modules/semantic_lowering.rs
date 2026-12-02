@@ -46,6 +46,7 @@ pub enum LoweringSiteKind {
     IfLetPattern,
     WhileLetPattern,
     ForLanePattern,
+    DeclarationPattern,
     ResolvedInvoke,
 }
 
@@ -161,18 +162,32 @@ pub enum ExecutableInvocationTarget {
     },
 }
 
-/// Semantic executable projection of a type-form expression. The generic
-/// arguments remain part of the semantic call specialization; the value of a
-/// declaration-backed nominal type form is its ordinary class object.
+/// Semantic executable projection of a type-form expression. An ordinary
+/// nominal form uses its class object, whereas a proper nominal application
+/// retains its arguments in a reified descriptor outside class-side dispatch.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeTypeFormValueSpec {
     ClassObject {
         declaration: DeclarationId,
     },
-    /// Stable runtime parameter identity. The value is the nominal class bound
-    /// to this parameter in the active runtime type environment.
+    /// An applied form retains its denotation in ordinary value position,
+    /// while a certified class-side receiver uses the origin class. A missing
+    /// recipe prevents value emission; it must never imply the erased origin.
+    ReifiedApplication {
+        declaration: DeclarationId,
+        recipe: Option<RuntimeTypeRecipe>,
+    },
+    /// Stable runtime parameter identity. In class-side receiver position this
+    /// resolves to the nominal class object bound to `parameter`; in ordinary
+    /// value position it reifies the exact bound runtime type via `recipe`.
     TypeParameter {
         parameter: telos_type_meta::StableTypeParameterRef,
+        recipe: Option<RuntimeTypeRecipe>,
+    },
+    /// Structural, compound, higher-kinded, or exact-case type form reified
+    /// through `Bytecode::ReifyTypeForm` in value position.
+    ReifiedTypeForm {
+        recipe: Option<RuntimeTypeRecipe>,
     },
     StaticOnlyProjection {
         projection: telos_semantic::types::id::TypeId,
@@ -283,6 +298,8 @@ pub enum AssociatedLoweringSpec {
     },
     /// Data component projection.
     GetDataComponent { component: DataComponentId, logical_index: u32 },
+    /// Checked case-owned slot read, not a callable activation.
+    GetVariantSlot { field: VariantFieldId, slot: u16 },
     /// Exact projection of a specialization-only product slot. This has no
     /// declaration component identity and bypasses declaration-slot mapping.
     GetDataProductSlot { logical_index: u32 },
@@ -396,6 +413,12 @@ pub enum StaticConstantRuntimeDescriptor {
         application: telos_semantic::attribute_analysis::AttributeApplicationId,
         key: Arc<str>,
         dynamic_type: Option<RuntimeTypeRef>,
+    },
+    /// Ground reified type value or certified `TestOf<B>` carrier materialized
+    /// from a static constant.
+    TypeValue {
+        recipe: RuntimeTypeRecipe,
+        certify_test: bool,
     },
 }
 
@@ -516,6 +539,7 @@ pub enum FamilyApplicationLoweringSpec {
     /// Statically known operation invocation on family.
     Static {
         kind: FamilyApplicationKind,
+        selector: Option<telos_common::selector::Selector>,
         operation: FamilyOperationShape,
         target: Option<ExecutableInvocationTarget>,
         arity: u8,
@@ -523,6 +547,7 @@ pub enum FamilyApplicationLoweringSpec {
     /// Dynamic pack invocation restricted to frozen candidates.
     DynamicPack {
         kind: FamilyApplicationKind,
+        selector: Option<telos_common::selector::Selector>,
         candidates: Box<[ExecutableFamilyCandidate]>,
     },
 }
@@ -601,8 +626,20 @@ pub enum ExecutablePattern {
         binding_index: u32,
         name: Box<str>,
     },
+    /// Positive semantic membership pattern `name is T`. The operation is
+    /// projected from the same checker classification as expression `is`.
+    TypeTest {
+        binding_index: u32,
+        target_binding: Option<(Box<str>, SourceRange)>,
+        operation: TypeTestLoweringOperation,
+    },
     Variant {
         candidates: Box<[ExecutableVariantCandidate]>,
+    },
+    Product {
+        owner: DeclarationId,
+        membership: Option<Arc<crate::typing::membership::ReifiedTypeTestSpec>>,
+        fields: Box<[(u16, ExecutablePattern)]>,
     },
     Or {
         alternatives: Box<[ExecutablePattern]>,
@@ -1941,6 +1978,12 @@ pub struct ModuleLoweringSemantics {
     /// Read safety classifications for binding reads published by static flow analysis.
     pub binding_read_safeties: BTreeMap<SourceRange, telos_semantic::checker::flow::BindingReadSafety>,
     pub type_form_values: BTreeMap<SourceRange, RuntimeTypeFormValueSpec>,
+    /// Exact compiler-owned first-class TypeForm operations selected by
+    /// semantic checking. Runtime lowering consumes this exact-call authority;
+    /// it never intercepts by selector spelling.
+    pub runtime_type_form_operations: BTreeMap<CallEnvironmentSite, RuntimeTypeFormOperation>,
+    /// Checked class-side call sites, including ordinary dispatch.
+    pub class_side_type_form_calls: BTreeSet<CallEnvironmentSite>,
     pub anonymous_products: BTreeMap<SourceRange, Arc<AnonymousProductConstructionLoweringSpec>>,
     /// Canonical contextual algebraic realization facts keyed by their AST
     /// source range. The compiler consumes these without repeating semantic
@@ -2012,6 +2055,42 @@ pub struct ModuleLoweringSemantics {
     /// site. Each is projected from the checker's static surface, never from
     /// the target's class (CAP-CLOSED, G-VM2).
     pub proxy_creation_sites: BTreeMap<CallEnvironmentSite, Arc<ProxyCreationSpec>>,
+    /// Compiler-certified Family restriction evidence keyed by the exact
+    /// restriction send. Ground structural protocols carry a closed selector
+    /// scope; generic restrictions carry a symbolic protocol scope recipe that
+    /// is instantiated only in the certified call environment.
+    pub family_restriction_sites: BTreeMap<CallEnvironmentSite, Arc<FamilyRestrictionSpec>>,
+    /// Compiler-certified runtime test carrier operations (`SubtypeOf<B>.asTest`,
+    /// `TestOf<B>.admits(_)`, `TestOf<B>.narrow(_)`) keyed by exact call site.
+    /// Lowering emits dedicated carrier bytecodes directly rather than ordinary
+    /// selector dispatch.
+    pub runtime_test_carrier_ops: BTreeMap<CallEnvironmentSite, RuntimeTestCarrierLoweringSpec>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuntimeTypeFormOperation {
+    Equal,
+    Hash,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RuntimeTestCarrierLoweringSpec {
+    pub operation: telos_semantic::core_surface::RuntimeTestCarrierOperation,
+    pub spec: Arc<crate::typing::membership::RuntimeTestCarrierSpec>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FamilyRestrictionSpec {
+    pub scope: telos_common::selector::SelectorScope,
+    /// Compiler-certified symbolic protocol recipe used when the required
+    /// selector domain cannot be enumerated until a generic caller binds Q.
+    /// `None` means `scope` is already the complete certified domain.
+    pub scope_type: Option<RuntimeTypeRecipe>,
+    /// Exact or template runtime identity of the restricted Family result.
+    /// This is carried by the certified site so runtime type identity is
+    /// explicit. The protocol parameter may also be present as reification
+    /// evidence, but never acts as capability authority on its own.
+    pub result_type: RuntimeTypeRecipe,
 }
 
 /// Compiler-certified creation evidence for one generated-proxy creation send.
@@ -2144,6 +2223,12 @@ pub(crate) fn is_static_only_proxy_surface(
     if proxy_creation_surface_parameter(callable) == Some(index) {
         return true;
     }
+    // Family.restrict<Q>() deliberately keeps Q in the ordinary runtime type
+    // environment. Q is type/reification evidence, not capability authority:
+    // the certified restriction site still supplies the only executable
+    // selector scope, and VM confinement independently proves non-expansion.
+    // Retaining Q is required to instantiate the promised Family<Q::Closed>
+    // runtime identity and later enables symbolic generic restriction wrappers.
     // A transforming creation's source protocol `S` and argument map `FA`
     // are static evidence: the member body never reifies them.
     if telos_semantic::core_surface::proxy_transforming_callable(callable)
@@ -2155,6 +2240,76 @@ pub(crate) fn is_static_only_proxy_surface(
     telos_semantic::core_surface::proxy_handler_target_parameter(callable) == Some(index)
         && matches!(argument, telos_semantic::types::store::StaticArgument::Term(ty)
             if telos_semantic::core_surface::ground_attenuation_surface(store, *ty).is_some())
+}
+
+pub(crate) fn family_restriction_requested_type(
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+    store: &telos_semantic::types::store::TypeStore,
+) -> Option<TypeId> {
+    use telos_semantic::types::parameter::TypeParameterOwner;
+    use telos_semantic::types::store::StaticArgument;
+
+    let index = telos_semantic::core_surface::family_restriction_protocol_parameter(&specialization.callable)?;
+    #[cfg(debug_assertions)]
+    eprintln!(
+        "[family-restrict-debug] callable={:?} index={} bindings={:?}",
+        specialization.callable, index, specialization.bindings
+    );
+    specialization
+        .bindings
+        .iter()
+        .find_map(|(parameter, argument)| {
+            let parameter_data = store.type_parameter(*parameter);
+            (parameter_data.index == index && matches!(&parameter_data.owner, TypeParameterOwner::Callable(owner) if owner == &specialization.callable))
+                .then_some(*argument)
+        })
+        .and_then(|argument| match argument {
+            StaticArgument::Term(ty) => Some(ty),
+            _ => None,
+        })
+}
+
+pub(crate) fn project_family_restriction_scope(
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+    store: &telos_semantic::types::store::TypeStore,
+) -> Option<telos_common::selector::SelectorScope> {
+    use telos_common::selector::{SelectorDomain, SelectorScope};
+    use telos_semantic::types::store::TypeData;
+
+    let requested = family_restriction_requested_type(specialization, store)?;
+    let TypeData::Surface(row_id) = store.get(requested) else {
+        return None;
+    };
+    let confined = store.surface_row(*row_id).confined_requirements()?;
+    if !confined.rest_entries.is_empty() {
+        return None;
+    }
+    Some(SelectorScope::new(
+        confined.entries.iter().map(|entry| SelectorDomain::exact(entry.selector.clone())).collect(),
+    ))
+}
+
+pub(crate) fn project_family_restriction(
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    result_type: RuntimeTypeRecipe,
+) -> Option<Arc<FamilyRestrictionSpec>> {
+    if let Some(scope) = project_family_restriction_scope(specialization, store) {
+        return Some(Arc::new(FamilyRestrictionSpec {
+            scope,
+            scope_type: None,
+            result_type,
+        }));
+    }
+    let requested = family_restriction_requested_type(specialization, store)?;
+    let runtime_type = runtime_data_type_roots.get(&requested).copied()?;
+    let scope_type = runtime_type_recipe_for(store, requested, runtime_type);
+    Some(Arc::new(FamilyRestrictionSpec {
+        scope: telos_common::selector::SelectorScope::default(),
+        scope_type: Some(scope_type),
+        result_type,
+    }))
 }
 
 /// Projects the creation evidence of one proxy-creation call.
@@ -2222,7 +2377,12 @@ fn project_proxy_creation_selectors(
     let StaticArgument::Term(surface) = surface else {
         return None;
     };
-    let row = store.surface_row(telos_semantic::core_surface::ground_attenuation_surface(store, surface)?);
+    let row_id = if proxy_creation_surface_parameter(&specialization.callable).is_some() {
+        telos_semantic::core_surface::ground_capability_attenuation_surface(store, surface)?
+    } else {
+        telos_semantic::core_surface::ground_attenuation_surface(store, surface)?
+    };
+    let row = store.surface_row(row_id);
     let mut selectors = row
         .entries
         .iter()
@@ -2389,6 +2549,9 @@ pub enum TypeTestLoweringOperation {
     Reified(Arc<crate::typing::membership::ReifiedTypeTestSpec>),
     /// Runtime structural surface membership against ground protocol types.
     Surface(Arc<crate::typing::membership::SurfaceTestSpec>),
+    /// Membership against a runtime-selected `TestOf<B>` / `Meta<B>` carrier
+    /// value evaluated after the subject.
+    RuntimeCarrier(Arc<crate::typing::membership::RuntimeTestCarrierSpec>),
 }
 
 /// Checked sequence literal lowering specification (COLL006.C1.P1).
@@ -2505,6 +2668,7 @@ impl ModuleLoweringSemantics {
             bilateral_plans: BTreeMap::new(),
             binding_read_safeties: BTreeMap::new(),
             type_form_values: BTreeMap::new(),
+            class_side_type_form_calls: BTreeSet::new(),
             anonymous_products: BTreeMap::new(),
             contextual_realizations: BTreeMap::new(),
             pack_constructions: BTreeSet::new(),
@@ -2544,6 +2708,9 @@ impl ModuleLoweringSemantics {
             send_sites: BTreeMap::new(),
             bilateral_send_sites: BTreeMap::new(),
             proxy_creation_sites: BTreeMap::new(),
+            family_restriction_sites: BTreeMap::new(),
+            runtime_type_form_operations: BTreeMap::new(),
+            runtime_test_carrier_ops: BTreeMap::new(),
         }
     }
 }
@@ -2598,6 +2765,8 @@ pub enum ProjectionError {
     MissingConstructorMetadata(VariantId),
     #[error("missing data metadata for {0:?}")]
     MissingDataMetadata(DeclarationId),
+    #[error("invalid executable type-pattern specification")]
+    InvalidTypePatternSpec,
     #[error("invalid anonymous product construction specification")]
     InvalidAnonymousProductSpec,
     #[error("open or unrepresentable data construction type {result_type:?} for {constructor:?}")]
@@ -3227,6 +3396,8 @@ pub(crate) fn project_module_lowering_with_source(
     let mut send_sites = BTreeMap::new();
     let mut bilateral_send_sites = BTreeMap::new();
     let mut proxy_creation_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>::new();
+    let mut family_restriction_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<FamilyRestrictionSpec>>>::new();
+    let mut runtime_test_carrier_ops = BTreeMap::<CallEnvironmentSite, Option<RuntimeTestCarrierLoweringSpec>>::new();
     // First checked message type seen per send site, used to fail closed if
     // repeated analysis of the same site produces conflicting contracts.
     let mut checked_send_site_types = BTreeMap::new();
@@ -3332,6 +3503,12 @@ pub(crate) fn project_module_lowering_with_source(
             {
                 pack_constructions.insert(range);
                 continue;
+            }
+            if let AssociatedResolutionKind::VariantSlotRead { field, .. } = &resolution.kind
+                && (callable_id.side != telos_semantic::identity::DispatchSide::Instance
+                    || callable_id.owner != telos_semantic::identity::CallableOwnerId::Variant(field.variant.clone()))
+            {
+                return Err(ProjectionError::MissingFieldLayout(Box::new(field.clone()), Box::new(field.variant.clone())));
             }
             let (kind, spec) = project_associated_resolution(resolution, snapshot, projects, runtime_data_type_roots)?;
             let site = LoweringSite::new(source_id.clone(), range, kind);
@@ -3499,6 +3676,63 @@ pub(crate) fn project_module_lowering_with_source(
                     })
                     .or_insert(spec);
             }
+            #[cfg(debug_assertions)]
+            if expression.callable.as_ref().is_some_and(|callable| callable.selector.encode() == "restrict()") {
+                eprintln!(
+                    "[family-restrict-expression-debug] callable={:?} specialization={:?} range={:?}",
+                    expression.callable, expression.call_specialization, expression.range
+                );
+            }
+            if let Some(specialization) = expression.call_specialization.as_ref()
+                && telos_semantic::core_surface::family_restriction_protocol_parameter(&specialization.callable).is_some()
+            {
+                let spec = expression
+                    .knowledge
+                    .ty()
+                    .and_then(|ty| {
+                        runtime_type_roots
+                            .get(&expression.range)
+                            .copied()
+                            .map(|root| runtime_type_recipe_for(&snapshot.store, ty, root))
+                    })
+                    .and_then(|result_type| project_family_restriction(specialization, &snapshot.store, runtime_data_type_roots, result_type));
+                family_restriction_sites
+                    .entry(CallEnvironmentSite::for_expression(expression))
+                    .and_modify(|previous: &mut Option<Arc<FamilyRestrictionSpec>>| {
+                        if *previous != spec {
+                            *previous = None;
+                        }
+                    })
+                    .or_insert(spec);
+            }
+            if let Some((operation, bound, result_carrier)) = runtime_test_carrier_types(expression, &snapshot.store) {
+                let spec = runtime_data_type_roots.get(&bound).copied().and_then(|bound_root| {
+                    let bound_recipe = runtime_type_recipe_for(&snapshot.store, bound, bound_root);
+                    let result_recipe = match result_carrier {
+                        Some(carrier_ty) => {
+                            let root = runtime_data_type_roots.get(&carrier_ty).copied()?;
+                            Some(runtime_type_recipe_for(&snapshot.store, carrier_ty, root))
+                        }
+                        None => None,
+                    };
+                    Some(RuntimeTestCarrierLoweringSpec {
+                        operation,
+                        spec: Arc::new(crate::typing::membership::RuntimeTestCarrierSpec {
+                            bound: bound_recipe,
+                            result_carrier: result_recipe,
+                            viewer: module.clone(),
+                        }),
+                    })
+                });
+                runtime_test_carrier_ops
+                    .entry(CallEnvironmentSite::for_expression(expression))
+                    .and_modify(|previous| {
+                        if *previous != spec {
+                            *previous = None;
+                        }
+                    })
+                    .or_insert(spec);
+            }
             if let Some(plan) = expression.bilateral_dispatch.as_deref() {
                 bilateral_plans.insert(expression.range, Arc::new(plan.clone()));
                 project_bilateral_send_sites(expression, plan, snapshot, projects, runtime_data_type_roots, &mut bilateral_send_sites)?;
@@ -3613,7 +3847,7 @@ pub(crate) fn project_module_lowering_with_source(
                 None => return Err(ProjectionError::MissingSourceRange(*expr_id)),
             };
 
-            let spec = project_match_resolution(match_resolution, snapshot)?;
+            let spec = project_match_resolution(match_resolution, &analysis.bindings, snapshot, module, runtime_data_type_roots)?;
             let site = LoweringSite::new(source_id.clone(), range, LoweringSiteKind::Match);
 
             if matches.contains_key(&site) {
@@ -3628,9 +3862,10 @@ pub(crate) fn project_module_lowering_with_source(
                 telos_semantic::match_semantics::PatternSiteKind::IfLet => LoweringSiteKind::IfLetPattern,
                 telos_semantic::match_semantics::PatternSiteKind::WhileLet => LoweringSiteKind::WhileLetPattern,
                 telos_semantic::match_semantics::PatternSiteKind::ForLane => LoweringSiteKind::ForLanePattern,
+                telos_semantic::match_semantics::PatternSiteKind::Declaration => LoweringSiteKind::DeclarationPattern,
             };
             let site = LoweringSite::new(source_id.clone(), site_key.range, kind);
-            let spec = project_pattern_site_resolution(site_res, snapshot)?;
+            let spec = project_pattern_site_resolution(site_res, &analysis.bindings, snapshot, module, runtime_data_type_roots)?;
             if pattern_sites.contains_key(&site) {
                 return Err(ProjectionError::AmbiguousLoweringSiteAttachment(site));
             }
@@ -3706,7 +3941,23 @@ pub(crate) fn project_module_lowering_with_source(
     let anonymous_products = source_program
         .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots))
         .unwrap_or_default();
-    let type_form_values = project_type_form_values(module, snapshot, projects);
+    let type_form_values = project_type_form_values(module, snapshot, projects, runtime_data_type_roots);
+    let runtime_type_form_operations = project_runtime_type_form_operations(module, snapshot);
+    let class_side_type_form_calls = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| callable.owner.module() == module)
+        .flat_map(|(_, analysis)| analysis.expressions.values())
+        .filter(|expression| {
+            expression
+                .call_specialization
+                .as_ref()
+                .map(|specialization| &specialization.callable)
+                .or(expression.callable.as_ref())
+                .is_some_and(|callable| callable.side == telos_semantic::identity::DispatchSide::Class)
+        })
+        .map(CallEnvironmentSite::for_expression)
+        .collect();
+
     let static_constants = project_static_constants(
         module,
         snapshot,
@@ -3922,6 +4173,7 @@ pub(crate) fn project_module_lowering_with_source(
         bilateral_plans,
         binding_read_safeties,
         type_form_values,
+        class_side_type_form_calls,
         anonymous_products,
         contextual_realizations,
         pack_constructions,
@@ -3991,6 +4243,15 @@ pub(crate) fn project_module_lowering_with_source(
         send_sites,
         bilateral_send_sites,
         proxy_creation_sites: proxy_creation_sites
+            .into_iter()
+            .filter_map(|(site, spec)| spec.map(|spec| (site, spec)))
+            .collect(),
+        family_restriction_sites: family_restriction_sites
+            .into_iter()
+            .filter_map(|(site, spec)| spec.map(|spec| (site, spec)))
+            .collect(),
+        runtime_type_form_operations,
+        runtime_test_carrier_ops: runtime_test_carrier_ops
             .into_iter()
             .filter_map(|(site, spec)| spec.map(|spec| (site, spec)))
             .collect(),
@@ -4358,7 +4619,7 @@ fn static_value_contains_surface(
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => false,
-        StaticValueData::Type(ty) => type_contains_surface(store, *ty, visited),
+        StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => type_contains_surface(store, *ty, visited),
         StaticValueData::Tuple(tid) => values
             .get_tuple(*tid)
             .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))),
@@ -4447,7 +4708,15 @@ fn type_contains_surface(store: &telos_semantic::types::store::TypeStore, ty: Ty
                 || type_contains_surface(store, *labeled, visited)
                 || type_contains_surface(store, *return_type, visited)
         }
-        TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&a| type_contains_surface(store, a, visited)),
+        TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|arg| match arg {
+            telos_semantic::types::store::StaticArgument::Term(ty) => type_contains_surface(store, *ty, visited),
+            telos_semantic::types::store::StaticArgument::RecordRow(row) => {
+                let r = store.record_row(*row);
+                r.fields.iter().any(|f| type_contains_surface(store, f.ty, visited))
+            }
+            telos_semantic::types::store::StaticArgument::DynamicType => false,
+            telos_semantic::types::store::StaticArgument::Value(val_id) => static_value_contains_surface(store, *val_id, visited),
+        }),
         _ => false,
     };
     visited.remove(&ty);
@@ -4475,7 +4744,7 @@ fn collect_static_value_non_surface_roots(
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => {}
-        StaticValueData::Type(ty) => collect_maximal_non_surface_roots(store, *ty, out, visited),
+        StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => collect_maximal_non_surface_roots(store, *ty, out, visited),
         StaticValueData::Tuple(tid) => {
             if let Ok(elems) = values.get_tuple(*tid) {
                 for elem in elems {
@@ -4660,28 +4929,174 @@ fn collect_maximal_non_surface_roots(
     }
 }
 
-pub(super) fn collect_type_test_runtime_roots(
+fn collect_type_test_classification_runtime_roots(
     store: &telos_semantic::types::store::TypeStore,
-    test: &telos_semantic::checker::type_test::TypeTestAnalysis,
-) -> BTreeSet<TypeId> {
+    classification: &telos_semantic::checker::type_test::TypeTestClassification,
+    out: &mut BTreeSet<TypeId>,
+) {
     use telos_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
 
-    let mut out = BTreeSet::new();
     let mut visited = std::collections::HashSet::new();
-    match &test.classification {
+    match classification {
         TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, .. }) => {
-            collect_maximal_non_surface_roots(store, *target, &mut out, &mut visited);
+            collect_maximal_non_surface_roots(store, *target, out, &mut visited);
         }
         TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Surface { surfaces, .. }) => {
             for &surface_ty in surfaces.iter() {
-                collect_maximal_non_surface_roots(store, surface_ty, &mut out, &mut visited);
+                collect_maximal_non_surface_roots(store, surface_ty, out, &mut visited);
+            }
+        }
+        TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier { bound, .. }) => {
+            if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, *bound) {
+                out.insert(*bound);
             }
         }
         TypeTestClassification::ProvenTrue
         | TypeTestClassification::ProvenFalse
         | TypeTestClassification::Runtime(TypeTestRuntimeEvidence::NominalAncestry { .. }) => {}
     }
+}
+
+/// Extracts the canonical carrier operation (`asTest`, `admits`, `narrow`), its
+/// checked upper bound `B`, and (for `asTest`) its exact `TestOf<B>` result
+/// classifier from a checked expression.
+pub(crate) fn runtime_test_carrier_types(
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    store: &telos_semantic::types::store::TypeStore,
+) -> Option<(telos_semantic::core_surface::RuntimeTestCarrierOperation, TypeId, Option<TypeId>)> {
+    use telos_semantic::core_surface::{CoreDeclarationIds, RuntimeTestCarrierOperation, runtime_test_carrier_operation};
+    use telos_semantic::types::parameter::TypeParameterOwner;
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+
+    let specialization = expression.call_specialization.as_ref()?;
+    let (operation, owner) = runtime_test_carrier_operation(&specialization.callable)?;
+    let bound = specialization.bindings.iter().find_map(|(parameter, argument)| {
+        let data = store.type_parameter(*parameter);
+        if data.index == 0 && matches!(&data.owner, TypeParameterOwner::Declaration(decl) if decl == &owner) {
+            match *argument {
+                StaticArgument::Term(ty) => Some(ty),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    })?;
+    let result_carrier = match operation {
+        RuntimeTestCarrierOperation::AsTest => {
+            let result_ty = expression.knowledge.ty()?;
+            let TypeData::Applied { origin, arguments } = store.get(result_ty) else {
+                return None;
+            };
+            let TypeData::Nominal { declaration } = store.get(*origin) else {
+                return None;
+            };
+            if !CoreDeclarationIds::default().is_option(declaration) {
+                return None;
+            }
+            let [StaticArgument::Term(inner)] = arguments.as_ref() else {
+                return None;
+            };
+            if telos_semantic::types::classifier::exact_test_of_bound(store, *inner) != Some(bound) {
+                return None;
+            }
+            Some(*inner)
+        }
+        RuntimeTestCarrierOperation::Admits | RuntimeTestCarrierOperation::Narrow => None,
+    };
+    Some((operation, bound, result_carrier))
+}
+
+pub(super) fn collect_runtime_test_carrier_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    out: &mut BTreeSet<TypeId>,
+) {
+    if let Some(form) = reifiable_type_form_root(store, expression)
+        && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, form)
+    {
+        out.insert(form);
+    }
+    let Some((_, bound, result_carrier)) = runtime_test_carrier_types(expression, store) else {
+        return;
+    };
+    if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, bound) {
+        out.insert(bound);
+    }
+    if let Some(carrier) = result_carrier
+        && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, carrier)
+    {
+        out.insert(carrier);
+    }
+}
+
+pub(super) fn collect_type_test_runtime_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    test: &telos_semantic::checker::type_test::TypeTestAnalysis,
+) -> BTreeSet<TypeId> {
+    let mut out = BTreeSet::new();
+    collect_type_test_classification_runtime_roots(store, &test.classification, &mut out);
     out
+}
+
+/// Collect applied product and type-test targets recursively, including nested observations.
+pub(super) fn collect_product_pattern_type_roots<R, S, K>(
+    store: &telos_semantic::types::store::TypeStore,
+    pattern: &telos_semantic::match_semantics::PatternResolution<R, S, K>,
+    out: &mut BTreeSet<TypeId>,
+) {
+    use telos_semantic::match_semantics::PatternResolution as P;
+    let mut visit = |child: &P<R, S, K>| collect_product_pattern_type_roots(store, child, out);
+    match pattern {
+        P::TypeTest(pattern) => {
+            if let Ok(classification) = &pattern.classification {
+                collect_type_test_classification_runtime_roots(store, classification, out);
+            }
+        }
+        P::Product(product) => {
+            if product.blocked.is_none() && matches!(store.get(product.ty), telos_semantic::types::store::TypeData::Applied { .. }) {
+                out.insert(product.ty);
+            }
+            for field in &product.fields {
+                collect_product_pattern_type_roots(store, &field.child, out);
+            }
+        }
+        P::Variant(variant) => {
+            for candidate in &variant.candidates {
+                for field in &candidate.fields {
+                    visit(&field.child);
+                }
+            }
+        }
+        P::Or(or) => {
+            for child in &or.alternatives {
+                visit(child);
+            }
+        }
+        P::Tuple(entries) => {
+            for entry in entries {
+                visit(&entry.child);
+            }
+        }
+        P::List(list) => {
+            for child in &list.prefix {
+                visit(child);
+            }
+            if let Some(rest) = &list.rest {
+                visit(rest);
+            }
+        }
+        P::Record(entries) => {
+            for entry in entries {
+                visit(&entry.child);
+            }
+        }
+        P::Map(entries) => {
+            for entry in entries {
+                visit(&entry.child);
+            }
+        }
+        P::Wildcard | P::Char(_) | P::Binding { .. } => {}
+    }
 }
 
 fn flatten_surface_union_members(store: &telos_semantic::types::store::TypeStore, ty: TypeId, out: &mut Vec<TypeId>) {
@@ -4720,17 +5135,16 @@ fn push_surface_member(
     Ok(())
 }
 
-fn project_type_test(
-    test: &telos_semantic::checker::type_test::TypeTestAnalysis,
+fn project_type_test_operation(
+    classification: &telos_semantic::checker::type_test::TypeTestClassification,
     store: &telos_semantic::types::store::TypeStore,
     runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
-) -> Result<TypeTestLoweringSpec, ProjectionError> {
+) -> Result<TypeTestLoweringOperation, ProjectionError> {
     use telos_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
 
-    let operation = match &test.classification {
-        TypeTestClassification::ProvenTrue | TypeTestClassification::ProvenFalse => {
-            TypeTestLoweringOperation::Constant(test.constant_result().expect("statically decided type test has a constant result"))
-        }
+    Ok(match classification {
+        TypeTestClassification::ProvenTrue => TypeTestLoweringOperation::Constant(true),
+        TypeTestClassification::ProvenFalse => TypeTestLoweringOperation::Constant(false),
         TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, viewer }) => {
             if !type_contains_surface(store, *target, &mut std::collections::HashSet::new()) {
                 let ty = runtime_types
@@ -4778,7 +5192,26 @@ fn project_type_test(
                 viewer: viewer.clone(),
             }))
         }
-    };
+        TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier { bound, viewer, .. }) => {
+            let ty = runtime_types
+                .get(bound)
+                .copied()
+                .ok_or_else(|| ProjectionError::DataTypeMetadata(format!("missing runtime-carrier bound {}", store.format_type(*bound))))?;
+            TypeTestLoweringOperation::RuntimeCarrier(Arc::new(crate::typing::membership::RuntimeTestCarrierSpec {
+                bound: runtime_type_recipe_for(store, *bound, ty),
+                result_carrier: None,
+                viewer: viewer.clone(),
+            }))
+        }
+    })
+}
+
+fn project_type_test(
+    test: &telos_semantic::checker::type_test::TypeTestAnalysis,
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<TypeTestLoweringSpec, ProjectionError> {
+    let operation = project_type_test_operation(&test.classification, store, runtime_types)?;
     Ok(TypeTestLoweringSpec {
         negated: test.negated,
         operation,
@@ -4972,7 +5405,9 @@ fn project_surface_static_value(
                 .into(),
         )),
         StaticValueData::SelectorPattern(pattern) => Ok(SurfaceStaticValueSpec::SelectorPattern(pattern.encode().into())),
-        StaticValueData::Type(ty) => Ok(SurfaceStaticValueSpec::Type(Box::new(project_surface_type_term(store, runtime_types, *ty)?))),
+        StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => {
+            Ok(SurfaceStaticValueSpec::Type(Box::new(project_surface_type_term(store, runtime_types, *ty)?)))
+        }
         StaticValueData::Tuple(tid) => {
             let elems = values.get_tuple(*tid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
             let projected = elems
@@ -5360,7 +5795,9 @@ fn project_existential_pack(
 #[derive(Clone, Copy)]
 enum StaticProjection {
     Source,
-    Artifact { getter: Option<telos_semantic::static_value::StaticValueRef> },
+    Artifact {
+        getter: Option<telos_semantic::static_value::StaticValueRef>,
+    },
 }
 
 pub(crate) fn project_static_constants(
@@ -5378,7 +5815,15 @@ pub(crate) fn project_static_constants(
         if product.is_successful() {
             if let Some(descriptor) = product.materialization_descriptor(store) {
                 let runtime_descriptor = match product.value {
-                    Some(value) if static_value_requires_runtime_registration(store, value, &mut BTreeSet::new(), &mut BTreeMap::new())? => {
+                    Some(value)
+                        if static_value_requires_runtime_registration_with_roots(
+                            store,
+                            Some(runtime_data_type_roots),
+                            value,
+                            &mut BTreeSet::new(),
+                            &mut BTreeMap::new(),
+                        )? =>
+                    {
                         Some(Arc::new(project_static_constant_runtime_descriptor(
                             module,
                             snapshot,
@@ -5386,7 +5831,9 @@ pub(crate) fn project_static_constants(
                             runtime_data_type_roots,
                             upstream_contracts,
                             match certified {
-                                Some(getters) => StaticProjection::Artifact { getter: getters.get(&product.id).copied() },
+                                Some(getters) => StaticProjection::Artifact {
+                                    getter: getters.get(&product.id).copied(),
+                                },
                                 None => StaticProjection::Source,
                             },
                             value,
@@ -5467,13 +5914,25 @@ fn static_value_children(
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_)
         | StaticValueData::Type(_)
+        | StaticValueData::TestCarrier(_)
         | StaticValueData::LayoutSlot(_) => Vec::new(),
     };
     Ok(children)
 }
 
+#[cfg(test)]
 fn static_value_requires_runtime_registration(
     store: &telos_semantic::static_value::StaticValueStore,
+    value: telos_semantic::static_value::StaticValueRef,
+    active: &mut BTreeSet<telos_semantic::static_value::StaticValueId>,
+    memo: &mut BTreeMap<telos_semantic::static_value::StaticValueId, bool>,
+) -> Result<bool, ProjectionError> {
+    static_value_requires_runtime_registration_with_roots(store, None, value, active, memo)
+}
+
+fn static_value_requires_runtime_registration_with_roots(
+    store: &telos_semantic::static_value::StaticValueStore,
+    runtime_data_type_roots: Option<&BTreeMap<TypeId, RuntimeTypeRef>>,
     value: telos_semantic::static_value::StaticValueRef,
     active: &mut BTreeSet<telos_semantic::static_value::StaticValueId>,
     memo: &mut BTreeMap<telos_semantic::static_value::StaticValueId, bool>,
@@ -5487,13 +5946,14 @@ fn static_value_requires_runtime_registration(
     if !active.insert(id) {
         return Err(ProjectionError::StaticDataProjection("cyclic static-value graph".to_string()));
     }
-    let requires_registration = matches!(
-        store.get(value),
-        Ok(StaticValueData::Data(_) | StaticValueData::Variant(_) | StaticValueData::BoundFamily(_))
-    );
+    let requires_registration = match store.get(value) {
+        Ok(StaticValueData::Data(_) | StaticValueData::Variant(_) | StaticValueData::BoundFamily(_) | StaticValueData::TestCarrier(_)) => true,
+        Ok(StaticValueData::Type(ty)) => runtime_data_type_roots.is_some_and(|roots| roots.contains_key(ty)),
+        _ => false,
+    };
     let mut requires_registration = requires_registration;
     for child in static_value_children(store, value)? {
-        requires_registration |= static_value_requires_runtime_registration(store, child, active, memo)?;
+        requires_registration |= static_value_requires_runtime_registration_with_roots(store, runtime_data_type_roots, child, active, memo)?;
     }
     active.remove(&id);
     memo.insert(id, requires_registration);
@@ -5514,8 +5974,7 @@ fn project_static_constant_runtime_descriptor(
 
     let store = snapshot.static_values();
     let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
-    let child =
-        |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, origin, value);
+    let child = |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, origin, value);
     let projected = match data {
         StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
             store
@@ -5699,8 +6158,12 @@ fn project_static_constant_runtime_descriptor(
                     "static Family requires an ordinary exact nominal instance operation".into(),
                 ));
             }
-            if let StaticProjection::Artifact { getter } = origin && getter != Some(value) {
-                return Err(ProjectionError::StaticDataProjection("static Family lacks checked getter acquisition evidence".into()));
+            if let StaticProjection::Artifact { getter } = origin
+                && getter != Some(value)
+            {
+                return Err(ProjectionError::StaticDataProjection(
+                    "static Family lacks checked getter acquisition evidence".into(),
+                ));
             }
             StaticConstantRuntimeDescriptor::BoundFamily {
                 allocation: family.allocation.clone(),
@@ -5729,6 +6192,28 @@ fn project_static_constant_runtime_descriptor(
                 application: slot.application.clone(),
                 key: Arc::from(slot.key.as_ref()),
                 dynamic_type,
+            }
+        }
+        StaticValueData::TestCarrier(ty) => {
+            let root = runtime_data_type_roots
+                .get(ty)
+                .copied()
+                .ok_or_else(|| ProjectionError::StaticDataProjection("static TestOf carrier has no exportable runtime type".into()))?;
+            StaticConstantRuntimeDescriptor::TypeValue {
+                recipe: runtime_type_recipe_for(&snapshot.store, *ty, root),
+                certify_test: true,
+            }
+        }
+        StaticValueData::Type(ty) => {
+            if let Some(&root) = runtime_data_type_roots.get(ty) {
+                StaticConstantRuntimeDescriptor::TypeValue {
+                    recipe: runtime_type_recipe_for(&snapshot.store, *ty, root),
+                    certify_test: false,
+                }
+            } else {
+                let descriptor = MaterializationDescriptor::from_static_value(store, value)
+                    .ok_or_else(|| ProjectionError::StaticDataProjection("static value has no materialization descriptor".to_string()))?;
+                StaticConstantRuntimeDescriptor::Materialized(descriptor)
             }
         }
         _ => {
@@ -5785,40 +6270,152 @@ pub(super) fn static_data_argument_mapping(
     Ok(argument_mapping.into_boxed_slice())
 }
 
+/// A checked proper nominal application is distinct from its dispatch origin,
+/// even when the membership kernel cannot certify its concrete arguments.
+fn applied_type_form(store: &TypeStore, expression: &telos_semantic::checker::analysis::ExpressionAnalysis) -> Option<TypeId> {
+    let Some(SemanticDenotation::TypeForm(form) | SemanticDenotation::StaticTerm(form)) = expression.denotation.as_ref() else {
+        return None;
+    };
+    let TypeData::Applied { origin, .. } = store.get(*form) else {
+        return None;
+    };
+    (store.is_proper_type(*form) && matches!(store.get(*origin), TypeData::Nominal { .. })).then_some(*form)
+}
+
+/// Returns the canonical `TypeId` needing a portable runtime type root when an
+/// expression denotes a non-bare-nominal reifiable type form (applied,
+/// structural tuple/pack/record, union, exact-case, higher-kinded form, or
+/// type parameter in value position).
+fn reifiable_type_form_root(store: &TypeStore, expression: &telos_semantic::checker::analysis::ExpressionAnalysis) -> Option<TypeId> {
+    let Some(SemanticDenotation::TypeForm(form) | SemanticDenotation::StaticTerm(form)) = expression.denotation.as_ref() else {
+        return None;
+    };
+    // A static-domain term is not a runtime type descriptor. The only
+    // StaticTerm exception here is a checked proper nominal application.
+    if matches!(expression.denotation.as_ref(), Some(SemanticDenotation::StaticTerm(_))) {
+        return applied_type_form(store, expression);
+    }
+    match store.get(*form) {
+        TypeData::Any
+        | TypeData::Never
+        | TypeData::Applied { .. }
+        | TypeData::ExactCase { .. }
+        | TypeData::Tuple(_)
+        | TypeData::Record(_)
+        | TypeData::Pack(_)
+        | TypeData::TupleFromPacks { .. }
+        | TypeData::PackFromPacks { .. }
+        | TypeData::Union(_)
+        | TypeData::TypeForm(_)
+        | TypeData::Parameter(_)
+        | TypeData::Lambda(_) => Some(*form),
+        _ => None,
+    }
+}
+
+fn project_runtime_type_form_operations(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<CallEnvironmentSite, RuntimeTypeFormOperation> {
+    let mut projected = BTreeMap::new();
+    for (_, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
+        for expression in analysis.expressions.values() {
+            // Dispatch-shape metadata is not authority here: the canonical
+            // TypeForm implementation can be reached through the generic
+            // inherent/trait machinery. The exact selected CallableId is the
+            // authority. User-defined equality/hash callables cannot alias it.
+            let Some(callable) = expression.callable.as_ref() else {
+                continue;
+            };
+            let operation = match telos_semantic::const_native::ConstNativeRegistry::canonical().operation(callable) {
+                Some(telos_semantic::const_native::ConstNativeOperation::TypeFormEqual) => RuntimeTypeFormOperation::Equal,
+                Some(telos_semantic::const_native::ConstNativeOperation::TypeFormHash) => RuntimeTypeFormOperation::Hash,
+                _ => continue,
+            };
+            projected.insert(CallEnvironmentSite::for_expression(expression), operation);
+        }
+    }
+    projected
+}
+
 fn project_type_form_values(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> BTreeMap<SourceRange, RuntimeTypeFormValueSpec> {
     let mut projected = BTreeMap::new();
     for (callable, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
         let _ = callable;
         for expression in analysis.expressions.values() {
-            let Some(SemanticDenotation::TypeForm(form)) = expression.denotation.as_ref() else {
+            let Some(SemanticDenotation::TypeForm(form) | SemanticDenotation::StaticTerm(form)) = expression.denotation.as_ref() else {
                 continue;
             };
-            if let Some(declaration) = snapshot.store.nominal_origin_declaration(*form).cloned() {
-                projected.insert(expression.range, RuntimeTypeFormValueSpec::ClassObject { declaration });
-            } else if let telos_semantic::types::store::TypeData::Parameter(parameter) = snapshot.store.get(*form) {
-                let stable =
-                    telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
-                        .with_project_universe(projects)
-                        .export_type_parameter(*parameter);
-                match stable {
-                    Ok(stable) => {
-                        projected.insert(expression.range, RuntimeTypeFormValueSpec::TypeParameter { parameter: stable });
-                    }
-                    Err(_) => {
-                        projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });
+            if matches!(expression.denotation.as_ref(), Some(SemanticDenotation::StaticTerm(_))) && applied_type_form(&snapshot.store, expression).is_none() {
+                continue;
+            }
+            let recipe_for_form = || {
+                runtime_data_type_roots
+                    .get(form)
+                    .copied()
+                    .map(|root| runtime_type_recipe_for(&snapshot.store, *form, root))
+            };
+            match snapshot.store.get(*form) {
+                TypeData::ExactCase { .. } => {
+                    projected.insert(expression.range, RuntimeTypeFormValueSpec::ReifiedTypeForm { recipe: recipe_for_form() });
+                }
+                TypeData::Nominal { declaration } => {
+                    projected.insert(
+                        expression.range,
+                        RuntimeTypeFormValueSpec::ClassObject {
+                            declaration: declaration.clone(),
+                        },
+                    );
+                }
+                TypeData::Applied { .. } if applied_type_form(&snapshot.store, expression).is_some() => {
+                    if let Some(declaration) = snapshot.store.nominal_origin_declaration(*form).cloned() {
+                        projected.insert(
+                            expression.range,
+                            RuntimeTypeFormValueSpec::ReifiedApplication {
+                                declaration,
+                                recipe: recipe_for_form(),
+                            },
+                        );
+                    } else {
+                        projected.insert(expression.range, RuntimeTypeFormValueSpec::ReifiedTypeForm { recipe: recipe_for_form() });
                     }
                 }
-            } else if matches!(
-                snapshot.store.get(*form),
-                telos_semantic::types::store::TypeData::AssociatedProjection(_)
-                    | telos_semantic::types::store::TypeData::TypeMemberProjection(_)
-                    | telos_semantic::types::store::TypeData::StaticApplication { .. }
-            ) {
-                projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });
+                TypeData::Parameter(parameter) => {
+                    let stable = telos_semantic::metadata::MetadataExporter::new(
+                        &snapshot.store,
+                        None,
+                        None,
+                        None,
+                        telos_type_meta::header::MetadataProfile::RuntimePublic,
+                    )
+                    .with_project_universe(projects)
+                    .export_type_parameter(*parameter);
+                    match stable {
+                        Ok(stable) => {
+                            projected.insert(
+                                expression.range,
+                                RuntimeTypeFormValueSpec::TypeParameter {
+                                    parameter: stable,
+                                    recipe: recipe_for_form(),
+                                },
+                            );
+                        }
+                        Err(_) => {
+                            projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });
+                        }
+                    }
+                }
+                TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_) | TypeData::StaticApplication { .. } => {
+                    projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });
+                }
+                _ if reifiable_type_form_root(&snapshot.store, expression).is_some() => {
+                    if let Some(recipe) = recipe_for_form() {
+                        projected.insert(expression.range, RuntimeTypeFormValueSpec::ReifiedTypeForm { recipe: Some(recipe) });
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -6910,7 +7507,15 @@ pub(crate) fn route_expected_runtime_root_key(ordinal: usize) -> String {
 pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let mut seen = BTreeSet::new();
     let mut roots = Vec::new();
-    for (_, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
+    // Source callable analyses are hash-backed; artifact-frozen tables are
+    // ordered. Canonicalize this module's traversal before assigning root
+    // ordinals so source insertion order cannot change the portable keys.
+    let mut analyses = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| callable.owner.module() == module)
+        .collect::<Vec<_>>();
+    analyses.sort_by(|(left, _), (right, _)| left.cmp(right));
+    for (_, analysis) in analyses {
         for resolution in analysis.associated_resolutions.values() {
             collect_associated_data_construction_roots(resolution, snapshot, &mut seen, &mut roots)?;
         }
@@ -6994,7 +7599,7 @@ pub fn static_data_construction_type_roots(module: &ModuleId, snapshot: &Semanti
             continue;
         }
         if let Some(value) = product.value {
-            collect_static_data_construction_roots(value, values, &mut seen_values, &mut seen, &mut roots)?;
+            collect_static_data_construction_roots(value, values, Some(&snapshot.store), &mut seen_values, &mut seen, &mut roots)?;
         }
     }
     Ok(roots)
@@ -7150,7 +7755,7 @@ pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot
         }
     }
     for value in privileged_attribute_static_values(module, snapshot) {
-        collect_static_data_construction_roots(value, values, &mut seen_values, &mut seen, &mut roots)?;
+        collect_static_data_construction_roots(value, values, Some(&snapshot.store), &mut seen_values, &mut seen, &mut roots)?;
     }
 
     use telos_semantic::attribute_context::{HookOutcome, StagedHookEffect as Effect};
@@ -7457,6 +8062,7 @@ fn build_declaration_reflections(
 fn collect_static_data_construction_roots(
     value: telos_semantic::static_value::StaticValueRef,
     values: &telos_semantic::static_value::StaticValueStore,
+    type_store: Option<&telos_semantic::types::store::TypeStore>,
     seen_values: &mut BTreeSet<telos_semantic::static_value::StaticValueId>,
     seen_types: &mut BTreeSet<TypeId>,
     roots: &mut Vec<TypeId>,
@@ -7479,13 +8085,20 @@ fn collect_static_data_construction_roots(
                 .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
                 .result_type,
         ),
+        StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => {
+            if type_store.is_some_and(|store| telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, *ty)) {
+                Some(*ty)
+            } else {
+                None
+            }
+        }
         _ => None,
     };
     if let Some(result_type) = result_type {
         push_data_construction_root(result_type, seen_types, roots);
     }
     for child in static_value_children(values, value)? {
-        collect_static_data_construction_roots(child, values, seen_values, seen_types, roots)?;
+        collect_static_data_construction_roots(child, values, type_store, seen_values, seen_types, roots)?;
     }
     Ok(())
 }
@@ -7652,7 +8265,10 @@ fn project_slot_repr_type(ty: TypeId, store: &TypeStore) -> crate::product::Prod
 
 fn project_match_resolution<R, S, K>(
     resolution: &telos_semantic::match_semantics::MatchResolution<R, S, K>,
+    analysis_bindings: &telos_semantic::checker::analysis::BindingAnalysisIndex,
     snapshot: &SemanticSnapshot,
+    viewer: &ModuleId,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<MatchLoweringSpec, ProjectionError> {
     if !matches!(resolution.exhaustiveness, telos_semantic::match_semantics::ExhaustivenessResult::Proven) {
         return Err(ProjectionError::NonProvenMatch(resolution.expression));
@@ -7671,7 +8287,7 @@ fn project_match_resolution<R, S, K>(
             .collect::<Vec<_>>()
             .into_boxed_slice();
 
-        let pattern = project_pattern_resolution(&arm.pattern, &arm.bindings, snapshot)?;
+        let pattern = project_pattern_resolution(&arm.pattern, &arm.bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
 
         arms.push(ExecutableMatchArm {
             arm_index: arm.arm_index,
@@ -7685,7 +8301,10 @@ fn project_match_resolution<R, S, K>(
 
 fn project_pattern_site_resolution<R, S, K>(
     site: &telos_semantic::match_semantics::PatternSiteResolution<R, S, K>,
+    analysis_bindings: &telos_semantic::checker::analysis::BindingAnalysisIndex,
     snapshot: &SemanticSnapshot,
+    viewer: &ModuleId,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<PatternSiteLoweringSpec, ProjectionError> {
     let bindings = site
         .bindings
@@ -7698,7 +8317,7 @@ fn project_pattern_site_resolution<R, S, K>(
         .collect::<Vec<_>>()
         .into_boxed_slice();
 
-    let pattern = project_pattern_resolution(&site.pattern, &site.bindings, snapshot)?;
+    let pattern = project_pattern_resolution(&site.pattern, &site.bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
 
     Ok(PatternSiteLoweringSpec { pattern, bindings })
 }
@@ -7706,7 +8325,10 @@ fn project_pattern_site_resolution<R, S, K>(
 fn project_pattern_resolution<R, S, K>(
     pattern: &telos_semantic::match_semantics::PatternResolution<R, S, K>,
     bindings: &[telos_semantic::match_semantics::PatternBindingResolution<R, K>],
+    analysis_bindings: &telos_semantic::checker::analysis::BindingAnalysisIndex,
     snapshot: &SemanticSnapshot,
+    viewer: &ModuleId,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<ExecutablePattern, ProjectionError> {
     match pattern {
         telos_semantic::match_semantics::PatternResolution::Wildcard => Ok(ExecutablePattern::Wildcard),
@@ -7720,6 +8342,29 @@ fn project_pattern_resolution<R, S, K>(
             Ok(ExecutablePattern::Binding {
                 binding_index,
                 name: name.clone(),
+            })
+        }
+        telos_semantic::match_semantics::PatternResolution::TypeTest(pattern) => {
+            let classification = pattern.classification.as_ref().map_err(|_| ProjectionError::InvalidTypePatternSpec)?;
+            let index = bindings
+                .iter()
+                .position(|binding| binding.binding == pattern.binding)
+                .ok_or(ProjectionError::MissingPatternBinding(pattern.binding))?;
+            let binding_index = u32::try_from(index).map_err(|_| ProjectionError::PatternBindingIndexOverflow(index))?;
+            let target_binding = match classification {
+                telos_semantic::checker::type_test::TypeTestClassification::Runtime(
+                    telos_semantic::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier { binding, .. },
+                ) => {
+                    let state = analysis_bindings.get(binding).ok_or(ProjectionError::MissingPatternBinding(*binding))?;
+                    Some((Box::<str>::from(state.name.as_str()), state.range))
+                }
+                _ => None,
+            };
+            let operation = project_type_test_operation(classification, &snapshot.store, runtime_types)?;
+            Ok(ExecutablePattern::TypeTest {
+                binding_index,
+                target_binding,
+                operation,
             })
         }
         telos_semantic::match_semantics::PatternResolution::Variant(var_pat) => {
@@ -7738,7 +8383,7 @@ fn project_pattern_resolution<R, S, K>(
                         .ok_or_else(|| ProjectionError::MissingFieldLayout(Box::new(field.field.clone()), Box::new(candidate.variant.clone())))?;
                     let slot = u16::try_from(idx).map_err(|_| ProjectionError::SlotOverflow(idx))?;
 
-                    let child = project_pattern_resolution(&field.child, bindings, snapshot)?;
+                    let child = project_pattern_resolution(&field.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
                     field_projections.push(ExecutableFieldProjection {
                         field_id: field.field.clone(),
                         slot,
@@ -7756,10 +8401,56 @@ fn project_pattern_resolution<R, S, K>(
                 candidates: candidates.into_boxed_slice(),
             })
         }
+        telos_semantic::match_semantics::PatternResolution::Product(product) => {
+            let info = snapshot
+                .data_semantics
+                .data_info(&product.owner)
+                .ok_or_else(|| ProjectionError::MissingDataMetadata(product.owner.clone()))?;
+            if product.blocked.is_some()
+                || info.shape_template.has_expansions()
+                || snapshot
+                    .store
+                    .applied_nominal_static_parts(product.ty)
+                    .is_none_or(|(owner, _)| owner != product.owner)
+                || product.fields.len() != info.components.iter().filter(|component| component.is_projectable()).count()
+            {
+                return Err(ProjectionError::InvalidAnonymousProductSpec);
+            }
+            let mut fields = Vec::with_capacity(product.fields.len());
+            for field in product.fields.iter() {
+                let component = info
+                    .components
+                    .get(field.component.index as usize)
+                    .filter(|component| component.id == field.component && component.is_projectable())
+                    .ok_or(ProjectionError::InvalidAnonymousProductSpec)?;
+                let slot = u16::try_from(component.id.index).map_err(|_| ProjectionError::SlotOverflow(component.id.index as usize))?;
+                fields.push((
+                    slot,
+                    project_pattern_resolution(&field.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?,
+                ));
+            }
+            let membership = if matches!(snapshot.store.get(product.ty), telos_semantic::types::store::TypeData::Applied { .. }) {
+                let target = runtime_types
+                    .get(&product.ty)
+                    .copied()
+                    .ok_or_else(|| ProjectionError::DataTypeMetadata("missing applied product pattern type root".into()))?;
+                Some(Arc::new(crate::typing::membership::ReifiedTypeTestSpec {
+                    target: runtime_type_recipe_for(&snapshot.store, product.ty, target),
+                    viewer: viewer.clone(),
+                }))
+            } else {
+                None
+            };
+            Ok(ExecutablePattern::Product {
+                owner: product.owner.clone(),
+                membership,
+                fields: fields.into_boxed_slice(),
+            })
+        }
         telos_semantic::match_semantics::PatternResolution::Or(or_pat) => {
             let mut alts = Vec::with_capacity(or_pat.alternatives.len());
             for alt in or_pat.alternatives.iter() {
-                alts.push(project_pattern_resolution(alt, bindings, snapshot)?);
+                alts.push(project_pattern_resolution(alt, bindings, analysis_bindings, snapshot, viewer, runtime_types)?);
             }
             Ok(ExecutablePattern::Or {
                 alternatives: alts.into_boxed_slice(),
@@ -7775,7 +8466,7 @@ fn project_pattern_resolution<R, S, K>(
                 projected.push(ExecutableTuplePatternEntry {
                     coordinate,
                     component_index: entry.component_index,
-                    child: project_pattern_resolution(&entry.child, bindings, snapshot)?,
+                    child: project_pattern_resolution(&entry.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?,
                 });
             }
             Ok(ExecutablePattern::Tuple {
@@ -7785,10 +8476,17 @@ fn project_pattern_resolution<R, S, K>(
         telos_semantic::match_semantics::PatternResolution::List(list_pat) => {
             let mut elems = Vec::with_capacity(list_pat.prefix.len());
             for elem in list_pat.prefix.iter() {
-                elems.push(project_pattern_resolution(elem, bindings, snapshot)?);
+                elems.push(project_pattern_resolution(elem, bindings, analysis_bindings, snapshot, viewer, runtime_types)?);
             }
             let rest = if let Some(r) = &list_pat.rest {
-                Some(Box::new(project_pattern_resolution(r, bindings, snapshot)?))
+                Some(Box::new(project_pattern_resolution(
+                    r,
+                    bindings,
+                    analysis_bindings,
+                    snapshot,
+                    viewer,
+                    runtime_types,
+                )?))
             } else {
                 None
             };
@@ -7800,7 +8498,7 @@ fn project_pattern_resolution<R, S, K>(
         telos_semantic::match_semantics::PatternResolution::Record(fields) => {
             let mut entries = Vec::with_capacity(fields.len());
             for f in fields.iter() {
-                let child = project_pattern_resolution(&f.child, bindings, snapshot)?;
+                let child = project_pattern_resolution(&f.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
                 entries.push((f.label.clone(), child));
             }
             Ok(ExecutablePattern::Record {
@@ -7810,7 +8508,7 @@ fn project_pattern_resolution<R, S, K>(
         telos_semantic::match_semantics::PatternResolution::Map(entries_pat) => {
             let mut entries = Vec::with_capacity(entries_pat.len());
             for e in entries_pat.iter() {
-                let child = project_pattern_resolution(&e.child, bindings, snapshot)?;
+                let child = project_pattern_resolution(&e.child, bindings, analysis_bindings, snapshot, viewer, runtime_types)?;
                 entries.push((e.key.clone(), child));
             }
             Ok(ExecutablePattern::Map {
@@ -7871,6 +8569,22 @@ fn project_associated_resolution(
                 }
             };
             Ok((LoweringSiteKind::AssociatedLookup, spec))
+        }
+        AssociatedResolutionKind::VariantSlotRead { field, .. } => {
+            let info = snapshot
+                .enum_semantics
+                .variant_info(&field.variant)
+                .ok_or_else(|| ProjectionError::MissingVariantMetadata(field.variant.clone()))?;
+            let index = info
+                .fields
+                .iter()
+                .position(|candidate| candidate.id == *field)
+                .ok_or_else(|| ProjectionError::MissingFieldLayout(Box::new(field.clone()), Box::new(field.variant.clone())))?;
+            let slot = u16::try_from(index).map_err(|_| ProjectionError::SlotOverflow(index))?;
+            Ok((
+                LoweringSiteKind::AssociatedLookup,
+                AssociatedLoweringSpec::GetVariantSlot { field: field.clone(), slot },
+            ))
         }
         AssociatedResolutionKind::DataExpansionField { logical_index, .. } => Ok((
             LoweringSiteKind::AssociatedLookup,
@@ -8245,9 +8959,10 @@ pub(crate) fn project_existential_requirement_invocation_spec(
     requirement_slots: &BTreeMap<telos_semantic::traits::TraitRequirementId, u16>,
     snapshot: &SemanticSnapshot,
 ) -> Result<ExistentialRequirementInvocationSpec, ProjectionError> {
-    let surface = snapshot.trait_surfaces.get(&selection.trait_ref.declaration).ok_or_else(|| {
-        ProjectionError::GenericEvidenceLayout(format!("missing trait surface for target trait {:?}", selection.trait_ref.declaration))
-    })?;
+    let surface = snapshot
+        .trait_surfaces
+        .get(&selection.trait_ref.declaration)
+        .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing trait surface for target trait {:?}", selection.trait_ref.declaration)))?;
     let (view_hint, target_trait_ref) = if selection.requirement.owner == selection.trait_ref.declaration {
         (0u16, selection.trait_ref.clone())
     } else {
@@ -8263,9 +8978,10 @@ pub(crate) fn project_existential_requirement_invocation_spec(
             (0u16, selection.trait_ref.clone())
         }
     };
-    let req_surface = snapshot.trait_surfaces.get(&selection.requirement.owner).ok_or_else(|| {
-        ProjectionError::GenericEvidenceLayout(format!("missing trait surface for requirement owner {:?}", selection.requirement.owner))
-    })?;
+    let req_surface = snapshot
+        .trait_surfaces
+        .get(&selection.requirement.owner)
+        .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing trait surface for requirement owner {:?}", selection.requirement.owner)))?;
     let slot = req_surface
         .requirement_slot(&selection.requirement)
         .map(|s| s as u16)
@@ -8456,21 +9172,14 @@ fn project_callable_reference_resolution(
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
                     | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
-                        if let Some(invocation) = project_trait_requirement_invocation_for_site(
-                            site,
-                            requirement_slots,
-                            generic_evidence,
-                            callable_id,
-                            snapshot,
-                        )? {
+                        if let Some(invocation) =
+                            project_trait_requirement_invocation_for_site(site, requirement_slots, generic_evidence, callable_id, snapshot)?
+                        {
                             pattern_assumed_invocations.push((index, invocation));
                         }
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
-                        pattern_existential_invocations.push((
-                            index,
-                            project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?,
-                        ));
+                        pattern_existential_invocations.push((index, project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?));
                     }
                 }
             }
@@ -9042,10 +9751,9 @@ pub(crate) fn project_trait_invocation_requirement_layout(
     snapshot: &SemanticSnapshot,
 ) -> Result<(u16, Box<[(telos_semantic::traits::TraitRequirementId, u16)]>), ProjectionError> {
     let default_surface = match &selection.selection {
-        telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => callable
-            .owner
-            .try_declaration()
-            .and_then(|decl| snapshot.trait_surfaces.get(decl)),
+        telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
+            callable.owner.try_declaration().and_then(|decl| snapshot.trait_surfaces.get(decl))
+        }
         _ => None,
     }
     .or_else(|| snapshot.trait_surfaces.get(&selection.requirement.owner));
@@ -9567,6 +10275,7 @@ fn project_family_application(
             let arity = u8::try_from(operation.slots.len()).map_err(|_| ProjectionError::ArityOverflow(operation.slots.len()))?;
             Ok(FamilyApplicationLoweringSpec::Static {
                 kind: fam_app.kind,
+                selector: fam_app.selector.clone(),
                 operation: operation.clone(),
                 target: exec_target,
                 arity,
@@ -9596,6 +10305,7 @@ fn project_family_application(
                 .into_boxed_slice();
             Ok(FamilyApplicationLoweringSpec::DynamicPack {
                 kind: fam_app.kind,
+                selector: fam_app.selector.clone(),
                 candidates: exec_candidates,
             })
         }

@@ -182,10 +182,7 @@ fn inline_function_export_retains_only_its_exact_selector() {
 
 #[test]
 fn inline_and_explicit_exports_share_duplicate_validation() {
-    for source in [
-        "export const answer = 42\nexport answer\n",
-        "export fn parse -> Int { 1 }\nexport parse\n",
-    ] {
+    for source in ["export const answer = 42\nexport answer\n", "export fn parse -> Int { 1 }\nexport parse\n"] {
         assert!(
             matches!(build(source), Err(InterfaceError::DuplicateExportRoute { selector, .. }) if selector == "answer" || selector == "parse"),
             "expected duplicate export for {source:?}"

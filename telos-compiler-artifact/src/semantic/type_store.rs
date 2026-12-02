@@ -19,6 +19,8 @@ pub const TYPE_GRAPH_SCHEMA_V5: u32 = 5;
 pub const TYPE_GRAPH_SCHEMA_V6: u32 = 6;
 /// Graphs embedding static `SelectorPattern` values.
 pub const TYPE_GRAPH_SCHEMA_V7: u32 = 7;
+/// Graphs with canonical proper-type intersection nodes.
+pub const TYPE_GRAPH_SCHEMA_V8: u32 = 8;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -361,6 +363,8 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
     35 => SurfaceRow { row: SurfaceRowV1 },
     36 => RecursiveSurface { row: SurfaceRowV1 },
     37 => SurfaceSelf { binder: u32 },
+    38 => StaticApplicationArgs { definition: StableDeclarationRef, arguments: Vec<StaticArgumentV1>, result_kind: ArtifactKindId },
+    39 => Intersection { members: Vec<ArtifactTypeId> },
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
@@ -410,6 +414,12 @@ record!(#[derive(serde::Serialize)] ScopedSurfaceRowV1 {
     rest_entries: Vec<ScopedSurfaceRestEntryV1>,
     tail: ScopedSurfaceRowTailV1
 });
+tagged!(#[derive(serde::Serialize)] ScopedStaticArgumentV1 {
+    0 => Term { ty: ArtifactScopedTypeId },
+    1 => RecordRow { row: ArtifactRecordRowId },
+    2 => DynamicType,
+    3 => Value { value: ArtifactStaticValueId },
+});
 tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     0 => Bound { depth: u32, index: u32 }, 1 => Free { ty: ArtifactTypeId },
     2 => Applied { origin: ArtifactScopedTypeId, arguments: Vec<ArtifactScopedTypeId> }, 3 => Union { members: Vec<ArtifactScopedTypeId> },
@@ -427,6 +437,7 @@ tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     23 => SurfaceRow { row: ScopedSurfaceRowV1 },
     24 => RecursiveSurface { row: ScopedSurfaceRowV1 },
     25 => SurfaceSelf { binder: u32 },
+    26 => StaticApplicationArgs { definition: StableDeclarationRef, arguments: Vec<ScopedStaticArgumentV1>, result_kind: ArtifactKindId },
 });
 record!(#[derive(serde::Serialize)] LambdaV1 limit max_type_nodes { parameter_kinds: Vec<ArtifactKindId>, parameter_modes: Vec<ParameterModeV1>, body: ArtifactScopedTypeId, result_kind: ArtifactKindId });
 record!(#[derive(serde::Serialize)] TypeGraphV1 {
@@ -440,9 +451,16 @@ impl TypeGraphV1 {
         self.types.iter().any(|ty| matches!(&ty.form, TypeV1::TypeMemberProjection { projection } if projection.arguments.iter().any(|arg| matches!(arg, TypeMemberArgumentV1::SelectorPattern { .. }))))
             || self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::TypeMemberProjection { projection } if projection.arguments.iter().any(|arg| matches!(arg, ScopedTypeMemberArgumentV1::SelectorPattern { .. }))))
     }
+    pub fn uses_static_application_args(&self) -> bool {
+        self.types.iter().any(|ty| matches!(&ty.form, TypeV1::StaticApplicationArgs { .. }))
+            || self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::StaticApplicationArgs { .. }))
+    }
+    pub fn uses_intersection(&self) -> bool {
+        self.types.iter().any(|ty| matches!(&ty.form, TypeV1::Intersection { .. }))
+    }
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V7);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V8);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -450,7 +468,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V7);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V8);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -496,7 +514,12 @@ impl TypeGraphV1 {
             let schema = input.reader.read_u32()?;
             // V1 and V2 graphs have no paired value section, and V3 parameter
             // rows have no value classifier; neither layout can be read as V4.
-            if schema != TYPE_GRAPH_SCHEMA_V4 && schema != TYPE_GRAPH_SCHEMA_V5 && schema != TYPE_GRAPH_SCHEMA_V6 && schema != TYPE_GRAPH_SCHEMA_V7 {
+            if schema != TYPE_GRAPH_SCHEMA_V4
+                && schema != TYPE_GRAPH_SCHEMA_V5
+                && schema != TYPE_GRAPH_SCHEMA_V6
+                && schema != TYPE_GRAPH_SCHEMA_V7
+                && schema != TYPE_GRAPH_SCHEMA_V8
+            {
                 return Err(invalid("unsupported type graph schema"));
             }
             let graph = Self::read(&mut input)?;
@@ -508,6 +531,9 @@ impl TypeGraphV1 {
             }
             if schema < TYPE_GRAPH_SCHEMA_V7 && graph.values.uses_selector_pattern() {
                 return Err(invalid("static selector pattern values require type graph schema V7"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V8 && graph.uses_intersection() {
+                return Err(invalid("intersection type nodes require type graph schema V8"));
             }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing type graph bytes"));
@@ -688,7 +714,11 @@ impl TypeGraphV1 {
                     index!(variant, variants);
                     index!(enum_type, types);
                 }
-                TypeV1::Union { members } | TypeV1::TypePack { members } | TypeV1::TypePackConcat { members } | TypeV1::LabeledTypePackConcat { members } => {
+                TypeV1::Union { members }
+                | TypeV1::Intersection { members }
+                | TypeV1::TypePack { members }
+                | TypeV1::TypePackConcat { members }
+                | TypeV1::LabeledTypePackConcat { members } => {
                     types!(members)
                 }
                 TypeV1::Tuple { tuple: value } | TypeV1::Pack { pack: value } => tuple!(value),
@@ -738,6 +768,10 @@ impl TypeGraphV1 {
                 TypeV1::Lambda { lambda } => index!(lambda, lambdas),
                 TypeV1::StaticApplication { arguments, result_kind, .. } => {
                     types!(arguments);
+                    index!(result_kind, kinds);
+                }
+                TypeV1::StaticApplicationArgs { arguments, result_kind, .. } => {
+                    args!(arguments);
                     index!(result_kind, kinds);
                 }
                 TypeV1::AssociatedProjection { projection } => {
@@ -861,6 +895,17 @@ impl TypeGraphV1 {
                 ScopedTypeV1::Lambda { lambda } => index!(lambda, lambdas),
                 ScopedTypeV1::StaticApplication { arguments, result_kind, .. } => {
                     scoped!(arguments);
+                    index!(result_kind, kinds);
+                }
+                ScopedTypeV1::StaticApplicationArgs { arguments, result_kind, .. } => {
+                    for argument in arguments {
+                        match argument {
+                            ScopedStaticArgumentV1::Term { ty } => index!(ty, scoped),
+                            ScopedStaticArgumentV1::RecordRow { row } => index!(row, rows),
+                            ScopedStaticArgumentV1::DynamicType => {}
+                            ScopedStaticArgumentV1::Value { value } => value!(value),
+                        }
+                    }
                     index!(result_kind, kinds);
                 }
                 ScopedTypeV1::TypeMemberProjection { projection } => {
@@ -1117,6 +1162,13 @@ impl TypeGraphV1 {
                             self.walk(*argument, next)?;
                         }
                     }
+                    ScopedTypeV1::StaticApplicationArgs { arguments, .. } => {
+                        for argument in arguments {
+                            if let ScopedStaticArgumentV1::Term { ty } = argument {
+                                self.walk(*ty, next)?;
+                            }
+                        }
+                    }
                     ScopedTypeV1::TypeMemberProjection { projection } => {
                         match projection.subject {
                             ScopedProjectionSubjectV1::Type { ty } => self.walk(ty, next)?,
@@ -1191,17 +1243,48 @@ mod tests {
         use crate::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1, StaticValueV1};
         use crate::semantic::world::{BehavioralFamilySpecV1, ExactSelectorV1, SelectorKindV1 as WorldSelectorKind};
         let mut graph = TypeGraphV1 {
-            types: vec![], kinds: vec![], parameters: vec![], current_parameters: vec![], rows: vec![], families: vec![], variants: vec![],
-            static_domains: vec![], static_constructors: vec![], scoped: vec![], lambdas: vec![], variance_overrides: vec![], values: StaticValueGraphV1::default(),
+            types: vec![],
+            kinds: vec![],
+            parameters: vec![],
+            current_parameters: vec![],
+            rows: vec![],
+            families: vec![],
+            variants: vec![],
+            static_domains: vec![],
+            static_constructors: vec![],
+            scoped: vec![],
+            lambdas: vec![],
+            variance_overrides: vec![],
+            values: StaticValueGraphV1::default(),
         };
         graph.values.values.push(StaticValueV1::BoundFamily {
-            allocation_module: StableModuleRef { project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() }, path: Box::new([]) },
+            allocation_module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: "test".into(),
+                    version: "1".into(),
+                },
+                path: Box::new([]),
+            },
             allocation_owner: telos_type_meta::Fingerprint128::ZERO,
             allocation_revision: telos_type_meta::Fingerprint128::ZERO,
             ordinal: 0,
-            receiver: ArtifactStaticValueId(0), receiver_type: ArtifactTypeId(0), family_type: ArtifactTypeId(0),
-            spec: BehavioralFamilySpecV1::Exact { selector: ExactSelectorV1 { base: TypeMemberSelectorV1::Named { name: "render".into() }, kind: WorldSelectorKind::Getter, slots: vec![] } },
-            viewer: StableModuleRef { project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() }, path: Box::new([]) },
+            receiver: ArtifactStaticValueId(0),
+            receiver_type: ArtifactTypeId(0),
+            family_type: ArtifactTypeId(0),
+            spec: BehavioralFamilySpecV1::Exact {
+                selector: ExactSelectorV1 {
+                    base: TypeMemberSelectorV1::Named { name: "render".into() },
+                    kind: WorldSelectorKind::Getter,
+                    slots: vec![],
+                },
+            },
+            viewer: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: "test".into(),
+                    version: "1".into(),
+                },
+                path: Box::new([]),
+            },
             members: vec![],
         });
         let mut bytes = graph.encode().unwrap();

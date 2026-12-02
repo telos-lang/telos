@@ -229,11 +229,6 @@ pub struct MetadataExporter<'a> {
     referenced_static_definitions: HashSet<crate::identity::DeclarationId>,
 }
 
-fn is_legacy_symbol_key_domain(store: &TypeStore, key_type: TypeId) -> bool {
-    let symbol = crate::core_surface::CoreDeclarationIds::default().symbol;
-    matches!(store.get(key_type), TypeData::Nominal { declaration } if declaration == &symbol)
-}
-
 fn export_selector_pattern_argument(pattern: &telos_common::selector::SelectorPattern) -> telos_type_meta::type_node::SelectorPatternRef {
     use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorSlot};
     use telos_type_meta::type_node::{
@@ -312,38 +307,21 @@ fn fingerprint_selector_pattern_argument(hash: &mut FingerprintBuilder, pattern:
     hash.write_u8(u8::from(pattern.has_gap));
 }
 
-fn is_scoped_legacy_symbol_key_domain(store: &TypeStore, key_type: ScopedTypeId) -> bool {
-    match store.arena().get_scoped(key_type) {
-        ScopedTypeData::Free(ty) => is_legacy_symbol_key_domain(store, *ty),
-        _ => false,
-    }
-}
-
 impl<'a> MetadataExporter<'a> {
     fn export_anonymous_record_remainder(
         &mut self,
         remainder: crate::types::row::AnonymousRecordRemainder,
     ) -> Result<AnonymousRecordRemainderRef, MetadataExportError> {
+        // The legacy implicit-key form decodes as the complete FieldKey
+        // domain. Never use it to encode a narrower canonical key domain.
         match remainder {
-            crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => {
-                if is_legacy_symbol_key_domain(self.store, key_type) {
-                    Ok(AnonymousRecordRemainderRef::Unconstrained)
-                } else {
-                    Ok(AnonymousRecordRemainderRef::KeyedUnconstrained {
-                        key_type: self.export_type_form(key_type)?,
-                    })
-                }
-            }
-            crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                if is_legacy_symbol_key_domain(self.store, key_type) {
-                    Ok(AnonymousRecordRemainderRef::Typed(self.export_type_form(value_type)?))
-                } else {
-                    Ok(AnonymousRecordRemainderRef::KeyedTyped {
-                        key_type: self.export_type_form(key_type)?,
-                        value_type: self.export_type_form(value_type)?,
-                    })
-                }
-            }
+            crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => Ok(AnonymousRecordRemainderRef::KeyedUnconstrained {
+                key_type: self.export_type_form(key_type)?,
+            }),
+            crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => Ok(AnonymousRecordRemainderRef::KeyedTyped {
+                key_type: self.export_type_form(key_type)?,
+                value_type: self.export_type_form(value_type)?,
+            }),
         }
     }
 
@@ -353,27 +331,13 @@ impl<'a> MetadataExporter<'a> {
         binder_kinds: &[Box<[KindId]>],
     ) -> Result<ScopedAnonymousRecordRemainderRef, MetadataExportError> {
         match remainder {
-            crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => {
-                if is_scoped_legacy_symbol_key_domain(self.store, key_type) {
-                    Ok(ScopedAnonymousRecordRemainderRef::Unconstrained)
-                } else {
-                    Ok(ScopedAnonymousRecordRemainderRef::KeyedUnconstrained {
-                        key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)?,
-                    })
-                }
-            }
-            crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => {
-                if is_scoped_legacy_symbol_key_domain(self.store, key_type) {
-                    Ok(ScopedAnonymousRecordRemainderRef::Typed(
-                        self.export_scoped_type_with_binders(value_type, binder_kinds)?,
-                    ))
-                } else {
-                    Ok(ScopedAnonymousRecordRemainderRef::KeyedTyped {
-                        key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)?,
-                        value_type: self.export_scoped_type_with_binders(value_type, binder_kinds)?,
-                    })
-                }
-            }
+            crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type } => Ok(ScopedAnonymousRecordRemainderRef::KeyedUnconstrained {
+                key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)?,
+            }),
+            crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type } => Ok(ScopedAnonymousRecordRemainderRef::KeyedTyped {
+                key_type: self.export_scoped_type_with_binders(key_type, binder_kinds)?,
+                value_type: self.export_scoped_type_with_binders(value_type, binder_kinds)?,
+            }),
         }
     }
 
@@ -1436,6 +1400,11 @@ impl<'a> MetadataExporter<'a> {
                 self.referenced_static_definitions.insert(definition.clone());
                 let mut args = Vec::with_capacity(arguments.len());
                 for &argument in arguments.iter() {
+                    let crate::types::type_lambda::ScopedStaticArgument::Term(argument) = argument else {
+                        return Err(MetadataExportError::StaticValue(
+                            "scoped static application contains non-term argument unsupported by legacy metadata".into(),
+                        ));
+                    };
                     args.push(self.export_scoped_type_with_binders(argument, binder_kinds)?);
                 }
                 ScopedTypeNode::StaticApplication(telos_type_meta::scoped_type::ScopedStaticTypeApplicationRef {
@@ -2184,6 +2153,9 @@ impl<'a> MetadataExporter<'a> {
                 self.referenced_static_definitions.insert(definition.clone());
                 let mut arg_ids = Vec::with_capacity(arguments.len());
                 for &argument in arguments.iter() {
+                    let Some(argument) = argument.as_type_id() else {
+                        return Err(MetadataExportError::NonExportableForm(ty));
+                    };
                     arg_ids.push(self.export_type_form(argument)?);
                 }
                 TypeNode::StaticApplication(telos_type_meta::type_node::StaticTypeApplicationRef {
@@ -2191,9 +2163,17 @@ impl<'a> MetadataExporter<'a> {
                     arguments: arg_ids.into_boxed_slice(),
                 })
             }
-            TypeData::ExactCase { enum_type, .. } => {
-                // TODO(Part 4/6): propagate exact-case to metadata when format supports it
-                return self.export_type_form(enum_type);
+            TypeData::ExactCase { variant, enum_type } => {
+                let variant_id = self.store.variant_identity(variant).clone();
+                let stable_variant = telos_type_meta::identity::StableVariantRef {
+                    owner: self.stable_declaration(&variant_id.owner),
+                    selector: variant_id.selector.encode().into(),
+                };
+                let enum_type = self.export_type_form(enum_type)?;
+                TypeNode::ExactCase {
+                    variant: stable_variant,
+                    enum_type,
+                }
             }
             TypeData::Union(ref members) => {
                 let mut member_ids = Vec::new();
@@ -2201,6 +2181,13 @@ impl<'a> MetadataExporter<'a> {
                     member_ids.push(self.export_type_form(m)?);
                 }
                 TypeNode::Union(member_ids.into_boxed_slice())
+            }
+            TypeData::Intersection(ref members) => {
+                let mut member_ids = Vec::new();
+                for &m in members.iter() {
+                    member_ids.push(self.export_type_form(m)?);
+                }
+                TypeNode::Intersection(member_ids.into_boxed_slice())
             }
             TypeData::Tuple(ref tuple_ty) => {
                 let mut elem_refs = Vec::new();
@@ -2446,7 +2433,9 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeData::SurfaceSelf(depth) => TypeNode::SurfaceSelf(depth),
             // No portable metadata node exists for `any Tr` or bare `SurfaceRow` yet.
-            TypeData::Existential { .. } | TypeData::SurfaceRow(_) => return Err(MetadataExportError::NonExportableForm(ty)),
+            TypeData::Existential { .. } | TypeData::SurfaceRow(_) => {
+                return Err(MetadataExportError::NonExportableForm(ty));
+            }
             TypeData::Exact(value) => {
                 let context = self
                     .identity_context
@@ -2563,6 +2552,15 @@ impl<'a> MetadataExporter<'a> {
             }
             TypeNode::Union(members) => {
                 fp_b.write_u8(5);
+                let mut member_fingerprints = members.iter().map(|member| self.type_node_fingerprint(member.to_owned())).collect::<Vec<_>>();
+                member_fingerprints.sort_unstable();
+                fp_b.write_u32(member_fingerprints.len() as u32);
+                for fingerprint in member_fingerprints {
+                    fp_b.write_fingerprint(fingerprint);
+                }
+            }
+            TypeNode::Intersection(members) => {
+                fp_b.write_u8(46);
                 let mut member_fingerprints = members.iter().map(|member| self.type_node_fingerprint(member.to_owned())).collect::<Vec<_>>();
                 member_fingerprints.sort_unstable();
                 fp_b.write_u32(member_fingerprints.len() as u32);
@@ -2925,6 +2923,19 @@ impl<'a> MetadataExporter<'a> {
             TypeNode::SurfaceSelf(depth) => {
                 fp_b.write_u8(35);
                 fp_b.write_u32(*depth);
+            }
+            TypeNode::ExactCase { variant, enum_type } => {
+                fp_b.write_u8(36);
+                fp_b.write_u32(variant.owner.module.path.len() as u32);
+                for c in variant.owner.module.path.iter() {
+                    fp_b.write_str(c);
+                }
+                fp_b.write_u32(variant.owner.path.len() as u32);
+                for c in variant.owner.path.iter() {
+                    fp_b.write_str(c);
+                }
+                fp_b.write_str(&variant.selector);
+                fp_b.write_fingerprint(self.type_node_fingerprint(enum_type.to_owned()));
             }
         }
         let structural_fingerprint = fp_b.finish();
@@ -3824,10 +3835,18 @@ impl<'a> MetadataExporter<'a> {
                     TypeData::StaticApplication { arguments, result_kind, .. } => {
                         let result_kind = *result_kind;
                         let arguments = arguments.clone();
-                        self.check_kind(result_kind) && arguments.iter().all(|arg| self.check_type(*arg))
+                        self.check_kind(result_kind)
+                            && arguments.iter().all(|arg| match arg {
+                                StaticArgument::Term(ty) => self.check_type(*ty),
+                                StaticArgument::RecordRow(_) | StaticArgument::DynamicType | StaticArgument::Value(_) => false,
+                            })
                     }
                     TypeData::ExactCase { enum_type, .. } => self.check_type(*enum_type),
-                    TypeData::Union(members) | TypeData::TypePack(members) | TypeData::TypePackConcat(members) | TypeData::LabeledTypePackConcat(members) => {
+                    TypeData::Union(members)
+                    | TypeData::Intersection(members)
+                    | TypeData::TypePack(members)
+                    | TypeData::TypePackConcat(members)
+                    | TypeData::LabeledTypePackConcat(members) => {
                         let members = members.clone();
                         members.iter().all(|member| self.check_type(*member))
                     }
@@ -3974,7 +3993,12 @@ impl<'a> MetadataExporter<'a> {
                     ScopedTypeData::Bound { .. } => true,
                     ScopedTypeData::Free(ty) => self.check_type(ty),
                     ScopedTypeData::Applied { origin, arguments } => self.check_scoped(origin) && arguments.iter().all(|&arg| self.check_scoped(arg)),
-                    ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().all(|&arg| self.check_scoped(arg)),
+                    ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().all(|arg| match arg {
+                        crate::types::type_lambda::ScopedStaticArgument::Term(ty) => self.check_scoped(*ty),
+                        crate::types::type_lambda::ScopedStaticArgument::RecordRow(_)
+                        | crate::types::type_lambda::ScopedStaticArgument::DynamicType
+                        | crate::types::type_lambda::ScopedStaticArgument::Value(_) => false,
+                    }),
                     ScopedTypeData::Union(members)
                     | ScopedTypeData::TypePack(members)
                     | ScopedTypeData::TypePackConcat(members)

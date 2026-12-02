@@ -20,9 +20,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use telos_modules::canonical_products::{CanonicalExternalModuleWorld, CanonicalModuleProducts};
-use telos_modules::{ModuleId, UniverseSourceProvider};
 use telos_modules::identity::ImportSiteId;
 use telos_modules::resolver::ImportResolutionProduct;
+use telos_modules::{ModuleId, UniverseSourceProvider};
 use telos_type_meta::allocation::{AllocationBudget, BudgetedSortedMap, SortedMapEntriesError};
 use thiserror::Error;
 
@@ -1354,14 +1354,9 @@ impl ExternalSemanticQueryGeneration {
                 return None;
             }
             Some(
-                crate::db::fingerprint::static_constant_product_fingerprint(
-                    product,
-                    &self.snapshot.static_values,
-                    &self.snapshot.store,
-                    projects,
-                )
-                .map(|fingerprint| (id, fingerprint))
-                .map_err(CanonicalImageError::IncompletePublication),
+                crate::db::fingerprint::static_constant_product_fingerprint(product, &self.snapshot.static_values, &self.snapshot.store, projects)
+                    .map(|fingerprint| (id, fingerprint))
+                    .map_err(CanonicalImageError::IncompletePublication),
             )
         })
     }
@@ -1390,11 +1385,7 @@ impl ExternalSemanticQueryCatalogue {
                 .checked_add(generation.dependency_fingerprints.iter().count())
                 .and_then(|total| total.checked_add(generation.conformance_dispatch_capacity()))
                 .and_then(|total| {
-                    let static_count = if projects.is_some() {
-                        generation.snapshot.static_constants.len()
-                    } else {
-                        0
-                    };
+                    let static_count = if projects.is_some() { generation.snapshot.static_constants.len() } else { 0 };
                     total.checked_add(static_count)
                 })
                 .ok_or(CanonicalImageError::Allocation(telos_type_meta::allocation::AllocationError::Overflow))
@@ -1893,8 +1884,8 @@ pub fn canonical_universe_formal_image() -> Result<&'static Arc<CanonicalUnivers
 
 /// Reports construction metrics only to the caller that initialized the
 /// process-shared source image; cache hits perform no source analysis.
-pub fn canonical_universe_formal_image_with_build_metrics(
-) -> Result<(&'static Arc<CanonicalUniverseFormalImage>, Option<&'static CanonicalSourceBuildMetrics>), CanonicalImageError> {
+pub fn canonical_universe_formal_image_with_build_metrics()
+-> Result<(&'static Arc<CanonicalUniverseFormalImage>, Option<&'static CanonicalSourceBuildMetrics>), CanonicalImageError> {
     if std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_some() {
         panic!("Canonical source bootstrap attempted while denied by TELOS_DENY_SOURCE_BOOTSTRAP");
     }
@@ -1979,9 +1970,10 @@ fn canonical_semantic_linked_program(
             // Resolve once at the authored site. Linking and semantic query
             // replay must consume the same exact import authority.
             let product = resolver.resolve_import_product_for_site(site.clone(), path);
-            let target = product.target.as_ref().map_err(|error| {
-                CanonicalImageError::ModuleProducts(format!("resolve canonical semantic import {module}::{path}: {error}"))
-            })?;
+            let target = product
+                .target
+                .as_ref()
+                .map_err(|error| CanonicalImageError::ModuleProducts(format!("resolve canonical semantic import {module}::{path}: {error}")))?;
             resolved.insert((module.clone(), path.to_string()), target.clone());
             import_sites_by_module.entry(module.clone()).or_default().insert(site.clone());
             import_products.insert(site, Arc::new(product));
@@ -2053,8 +2045,11 @@ fn build_with_session(
     let modules = Arc::new(
         CanonicalModuleProducts::capture(provider, crate::session::canonical_universe_linked_program(provider)).map_err(CanonicalImageError::ModuleProducts)?,
     );
-    let CanonicalSemanticLink { linked: semantic_linked, import_products, import_sites_by_module } =
-        canonical_semantic_linked_program(provider, &modules)?;
+    let CanonicalSemanticLink {
+        linked: semantic_linked,
+        import_products,
+        import_sites_by_module,
+    } = canonical_semantic_linked_program(provider, &modules)?;
     let world = CanonicalSemanticWorldId::for_source_world(
         modules.source_fingerprint(),
         Arc::new(modules.sources().iter().map(|(module, unit)| (module.clone(), unit.text.clone())).collect()),
@@ -3002,8 +2997,15 @@ mod tests {
             }
             *observed.entry(key.kind()).or_default() += 1;
             if let QueryKey::CallableDeclarationContract(callable) = key {
-                let contract = image.snapshot().callable_declaration_contracts.get(callable).expect("required declaration contract");
-                let signature = image.snapshot().callable_signatures.get(callable)
+                let contract = image
+                    .snapshot()
+                    .callable_declaration_contracts
+                    .get(callable)
+                    .expect("required declaration contract");
+                let signature = image
+                    .snapshot()
+                    .callable_signatures
+                    .get(callable)
                     .unwrap_or_else(|| panic!("required declaration-contract root has no canonical signature: {callable:?}"));
                 let contract_fingerprint = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(contract, &image.snapshot().store);
                 assert_eq!(
@@ -3011,10 +3013,16 @@ mod tests {
                     crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &image.snapshot().store),
                     "required declaration-contract root disagrees with its signature row: {callable:?}",
                 );
-                assert_eq!(entry.product_fingerprint, contract_fingerprint, "frozen contract disagrees with canonical row: {callable:?}");
+                assert_eq!(
+                    entry.product_fingerprint, contract_fingerprint,
+                    "frozen contract disagrees with canonical row: {callable:?}"
+                );
             }
             if let QueryKey::CallableSignature(callable) = key {
-                let signature = image.snapshot().callable_signatures.get(callable)
+                let signature = image
+                    .snapshot()
+                    .callable_signatures
+                    .get(callable)
                     .unwrap_or_else(|| panic!("required signature root has no canonical signature: {callable:?}"));
                 assert_eq!(
                     entry.product_fingerprint,
@@ -3575,7 +3583,10 @@ mod negative_fact_tests {
         let shell_key = QueryKey::DeclarationShell(list.clone());
         let list_info = image.snapshot().declarations.get(&list).expect("final List declaration");
         assert!(list_info.generic_signature.is_some());
-        assert!(list_info.supertype_template.is_some(), "explicit Object superclass must survive shell publication");
+        assert!(
+            list_info.supertype_template.is_some(),
+            "explicit Object superclass must survive shell publication"
+        );
         let expected = crate::db::fingerprint::declaration_shell_product_fingerprint(
             &crate::declarations::TypeDeclarationShell::Nominal(list_info.clone()),
             &image.snapshot().store,
@@ -3601,7 +3612,10 @@ mod negative_fact_tests {
             crate::types::store::TypeData::Nominal { declaration } if declaration == &list
         ));
         let surface_key = QueryKey::DeclarationSurface(object);
-        assert!(image.dependency_fingerprint(&surface_key).is_some(), "final Object surface dependency authority");
+        assert!(
+            image.dependency_fingerprint(&surface_key).is_some(),
+            "final Object surface dependency authority"
+        );
     }
 
     #[test]
@@ -3644,7 +3658,9 @@ mod negative_fact_tests {
         for slots in [vec![], vec![SelectorSlot::Positional]] {
             let selector = Selector::method("call", slots).unwrap();
             let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Class);
-            let signature = snapshot.callable_signatures.get(&callable)
+            let signature = snapshot
+                .callable_signatures
+                .get(&callable)
                 .unwrap_or_else(|| panic!("catalog-owned signature lost during settlement: {callable:?}"));
             assert!(signature.native_id.is_some());
             assert_eq!(surface.class.callables_by_selector.get(&selector), Some(&callable));
@@ -3653,7 +3669,10 @@ mod negative_fact_tests {
             let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
             let signature_key = QueryKey::CallableSignature(callable);
             let contract_fingerprint = fingerprint::callable_declaration_contract_product_fingerprint(contract, &snapshot.store);
-            assert_eq!(contract_fingerprint, fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &snapshot.store));
+            assert_eq!(
+                contract_fingerprint,
+                fingerprint::callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &snapshot.store)
+            );
             assert_eq!(reader.product_fingerprint(&contract_key), Some(contract_fingerprint));
             assert_eq!(
                 reader.product_fingerprint(&signature_key),

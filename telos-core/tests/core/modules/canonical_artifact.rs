@@ -481,6 +481,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
             PatternResolution::Wildcard => "wildcard",
             PatternResolution::Char(_) => "char",
             PatternResolution::Binding { .. } => "binding",
+            PatternResolution::TypeTest(_) => "type_test",
             PatternResolution::Variant(variant) => {
                 for candidate in variant.candidates.iter() {
                     for field in candidate.fields.iter() {
@@ -494,6 +495,12 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
                     count_pattern(alternative, counts);
                 }
                 "or"
+            }
+            PatternResolution::Product(product) => {
+                for field in product.fields.iter() {
+                    count_pattern(&field.child, counts);
+                }
+                "product"
             }
             PatternResolution::Tuple(items) => {
                 for item in items.iter() {
@@ -562,6 +569,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
         for resolution in analysis.associated_resolutions.values() {
             let kind = match &resolution.kind {
                 telos_semantic::checker::associated::AssociatedResolutionKind::ExactValue { .. } => "exact_value",
+                telos_semantic::checker::associated::AssociatedResolutionKind::VariantSlotRead { .. } => "variant_slot_read",
                 telos_semantic::checker::associated::AssociatedResolutionKind::DataExpansionField { .. } => "data_expansion_field",
                 telos_semantic::checker::associated::AssociatedResolutionKind::ExactCallable { .. } => "exact_callable",
                 telos_semantic::checker::associated::AssociatedResolutionKind::Family { .. } => "family",
@@ -1278,10 +1286,7 @@ fn compile_from_universe_source(entry: EntrySelection) -> Result<telos_core::mod
 fn universe_error_keys(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeSet<String> {
     snapshot
         .all_diagnostics()
-        .filter(|diagnostic| {
-            diagnostic.primary.module.project.is_universe()
-                && diagnostic.severity == telos_semantic::DiagnosticSeverity::Error
-        })
+        .filter(|diagnostic| diagnostic.primary.module.project.is_universe() && diagnostic.severity == telos_semantic::DiagnosticSeverity::Error)
         .map(|diagnostic| {
             format!(
                 "{}: {} at {:?}: {}",
@@ -1307,11 +1312,7 @@ fn canonical_universe_source_has_no_blocking_diagnostics() {
     assert_canonical_universe_source_valid(image.snapshot());
 }
 
-fn report_source_parity_failure(
-    error: &ProgramCompileError,
-    canonical: &telos_semantic::SemanticSnapshot,
-    imported: &telos_semantic::SemanticSnapshot,
-) {
+fn report_source_parity_failure(error: &ProgramCompileError, canonical: &telos_semantic::SemanticSnapshot, imported: &telos_semantic::SemanticSnapshot) {
     let canonical_errors = universe_error_keys(canonical);
     let imported_errors = universe_error_keys(imported);
     eprintln!("canonical source Universe errors ({}): {canonical_errors:#?}", canonical_errors.len());
@@ -1497,7 +1498,12 @@ fn slotmap_runtime_project(slotmap: &std::path::Path) -> tempfile::TempDir {
     std::fs::create_dir(&src).expect("create SlotMap runtime fixture source root");
     std::fs::write(src.join(".telos"), "").expect("write source root marker");
     let slotmap = slotmap.canonicalize().expect("resolve SlotMap package");
-    let testkit = slotmap.parent().expect("package directory").join("testkit").canonicalize().expect("resolve TestKit package");
+    let testkit = slotmap
+        .parent()
+        .expect("package directory")
+        .join("testkit")
+        .canonicalize()
+        .expect("resolve TestKit package");
     std::fs::write(
         fixture.path().join("Archon.toml"),
         format!(
@@ -1514,12 +1520,19 @@ fn slotmap_runtime_project(slotmap: &std::path::Path) -> tempfile::TempDir {
         let source = std::fs::read_to_string(slotmap.join("tests").join(format!("{module}.telos"))).expect("read current SlotMap registered tests");
         // Remove only the registration markers: the exact test functions and
         // assertions run as ordinary calls in the generated executable.
-        let mut body = source.lines().filter(|line| !matches!(line.trim(), "@test" | "from testkit import test")).collect::<Vec<_>>().join("\n");
+        let mut body = source
+            .lines()
+            .filter(|line| !matches!(line.trim(), "@test" | "from testkit import test"))
+            .collect::<Vec<_>>()
+            .join("\n");
         body.push_str(&format!("\n\nexport fn {wrapper}() -> Unit {{\n{calls}}}\n"));
         std::fs::write(src.join(format!("{module}.telos")), body).expect("write SlotMap runtime adapter");
     }
-    std::fs::write(src.join("main.telos"), "from .basic import runBasic()\nfrom .dense import runDense()\n\nrunBasic()\nrunDense()\n")
-        .expect("write SlotMap runtime executable entry");
+    std::fs::write(
+        src.join("main.telos"),
+        "from .basic import runBasic()\nfrom .dense import runDense()\n\nrunBasic()\nrunDense()\n",
+    )
+    .expect("write SlotMap runtime executable entry");
     fixture
 }
 
@@ -1965,7 +1978,10 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
                 result.err()
             );
         } else if field == 13 {
-            use telos_compiler_artifact::{ArtifactError, ValidationError, header::{SEMANTIC_ARTIFACT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3}};
+            use telos_compiler_artifact::{
+                ArtifactError, ValidationError,
+                header::{SEMANTIC_ARTIFACT_ABI_CURRENT, SEMANTIC_ARTIFACT_ABI_V3},
+            };
             use telos_core::modules::canonical_artifact::{TeloscArtifactError, TeloscStagingError};
             assert!(
                 matches!(

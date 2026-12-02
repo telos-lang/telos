@@ -37,7 +37,7 @@ use telos_compiler_artifact::module_world_v8::{MODULE_WORLD_SCHEMA_V8, ModuleWor
 use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use telos_compiler_artifact::query::{QUERY_IMAGE_SCHEMA_V4, QueryImageV4};
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
-use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V20, SemanticWorldV4};
+use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_CURRENT, SemanticWorldV4};
 use telos_modules::{ModuleId, PackageAuthorityRegistrationError, ProjectError};
 use telos_native_meta::NATIVE_SURFACE_SCHEMA_VERSION;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
@@ -513,7 +513,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     );
     builder.add_section(
         SectionKind::SemanticWorld,
-        SEMANTIC_WORLD_SCHEMA_V20,
+        SEMANTIC_WORLD_SCHEMA_CURRENT,
         SectionFlags::REQUIRED,
         semantic_world_bytes.clone(),
     );
@@ -732,16 +732,20 @@ pub(crate) fn relower_full_universe_telosc(
     let mut builder = TeloscContainerBuilder::new(header);
     for (kind, schema) in [
         (SectionKind::ModuleWorld, MODULE_WORLD_SCHEMA_V8),
-        (SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V20),
+        (SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_CURRENT),
         (SectionKind::QueryImage, QUERY_IMAGE_SCHEMA_V4),
     ] {
         let payload = compiler_view.require_section(kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
-        // Module-world payloads carry their own schema prefix; keep the
-        // section schema equal to it for V4 and V8 compiler views alike.
-        let schema = if kind == SectionKind::ModuleWorld {
-            module_world_payload_schema(payload).unwrap_or(schema)
-        } else {
-            schema
+        // Preserve the payload schema when attaching executable sections.
+        // In particular, do not relabel an older semantic world as current.
+        let schema = match kind {
+            SectionKind::ModuleWorld => module_world_payload_schema(payload).unwrap_or(schema),
+            SectionKind::SemanticWorld => payload
+                .get(..4)
+                .and_then(|prefix| <[u8; 4]>::try_from(prefix).ok())
+                .map(u32::from_le_bytes)
+                .unwrap_or(schema),
+            _ => schema,
         };
         builder.add_section(kind, schema, SectionFlags::REQUIRED, payload.to_vec());
     }

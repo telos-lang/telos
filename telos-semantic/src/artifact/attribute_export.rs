@@ -339,6 +339,9 @@ fn export_attribute_static_value(
         },
         StaticValueData::SelectorPattern(pattern) => PortableAttributeStaticValueV1::SelectorPattern { encoded: pattern.encode() },
         StaticValueData::Type(ty) => PortableAttributeStaticValueV1::Type { ty: types.ty(*ty)? },
+        StaticValueData::TestCarrier(_) => {
+            return Err(referential("runtime-test carrier cannot be exported in an attribute static value"));
+        }
         StaticValueData::Tuple(id) => {
             let elems = store.get_tuple(*id).map_err(|_| referential("missing static tuple"))?;
             let mut out = Vec::with_capacity(elems.len());

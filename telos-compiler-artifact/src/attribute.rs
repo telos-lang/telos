@@ -319,6 +319,7 @@ tagged!(PortableDeferredStructuralKindV1 {
     3 => Data,
     4 => Variant,
     5 => Pack,
+    6 => Type,
 });
 
 record!(PortableMaterializationRecordEntryV1 {
@@ -368,6 +369,7 @@ tagged!(PortableStaticDescriptorV1 {
     5 => Variant { variant: StableVariantRef, payload: Vec<PortableStaticDescriptorV1> },
     6 => Data { construction: PortableDataConstructionV1, components: Vec<PortableStaticDescriptorV1> },
     7 => LayoutSlot { application: PortableAttributeApplicationIdV1, key: String, dynamic_type: Option<PortableRuntimeTypeRecipeV1> },
+    8 => TypeValue { recipe: PortableRuntimeTypeRecipeV1, certify_test: bool },
 });
 
 record!(PortableExecutableTypeBindingV1 {
@@ -902,7 +904,7 @@ fn count_materialization_descriptor(desc: &PortableMaterializationDescriptorV1) 
 fn count_static_descriptor(desc: &PortableStaticDescriptorV1) -> usize {
     match desc {
         PortableStaticDescriptorV1::Materialized { descriptor } => 1usize.saturating_add(count_materialization_descriptor(descriptor)),
-        PortableStaticDescriptorV1::LayoutSlot { .. } => 1,
+        PortableStaticDescriptorV1::LayoutSlot { .. } | PortableStaticDescriptorV1::TypeValue { .. } => 1,
         PortableStaticDescriptorV1::Sequence { elements, .. } | PortableStaticDescriptorV1::Tuple { elements } => {
             elements.iter().fold(1usize, |acc, elem| acc.saturating_add(count_static_descriptor(elem)))
         }

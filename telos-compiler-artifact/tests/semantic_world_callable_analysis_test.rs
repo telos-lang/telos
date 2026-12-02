@@ -686,17 +686,23 @@ fn world(status: CallableAnalysisStatusV1) -> SemanticWorldV3 {
 // V3 remains a validation projection. Codec round trips must exercise the
 // current V4 schema, whose allocation-aware decoder is the supported path.
 fn current_world(world: SemanticWorldV3) -> SemanticWorldV4 {
-    use telos_compiler_artifact::semantic::aggregates::{AlgebraicStaticCapabilityRecordV1, AlgebraicStaticCapabilityRowsV1, AlgebraicStaticCapabilityV1, StructuralPrimaryContractsV2};
+    use telos_compiler_artifact::semantic::aggregates::{
+        AlgebraicStaticCapabilityRecordV1, AlgebraicStaticCapabilityRowsV1, AlgebraicStaticCapabilityV1, StructuralPrimaryContractsV2,
+    };
     // These fixtures are constructed with the historical implicit-static
     // algebraic policy. Current-schema encoders require explicit owner rows.
     // Preserve fixture meaning rather than change the production V1 adapter.
     let mut structural: StructuralPrimaryContractsV2 = world.structural_contracts.into();
-    let mut capabilities = structural.data_contracts.iter().map(|row| &row.owner)
+    let mut capabilities = structural
+        .data_contracts
+        .iter()
+        .map(|row| &row.owner)
         .chain(structural.enum_contracts.iter().map(|row| &row.owner))
         .map(|owner| AlgebraicStaticCapabilityRecordV1 {
             declaration: owner.clone(),
             capability: AlgebraicStaticCapabilityV1::DeclaredConst,
-        }).collect::<Vec<_>>();
+        })
+        .collect::<Vec<_>>();
     capabilities.sort_by(|left, right| left.declaration.cmp(&right.declaration));
     structural.algebraic_static_capabilities = AlgebraicStaticCapabilityRowsV1::Available(capabilities);
     SemanticWorldV4 {
@@ -2138,8 +2144,8 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
 fn external_behavioral_family_targets_are_deferred_but_require_exact_prefix_authority() {
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeMemberSelectorV1, TypeV1};
     use telos_compiler_artifact::semantic::world::{
-        BehavioralFamilyDenotationV1, BehavioralFamilySpecV1, CapturedBehavioralMemberV1,
-        ExactSelectorV1, FamilyOperationShapeV1, InvocationTargetV1, SelectorKindV1, SemanticDenotationV1,
+        BehavioralFamilyDenotationV1, BehavioralFamilySpecV1, CapturedBehavioralMemberV1, ExactSelectorV1, FamilyOperationShapeV1, InvocationTargetV1,
+        SelectorKindV1, SemanticDenotationV1,
     };
     use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
     use telos_type_meta::allocation::AllocationBudget;
@@ -2151,7 +2157,10 @@ fn external_behavioral_family_targets_are_deferred_but_require_exact_prefix_auth
         form: TypeV1::Unit,
     });
     let mut owner = owner_ref();
-    owner.module.project = StableProjectRef::Builtin { namespace: "dependency".into(), version: "1".into() };
+    owner.module.project = StableProjectRef::Builtin {
+        namespace: "dependency".into(),
+        version: "1".into(),
+    };
     let upstream = StableCallableRef {
         owner: StableCallableOwnerRef::Declaration(owner),
         side: StableDispatchSide::Instance,
@@ -2162,13 +2171,18 @@ fn external_behavioral_family_targets_are_deferred_but_require_exact_prefix_auth
         family: BehavioralFamilyDenotationV1 {
             receiver_type: ArtifactTypeId(0),
             receiver_application: None,
-            spec: BehavioralFamilySpecV1::Exact { selector: ExactSelectorV1 {
-                base: TypeMemberSelectorV1::Named { name: "value".into() },
-                kind: SelectorKindV1::Getter,
-                slots: vec![],
-            }},
+            spec: BehavioralFamilySpecV1::Exact {
+                selector: ExactSelectorV1 {
+                    base: TypeMemberSelectorV1::Named { name: "value".into() },
+                    kind: SelectorKindV1::Getter,
+                    slots: vec![],
+                },
+            },
             members: vec![CapturedBehavioralMemberV1 {
-                operation: FamilyOperationShapeV1 { kind: SelectorKindV1::Getter, slots: vec![] },
+                operation: FamilyOperationShapeV1 {
+                    kind: SelectorKindV1::Getter,
+                    slots: vec![],
+                },
                 target: InvocationTargetV1::Behavioral { callable: upstream.clone() },
                 conditional: None,
             }],
@@ -2189,7 +2203,9 @@ fn external_behavioral_family_targets_are_deferred_but_require_exact_prefix_auth
     assert_eq!(observed.get(), 1);
 
     let reject = |_: &StableCallableRef, _: &mut AllocationBudget| {
-        Err(ArtifactError::from(ValidationError::ReferentialIntegrity("missing exact upstream callable".into())))
+        Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
+            "missing exact upstream callable".into(),
+        )))
     };
     let mut budget = AllocationBudget::new(1 << 20);
     let before = budget.remaining();
@@ -2201,11 +2217,15 @@ fn external_behavioral_family_targets_are_deferred_but_require_exact_prefix_auth
     let Some(SemanticDenotationV1::BehavioralFamily { family }) = world.callable_analyses[0].expressions[0].denotation.as_mut() else {
         panic!("missing family denotation");
     };
-    let InvocationTargetV1::Behavioral { callable } = &mut family.members[0].target else { unreachable!() };
+    let InvocationTargetV1::Behavioral { callable } = &mut family.members[0].target else {
+        unreachable!()
+    };
     callable.owner = StableCallableOwnerRef::Declaration(owner_ref());
     let unexpected = |_: &StableCallableRef, _: &mut AllocationBudget| panic!("local dangling target was deferred");
     let mut budget = AllocationBudget::new(1 << 20);
-    let error = world.validate_with_upstream_callable_authority(&limits, &mut budget, Some(&unexpected)).unwrap_err();
+    let error = world
+        .validate_with_upstream_callable_authority(&limits, &mut budget, Some(&unexpected))
+        .unwrap_err();
     assert!(error.to_string().contains("no local callable authority"), "{error}");
 }
 
@@ -2213,8 +2233,8 @@ fn external_behavioral_family_targets_are_deferred_but_require_exact_prefix_auth
 fn static_family_graph_members_require_exact_callable_authority() {
     use telos_compiler_artifact::semantic::static_value::{ArtifactStaticValueId, StaticValueV1};
     use telos_compiler_artifact::semantic::type_store::{
-        ArtifactFamilyTypeId, ArtifactKindId, ArtifactTypeId, FamilyMemberKindV1, FamilyMemberV1, FamilyV1, KindV1,
-        OperationV1, SelectorKindV1 as TypeSelectorKind, TypeEntryV1, TypeMemberSelectorV1, TypeV1,
+        ArtifactFamilyTypeId, ArtifactKindId, ArtifactTypeId, FamilyMemberKindV1, FamilyMemberV1, FamilyV1, KindV1, OperationV1,
+        SelectorKindV1 as TypeSelectorKind, TypeEntryV1, TypeMemberSelectorV1, TypeV1,
     };
     use telos_compiler_artifact::semantic::world::{BehavioralFamilySpecV1, ExactSelectorV1, SelectorKindV1};
     use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
@@ -2222,7 +2242,10 @@ fn static_family_graph_members_require_exact_callable_authority() {
 
     let limits = ValidationLimits::default();
     let mut owner = owner_ref();
-    owner.module.project = StableProjectRef::Builtin { namespace: "dependency".into(), version: "1".into() };
+    owner.module.project = StableProjectRef::Builtin {
+        namespace: "dependency".into(),
+        version: "1".into(),
+    };
     let upstream = StableCallableRef {
         owner: StableCallableOwnerRef::Declaration(owner),
         side: StableDispatchSide::Instance,
@@ -2232,12 +2255,23 @@ fn static_family_graph_members_require_exact_callable_authority() {
         let mut image = current_world(world(CallableAnalysisStatusV1::Complete));
         image.type_graph.kinds.push(KindV1::Type);
         image.type_graph.types.extend([
-            TypeEntryV1 { kind: ArtifactKindId(0), form: TypeV1::Unit },
-            TypeEntryV1 { kind: ArtifactKindId(0), form: TypeV1::Family { family: ArtifactFamilyTypeId(0) } },
+            TypeEntryV1 {
+                kind: ArtifactKindId(0),
+                form: TypeV1::Unit,
+            },
+            TypeEntryV1 {
+                kind: ArtifactKindId(0),
+                form: TypeV1::Family {
+                    family: ArtifactFamilyTypeId(0),
+                },
+            },
         ]);
         image.type_graph.families.push(FamilyV1 {
             members: vec![FamilyMemberV1 {
-                operation: OperationV1 { kind: TypeSelectorKind::Getter, slots: vec![] },
+                operation: OperationV1 {
+                    kind: TypeSelectorKind::Getter,
+                    slots: vec![],
+                },
                 kind: FamilyMemberKindV1::Value,
                 ty: ArtifactTypeId(0),
             }],
@@ -2253,11 +2287,13 @@ fn static_family_graph_members_require_exact_callable_authority() {
                 receiver: ArtifactStaticValueId(0),
                 receiver_type: ArtifactTypeId(0),
                 family_type: ArtifactTypeId(1),
-                spec: BehavioralFamilySpecV1::Exact { selector: ExactSelectorV1 {
-                    base: TypeMemberSelectorV1::Named { name: "value".into() },
-                    kind: SelectorKindV1::Getter,
-                    slots: vec![],
-                }},
+                spec: BehavioralFamilySpecV1::Exact {
+                    selector: ExactSelectorV1 {
+                        base: TypeMemberSelectorV1::Named { name: "value".into() },
+                        kind: SelectorKindV1::Getter,
+                        slots: vec![],
+                    },
+                },
                 viewer: owner_ref().module,
                 members: vec![upstream.clone()],
             },
@@ -2273,7 +2309,9 @@ fn static_family_graph_members_require_exact_callable_authority() {
         image.validate_with_upstream_callable_authority(&limits, &mut budget, Some(&admit)).unwrap();
         assert_eq!(observed.get(), 1, "paired={paired}");
         let reject = |_: &StableCallableRef, _: &mut AllocationBudget| {
-            Err(ArtifactError::from(ValidationError::ReferentialIntegrity("missing exact upstream callable".into())))
+            Err(ArtifactError::from(ValidationError::ReferentialIntegrity(
+                "missing exact upstream callable".into(),
+            )))
         };
         let mut budget = AllocationBudget::new(1 << 20);
         let before = budget.remaining();
@@ -2285,25 +2323,35 @@ fn static_family_graph_members_require_exact_callable_authority() {
         let mut forged = image.clone();
         let mut signature = declared_const_signature();
         signature.callable = upstream.clone();
-        let StableCallableOwnerRef::Declaration(owner) = &upstream.owner else { unreachable!() };
+        let StableCallableOwnerRef::Declaration(owner) = &upstream.owner else {
+            unreachable!()
+        };
         signature.owner = owner.clone();
         signature.selector = upstream.selector.clone();
         forged.callable_signatures.push(signature);
         let external = [owner.module.project.clone()];
         let mut budget = AllocationBudget::new(1 << 20);
-        let error = forged.validate_with_scoped_callable_authority(&limits, &mut budget, Some(&external), Some(&reject)).unwrap_err();
+        let error = forged
+            .validate_with_scoped_callable_authority(&limits, &mut budget, Some(&external), Some(&reject))
+            .unwrap_err();
         assert!(error.to_string().contains("missing exact upstream callable"), "{error}");
         assert_eq!(budget.remaining(), before);
         let mut budget = AllocationBudget::new(1 << 20);
-        forged.validate_with_scoped_callable_authority(&limits, &mut budget, Some(&external), Some(&admit)).unwrap();
+        forged
+            .validate_with_scoped_callable_authority(&limits, &mut budget, Some(&external), Some(&admit))
+            .unwrap();
         assert_eq!(observed.get(), 2, "paired={paired}: embedded row must not suppress the prefix lookup");
 
         let graph = if paired { &mut image.type_graph.values } else { &mut image.static_values };
-        let StaticValueV1::BoundFamily { members, .. } = &mut graph.values[1] else { unreachable!() };
+        let StaticValueV1::BoundFamily { members, .. } = &mut graph.values[1] else {
+            unreachable!()
+        };
         members[0].owner = StableCallableOwnerRef::Declaration(owner_ref());
         let unexpected = |_: &StableCallableRef, _: &mut AllocationBudget| panic!("local dangling target was deferred");
         let mut budget = AllocationBudget::new(1 << 20);
-        let error = image.validate_with_upstream_callable_authority(&limits, &mut budget, Some(&unexpected)).unwrap_err();
+        let error = image
+            .validate_with_upstream_callable_authority(&limits, &mut budget, Some(&unexpected))
+            .unwrap_err();
         assert!(error.to_string().contains("no local callable authority"), "{error}");
     }
 }
@@ -2311,7 +2359,7 @@ fn static_family_graph_members_require_exact_callable_authority() {
 #[test]
 fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
     use telos_compiler_artifact::semantic::world::{
-        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_CURRENT,
+        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V8,
     };
 
     let cases = [
@@ -2365,7 +2413,8 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
     use telos_compiler_artifact::semantic::operational::{OperationalOpV1, ProofPredicateGoalV1};
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeV1};
     use telos_compiler_artifact::semantic::world::{
-        EnumRequirementSourceV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_CURRENT, TraitSurfaceRecordV1,
+        EnumRequirementSourceV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9,
+        TraitSurfaceRecordV1,
     };
 
     let bool_declaration = StableDeclarationRef {
@@ -2499,4 +2548,170 @@ fn typed_native_arm_round_trips_in_v17_semantic_world() {
     current.validate(&limits).expect("the short arm fits the bound");
     current.callable_signatures[0].native_id.as_mut().unwrap().arm = "FloatArmTooLong".into();
     assert!(current.validate(&limits).is_err(), "oversized native arm must be rejected");
+}
+
+#[test]
+fn exact_case_slot_read_round_trip_and_authority() {
+    use telos_compiler_artifact::semantic::aggregates::*;
+    use telos_compiler_artifact::semantic::type_store::*;
+    use telos_compiler_artifact::semantic::world::*;
+
+    let owner = owner_ref();
+    let variant = telos_type_meta::identity::StableVariantRef {
+        owner: owner.clone(),
+        selector: "Item(_)".into(),
+    };
+    let mut image = world(CallableAnalysisStatusV1::Complete);
+    let nominal = ArtifactTypeId(0);
+    let exact = ArtifactTypeId(1);
+    let variant_type = ArtifactVariantTypeId(0);
+    image.type_graph.kinds = vec![KindV1::Type];
+    image.type_graph.types = vec![
+        TypeEntryV1 {
+            kind: ArtifactKindId(0),
+            form: TypeV1::Nominal { declaration: owner.clone() },
+        },
+        TypeEntryV1 {
+            kind: ArtifactKindId(0),
+            form: TypeV1::ExactCase {
+                variant: variant_type,
+                enum_type: nominal,
+            },
+        },
+    ];
+    image.type_graph.variants = vec![variant.clone()];
+    image.structural_contracts.enum_contracts.push(EnumInfoV1 {
+        owner: owner.clone(),
+        root_form: nominal,
+        generic_signature: None,
+        static_data: None,
+        default_result_type: nominal,
+        variants: vec![variant.clone()],
+    });
+    image.enum_requirements.push(EnumRequirementOwnerV1 {
+        owner: owner.clone(),
+        requirements: vec![],
+        case_statuses: vec![],
+    });
+    let declared_type = DeclaredTypeFactV1 {
+        state: DeclaredTypeStateV1::Known {
+            term: TypeTermV1::Canonical { ty: nominal },
+        },
+        basis: DeclaredTypeBasisV1::SourceAnnotation,
+    };
+    image.structural_contracts.variant_contracts.push(VariantInfoV1 {
+        variant: variant.clone(),
+        variant_type,
+        shape: VariantShapeV1::Constructor,
+        payload_kind: PayloadKindV1::Tuple,
+        fields: vec![VariantFieldV1 {
+            local_name: "_secret".into(),
+            external_label: None,
+            declared_type: declared_type.clone(),
+        }],
+        result_type: nominal,
+        exact_case_type: exact,
+        case_environment: CaseEnvironmentV1 {
+            bindings: vec![],
+            equalities: vec![],
+        },
+        constructor: Some(VariantConstructorV1 {
+            generic_signature: None,
+            parameters: vec![VariantConstructorParameterV1 {
+                external_label: None,
+                local_name: "_secret".into(),
+                declared_type,
+            }],
+            result_type: nominal,
+            exact_case_type: exact,
+        }),
+        visibility: VariantVisibilityV1 {
+            name: VisibilityV1::Public,
+            construct: VisibilityV1::Public,
+            payload: VisibilityV1::Public,
+        },
+    });
+    let analysis = &mut image.callable_analyses[0];
+    analysis.callable.owner = StableCallableOwnerRef::Variant(variant.clone());
+    analysis.constructor_super_initializer = None;
+    analysis.expressions = vec![expression_row(0)];
+    analysis.associated_resolutions = vec![CallableAssociatedResolutionV1 {
+        expression: 0,
+        owner_form: exact,
+        lookup_owner: owner.clone(),
+        family: None,
+        kind: CallableAssociatedResolutionKindV1::VariantSlotRead {
+            variant: variant.clone(),
+            index: 0,
+            value_type: nominal,
+        },
+    }];
+    let mut image = current_world(image);
+    let callable = image.callable_analyses[0].callable.clone();
+    let mut signature = declared_const_signature();
+    signature.callable = callable.clone();
+    image.callable_signatures = vec![signature];
+    use telos_compiler_artifact::semantic::operational::OperationalOpV1;
+    image.static_callable_bodies = vec![StaticCallableBodyRecordV1 {
+        callable,
+        lane: StaticCallableBodyLaneV1::PublicEntry,
+        program: StaticCallableProgramV1 {
+            parameter_count: 0,
+            local_count: 0,
+            root: OperationalOpV1::VariantSlotRead {
+                variant: variant.clone(),
+                index: 0,
+            },
+            calls: vec![],
+            patterns: vec![],
+            conformance_evidence: vec![],
+            static_constant_reads: vec![],
+        },
+    }];
+    let bytes = image.encode().expect("encode slot read");
+    let decoded = SemanticWorldV4::decode(&bytes, &Default::default()).expect("decode checked slot read");
+    assert_eq!(
+        decoded.callable_analyses[0].associated_resolutions,
+        image.callable_analyses[0].associated_resolutions
+    );
+
+    assert_eq!(decoded.static_callable_bodies, image.static_callable_bodies);
+    let mut forged_operation = image.clone();
+    forged_operation.static_callable_bodies[0].program.root = OperationalOpV1::VariantSlotRead {
+        variant: variant.clone(),
+        index: 1,
+    };
+    assert!(forged_operation.validate(&Default::default()).is_err());
+
+    let mut old_schema = bytes.clone();
+    old_schema[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V31.to_le_bytes());
+    assert!(SemanticWorldV4::decode(&old_schema, &Default::default()).is_err());
+
+    let mut wrong_owner = image.clone();
+    wrong_owner.callable_analyses[0].callable.owner = StableCallableOwnerRef::Declaration(owner);
+    assert!(wrong_owner.validate(&Default::default()).is_err());
+
+    let mut wrong_side = image.clone();
+    wrong_side.callable_analyses[0].callable.side = StableDispatchSide::Class;
+    assert!(wrong_side.validate(&Default::default()).is_err());
+
+    let mut wrong_receiver = image.clone();
+    wrong_receiver.callable_analyses[0].associated_resolutions[0].owner_form = nominal;
+    assert!(wrong_receiver.validate(&Default::default()).is_err());
+
+    let mut wrong_field = image;
+    if let CallableAssociatedResolutionKindV1::VariantSlotRead { index, .. } = &mut wrong_field.callable_analyses[0].associated_resolutions[0].kind {
+        *index = 1;
+    }
+    assert!(wrong_field.validate(&Default::default()).is_err());
+}
+
+#[test]
+fn declaration_pattern_sites_reject_unknown_subjects_and_refutable_roots() {
+    use telos_compiler_artifact::semantic::world::CallablePatternSiteKindV1;
+
+    let mut world = callable_proof_world();
+    world.validate(&Default::default()).expect("baseline if-let proof");
+    world.callable_analyses[0].pattern_site_resolutions[0].kind = CallablePatternSiteKindV1::Declaration;
+    assert!(world.validate(&Default::default()).is_err());
 }

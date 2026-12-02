@@ -165,7 +165,8 @@ impl AlgebraicStaticCapabilityRowsV1 {
     }
 
     pub fn current_rows(&self) -> Result<&[AlgebraicStaticCapabilityRecordV1], ArtifactError> {
-        self.rows().ok_or_else(|| invalid("current semantic world requires algebraic static-capability rows"))
+        self.rows()
+            .ok_or_else(|| invalid("current semantic world requires algebraic static-capability rows"))
     }
 }
 
@@ -639,12 +640,7 @@ impl StructuralPrimaryContractsV2 {
         if expected.windows(2).any(|pair| pair[0] == pair[1]) {
             return Err(invalid("algebraic declaration is duplicated across data and enum contracts"));
         }
-        if rows.len() != expected.len()
-            || rows
-                .iter()
-                .zip(expected)
-                .any(|(row, expected_owner)| &row.declaration != expected_owner)
-        {
+        if rows.len() != expected.len() || rows.iter().zip(expected).any(|(row, expected_owner)| &row.declaration != expected_owner) {
             return Err(invalid("algebraic static-capability rows do not exactly cover data and enum contracts"));
         }
         Ok(())

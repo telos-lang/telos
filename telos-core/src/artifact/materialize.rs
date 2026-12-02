@@ -134,7 +134,11 @@ pub(crate) fn bootstrap_vm_with_output(
     Ok(vm)
 }
 
-fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact, executable: &super::validate::ValidatedExecutableImage) -> PhResult<()> {
+fn project_universe_static_constants(
+    vm: &mut VM,
+    artifact: &crate::modules::canonical_artifact::LoadedUniverseArtifact,
+    executable: &super::validate::ValidatedExecutableImage,
+) -> PhResult<()> {
     let image = &artifact.formal_image;
     let snapshot = image.snapshot();
     let projects = image.modules().linked().universe.as_ref();
@@ -835,6 +839,59 @@ impl<'a> ExecutableMaterializer<'a> {
                     spec
                 };
                 chunk.register_proxy_creation_site_at(site.instruction as usize, spec);
+            }
+        }
+        if !row.family_restriction_sites.is_empty() {
+            let mut materialized_specs: Vec<Option<Arc<crate::chunk::ExecutableFamilyRestrictionSpec>>> =
+                vec![None; semantic_pool.family_restriction_specs.len()];
+            for site in &row.family_restriction_sites {
+                let spec_index = site.spec as usize;
+                let spec = if let Some(cached) = materialized_specs.get(spec_index).and_then(Option::as_ref) {
+                    Arc::clone(cached)
+                } else {
+                    let portable_spec = semantic_pool.family_restriction_specs.get(spec_index).ok_or_else(|| {
+                        internal(format!(
+                            "artifact prototype {} Family restriction site references absent spec {}",
+                            id.0, site.spec
+                        ))
+                    })?;
+                    let mut domains = Vec::with_capacity(portable_spec.domains.len());
+                    for domain in &portable_spec.domains {
+                        let selector = telos_common::selector::Selector::try_decode_exact(&domain.fixed).map_err(|error| {
+                            internal(format!(
+                                "artifact prototype {} Family restriction selector `{}` is invalid: {error}",
+                                id.0, domain.fixed
+                            ))
+                        })?;
+                        let domain = if domain.positional_rest || domain.labeled_rest {
+                            if selector.kind != telos_common::selector::SelectorKind::Method {
+                                return Err(internal(format!(
+                                    "artifact prototype {} Family restriction rest domain is not a method selector",
+                                    id.0
+                                )));
+                            }
+                            telos_common::selector::SelectorDomain::with_rest(selector, domain.positional_rest, domain.labeled_rest)
+                        } else {
+                            telos_common::selector::SelectorDomain::exact(selector)
+                        };
+                        domains.push(domain);
+                    }
+                    let scope_type = portable_spec
+                        .scope_type
+                        .as_ref()
+                        .map(|recipe| super::semantic_materialize::materialize_runtime_type_recipe(self.vm, semantic_pool, &row.constants, recipe))
+                        .transpose()?;
+                    let result_type =
+                        super::semantic_materialize::materialize_runtime_type_recipe(self.vm, semantic_pool, &row.constants, &portable_spec.result_type)?;
+                    let spec = Arc::new(crate::chunk::ExecutableFamilyRestrictionSpec {
+                        scope: telos_common::selector::SelectorScope::new(domains),
+                        scope_type,
+                        result_type,
+                    });
+                    materialized_specs[spec_index] = Some(Arc::clone(&spec));
+                    spec
+                };
+                chunk.register_family_restriction_site_at(site.instruction as usize, spec);
             }
         }
         for (index, instruction) in row.code.into_iter().enumerate() {

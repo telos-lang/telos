@@ -152,7 +152,24 @@ pub(super) fn register_callable_analysis_roots(
         if let Some(subject_type) = test.subject_type {
             roots.ty(subject_type)?;
         }
-        roots.ty(test.target_type)?;
+        match test.target {
+            crate::checker::type_test::CheckedMembershipTarget::StaticType(target_type) => {
+                roots.ty(target_type)?;
+            }
+            crate::checker::type_test::CheckedMembershipTarget::RuntimeBinding { carrier_type, upper_bound, .. } => {
+                roots.ty(carrier_type)?;
+                roots.ty(upper_bound)?;
+            }
+        }
+        if let crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+            carrier_type,
+            bound,
+            ..
+        }) = test.classification
+        {
+            roots.ty(carrier_type)?;
+            roots.ty(bound)?;
+        }
     }
     for coercion in analysis.existential_coercions.values() {
         roots.ty(coercion.subject_type)?;
@@ -592,6 +609,36 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
         match pattern {
             PatternResolution::Wildcard | PatternResolution::Char(_) => Ok(()),
             PatternResolution::Binding { knowledge, .. } => self.knowledge(knowledge),
+            PatternResolution::TypeTest(pattern) => {
+                self.knowledge(&pattern.knowledge)?;
+                self.ty(pattern.subject_type)?;
+                self.ty(pattern.target_type)?;
+                match &pattern.classification {
+                    Ok(crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified {
+                        target,
+                        ..
+                    })) => self.ty(*target)?,
+                    Ok(crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                        surfaces,
+                        ..
+                    })) => {
+                        for surface in surfaces.iter() {
+                            self.ty(*surface)?;
+                        }
+                    }
+                    Ok(crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                        carrier_type,
+                        bound,
+                        ..
+                    })) => {
+                        self.ty(*carrier_type)?;
+                        self.ty(*bound)?;
+                    }
+                    Err(reason) => self.block_reason(reason)?,
+                    _ => {}
+                }
+                Ok(())
+            }
             PatternResolution::Variant(variant) => {
                 if let Some(reason) = &variant.blocked {
                     self.block_reason(reason)?;
@@ -615,6 +662,17 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
             PatternResolution::Or(or_pattern) => {
                 for alternative in or_pattern.alternatives.iter() {
                     self.pattern_resolution(alternative)?;
+                }
+                Ok(())
+            }
+            PatternResolution::Product(product) => {
+                self.ty(product.ty)?;
+                if let Some(reason) = &product.blocked {
+                    self.block_reason(reason)?;
+                }
+                for field in product.fields.iter() {
+                    self.ty(field.ty)?;
+                    self.pattern_resolution(&field.child)?;
                 }
                 Ok(())
             }
@@ -720,7 +778,7 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 Ok(())
             }
             LocalType::ExactCase { enum_type, .. } => self.local_type(enum_type),
-            LocalType::Union(members) => {
+            LocalType::Union(members) | LocalType::Intersection(members) => {
                 for member in members.iter() {
                     self.local_type(member)?;
                 }
@@ -1063,7 +1121,9 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
         use crate::checker::associated::AssociatedResolutionKind;
         self.ty(resolution.owner_form)?;
         match &resolution.kind {
-            AssociatedResolutionKind::ExactValue { value_type, .. } | AssociatedResolutionKind::DataExpansionField { value_type, .. } => self.ty(*value_type),
+            AssociatedResolutionKind::ExactValue { value_type, .. }
+            | AssociatedResolutionKind::VariantSlotRead { value_type, .. }
+            | AssociatedResolutionKind::DataExpansionField { value_type, .. } => self.ty(*value_type),
             AssociatedResolutionKind::ExactCallable { callable_type, .. } => self.ty(*callable_type),
             AssociatedResolutionKind::Family { family_type, members } => {
                 self.ty(*family_type)?;
@@ -1323,10 +1383,20 @@ pub fn register_semantic_world_roots_scoped(
         if !scope.owns_declaration(id) {
             continue;
         }
-        let mut r = Roots::new(
+        // Primary enum roots occupy 0 through 2 * variant_count.
+        // Preserve existing ordinals for small enums, but never overlap
+        // the primary roots when a declaration has fifty or more variants.
+        let first_secondary = u32::try_from(info.variants.len())
+            .ok()
+            .and_then(|count| count.checked_mul(2))
+            .and_then(|last| last.checked_add(1))
+            .ok_or_else(|| ArtifactError::LimitExceeded("enum root ordinal overflow".into()))?
+            .max(100);
+        let mut r = Roots::new_with_ordinal(
             types,
             StableOwnerRef::Declaration(to_stable_declaration_with_context(id, types.identity_context())),
             Family::EnumContract,
+            first_secondary,
         );
         r.generic(&info.generic_signature)?;
         r.static_data(&info.static_data)?;
@@ -1715,6 +1785,15 @@ pub fn register_semantic_world_roots_scoped(
                     }
                 }
             }
+            for rigid in program.local_proof_graph.rigids() {
+                roots.kind(rigid.kind)?;
+                if let crate::types::rigid::RigidOrigin::VariantParameter { parameter, .. } = rigid.origin {
+                    roots.parameter(parameter)?;
+                }
+            }
+            for pattern in program.patterns.iter() {
+                roots.pattern_resolution(&pattern.pattern)?;
+            }
             roots.static_definition_signature(&product.definition.signature)?;
             for dependency in program.dependencies.iter() {
                 roots.semantic_dependency(dependency)?;
@@ -1891,7 +1970,7 @@ fn register_static_value_type_roots(
         return Ok(());
     };
     match data {
-        StaticValueData::Type(ty) => roots.ty(*ty)?,
+        StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => roots.ty(*ty)?,
         StaticValueData::Tuple(id) => {
             if let Ok(items) = store.get_tuple(*id) {
                 for &item in items {
@@ -2680,6 +2759,7 @@ mod tests {
                 crate::checker::associated::FamilyApplicationResolution {
                     family_type: application_family_type,
                     kind: crate::checker::associated::FamilyApplicationKind::Behavioral,
+                    selector: None,
                     selection: crate::checker::associated::FamilyApplicationSelection::Static {
                         operation: crate::types::family::FamilyOperationShape::getter(),
                         target: None,

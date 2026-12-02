@@ -66,6 +66,17 @@ impl<'a> AdmittedPrefixStaticContracts<'a> {
 }
 
 impl StaticValueContractLookup for AdmittedPrefixStaticContracts<'_> {
+    fn runtime_test_nominal(&self, owner: &DeclarationId) -> bool {
+        self.generations
+            .iter()
+            .rev()
+            .find(|generation| generation.snapshot.declarations.contains(owner))
+            .is_some_and(|generation| {
+                let snapshot = &generation.snapshot;
+                telos_semantic::static_value::runtime_test_nominal_is_admitted(&snapshot.store, snapshot.hierarchy.as_ref(), &snapshot.declarations, owner)
+            })
+    }
+
     fn data_info(&self, owner: &DeclarationId) -> Option<&DataInfo> {
         self.generations
             .iter()
@@ -369,7 +380,8 @@ impl StagedTeloscCompilerWire {
                 })
                 .collect::<Vec<_>>();
             let upstream_static_contracts = AdmittedPrefixStaticContracts::new(&generations);
-            let upstream_callable_signatures = generations.iter()
+            let upstream_callable_signatures = generations
+                .iter()
                 .map(|generation| Arc::clone(&generation.snapshot.callable_signatures))
                 .collect::<Vec<_>>();
             let upstream_dispatch = generations

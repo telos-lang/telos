@@ -974,7 +974,11 @@ class Second {
                 &snapshot.static_values,
             )
         };
-        assert_eq!(second_input(&snap1), second_input(&snap2), "source relocation is not a semantic publication input");
+        assert_eq!(
+            second_input(&snap1),
+            second_input(&snap2),
+            "source relocation is not a semantic publication input"
+        );
         let fp1_first = crate::db::fingerprint::attribute_publication_input_fingerprint(
             &first,
             &snap1.attribute_analyses,

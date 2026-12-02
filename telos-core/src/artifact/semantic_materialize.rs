@@ -30,7 +30,6 @@ use telos_semantic::metadata::stable_identity::{
 };
 use telos_semantic::traits::TraitRequirementId;
 use telos_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
-use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::generic::{StableTypeParameterOwnerRef, StableTypeParameterRef};
 
 fn internal(message: impl Into<String>) -> PhError {
@@ -300,6 +299,15 @@ impl<'a> SemanticPoolRelocator<'a> {
         for row in &self.source.type_tests {
             output.type_tests.push(Arc::new(crate::typing::membership::ReifiedTypeTestSpec {
                 target: self.runtime_type_recipe(&row.target)?,
+                viewer: from_stable_module(&row.viewer).map_err(internal)?,
+            }));
+        }
+        for row in &self.source.runtime_test_carriers {
+            let bound = self.runtime_type_recipe(&row.bound)?;
+            let result_carrier = row.result_carrier.as_ref().map(|recipe| self.runtime_type_recipe(recipe)).transpose()?;
+            output.runtime_test_carriers.push(Arc::new(crate::typing::membership::RuntimeTestCarrierSpec {
+                bound,
+                result_carrier,
                 viewer: from_stable_module(&row.viewer).map_err(internal)?,
             }));
         }
@@ -954,47 +962,22 @@ impl<'a> SemanticPoolRelocator<'a> {
     }
 
     fn canonical_type(&self, digest: &[u8; 32]) -> PhResult<RuntimeTypeRef> {
-        for pool in self.vm.typing_registry.pools() {
-            for (index, entry) in pool.bundle.types.iter().enumerate() {
-                if stable_semantic_digest(entry.structural_fingerprint) == *digest {
-                    return Ok(RuntimeTypeRef::Base {
-                        pool: pool.id,
-                        node: telos_type_meta::type_node::TypeNodeId(index as u32),
-                    });
-                }
-            }
-        }
-        Err(internal(
-            "validated artifact canonical type digest is absent from the installed typing registry",
-        ))
+        self.vm
+            .typing_registry
+            .canonical_type_for_digest(digest)
+            .ok_or_else(|| internal("validated artifact canonical type digest is absent from the installed typing registry"))
     }
 
     fn canonical_kind(&self, digest: &[u8; 32]) -> PhResult<RuntimeKindRef> {
-        for pool in self.vm.typing_registry.pools() {
-            for (index, entry) in pool.bundle.kinds.iter().enumerate() {
-                if stable_semantic_digest(entry.structural_fingerprint) == *digest {
-                    return Ok(RuntimeKindRef::Base {
-                        pool: pool.id,
-                        node: telos_type_meta::kind::KindNodeId(index as u32),
-                    });
-                }
-            }
-        }
-        Err(internal(
-            "validated artifact canonical kind digest is absent from the installed typing registry",
-        ))
+        self.vm
+            .typing_registry
+            .canonical_kind_for_digest(digest)
+            .ok_or_else(|| internal("validated artifact canonical kind digest is absent from the installed typing registry"))
     }
 
     fn parameter_type(&self, parameter: &StableTypeParameterRef) -> PhResult<RuntimeTypeRef> {
-        for pool in self.vm.typing_registry.pools() {
-            for (index, entry) in pool.bundle.types.iter().enumerate() {
-                if matches!(&entry.form, telos_type_meta::type_node::TypeNode::Parameter(candidate) if candidate == parameter) {
-                    return Ok(RuntimeTypeRef::Base {
-                        pool: pool.id,
-                        node: telos_type_meta::type_node::TypeNodeId(index as u32),
-                    });
-                }
-            }
+        if let Some(found) = self.vm.typing_registry.parameter_type_nodes().get(parameter).copied() {
+            return Ok(found);
         }
         Err(internal(format!(
             "validated artifact type parameter {parameter:?} has no installed runtime type node"
@@ -1151,12 +1134,6 @@ fn exact_selector_pattern(row: &SelectorPatternV1) -> PhResult<Selector> {
         .collect::<Vec<_>>()
         .into_boxed_slice();
     Selector::new(base, kind, slots).map_err(|error| internal(error.to_string()))
-}
-
-fn stable_semantic_digest(fingerprint: Fingerprint128) -> [u8; 32] {
-    let mut hasher = blake3::Hasher::new_derive_key("telos.telosc.executable.semantic-type.v1");
-    hasher.update(fingerprint.as_bytes());
-    *hasher.finalize().as_bytes()
 }
 
 // Structural-surface type-test relocation (`SurfaceTestSpec`).
@@ -1647,6 +1624,7 @@ fn materialization_descriptor(
             PortableDeferredStructuralKindV1::Data => DeferredStructuralKind::Data,
             PortableDeferredStructuralKindV1::Variant => DeferredStructuralKind::Variant,
             PortableDeferredStructuralKindV1::Pack => DeferredStructuralKind::Pack,
+            PortableDeferredStructuralKindV1::Type => DeferredStructuralKind::Type,
         }),
         P::Unsupported { reason } => M::Unsupported(reason.clone()),
     })
@@ -1715,6 +1693,10 @@ impl SemanticPoolRelocator<'_> {
                     dynamic_type,
                 }
             }
+            P::TypeValue { recipe, certify_test } => S::TypeValue {
+                recipe: self.runtime_type_recipe(recipe)?,
+                certify_test: *certify_test,
+            },
         })
     }
 
