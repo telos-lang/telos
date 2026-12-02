@@ -1,5 +1,7 @@
 use telos_ast::{
-    ast::{Expr, MatchArm, MatchArmBody, MatchExpr, PackItem, Pattern, Statement, VariantPattern, VariantPatternArgument, VariantPatternMode},
+    ast::{
+        Expr, MatchArm, MatchArmBody, MatchExpr, PackItem, Pattern, Statement, TypeAnnotationExpr, VariantPattern, VariantPatternArgument, VariantPatternMode,
+    },
     parse_source,
 };
 use telos_common::range::SourceRange;
@@ -61,6 +63,51 @@ fn match_expression_ast_shape() {
         }
         other => panic!("expected match expression, got {other:#?}"),
     }
+}
+
+#[test]
+fn parse_positive_type_pattern_with_canonical_type_target() {
+    let source = "match value {\n  item is Pair<Int> => item\n  _ => value\n}";
+    let program = parse_source(source, 0).expect("type pattern should parse cleanly");
+    let Statement::Expr { expr: Expr::Match(m), .. } = &program.statements[0] else {
+        panic!("expected match expression");
+    };
+    let Pattern::TypeTest {
+        name,
+        target,
+        name_range,
+        op_range,
+        range,
+    } = &m.arms[0].pattern
+    else {
+        panic!("expected type-test pattern: {:#?}", m.arms[0].pattern);
+    };
+    assert_eq!(name, "item");
+    assert!(name_range.start < op_range.start);
+    assert_eq!(range.start, name_range.start);
+    assert!(range.end >= target.range.end);
+    assert!(matches!(target.expr, TypeAnnotationExpr::Application { .. }));
+}
+
+#[test]
+fn type_pattern_binds_tighter_than_or_pattern() {
+    let source = "match value {\n  n is Int | s is String => 1\n  _ => 0\n}";
+    let program = parse_source(source, 0).expect("or-pattern should parse cleanly");
+    let Statement::Expr { expr: Expr::Match(m), .. } = &program.statements[0] else {
+        panic!("expected match expression");
+    };
+    let Pattern::Or { alternatives, .. } = &m.arms[0].pattern else {
+        panic!("expected or-pattern");
+    };
+    assert_eq!(alternatives.len(), 2);
+    assert!(matches!(&alternatives[0], Pattern::TypeTest { name, .. } if name == "n"));
+    assert!(matches!(&alternatives[1], Pattern::TypeTest { name, .. } if name == "s"));
+}
+
+#[test]
+fn type_pattern_rejects_negated_and_chained_forms() {
+    assert!(parse_source("match value { n is not Int => 1 }", 0).is_err());
+    assert!(parse_source("match value { n is Int is String => 1 }", 0).is_err());
 }
 
 #[test]
@@ -347,4 +394,41 @@ fn match_arm_return_and_throw_statements_are_wrapped_in_lexical_blocks() {
         "expected MatchArmBody::Expression for normal expression arm, got {:?}",
         arm2.branch
     );
+}
+
+#[test]
+fn qualified_product_pattern_retains_type_and_shape() {
+    use telos_ast::ast::TypeAnnotationExpr;
+    let program = parse_source(
+        r#"
+let value = match subject {
+    geometry.Pair<Int>(x, y) => x
+    Account {id} => id
+    State {} => 0
+    geometry.Empty() => 0
+    Result::Ok(x) => x
+}
+"#,
+        0,
+    )
+    .expect("parse qualified product patterns");
+    let Statement::Let(binding) = &program.statements[0] else {
+        panic!("binding");
+    };
+    let Some(Expr::Match(expr)) = &binding.value else {
+        panic!("match");
+    };
+    let Pattern::QualifiedProduct { target, shape, .. } = &expr.arms[0].pattern else {
+        panic!("applied product");
+    };
+    assert!(matches!(&target.expr, TypeAnnotationExpr::Application { arguments, .. } if arguments.len() == 1));
+    assert_eq!(target.origin_symbol_ref().unwrap().members[0].name, "Pair");
+    assert!(matches!(shape.as_ref(), Pattern::Tuple { entries, .. } if entries.len() == 2));
+    assert!(matches!(&expr.arms[1].pattern, Pattern::QualifiedProduct { shape, .. }
+        if matches!(shape.as_ref(), Pattern::Record { entries, .. } if entries.len() == 1)));
+    assert!(matches!(&expr.arms[2].pattern, Pattern::QualifiedProduct { shape, .. }
+        if matches!(shape.as_ref(), Pattern::Record { entries, .. } if entries.is_empty())));
+    assert!(matches!(&expr.arms[3].pattern, Pattern::QualifiedProduct { shape, .. }
+        if matches!(shape.as_ref(), Pattern::Tuple { entries, .. } if entries.is_empty())));
+    assert!(matches!(&expr.arms[4].pattern, Pattern::Variant(_)));
 }

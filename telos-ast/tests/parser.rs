@@ -2539,11 +2539,8 @@ fn type_member_selector_arguments_preserve_shape_and_structural_hash() {
             panic!("expected type alias");
         };
         let body = alias.type_form_body().expect("projection type form");
-        let TypeAnnotationExpr::TypeMemberProjection {
-            selector, arguments, ..
-        } = &body.expr
-        else {
-        panic!("expected type-member projection, got {:?}", body.expr);
+        let TypeAnnotationExpr::TypeMemberProjection { selector, arguments, .. } = &body.expr else {
+            panic!("expected type-member projection, got {:?}", body.expr);
         };
         assert!(matches!(selector, TypeMemberSelectorSyntax::Named { name, .. } if name == "Pick"));
         assert_eq!(arguments.len(), 1);
@@ -2582,8 +2579,7 @@ fn type_member_selector_arguments_preserve_shape_and_structural_hash() {
                 && pattern.suffix.is_empty()
     ));
     assert_ne!(
-        exact_hash,
-        broad_hash,
+        exact_hash, broad_hash,
         "an exact selector and its broad pattern have distinct structural hashes"
     );
 

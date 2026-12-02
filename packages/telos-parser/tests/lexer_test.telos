@@ -4,7 +4,7 @@ from telos_parser.token import isTrivia(_)
 
 let suite = Suite("telos-parser.lexer")
 
-suite.case("lossless UTF-8 spans, comments and EOF") || {
+fn runCase1() -> Unit {
   let source = SourceDocument("let x = \"İstanbul\" // note\r\n")
   let output = lex(source)
   if output.diagnostics.size != 0 {
@@ -31,7 +31,9 @@ suite.case("lossless UTF-8 spans, comments and EOF") || {
   }
 }
 
-suite.case("numeric suffixes, shifts and selector adjacency") || {
+suite.case("lossless UTF-8 spans, comments and EOF") || { runCase1() }
+
+fn runCase2() -> Unit {
   let output = lex(SourceDocument("20ms 2i 0xff 1..2 >> #run(_)"))
   let kinds = List<TokenKind>()
   let mut index = 0
@@ -65,7 +67,9 @@ suite.case("numeric suffixes, shifts and selector adjacency") || {
   }
 }
 
-suite.case("current keywords and contextual words") || {
+suite.case("numeric suffixes, shifts and selector adjacency") || { runCase2() }
+
+fn runCase3() -> Unit {
   let output = lex(SourceDocument("enum var mut fn const data"))
   if not (output.tokens.at(TokenIndex(0)).kind === TokenKind::Identifier) {
     throw Error("enum is an identifier")
@@ -81,14 +85,18 @@ suite.case("current keywords and contextual words") || {
   }
 }
 
-suite.case("malformed text retains lexical diagnostics") || {
+suite.case("current keywords and contextual words") || { runCase3() }
+
+fn runCase4() -> Unit {
   let output = lex(SourceDocument("0b2 \"unterminated"))
   if output.diagnostics.size < 2 {
     throw Error("expected numeric and string diagnostics")
   }
 }
 
-suite.case("leading dot, radix separator and malformed character") || {
+suite.case("malformed text retains lexical diagnostics") || { runCase4() }
+
+fn runCase5() -> Unit {
   let output = lex(SourceDocument(".5 0x_FF 'λ' 'ab'"))
   if not (output.tokens.at(TokenIndex(0)).kind === TokenKind::Float) {
     throw Error("leading dot float")
@@ -104,7 +112,9 @@ suite.case("leading dot, radix separator and malformed character") || {
   }
 }
 
-suite.case("logical newline suppression preserves physical source tokens") || {
+suite.case("leading dot, radix separator and malformed character") || { runCase5() }
+
+fn runCase6() -> Unit {
   let output = lex(SourceDocument("a +\n // comment\n b\nList<Int>\n"))
   let mut physicalNewlines = 0
   let mut logicalNewlines = 0
@@ -124,7 +134,9 @@ suite.case("logical newline suppression preserves physical source tokens") || {
   }
 }
 
-suite.case("trailing decimal dot is a single malformed numeric candidate") || {
+suite.case("logical newline suppression preserves physical source tokens") || { runCase6() }
+
+fn runCase7() -> Unit {
   let output = lex(SourceDocument("5. 5.foo 5..6"))
   if output.diagnostics.size != 1 {
     throw Error("trailing decimal point diagnostic")
@@ -134,5 +146,7 @@ suite.case("trailing decimal dot is a single malformed numeric candidate") || {
     throw Error("invalid numeric candidate span")
   }
 }
+
+suite.case("trailing decimal dot is a single malformed numeric candidate") || { runCase7() }
 
 export suite

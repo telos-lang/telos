@@ -18,7 +18,7 @@ from telos_parser import (
 
 let suite = Suite("telos-parser.conformance")
 
-suite.case("optional sends retain one activation") || {
+fn runCase1() -> Unit {
   let output = parseExpression(SourceDocument("value?.render(1)"))
   if output.diagnostics.size != 0 {
     throw Error("optional send")
@@ -35,7 +35,9 @@ suite.case("optional sends retain one activation") || {
   }
 }
 
-suite.case("assignment is not ordinary binary dispatch") || {
+suite.case("optional sends retain one activation") || { runCase1() }
+
+fn runCase2() -> Unit {
   let output = parseExpression(SourceDocument("items[0] += 2"))
   if output.diagnostics.size != 0 {
     throw Error("valid assignment")
@@ -59,7 +61,9 @@ suite.case("assignment is not ordinary binary dispatch") || {
   }
 }
 
-suite.case("candidate membership is distinct from type test") || {
+suite.case("assignment is not ordinary binary dispatch") || { runCase2() }
+
+fn runCase3() -> Unit {
   let output = parseExpression(SourceDocument("item is! not in candidates"))
   if output.diagnostics.size != 0 {
     throw Error("candidate membership")
@@ -80,7 +84,9 @@ suite.case("candidate membership is distinct from type test") || {
   }
 }
 
-suite.case("conditional bindings own the consequent") || {
+suite.case("candidate membership is distinct from type test") || { runCase3() }
+
+fn runCase4() -> Unit {
   let output = parseExpression(SourceDocument("if let Some(value) = input then value else 0"))
   if output.diagnostics.size != 0 {
     throw Error("if let grammar")
@@ -110,7 +116,9 @@ suite.case("conditional bindings own the consequent") || {
   }
 }
 
-suite.case("compact type lambda application and shift remain distinct") || {
+suite.case("conditional bindings own the consequent") || { runCase4() }
+
+fn runCase5() -> Unit {
   let typeForm = parseType(SourceDocument("Functor<<T: Type> =>> List<T>>"))
   if typeForm.diagnostics.size != 0 {
     throw Error("compact nested opener")
@@ -140,7 +148,9 @@ suite.case("compact type lambda application and shift remain distinct") || {
   }
 }
 
-suite.case("structural protocol has optional member and open tail") || {
+suite.case("compact type lambda application and shift remain distinct") || { runCase5() }
+
+fn runCase6() -> Unit {
   let output = parseType(SourceDocument("protocol {\nname -> String\noptional render(_ value: Int) -> String\n...\n}"))
   if output.diagnostics.size != 0 {
     throw Error("protocol grammar")
@@ -163,7 +173,9 @@ suite.case("structural protocol has optional member and open tail") || {
   }
 }
 
-suite.case("ordinary strings decode escape runs") || {
+suite.case("structural protocol has optional member and open tail") || { runCase6() }
+
+fn runCase7() -> Unit {
   let output = lex(SourceDocument("\"a\\nb\\tİ\""))
   if output.diagnostics.size != 0 {
     throw Error("valid string")
@@ -190,7 +202,9 @@ suite.case("ordinary strings decode escape runs") || {
   }
 }
 
-suite.case("interpolation comments cannot close outer expression") || {
+suite.case("ordinary strings decode escape runs") || { runCase7() }
+
+fn runCase8() -> Unit {
   let source = SourceDocument("\"a\\(f(/* ) */ 1))b\"")
   let output = lex(source)
   if output.diagnostics.size != 0 {
@@ -218,7 +232,9 @@ suite.case("interpolation comments cannot close outer expression") || {
   }
 }
 
-suite.case("multiline string strips closing margin") || {
+suite.case("interpolation comments cannot close outer expression") || { runCase8() }
+
+fn runCase9() -> Unit {
   let output = lex(SourceDocument("\"\"\"\n  alpha\n  beta\n  \"\"\""))
   if output.diagnostics.size != 0 {
     throw Error("valid multiline text")
@@ -245,7 +261,9 @@ suite.case("multiline string strips closing margin") || {
   }
 }
 
-suite.case("sum phase violation and parameter lane violations diagnosed") || {
+suite.case("multiline string strips closing margin") || { runCase9() }
+
+fn runCase10() -> Unit {
   let sum = parseModule(SourceDocument("data Event {\nCreated(_ id: Int)\nsource: String\n}"))
   if sum.diagnostics.size == 0 {
     throw Error("root component after case")
@@ -260,7 +278,9 @@ suite.case("sum phase violation and parameter lane violations diagnosed") || {
   }
 }
 
-suite.case("deterministic malformed corpus preserves physical coverage") || {
+suite.case("sum phase violation and parameter lane violations diagnosed") || { runCase10() }
+
+fn runCase11() -> Unit {
   let atoms = ["(", ")", "[", "]", "{", "}", ":", "=>", "<", ">>", "#", "&", "_", "let", "class", "\"", "/*", "λ", "\n"]
   let mut i = 0
   while i < atoms.size {
@@ -290,7 +310,9 @@ suite.case("deterministic malformed corpus preserves physical coverage") || {
   }
 }
 
-suite.case("embedded interpolation expression has its own typed arena") || {
+suite.case("deterministic malformed corpus preserves physical coverage") || { runCase11() }
+
+fn runCase12() -> Unit {
   let source = SourceDocument("\"prefix \\(1 + 2) suffix\"")
   let output = parseExpression(source)
   if output.diagnostics.size != 0 or output.interpolations.size != 1 {
@@ -311,7 +333,9 @@ suite.case("embedded interpolation expression has its own typed arena") || {
   }
 }
 
-suite.case("embedded syntax errors use outer source coordinates") || {
+suite.case("embedded interpolation expression has its own typed arena") || { runCase12() }
+
+fn runCase13() -> Unit {
   let source = SourceDocument("\"prefix \\(1 + ) suffix\"")
   let output = parseExpression(source)
   if output.diagnostics.size == 0 or output.interpolations.size != 1 {
@@ -323,7 +347,9 @@ suite.case("embedded syntax errors use outer source coordinates") || {
   }
 }
 
-suite.case("type member selectors retain their projection lane") || {
+suite.case("embedded syntax errors use outer source coordinates") || { runCase13() }
+
+fn runCase14() -> Unit {
   let output = parseType(SourceDocument("(Int, String)::At<-1>"))
   if output.diagnostics.size != 0 {
     throw Error("named type member")
@@ -347,7 +373,9 @@ suite.case("type member selectors retain their projection lane") || {
   }
 }
 
-suite.case("list expansion preserves ordered argument lanes") || {
+suite.case("type member selectors retain their projection lane") || { runCase14() }
+
+fn runCase15() -> Unit {
   let output = parseExpression(SourceDocument("[1, *values, 2]"))
   if output.diagnostics.size != 0 {
     throw Error("list expansion")
@@ -366,7 +394,9 @@ suite.case("list expansion preserves ordered argument lanes") || {
   }
 }
 
-suite.case("parallel iteration keeps lane-local indices") || {
+suite.case("list expansion preserves ordered argument lanes") || { runCase15() }
+
+fn runCase16() -> Unit {
   let output = parseExpression(SourceDocument("for x at i in xs, y at j in ys then combine(x, y)"))
   if output.diagnostics.size != 0 {
     throw Error("parallel iteration grammar")
@@ -381,7 +411,9 @@ suite.case("parallel iteration keeps lane-local indices") || {
   }
 }
 
-suite.case("explicit bracket heads preserve static arguments and expansions") || {
+suite.case("parallel iteration keeps lane-local indices") || { runCase16() }
+
+fn runCase17() -> Unit {
   let output = parseExpression(SourceDocument("<Int, 3>[1, *values]"))
   if output.diagnostics.size != 0 {
     throw Error("explicit bracket head")
@@ -404,7 +436,9 @@ suite.case("explicit bracket heads preserve static arguments and expansions") ||
   }
 }
 
-suite.case("grouped static values retain expression grammar") || {
+suite.case("explicit bracket heads preserve static arguments and expansions") || { runCase17() }
+
+fn runCase18() -> Unit {
   let output = parseType(SourceDocument("Sized<(1 + 2)>"))
   if output.diagnostics.size != 0 {
     throw Error("grouped static argument")
@@ -419,5 +453,7 @@ suite.case("grouped static values retain expression grammar") || {
     _ => { throw Error("type application") }
   }
 }
+
+suite.case("grouped static values retain expression grammar") || { runCase18() }
 
 export suite

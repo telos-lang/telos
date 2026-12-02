@@ -109,18 +109,82 @@ fn whitespace_keeps_identifier_separate_from_imaginary_suffix() {
 }
 
 #[test]
-fn invalid_imaginary_suffix_is_one_lexical_error() {
-    use telos_ast::token::LexicalError;
+fn multi_char_ijk_suffixes_lex_as_ordinary_numeric_suffixes() {
+    use telos_ast::token::ImaginaryCoefficient;
 
-    for source in ["2iq", "3jvalue", "4k2"] {
-        assert!(
-            matches!(
-                Lexer::new(source).next().unwrap(),
-                Err(LexicalError::NumericLiteral(range)) if range == (0..source.len())
-            ),
-            "invalid imaginary suffix should be one lexical error: {source:?}"
-        );
-    }
+    assert_eq!(
+        tokens("50kg 10km 2iq 3jvalue 4k2 1.5kW"),
+        vec![
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int {
+                    digits: "50".into(),
+                    radix: 10
+                },
+                suffix: "kg".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int {
+                    digits: "10".into(),
+                    radix: 10
+                },
+                suffix: "km".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int { digits: "2".into(), radix: 10 },
+                suffix: "iq".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int { digits: "3".into(), radix: 10 },
+                suffix: "jvalue".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int { digits: "4".into(), radix: 10 },
+                suffix: "k2".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Float(1.5),
+                suffix: "kW".into(),
+            },
+            Token::Eof,
+        ]
+    );
+}
+
+#[test]
+fn exponent_disambiguates_from_e_prefixed_numeric_suffixes() {
+    use telos_ast::token::ImaginaryCoefficient;
+
+    assert_eq!(
+        tokens("5eur 10eurPerKg .5eur 1.5e2approxKg 1e+5 1e-2 1e"),
+        vec![
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int { digits: "5".into(), radix: 10 },
+                suffix: "eur".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int {
+                    digits: "10".into(),
+                    radix: 10
+                },
+                suffix: "eurPerKg".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Float(0.5),
+                suffix: "eur".into(),
+            },
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Float(150.0),
+                suffix: "approxKg".into(),
+            },
+            Token::Float(1e5),
+            Token::Float(1e-2),
+            Token::NumericSuffix {
+                coefficient: ImaginaryCoefficient::Int { digits: "1".into(), radix: 10 },
+                suffix: "e".into(),
+            },
+            Token::Eof,
+        ]
+    );
 }
 
 #[test]
@@ -546,7 +610,7 @@ fn double_asterisk_and_int_div_tokens() {
 
 #[test]
 fn pdr0026_malformed_literals_atomic_error() {
-    let inputs = vec!["0x_G", "1__0", "0123", "5.", "1e"];
+    let inputs = vec!["0x_G", "1__0", "0123", "5.", "1e+", "1e-", "1e1__0", "1e+1_"];
     for inp in inputs {
         let items: Vec<_> = Lexer::new(inp).collect();
         assert!(

@@ -34,8 +34,18 @@ fn parseBindingAfterKeyword<C>(_ session: C, _ start: ByteOffset, _ constant: Bo
   }
   let target = session.parsePattern()
   let annotation: Option<TypeId> = if grammarState.consume(TokenKind::Colon) then Some(session.parseTypeForm(0)) else None
-  let initializer: Option<ExprId> = if grammarState.consume(TokenKind::Equal) then Some(session.parseExpressionAt(0)) else None
-  if initializer.isNone and (not mutable or annotation.isNone) {
+  let equalToken = grammarState.index
+  let hadInitializer = grammarState.consume(TokenKind::Equal)
+  let initializer: Option<ExprId> =
+    if hadInitializer and not grammarState.boundary and not grammarState.crossedNewlineAfter(equalToken)
+      then Some(session.parseExpressionAt(0))
+      else None
+  if hadInitializer and initializer.isNone {
+    // A missing RHS must not consume the following statement during
+    // expression recovery. Leave the newline as the item separator so the
+    // outer item loop can continue with the next binding.
+    grammarState.report(DiagnosticCode::ExpectedToken, "binding initializer requires an expression")
+  } else if initializer.isNone and (not mutable or annotation.isNone) {
     grammarState.report(DiagnosticCode::ExpectedToken, "binding requires initializer")
   }
   grammarState.arena.add(Item::Binding(mutable, constant, target, annotation, initializer), span: grammarState.spanFrom(start))

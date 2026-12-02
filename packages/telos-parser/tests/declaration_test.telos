@@ -29,7 +29,7 @@ from telos_parser import (
 
 let suite = Suite("telos-parser.declarations")
 
-suite.case("class members preserve storage and behavioral selectors") || {
+fn runCase1() -> Unit {
   let output = parseModule(SourceDocument("export class Counter {\nmut _count: Int\ninit Self(_ initial: Int) { _count = initial }\ncount -> Int = _count\ncount=(_ value: Int) { _count = value }\nSelf.zero() -> Counter = Counter(0)\n[_ index: Int] -> Int = index\n}"))
   if output.diagnostics.size != 0 or output.root.size != 1 {
     throw Error("class parse")
@@ -95,7 +95,9 @@ suite.case("class members preserve storage and behavioral selectors") || {
   }
 }
 
-suite.case("generic trait conformance and associated type witnesses") || {
+suite.case("class members preserve storage and behavioral selectors") || { runCase1() }
+
+fn runCase2() -> Unit {
   let source = "trait Convert<T: Type> {\ntype Output\nconvert(_ input: T) -> Self::Output\n}\nimpl<T: Type> Convert<T> for Box<T> where T |= Eq + Hash {\ntype Output = T\nconvert(_ input: T) -> T = input\n}"
   let output = parseModule(SourceDocument(source))
   if output.diagnostics.size != 0 or output.root.size != 2 {
@@ -142,7 +144,9 @@ suite.case("generic trait conformance and associated type witnesses") || {
   }
 }
 
-suite.case("variant-local behavior and root requirements retain distinct owners") || {
+suite.case("generic trait conformance and associated type witnesses") || { runCase2() }
+
+fn runCase3() -> Unit {
   let source = "data Event {\nsource: Source\nCreated(_ entity: Entity, source: Source) {\ndescribe -> String = \"created\"\n}\nRemoved(source: Source)\ndescribe -> String\n}"
   let output = parseModule(SourceDocument(source))
   if output.diagnostics.size != 0 {
@@ -197,7 +201,9 @@ suite.case("variant-local behavior and root requirements retain distinct owners"
   }
 }
 
-suite.case("static definitions and generic classifiers remain explicit") || {
+suite.case("variant-local behavior and root requirements retain distinct owners") || { runCase3() }
+
+fn runCase4() -> Unit {
   let output = parseModule(SourceDocument("export type MapView<T: Type, N: Int> = List<T>\ntype Bytes = Pack<*: Int>\ntype Payload = <S as Iterate>::Item"))
   if output.diagnostics.size != 0 or output.root.size != 3 {
     throw Error("static declarations")
@@ -220,7 +226,9 @@ suite.case("static definitions and generic classifiers remain explicit") || {
   }
 }
 
-suite.case("module directives preserve relative paths and selector selection") || {
+suite.case("static definitions and generic classifiers remain explicit") || { runCase4() }
+
+fn runCase5() -> Unit {
   let output = parseModule(SourceDocument("@!documentation(\"parser\")\nfrom ..core.source import (Span, parse(_) as read)\nimport universe.collection.list as Lists\nexport parse(_) from .parser\nexpose .core"))
   if output.diagnostics.size != 0 or output.root.size != 5 {
     throw Error("module directives")
@@ -250,7 +258,9 @@ suite.case("module directives preserve relative paths and selector selection") |
   }
 }
 
-suite.case("member recovery preserves the following declaration") || {
+suite.case("module directives preserve relative paths and selector selection") || { runCase5() }
+
+fn runCase6() -> Unit {
   let output = parseModule(SourceDocument("class Bad {\n$\nvalid -> Int = 1\n}\nfn after() -> Int = 2"))
   if output.diagnostics.size == 0 or output.root.size != 2 {
     throw Error("declaration recovery")
@@ -267,7 +277,9 @@ suite.case("member recovery preserves the following declaration") || {
   }
 }
 
-suite.case("generic expression application and control-header brace ownership") || {
+suite.case("member recovery preserves the following declaration") || { runCase6() }
+
+fn runCase7() -> Unit {
   let value = parseExpression(SourceDocument("List<Int>()"))
   if value.diagnostics.size != 0 {
     throw Error("generic call")
@@ -308,7 +320,9 @@ suite.case("generic expression application and control-header brace ownership") 
   }
 }
 
-suite.case("trailing closure chain remains on outer receiver") || {
+suite.case("generic expression application and control-header brace ownership") || { runCase7() }
+
+fn runCase8() -> Unit {
   let output = parseExpression(SourceDocument("items.iter\n.filter |item| item.active\n.map |item| item.name"))
   if output.diagnostics.size != 0 {
     throw Error("trailing closure chain")
@@ -338,7 +352,9 @@ suite.case("trailing closure chain remains on outer receiver") || {
   }
 }
 
-suite.case("primary class headers and superclass forwarding use shape entries") || {
+suite.case("trailing closure chain remains on outer receiver") || { runCase8() }
+
+fn runCase9() -> Unit {
   let source = "base class Entity(_ id: Int)\nclass User(***super, mut name: String, internal endpoint via _: Endpoint) is Entity"
   let output = parseModule(SourceDocument(source))
   if output.diagnostics.size != 0 or output.root.size != 2 {
@@ -386,7 +402,9 @@ suite.case("primary class headers and superclass forwarding use shape entries") 
   }
 }
 
-suite.case("constructor default marker is not an identifier") || {
+suite.case("primary class headers and superclass forwarding use shape entries") || { runCase9() }
+
+fn runCase10() -> Unit {
   let output = parseExpression(SourceDocument("Request(_, attempts: _)"))
   if output.diagnostics.size != 0 {
     throw Error("default marker in call")
@@ -403,7 +421,9 @@ suite.case("constructor default marker is not an identifier") || {
   }
 }
 
-suite.case("failed static-body speculation restores syntax and diagnostics") || {
+suite.case("constructor default marker is not an identifier") || { runCase10() }
+
+fn runCase11() -> Unit {
   let output = parseModule(SourceDocument("type Double<N: Int>: Int = N * 2"))
   if output.diagnostics.size != 0 {
     throw Error("static expression fallback")
@@ -433,7 +453,9 @@ suite.case("failed static-body speculation restores syntax and diagnostics") || 
   }
 }
 
-suite.case("type lambda and qualified projection are distinct heads") || {
+suite.case("failed static-body speculation restores syntax and diagnostics") || { runCase11() }
+
+fn runCase12() -> Unit {
   let lambda = parseType(SourceDocument("<T: Type> =>> List<T>"))
   if lambda.diagnostics.size != 0 {
     throw Error("type lambda")
@@ -460,7 +482,9 @@ suite.case("type lambda and qualified projection are distinct heads") || {
   }
 }
 
-suite.case("pattern selector gaps, labeled lanes, record rest") || {
+suite.case("type lambda and qualified projection are distinct heads") || { runCase12() }
+
+fn runCase13() -> Unit {
   let variant = parsePattern(SourceDocument("Outcome::Value(_, ..., debug: flag)"))
   if variant.diagnostics.size != 0 {
     throw Error("variant selector pattern")
@@ -503,7 +527,9 @@ suite.case("pattern selector gaps, labeled lanes, record rest") || {
   }
 }
 
-suite.case("try clauses remain ordered and are not desugared") || {
+suite.case("pattern selector gaps, labeled lanes, record rest") || { runCase13() }
+
+fn runCase14() -> Unit {
   let output = parseExpression(SourceDocument("try { load() } on ReadError error { recover(error) } catch other { fallback(other) } ensure { close() }"))
   if output.diagnostics.size != 0 {
     throw Error("try syntax")
@@ -526,7 +552,9 @@ suite.case("try clauses remain ordered and are not desugared") || {
   }
 }
 
-suite.case("result-indexed nullary signatures retain the constructor head") || {
+suite.case("try clauses remain ordered and are not desugared") || { runCase14() }
+
+fn runCase15() -> Unit {
   let output = parseModule(SourceDocument("data Request<R: Type> {\nCount -> Request<Int>\nText -> Request<String>\n}"))
   if output.diagnostics.size != 0 {
     throw Error("result-indexed declaration syntax")
@@ -559,5 +587,7 @@ suite.case("result-indexed nullary signatures retain the constructor head") || {
     }
   }
 }
+
+suite.case("result-indexed nullary signatures retain the constructor head") || { runCase15() }
 
 export suite

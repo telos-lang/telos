@@ -175,6 +175,19 @@ export class ParserState {
     while self.consume(TokenKind::Newline) or self.consume(TokenKind::Semicolon) {}
   }
 
+  /// Whether physical navigation crossed a newline after the supplied token,
+  /// even when that newline is logically suppressed by an operator such as equals.
+  crossedNewlineAfter(_ token: TokenIndex) -> Bool {
+    let mut i = token.value + 1
+    while i <= _position and i < _tokens.size {
+      if _tokens.at(TokenIndex(i)).kind === TokenKind::Newline {
+        return true
+      }
+      i = i + 1
+    }
+    false
+  }
+
   boundary -> Bool {
     match self.kind {
       TokenKind::Eof | TokenKind::Newline | TokenKind::Semicolon | TokenKind::Comma | TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace | TokenKind::FatArrow | TokenKind::Else | TokenKind::Then => true

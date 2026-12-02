@@ -1424,10 +1424,19 @@ impl TypeMemberSelectorSyntax {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeMemberArgumentSyntax {
     TypeForm(TypeAnnotation),
-    IntLiteral { value: i64, range: SourceRange },
-    Name { name: String, range: SourceRange },
+    IntLiteral {
+        value: i64,
+        range: SourceRange,
+    },
+    Name {
+        name: String,
+        range: SourceRange,
+    },
     /// An exact selector or selector pattern used as a static argument.
-    Selector { selector: SelectorSpecSyntax, range: SourceRange },
+    Selector {
+        selector: SelectorSpecSyntax,
+        range: SourceRange,
+    },
 }
 
 impl TypeMemberArgumentSyntax {
@@ -2957,6 +2966,22 @@ pub enum Pattern {
         /// The source span of the name.
         range: SourceRange,
     },
+    /// A positive semantic type pattern `name is Target`.
+    ///
+    /// The target is the same canonical static type-form syntax used by
+    /// expression `is`; semantic analysis owns membership and refinement.
+    TypeTest {
+        /// The name bound only when membership succeeds.
+        name: String,
+        /// Source span of the bound name.
+        name_range: SourceRange,
+        /// Static type form tested against.
+        target: TypeAnnotation,
+        /// Source span of the `is` token.
+        op_range: SourceRange,
+        /// Source span of the complete pattern.
+        range: SourceRange,
+    },
     /// A tuple pattern `(p1, …, pn)` — binds against a structurally compatible
     /// `Tuple`; any mismatch is a runtime error (ADR-0046 §2).
     Tuple {
@@ -2984,6 +3009,14 @@ pub enum Pattern {
     },
     /// A rich variant pattern (singleton, exact call, selector gap, or whole family).
     Variant(VariantPattern),
+    /// Explicitly named structural observation. The target is type syntax,
+    /// never a constructor invocation. Plain Name(...) remains ambiguous
+    /// until semantic resolution.
+    QualifiedProduct {
+        target: TypeAnnotation,
+        shape: Box<Pattern>,
+        range: SourceRange,
+    },
     /// An or-pattern `p1 | p2 | ...` matching any alternative.
     Or { alternatives: Vec<Pattern>, range: SourceRange },
     /// An open record pattern such as `{name: value, **rest}`.
@@ -3034,11 +3067,13 @@ impl Pattern {
             Pattern::Wildcard { range }
             | Pattern::Char { range, .. }
             | Pattern::Name { range, .. }
+            | Pattern::TypeTest { range, .. }
             | Pattern::Tuple { range, .. }
             | Pattern::List { range, .. }
             | Pattern::Or { range, .. }
             | Pattern::Record { range, .. }
-            | Pattern::Map { range, .. } => *range,
+            | Pattern::Map { range, .. }
+            | Pattern::QualifiedProduct { range, .. } => *range,
             Pattern::Variant(v) => v.range,
         }
     }

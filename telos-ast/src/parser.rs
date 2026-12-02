@@ -1553,20 +1553,15 @@ impl<'source> Parser<'source> {
             // Other declaration modifiers, such as `const` or `native`, may
             // follow `export`. Continue through the ordinary declaration path
             // so its placement and implementation checks remain shared.
-            let mut modifiers = if self.is_module_function_start()
-                || self.is_data_declaration_start()
-                || (self.is_modifier_start() && !self.module_expression_starts_here())
-            {
-                self.parse_declaration_modifiers()?
-            } else {
-                ParsedModifiers::default()
-            };
+            let mut modifiers =
+                if self.is_module_function_start() || self.is_data_declaration_start() || (self.is_modifier_start() && !self.module_expression_starts_here()) {
+                    self.parse_declaration_modifiers()?
+                } else {
+                    ParsedModifiers::default()
+                };
             modifiers.export_range = Some(range);
             modifiers
-        } else if self.is_module_function_start()
-            || self.is_data_declaration_start()
-            || (self.is_modifier_start() && !self.module_expression_starts_here())
-        {
+        } else if self.is_module_function_start() || self.is_data_declaration_start() || (self.is_modifier_start() && !self.module_expression_starts_here()) {
             self.parse_declaration_modifiers()?
         } else {
             ParsedModifiers::default()
@@ -2452,9 +2447,9 @@ impl<'source> Parser<'source> {
     pub fn parse_union_type(&mut self) -> ParserResult<TypeAnnotation> {
         let start = self.cur_start();
         let first = self.parse_callable_type()?;
-        if matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() {
+        if matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() && !self.pipe_starts_type_pattern_alternative() {
             let mut members = vec![first];
-            while matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() {
+            while matches!(self.peek(), Token::Pipe) && !self.pipe_closes_closure_parameter() && !self.pipe_starts_type_pattern_alternative() {
                 self.advance();
                 members.push(self.parse_callable_type()?);
             }
@@ -2474,6 +2469,22 @@ impl<'source> Parser<'source> {
         }
         let next = self.skip_newlines_at(self.pos + 1);
         matches!(self.tokens.get(next).map(|token| &token.token), Some(Token::LBrace))
+    }
+
+    /// A `|` followed by `identifier is` cannot continue a type union and is
+    /// the unambiguous start of the next type-pattern alternative. Stopping
+    /// union parsing here gives `name is A | other is B` pattern precedence
+    /// without weakening ordinary union targets such as `name is A | B`.
+    fn pipe_starts_type_pattern_alternative(&self) -> bool {
+        if !matches!(self.peek(), Token::Pipe) {
+            return false;
+        }
+        let name = self.skip_newlines_at(self.pos + 1);
+        if !matches!(self.tokens.get(name).map(|token| &token.token), Some(Token::Identifier(_))) {
+            return false;
+        }
+        let is = self.skip_newlines_at(name + 1);
+        matches!(self.tokens.get(is).map(|token| &token.token), Some(Token::Is))
     }
 
     /// Parses a callable type or postfix type (Spec 04 §5.6).
@@ -2809,7 +2820,7 @@ impl<'source> Parser<'source> {
 
     fn is_value_generic_argument_ahead(&self) -> bool {
         match self.peek() {
-            Token::True | Token::False => true,
+            Token::True | Token::False | Token::If | Token::Match | Token::Not => true,
             Token::Int { .. } | Token::Float(..) | Token::String(..) | Token::Char(..) | Token::Hash | Token::QuotedSymbol(..) => true,
             Token::Minus => {
                 if let Some(next) = self.tokens.get(self.pos + 1) {
@@ -2818,8 +2829,16 @@ impl<'source> Parser<'source> {
                     false
                 }
             }
-            // Rule 1: `A::B::...::Z(` — qualified static data constructor call
+            // Rule 1: `A::B::...::Z(` — qualified static data constructor call,
+            // or `ident <arith-op> ...` — computed value expression such as `N + 1`.
             Token::Identifier(_) => {
+                if self
+                    .tokens
+                    .get(self.pos + 1)
+                    .is_some_and(|t| matches!(t.token, Token::Plus | Token::Minus | Token::Slash | Token::SlashTilde | Token::Percent))
+                {
+                    return true;
+                }
                 let mut offset = 1;
                 let mut has_path = false;
                 while let Some(tok) = self.tokens.get(self.pos + offset) {
@@ -2839,7 +2858,7 @@ impl<'source> Parser<'source> {
                 // Only accept if there is a qualified path followed by `(`
                 has_path && self.tokens.get(self.pos + offset).is_some_and(|t| t.token == Token::LParen)
             }
-            // Rule 3: `(` followed by a literal or unary `-` (not a type)
+            // Rule 3: `(` followed by a literal, unary `-`, or arithmetic value expression
             Token::LParen => {
                 if let Some(next) = self.tokens.get(self.pos + 1) {
                     matches!(
@@ -2852,11 +2871,19 @@ impl<'source> Parser<'source> {
                             | Token::False
                             | Token::Hash
                             | Token::QuotedSymbol(..)
+                            | Token::Not
+                            | Token::If
+                            | Token::Match
                     ) || (next.token == Token::Minus
                         && self
                             .tokens
                             .get(self.pos + 2)
                             .is_some_and(|t| matches!(t.token, Token::Int { .. } | Token::Float(..))))
+                        || (matches!(next.token, Token::Identifier(_))
+                            && self
+                                .tokens
+                                .get(self.pos + 2)
+                                .is_some_and(|t| matches!(t.token, Token::Plus | Token::Minus | Token::Slash | Token::SlashTilde | Token::Percent)))
                 } else {
                     false
                 }
@@ -2867,19 +2894,28 @@ impl<'source> Parser<'source> {
 
     fn parse_generic_value_argument(&mut self) -> ParserResult<Expr> {
         let start = self.cur_start();
-        if self.eat(&Token::Minus) {
-            let op_range = (start..self.prev_end).into();
-            let inner = self.parse_primary()?;
+        let mut left = self.parse_binary(6)?;
+        loop {
+            let op = match self.peek() {
+                Token::Plus => BinaryOp::Add,
+                Token::Minus => BinaryOp::Subtract,
+                _ => break,
+            };
+            let op_start = self.cur_start();
+            self.advance();
+            let op_range = Some((op_start..self.prev_end).into());
+            self.skip_newlines();
+            let right = self.parse_binary(6)?;
             let range = (start..self.prev_end).into();
-            Ok(Expr::Unary(Box::new(UnaryExpr {
-                op: UnaryOp::Minus,
-                op_range: Some(op_range),
-                expr: inner,
+            left = Expr::Binary(Box::new(BinaryExpr {
+                op,
+                op_range,
+                left,
+                right,
                 range,
-            })))
-        } else {
-            self.parse_primary()
+            }));
         }
+        Ok(left)
     }
 
     pub fn parse_generic_argument(&mut self) -> ParserResult<GenericArgumentSyntax> {
@@ -3100,15 +3136,13 @@ impl<'source> Parser<'source> {
                                     },
                                     range,
                                 },
-                                TypeMemberArgumentSyntax::Selector { range, .. } => {
-                                    TypeAnnotation {
-                                        expr: TypeAnnotationExpr::Invalid {
-                                            message: "unexpected selector in enum generic arguments".to_string(),
-                                            range,
-                                        },
+                                TypeMemberArgumentSyntax::Selector { range, .. } => TypeAnnotation {
+                                    expr: TypeAnnotationExpr::Invalid {
+                                        message: "unexpected selector in enum generic arguments".to_string(),
                                         range,
-                                    }
-                                }
+                                    },
+                                    range,
+                                },
                             })
                             .collect();
 
@@ -3254,7 +3288,10 @@ impl<'source> Parser<'source> {
         let start = self.cur_start();
         if matches!(self.peek(), Token::Hash) {
             let selector = self.parse_selector_spec_after_hash()?;
-            return Ok(TypeMemberArgumentSyntax::Selector { selector, range: (start..self.prev_end).into() });
+            return Ok(TypeMemberArgumentSyntax::Selector {
+                selector,
+                range: (start..self.prev_end).into(),
+            });
         }
         if self.eat(&Token::Minus) {
             if let Token::Int { digits, radix } = self.peek().clone() {
@@ -4387,6 +4424,30 @@ impl<'source> Parser<'source> {
             });
         }
 
+        if members.is_empty() && matches!(self.peek(), Token::Is) {
+            let op_start = self.cur_start();
+            self.advance(); // consume `is`
+            let op_range: SourceRange = (op_start..self.prev_end).into();
+            if matches!(self.peek(), Token::Not) {
+                return Err(self.error_message_here("type patterns admit only positive `name is T`; `is not` is not allowed in pattern position"));
+            }
+            let target = self.parse_type_form()?;
+            if matches!(self.peek(), Token::Is) {
+                let chained = self.cur_start();
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::ChainedTypeTest,
+                    range: chained..chained + 2,
+                });
+            }
+            return Ok(Pattern::TypeTest {
+                name,
+                name_range: root_range,
+                target,
+                op_range,
+                range: (start..self.prev_end).into(),
+            });
+        }
+
         if self.eat(&Token::ColonColon) {
             let owner_range = (start..self.prev_end).into();
             let owner = Some(StaticSymbolRef {
@@ -4399,6 +4460,61 @@ impl<'source> Parser<'source> {
             let base = self.expect_identifier(&["variant constructor"])?;
             let base_range = (base_start..self.prev_end).into();
             self.parse_variant_pattern_suffix(start, owner, base, base_range)
+        } else if members.is_empty() && name == "Map" && matches!(self.peek(), Token::LBrace) {
+            self.parse_map_pattern(start)
+        } else if matches!(self.peek(), Token::Less | Token::LBrace) || (!members.is_empty() && matches!(self.peek(), Token::LParen)) {
+            let range = (start..self.prev_end).into();
+            let mut target = TypeAnnotation {
+                expr: TypeAnnotationExpr::Reference(StaticSymbolRef {
+                    root: name,
+                    root_range,
+                    members,
+                    range,
+                }),
+                range,
+            };
+            if matches!(self.peek(), Token::Less) {
+                let arguments = self.parse_method_type_arguments()?;
+                let range = (start..self.prev_end).into();
+                target = TypeAnnotation {
+                    expr: TypeAnnotationExpr::Application {
+                        origin: Box::new(target),
+                        arguments,
+                        range,
+                    },
+                    range,
+                };
+            }
+            let shape = if matches!(self.peek(), Token::LBrace) {
+                self.parse_record_pattern()?
+            } else if matches!(self.peek(), Token::LParen) {
+                // Unlike a contextual parenthesized pattern, an explicitly
+                // named product retains zero and one positional coordinates.
+                let shape_start = self.cur_start();
+                self.advance();
+                self.skip_newlines();
+                let mut entries = Vec::new();
+                while !matches!(self.peek(), Token::RParen | Token::Eof) {
+                    entries.push(self.parse_tuple_pattern_entry()?);
+                    self.skip_newlines();
+                    if !self.eat(&Token::Comma) {
+                        break;
+                    }
+                    self.skip_newlines();
+                }
+                self.expect(&Token::RParen, &["\")\""])?;
+                Pattern::Tuple {
+                    entries,
+                    range: (shape_start..self.prev_end).into(),
+                }
+            } else {
+                return Err(self.error_message_here("expected parenthesized or braced product pattern"));
+            };
+            Ok(Pattern::QualifiedProduct {
+                target,
+                shape: Box::new(shape),
+                range: (start..self.prev_end).into(),
+            })
         } else if !members.is_empty() {
             let range = (start..self.prev_end).into();
             self.errors.push(SyntaxError {
@@ -4406,8 +4522,6 @@ impl<'source> Parser<'source> {
                 range: start..self.prev_end,
             });
             Ok(Pattern::Name { name, range })
-        } else if name == "Map" && matches!(self.peek(), Token::LBrace) {
-            self.parse_map_pattern(start)
         } else if matches!(self.peek(), Token::Asterisk | Token::LParen) {
             self.parse_variant_pattern_suffix(start, None, name.clone(), root_range)
         } else {
@@ -6613,7 +6727,8 @@ impl<'source> Parser<'source> {
                         let name_range: SourceRange = (name_start..self.prev_end).into();
                         (local_ident, Some(first_ident.0), name_range)
                     } else {
-                        (first_ident.0.clone(), Some(first_ident.0), first_ident.1)
+                        let label = first_ident.0.strip_prefix('_').unwrap_or(&first_ident.0).to_string();
+                        (first_ident.0, Some(label), first_ident.1)
                     }
                 };
 
@@ -6754,7 +6869,8 @@ impl<'source> Parser<'source> {
                 let name_range: SourceRange = (name_start..self.prev_end).into();
                 (local_ident, Some(first_ident.0), name_range)
             } else {
-                (first_ident.0.clone(), Some(first_ident.0), first_ident.1)
+                let label = first_ident.0.strip_prefix('_').unwrap_or(&first_ident.0).to_string();
+                (first_ident.0, Some(label), first_ident.1)
             }
         };
 
@@ -6809,7 +6925,7 @@ impl<'source> Parser<'source> {
             let (parameters, explicit_empty) = if matches!(self.peek(), Token::RParen) {
                 (Vec::new(), true)
             } else {
-                let params = self.parse_selector_params(Token::RParen)?;
+                let params = self.parse_selector_params_with_components(Token::RParen, true)?;
                 (params, false)
             };
             self.expect(&Token::RParen, &["\")\""])?;
@@ -6843,11 +6959,11 @@ impl<'source> Parser<'source> {
                 let comp_start = self.cur_start();
                 let (local_name, external_label, name_range) = if self.eat(&Token::Underscore) {
                     let name_start = self.cur_start();
-                    let name = self.expect_identifier(&["component name"])?;
+                    let name = self.expect_data_component_name()?;
                     let name_range: SourceRange = (name_start..self.prev_end).into();
                     (name, None, name_range)
                 } else {
-                    let first_ident = if let Some(name) = Self::label_name(self.peek()) {
+                    let first_ident = if let Some(name) = Self::data_component_name(self.peek()) {
                         let name = name.to_string();
                         let start_label = self.cur_start();
                         self.advance();
@@ -6855,13 +6971,14 @@ impl<'source> Parser<'source> {
                     } else {
                         return Err(self.error_here(strs(&["component name", "_"])));
                     };
-                    if matches!(self.peek(), Token::Identifier(_)) {
+                    if matches!(self.peek(), Token::Identifier(_) | Token::FieldIdentifier(_)) {
                         let name_start = self.cur_start();
-                        let local_ident = self.expect_identifier(&["component name"])?;
+                        let local_ident = self.expect_data_component_name()?;
                         let name_range: SourceRange = (name_start..self.prev_end).into();
                         (local_ident, Some(first_ident.0), name_range)
                     } else {
-                        (first_ident.0.clone(), Some(first_ident.0), first_ident.1)
+                        let label = first_ident.0.strip_prefix('_').unwrap_or(&first_ident.0).to_string();
+                        (first_ident.0, Some(label), first_ident.1)
                     }
                 };
 
@@ -8972,6 +9089,10 @@ impl<'source> Parser<'source> {
     /// labeled parameters and may be followed by one terminal `**rest`;
     /// `**rest` is terminal; `***rest` is terminal and exclusive.
     fn parse_selector_params(&mut self, end: Token) -> ParserResult<Vec<ParameterDef>> {
+        self.parse_selector_params_with_components(end, false)
+    }
+
+    fn parse_selector_params_with_components(&mut self, end: Token, data_components: bool) -> ParserResult<Vec<ParameterDef>> {
         self.skip_newlines();
         if self.peek() == &end {
             return Ok(Vec::new());
@@ -9069,7 +9190,11 @@ impl<'source> Parser<'source> {
                 });
             } else if self.eat(&Token::Underscore) {
                 let name_start = self.cur_start();
-                let name = self.expect_identifier(&["parameter name"])?;
+                let name = if data_components {
+                    self.expect_data_component_name()?
+                } else {
+                    self.expect_identifier(&["parameter name"])?
+                };
                 let name_range = (name_start..self.prev_end).into();
                 if any_labeled || positional_rest {
                     return Err(SyntaxError {
@@ -9098,9 +9223,13 @@ impl<'source> Parser<'source> {
                 // external labels when followed by an ordinary local name
                 // (`for key`). Calls already accept the same contextual label
                 // vocabulary through `label_name`.
-                let first_is_identifier = matches!(self.peek(), Token::Identifier(_));
+                let first_is_identifier = matches!(self.peek(), Token::Identifier(_)) || (data_components && matches!(self.peek(), Token::FieldIdentifier(_)));
                 let label_start = self.cur_start();
-                let first_ident = if let Some(name) = Self::label_name(self.peek()) {
+                let first_ident = if let Some(name) = if data_components {
+                    Self::data_component_name(self.peek())
+                } else {
+                    Self::label_name(self.peek())
+                } {
                     let name = name.to_string();
                     self.advance();
                     name
@@ -9108,9 +9237,13 @@ impl<'source> Parser<'source> {
                     return Err(self.error_here(strs(&["parameter name", "_", "*"])));
                 };
                 let label_range = (label_start..self.prev_end).into();
-                if matches!(self.peek(), Token::Identifier(_)) {
+                if matches!(self.peek(), Token::Identifier(_)) || (data_components && matches!(self.peek(), Token::FieldIdentifier(_))) {
                     let name_start = self.cur_start();
-                    let local_ident = self.expect_identifier(&["parameter name"])?;
+                    let local_ident = if data_components {
+                        self.expect_data_component_name()?
+                    } else {
+                        self.expect_identifier(&["parameter name"])?
+                    };
                     let name_range = (name_start..self.prev_end).into();
                     let label = first_ident;
                     any_labeled = true;
@@ -9150,8 +9283,13 @@ impl<'source> Parser<'source> {
                     None
                 };
                 any_labeled = true;
-                let label = Some(first_ident.clone());
-                if labels.insert(first_ident.clone(), label_range).is_some() {
+                let external = if data_components {
+                    first_ident.strip_prefix('_').unwrap_or(&first_ident).to_string()
+                } else {
+                    first_ident.clone()
+                };
+                let label = Some(external.clone());
+                if labels.insert(external, label_range).is_some() {
                     return Err(SyntaxError {
                         kind: SyntaxErrorKind::Message("duplicate parameter label in selector declaration".to_string()),
                         range: label_range.start..label_range.end,
@@ -11617,10 +11755,7 @@ impl<'source> Parser<'source> {
                 _ => unreachable!(),
             };
             let range = (start..self.prev_end).into();
-            return Ok(Expr::LexicalBlock(Box::new(crate::ast::LexicalBlock {
-                body: vec![stmt],
-                range,
-            })));
+            return Ok(Expr::LexicalBlock(Box::new(crate::ast::LexicalBlock { body: vec![stmt], range })));
         }
         self.parse_expr()
     }

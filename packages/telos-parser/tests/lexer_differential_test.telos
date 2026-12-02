@@ -44,7 +44,7 @@ fn verify(_ source: String, _ expected: List<ExpectedToken>) -> Unit {
 
 let suite = Suite("telos-parser.lexer-differential")
 
-suite.case("keywords and contextual words") || {
+fn runCase1() -> Unit {
   let source = "let const fn class data trait impl return true false if else while for break continue import from export expose self super in then as is and or not static construct throw try where type match native internal private protected module package foreign intrinsic primitive final abstract sealed enum var mut"
   verify(source, [
     ExpectedToken(TokenKind::Let, 0, 3),
@@ -102,7 +102,9 @@ suite.case("keywords and contextual words") || {
   ])
 }
 
-suite.case("operators and longest match") || {
+suite.case("keywords and contextual words") || { runCase1() }
+
+fn runCase2() -> Unit {
   let source = "# ( ) { #{ } [ ] = == === != < <= <=> > >= += -= *= /= %= ; : :: , . .. ..= ... -> <: |= =>> => ? ?? ?. ! @ @! + - * ** *** / ~/ % << >> & | ^ ~"
   verify(source, [
     ExpectedToken(TokenKind::Hash, 0, 1),
@@ -164,7 +166,9 @@ suite.case("operators and longest match") || {
   ])
 }
 
-suite.case("radix, exponents and suffixes") || {
+suite.case("operators and longest match") || { runCase2() }
+
+fn runCase3() -> Unit {
   let source = "0 0_0 0x_FF 0b101 0o17 .5 2.5 1e-3 20ms 2i 3j 4k 1..2 5.foo"
   verify(source, [
     ExpectedToken(TokenKind::Integer, 0, 1),
@@ -189,7 +193,9 @@ suite.case("radix, exponents and suffixes") || {
   ])
 }
 
-suite.case("identifier namespaces") || {
+suite.case("radix, exponents and suffixes") || { runCase3() }
+
+fn runCase4() -> Unit {
   let source = "plain _ _name __name __name__ mixed_123"
   verify(source, [
     ExpectedToken(TokenKind::Identifier, 0, 5),
@@ -202,7 +208,9 @@ suite.case("identifier namespaces") || {
   ])
 }
 
-suite.case("CRLF and bare CR trivia") || {
+suite.case("identifier namespaces") || { runCase4() }
+
+fn runCase5() -> Unit {
   let source = "a\r\nb\rc\r\n"
   verify(source, [
     ExpectedToken(TokenKind::Identifier, 0, 1),
@@ -214,7 +222,9 @@ suite.case("CRLF and bare CR trivia") || {
   ])
 }
 
-suite.case("operator continuation with comments") || {
+suite.case("CRLF and bare CR trivia") || { runCase5() }
+
+fn runCase6() -> Unit {
   let source = "a +\n // comment\n b\nc =\n d\n"
   verify(source, [
     ExpectedToken(TokenKind::Identifier, 0, 1),
@@ -229,7 +239,9 @@ suite.case("operator continuation with comments") || {
   ])
 }
 
-suite.case("type closers and statement newlines") || {
+suite.case("operator continuation with comments") || { runCase6() }
+
+fn runCase7() -> Unit {
   let source = "List<Int>\nList<List<Int>>\na >\n b\n"
   verify(source, [
     ExpectedToken(TokenKind::Identifier, 0, 4),
@@ -253,7 +265,9 @@ suite.case("type closers and statement newlines") || {
   ])
 }
 
-suite.case("openers and separators") || {
+suite.case("type closers and statement newlines") || { runCase7() }
+
+fn runCase8() -> Unit {
   let source = "f(\n 1,\n 2\n)\n{\n x:\n 3\n}\n"
   verify(source, [
     ExpectedToken(TokenKind::Identifier, 0, 1),
@@ -275,7 +289,9 @@ suite.case("openers and separators") || {
   ])
 }
 
-suite.case("strings and Unicode characters") || {
+suite.case("openers and separators") || { runCase8() }
+
+fn runCase9() -> Unit {
   let source = "\"İstanbul\" '\\u{03BB}' 'λ' \"a\\nb\\t\""
   verify(source, [
     ExpectedToken(TokenKind::StringLiteral, 0, 11),
@@ -286,7 +302,9 @@ suite.case("strings and Unicode characters") || {
   ])
 }
 
-suite.case("quoted and selector symbols") || {
+suite.case("strings and Unicode characters") || { runCase9() }
+
+fn runCase10() -> Unit {
   let source = "#\"a b\" #render(_,debug: _) #[_]=(_)"
   verify(source, [
     ExpectedToken(TokenKind::QuotedSymbol, 0, 6),
@@ -311,7 +329,9 @@ suite.case("quoted and selector symbols") || {
   ])
 }
 
-suite.case("interpolated and multiline literals") || {
+suite.case("quoted and selector symbols") || { runCase10() }
+
+fn runCase11() -> Unit {
   let source = "\"x\\(f(1))y\"\n\"\"\"\n  alpha\n  beta\n  \"\"\""
   verify(source, [
     ExpectedToken(TokenKind::InterpolatedString, 0, 11),
@@ -321,7 +341,9 @@ suite.case("interpolated and multiline literals") || {
   ])
 }
 
-suite.case("shebang and documentation") || {
+suite.case("interpolated and multiline literals") || { runCase11() }
+
+fn runCase12() -> Unit {
   let source = "#!/usr/bin/env telos\n//! module\n/// item\nfn x() -> Int = 1\n/* block */\n"
   verify(source, [
     ExpectedToken(TokenKind::Newline, 20, 21),
@@ -341,7 +363,9 @@ suite.case("shebang and documentation") || {
   ])
 }
 
-suite.case("physical EOF after whitespace") || {
+suite.case("shebang and documentation") || { runCase12() }
+
+fn runCase13() -> Unit {
   let source = "a   \t"
   verify(source, [
     ExpectedToken(TokenKind::Identifier, 0, 1),
@@ -349,11 +373,15 @@ suite.case("physical EOF after whitespace") || {
   ])
 }
 
-suite.case("empty input") || {
+suite.case("physical EOF after whitespace") || { runCase13() }
+
+fn runCase14() -> Unit {
   let source = ""
   verify(source, [
     ExpectedToken(TokenKind::Eof, -1, -1),
   ])
 }
+
+suite.case("empty input") || { runCase14() }
 
 export suite

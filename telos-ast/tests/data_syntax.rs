@@ -458,3 +458,41 @@ fn associated_type_data_uses_the_same_typed_retirement_fix() {
     assert_eq!(class.associated_type_data.len(), 1);
     assert_eq!(class.associated_type_data[0].name, "State");
 }
+
+#[test]
+fn slot_only_components_have_independent_constructor_labels() {
+    let program = parse_source("data Hidden(_ _pos: Int, _secret: Int, alias _other: Int)\n", 0).unwrap();
+    let Statement::Data(def) = &program.statements[0] else {
+        panic!("data declaration")
+    };
+    let components = def.components().unwrap();
+    assert_eq!(components[0].local_name, "_pos");
+    assert_eq!(components[0].external_label, None);
+    assert_eq!(components[1].local_name, "_secret");
+    assert_eq!(components[1].external_label.as_deref(), Some("secret"));
+    assert_eq!(components[2].local_name, "_other");
+    assert_eq!(components[2].external_label.as_deref(), Some("alias"));
+}
+
+#[test]
+fn slot_only_case_payloads_retain_constructor_labels() {
+    let program = parse_source(
+        "data Payload { Tuple(_ visible: Int, _ _pos: Int, _secret: Int) Record { _secret: Int, visible: Int } }",
+        0,
+    )
+    .unwrap();
+    let Statement::Data(def) = &program.statements[0] else {
+        panic!("data declaration");
+    };
+    let cases = def.cases().unwrap();
+    let telos_ast::ast::CasePayloadSyntax::Tuple { parameters, .. } = &cases[0].payload else {
+        panic!("tuple payload");
+    };
+    assert_eq!(parameters[1].name, "_pos");
+    assert_eq!(parameters[1].label, None);
+    assert_eq!(parameters[2].name, "_secret");
+    assert_eq!(parameters[2].label.as_deref(), Some("secret"));
+    let record = cases[1].record_components().unwrap();
+    assert_eq!(record[0].local_name, "_secret");
+    assert_eq!(record[0].external_label.as_deref(), Some("secret"));
+}

@@ -342,9 +342,6 @@ impl<'input> Lexer<'input> {
             if suffix.is_empty() {
                 return Ok(token);
             }
-            if suffix.len() > 1 && matches!(suffix.as_bytes()[0], b'i' | b'j' | b'k') {
-                return Err(LexicalError::NumericLiteral(start..self.pos));
-            }
             let coefficient = match token {
                 Token::Int { digits, radix } => crate::token::ImaginaryCoefficient::Int { digits, radix },
                 Token::Float(value) => crate::token::ImaginaryCoefficient::Float(value),
@@ -403,7 +400,7 @@ impl<'input> Lexer<'input> {
                 return Err(LexicalError::NumericLiteral(start..self.pos));
             }
             let mut exponent = None;
-            if matches!(self.peek_at(0), Some(b'e' | b'E')) {
+            if self.has_exponent_ahead() {
                 exponent = Some(self.scan_exponent()?);
             }
             let raw_str = format!("0.{}", frac);
@@ -479,7 +476,14 @@ impl<'input> Lexer<'input> {
             frac_part = Some(frac);
         }
 
-        let has_exp = matches!(self.peek_at(0), Some(b'e' | b'E'));
+        let has_exp = self.has_exponent_ahead();
+        if !has_exp && matches!(self.peek_at(0), Some(b'e' | b'E')) && matches!(self.peek_at(1), Some(b'+' | b'-')) {
+            // `e+` / `e-` is unambiguously an attempted exponent, not a
+            // suffix followed by an operator. Consume the exponent introducer
+            // and sign so the caller reports one atomic malformed literal.
+            self.pos += 2;
+            return Err(LexicalError::NumericLiteral(start..self.pos));
+        }
         let mut exponent = None;
         if has_exp {
             exponent = Some(self.scan_exponent()?);
@@ -551,6 +555,14 @@ impl<'input> Lexer<'input> {
             }
         }
         Ok(digits)
+    }
+
+    /// Returns whether `e`/`E` at the current offset begins a valid decimal exponent
+    /// (`e`/`E` followed by a digit, or `+`/`-` followed by a digit).
+    /// Otherwise `e`/`E` starts an ordinary numeric suffix identifier (e.g. `5eur`).
+    fn has_exponent_ahead(&self) -> bool {
+        matches!(self.peek_at(0), Some(b'e' | b'E'))
+            && (matches!(self.peek_at(1), Some(b'0'..=b'9')) || (matches!(self.peek_at(1), Some(b'+' | b'-')) && matches!(self.peek_at(2), Some(b'0'..=b'9'))))
     }
 
     /// Scans decimal exponent `e[+-]?digits`.

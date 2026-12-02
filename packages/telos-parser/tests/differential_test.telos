@@ -7,7 +7,7 @@ from .normalize_expression import normalizeExpression(_)
 
 let suite = Suite("telos-parser.differential")
 
-suite.case("a + b * c") || {
+fn runCase1() -> Unit {
   let output = parseExpression(SourceDocument("a + b * c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -19,7 +19,9 @@ suite.case("a + b * c") || {
   }
 }
 
-suite.case("(a + b) * c") || {
+suite.case("a + b * c") || { runCase1() }
+
+fn runCase2() -> Unit {
   let output = parseExpression(SourceDocument("(a + b) * c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -31,7 +33,9 @@ suite.case("(a + b) * c") || {
   }
 }
 
-suite.case("a - b - c") || {
+suite.case("(a + b) * c") || { runCase2() }
+
+fn runCase3() -> Unit {
   let output = parseExpression(SourceDocument("a - b - c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -43,7 +47,9 @@ suite.case("a - b - c") || {
   }
 }
 
-suite.case("a ** b ** c") || {
+suite.case("a - b - c") || { runCase3() }
+
+fn runCase4() -> Unit {
   let output = parseExpression(SourceDocument("a ** b ** c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -55,7 +61,9 @@ suite.case("a ** b ** c") || {
   }
 }
 
-suite.case("-a ** b") || {
+suite.case("a ** b ** c") || { runCase4() }
+
+fn runCase5() -> Unit {
   let output = parseExpression(SourceDocument("-a ** b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -67,7 +75,9 @@ suite.case("-a ** b") || {
   }
 }
 
-suite.case("a ** -b") || {
+suite.case("-a ** b") || { runCase5() }
+
+fn runCase6() -> Unit {
   let output = parseExpression(SourceDocument("a ** -b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -79,7 +89,9 @@ suite.case("a ** -b") || {
   }
 }
 
-suite.case("not a and b or c") || {
+suite.case("a ** -b") || { runCase6() }
+
+fn runCase7() -> Unit {
   let output = parseExpression(SourceDocument("not a and b or c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -91,7 +103,9 @@ suite.case("not a and b or c") || {
   }
 }
 
-suite.case("a | b ^ c & d") || {
+suite.case("not a and b or c") || { runCase7() }
+
+fn runCase8() -> Unit {
   let output = parseExpression(SourceDocument("a | b ^ c & d"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -103,7 +117,9 @@ suite.case("a | b ^ c & d") || {
   }
 }
 
-suite.case("a << b + c") || {
+suite.case("a | b ^ c & d") || { runCase8() }
+
+fn runCase9() -> Unit {
   let output = parseExpression(SourceDocument("a << b + c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -115,7 +131,9 @@ suite.case("a << b + c") || {
   }
 }
 
-suite.case("a + b << c") || {
+suite.case("a << b + c") || { runCase9() }
+
+fn runCase10() -> Unit {
   let output = parseExpression(SourceDocument("a + b << c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -127,7 +145,9 @@ suite.case("a + b << c") || {
   }
 }
 
-suite.case("a == b < c") || {
+suite.case("a + b << c") || { runCase10() }
+
+fn runCase11() -> Unit {
   let output = parseExpression(SourceDocument("a == b < c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -139,7 +159,9 @@ suite.case("a == b < c") || {
   }
 }
 
-suite.case("a < b <= c") || {
+suite.case("a == b < c") || { runCase11() }
+
+fn runCase12() -> Unit {
   let output = parseExpression(SourceDocument("a < b <= c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -151,7 +173,9 @@ suite.case("a < b <= c") || {
   }
 }
 
-suite.case("a matches b") || {
+suite.case("a < b <= c") || { runCase12() }
+
+fn runCase13() -> Unit {
   let output = parseExpression(SourceDocument("a matches b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -163,7 +187,9 @@ suite.case("a matches b") || {
   }
 }
 
-suite.case("a understands b < c") || {
+suite.case("a matches b") || { runCase13() }
+
+fn runCase14() -> Unit {
   let output = parseExpression(SourceDocument("a understands b < c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -175,7 +201,9 @@ suite.case("a understands b < c") || {
   }
 }
 
-suite.case("a + b .. c * d") || {
+suite.case("a understands b < c") || { runCase14() }
+
+fn runCase15() -> Unit {
   let output = parseExpression(SourceDocument("a + b .. c * d"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -187,7 +215,9 @@ suite.case("a + b .. c * d") || {
   }
 }
 
-suite.case("a ..= b + c") || {
+suite.case("a + b .. c * d") || { runCase15() }
+
+fn runCase16() -> Unit {
   let output = parseExpression(SourceDocument("a ..= b + c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -199,7 +229,9 @@ suite.case("a ..= b + c") || {
   }
 }
 
-suite.case(".. b") || {
+suite.case("a ..= b + c") || { runCase16() }
+
+fn runCase17() -> Unit {
   let output = parseExpression(SourceDocument(".. b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -211,7 +243,9 @@ suite.case(".. b") || {
   }
 }
 
-suite.case("a ..") || {
+suite.case(".. b") || { runCase17() }
+
+fn runCase18() -> Unit {
   let output = parseExpression(SourceDocument("a .."))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -223,7 +257,9 @@ suite.case("a ..") || {
   }
 }
 
-suite.case("a .. == b") || {
+suite.case("a ..") || { runCase18() }
+
+fn runCase19() -> Unit {
   let output = parseExpression(SourceDocument("a .. == b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -235,7 +271,9 @@ suite.case("a .. == b") || {
   }
 }
 
-suite.case("a in b") || {
+suite.case("a .. == b") || { runCase19() }
+
+fn runCase20() -> Unit {
   let output = parseExpression(SourceDocument("a in b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -247,7 +285,9 @@ suite.case("a in b") || {
   }
 }
 
-suite.case("a not in b") || {
+suite.case("a in b") || { runCase20() }
+
+fn runCase21() -> Unit {
   let output = parseExpression(SourceDocument("a not in b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -259,7 +299,9 @@ suite.case("a not in b") || {
   }
 }
 
-suite.case("a is in b") || {
+suite.case("a not in b") || { runCase21() }
+
+fn runCase22() -> Unit {
   let output = parseExpression(SourceDocument("a is in b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -271,7 +313,9 @@ suite.case("a is in b") || {
   }
 }
 
-suite.case("a is! in b") || {
+suite.case("a is in b") || { runCase22() }
+
+fn runCase23() -> Unit {
   let output = parseExpression(SourceDocument("a is! in b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -283,7 +327,9 @@ suite.case("a is! in b") || {
   }
 }
 
-suite.case("a is not in b") || {
+suite.case("a is! in b") || { runCase23() }
+
+fn runCase24() -> Unit {
   let output = parseExpression(SourceDocument("a is not in b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -295,7 +341,9 @@ suite.case("a is not in b") || {
   }
 }
 
-suite.case("a is! not in b") || {
+suite.case("a is not in b") || { runCase24() }
+
+fn runCase25() -> Unit {
   let output = parseExpression(SourceDocument("a is! not in b"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -307,7 +355,9 @@ suite.case("a is! not in b") || {
   }
 }
 
-suite.case("a in b + c") || {
+suite.case("a is! not in b") || { runCase25() }
+
+fn runCase26() -> Unit {
   let output = parseExpression(SourceDocument("a in b + c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -319,7 +369,9 @@ suite.case("a in b + c") || {
   }
 }
 
-suite.case("a.b.c") || {
+suite.case("a in b + c") || { runCase26() }
+
+fn runCase27() -> Unit {
   let output = parseExpression(SourceDocument("a.b.c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -331,7 +383,9 @@ suite.case("a.b.c") || {
   }
 }
 
-suite.case("a.b(1, label: c)") || {
+suite.case("a.b.c") || { runCase27() }
+
+fn runCase28() -> Unit {
   let output = parseExpression(SourceDocument("a.b(1, label: c)"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -343,7 +397,9 @@ suite.case("a.b(1, label: c)") || {
   }
 }
 
-suite.case("f(x, y)") || {
+suite.case("a.b(1, label: c)") || { runCase28() }
+
+fn runCase29() -> Unit {
   let output = parseExpression(SourceDocument("f(x, y)"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -355,7 +411,9 @@ suite.case("f(x, y)") || {
   }
 }
 
-suite.case("a[1, default: b]") || {
+suite.case("f(x, y)") || { runCase29() }
+
+fn runCase30() -> Unit {
   let output = parseExpression(SourceDocument("a[1, default: b]"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -367,7 +425,9 @@ suite.case("a[1, default: b]") || {
   }
 }
 
-suite.case("factory().items[0].value") || {
+suite.case("a[1, default: b]") || { runCase30() }
+
+fn runCase31() -> Unit {
   let output = parseExpression(SourceDocument("factory().items[0].value"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -379,7 +439,9 @@ suite.case("factory().items[0].value") || {
   }
 }
 
-suite.case("f(a + b, label: c * d)") || {
+suite.case("factory().items[0].value") || { runCase31() }
+
+fn runCase32() -> Unit {
   let output = parseExpression(SourceDocument("f(a + b, label: c * d)"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -391,7 +453,9 @@ suite.case("f(a + b, label: c * d)") || {
   }
 }
 
-suite.case("true and false") || {
+suite.case("f(a + b, label: c * d)") || { runCase32() }
+
+fn runCase33() -> Unit {
   let output = parseExpression(SourceDocument("true and false"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostic: " + output.diagnostics.at(0).message)
@@ -402,5 +466,7 @@ suite.case("true and false") || {
     throw Error("expected " + expected + ", got " + actual)
   }
 }
+
+suite.case("true and false") || { runCase33() }
 
 export suite

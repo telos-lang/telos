@@ -1473,6 +1473,11 @@ impl StructuralHash for Pattern {
                 2u16.hash_structure(state);
                 name.hash_structure(state);
             }
+            Self::TypeTest { name, target, .. } => {
+                10u16.hash_structure(state);
+                name.hash_structure(state);
+                target.hash_structure(state);
+            }
             Self::Tuple { entries, range: _ } => {
                 3u16.hash_structure(state);
                 entries.hash_structure(state);
@@ -1485,6 +1490,11 @@ impl StructuralHash for Pattern {
             Self::Variant(value0) => {
                 5u16.hash_structure(state);
                 value0.hash_structure(state);
+            }
+            Self::QualifiedProduct { target, shape, .. } => {
+                9u16.hash_structure(state);
+                target.hash_structure(state);
+                shape.hash_structure(state);
             }
             Self::Or { alternatives, range: _ } => {
                 6u16.hash_structure(state);
@@ -1944,7 +1954,11 @@ impl StructuralHash for CallableReferenceTarget {
                 receiver.hash_structure(state);
                 member.hash_structure(state);
             }
-            Self::Unbound { receiver, member, separator_range: _ } => {
+            Self::Unbound {
+                receiver,
+                member,
+                separator_range: _,
+            } => {
                 3u16.hash_structure(state);
                 receiver.hash_structure(state);
                 member.hash_structure(state);

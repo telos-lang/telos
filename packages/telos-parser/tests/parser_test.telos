@@ -25,7 +25,7 @@ from telos_parser import (
 
 let suite = Suite("telos-parser.parser")
 
-suite.case("Pratt precedence and typed arena") || {
+fn runCase1() -> Unit {
   let output = parseExpression(SourceDocument("a + b * c"))
   if output.diagnostics.size != 0 {
     throw Error("unexpected parse diagnostics")
@@ -52,7 +52,9 @@ suite.case("Pratt precedence and typed arena") || {
   }
 }
 
-suite.case("postfix chaining") || {
+suite.case("Pratt precedence and typed arena") || { runCase1() }
+
+fn runCase2() -> Unit {
   let output = parseExpression(SourceDocument("source.tokens.at(0).kind"))
   if output.diagnostics.size != 0 {
     throw Error("postfix parse")
@@ -72,7 +74,9 @@ suite.case("postfix chaining") || {
   }
 }
 
-suite.case("nested type applications split shift token") || {
+suite.case("postfix chaining") || { runCase2() }
+
+fn runCase3() -> Unit {
   let output = parseType(SourceDocument("Map<String, List<Int>>"))
   if output.diagnostics.size != 0 {
     throw Error("nested generic arguments")
@@ -99,7 +103,9 @@ suite.case("nested type applications split shift token") || {
   }
 }
 
-suite.case("sum contract preserved as syntactic component candidate") || {
+suite.case("nested type applications split shift token") || { runCase3() }
+
+fn runCase4() -> Unit {
   let output = parseModule(SourceDocument("data Event {\nsource: Source\nCreated(_ entity: Entity, source: Source)\n}\n"))
   if output.diagnostics.size != 0 {
     throw Error("data grammar")
@@ -142,7 +148,9 @@ suite.case("sum contract preserved as syntactic component candidate") || {
   }
 }
 
-suite.case("qualified variant patterns") || {
+suite.case("sum contract preserved as syntactic component candidate") || { runCase4() }
+
+fn runCase5() -> Unit {
   let output = parsePattern(SourceDocument("Option::Some(value)"))
   if output.diagnostics.size != 0 {
     throw Error("qualified pattern")
@@ -159,7 +167,9 @@ suite.case("qualified variant patterns") || {
   }
 }
 
-suite.case("lexical and parser errors survive recovery") || {
+suite.case("qualified variant patterns") || { runCase5() }
+
+fn runCase6() -> Unit {
   let output = parseModule(SourceDocument("let x =\nlet y = 3\n$\n"))
   if output.diagnostics.size < 2 {
     throw Error("both phases must report errors")
@@ -169,7 +179,9 @@ suite.case("lexical and parser errors survive recovery") || {
   }
 }
 
-suite.case("selector slots are not expression operands") || {
+suite.case("lexical and parser errors survive recovery") || { runCase6() }
+
+fn runCase7() -> Unit {
   let output = parseSelector(SourceDocument("#render(_, debug: _)"))
   if output.diagnostics.size != 0 {
     throw Error("selector grammar")
@@ -191,7 +203,9 @@ suite.case("selector slots are not expression operands") || {
   }
 }
 
-suite.case("bound, associated, hash-qualified references") || {
+suite.case("selector slots are not expression operands") || { runCase7() }
+
+fn runCase8() -> Unit {
   let bound = parseExpression(SourceDocument("&object.render(...)"))
   if bound.diagnostics.size != 0 {
     throw Error("bound reference")
@@ -234,7 +248,9 @@ suite.case("bound, associated, hash-qualified references") || {
   }
 }
 
-suite.case("getter, zero-argument method, setter and whole family differ") || {
+suite.case("bound, associated, hash-qualified references") || { runCase8() }
+
+fn runCase9() -> Unit {
   let getter = parseSelector(SourceDocument("#value"))
   let method = parseSelector(SourceDocument("#value()"))
   let setter = parseSelector(SourceDocument("#value=(_)"))
@@ -253,7 +269,9 @@ suite.case("getter, zero-argument method, setter and whole family differ") || {
   }
 }
 
-suite.case("structured function declaration and body") || {
+suite.case("getter, zero-argument method, setter and whole family differ") || { runCase9() }
+
+fn runCase10() -> Unit {
   let output = parseModule(SourceDocument("export fn sum(_ a: Int, _ b: Int) -> Int = a + b"))
   if output.diagnostics.size != 0 or output.root.size != 1 {
     throw Error("function parse")
@@ -270,7 +288,9 @@ suite.case("structured function declaration and body") || {
   }
 }
 
-suite.case("closure parameter lanes use closure-specific shorthand") || {
+suite.case("structured function declaration and body") || { runCase10() }
+
+fn runCase11() -> Unit {
   let output = parseExpression(SourceDocument("|doc: Document, _ debug: Bool| { doc }"))
   if output.diagnostics.size != 0 {
     throw Error("closure grammar")
@@ -293,7 +313,9 @@ suite.case("closure parameter lanes use closure-specific shorthand") || {
   }
 }
 
-suite.case("record types preserve optional fields and typed remainder") || {
+suite.case("closure parameter lanes use closure-specific shorthand") || { runCase11() }
+
+fn runCase12() -> Unit {
   let output = parseType(SourceDocument("{ name: String, count?: Int, **: Bool }"))
   if output.diagnostics.size != 0 {
     throw Error("record type")
@@ -316,7 +338,9 @@ suite.case("record types preserve optional fields and typed remainder") || {
   }
 }
 
-suite.case("record literals and explicit product tuple labels") || {
+suite.case("record types preserve optional fields and typed remainder") || { runCase12() }
+
+fn runCase13() -> Unit {
   let record = parseExpression(SourceDocument("{ name: \"x\", count: 2 }"))
   if record.diagnostics.size != 0 {
     throw Error("record expression")
@@ -347,7 +371,9 @@ suite.case("record literals and explicit product tuple labels") || {
   }
 }
 
-suite.case("accessor patterns do not collapse to setters") || {
+suite.case("record literals and explicit product tuple labels") || { runCase13() }
+
+fn runCase14() -> Unit {
   let named = parseSelector(SourceDocument("#value="))
   let bracket = parseSelector(SourceDocument("#[...]="))
   if named.diagnostics.size != 0 or bracket.diagnostics.size != 0 {
@@ -361,7 +387,9 @@ suite.case("accessor patterns do not collapse to setters") || {
   }
 }
 
-suite.case("reference receiver may contain grouped and indexed expressions") || {
+suite.case("accessor patterns do not collapse to setters") || { runCase14() }
+
+fn runCase15() -> Unit {
   let output = parseExpression(SourceDocument("&(factory())[0].render(_)"))
   if output.diagnostics.size != 0 {
     throw Error("compound reference receiver")
@@ -376,5 +404,7 @@ suite.case("reference receiver may contain grouped and indexed expressions") || 
     _ => { throw Error("bound reference") }
   }
 }
+
+suite.case("reference receiver may contain grouped and indexed expressions") || { runCase15() }
 
 export suite
