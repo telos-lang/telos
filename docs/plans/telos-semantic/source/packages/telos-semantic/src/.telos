@@ -118,7 +118,7 @@ from .types import (
 )
 from .query import RelationKind, QueryKey, AnalysisBlock, Analysis
 from .module_link import ModuleSurface
-from .index import PackageDependencyEdge, PackageIndex, indexPackageWithAllocator(_, _), indexPackage(_)
+from .index import PackageDependencyEdge, PackageIndexMetrics, PackageIndex, indexPackageWithAllocator(_, _), indexPackage(_)
 from .analysis import PackageAnalysis
 from .workspace import SemanticConfig, SemanticWorkspace
 from .signature import (
@@ -126,8 +126,14 @@ from .signature import (
   ConstraintObligationSource,
   FunctionSignature,
   FunctionSignatureEntry,
+  FunctionSignatureMetrics,
   FunctionSignatureAuthority,
   buildFunctionSignatureAuthority(_, _, _),
+  MemberSignature,
+  MemberSignatureEntry,
+  MemberSignatureMetrics,
+  MemberSignatureAuthority,
+  buildMemberSignatureAuthority(_, _, _),
 )
 from .workspace_graph import (
   WorkspacePackageKind,
@@ -135,6 +141,7 @@ from .workspace_graph import (
   WorkspacePackageInput,
   WorkspacePackageIndex,
   ExternalModuleBindings,
+  WorkspaceIndexMetrics,
   WorkspaceIndex,
   indexWorkspace(_),
 )
@@ -250,6 +257,7 @@ export (
   Analysis,
   ModuleSurface,
   PackageDependencyEdge,
+  PackageIndexMetrics,
   PackageIndex,
   indexPackageWithAllocator(_, _),
   indexPackage(_),
@@ -267,6 +275,7 @@ export (
   WorkspacePackageInput,
   WorkspacePackageIndex,
   ExternalModuleBindings,
+  WorkspaceIndexMetrics,
   WorkspaceIndex,
   indexWorkspace(_),
   CanonicalDeclarationLocator,
