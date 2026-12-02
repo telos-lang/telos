@@ -4,3 +4,4 @@ expose .type_elaboration_test
 expose .relation_test
 expose .workspace_test
 expose .authority_test
+expose .substitution_test
