@@ -18,9 +18,12 @@ from .alias import (
   TypeAliasTemplateAuthority,
   buildTypeAliasAuthority(_),
 )
+from .parameter_domain import (
+  TypeParameterDomainAuthority,
+  buildTypeParameterDomainAuthority(_, _),
+)
 from .elaborate import (
   TypeElaborationAuthority,
-  workspaceTypeElaborationAuthority(_, _, _, _),
   elaborateType(_, _, _, _, _, _, _),
 )
 
@@ -58,23 +61,11 @@ fn readyTemplate(
   None
 }
 
-fn authorityWithAliases(
-  _ base: TypeElaborationAuthority,
-  _ aliases: TypeAliasTemplateAuthority,
-) -> TypeElaborationAuthority {
-  TypeElaborationAuthority(
-    base.externalBindings,
-    base.preludeBindings,
-    base.core,
-    base.parameterDomains,
-    aliases,
-  )
-}
-
 fn formTemplate(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
+  _ parameterDomains: TypeParameterDomainAuthority,
   _ aliases: TypeAliasTemplateAuthority,
   _ definition: TypeAliasDefinition,
 ) -> Analysis<TypeAliasTemplate> {
@@ -120,11 +111,15 @@ fn formTemplate(
     }
   }
 
-  const baseAuthority = workspaceTypeElaborationAuthority(
-    workspace,
-    workspaceAuthority,
-    definition.packageId,
-    definition.moduleId,
+  const authority = TypeElaborationAuthority(
+    workspace.bindingsFor(
+      definition.packageId,
+      definition.moduleId,
+    ),
+    workspaceAuthority.preludeBindings,
+    workspaceAuthority.core,
+    parameterDomains,
+    aliases,
   )
 
   match elaborateType(
@@ -133,7 +128,7 @@ fn formTemplate(
     workspace.allDeclarations,
     store,
     declaration.typeParameters,
-    authorityWithAliases(baseAuthority, aliases),
+    authority,
     definition.body,
   ) {
     Analysis::Ready(body) => {
@@ -169,6 +164,7 @@ fn finalEntry(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
+  _ parameterDomains: TypeParameterDomainAuthority,
   _ ready: List<TypeAliasTemplateEntry>,
   _ sourceEntry: TypeAliasEntry,
 ) -> TypeAliasTemplateEntry {
@@ -201,6 +197,7 @@ fn finalEntry(
               workspace,
               workspaceAuthority,
               store,
+              parameterDomains,
               TypeAliasTemplateAuthority(ready),
               definition,
             ),
@@ -215,10 +212,11 @@ fn finalEntry(
 /// At most one additional dependency layer can become ready per round, so
 /// alias-count + 1 rounds are sufficient for every acyclic alias graph. Any
 /// unresolved strongly connected component remains Blocked.
-export fn buildTypeAliasTemplateAuthority(
+export fn buildTypeAliasTemplateAuthorityWithDomains(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
+  _ parameterDomains: TypeParameterDomainAuthority,
 ) -> TypeAliasTemplateAuthority {
   const source = buildTypeAliasAuthority(workspace)
   const ready = List<TypeAliasTemplateEntry>()
@@ -239,6 +237,7 @@ export fn buildTypeAliasTemplateAuthority(
               workspace,
               workspaceAuthority,
               store,
+              parameterDomains,
               TypeAliasTemplateAuthority(ready),
               definition,
             )
@@ -267,6 +266,7 @@ export fn buildTypeAliasTemplateAuthority(
       workspace,
       workspaceAuthority,
       store,
+      parameterDomains,
       ready,
       source.entries.at(index),
     ))
@@ -274,4 +274,23 @@ export fn buildTypeAliasTemplateAuthority(
   }
 
   TypeAliasTemplateAuthority(entries)
+}
+
+/// Convenience builder for callers that do not already own parameter-domain
+/// authority. WorkspaceTypeAuthority should prefer the WithDomains form.
+export fn buildTypeAliasTemplateAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> TypeAliasTemplateAuthority {
+  const parameterDomains = buildTypeParameterDomainAuthority(
+    workspace,
+    workspaceAuthority,
+  )
+  buildTypeAliasTemplateAuthorityWithDomains(
+    workspace,
+    workspaceAuthority,
+    store,
+    parameterDomains,
+  )
 }
