@@ -1,59 +1,13 @@
-//! Declaration-owned source obligations from where clauses.
-//!
-//! These products preserve semantic owner identity and parser type anchors.
-//! Relation/conformance elaboration is a later query and must not be confused
-//! with callable signature formation.
+//! Signature-facing re-export of general constraint source products.
 
-from telos_parser import (
-  ConstraintRelation,
-  ConstraintSyntax,
-  Span,
-  TypeId,
+from ..constraint import (
+  ConstraintRelationKind,
+  ConstraintObligationSource,
+  constraintSources(_),
 )
 
-export data ConstraintRelationKind {
-  Classification
-  Subtype
-  Equivalent
-  Conformance
-}
-
-export data ConstraintObligationSource(
-  _ subject: TypeId,
-  _ relation: ConstraintRelationKind,
-  _ terms: List<TypeId>,
-  _ span: Span,
+export (
+  ConstraintRelationKind,
+  ConstraintObligationSource,
+  constraintSources(_),
 )
-
-fn relationKind(
-  _ relation: ConstraintRelation,
-) -> ConstraintRelationKind {
-  match relation {
-    ConstraintRelation::Classification =>
-      ConstraintRelationKind::Classification
-    ConstraintRelation::Subtype =>
-      ConstraintRelationKind::Subtype
-    ConstraintRelation::Equivalent =>
-      ConstraintRelationKind::Equivalent
-    ConstraintRelation::Conformance =>
-      ConstraintRelationKind::Conformance
-  }
-}
-
-export fn constraintSources(
-  _ constraints: List<ConstraintSyntax>,
-) -> List<ConstraintObligationSource> {
-  const result = List<ConstraintObligationSource>()
-  let mut index = 0
-  while index < constraints.size {
-    const constraint = constraints.at(index)
-    result.append(ConstraintObligationSource(
-      constraint.subject,
-      relationKind(constraint.relation),
-      constraint.terms,
-      constraint.span,
-    ))
-    index = index + 1
-  }
-  result
-}
