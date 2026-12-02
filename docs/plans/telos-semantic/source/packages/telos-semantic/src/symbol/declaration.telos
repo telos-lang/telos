@@ -1,0 +1,53 @@
+//! Declaration heads formed before body analysis.
+
+from telos_parser import (
+  ItemId,
+  MemberId,
+  Span,
+)
+from ..identity import DeclarationId, ModuleId, ScopeId
+from .generic import TypeParameterHead
+
+export data DeclarationKind {
+  Class
+  Trait
+  Protocol
+  Object
+  Data
+  Variant
+  Function
+  Implementation
+  Type
+  Member
+}
+
+export data DeclarationPublication {
+  Local
+  Exported
+}
+
+/// Anonymous declarations are first-class and never receive fabricated names.
+export data DeclarationName {
+  Named(_ value: String)
+  Anonymous
+}
+
+/// Parser provenance for a semantic declaration.
+export data DeclarationSource {
+  /// Exact declaration node plus the outer source item carrying attributes.
+  Item(_ declaration: ItemId, _ source: ItemId)
+  Member(_ member: MemberId)
+  DataVariant(_ owner: ItemId, _ ordinal: Int)
+}
+
+export data DeclarationHead(
+  _ id: DeclarationId,
+  _ declarationKind: DeclarationKind,
+  _ declarationName: DeclarationName,
+  _ publication: DeclarationPublication,
+  _ moduleId: ModuleId,
+  _ scope: ScopeId,
+  _ typeParameters: List<TypeParameterHead>,
+  _ source: DeclarationSource,
+  _ span: Span,
+)

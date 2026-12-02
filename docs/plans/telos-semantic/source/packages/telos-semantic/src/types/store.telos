@@ -1,0 +1,549 @@
+//! Canonical semantic type and record-row storage.
+
+from ..identity import (
+  DeclarationId,
+  SemanticTypeId,
+  RecordRowId,
+  TypeParameterId,
+)
+from .type import (
+  TupleRemainder,
+  TupleElement,
+  TupleType,
+  CallableRest,
+  CallableParameter,
+  CallableType,
+  SemanticType,
+)
+from .row import (
+  SemanticFieldKey,
+  RecordFieldPresence,
+  AnonymousRecordRemainder,
+  RecordRowTail,
+  RecordField,
+  RecordRow,
+  RecordRowFormationError,
+  RecordRowFormation,
+)
+
+export data TypeStoreMetrics(
+  _ nodeCount: Int,
+  _ rowCount: Int,
+  _ internHits: Int,
+  _ internMisses: Int,
+  _ rowInternHits: Int,
+  _ rowInternMisses: Int,
+)
+
+/// Generation-owned canonical type store.
+///
+/// C2 performs representation-safe structural canonicalization. Relation-aware
+/// subtype/supertype redundancy is deliberately deferred to C3.
+export class TypeStore {
+  _nodes: List<SemanticType>
+  _keys: List<String>
+  _rows: List<RecordRow>
+  _rowKeys: List<String>
+  mut _internHits: Int
+  mut _internMisses: Int
+  mut _rowInternHits: Int
+  mut _rowInternMisses: Int
+
+  init Self() {
+    _nodes = List<SemanticType>()
+    _keys = List<String>()
+    _rows = List<RecordRow>()
+    _rowKeys = List<String>()
+    _internHits = 0
+    _internMisses = 0
+    _rowInternHits = 0
+    _rowInternMisses = 0
+
+    _nodes.append(SemanticType::Any)
+    _keys.append("A")
+    _nodes.append(SemanticType::Never)
+    _keys.append("N")
+    _nodes.append(SemanticType::Dynamic)
+    _keys.append("D")
+    _nodes.append(SemanticType::Error)
+    _keys.append("E")
+  }
+
+  size -> Int = _nodes.size
+  rowCount -> Int = _rows.size
+
+  metrics -> TypeStoreMetrics =
+    TypeStoreMetrics(
+      _nodes.size,
+      _rows.size,
+      _internHits,
+      _internMisses,
+      _rowInternHits,
+      _rowInternMisses,
+    )
+
+  any -> SemanticTypeId = SemanticTypeId(0)
+  never -> SemanticTypeId = SemanticTypeId(1)
+  dynamic -> SemanticTypeId = SemanticTypeId(2)
+  error -> SemanticTypeId = SemanticTypeId(3)
+
+  get(_ id: SemanticTypeId) -> SemanticType = _nodes.at(id.raw)
+  getRow(_ id: RecordRowId) -> RecordRow = _rows.at(id.raw)
+
+  canonicalKey(_ id: SemanticTypeId) -> String = _keys.at(id.raw)
+  rowCanonicalKey(_ id: RecordRowId) -> String = _rowKeys.at(id.raw)
+
+  frame(_ tag: String, _ parts: List<String>) -> String {
+    let mut result = tag + "{"
+    let mut index = 0
+    while index < parts.size {
+      const part = parts.at(index)
+      result = result + part.byteCount.toString + ":" + part
+      index = index + 1
+    }
+    result + "}"
+  }
+
+  stringLess(_ left: String, _ right: String) -> Bool {
+    const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
+    let mut index = 0
+    while index < shared {
+      const leftByte = left.byte(at: index).unwrap
+      const rightByte = right.byte(at: index).unwrap
+      if leftByte < rightByte {
+        return true
+      }
+      if leftByte > rightByte {
+        return false
+      }
+      index = index + 1
+    }
+    left.byteCount < right.byteCount
+  }
+
+  labelKey(_ label: Option<String>) -> String {
+    match label {
+      None => "0"
+      Some(value) => self.frame("L", [value])
+    }
+  }
+
+  tupleRemainderKey(_ remainder: TupleRemainder) -> String {
+    match remainder {
+      TupleRemainder::None => "0"
+      TupleRemainder::Unconstrained => "1"
+      TupleRemainder::Typed(elementType) =>
+        self.frame("2", [self.canonicalKey(elementType)])
+    }
+  }
+
+  callableRestKey(_ rest: CallableRest) -> String {
+    match rest {
+      CallableRest::None => "0"
+      CallableRest::Positional => "1"
+      CallableRest::Labeled => "2"
+      CallableRest::Complete => "3"
+    }
+  }
+
+  tupleKey(_ shape: TupleType) -> String {
+    const parts = List<String>()
+    let mut index = 0
+    while index < shape.elements.size {
+      const element = shape.elements.at(index)
+      parts.append(self.frame("e", [
+        self.labelKey(element.label),
+        self.canonicalKey(element.elementType),
+      ]))
+      index = index + 1
+    }
+    parts.append(self.frame("p", [
+      self.tupleRemainderKey(shape.positionalRemainder),
+    ]))
+    parts.append(self.frame("l", [
+      self.tupleRemainderKey(shape.labeledRemainder),
+    ]))
+    self.frame("T", parts)
+  }
+
+  callableKey(_ shape: CallableType) -> String {
+    const parts = List<String>()
+    let mut index = 0
+    while index < shape.parameters.size {
+      const parameter = shape.parameters.at(index)
+      parts.append(self.frame("p", [
+        self.labelKey(parameter.label),
+        self.callableRestKey(parameter.rest),
+        self.canonicalKey(parameter.parameterType),
+      ]))
+      index = index + 1
+    }
+    parts.append(self.frame("r", [
+      self.canonicalKey(shape.resultType),
+    ]))
+    self.frame("F", parts)
+  }
+
+  fieldKey(_ key: SemanticFieldKey) -> String {
+    match key {
+      SemanticFieldKey::Symbol(name) => self.frame("s", [name])
+    }
+  }
+
+  fieldPresenceKey(_ presence: RecordFieldPresence) -> String {
+    match presence {
+      RecordFieldPresence::Required => "r"
+      RecordFieldPresence::Optional => "o"
+    }
+  }
+
+  rowTailKey(_ tail: RecordRowTail) -> String {
+    match tail {
+      RecordRowTail::Closed => "c"
+      RecordRowTail::Anonymous(remainder) => {
+        match remainder {
+          AnonymousRecordRemainder::Unconstrained(keyType) =>
+            self.frame("u", [self.canonicalKey(keyType)])
+          AnonymousRecordRemainder::Typed(keyType, valueType) =>
+            self.frame("t", [
+              self.canonicalKey(keyType),
+              self.canonicalKey(valueType),
+            ])
+        }
+      }
+      RecordRowTail::Parameter(parameter) =>
+        self.frame("p", [parameter.raw.toString])
+      RecordRowTail::Projection(projection) =>
+        self.frame("x", [self.canonicalKey(projection)])
+    }
+  }
+
+  rowKey(_ row: RecordRow) -> String {
+    const parts = List<String>()
+    let mut index = 0
+    while index < row.fields.size {
+      const field = row.fields.at(index)
+      parts.append(self.frame("f", [
+        self.fieldKey(field.key),
+        self.fieldPresenceKey(field.presence),
+        self.canonicalKey(field.fieldType),
+      ]))
+      index = index + 1
+    }
+    parts.append(self.frame("tail", [self.rowTailKey(row.tail)]))
+    self.frame("R", parts)
+  }
+
+  nodeKey(_ node: SemanticType) -> String {
+    match node {
+      SemanticType::Any => "A"
+      SemanticType::Never => "N"
+      SemanticType::Dynamic => "D"
+      SemanticType::Error => "E"
+
+      SemanticType::Nominal(declaration, arguments) => {
+        const parts = List<String>()
+        parts.append(declaration.raw.toString)
+        let mut index = 0
+        while index < arguments.size {
+          parts.append(self.canonicalKey(arguments.at(index)))
+          index = index + 1
+        }
+        self.frame("O", parts)
+      }
+
+      SemanticType::Parameter(parameter) =>
+        self.frame("P", [parameter.raw.toString])
+
+      SemanticType::Tuple(shape) =>
+        self.tupleKey(shape)
+
+      SemanticType::Callable(shape) =>
+        self.callableKey(shape)
+
+      SemanticType::Record(row) =>
+        self.frame("R@", [self.rowCanonicalKey(row)])
+
+      SemanticType::Union(members) => {
+        const parts = List<String>()
+        let mut index = 0
+        while index < members.size {
+          parts.append(self.canonicalKey(members.at(index)))
+          index = index + 1
+        }
+        self.frame("U", parts)
+      }
+
+      SemanticType::Intersection(members) => {
+        const parts = List<String>()
+        let mut index = 0
+        while index < members.size {
+          parts.append(self.canonicalKey(members.at(index)))
+          index = index + 1
+        }
+        self.frame("I", parts)
+      }
+
+      SemanticType::Existential(requirement) =>
+        self.frame("X", [self.canonicalKey(requirement)])
+    }
+  }
+
+  internal intern(_ node: SemanticType) -> SemanticTypeId {
+    const key = self.nodeKey(node)
+    let mut index = 0
+    while index < _keys.size {
+      if _keys.at(index) == key {
+        _internHits = _internHits + 1
+        return SemanticTypeId(index)
+      }
+      index = index + 1
+    }
+
+    const id = SemanticTypeId(_nodes.size)
+    _nodes.append(node)
+    _keys.append(key)
+    _internMisses = _internMisses + 1
+    id
+  }
+
+  internal internRow(_ row: RecordRow) -> RecordRowId {
+    const key = self.rowKey(row)
+    let mut index = 0
+    while index < _rowKeys.size {
+      if _rowKeys.at(index) == key {
+        _rowInternHits = _rowInternHits + 1
+        return RecordRowId(index)
+      }
+      index = index + 1
+    }
+
+    const id = RecordRowId(_rows.size)
+    _rows.append(row)
+    _rowKeys.append(key)
+    _rowInternMisses = _rowInternMisses + 1
+    id
+  }
+
+  nominal(
+    _ declaration: DeclarationId,
+    _ arguments: List<SemanticTypeId>,
+  ) -> SemanticTypeId {
+    self.intern(SemanticType::Nominal(declaration, arguments))
+  }
+
+  parameter(_ parameter: TypeParameterId) -> SemanticTypeId {
+    self.intern(SemanticType::Parameter(parameter))
+  }
+
+  tupleShape(_ shape: TupleType) -> SemanticTypeId {
+    let mut index = 0
+    while index < shape.elements.size {
+      if shape.elements.at(index).elementType.raw == self.never.raw {
+        return self.never
+      }
+      index = index + 1
+    }
+    self.intern(SemanticType::Tuple(shape))
+  }
+
+  tuple(_ elements: List<SemanticTypeId>) -> SemanticTypeId {
+    const semanticElements = List<TupleElement>()
+    let mut index = 0
+    while index < elements.size {
+      semanticElements.append(TupleElement(None, elements.at(index)))
+      index = index + 1
+    }
+    self.tupleShape(TupleType(
+      semanticElements,
+      TupleRemainder::None,
+      TupleRemainder::None,
+    ))
+  }
+
+  callableShape(_ shape: CallableType) -> SemanticTypeId {
+    self.intern(SemanticType::Callable(shape))
+  }
+
+  callable(
+    _ parameters: List<SemanticTypeId>,
+    _ result: SemanticTypeId,
+  ) -> SemanticTypeId {
+    const semanticParameters = List<CallableParameter>()
+    let mut index = 0
+    while index < parameters.size {
+      semanticParameters.append(CallableParameter(
+        None,
+        parameters.at(index),
+        CallableRest::None,
+      ))
+      index = index + 1
+    }
+    self.callableShape(CallableType(semanticParameters, result))
+  }
+
+  fieldLess(_ left: RecordField, _ right: RecordField) -> Bool {
+    self.stringLess(self.fieldKey(left.key), self.fieldKey(right.key))
+  }
+
+  recordRow(
+    _ fields: List<RecordField>,
+    _ tail: RecordRowTail,
+  ) -> RecordRowFormation {
+    const ordered = List<RecordField>()
+    let mut sourceIndex = 0
+
+    while sourceIndex < fields.size {
+      const candidate = fields.at(sourceIndex)
+      const candidateKey = self.fieldKey(candidate.key)
+      let mut insertion = 0
+
+      while insertion < ordered.size {
+        const existing = ordered.at(insertion)
+        const existingKey = self.fieldKey(existing.key)
+
+        if existingKey == candidateKey {
+          return RecordRowFormation::Invalid(
+            RecordRowFormationError::DuplicateField(candidate.key),
+          )
+        }
+
+        if self.fieldLess(candidate, existing) {
+          break
+        }
+        insertion = insertion + 1
+      }
+
+      ordered.insert(candidate, at: insertion)
+      sourceIndex = sourceIndex + 1
+    }
+
+    RecordRowFormation::Formed(
+      self.internRow(RecordRow(ordered, tail)),
+    )
+  }
+
+  record(_ row: RecordRowId) -> SemanticTypeId {
+    self.intern(SemanticType::Record(row))
+  }
+
+  existential(_ requirement: SemanticTypeId) -> SemanticTypeId {
+    self.intern(SemanticType::Existential(requirement))
+  }
+
+  keyLess(_ left: SemanticTypeId, _ right: SemanticTypeId) -> Bool {
+    self.stringLess(self.canonicalKey(left), self.canonicalKey(right))
+  }
+
+  insertOrderedUnique(
+    _ destination: List<SemanticTypeId>,
+    _ candidate: SemanticTypeId,
+  ) -> Unit {
+    const key = self.canonicalKey(candidate)
+    let mut index = 0
+    while index < destination.size {
+      const existing = destination.at(index)
+      const existingKey = self.canonicalKey(existing)
+      if existingKey == key {
+        return
+      }
+      if self.keyLess(candidate, existing) {
+        destination.insert(candidate, at: index)
+        return
+      }
+      index = index + 1
+    }
+    destination.append(candidate)
+  }
+
+  collectUnion(
+    _ source: SemanticTypeId,
+    _ members: List<SemanticTypeId>,
+  ) -> Bool {
+    if source.raw == self.any.raw {
+      return true
+    }
+    if source.raw == self.never.raw {
+      return false
+    }
+
+    match self.get(source) {
+      SemanticType::Union(nested) => {
+        let mut index = 0
+        while index < nested.size {
+          if self.collectUnion(nested.at(index), members) {
+            return true
+          }
+          index = index + 1
+        }
+      }
+      _ => {
+        self.insertOrderedUnique(members, source)
+      }
+    }
+    false
+  }
+
+  union(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> SemanticTypeId {
+    const members = List<SemanticTypeId>()
+    if self.collectUnion(left, members) or self.collectUnion(right, members) {
+      return self.any
+    }
+    if members.size == 0 {
+      return self.never
+    }
+    if members.size == 1 {
+      return members.at(0)
+    }
+    self.intern(SemanticType::Union(members))
+  }
+
+  collectIntersection(
+    _ source: SemanticTypeId,
+    _ members: List<SemanticTypeId>,
+  ) -> Bool {
+    if source.raw == self.never.raw {
+      return true
+    }
+    if source.raw == self.any.raw {
+      return false
+    }
+
+    match self.get(source) {
+      SemanticType::Intersection(nested) => {
+        let mut index = 0
+        while index < nested.size {
+          if self.collectIntersection(nested.at(index), members) {
+            return true
+          }
+          index = index + 1
+        }
+      }
+      _ => {
+        self.insertOrderedUnique(members, source)
+      }
+    }
+    false
+  }
+
+  intersection(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> SemanticTypeId {
+    const members = List<SemanticTypeId>()
+    if self.collectIntersection(left, members) or
+      self.collectIntersection(right, members) {
+      return self.never
+    }
+    if members.size == 0 {
+      return self.any
+    }
+    if members.size == 1 {
+      return members.at(0)
+    }
+    self.intern(SemanticType::Intersection(members))
+  }
+}

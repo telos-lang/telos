@@ -1,0 +1,60 @@
+//! Lexical semantic scopes, bindings and local resolution.
+
+from ..identity import DeclarationId, ModuleId, ScopeId
+
+export data SymbolNamespace {
+  Value
+  Type
+  Member
+  Module
+}
+
+/// A lexical name may denote a semantic declaration or a module object.
+export data SymbolTarget {
+  Declaration(_ declarationId: DeclarationId)
+  Module(_ moduleId: ModuleId)
+}
+
+export data ScopeBinding(
+  _ name: String,
+  _ namespace: SymbolNamespace,
+  _ target: SymbolTarget,
+)
+
+/// Scope products are immutable values. Builders create replacement scopes
+/// when linking imports rather than mutating a published Scope.
+export data Scope(
+  _ id: ScopeId,
+  _ parent: Option<ScopeId>,
+  _ bindings: List<ScopeBinding>,
+)
+
+export data Resolution {
+  Missing
+  Found(_ target: SymbolTarget)
+  Ambiguous(_ targets: List<SymbolTarget>)
+}
+
+export fn resolveLocal(
+  _ scope: Scope,
+  _ name: String,
+  _ namespace: SymbolNamespace,
+) -> Resolution {
+  let matches = List<SymbolTarget>()
+  let mut index = 0
+  while index < scope.bindings.size {
+    const binding = scope.bindings.at(index)
+    if binding.name == name and binding.namespace === namespace {
+      matches.append(binding.target)
+    }
+    index = index + 1
+  }
+
+  if matches.size == 0 {
+    return Resolution::Missing
+  }
+  if matches.size == 1 {
+    return Resolution::Found(matches.at(0))
+  }
+  Resolution::Ambiguous(matches)
+}

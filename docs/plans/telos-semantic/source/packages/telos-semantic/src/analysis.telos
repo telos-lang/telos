@@ -1,0 +1,7 @@
+//! Package-level semantic analysis products.
+
+from .index import PackageIndex
+
+/// Future checkpoints extend this product with type/body/query products without
+/// changing the C1 package index.
+export data PackageAnalysis(_ index: PackageIndex)

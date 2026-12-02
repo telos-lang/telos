@@ -1,0 +1,644 @@
+//! Local package module-surface fixpoint and lexical import linking.
+
+from telos_parser import (
+  ItemId,
+  ModuleDirective,
+  ModuleSelection,
+  TokenIndex,
+)
+from .identity import ModuleId
+from .source import PackageInput, ModuleInput
+from .diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from .symbol import (
+  SymbolNamespace,
+  SymbolTarget,
+  ScopeBinding,
+  Scope,
+  ModuleDependencyTarget,
+  ModuleIndex,
+)
+
+/// Published names of one module after explicit export/reexport/expose rules.
+export data ModuleSurface(
+  _ moduleId: ModuleId,
+  _ bindings: List<ScopeBinding>,
+)
+
+export data ModuleLinkResult(
+  _ modules: List<ModuleIndex>,
+  _ surfaces: List<ModuleSurface>,
+)
+
+fn targetEqual(_ left: SymbolTarget, _ right: SymbolTarget) -> Bool {
+  match (left, right) {
+    (SymbolTarget::Declaration(a), SymbolTarget::Declaration(b)) =>
+      a.raw == b.raw
+    (SymbolTarget::Module(a), SymbolTarget::Module(b)) =>
+      a.raw == b.raw
+    _ => false
+  }
+}
+
+fn bindingEqual(_ left: ScopeBinding, _ right: ScopeBinding) -> Bool {
+  left.name == right.name and
+    left.namespace === right.namespace and
+    targetEqual(left.target, right.target)
+}
+
+fn containsBinding(
+  _ bindings: List<ScopeBinding>,
+  _ candidate: ScopeBinding,
+) -> Bool {
+  let mut index = 0
+  while index < bindings.size {
+    if bindingEqual(bindings.at(index), candidate) {
+      return true
+    }
+    index = index + 1
+  }
+  false
+}
+
+fn appendUnique(
+  _ bindings: List<ScopeBinding>,
+  _ candidate: ScopeBinding,
+) -> Bool {
+  if containsBinding(bindings, candidate) {
+    return false
+  }
+  bindings.append(candidate)
+  true
+}
+
+fn copyBindings(_ source: List<ScopeBinding>) -> List<ScopeBinding> {
+  const result = List<ScopeBinding>()
+  let mut index = 0
+  while index < source.size {
+    result.append(source.at(index))
+    index = index + 1
+  }
+  result
+}
+
+fn moduleInputForId(
+  _ input: PackageInput,
+  _ moduleId: ModuleId,
+) -> Option<ModuleInput> {
+  let mut index = 0
+  while index < input.modules.size {
+    const candidate = input.modules.at(index)
+    if candidate.id.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn moduleForId(
+  _ modules: List<ModuleIndex>,
+  _ moduleId: ModuleId,
+) -> Option<ModuleIndex> {
+  let mut index = 0
+  while index < modules.size {
+    const candidate = modules.at(index)
+    if candidate.moduleId.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn moduleForPath(
+  _ modules: List<ModuleIndex>,
+  _ path: String,
+) -> Option<ModuleIndex> {
+  let mut index = 0
+  while index < modules.size {
+    const candidate = modules.at(index)
+    if candidate.path.display == path {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn surfaceForId(
+  _ surfaces: List<ModuleSurface>,
+  _ moduleId: ModuleId,
+) -> Option<ModuleSurface> {
+  let mut index = 0
+  while index < surfaces.size {
+    const candidate = surfaces.at(index)
+    if candidate.moduleId.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
+  const span = input.parsed.tokens.at(token).span
+  span.text(input.parsed.source.text).unwrapOr("")
+}
+
+fn targetForDirective(
+  _ importer: ModuleIndex,
+  _ source: ItemId,
+  _ modules: List<ModuleIndex>,
+) -> Option<ModuleIndex> {
+  let mut index = 0
+  while index < importer.dependencies.size {
+    const dependency = importer.dependencies.at(index)
+    if dependency.source.raw == source.raw {
+      match dependency.target {
+        ModuleDependencyTarget::External(_) => return None
+        ModuleDependencyTarget::Local(path) =>
+          return moduleForPath(modules, path.display)
+      }
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn report(
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ enabled: Bool,
+  _ importer: ModuleIndex,
+  _ code: String,
+  _ message: String,
+) -> Unit {
+  if enabled {
+    diagnostics.append(SemanticDiagnostic(
+      DiagnosticCode(code),
+      DiagnosticSeverity::Error,
+      message,
+      DiagnosticLocation::Module(importer.moduleId),
+    ))
+  }
+}
+
+fn appendSelectionFromSurface(
+  _ sourceInput: ModuleInput,
+  _ importer: ModuleIndex,
+  _ target: ModuleIndex,
+  _ surface: ModuleSurface,
+  _ selection: ModuleSelection,
+  _ destination: List<ScopeBinding>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> Unit {
+  if selection.selector.isSome {
+    report(
+      diagnostics,
+      reportMissing,
+      importer,
+      "semantic.import.selector_unsupported",
+      "selector-qualified module selections are not yet supported",
+    )
+    return
+  }
+
+  const sourceName = tokenText(sourceInput, selection.name)
+  const publishedName = match selection.alias {
+    Some(alias) => tokenText(sourceInput, alias)
+    None => sourceName
+  }
+
+  let mut matched = false
+  let mut index = 0
+  while index < surface.bindings.size {
+    const exported = surface.bindings.at(index)
+    if exported.name == sourceName {
+      appendUnique(destination, ScopeBinding(
+        publishedName,
+        exported.namespace,
+        exported.target,
+      ))
+      matched = true
+    }
+    index = index + 1
+  }
+
+  if not matched {
+    report(
+      diagnostics,
+      reportMissing,
+      importer,
+      "semantic.import.missing_export",
+      "module '" + target.path.display +
+        "' does not export '" + sourceName + "'",
+    )
+  }
+}
+
+fn appendLocalExportSelection(
+  _ sourceInput: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ selection: ModuleSelection,
+  _ destination: List<ScopeBinding>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> Unit {
+  if selection.selector.isSome {
+    report(
+      diagnostics,
+      reportMissing,
+      moduleIndex,
+      "semantic.export.selector_unsupported",
+      "selector-qualified exports are not yet supported",
+    )
+    return
+  }
+
+  const sourceName = tokenText(sourceInput, selection.name)
+  const publishedName = match selection.alias {
+    Some(alias) => tokenText(sourceInput, alias)
+    None => sourceName
+  }
+  const root = moduleIndex.scopes.at(0)
+
+  let mut matched = false
+  let mut index = 0
+  while index < root.bindings.size {
+    const binding = root.bindings.at(index)
+    if binding.name == sourceName {
+      appendUnique(destination, ScopeBinding(
+        publishedName,
+        binding.namespace,
+        binding.target,
+      ))
+      matched = true
+    }
+    index = index + 1
+  }
+
+  if not matched {
+    report(
+      diagnostics,
+      reportMissing,
+      moduleIndex,
+      "semantic.export.missing_binding",
+      "cannot export unresolved binding '" + sourceName + "'",
+    )
+  }
+}
+
+fn initialSurfaces(_ modules: List<ModuleIndex>) -> List<ModuleSurface> {
+  const result = List<ModuleSurface>()
+  let mut index = 0
+  while index < modules.size {
+    const moduleIndex = modules.at(index)
+    result.append(ModuleSurface(
+      moduleIndex.moduleId,
+      copyBindings(moduleIndex.exports),
+    ))
+    index = index + 1
+  }
+  result
+}
+
+fn defaultModuleAlias(_ target: ModuleIndex) -> String {
+  if target.path.components.size == 0 {
+    return target.path.display
+  }
+  target.path.components.at(target.path.components.size - 1)
+}
+
+fn linkOne(
+  _ packageInput: PackageInput,
+  _ importer: ModuleIndex,
+  _ modules: List<ModuleIndex>,
+  _ surfaces: List<ModuleSurface>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> ModuleIndex {
+  const sourceInput = match moduleInputForId(packageInput, importer.moduleId) {
+    Some(value) => value
+    None => return importer
+  }
+
+  const root = importer.scopes.at(0)
+  const bindings = copyBindings(root.bindings)
+
+  let mut directiveIndex = 0
+  while directiveIndex < importer.directives.size {
+    const use = importer.directives.at(directiveIndex)
+
+    match use.directive {
+      ModuleDirective::SelectiveImport(_, selections) => {
+        match targetForDirective(importer, use.source, modules) {
+          Some(target) => {
+            match surfaceForId(surfaces, target.moduleId) {
+              Some(surface) => {
+                let mut selectionIndex = 0
+                while selectionIndex < selections.size {
+                  appendSelectionFromSurface(
+                    sourceInput,
+                    importer,
+                    target,
+                    surface,
+                    selections.at(selectionIndex),
+                    bindings,
+                    diagnostics,
+                    reportMissing,
+                  )
+                  selectionIndex = selectionIndex + 1
+                }
+              }
+              None => {}
+            }
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::WholeImport(_, alias) => {
+        match targetForDirective(importer, use.source, modules) {
+          Some(target) => {
+            const localName = match alias {
+              Some(aliasToken) => tokenText(sourceInput, aliasToken)
+              None => defaultModuleAlias(target)
+            }
+            appendUnique(bindings, ScopeBinding(
+              localName,
+              SymbolNamespace::Module,
+              SymbolTarget::Module(target.moduleId),
+            ))
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::Export(_) |
+      ModuleDirective::Reexport(_, _) |
+      ModuleDirective::Expose(_) => {}
+    }
+
+    directiveIndex = directiveIndex + 1
+  }
+
+  const scopes = List<Scope>()
+  scopes.append(Scope(root.id, root.parent, bindings))
+  let mut scopeIndex = 1
+  while scopeIndex < importer.scopes.size {
+    scopes.append(importer.scopes.at(scopeIndex))
+    scopeIndex = scopeIndex + 1
+  }
+
+  ModuleIndex(
+    importer.moduleId,
+    importer.moduleKind,
+    importer.path,
+    importer.rootScope,
+    scopes,
+    importer.declarations,
+    importer.exports,
+    importer.directives,
+    importer.dependencies,
+    importer.syntaxDiagnostics,
+    importer.diagnostics,
+  )
+}
+
+fn linkAll(
+  _ input: PackageInput,
+  _ modules: List<ModuleIndex>,
+  _ surfaces: List<ModuleSurface>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> List<ModuleIndex> {
+  const result = List<ModuleIndex>()
+  let mut index = 0
+  while index < modules.size {
+    result.append(linkOne(
+      input,
+      modules.at(index),
+      modules,
+      surfaces,
+      diagnostics,
+      reportMissing,
+    ))
+    index = index + 1
+  }
+  result
+}
+
+fn deriveSurface(
+  _ packageInput: PackageInput,
+  _ moduleIndex: ModuleIndex,
+  _ rawModules: List<ModuleIndex>,
+  _ surfaces: List<ModuleSurface>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> ModuleSurface {
+  const sourceInput = match moduleInputForId(packageInput, moduleIndex.moduleId) {
+    Some(value) => value
+    None => return ModuleSurface(moduleIndex.moduleId, copyBindings(moduleIndex.exports))
+  }
+
+  const bindings = copyBindings(moduleIndex.exports)
+  let mut directiveIndex = 0
+
+  while directiveIndex < moduleIndex.directives.size {
+    const use = moduleIndex.directives.at(directiveIndex)
+
+    match use.directive {
+      ModuleDirective::Export(selections) => {
+        let mut selectionIndex = 0
+        while selectionIndex < selections.size {
+          appendLocalExportSelection(
+            sourceInput,
+            moduleIndex,
+            selections.at(selectionIndex),
+            bindings,
+            diagnostics,
+            reportMissing,
+          )
+          selectionIndex = selectionIndex + 1
+        }
+      }
+
+      ModuleDirective::Reexport(selections, _) => {
+        match targetForDirective(moduleIndex, use.source, rawModules) {
+          Some(target) => {
+            match surfaceForId(surfaces, target.moduleId) {
+              Some(surface) => {
+                let mut selectionIndex = 0
+                while selectionIndex < selections.size {
+                  appendSelectionFromSurface(
+                    sourceInput,
+                    moduleIndex,
+                    target,
+                    surface,
+                    selections.at(selectionIndex),
+                    bindings,
+                    diagnostics,
+                    reportMissing,
+                  )
+                  selectionIndex = selectionIndex + 1
+                }
+              }
+              None => {}
+            }
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::Expose(_) => {
+        match targetForDirective(moduleIndex, use.source, rawModules) {
+          Some(target) => {
+            appendUnique(bindings, ScopeBinding(
+              defaultModuleAlias(target),
+              SymbolNamespace::Module,
+              SymbolTarget::Module(target.moduleId),
+            ))
+          }
+          None => {}
+        }
+      }
+
+      ModuleDirective::WholeImport(_, _) |
+      ModuleDirective::SelectiveImport(_, _) => {}
+    }
+
+    directiveIndex = directiveIndex + 1
+  }
+
+  ModuleSurface(moduleIndex.moduleId, bindings)
+}
+
+fn deriveAllSurfaces(
+  _ input: PackageInput,
+  _ linkedModules: List<ModuleIndex>,
+  _ rawModules: List<ModuleIndex>,
+  _ surfaces: List<ModuleSurface>,
+  _ diagnostics: List<SemanticDiagnostic>,
+  _ reportMissing: Bool,
+) -> List<ModuleSurface> {
+  const result = List<ModuleSurface>()
+  let mut index = 0
+  while index < linkedModules.size {
+    result.append(deriveSurface(
+      input,
+      linkedModules.at(index),
+      rawModules,
+      surfaces,
+      diagnostics,
+      reportMissing,
+    ))
+    index = index + 1
+  }
+  result
+}
+
+fn surfaceEqual(_ left: ModuleSurface, _ right: ModuleSurface) -> Bool {
+  if left.moduleId.raw != right.moduleId.raw or
+    left.bindings.size != right.bindings.size {
+    return false
+  }
+
+  let mut index = 0
+  while index < left.bindings.size {
+    if not containsBinding(right.bindings, left.bindings.at(index)) {
+      return false
+    }
+    index = index + 1
+  }
+  true
+}
+
+fn surfacesEqual(
+  _ left: List<ModuleSurface>,
+  _ right: List<ModuleSurface>,
+) -> Bool {
+  if left.size != right.size {
+    return false
+  }
+
+  let mut index = 0
+  while index < left.size {
+    if not surfaceEqual(left.at(index), right.at(index)) {
+      return false
+    }
+    index = index + 1
+  }
+  true
+}
+
+/// Computes module exports/imports as a monotone package-local fixpoint.
+///
+/// The maximum useful propagation depth cannot exceed the number of modules:
+/// each round can move a binding across at least one additional module edge.
+export fn linkSemanticModules(
+  _ input: PackageInput,
+  _ rawModules: List<ModuleIndex>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> ModuleLinkResult {
+  let mut surfaces = initialSurfaces(rawModules)
+  let mut rounds = 0
+  const scratch = List<SemanticDiagnostic>()
+
+  while rounds <= rawModules.size {
+    const linked = linkAll(
+      input,
+      rawModules,
+      surfaces,
+      scratch,
+      false,
+    )
+    const next = deriveAllSurfaces(
+      input,
+      linked,
+      rawModules,
+      surfaces,
+      scratch,
+      false,
+    )
+
+    if surfacesEqual(surfaces, next) {
+      surfaces = next
+      const finalModules = linkAll(
+        input,
+        rawModules,
+        surfaces,
+        diagnostics,
+        true,
+      )
+      const finalSurfaces = deriveAllSurfaces(
+        input,
+        finalModules,
+        rawModules,
+        surfaces,
+        diagnostics,
+        true,
+      )
+      return ModuleLinkResult(finalModules, finalSurfaces)
+    }
+
+    surfaces = next
+    rounds = rounds + 1
+  }
+
+  diagnostics.append(SemanticDiagnostic(
+    DiagnosticCode("semantic.module.surface_fixpoint_exhausted"),
+    DiagnosticSeverity::Error,
+    "module export/import surface did not stabilize",
+    DiagnosticLocation::Package,
+  ))
+
+  ModuleLinkResult(
+    linkAll(input, rawModules, surfaces, diagnostics, true),
+    surfaces,
+  )
+}

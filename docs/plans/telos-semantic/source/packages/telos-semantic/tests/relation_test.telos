@@ -1,0 +1,267 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  DeclarationId,
+  Relation,
+  RelationAuthority,
+  TypeStore,
+  buildHierarchy(_, _, _),
+  parseModuleInput(_, _, _, _),
+  indexPackage(_),
+  isSubtype(_, _, _, _),
+  isSubtypeWithAuthority(_, _, _, _, _),
+)
+
+let suite = Suite("telos-semantic.relation")
+
+fn requireProven(_ relation: Relation, _ message: String) -> Unit {
+  match relation {
+    Relation::Proven => {}
+    _ => { throw Error(message) }
+  }
+}
+
+fn runLattice() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+
+  requireProven(
+    isSubtype(store, store.never, a, 16),
+    "Never must subtype every proper type",
+  )
+  requireProven(
+    isSubtype(store, a, store.any, 16),
+    "every proper type must subtype Any",
+  )
+}
+
+suite.case("proves bottom and top subtype laws") || { runLattice() }
+
+fn runUnion() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+  const b = store.nominal(DeclarationId(2), [])
+  const union = store.union(a, b)
+
+  requireProven(
+    isSubtype(store, a, union, 32),
+    "union left operand subtype",
+  )
+  requireProven(
+    isSubtype(store, b, union, 32),
+    "union right operand subtype",
+  )
+  requireProven(
+    isSubtype(store, union, store.any, 32),
+    "union subtype of common supertype",
+  )
+}
+
+suite.case("proves supported union subtype laws") || { runUnion() }
+
+fn runTupleCovariance() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+  const b = store.nominal(DeclarationId(2), [])
+  const wide = store.union(a, b)
+
+  const narrowTuple = store.tuple([a])
+  const wideTuple = store.tuple([wide])
+
+  requireProven(
+    isSubtype(store, narrowTuple, wideTuple, 64),
+    "closed tuple covariance",
+  )
+}
+
+suite.case("proves closed fixed tuple covariance") || { runTupleCovariance() }
+
+fn runCallableVariance() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+
+  const broadParameter = store.callable([store.any], a)
+  const narrowRequirement = store.callable([a], store.any)
+
+  requireProven(
+    isSubtype(store, broadParameter, narrowRequirement, 64),
+    "callable parameter contravariance and result covariance",
+  )
+}
+
+suite.case("proves callable contra/co-variance") || { runCallableVariance() }
+
+fn runMissingHierarchy() -> Unit {
+  const store = TypeStore()
+  const left = store.nominal(DeclarationId(1), [])
+  const right = store.nominal(DeclarationId(2), [])
+
+  match isSubtype(store, left, right, 16) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("missing hierarchy must block rather than refute") }
+  }
+}
+
+suite.case("blocks nominal relations without hierarchy authority") || { runMissingHierarchy() }
+
+fn runBudget() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+
+  match isSubtype(store, a, store.any, 0) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("exhausted relation budget must block") }
+  }
+}
+
+suite.case("blocks rather than fabricating facts on budget exhaustion") || { runBudget() }
+
+fn runGenericVariance() -> Unit {
+  const input = parseModuleInput(
+    ModuleId(0),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["main"]),
+    SourceDocument(
+      "class A\n" +
+      "class B\n" +
+      "class Box<+T: Type>\n" +
+      "class Sink<-T: Type>\n" +
+      "class Cell<T: Type>",
+    ),
+  )
+  const index = indexPackage(PackageInput(
+    PackageId(0),
+    "variance",
+    [input],
+  ))
+  const authority = RelationAuthority(index.declarations)
+  const store = TypeStore()
+
+  const a = store.nominal(index.declarations.at(0).id, [])
+  const b = store.nominal(index.declarations.at(1).id, [])
+  const wide = store.union(a, b)
+
+  const boxDeclaration = index.declarations.at(2)
+  const narrowBox = store.nominal(boxDeclaration.id, [a])
+  const wideBox = store.nominal(boxDeclaration.id, [wide])
+  requireProven(
+    isSubtypeWithAuthority(
+      store,
+      authority,
+      narrowBox,
+      wideBox,
+      128,
+    ),
+    "covariant generic application",
+  )
+
+  const sinkDeclaration = index.declarations.at(3)
+  const broadSink = store.nominal(sinkDeclaration.id, [wide])
+  const narrowSink = store.nominal(sinkDeclaration.id, [a])
+  requireProven(
+    isSubtypeWithAuthority(
+      store,
+      authority,
+      broadSink,
+      narrowSink,
+      128,
+    ),
+    "contravariant generic application",
+  )
+
+  const cellDeclaration = index.declarations.at(4)
+  const narrowCell = store.nominal(cellDeclaration.id, [a])
+  const wideCell = store.nominal(cellDeclaration.id, [wide])
+  match isSubtypeWithAuthority(
+    store,
+    authority,
+    narrowCell,
+    wideCell,
+    128,
+  ) {
+    Relation::Refuted => {}
+    _ => { throw Error("invariant generic application must refute") }
+  }
+}
+
+suite.case("applies declaration-site generic variance") || { runGenericVariance() }
+
+fn runLocalHierarchy() -> Unit {
+  const input = parseModuleInput(
+    ModuleId(0),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["main"]),
+    SourceDocument(
+      "class Base\n" +
+      "class Child is Base\n" +
+      "class GrandChild is Child\n" +
+      "class Other",
+    ),
+  )
+  const index = indexPackage(PackageInput(
+    PackageId(1),
+    "hierarchy",
+    [input],
+  ))
+  const store = TypeStore()
+  const hierarchy = buildHierarchy(
+    PackageInput(PackageId(1), "hierarchy", [input]),
+    index,
+    store,
+  )
+  const authority = RelationAuthority(index.declarations, hierarchy)
+
+  const base = store.nominal(index.declarations.at(0).id, [])
+  const child = store.nominal(index.declarations.at(1).id, [])
+  const grandChild = store.nominal(index.declarations.at(2).id, [])
+  const other = store.nominal(index.declarations.at(3).id, [])
+
+  requireProven(
+    isSubtypeWithAuthority(store, authority, child, base, 128),
+    "direct local superclass",
+  )
+  requireProven(
+    isSubtypeWithAuthority(store, authority, grandChild, base, 128),
+    "transitive local superclass",
+  )
+
+  match isSubtypeWithAuthority(store, authority, other, base, 128) {
+    Relation::Refuted => {}
+    _ => { throw Error("complete local hierarchy should refute unrelated classes") }
+  }
+}
+
+suite.case("uses explicit local superclass hierarchy") || { runLocalHierarchy() }
+
+fn runGenericHierarchyBlock() -> Unit {
+  const input = parseModuleInput(
+    ModuleId(0),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["main"]),
+    SourceDocument(
+      "class Base<T: Type>\n" +
+      "class Child<T: Type> is Base<T>",
+    ),
+  )
+  const packageInput = PackageInput(
+    PackageId(2),
+    "generic-hierarchy",
+    [input],
+  )
+  const index = indexPackage(packageInput)
+  const store = TypeStore()
+  const hierarchy = buildHierarchy(packageInput, index, store)
+
+  if hierarchy.blocked.size != 1 {
+    throw Error("generic superclass template must remain explicitly blocked")
+  }
+}
+
+suite.case("blocks generic superclass templates until substitution exists") || { runGenericHierarchyBlock() }
+
+export suite

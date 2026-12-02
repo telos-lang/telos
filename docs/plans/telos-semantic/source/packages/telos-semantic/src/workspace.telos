@@ -1,0 +1,44 @@
+//! Semantic workspace boundary and generation-wide identity ownership.
+
+from .source import PackageInput
+from .symbol import SemanticIdAllocator
+from .index import (
+  PackageIndex,
+  indexPackageWithAllocator(_, _),
+)
+from .workspace_graph import (
+  WorkspacePackageInput,
+  WorkspaceIndex,
+  indexWorkspace(_),
+)
+
+export data SemanticConfig(
+  _ relationBudget: Int,
+  _ normalizationBudget: Int,
+)
+
+/// C1 keeps package products immutable while the workspace owns the shared
+/// generation allocator. C6 adds query stores/dependency tracking here.
+export class SemanticWorkspace {
+  index(_ input: PackageInput) -> PackageIndex {
+    indexPackageWithAllocator(input, SemanticIdAllocator())
+  }
+
+  indexAll(_ inputs: List<PackageInput>) -> List<PackageIndex> {
+    const allocator = SemanticIdAllocator()
+    const result = List<PackageIndex>()
+    let mut index = 0
+    while index < inputs.size {
+      result.append(indexPackageWithAllocator(
+        inputs.at(index),
+        allocator,
+      ))
+      index = index + 1
+    }
+    result
+  }
+
+  indexWorkspace(_ inputs: List<WorkspacePackageInput>) -> WorkspaceIndex {
+    indexWorkspace(inputs)
+  }
+}

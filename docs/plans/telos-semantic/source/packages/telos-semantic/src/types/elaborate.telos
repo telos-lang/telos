@@ -1,0 +1,807 @@
+//! Source TypeSyntax to canonical SemanticTypeId elaboration.
+
+from telos_parser import (
+  TypeId,
+  TypeSyntax,
+  RecordKey,
+  RecordTypeField,
+  RecordTypeRemainder,
+  TokenKind,
+  TokenIndex,
+)
+from ..identity import DeclarationId, SemanticTypeId, TypeParameterId
+from ..source import ModuleInput
+from ..diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from ..query import AnalysisBlock, Analysis
+from ..symbol import (
+  DeclarationKind,
+  DeclarationHead,
+  TypeParameterHead,
+  TypeParameterMode,
+  TypeParameterConstraintKind,
+  SymbolNamespace,
+  SymbolTarget,
+  Scope,
+  Resolution,
+  ModuleIndex,
+  resolveLocal(_, _, _),
+)
+from .type import (
+  TupleRemainder,
+  TupleElement,
+  TupleType,
+  CallableRest,
+  CallableParameter,
+  CallableType,
+  SemanticType,
+)
+from .row import (
+  SemanticFieldKey,
+  RecordFieldPresence,
+  AnonymousRecordRemainder,
+  RecordRowTail,
+  RecordField,
+  RecordRowFormationError,
+  RecordRowFormation,
+)
+from .store import TypeStore
+
+class TypeElaborator {
+  _input: ModuleInput
+  _moduleIndex: ModuleIndex
+  _declarations: List<DeclarationHead>
+  _store: TypeStore
+  _parameters: List<TypeParameterHead>
+
+  init Self(
+    _ input: ModuleInput,
+    _ moduleIndex: ModuleIndex,
+    _ declarations: List<DeclarationHead>,
+    _ store: TypeStore,
+    _ parameters: List<TypeParameterHead>,
+  ) {
+    _input = input
+    _moduleIndex = moduleIndex
+    _declarations = declarations
+    _store = store
+    _parameters = parameters
+  }
+
+  tokenText(_ token: TokenIndex) -> String {
+    const span = _input.parsed.tokens.at(token).span
+    span.text(_input.parsed.source.text).unwrapOr("")
+  }
+
+  invalid(
+    _ syntax: TypeId,
+    _ code: String,
+    _ message: String,
+  ) -> Analysis<SemanticTypeId> {
+    const span = _input.parsed.arena.get(syntax).span
+    Analysis::Invalid([
+      SemanticDiagnostic(
+        DiagnosticCode(code),
+        DiagnosticSeverity::Error,
+        message,
+        DiagnosticLocation::Source(_input.id, span),
+      ),
+    ])
+  }
+
+  unsupported(_ feature: String) -> Analysis<SemanticTypeId> {
+    Analysis::Blocked(AnalysisBlock::Unsupported(feature))
+  }
+
+  rootScope -> Scope = _moduleIndex.scopes.at(0)
+
+  parameterNamed(_ name: String) -> Option<TypeParameterHead> {
+    let mut index = _parameters.size - 1
+    while index >= 0 {
+      const parameter = _parameters.at(index)
+      if parameter.name == name {
+        return Some(parameter)
+      }
+      index = index - 1
+    }
+    None
+  }
+
+  declaration(_ id: DeclarationId) -> Option<DeclarationHead> {
+    let mut index = 0
+    while index < _declarations.size {
+      const declaration = _declarations.at(index)
+      if declaration.id.raw == id.raw {
+        return Some(declaration)
+      }
+      index = index + 1
+    }
+    None
+  }
+
+  elaborateName(_ syntax: TypeId, _ token: TokenIndex) -> Analysis<SemanticTypeId> {
+    const name = self.tokenText(token)
+
+    if name == "Any" {
+      return Analysis::Ready(_store.any)
+    }
+    if name == "Never" {
+      return Analysis::Ready(_store.never)
+    }
+    if name == "Dynamic" {
+      return Analysis::Ready(_store.dynamic)
+    }
+
+    match self.parameterNamed(name) {
+      Some(parameter) => {
+        return Analysis::Ready(_store.parameter(parameter.id))
+      }
+      None => {}
+    }
+
+    match resolveLocal(self.rootScope, name, SymbolNamespace::Type) {
+      Resolution::Missing => {
+        self.invalid(
+          syntax,
+          "semantic.type.unknown_name",
+          "unknown type '" + name + "'",
+        )
+      }
+
+      Resolution::Ambiguous(_) => {
+        self.invalid(
+          syntax,
+          "semantic.type.ambiguous_name",
+          "ambiguous type '" + name + "'",
+        )
+      }
+
+      Resolution::Found(SymbolTarget::Declaration(declarationId)) => {
+        match self.declaration(declarationId) {
+          None => {
+            self.invalid(
+              syntax,
+              "semantic.type.missing_declaration",
+              "resolved type declaration is not present in the module index",
+            )
+          }
+
+          Some(declaration) => {
+            if declaration.typeParameters.size != 0 {
+              return self.invalid(
+                syntax,
+                "semantic.type.generic_requires_arguments",
+                "generic type '" + name + "' requires explicit arguments",
+              )
+            }
+
+            match declaration.declarationKind {
+              DeclarationKind::Class |
+              DeclarationKind::Data |
+              DeclarationKind::Object => {
+                Analysis::Ready(_store.nominal(declaration.id, []))
+              }
+
+              DeclarationKind::Trait |
+              DeclarationKind::Protocol => {
+                self.unsupported("trait/protocol type elaboration")
+              }
+
+              DeclarationKind::Type => {
+                self.unsupported("type alias elaboration")
+              }
+
+              _ => {
+                self.invalid(
+                  syntax,
+                  "semantic.type.not_a_type",
+                  "'" + name + "' does not denote a proper type",
+                )
+              }
+            }
+          }
+        }
+      }
+
+      Resolution::Found(SymbolTarget::Module(_)) => {
+        self.invalid(
+          syntax,
+          "semantic.type.module_not_type",
+          "module '" + name + "' does not directly denote a proper type",
+        )
+      }
+    }
+  }
+
+  elaborateApplication(
+    _ syntax: TypeId,
+    _ subject: TypeId,
+    _ arguments: List<TypeId>,
+  ) -> Analysis<SemanticTypeId> {
+    const subjectNode = _input.parsed.arena.get(subject)
+
+    match subjectNode.value {
+      TypeSyntax::Group(inner) => {
+        return self.elaborateApplication(syntax, inner, arguments)
+      }
+
+      TypeSyntax::Name(token) => {
+        const name = self.tokenText(token)
+
+        match self.parameterNamed(name) {
+          Some(_) => {
+            return self.unsupported("higher-kinded type-parameter application")
+          }
+          None => {}
+        }
+
+        match resolveLocal(self.rootScope, name, SymbolNamespace::Type) {
+          Resolution::Missing => {
+            return self.invalid(
+              syntax,
+              "semantic.type.unknown_name",
+              "unknown generic type '" + name + "'",
+            )
+          }
+
+          Resolution::Ambiguous(_) => {
+            return self.invalid(
+              syntax,
+              "semantic.type.ambiguous_name",
+              "ambiguous generic type '" + name + "'",
+            )
+          }
+
+          Resolution::Found(SymbolTarget::Declaration(declarationId)) => {
+            match self.declaration(declarationId) {
+              None => {
+                return self.invalid(
+                  syntax,
+                  "semantic.type.missing_declaration",
+                  "resolved generic declaration is not present in the module index",
+                )
+              }
+
+              Some(declaration) => {
+                match declaration.declarationKind {
+                  DeclarationKind::Class |
+                  DeclarationKind::Data |
+                  DeclarationKind::Object => {}
+
+                  DeclarationKind::Trait |
+                  DeclarationKind::Protocol =>
+                    return self.unsupported("trait/protocol generic application")
+
+                  DeclarationKind::Type =>
+                    return self.unsupported("generic type alias application")
+
+                  _ => {
+                    return self.invalid(
+                      syntax,
+                      "semantic.type.not_a_type",
+                      "'" + name + "' does not denote a generic proper type",
+                    )
+                  }
+                }
+
+                if arguments.size != declaration.typeParameters.size {
+                  return self.invalid(
+                    syntax,
+                    "semantic.type.argument_count",
+                    "generic type '" + name + "' expects " +
+                      declaration.typeParameters.size.toString +
+                      " arguments but received " + arguments.size.toString,
+                  )
+                }
+
+                let mut parameterIndex = 0
+                while parameterIndex < declaration.typeParameters.size {
+                  const parameter = declaration.typeParameters.at(parameterIndex)
+                  if not (parameter.mode === TypeParameterMode::Single) {
+                    return self.unsupported("generic pack application")
+                  }
+                  if not (parameter.constraintKind === TypeParameterConstraintKind::ProperType) {
+                    return self.unsupported("non-Type generic parameter application")
+                  }
+                  parameterIndex = parameterIndex + 1
+                }
+
+                match self.elaborateList(arguments) {
+                  Analysis::Ready(types) =>
+                    return Analysis::Ready(_store.nominal(declaration.id, types))
+                  Analysis::Blocked(reason) =>
+                    return Analysis::Blocked(reason)
+                  Analysis::Invalid(diagnostics) =>
+                    return Analysis::Invalid(diagnostics)
+                }
+              }
+            }
+          }
+
+          Resolution::Found(SymbolTarget::Module(_)) => {
+            return self.invalid(
+              syntax,
+              "semantic.type.module_not_type",
+              "module '" + name + "' does not directly denote a generic type",
+            )
+          }
+        }
+      }
+
+      _ => self.unsupported("non-nominal generic type application")
+    }
+  }
+
+  elaborateList(_ source: List<TypeId>) -> Analysis<List<SemanticTypeId>> {
+    const result = List<SemanticTypeId>()
+    let mut index = 0
+
+    while index < source.size {
+      match self.elaborate(source.at(index)) {
+        Analysis::Ready(value) => {
+          result.append(value)
+        }
+        Analysis::Blocked(reason) => {
+          return Analysis::Blocked(reason)
+        }
+        Analysis::Invalid(diagnostics) => {
+          return Analysis::Invalid(diagnostics)
+        }
+      }
+      index = index + 1
+    }
+
+    Analysis::Ready(result)
+  }
+
+  elaborateRecordKey(_ key: RecordKey) -> Analysis<SemanticFieldKey> {
+    match key {
+      RecordKey::Computed(_) => {
+        Analysis::Blocked(
+          AnalysisBlock::Unsupported("computed record field key elaboration"),
+        )
+      }
+
+      RecordKey::Name(token) => {
+        const kind = _input.parsed.tokens.at(token).kind
+        if kind === TokenKind::Identifier {
+          return Analysis::Ready(
+            SemanticFieldKey::Symbol(self.tokenText(token)),
+          )
+        }
+
+        Analysis::Blocked(
+          AnalysisBlock::Unsupported("non-identifier record field key elaboration"),
+        )
+      }
+    }
+  }
+
+  elaborateRecordFields(
+    _ source: List<RecordTypeField>,
+  ) -> Analysis<List<RecordField>> {
+    const result = List<RecordField>()
+    let mut index = 0
+
+    while index < source.size {
+      const field = source.at(index)
+
+      match self.elaborateRecordKey(field.key) {
+        Analysis::Ready(key) => {
+          match self.elaborate(field.annotation) {
+            Analysis::Ready(fieldType) => {
+              result.append(RecordField(
+                key,
+                fieldType,
+                if field.optional
+                  then RecordFieldPresence::Optional
+                  else RecordFieldPresence::Required,
+              ))
+            }
+            Analysis::Blocked(reason) => {
+              return Analysis::Blocked(reason)
+            }
+            Analysis::Invalid(diagnostics) => {
+              return Analysis::Invalid(diagnostics)
+            }
+          }
+        }
+        Analysis::Blocked(reason) => {
+          return Analysis::Blocked(reason)
+        }
+        Analysis::Invalid(diagnostics) => {
+          return Analysis::Invalid(diagnostics)
+        }
+      }
+
+      index = index + 1
+    }
+
+    Analysis::Ready(result)
+  }
+
+  elaborateRecordTail(
+    _ remainder: Option<RecordTypeRemainder>,
+  ) -> Analysis<RecordRowTail> {
+    match remainder {
+      None => Analysis::Ready(RecordRowTail::Closed)
+
+      Some(RecordTypeRemainder::Open) =>
+        Analysis::Blocked(
+          AnalysisBlock::Unsupported("default FieldKey record remainder"),
+        )
+
+      Some(RecordTypeRemainder::TypedValue(_)) =>
+        Analysis::Blocked(
+          AnalysisBlock::Unsupported("default FieldKey typed-value record remainder"),
+        )
+
+      Some(RecordTypeRemainder::Captured(_)) =>
+        Analysis::Blocked(
+          AnalysisBlock::Unsupported("captured record-row parameter"),
+        )
+
+      Some(RecordTypeRemainder::TypedKey(key)) => {
+        match self.elaborate(key) {
+          Analysis::Ready(keyType) =>
+            Analysis::Ready(RecordRowTail::Anonymous(
+              AnonymousRecordRemainder::Unconstrained(keyType),
+            ))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+
+      Some(RecordTypeRemainder::Typed(key, value)) => {
+        match self.elaborate(key) {
+          Analysis::Ready(keyType) => {
+            match self.elaborate(value) {
+              Analysis::Ready(valueType) =>
+                Analysis::Ready(RecordRowTail::Anonymous(
+                  AnonymousRecordRemainder::Typed(keyType, valueType),
+                ))
+              Analysis::Blocked(reason) => Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+            }
+          }
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+    }
+  }
+
+  fieldKeyDisplay(_ key: SemanticFieldKey) -> String {
+    match key {
+      SemanticFieldKey::Symbol(name) => name
+    }
+  }
+
+  elaborateRecord(
+    _ syntax: TypeId,
+    _ fields: List<RecordTypeField>,
+    _ remainder: Option<RecordTypeRemainder>,
+  ) -> Analysis<SemanticTypeId> {
+    match self.elaborateRecordFields(fields) {
+      Analysis::Ready(semanticFields) => {
+        match self.elaborateRecordTail(remainder) {
+          Analysis::Ready(tail) => {
+            match _store.recordRow(semanticFields, tail) {
+              RecordRowFormation::Formed(row) =>
+                Analysis::Ready(_store.record(row))
+
+              RecordRowFormation::Invalid(
+                RecordRowFormationError::DuplicateField(key),
+              ) =>
+                self.invalid(
+                  syntax,
+                  "semantic.record.duplicate_field",
+                  "duplicate record field '" + self.fieldKeyDisplay(key) + "'",
+                )
+            }
+          }
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+      Analysis::Blocked(reason) => Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+
+  elaborateTupleElements(
+    _ source: List<TypeId>,
+  ) -> Analysis<List<TupleElement>> {
+    const result = List<TupleElement>()
+    let mut index = 0
+
+    while index < source.size {
+      const syntax = source.at(index)
+      const node = _input.parsed.arena.get(syntax)
+
+      match node.value {
+        TypeSyntax::LabeledArgument(name, value) => {
+          match self.elaborate(value) {
+            Analysis::Ready(elementType) => {
+              result.append(TupleElement(
+                Some(self.tokenText(name)),
+                elementType,
+              ))
+            }
+            Analysis::Blocked(reason) => {
+              return Analysis::Blocked(reason)
+            }
+            Analysis::Invalid(diagnostics) => {
+              return Analysis::Invalid(diagnostics)
+            }
+          }
+        }
+
+        TypeSyntax::PackRemainder(_, _) |
+        TypeSyntax::Expansion(_, _) => {
+          return Analysis::Blocked(
+            AnalysisBlock::Unsupported("tuple pack remainder elaboration"),
+          )
+        }
+
+        TypeSyntax::NamedArgument(_, _) |
+        TypeSyntax::MemberNameArgument(_) => {
+          return Analysis::Blocked(
+            AnalysisBlock::Unsupported("static tuple argument elaboration"),
+          )
+        }
+
+        _ => {
+          match self.elaborate(syntax) {
+            Analysis::Ready(elementType) => {
+              result.append(TupleElement(None, elementType))
+            }
+            Analysis::Blocked(reason) => {
+              return Analysis::Blocked(reason)
+            }
+            Analysis::Invalid(diagnostics) => {
+              return Analysis::Invalid(diagnostics)
+            }
+          }
+        }
+      }
+
+      index = index + 1
+    }
+
+    Analysis::Ready(result)
+  }
+
+  elaborateTuple(
+    _ elements: List<TypeId>,
+  ) -> Analysis<SemanticTypeId> {
+    if elements.size == 0 {
+      return Analysis::Blocked(
+        AnalysisBlock::Unsupported("Unit/zero-tuple core identity"),
+      )
+    }
+
+    match self.elaborateTupleElements(elements) {
+      Analysis::Ready(semanticElements) => {
+        Analysis::Ready(_store.tupleShape(TupleType(
+          semanticElements,
+          TupleRemainder::None,
+          TupleRemainder::None,
+        )))
+      }
+      Analysis::Blocked(reason) => Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+
+  elaborateCallableParameters(
+    _ source: TypeId,
+  ) -> Analysis<List<CallableParameter>> {
+    const result = List<CallableParameter>()
+    const node = _input.parsed.arena.get(source)
+
+    match node.value {
+      TypeSyntax::Tuple(elements) => {
+        let mut index = 0
+        while index < elements.size {
+          const syntax = elements.at(index)
+          const element = _input.parsed.arena.get(syntax)
+
+          match element.value {
+            TypeSyntax::LabeledArgument(name, value) => {
+              match self.elaborate(value) {
+                Analysis::Ready(parameterType) => {
+                  result.append(CallableParameter(
+                    Some(self.tokenText(name)),
+                    parameterType,
+                    CallableRest::None,
+                  ))
+                }
+                Analysis::Blocked(reason) => {
+                  return Analysis::Blocked(reason)
+                }
+                Analysis::Invalid(diagnostics) => {
+                  return Analysis::Invalid(diagnostics)
+                }
+              }
+            }
+
+            TypeSyntax::PackRemainder(_, _) |
+            TypeSyntax::Expansion(_, _) => {
+              return Analysis::Blocked(
+                AnalysisBlock::Unsupported("callable pack parameter elaboration"),
+              )
+            }
+
+            TypeSyntax::NamedArgument(_, _) |
+            TypeSyntax::MemberNameArgument(_) => {
+              return Analysis::Blocked(
+                AnalysisBlock::Unsupported("static callable parameter elaboration"),
+              )
+            }
+
+            _ => {
+              match self.elaborate(syntax) {
+                Analysis::Ready(parameterType) => {
+                  result.append(CallableParameter(
+                    None,
+                    parameterType,
+                    CallableRest::None,
+                  ))
+                }
+                Analysis::Blocked(reason) => {
+                  return Analysis::Blocked(reason)
+                }
+                Analysis::Invalid(diagnostics) => {
+                  return Analysis::Invalid(diagnostics)
+                }
+              }
+            }
+          }
+
+          index = index + 1
+        }
+
+        Analysis::Ready(result)
+      }
+
+      _ => {
+        match self.elaborate(source) {
+          Analysis::Ready(parameterType) => {
+            result.append(CallableParameter(
+              None,
+              parameterType,
+              CallableRest::None,
+            ))
+            Analysis::Ready(result)
+          }
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+    }
+  }
+
+  elaborateCallable(
+    _ parameters: TypeId,
+    _ result: TypeId,
+  ) -> Analysis<SemanticTypeId> {
+    match self.elaborateCallableParameters(parameters) {
+      Analysis::Ready(semanticParameters) => {
+        match self.elaborate(result) {
+          Analysis::Ready(resultType) => {
+            Analysis::Ready(_store.callableShape(CallableType(
+              semanticParameters,
+              resultType,
+            )))
+          }
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+      Analysis::Blocked(reason) => Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+
+  elaborateBinary(
+    _ left: TypeId,
+    _ right: TypeId,
+    _ union: Bool,
+  ) -> Analysis<SemanticTypeId> {
+    match self.elaborate(left) {
+      Analysis::Ready(leftType) => {
+        match self.elaborate(right) {
+          Analysis::Ready(rightType) => {
+            const result = if union
+              then _store.union(leftType, rightType)
+              else _store.intersection(leftType, rightType)
+            Analysis::Ready(result)
+          }
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+      Analysis::Blocked(reason) => Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+    }
+  }
+
+  elaborate(_ syntax: TypeId) -> Analysis<SemanticTypeId> {
+    const node = _input.parsed.arena.get(syntax)
+
+    match node.value {
+      TypeSyntax::Name(token) => self.elaborateName(syntax, token)
+
+      TypeSyntax::Group(inner) => self.elaborate(inner)
+
+      TypeSyntax::Tuple(elements) =>
+        self.elaborateTuple(elements)
+
+      TypeSyntax::Union(left, right) =>
+        self.elaborateBinary(left, right, true)
+
+      TypeSyntax::Intersection(left, right) =>
+        self.elaborateBinary(left, right, false)
+
+      TypeSyntax::Error =>
+        Analysis::Ready(_store.error)
+
+      TypeSyntax::Application(subject, arguments) =>
+        self.elaborateApplication(syntax, subject, arguments)
+
+      TypeSyntax::Callable(parameters, result) =>
+        self.elaborateCallable(parameters, result)
+
+      TypeSyntax::Record(fields, remainder) =>
+        self.elaborateRecord(syntax, fields, remainder)
+
+      TypeSyntax::Existential(_) =>
+        self.unsupported("existential type elaboration")
+
+      TypeSyntax::Associated(_, _) |
+      TypeSyntax::SubscriptProjection(_, _) |
+      TypeSyntax::MemberProjection(_, _, _) |
+      TypeSyntax::QualifiedProjection(_, _, _) =>
+        self.unsupported("type projection elaboration")
+
+      TypeSyntax::InferenceHole =>
+        self.unsupported("inference-hole elaboration")
+
+      TypeSyntax::Lambda(_, _) |
+      TypeSyntax::Protocol(_, _) =>
+        self.unsupported("higher-kinded/structural type elaboration")
+
+      TypeSyntax::StaticExpression(_) |
+      TypeSyntax::StaticLiteral(_) |
+      TypeSyntax::MemberNameArgument(_) |
+      TypeSyntax::NamedArgument(_, _) |
+      TypeSyntax::LabeledArgument(_, _) |
+      TypeSyntax::PackRemainder(_, _) |
+      TypeSyntax::Expansion(_, _) |
+      TypeSyntax::ExactCase(_, _) =>
+        self.unsupported("static or pack type elaboration")
+    }
+  }
+}
+
+export fn elaborateType(
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ declarations: List<DeclarationHead>,
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterHead>,
+  _ syntax: TypeId,
+) -> Analysis<SemanticTypeId> {
+  TypeElaborator(
+    input,
+    moduleIndex,
+    declarations,
+    store,
+    parameters,
+  ).elaborate(syntax)
+}

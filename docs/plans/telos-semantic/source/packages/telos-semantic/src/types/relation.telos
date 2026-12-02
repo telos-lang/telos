@@ -1,0 +1,595 @@
+//! Bounded semantic relation kernel for the currently certified C3 subset.
+
+from ..identity import DeclarationId, SemanticTypeId
+from ..query import AnalysisBlock
+from ..symbol import (
+  DeclarationHead,
+  TypeParameterVariance,
+  TypeParameterMode,
+)
+from .type import (
+  TupleRemainder,
+  CallableRest,
+  SemanticType,
+)
+from .store import TypeStore
+from .hierarchy import HierarchyIndex
+
+export data RelationBlock {
+  BudgetExhausted
+  Cancelled
+  Unsupported(_ feature: String)
+  MissingAuthority(_ requirement: String)
+}
+
+export data Relation {
+  Proven
+  Refuted
+  Blocked(_ reason: RelationBlock)
+}
+
+/// Mutable query-local resource budget. Exhaustion blocks a proof; it never
+/// manufactures a negative or positive semantic fact.
+export class RelationBudget {
+  mut _remaining: Int
+
+  init Self(_ steps: Int) {
+    _remaining = steps
+  }
+
+  remaining -> Int = _remaining
+
+  consume -> Bool {
+    if _remaining <= 0 {
+      return false
+    }
+    _remaining = _remaining - 1
+    true
+  }
+}
+
+/// Semantic declaration authority available to one relation query.
+///
+/// Inheritance/conformance tables are added here in later C3 slices; keeping
+/// authority explicit prevents the type store from becoming a workspace.
+export class RelationAuthority {
+  _declarations: List<DeclarationHead>
+  _hierarchy: Option<HierarchyIndex>
+
+  init Self(_ declarations: List<DeclarationHead>) {
+    _declarations = declarations
+    _hierarchy = None
+  }
+
+  init Self(
+    _ declarations: List<DeclarationHead>,
+    _ hierarchy: HierarchyIndex,
+  ) {
+    _declarations = declarations
+    _hierarchy = Some(hierarchy)
+  }
+
+  declaration(_ id: DeclarationId) -> Option<DeclarationHead> {
+    let mut index = 0
+    while index < _declarations.size {
+      const declaration = _declarations.at(index)
+      if declaration.id.raw == id.raw {
+        return Some(declaration)
+      }
+      index = index + 1
+    }
+    None
+  }
+
+  directSupertype(_ declaration: DeclarationId) -> Option<SemanticTypeId> {
+    match _hierarchy {
+      Some(hierarchy) => hierarchy.directSupertype(declaration)
+      None => None
+    }
+  }
+
+  hierarchyComplete(_ declaration: DeclarationId) -> Bool {
+    match _hierarchy {
+      Some(hierarchy) => hierarchy.isComplete(declaration)
+      None => false
+    }
+  }
+
+  hierarchyBlock(_ declaration: DeclarationId) -> Option<AnalysisBlock> {
+    match _hierarchy {
+      Some(hierarchy) => hierarchy.blockFor(declaration)
+      None => None
+    }
+  }
+}
+
+class RelationEngine {
+  _store: TypeStore
+  _authority: RelationAuthority
+  _budget: RelationBudget
+
+  init Self(
+    _ store: TypeStore,
+    _ authority: RelationAuthority,
+    _ budget: RelationBudget,
+  ) {
+    _store = store
+    _authority = authority
+    _budget = budget
+  }
+
+  blocked(_ feature: String) -> Relation {
+    Relation::Blocked(RelationBlock::Unsupported(feature))
+  }
+
+  allSubtype(
+    _ subs: List<SemanticTypeId>,
+    _ sups: List<SemanticTypeId>,
+  ) -> Relation {
+    if subs.size != sups.size {
+      return Relation::Refuted
+    }
+
+    let mut firstBlocked: Option<RelationBlock> = None
+    let mut index = 0
+    while index < subs.size {
+      match self.subtype(subs.at(index), sups.at(index)) {
+        Relation::Proven => {}
+        Relation::Refuted => return Relation::Refuted
+        Relation::Blocked(reason) => {
+          if firstBlocked.isNone {
+            firstBlocked = Some(reason)
+          }
+        }
+      }
+      index = index + 1
+    }
+
+    match firstBlocked {
+      Some(reason) => Relation::Blocked(reason)
+      None => Relation::Proven
+    }
+  }
+
+  subtypeUnionSource(
+    _ members: List<SemanticTypeId>,
+    _ sup: SemanticTypeId,
+  ) -> Relation {
+    let mut firstBlocked: Option<RelationBlock> = None
+    let mut index = 0
+    while index < members.size {
+      match self.subtype(members.at(index), sup) {
+        Relation::Proven => {}
+        Relation::Refuted => return Relation::Refuted
+        Relation::Blocked(reason) => {
+          if firstBlocked.isNone {
+            firstBlocked = Some(reason)
+          }
+        }
+      }
+      index = index + 1
+    }
+
+    match firstBlocked {
+      Some(reason) => Relation::Blocked(reason)
+      None => Relation::Proven
+    }
+  }
+
+  subtypeUnionTarget(
+    _ sub: SemanticTypeId,
+    _ members: List<SemanticTypeId>,
+  ) -> Relation {
+    let mut firstBlocked: Option<RelationBlock> = None
+    let mut index = 0
+    while index < members.size {
+      match self.subtype(sub, members.at(index)) {
+        Relation::Proven => return Relation::Proven
+        Relation::Refuted => {}
+        Relation::Blocked(reason) => {
+          if firstBlocked.isNone {
+            firstBlocked = Some(reason)
+          }
+        }
+      }
+      index = index + 1
+    }
+
+    // A type may inhabit a union without being a subtype of one individual
+    // branch (for example a decomposed finite type), so absence of a proven
+    // branch is not a general refutation.
+    match firstBlocked {
+      Some(reason) => Relation::Blocked(reason)
+      None => self.blocked("general union-target completeness")
+    }
+  }
+
+  subtypeIntersectionTarget(
+    _ sub: SemanticTypeId,
+    _ members: List<SemanticTypeId>,
+  ) -> Relation {
+    let mut firstBlocked: Option<RelationBlock> = None
+    let mut index = 0
+    while index < members.size {
+      match self.subtype(sub, members.at(index)) {
+        Relation::Proven => {}
+        Relation::Refuted => return Relation::Refuted
+        Relation::Blocked(reason) => {
+          if firstBlocked.isNone {
+            firstBlocked = Some(reason)
+          }
+        }
+      }
+      index = index + 1
+    }
+
+    match firstBlocked {
+      Some(reason) => Relation::Blocked(reason)
+      None => Relation::Proven
+    }
+  }
+
+  subtypeIntersectionSource(
+    _ members: List<SemanticTypeId>,
+    _ sup: SemanticTypeId,
+  ) -> Relation {
+    let mut firstBlocked: Option<RelationBlock> = None
+    let mut index = 0
+    while index < members.size {
+      match self.subtype(members.at(index), sup) {
+        Relation::Proven => return Relation::Proven
+        Relation::Refuted => {}
+        Relation::Blocked(reason) => {
+          if firstBlocked.isNone {
+            firstBlocked = Some(reason)
+          }
+        }
+      }
+      index = index + 1
+    }
+
+    // Failure of each member individually does not prove failure of their
+    // intersection: the intersection may be narrower or even Never.
+    match firstBlocked {
+      Some(reason) => Relation::Blocked(reason)
+      None => self.blocked("general intersection-source completeness")
+    }
+  }
+
+  tupleSubtype(
+    _ subId: SemanticTypeId,
+    _ supId: SemanticTypeId,
+  ) -> Relation {
+    const subShape = match _store.get(subId) {
+      SemanticType::Tuple(shape) => shape
+      _ => { return Relation::Refuted }
+    }
+    const supShape = match _store.get(supId) {
+      SemanticType::Tuple(shape) => shape
+      _ => { return Relation::Refuted }
+    }
+
+    if not (subShape.positionalRemainder === TupleRemainder::None) or
+      not (subShape.labeledRemainder === TupleRemainder::None) or
+      not (supShape.positionalRemainder === TupleRemainder::None) or
+      not (supShape.labeledRemainder === TupleRemainder::None) {
+      return self.blocked("open tuple subtype relation")
+    }
+
+    if subShape.elements.size != supShape.elements.size {
+      return Relation::Refuted
+    }
+
+    const subTypes = List<SemanticTypeId>()
+    const supTypes = List<SemanticTypeId>()
+    let mut index = 0
+    while index < subShape.elements.size {
+      const subElement = subShape.elements.at(index)
+      const supElement = supShape.elements.at(index)
+
+      if subElement.label != supElement.label {
+        return Relation::Refuted
+      }
+
+      subTypes.append(subElement.elementType)
+      supTypes.append(supElement.elementType)
+      index = index + 1
+    }
+
+    self.allSubtype(subTypes, supTypes)
+  }
+
+  callableSubtype(
+    _ subId: SemanticTypeId,
+    _ supId: SemanticTypeId,
+  ) -> Relation {
+    const subShape = match _store.get(subId) {
+      SemanticType::Callable(shape) => shape
+      _ => { return Relation::Refuted }
+    }
+    const supShape = match _store.get(supId) {
+      SemanticType::Callable(shape) => shape
+      _ => { return Relation::Refuted }
+    }
+
+    if subShape.parameters.size != supShape.parameters.size {
+      return Relation::Refuted
+    }
+
+    let mut firstBlocked: Option<RelationBlock> = None
+    let mut index = 0
+    while index < subShape.parameters.size {
+      const subParameter = subShape.parameters.at(index)
+      const supParameter = supShape.parameters.at(index)
+
+      if not (subParameter.rest === CallableRest::None) or
+        not (supParameter.rest === CallableRest::None) {
+        return self.blocked("variadic callable subtype relation")
+      }
+
+      if subParameter.label != supParameter.label {
+        return self.blocked("labeled callable compatibility")
+      }
+
+      // Function parameters are contravariant.
+      match self.subtype(
+        supParameter.parameterType,
+        subParameter.parameterType,
+      ) {
+        Relation::Proven => {}
+        Relation::Refuted => return Relation::Refuted
+        Relation::Blocked(reason) => {
+          if firstBlocked.isNone {
+            firstBlocked = Some(reason)
+          }
+        }
+      }
+
+      index = index + 1
+    }
+
+    // Function results are covariant.
+    match self.subtype(subShape.resultType, supShape.resultType) {
+      Relation::Proven => {}
+      Relation::Refuted => return Relation::Refuted
+      Relation::Blocked(reason) => {
+        if firstBlocked.isNone {
+          firstBlocked = Some(reason)
+        }
+      }
+    }
+
+    match firstBlocked {
+      Some(reason) => Relation::Blocked(reason)
+      None => Relation::Proven
+    }
+  }
+
+  nominalSubtype(
+    _ subDeclaration: DeclarationId,
+    _ subArguments: List<SemanticTypeId>,
+    _ supDeclaration: DeclarationId,
+    _ supArguments: List<SemanticTypeId>,
+  ) -> Relation {
+    if subDeclaration.raw != supDeclaration.raw {
+      const target = _store.nominal(supDeclaration, supArguments)
+
+      match _authority.directSupertype(subDeclaration) {
+        Some(parent) => {
+          return self.subtype(parent, target)
+        }
+        None => {}
+      }
+
+      match _authority.hierarchyBlock(subDeclaration) {
+        Some(_) => {
+          return Relation::Blocked(
+            RelationBlock::MissingAuthority("incomplete nominal hierarchy"),
+          )
+        }
+        None => {}
+      }
+
+      if _authority.hierarchyComplete(subDeclaration) and
+        _authority.declaration(supDeclaration).isSome {
+        return Relation::Refuted
+      }
+
+      return Relation::Blocked(
+        RelationBlock::MissingAuthority("nominal hierarchy"),
+      )
+    }
+
+    match _authority.declaration(subDeclaration) {
+      None => {
+        return Relation::Blocked(
+          RelationBlock::MissingAuthority("generic variance"),
+        )
+      }
+
+      Some(declaration) => {
+        if declaration.typeParameters.size != subArguments.size or
+          declaration.typeParameters.size != supArguments.size {
+          return self.blocked("malformed generic application arity")
+        }
+
+        let mut firstBlocked: Option<RelationBlock> = None
+        let mut index = 0
+        while index < declaration.typeParameters.size {
+          const parameter = declaration.typeParameters.at(index)
+          if not (parameter.mode === TypeParameterMode::Single) {
+            return self.blocked("generic pack variance")
+          }
+
+          const subArgument = subArguments.at(index)
+          const supArgument = supArguments.at(index)
+
+          match parameter.variance {
+            TypeParameterVariance::Invariant => {
+              if _store.canonicalKey(subArgument) !=
+                _store.canonicalKey(supArgument) {
+                return Relation::Refuted
+              }
+            }
+
+            TypeParameterVariance::Covariant => {
+              match self.subtype(subArgument, supArgument) {
+                Relation::Proven => {}
+                Relation::Refuted => return Relation::Refuted
+                Relation::Blocked(reason) => {
+                  if firstBlocked.isNone {
+                    firstBlocked = Some(reason)
+                  }
+                }
+              }
+            }
+
+            TypeParameterVariance::Contravariant => {
+              match self.subtype(supArgument, subArgument) {
+                Relation::Proven => {}
+                Relation::Refuted => return Relation::Refuted
+                Relation::Blocked(reason) => {
+                  if firstBlocked.isNone {
+                    firstBlocked = Some(reason)
+                  }
+                }
+              }
+            }
+          }
+
+          index = index + 1
+        }
+
+        match firstBlocked {
+          Some(reason) => Relation::Blocked(reason)
+          None => Relation::Proven
+        }
+      }
+    }
+  }
+
+  subtype(_ sub: SemanticTypeId, _ sup: SemanticTypeId) -> Relation {
+    if not _budget.consume {
+      return Relation::Blocked(RelationBlock::BudgetExhausted)
+    }
+
+    if _store.canonicalKey(sub) == _store.canonicalKey(sup) {
+      return Relation::Proven
+    }
+
+    const subNode = _store.get(sub)
+    const supNode = _store.get(sup)
+
+    match (subNode, supNode) {
+      (SemanticType::Dynamic, _) |
+      (_, SemanticType::Dynamic) =>
+        return self.blocked("Dynamic subtype relation")
+
+      (SemanticType::Error, _) |
+      (_, SemanticType::Error) =>
+        return self.blocked("error-recovery type relation")
+
+      (SemanticType::Never, _) =>
+        return Relation::Proven
+
+      (_, SemanticType::Any) =>
+        return Relation::Proven
+
+      (SemanticType::Parameter(_), _) |
+      (_, SemanticType::Parameter(_)) =>
+        return Relation::Blocked(
+          RelationBlock::MissingAuthority("type-parameter bounds"),
+        )
+
+      (SemanticType::Union(members), _) =>
+        return self.subtypeUnionSource(members, sup)
+
+      (_, SemanticType::Union(members)) =>
+        return self.subtypeUnionTarget(sub, members)
+
+      (_, SemanticType::Intersection(members)) =>
+        return self.subtypeIntersectionTarget(sub, members)
+
+      (SemanticType::Intersection(members), _) =>
+        return self.subtypeIntersectionSource(members, sup)
+
+      (SemanticType::Tuple(_), SemanticType::Tuple(_)) =>
+        return self.tupleSubtype(sub, sup)
+
+      (SemanticType::Callable(_), SemanticType::Callable(_)) =>
+        return self.callableSubtype(sub, sup)
+
+      (SemanticType::Nominal(subDeclaration, subArguments),
+       SemanticType::Nominal(supDeclaration, supArguments)) =>
+        return self.nominalSubtype(
+          subDeclaration,
+          subArguments,
+          supDeclaration,
+          supArguments,
+        )
+
+      (SemanticType::Record(_), SemanticType::Record(_)) =>
+        return self.blocked("record-row subtype relation")
+
+      (SemanticType::Existential(_), _) |
+      (_, SemanticType::Existential(_)) =>
+        return Relation::Blocked(
+          RelationBlock::MissingAuthority("trait conformance"),
+        )
+
+      _ => Relation::Refuted
+    }
+  }
+}
+
+/// Bounded semantic subtype query for the currently supported C3 fragment.
+export fn isSubtype(
+  _ store: TypeStore,
+  _ sub: SemanticTypeId,
+  _ sup: SemanticTypeId,
+  _ steps: Int,
+) -> Relation {
+  RelationEngine(
+    store,
+    RelationAuthority([]),
+    RelationBudget(steps),
+  ).subtype(sub, sup)
+}
+
+/// Subtype query with declaration-owned generic variance authority.
+export fn isSubtypeWithAuthority(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ sub: SemanticTypeId,
+  _ sup: SemanticTypeId,
+  _ steps: Int,
+) -> Relation {
+  RelationEngine(
+    store,
+    authority,
+    RelationBudget(steps),
+  ).subtype(sub, sup)
+}
+
+/// Exact canonical equivalence is immediately proven. Non-identical forms may
+/// still be semantically equivalent through hierarchy/normalization authority
+/// that C3 has not yet implemented, so they block instead of being refuted.
+export fn equivalent(
+  _ store: TypeStore,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+  _ steps: Int,
+) -> Relation {
+  const budget = RelationBudget(steps)
+  if not budget.consume {
+    return Relation::Blocked(RelationBlock::BudgetExhausted)
+  }
+
+  if store.canonicalKey(left) == store.canonicalKey(right) {
+    return Relation::Proven
+  }
+
+  Relation::Blocked(
+    RelationBlock::MissingAuthority("complete semantic equivalence"),
+  )
+}

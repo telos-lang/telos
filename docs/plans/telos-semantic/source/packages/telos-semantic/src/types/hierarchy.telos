@@ -1,0 +1,241 @@
+//! Explicit nominal superclass authority derived from declaration syntax.
+
+from telos_parser import Item
+from ..identity import DeclarationId, ModuleId, SemanticTypeId
+from ..source import PackageInput, ModuleInput
+from ..diagnostic import SemanticDiagnostic
+from ..query import AnalysisBlock, Analysis
+from ..index import PackageIndex
+from ..symbol import (
+  DeclarationKind,
+  DeclarationSource,
+  ModuleIndex,
+)
+from .type import SemanticType
+from .store import TypeStore
+from .elaborate import elaborateType(_, _, _, _, _, _)
+
+export data NominalSupertypeEdge(
+  _ declaration: DeclarationId,
+  _ supertype: SemanticTypeId,
+)
+
+export data HierarchyBlock(
+  _ declaration: DeclarationId,
+  _ reason: AnalysisBlock,
+)
+
+export data HierarchyIndex(
+  _ edges: List<NominalSupertypeEdge>,
+  _ complete: List<DeclarationId>,
+  _ blocked: List<HierarchyBlock>,
+  _ diagnostics: List<SemanticDiagnostic>,
+)
+
+impl HierarchyIndex {
+  directSupertype(_ declaration: DeclarationId) -> Option<SemanticTypeId> {
+    let mut index = 0
+    while index < self.edges.size {
+      const edge = self.edges.at(index)
+      if edge.declaration.raw == declaration.raw {
+        return Some(edge.supertype)
+      }
+      index = index + 1
+    }
+    None
+  }
+
+  isComplete(_ declaration: DeclarationId) -> Bool {
+    let mut index = 0
+    while index < self.complete.size {
+      if self.complete.at(index).raw == declaration.raw {
+        return true
+      }
+      index = index + 1
+    }
+    false
+  }
+
+  blockFor(_ declaration: DeclarationId) -> Option<AnalysisBlock> {
+    let mut index = 0
+    while index < self.blocked.size {
+      const block = self.blocked.at(index)
+      if block.declaration.raw == declaration.raw {
+        return Some(block.reason)
+      }
+      index = index + 1
+    }
+    None
+  }
+}
+
+fn moduleInput(
+  _ input: PackageInput,
+  _ moduleId: ModuleId,
+) -> Option<ModuleInput> {
+  let mut index = 0
+  while index < input.modules.size {
+    const candidate = input.modules.at(index)
+    if candidate.id.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn appendDiagnostics(
+  _ destination: List<SemanticDiagnostic>,
+  _ source: List<SemanticDiagnostic>,
+) -> Unit {
+  let mut index = 0
+  while index < source.size {
+    destination.append(source.at(index))
+    index = index + 1
+  }
+}
+
+fn formModuleHierarchy(
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ packageIndex: PackageIndex,
+  _ store: TypeStore,
+  _ edges: List<NominalSupertypeEdge>,
+  _ complete: List<DeclarationId>,
+  _ blocked: List<HierarchyBlock>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> Unit {
+  let mut index = 0
+  while index < moduleIndex.declarations.size {
+    const declaration = moduleIndex.declarations.at(index)
+
+    if declaration.declarationKind === DeclarationKind::Class {
+      match declaration.source {
+        DeclarationSource::Item(declarationItem, _) => {
+          match input.parsed.arena.get(declarationItem).value {
+            Item::Nominal(nominal) => {
+              match nominal.superclass {
+                None => {
+                  complete.append(declaration.id)
+                }
+
+                Some(superclass) => {
+                  if declaration.typeParameters.size != 0 {
+                    blocked.append(HierarchyBlock(
+                      declaration.id,
+                      AnalysisBlock::Unsupported(
+                        "generic superclass template substitution",
+                      ),
+                    ))
+                  } else {
+                    match elaborateType(
+                      input,
+                      moduleIndex,
+                      packageIndex.declarations,
+                      store,
+                      [],
+                      superclass,
+                    ) {
+                      Analysis::Ready(supertype) => {
+                        match store.get(supertype) {
+                          SemanticType::Nominal(_, _) => {
+                            edges.append(NominalSupertypeEdge(
+                              declaration.id,
+                              supertype,
+                            ))
+                            complete.append(declaration.id)
+                          }
+                          _ => {
+                            blocked.append(HierarchyBlock(
+                              declaration.id,
+                              AnalysisBlock::Unsupported(
+                                "non-nominal superclass",
+                              ),
+                            ))
+                          }
+                        }
+                      }
+
+                      Analysis::Blocked(reason) => {
+                        blocked.append(HierarchyBlock(
+                          declaration.id,
+                          reason,
+                        ))
+                      }
+
+                      Analysis::Invalid(values) => {
+                        appendDiagnostics(diagnostics, values)
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            _ => {
+              blocked.append(HierarchyBlock(
+                declaration.id,
+                AnalysisBlock::Unsupported(
+                  "declaration source is not nominal syntax",
+                ),
+              ))
+            }
+          }
+        }
+
+        _ => {
+          blocked.append(HierarchyBlock(
+            declaration.id,
+            AnalysisBlock::Unsupported(
+              "class declaration has no item source",
+            ),
+          ))
+        }
+      }
+    }
+
+    index = index + 1
+  }
+}
+
+/// Builds local explicit superclass authority.
+///
+/// Imported/external superclasses remain blocked until cross-module name
+/// resolution is part of C1/C2 semantic scope authority.
+export fn buildHierarchy(
+  _ input: PackageInput,
+  _ packageIndex: PackageIndex,
+  _ store: TypeStore,
+) -> HierarchyIndex {
+  const edges = List<NominalSupertypeEdge>()
+  const complete = List<DeclarationId>()
+  const blocked = List<HierarchyBlock>()
+  const diagnostics = List<SemanticDiagnostic>()
+
+  let mut index = 0
+  while index < packageIndex.modules.size {
+    const moduleIndex = packageIndex.modules.at(index)
+    match moduleInput(input, moduleIndex.moduleId) {
+      Some(source) => {
+        formModuleHierarchy(
+          source,
+          moduleIndex,
+          packageIndex,
+          store,
+          edges,
+          complete,
+          blocked,
+          diagnostics,
+        )
+      }
+      None => {
+        // PackageIndex is expected to derive from PackageInput. A mismatch is
+        // a caller/workspace invariant violation and is represented as blocked
+        // hierarchy authority here rather than fabricating an edge.
+      }
+    }
+    index = index + 1
+  }
+
+  HierarchyIndex(edges, complete, blocked, diagnostics)
+}

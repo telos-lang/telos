@@ -1,0 +1,5 @@
+expose .index_test
+expose .type_model_test
+expose .type_elaboration_test
+expose .relation_test
+expose .workspace_test

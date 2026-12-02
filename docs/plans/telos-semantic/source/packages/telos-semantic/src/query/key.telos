@@ -1,0 +1,24 @@
+//! Typed semantic query keys.
+
+from telos_parser import TypeId
+from ..identity import (
+  ModuleId,
+  DeclarationId,
+  ScopeId,
+  CallableId,
+  SemanticTypeId,
+)
+
+export data RelationKind {
+  Equivalent
+  Subtype
+  Conforms
+}
+
+export data QueryKey {
+  ModuleIndex(_ moduleId: ModuleId)
+  DeclarationType(_ declarationId: DeclarationId)
+  ElaborateType(_ moduleId: ModuleId, _ scope: ScopeId, _ syntax: TypeId)
+  CheckCallable(_ callableId: CallableId)
+  Relate(_ relationKind: RelationKind, _ left: SemanticTypeId, _ right: SemanticTypeId)
+}

@@ -1,0 +1,28 @@
+//! Stable semantic diagnostics.
+
+from telos_parser import Span
+from .identity import ModuleId
+
+export data DiagnosticSeverity {
+  Error
+  Warning
+  Note
+}
+
+/// Diagnostic identity is stable independently of rendered English text.
+export data DiagnosticCode(_ value: String)
+
+/// Semantic diagnostics can belong to the package/module graph before a
+/// particular source span exists.
+export data DiagnosticLocation {
+  Package
+  Module(_ moduleId: ModuleId)
+  Source(_ moduleId: ModuleId, _ span: Span)
+}
+
+export data SemanticDiagnostic(
+  _ code: DiagnosticCode,
+  _ severity: DiagnosticSeverity,
+  _ message: String,
+  _ location: DiagnosticLocation,
+)

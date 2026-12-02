@@ -1,0 +1,544 @@
+//! Workspace package graph, absolute import roots and external import authority.
+
+from telos_parser import (
+  ItemId,
+  ModuleDirective,
+  ModuleSelection,
+  TokenIndex,
+)
+from .identity import PackageId, ModuleId
+from .source import (
+  SemanticModulePath,
+  PackageInput,
+  ModuleInput,
+)
+from .diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from .symbol import (
+  SymbolNamespace,
+  SymbolTarget,
+  ScopeBinding,
+  ModuleDependencyTarget,
+  ModuleIndex,
+  SemanticIdAllocator,
+)
+from .module_link import ModuleSurface
+from .index import (
+  PackageIndex,
+  indexPackageWithAllocator(_, _),
+)
+
+export data WorkspacePackageKind {
+  Package
+  Universe
+}
+
+/// Manifest/import-root alias mapped to an already resolved semantic package.
+export data WorkspaceDependency(
+  _ alias: String,
+  _ target: PackageId,
+)
+
+/// Package source plus the resolver metadata required by absolute imports.
+export data WorkspacePackageInput(
+  _ source: PackageInput,
+  _ namespace: String,
+  _ packageKind: WorkspacePackageKind,
+  _ dependencies: List<WorkspaceDependency>,
+)
+
+export data WorkspacePackageIndex(
+  _ input: WorkspacePackageInput,
+  _ index: PackageIndex,
+)
+
+/// External lexical bindings are kept as an explicit overlay.
+///
+/// Package-local scopes stay immutable and independently reusable. C6 can
+/// fingerprint this overlay separately from local declaration/scope products.
+export data ExternalModuleBindings(
+  _ packageId: PackageId,
+  _ moduleId: ModuleId,
+  _ bindings: List<ScopeBinding>,
+)
+
+export data WorkspaceIndex(
+  _ packages: List<WorkspacePackageIndex>,
+  _ externalBindings: List<ExternalModuleBindings>,
+  _ diagnostics: List<SemanticDiagnostic>,
+)
+
+fn stringLess(_ left: String, _ right: String) -> Bool {
+  const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
+  let mut index = 0
+  while index < shared {
+    const leftByte = left.byte(at: index).unwrap
+    const rightByte = right.byte(at: index).unwrap
+    if leftByte < rightByte {
+      return true
+    }
+    if leftByte > rightByte {
+      return false
+    }
+    index = index + 1
+  }
+  left.byteCount < right.byteCount
+}
+
+fn packageLess(
+  _ left: WorkspacePackageInput,
+  _ right: WorkspacePackageInput,
+) -> Bool {
+  if left.namespace == right.namespace {
+    return left.source.id.raw < right.source.id.raw
+  }
+  stringLess(left.namespace, right.namespace)
+}
+
+fn orderedPackages(
+  _ source: List<WorkspacePackageInput>,
+) -> List<WorkspacePackageInput> {
+  const result = List<WorkspacePackageInput>()
+  let mut index = 0
+  while index < source.size {
+    const candidate = source.at(index)
+    let mut insertion = 0
+    while insertion < result.size and
+      not packageLess(candidate, result.at(insertion)) {
+      insertion = insertion + 1
+    }
+    result.insert(candidate, at: insertion)
+    index = index + 1
+  }
+  result
+}
+
+fn packageForId(
+  _ packages: List<WorkspacePackageIndex>,
+  _ packageId: PackageId,
+) -> Option<WorkspacePackageIndex> {
+  let mut index = 0
+  while index < packages.size {
+    const candidate = packages.at(index)
+    if candidate.index.packageId.raw == packageId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn universePackage(
+  _ packages: List<WorkspacePackageIndex>,
+) -> Option<WorkspacePackageIndex> {
+  let mut index = 0
+  while index < packages.size {
+    const candidate = packages.at(index)
+    if candidate.input.packageKind === WorkspacePackageKind::Universe {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn dependencyTarget(
+  _ importer: WorkspacePackageIndex,
+  _ root: String,
+) -> Option<PackageId> {
+  if root == importer.input.namespace {
+    return Some(importer.index.packageId)
+  }
+
+  let mut index = 0
+  while index < importer.input.dependencies.size {
+    const dependency = importer.input.dependencies.at(index)
+    if dependency.alias == root {
+      return Some(dependency.target)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn moduleInputForId(
+  _ input: PackageInput,
+  _ moduleId: ModuleId,
+) -> Option<ModuleInput> {
+  let mut index = 0
+  while index < input.modules.size {
+    const candidate = input.modules.at(index)
+    if candidate.id.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn moduleForPath(
+  _ package: WorkspacePackageIndex,
+  _ path: SemanticModulePath,
+) -> Option<ModuleIndex> {
+  let mut index = 0
+  while index < package.index.modules.size {
+    const candidate = package.index.modules.at(index)
+    if candidate.path.display == path.display {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn surfaceForModule(
+  _ package: WorkspacePackageIndex,
+  _ moduleId: ModuleId,
+) -> Option<ModuleSurface> {
+  let mut index = 0
+  while index < package.index.surfaces.size {
+    const candidate = package.index.surfaces.at(index)
+    if candidate.moduleId.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
+  const span = input.parsed.tokens.at(token).span
+  span.text(input.parsed.source.text).unwrapOr("")
+}
+
+fn tailPath(_ written: SemanticModulePath) -> SemanticModulePath {
+  const components = List<String>()
+  let mut index = 1
+  while index < written.components.size {
+    components.append(written.components.at(index))
+    index = index + 1
+  }
+  SemanticModulePath(components)
+}
+
+fn targetPackageForWrittenRoot(
+  _ importer: WorkspacePackageIndex,
+  _ packages: List<WorkspacePackageIndex>,
+  _ written: SemanticModulePath,
+) -> Option<WorkspacePackageIndex> {
+  if written.components.size == 0 {
+    return None
+  }
+
+  const root = written.components.at(0)
+  if root == "universe" {
+    return universePackage(packages)
+  }
+
+  match dependencyTarget(importer, root) {
+    Some(packageId) => packageForId(packages, packageId)
+    None => None
+  }
+}
+
+fn directiveForSource(
+  _ moduleIndex: ModuleIndex,
+  _ source: ItemId,
+) -> Option<ModuleDirective> {
+  let mut index = 0
+  while index < moduleIndex.directives.size {
+    const use = moduleIndex.directives.at(index)
+    if use.source.raw == source.raw {
+      return Some(use.directive)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn appendSelection(
+  _ sourceInput: ModuleInput,
+  _ importer: ModuleIndex,
+  _ target: ModuleIndex,
+  _ surface: ModuleSurface,
+  _ selection: ModuleSelection,
+  _ bindings: List<ScopeBinding>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> Unit {
+  if selection.selector.isSome {
+    diagnostics.append(SemanticDiagnostic(
+      DiagnosticCode("semantic.import.selector_unsupported"),
+      DiagnosticSeverity::Error,
+      "selector-qualified external imports are not yet supported",
+      DiagnosticLocation::Module(importer.moduleId),
+    ))
+    return
+  }
+
+  const sourceName = tokenText(sourceInput, selection.name)
+  const localName = match selection.alias {
+    Some(alias) => tokenText(sourceInput, alias)
+    None => sourceName
+  }
+
+  let mut matched = false
+  let mut index = 0
+  while index < surface.bindings.size {
+    const exported = surface.bindings.at(index)
+    if exported.name == sourceName {
+      bindings.append(ScopeBinding(
+        localName,
+        exported.namespace,
+        exported.target,
+      ))
+      matched = true
+    }
+    index = index + 1
+  }
+
+  if not matched {
+    diagnostics.append(SemanticDiagnostic(
+      DiagnosticCode("semantic.import.missing_external_export"),
+      DiagnosticSeverity::Error,
+      "module '" + target.path.display +
+        "' does not export '" + sourceName + "'",
+      DiagnosticLocation::Module(importer.moduleId),
+    ))
+  }
+}
+
+fn externalBindingsForModule(
+  _ importerPackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ packages: List<WorkspacePackageIndex>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> ExternalModuleBindings {
+  const bindings = List<ScopeBinding>()
+  const sourceInput = match moduleInputForId(
+    importerPackage.input.source,
+    moduleIndex.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return ExternalModuleBindings(
+        importerPackage.index.packageId,
+        moduleIndex.moduleId,
+        bindings,
+      )
+    }
+  }
+
+  let mut index = 0
+  while index < moduleIndex.dependencies.size {
+    const dependency = moduleIndex.dependencies.at(index)
+
+    match dependency.target {
+      ModuleDependencyTarget::Local(_) => {}
+
+      ModuleDependencyTarget::External(written) => {
+        match targetPackageForWrittenRoot(
+          importerPackage,
+          packages,
+          written,
+        ) {
+          None => {
+            diagnostics.append(SemanticDiagnostic(
+              DiagnosticCode("semantic.import.unknown_root"),
+              DiagnosticSeverity::Error,
+              "unknown absolute import root '" +
+                (if written.components.size == 0
+                  then ""
+                  else written.components.at(0)) + "'",
+              DiagnosticLocation::Module(moduleIndex.moduleId),
+            ))
+          }
+
+          Some(targetPackage) => {
+            const targetPath = tailPath(written)
+            match moduleForPath(targetPackage, targetPath) {
+              None => {
+                diagnostics.append(SemanticDiagnostic(
+                  DiagnosticCode("semantic.import.external_module_not_found"),
+                  DiagnosticSeverity::Error,
+                  "module '" + targetPath.display +
+                    "' was not found in package '" +
+                    targetPackage.input.namespace + "'",
+                  DiagnosticLocation::Module(moduleIndex.moduleId),
+                ))
+              }
+
+              Some(targetModule) => {
+                match surfaceForModule(
+                  targetPackage,
+                  targetModule.moduleId,
+                ) {
+                  None => {}
+
+                  Some(surface) => {
+                    match directiveForSource(
+                      moduleIndex,
+                      dependency.source,
+                    ) {
+                      Some(ModuleDirective::SelectiveImport(_, selections)) => {
+                        let mut selectionIndex = 0
+                        while selectionIndex < selections.size {
+                          appendSelection(
+                            sourceInput,
+                            moduleIndex,
+                            targetModule,
+                            surface,
+                            selections.at(selectionIndex),
+                            bindings,
+                            diagnostics,
+                          )
+                          selectionIndex = selectionIndex + 1
+                        }
+                      }
+
+                      Some(ModuleDirective::WholeImport(_, alias)) => {
+                        const localName = match alias {
+                          Some(aliasToken) =>
+                            tokenText(sourceInput, aliasToken)
+                          None => {
+                            if targetModule.path.components.size == 0 {
+                              targetPackage.input.namespace
+                            } else {
+                              targetModule.path.components.at(
+                                targetModule.path.components.size - 1,
+                              )
+                            }
+                          }
+                        }
+                        bindings.append(ScopeBinding(
+                          localName,
+                          SymbolNamespace::Module,
+                          SymbolTarget::Module(targetModule.moduleId),
+                        ))
+                      }
+
+                      Some(ModuleDirective::Reexport(_, _)) |
+                      Some(ModuleDirective::Expose(_)) => {
+                        diagnostics.append(SemanticDiagnostic(
+                          DiagnosticCode(
+                            "semantic.import.external_publication_unsupported",
+                          ),
+                          DiagnosticSeverity::Error,
+                          "external reexport/expose is not yet supported",
+                          DiagnosticLocation::Module(moduleIndex.moduleId),
+                        ))
+                      }
+
+                      Some(ModuleDirective::Export(_)) |
+                      None => {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    index = index + 1
+  }
+
+  ExternalModuleBindings(
+    importerPackage.index.packageId,
+    moduleIndex.moduleId,
+    bindings,
+  )
+}
+
+fn validateWorkspacePackages(
+  _ inputs: List<WorkspacePackageInput>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> Unit {
+  let mut universeCount = 0
+  let mut index = 0
+
+  while index < inputs.size {
+    const candidate = inputs.at(index)
+    if candidate.packageKind === WorkspacePackageKind::Universe {
+      universeCount = universeCount + 1
+    }
+
+    let mut otherIndex = index + 1
+    while otherIndex < inputs.size {
+      const other = inputs.at(otherIndex)
+      if candidate.source.id.raw == other.source.id.raw {
+        diagnostics.append(SemanticDiagnostic(
+          DiagnosticCode("semantic.workspace.duplicate_package_id"),
+          DiagnosticSeverity::Error,
+          "duplicate semantic package identity",
+          DiagnosticLocation::Package,
+        ))
+      }
+      if candidate.namespace == other.namespace {
+        diagnostics.append(SemanticDiagnostic(
+          DiagnosticCode("semantic.workspace.duplicate_namespace"),
+          DiagnosticSeverity::Error,
+          "duplicate package namespace '" + candidate.namespace + "'",
+          DiagnosticLocation::Package,
+        ))
+      }
+      otherIndex = otherIndex + 1
+    }
+
+    index = index + 1
+  }
+
+  if universeCount > 1 {
+    diagnostics.append(SemanticDiagnostic(
+      DiagnosticCode("semantic.workspace.multiple_universe_packages"),
+      DiagnosticSeverity::Error,
+      "workspace contains more than one Universe authority",
+      DiagnosticLocation::Package,
+    ))
+  }
+}
+
+export fn indexWorkspace(
+  _ inputs: List<WorkspacePackageInput>,
+) -> WorkspaceIndex {
+  const diagnostics = List<SemanticDiagnostic>()
+  validateWorkspacePackages(inputs, diagnostics)
+
+  const allocator = SemanticIdAllocator()
+  const ordered = orderedPackages(inputs)
+  const packages = List<WorkspacePackageIndex>()
+
+  let mut index = 0
+  while index < ordered.size {
+    const input = ordered.at(index)
+    const packageIndex = indexPackageWithAllocator(
+      input.source,
+      allocator,
+    )
+    packages.append(WorkspacePackageIndex(input, packageIndex))
+    index = index + 1
+  }
+
+  const externalBindings = List<ExternalModuleBindings>()
+  index = 0
+  while index < packages.size {
+    const package = packages.at(index)
+    let mut moduleIndex = 0
+    while moduleIndex < package.index.modules.size {
+      externalBindings.append(externalBindingsForModule(
+        package,
+        package.index.modules.at(moduleIndex),
+        packages,
+        diagnostics,
+      ))
+      moduleIndex = moduleIndex + 1
+    }
+    index = index + 1
+  }
+
+  WorkspaceIndex(packages, externalBindings, diagnostics)
+}

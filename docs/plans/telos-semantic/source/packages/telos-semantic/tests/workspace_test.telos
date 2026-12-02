@@ -1,0 +1,204 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspaceDependency,
+  WorkspacePackageInput,
+  SymbolNamespace,
+  SymbolTarget,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+)
+
+let suite = Suite("telos-semantic.workspace")
+
+fn packageSource(
+  _ id: PackageId,
+  _ name: String,
+  _ moduleId: ModuleId,
+  _ source: String,
+) -> PackageInput {
+  PackageInput(
+    id,
+    name,
+    [parseModuleInput(
+      moduleId,
+      SemanticModuleKind::Package,
+      SemanticModulePath([]),
+      SourceDocument(source),
+    )],
+  )
+}
+
+fn externalTypeBinding(
+  _ bindings: List<telos_semantic.ExternalModuleBindings>,
+  _ moduleId: ModuleId,
+  _ name: String,
+) -> Option<telos_semantic.DeclarationId> {
+  let mut index = 0
+  while index < bindings.size {
+    const moduleBindings = bindings.at(index)
+    if moduleBindings.moduleId.raw == moduleId.raw {
+      let mut bindingIndex = 0
+      while bindingIndex < moduleBindings.bindings.size {
+        const binding = moduleBindings.bindings.at(bindingIndex)
+        if binding.name == name and binding.namespace === SymbolNamespace::Type {
+          match binding.target {
+            SymbolTarget::Declaration(declaration) => return Some(declaration)
+            SymbolTarget::Module(_) => {}
+          }
+        }
+        bindingIndex = bindingIndex + 1
+      }
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn runDependencyAlias() -> Unit {
+  const provider = WorkspacePackageInput(
+    packageSource(
+      PackageId(1),
+      "provider",
+      ModuleId(10),
+      "export class Shared",
+    ),
+    "provider_ns",
+    WorkspacePackageKind::Package,
+    [],
+  )
+  const client = WorkspacePackageInput(
+    packageSource(
+      PackageId(2),
+      "client",
+      ModuleId(20),
+      "from dep import Shared",
+    ),
+    "client_ns",
+    WorkspacePackageKind::Package,
+    [WorkspaceDependency("dep", PackageId(1))],
+  )
+
+  const result = indexWorkspace([client, provider])
+  const imported = externalTypeBinding(
+    result.externalBindings,
+    ModuleId(20),
+    "Shared",
+  )
+  if imported.isNone {
+    throw Error("dependency alias external import")
+  }
+}
+
+suite.case("resolves absolute dependency aliases to package exports") || {
+  runDependencyAlias()
+}
+
+fn runUniverseRoot() -> Unit {
+  const universe = WorkspacePackageInput(
+    packageSource(
+      PackageId(3),
+      "universe",
+      ModuleId(30),
+      "export class CoreThing",
+    ),
+    "universe",
+    WorkspacePackageKind::Universe,
+    [],
+  )
+  const client = WorkspacePackageInput(
+    packageSource(
+      PackageId(4),
+      "client",
+      ModuleId(40),
+      "from universe import CoreThing",
+    ),
+    "client",
+    WorkspacePackageKind::Package,
+    [],
+  )
+
+  const result = indexWorkspace([client, universe])
+  if externalTypeBinding(
+    result.externalBindings,
+    ModuleId(40),
+    "CoreThing",
+  ).isNone {
+    throw Error("distinguished Universe import root")
+  }
+}
+
+suite.case("resolves the distinguished Universe import root") || {
+  runUniverseRoot()
+}
+
+fn runPackageOrderDeterminism() -> Unit {
+  const alpha = WorkspacePackageInput(
+    packageSource(
+      PackageId(5),
+      "alpha",
+      ModuleId(50),
+      "class Alpha",
+    ),
+    "alpha",
+    WorkspacePackageKind::Package,
+    [],
+  )
+  const zeta = WorkspacePackageInput(
+    packageSource(
+      PackageId(6),
+      "zeta",
+      ModuleId(60),
+      "class Zeta",
+    ),
+    "zeta",
+    WorkspacePackageKind::Package,
+    [],
+  )
+
+  const forward = indexWorkspace([alpha, zeta])
+  const reversed = indexWorkspace([zeta, alpha])
+
+  const forwardAlpha = forward.packages.at(0).index.declarations.at(0).id
+  const reversedAlpha = reversed.packages.at(0).index.declarations.at(0).id
+  const forwardZeta = forward.packages.at(1).index.declarations.at(0).id
+  const reversedZeta = reversed.packages.at(1).index.declarations.at(0).id
+
+  if forwardAlpha.raw != reversedAlpha.raw or
+    forwardZeta.raw != reversedZeta.raw {
+    throw Error("workspace package ordering must stabilize semantic IDs")
+  }
+}
+
+suite.case("canonicalizes package indexing order") || {
+  runPackageOrderDeterminism()
+}
+
+fn runUnknownRoot() -> Unit {
+  const client = WorkspacePackageInput(
+    packageSource(
+      PackageId(7),
+      "client",
+      ModuleId(70),
+      "from missing import Value",
+    ),
+    "client",
+    WorkspacePackageKind::Package,
+    [],
+  )
+
+  const result = indexWorkspace([client])
+  if result.diagnostics.size != 1 {
+    throw Error("unknown import root diagnostic")
+  }
+}
+
+suite.case("diagnoses unknown absolute import roots") || { runUnknownRoot() }
+
+export suite

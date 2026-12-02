@@ -1,0 +1,70 @@
+//! Parsed source and package inputs at the semantic boundary.
+
+from telos_parser import (
+  SourceDocument,
+  ParseOutput,
+  ItemId,
+  parseModule(_),
+)
+from .identity import PackageId, ModuleId
+
+/// Physical source role required by canonical relative-import resolution.
+export data SemanticModuleKind {
+  Package
+  Module
+}
+
+/// Project-relative logical module path. The package root is [].
+export data SemanticModulePath(_ components: List<String>)
+
+impl SemanticModulePath {
+  isRoot -> Bool = self.components.size == 0
+
+  display -> String = self.components.join(".")
+
+  parent -> Option<SemanticModulePath> {
+    if self.components.size == 0 {
+      return None
+    }
+
+    const result = List<String>()
+    let mut index = 0
+    while index < self.components.size - 1 {
+      result.append(self.components.at(index))
+      index = index + 1
+    }
+    Some(SemanticModulePath(result))
+  }
+}
+
+/// One parsed logical module.
+///
+/// Semantic analysis consumes the parser's complete source-preserving product
+/// instead of reparsing or copying syntax into an intermediate AST.
+export data ModuleInput(
+  _ id: ModuleId,
+  _ moduleKind: SemanticModuleKind,
+  _ path: SemanticModulePath,
+  _ parsed: ParseOutput<List<ItemId>>,
+)
+
+/// Deterministic package input supplied by a package-loader adapter.
+///
+/// Module IDs are explicit during C1. Cross-generation stable identity is a
+/// separate design problem from generation-local semantic IDs.
+export data PackageInput(
+  _ id: PackageId,
+  _ name: String,
+  _ modules: List<ModuleInput>,
+)
+
+/// Convenience constructor for tests and callers that have source text rather
+/// than an already parsed module product.
+export fn parseModuleInput(
+  _ id: ModuleId,
+  _ moduleKind: SemanticModuleKind,
+  _ path: SemanticModulePath,
+  _ source: SourceDocument,
+) -> ModuleInput {
+  ModuleInput(id, moduleKind, path, parseModule(source))
+}

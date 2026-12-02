@@ -1,0 +1,529 @@
+from testkit import Suite
+from telos_parser import (
+  SourceDocument,
+  Item,
+  StaticDefinitionBody,
+  TypeId,
+)
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  DeclarationKind,
+  PackageInput,
+  Analysis,
+  CallableRest,
+  SemanticFieldKey,
+  RecordFieldPresence,
+  AnonymousRecordRemainder,
+  RecordRowTail,
+  SemanticType,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexPackage(_),
+  elaborateType(_, _, _, _, _, _),
+)
+
+let suite = Suite("telos-semantic.type-elaboration")
+
+fn fieldName(_ key: SemanticFieldKey) -> String {
+  match key {
+    SemanticFieldKey::Symbol(name) => name
+  }
+}
+
+fn moduleInput(_ source: String) -> telos_semantic.ModuleInput {
+  parseModuleInput(
+    ModuleId(0),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["main"]),
+    SourceDocument(source),
+  )
+}
+
+fn typeDefinitionBody(
+  _ input: telos_semantic.ModuleInput,
+  _ rootIndex: Int,
+) -> TypeId {
+  const item = input.parsed.root.at(rootIndex)
+  match input.parsed.arena.get(item).value {
+    Item::TypeDefinition(declaration) => {
+      match declaration.body {
+        StaticDefinitionBody::TypeForm(value) => value
+        _ => { throw Error("expected type-form alias body") }
+      }
+    }
+    _ => { throw Error("expected type definition") }
+  }
+}
+
+fn runLocalUnion() -> Unit {
+  const input = moduleInput(
+    "class A\n" +
+    "class B\n" +
+    "type Combined = (A | B) | A",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(0),
+    "local-union",
+    [input],
+  ))
+  const moduleIndex = packageIndex.modules.at(0)
+  const syntax = typeDefinitionBody(input, 2)
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    moduleIndex,
+    packageIndex.declarations,
+    store,
+    [],
+    syntax,
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Union(members) => {
+          if members.size != 2 {
+            throw Error("union elaboration must canonicalize duplicates")
+          }
+        }
+        _ => { throw Error("expected canonical union") }
+      }
+    }
+    _ => { throw Error("local union elaboration") }
+  }
+}
+
+suite.case("elaborates local nominal unions into canonical types") || { runLocalUnion() }
+
+fn runNeverIdentity() -> Unit {
+  const input = moduleInput(
+    "class A\n" +
+    "type Combined = A | Never",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(1),
+    "never",
+    [input],
+  ))
+  const moduleIndex = packageIndex.modules.at(0)
+  const syntax = typeDefinitionBody(input, 1)
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    moduleIndex,
+    packageIndex.declarations,
+    store,
+    [],
+    syntax,
+  ) {
+    Analysis::Ready(value) => {
+      const declaration = packageIndex.declarations.at(0)
+      const nominal = store.nominal(declaration.id, [])
+      if value.raw != nominal.raw {
+        throw Error("Never must be union identity")
+      }
+    }
+    _ => { throw Error("Never union elaboration") }
+  }
+}
+
+suite.case("applies special-type union identities during elaboration") || { runNeverIdentity() }
+
+fn runGenericParameter() -> Unit {
+  const input = moduleInput("type Identity<T: Type> = T")
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(2),
+    "generic-parameter",
+    [input],
+  ))
+  const declaration = packageIndex.declarations.at(0)
+  const syntax = typeDefinitionBody(input, 0)
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    declaration.typeParameters,
+    syntax,
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Parameter(parameter) => {
+          if parameter.raw != declaration.typeParameters.at(0).id.raw {
+            throw Error("type parameter identity")
+          }
+        }
+        _ => { throw Error("expected semantic type parameter") }
+      }
+    }
+    _ => { throw Error("generic parameter elaboration") }
+  }
+}
+
+suite.case("resolves declaration-owned type parameters before module names") || { runGenericParameter() }
+
+fn runUnknownName() -> Unit {
+  const input = moduleInput("type Alias = Missing")
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(3),
+    "unknown",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 0),
+  ) {
+    Analysis::Invalid(diagnostics) => {
+      if diagnostics.size != 1 {
+        throw Error("unknown type diagnostic count")
+      }
+    }
+    _ => { throw Error("unknown type must be invalid") }
+  }
+}
+
+suite.case("diagnoses unresolved local type names") || { runUnknownName() }
+
+fn runGenericApplication() -> Unit {
+  const input = moduleInput(
+    "class Box<T: Type>\n" +
+    "type Alias = Box<Any>",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(4),
+    "generic-application",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 1),
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Nominal(declaration, arguments) => {
+          if declaration.raw != packageIndex.declarations.at(0).id.raw or
+            arguments.size != 1 or
+            arguments.at(0).raw != store.any.raw {
+            throw Error("generic nominal application")
+          }
+        }
+        _ => { throw Error("expected applied nominal type") }
+      }
+    }
+    _ => { throw Error("generic type application elaboration") }
+  }
+}
+
+suite.case("elaborates proper-Type generic applications") || { runGenericApplication() }
+
+fn runStaticGenericBlock() -> Unit {
+  const input = moduleInput(
+    "class Vector<N: Int>\n" +
+    "type Alias = Vector<Any>",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(5),
+    "static-generic",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 1),
+  ) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("static-domain generic application must remain blocked") }
+  }
+}
+
+suite.case("does not misclassify static generic domains as Type") || { runStaticGenericBlock() }
+
+fn runTupleLabels() -> Unit {
+  const input = moduleInput(
+    "class A\n" +
+    "class B\n" +
+    "type Pair = (left: A, B)",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(6),
+    "tuple-labels",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 2),
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Tuple(shape) => {
+          if shape.elements.size != 2 or
+            shape.elements.at(0).label.unwrapOr("") != "left" or
+            shape.elements.at(1).label.isSome {
+            throw Error("tuple labels")
+          }
+        }
+        _ => { throw Error("expected tuple type") }
+      }
+    }
+    _ => { throw Error("tuple label elaboration") }
+  }
+}
+
+suite.case("preserves tuple element labels") || { runTupleLabels() }
+
+fn runCallableShape() -> Unit {
+  const input = moduleInput(
+    "class A\n" +
+    "class B\n" +
+    "type Handler = (value: A, B) -> A",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(7),
+    "callable-shape",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 2),
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Callable(shape) => {
+          if shape.parameters.size != 2 or
+            shape.parameters.at(0).label.unwrapOr("") != "value" or
+            not (shape.parameters.at(0).rest === CallableRest::None) or
+            shape.parameters.at(1).label.isSome {
+            throw Error("callable parameter shape")
+          }
+        }
+        _ => { throw Error("expected callable type") }
+      }
+    }
+    _ => { throw Error("callable type elaboration") }
+  }
+}
+
+suite.case("preserves callable labels and closed parameter lanes") || { runCallableShape() }
+
+fn runClosedRecord() -> Unit {
+  const input = moduleInput(
+    "type Row = { z: Any, a?: Never }",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(8),
+    "closed-record",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 0),
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Record(rowId) => {
+          const row = store.getRow(rowId)
+          if row.fields.size != 2 or
+            fieldName(row.fields.at(0).key) != "a" or
+            not (row.fields.at(0).presence === RecordFieldPresence::Optional) or
+            fieldName(row.fields.at(1).key) != "z" or
+            not (row.tail === RecordRowTail::Closed) {
+            throw Error("closed record canonicalization")
+          }
+        }
+        _ => { throw Error("expected record type") }
+      }
+    }
+    _ => { throw Error("closed record elaboration") }
+  }
+}
+
+suite.case("canonicalizes closed identifier-keyed record rows") || { runClosedRecord() }
+
+fn runDuplicateRecord() -> Unit {
+  const input = moduleInput(
+    "type Row = { a: Any, a: Never }",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(9),
+    "duplicate-record",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 0),
+  ) {
+    Analysis::Invalid(diagnostics) => {
+      if diagnostics.size != 1 {
+        throw Error("duplicate record diagnostic")
+      }
+    }
+    _ => { throw Error("duplicate record field must be invalid") }
+  }
+}
+
+suite.case("rejects duplicate record fields during row formation") || { runDuplicateRecord() }
+
+fn runTypedRecordTail() -> Unit {
+  const input = moduleInput(
+    "type Row = { a: Any, **[Any]: Never }",
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(10),
+    "typed-record-tail",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 0),
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Record(rowId) => {
+          match store.getRow(rowId).tail {
+            RecordRowTail::Anonymous(
+              AnonymousRecordRemainder::Typed(keyType, valueType),
+            ) => {
+              if keyType.raw != store.any.raw or
+                valueType.raw != store.never.raw {
+                throw Error("typed record tail identity")
+              }
+            }
+            _ => { throw Error("expected typed record remainder") }
+          }
+        }
+        _ => { throw Error("expected record type") }
+      }
+    }
+    _ => { throw Error("typed record tail elaboration") }
+  }
+}
+
+suite.case("elaborates explicit typed-key record remainders") || { runTypedRecordTail() }
+
+fn runDefaultOpenRecordBlock() -> Unit {
+  const input = moduleInput("type Row = { ... }")
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(11),
+    "open-record",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 0),
+  ) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("default FieldKey remainder must remain blocked") }
+  }
+}
+
+suite.case("blocks open rows until core FieldKey authority exists") || { runDefaultOpenRecordBlock() }
+
+fn runImportedType() -> Unit {
+  const provider = parseModuleInput(
+    ModuleId(50),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["feature", "provider"]),
+    SourceDocument("export class Shared"),
+  )
+  const client = parseModuleInput(
+    ModuleId(51),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["feature", "client"]),
+    SourceDocument(
+      "from .provider import Shared\n" +
+      "type Alias = Shared",
+    ),
+  )
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(12),
+    "imported-type",
+    [provider, client],
+  ))
+  const clientIndex = packageIndex.modules.at(0)
+  const providerDeclaration = packageIndex.modules.at(1).declarations.at(0)
+  const store = TypeStore()
+
+  match elaborateType(
+    client,
+    clientIndex,
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(client, 1),
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Nominal(declaration, arguments) => {
+          if declaration.raw != providerDeclaration.id.raw or
+            arguments.size != 0 {
+            throw Error("imported type declaration identity")
+          }
+        }
+        _ => { throw Error("expected imported nominal type") }
+      }
+    }
+    _ => { throw Error("imported type elaboration") }
+  }
+}
+
+suite.case("elaborates selectively imported types with package authority") || { runImportedType() }
+
+export suite

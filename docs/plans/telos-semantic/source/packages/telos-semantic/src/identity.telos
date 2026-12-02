@@ -1,0 +1,16 @@
+//! Nominal identities owned by the semantic workspace.
+//!
+//! Raw integers are generation-local implementation details. Never exchange
+//! one identity domain for another merely because their storage is identical.
+
+export data PackageId(_ raw: Int)
+export data ModuleId(_ raw: Int)
+export data DeclarationId(_ raw: Int)
+export data ScopeId(_ raw: Int)
+export data CallableId(_ raw: Int)
+
+export data SemanticTypeId(_ raw: Int)
+export data RecordRowId(_ raw: Int)
+export data TypeParameterId(_ raw: Int)
+
+export data InferVariableId(_ raw: Int)

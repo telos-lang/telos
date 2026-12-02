@@ -1,0 +1,44 @@
+//! Declaration-owned generic parameter identities.
+
+from telos_parser import Span
+from ..identity import DeclarationId, TypeParameterId
+
+export data TypeParameterVariance {
+  Invariant
+  Covariant
+  Contravariant
+}
+
+export data TypeParameterMode {
+  Single
+  PositionalPack
+  LabeledPack
+  CompletePack
+  Unsupported
+}
+
+/// Semantic classification/restriction shape of a generic binder.
+///
+/// C2 can form ordinary proper-type applications only for ProperType.
+/// Other forms retain their distinction and are handled by later static-domain
+/// and relation/constraint checkpoints.
+export data TypeParameterConstraintKind {
+  None
+  ProperType
+  Classification
+  Subtype
+  Equivalent
+  Conformance
+}
+
+/// A semantic binder identity owned by one declaration.
+export data TypeParameterHead(
+  _ id: TypeParameterId,
+  _ owner: DeclarationId,
+  _ ordinal: Int,
+  _ name: String,
+  _ variance: TypeParameterVariance,
+  _ mode: TypeParameterMode,
+  _ constraintKind: TypeParameterConstraintKind,
+  _ span: Span,
+)

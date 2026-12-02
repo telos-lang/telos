@@ -1,0 +1,90 @@
+from testkit import Suite
+from telos_semantic import (
+  DeclarationId,
+  TypeStore,
+)
+
+let suite = Suite("telos-semantic.type-store")
+
+fn runInterning() -> Unit {
+  const store = TypeStore()
+  const first = store.nominal(DeclarationId(10), [])
+  const second = store.nominal(DeclarationId(10), [])
+
+  if first.raw != second.raw {
+    throw Error("equivalent canonical nodes must intern")
+  }
+  if store.metrics.internHits != 1 or store.metrics.internMisses != 1 {
+    throw Error("type store interning metrics")
+  }
+}
+
+suite.case("interns structurally identical semantic types") || { runInterning() }
+
+fn runUnionLaws() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+  const b = store.nominal(DeclarationId(2), [])
+
+  const ab = store.union(a, b)
+  const ba = store.union(b, a)
+  if ab.raw != ba.raw {
+    throw Error("union commutativity canonicalization")
+  }
+
+  if store.union(ab, a).raw != ab.raw {
+    throw Error("union flattening and idempotence")
+  }
+  if store.union(a, store.never).raw != a.raw {
+    throw Error("Never union identity")
+  }
+  if store.union(a, store.any).raw != store.any.raw {
+    throw Error("Any union absorption")
+  }
+}
+
+suite.case("canonicalizes structural union laws") || { runUnionLaws() }
+
+fn runIntersectionLaws() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+  const b = store.nominal(DeclarationId(2), [])
+
+  const ab = store.intersection(a, b)
+  const ba = store.intersection(b, a)
+  if ab.raw != ba.raw {
+    throw Error("intersection commutativity canonicalization")
+  }
+
+  if store.intersection(ab, a).raw != ab.raw {
+    throw Error("intersection flattening and idempotence")
+  }
+  if store.intersection(a, store.any).raw != a.raw {
+    throw Error("Any intersection identity")
+  }
+  if store.intersection(a, store.never).raw != store.never.raw {
+    throw Error("Never intersection absorption")
+  }
+}
+
+suite.case("canonicalizes structural intersection laws") || { runIntersectionLaws() }
+
+fn runAllocationIndependentOrder() -> Unit {
+  const leftStore = TypeStore()
+  const leftA = leftStore.nominal(DeclarationId(1), [])
+  const leftB = leftStore.nominal(DeclarationId(2), [])
+  const leftUnion = leftStore.union(leftA, leftB)
+
+  const rightStore = TypeStore()
+  const rightB = rightStore.nominal(DeclarationId(2), [])
+  const rightA = rightStore.nominal(DeclarationId(1), [])
+  const rightUnion = rightStore.union(rightA, rightB)
+
+  if leftStore.canonicalKey(leftUnion) != rightStore.canonicalKey(rightUnion) {
+    throw Error("canonical ordering must not depend on type allocation order")
+  }
+}
+
+suite.case("orders canonical members independently of allocation order") || { runAllocationIndependentOrder() }
+
+export suite

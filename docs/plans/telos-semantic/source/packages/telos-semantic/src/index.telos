@@ -1,0 +1,233 @@
+//! Deterministic package-level semantic indexing.
+
+from .identity import PackageId, ModuleId
+from .source import (
+  SemanticModulePath,
+  PackageInput,
+  ModuleInput,
+)
+from .diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from .symbol import (
+  DeclarationHead,
+  ModuleDependencyKind,
+  ModuleDependencyTarget,
+  ModuleIndex,
+  SemanticIdAllocator,
+  indexModule(_, _),
+)
+from .module_link import (
+  ModuleSurface,
+  linkSemanticModules(_, _, _),
+)
+
+export data PackageDependencyEdge(
+  _ importer: ModuleId,
+  _ target: ModuleId,
+  _ dependencyKind: ModuleDependencyKind,
+)
+
+export data PackageIndex(
+  _ packageId: PackageId,
+  _ name: String,
+  _ modules: List<ModuleIndex>,
+  _ declarations: List<DeclarationHead>,
+  _ surfaces: List<ModuleSurface>,
+  _ localDependencies: List<PackageDependencyEdge>,
+  _ diagnostics: List<SemanticDiagnostic>,
+)
+
+fn pathLess(_ left: String, _ right: String) -> Bool {
+  const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
+  let mut index = 0
+  while index < shared {
+    const leftByte = left.byte(at: index).unwrap
+    const rightByte = right.byte(at: index).unwrap
+    if leftByte < rightByte {
+      return true
+    }
+    if leftByte > rightByte {
+      return false
+    }
+    index = index + 1
+  }
+  left.byteCount < right.byteCount
+}
+
+fn moduleLess(_ left: ModuleInput, _ right: ModuleInput) -> Bool {
+  const leftPath = left.path.display
+  const rightPath = right.path.display
+  if leftPath == rightPath {
+    return left.id.raw < right.id.raw
+  }
+  pathLess(leftPath, rightPath)
+}
+
+fn orderedModules(_ source: List<ModuleInput>) -> List<ModuleInput> {
+  const result = List<ModuleInput>()
+  let mut index = 0
+  while index < source.size {
+    const candidate = source.at(index)
+    let mut insertion = 0
+    while insertion < result.size and not moduleLess(candidate, result.at(insertion)) {
+      insertion = insertion + 1
+    }
+    result.insert(candidate, at: insertion)
+    index = index + 1
+  }
+  result
+}
+
+fn duplicateModule(
+  _ modules: List<ModuleIndex>,
+  _ moduleId: ModuleId,
+  _ path: SemanticModulePath,
+) -> Bool {
+  let mut index = 0
+  while index < modules.size {
+    const existing = modules.at(index)
+    if existing.moduleId == moduleId or existing.path.display == path.display {
+      return true
+    }
+    index = index + 1
+  }
+  false
+}
+
+fn moduleForPath(
+  _ modules: List<ModuleIndex>,
+  _ path: SemanticModulePath,
+) -> Option<ModuleId> {
+  let mut index = 0
+  while index < modules.size {
+    const candidate = modules.at(index)
+    if candidate.path.display == path.display {
+      return Some(candidate.moduleId)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn appendDeclarations(
+  _ destination: List<DeclarationHead>,
+  _ source: List<DeclarationHead>,
+) -> Unit {
+  let mut index = 0
+  while index < source.size {
+    destination.append(source.at(index))
+    index = index + 1
+  }
+}
+
+fn appendDiagnostics(
+  _ destination: List<SemanticDiagnostic>,
+  _ source: List<SemanticDiagnostic>,
+) -> Unit {
+  let mut index = 0
+  while index < source.size {
+    destination.append(source.at(index))
+    index = index + 1
+  }
+}
+
+fn resolveLocalDependencies(
+  _ modules: List<ModuleIndex>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> List<PackageDependencyEdge> {
+  const edges = List<PackageDependencyEdge>()
+  let mut moduleIndex = 0
+
+  while moduleIndex < modules.size {
+    const importer = modules.at(moduleIndex)
+    let mut dependencyIndex = 0
+
+    while dependencyIndex < importer.dependencies.size {
+      const dependency = importer.dependencies.at(dependencyIndex)
+      match dependency.target {
+        ModuleDependencyTarget::External(_) => {}
+        ModuleDependencyTarget::Local(path) => {
+          match moduleForPath(modules, path) {
+            Some(target) => {
+              edges.append(PackageDependencyEdge(
+                importer.moduleId,
+                target,
+                dependency.dependencyKind,
+              ))
+            }
+            None => {
+              diagnostics.append(SemanticDiagnostic(
+                DiagnosticCode("semantic.module.not_found"),
+                DiagnosticSeverity::Error,
+                "module '" + path.display + "' was not found in the package",
+                DiagnosticLocation::Module(importer.moduleId),
+              ))
+            }
+          }
+        }
+      }
+      dependencyIndex = dependencyIndex + 1
+    }
+
+    moduleIndex = moduleIndex + 1
+  }
+
+  edges
+}
+
+/// Indexes one package using a caller-owned generation allocator.
+///
+/// SemanticWorkspace uses this form so declaration/scope/type-parameter IDs
+/// remain unique across every package in one semantic generation.
+export fn indexPackageWithAllocator(
+  _ input: PackageInput,
+  _ allocator: SemanticIdAllocator,
+) -> PackageIndex {
+  const rawModules = List<ModuleIndex>()
+  const declarations = List<DeclarationHead>()
+  const diagnostics = List<SemanticDiagnostic>()
+  const ordered = orderedModules(input.modules)
+
+  let mut index = 0
+  while index < ordered.size {
+    const moduleInput = ordered.at(index)
+
+    if duplicateModule(rawModules, moduleInput.id, moduleInput.path) {
+      diagnostics.append(SemanticDiagnostic(
+        DiagnosticCode("semantic.module.duplicate"),
+        DiagnosticSeverity::Error,
+        "duplicate semantic module '" + moduleInput.path.display + "'",
+        DiagnosticLocation::Module(moduleInput.id),
+      ))
+    }
+
+    const moduleIndex = indexModule(moduleInput, allocator)
+    rawModules.append(moduleIndex)
+    appendDeclarations(declarations, moduleIndex.declarations)
+    appendDiagnostics(diagnostics, moduleIndex.diagnostics)
+    index = index + 1
+  }
+
+  const localDependencies = resolveLocalDependencies(rawModules, diagnostics)
+  const linked = linkSemanticModules(input, rawModules, diagnostics)
+
+  PackageIndex(
+    input.id,
+    input.name,
+    linked.modules,
+    declarations,
+    linked.surfaces,
+    localDependencies,
+    diagnostics,
+  )
+}
+
+
+/// Convenience entry point for standalone single-package analysis.
+export fn indexPackage(_ input: PackageInput) -> PackageIndex {
+  indexPackageWithAllocator(input, SemanticIdAllocator())
+}

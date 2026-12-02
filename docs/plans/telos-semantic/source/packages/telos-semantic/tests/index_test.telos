@@ -1,0 +1,519 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  SemanticWorkspace,
+  DeclarationKind,
+  DeclarationName,
+  TypeParameterVariance,
+  TypeParameterMode,
+  TypeParameterConstraintKind,
+  SymbolNamespace,
+  SymbolTarget,
+  Resolution,
+  parseModuleInput(_, _, _, _),
+  indexPackage(_),
+  resolveLocal(_, _, _),
+)
+
+let suite = Suite("telos-semantic.index")
+
+fn moduleInput(
+  _ id: ModuleId,
+  _ path: List<String>,
+  _ source: String,
+) -> telos_semantic.ModuleInput {
+  parseModuleInput(
+    id,
+    SemanticModuleKind::Module,
+    SemanticModulePath(path),
+    SourceDocument(source),
+  )
+}
+
+fn declarationName(_ value: DeclarationName) -> String {
+  match value {
+    DeclarationName::Named(name) => name
+    DeclarationName::Anonymous => "<anonymous>"
+  }
+}
+
+fn runFormation() -> Unit {
+  const source =
+    "class Box\n" +
+    "data Event { Created }\n" +
+    "fn make() -> Int = 1\n" +
+    "type Alias = Int\n" +
+    "impl Eq for Box {}\n" +
+    "import universe.collection.list as Lists"
+
+  const result = indexPackage(PackageInput(
+    PackageId(0),
+    "fixture",
+    [moduleInput(ModuleId(0), ["main"], source)],
+  ))
+
+  if result.modules.size != 1 or result.declarations.size != 5 {
+    throw Error("top-level declaration formation")
+  }
+
+  const declarations = result.declarations
+  if declarationName(declarations.at(0).declarationName) != "Box" or
+    not (declarations.at(0).declarationKind === DeclarationKind::Class) {
+    throw Error("class declaration head")
+  }
+  if declarationName(declarations.at(1).declarationName) != "Event" or
+    not (declarations.at(1).declarationKind === DeclarationKind::Data) {
+    throw Error("data declaration head")
+  }
+  if declarationName(declarations.at(2).declarationName) != "make" or
+    not (declarations.at(2).declarationKind === DeclarationKind::Function) {
+    throw Error("function declaration head")
+  }
+  if declarationName(declarations.at(3).declarationName) != "Alias" or
+    not (declarations.at(3).declarationKind === DeclarationKind::Type) {
+    throw Error("type declaration head")
+  }
+  if not (declarations.at(4).declarationName === DeclarationName::Anonymous) or
+    not (declarations.at(4).declarationKind === DeclarationKind::Implementation) {
+    throw Error("anonymous implementation head")
+  }
+
+  const moduleIndex = result.modules.at(0)
+  if moduleIndex.directives.size != 1 or
+    moduleIndex.dependencies.size != 1 or
+    moduleIndex.syntaxDiagnostics != 0 or
+    result.localDependencies.size != 0 {
+    throw Error("external module directive retention")
+  }
+}
+
+suite.case("forms top-level declarations and external dependencies") || { runFormation() }
+
+fn runResolution() -> Unit {
+  const result = indexPackage(PackageInput(
+    PackageId(1),
+    "resolution",
+    [moduleInput(
+      ModuleId(0),
+      ["main"],
+      "class Box\nfn make() -> Int = 1\ntype Alias = Int",
+    )],
+  ))
+  const root = result.modules.at(0).scopes.at(0)
+
+  match resolveLocal(root, "Box", SymbolNamespace::Type) {
+    Resolution::Found(SymbolTarget::Declaration(_)) => {}
+    _ => { throw Error("class type binding") }
+  }
+
+  match resolveLocal(root, "Box", SymbolNamespace::Value) {
+    Resolution::Found(SymbolTarget::Declaration(_)) => {}
+    _ => { throw Error("class value binding") }
+  }
+
+  match resolveLocal(root, "make", SymbolNamespace::Value) {
+    Resolution::Found(SymbolTarget::Declaration(_)) => {}
+    _ => { throw Error("function value binding") }
+  }
+
+  match resolveLocal(root, "make", SymbolNamespace::Type) {
+    Resolution::Missing => {}
+    _ => { throw Error("function must not bind type namespace") }
+  }
+}
+
+suite.case("resolves root bindings by semantic namespace") || { runResolution() }
+
+fn runDuplicates() -> Unit {
+  const result = indexPackage(PackageInput(
+    PackageId(2),
+    "duplicates",
+    [
+      moduleInput(ModuleId(0), ["a"], "class Box\nclass Box"),
+      moduleInput(ModuleId(0), ["a"], "fn value() -> Int = 1"),
+    ],
+  ))
+
+  if result.diagnostics.size != 2 {
+    throw Error("duplicate declaration and module diagnostics")
+  }
+
+  const root = result.modules.at(0).scopes.at(0)
+  match resolveLocal(root, "Box", SymbolNamespace::Type) {
+    Resolution::Ambiguous(values) => {
+      if values.size != 2 {
+        throw Error("duplicate resolution candidates")
+      }
+    }
+    _ => { throw Error("duplicate type resolution must be ambiguous") }
+  }
+}
+
+suite.case("reports duplicate declarations and duplicate modules") || { runDuplicates() }
+
+fn runModuleOrder() -> Unit {
+  const alpha = moduleInput(ModuleId(2), ["alpha"], "class Alpha")
+  const zeta = moduleInput(ModuleId(9), ["zeta"], "class Zeta")
+
+  const forward = indexPackage(PackageInput(
+    PackageId(3),
+    "ordered",
+    [alpha, zeta],
+  ))
+  const reversed = indexPackage(PackageInput(
+    PackageId(3),
+    "ordered",
+    [zeta, alpha],
+  ))
+
+  if forward.modules.at(0).path.display != "alpha" or
+    reversed.modules.at(0).path.display != "alpha" or
+    forward.modules.at(1).path.display != "zeta" or
+    reversed.modules.at(1).path.display != "zeta" {
+    throw Error("canonical module ordering")
+  }
+
+  if forward.declarations.at(0).id.raw != reversed.declarations.at(0).id.raw or
+    forward.declarations.at(1).id.raw != reversed.declarations.at(1).id.raw {
+    throw Error("declaration IDs must be input-order independent")
+  }
+}
+
+suite.case("canonicalizes module processing order") || { runModuleOrder() }
+
+fn runRelativeDependencies() -> Unit {
+  const provider = moduleInput(
+    ModuleId(4),
+    ["feature", "provider"],
+    "class Provider",
+  )
+  const client = moduleInput(
+    ModuleId(5),
+    ["feature", "client"],
+    "import .provider as ProviderModule\nclass Client",
+  )
+
+  const result = indexPackage(PackageInput(
+    PackageId(4),
+    "dependencies",
+    [client, provider],
+  ))
+
+  if result.diagnostics.size != 0 or result.localDependencies.size != 1 {
+    throw Error("relative dependency resolution")
+  }
+
+  const edge = result.localDependencies.at(0)
+  if edge.importer.raw != 5 or edge.target.raw != 4 {
+    throw Error("relative dependency edge")
+  }
+}
+
+suite.case("resolves canonical relative module dependencies") || { runRelativeDependencies() }
+
+fn runBeyondRoot() -> Unit {
+  const result = indexPackage(PackageInput(
+    PackageId(5),
+    "beyond-root",
+    [moduleInput(
+      ModuleId(1),
+      ["client"],
+      "import ...missing as Missing",
+    )],
+  ))
+
+  if result.diagnostics.size != 1 {
+    throw Error("relative import beyond root diagnostic")
+  }
+}
+
+suite.case("rejects relative imports beyond package root") || { runBeyondRoot() }
+
+fn runGenericBinders() -> Unit {
+  const result = indexPackage(PackageInput(
+    PackageId(6),
+    "generics",
+    [moduleInput(
+      ModuleId(0),
+      ["generic"],
+      "class Generic<+T: Type, -U: Type, *Ps: Type, **Ls: Type, ***Cs: Type>",
+    )],
+  ))
+
+  if result.declarations.size != 1 {
+    throw Error("generic declaration formation")
+  }
+
+  const declaration = result.declarations.at(0)
+  const parameters = declaration.typeParameters
+  if parameters.size != 5 {
+    throw Error("generic parameter count")
+  }
+
+  if not (parameters.at(0).variance === TypeParameterVariance::Covariant) or
+    not (parameters.at(0).constraintKind === TypeParameterConstraintKind::ProperType) or
+    not (parameters.at(1).variance === TypeParameterVariance::Contravariant) or
+    not (parameters.at(2).mode === TypeParameterMode::PositionalPack) or
+    not (parameters.at(3).mode === TypeParameterMode::LabeledPack) or
+    not (parameters.at(4).mode === TypeParameterMode::CompletePack) {
+    throw Error("generic parameter semantic metadata")
+  }
+
+  let mut index = 0
+  while index < parameters.size {
+    const parameter = parameters.at(index)
+    if parameter.ordinal != index or
+      parameter.owner.raw != declaration.id.raw or
+      parameter.id.raw != index {
+      throw Error("generic parameter identity")
+    }
+    index = index + 1
+  }
+}
+
+suite.case("forms declaration-owned generic parameter identities") || { runGenericBinders() }
+
+fn runSelectiveImport() -> Unit {
+  const provider = moduleInput(
+    ModuleId(20),
+    ["feature", "provider"],
+    "export class Shared",
+  )
+  const client = moduleInput(
+    ModuleId(21),
+    ["feature", "client"],
+    "from .provider import Shared\nclass Client",
+  )
+  const result = indexPackage(PackageInput(
+    PackageId(7),
+    "selective-import",
+    [provider, client],
+  ))
+
+  const clientIndex = result.modules.at(0)
+  const providerIndex = result.modules.at(1)
+  const providerDeclaration = providerIndex.declarations.at(0)
+
+  match resolveLocal(
+    clientIndex.scopes.at(0),
+    "Shared",
+    SymbolNamespace::Type,
+  ) {
+    Resolution::Found(SymbolTarget::Declaration(declaration)) => {
+      if declaration.raw != providerDeclaration.id.raw {
+        throw Error("selective import declaration identity")
+      }
+    }
+    _ => { throw Error("selective import type binding") }
+  }
+}
+
+suite.case("links local selective imports to exported declarations") || { runSelectiveImport() }
+
+fn runWholeModuleImport() -> Unit {
+  const provider = moduleInput(
+    ModuleId(30),
+    ["feature", "provider"],
+    "export class Shared",
+  )
+  const client = moduleInput(
+    ModuleId(31),
+    ["feature", "client"],
+    "import .provider as Provider",
+  )
+  const result = indexPackage(PackageInput(
+    PackageId(8),
+    "whole-import",
+    [client, provider],
+  ))
+
+  match resolveLocal(
+    result.modules.at(0).scopes.at(0),
+    "Provider",
+    SymbolNamespace::Module,
+  ) {
+    Resolution::Found(SymbolTarget::Module(moduleId)) => {
+      if moduleId.raw != 30 {
+        throw Error("whole import module identity")
+      }
+    }
+    _ => { throw Error("whole module alias binding") }
+  }
+}
+
+suite.case("links whole local imports as module targets") || { runWholeModuleImport() }
+
+fn runMissingExport() -> Unit {
+  const provider = moduleInput(
+    ModuleId(40),
+    ["feature", "provider"],
+    "class Hidden",
+  )
+  const client = moduleInput(
+    ModuleId(41),
+    ["feature", "client"],
+    "from .provider import Hidden",
+  )
+  const result = indexPackage(PackageInput(
+    PackageId(9),
+    "missing-export",
+    [provider, client],
+  ))
+
+  if result.diagnostics.size != 1 {
+    throw Error("missing export diagnostic")
+  }
+
+  match resolveLocal(
+    result.modules.at(0).scopes.at(0),
+    "Hidden",
+    SymbolNamespace::Type,
+  ) {
+    Resolution::Missing => {}
+    _ => { throw Error("unexported declaration must not import") }
+  }
+}
+
+suite.case("does not import non-exported declarations") || { runMissingExport() }
+
+fn runExportFacadeFixpoint() -> Unit {
+  const provider = moduleInput(
+    ModuleId(60),
+    ["feature", "provider"],
+    "export class Shared",
+  )
+  const facade = moduleInput(
+    ModuleId(61),
+    ["feature", "facade"],
+    "from .provider import Shared\nexport Shared",
+  )
+  const client = moduleInput(
+    ModuleId(62),
+    ["feature", "client"],
+    "from .facade import Shared",
+  )
+  const result = indexPackage(PackageInput(
+    PackageId(10),
+    "surface-fixpoint",
+    [client, facade, provider],
+  ))
+
+  const clientIndex = result.modules.at(0)
+  match resolveLocal(
+    clientIndex.scopes.at(0),
+    "Shared",
+    SymbolNamespace::Type,
+  ) {
+    Resolution::Found(SymbolTarget::Declaration(_)) => {}
+    _ => { throw Error("facade export fixpoint") }
+  }
+}
+
+suite.case("propagates exports through local facade fixpoint") || { runExportFacadeFixpoint() }
+
+fn runReexport() -> Unit {
+  const provider = moduleInput(
+    ModuleId(70),
+    ["feature", "provider"],
+    "export class Shared",
+  )
+  const facade = moduleInput(
+    ModuleId(71),
+    ["feature", "facade"],
+    "export Shared from .provider",
+  )
+  const client = moduleInput(
+    ModuleId(72),
+    ["feature", "client"],
+    "from .facade import Shared",
+  )
+  const result = indexPackage(PackageInput(
+    PackageId(11),
+    "reexport",
+    [client, facade, provider],
+  ))
+
+  match resolveLocal(
+    result.modules.at(0).scopes.at(0),
+    "Shared",
+    SymbolNamespace::Type,
+  ) {
+    Resolution::Found(SymbolTarget::Declaration(_)) => {}
+    _ => { throw Error("direct reexport") }
+  }
+}
+
+suite.case("propagates explicit reexports") || { runReexport() }
+
+fn runExpose() -> Unit {
+  const child = moduleInput(
+    ModuleId(80),
+    ["feature", "child"],
+    "export class Shared",
+  )
+  const packageModule = parseModuleInput(
+    ModuleId(81),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["feature"]),
+    SourceDocument("expose .child"),
+  )
+  const result = indexPackage(PackageInput(
+    PackageId(12),
+    "expose",
+    [packageModule, child],
+  ))
+
+  const packageIndex = result.modules.at(0)
+  let mut found = false
+  let mut surfaceIndex = 0
+  while surfaceIndex < result.surfaces.size {
+    const surface = result.surfaces.at(surfaceIndex)
+    if surface.moduleId.raw == packageIndex.moduleId.raw {
+      let mut bindingIndex = 0
+      while bindingIndex < surface.bindings.size {
+        const binding = surface.bindings.at(bindingIndex)
+        if binding.name == "child" and
+          binding.namespace === SymbolNamespace::Module {
+          found = true
+        }
+        bindingIndex = bindingIndex + 1
+      }
+    }
+    surfaceIndex = surfaceIndex + 1
+  }
+
+  if not found {
+    throw Error("exposed child module surface")
+  }
+}
+
+suite.case("publishes exposed immediate child modules") || { runExpose() }
+
+fn runWorkspaceIdentity() -> Unit {
+  const first = PackageInput(
+    PackageId(20),
+    "first",
+    [moduleInput(ModuleId(100), ["first"], "class A")],
+  )
+  const second = PackageInput(
+    PackageId(21),
+    "second",
+    [moduleInput(ModuleId(101), ["second"], "class B")],
+  )
+  const indexes = SemanticWorkspace().indexAll([first, second])
+
+  const firstId = indexes.at(0).declarations.at(0).id
+  const secondId = indexes.at(1).declarations.at(0).id
+  if firstId.raw == secondId.raw {
+    throw Error("workspace declaration identities must not collide")
+  }
+}
+
+suite.case("shares semantic identity allocation across packages") || { runWorkspaceIdentity() }
+
+export suite

@@ -1,0 +1,568 @@
+//! Top-level declaration, root-scope and dependency formation for one module.
+
+from telos_parser import (
+  ItemId,
+  Item,
+  TokenIndex,
+  NominalKind,
+  GenericParameter,
+  VarianceSyntax,
+  ConstraintRelation,
+  TypeSyntax,
+  TokenKind,
+  ModulePath,
+  ModuleDirective,
+)
+from ..identity import DeclarationId, ModuleId, ScopeId, TypeParameterId
+from ..source import (
+  SemanticModuleKind,
+  SemanticModulePath,
+  ModuleInput,
+)
+from ..diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from .declaration import (
+  DeclarationKind,
+  DeclarationPublication,
+  DeclarationName,
+  DeclarationSource,
+  DeclarationHead,
+)
+from .scope import (
+  SymbolNamespace,
+  SymbolTarget,
+  ScopeBinding,
+  Scope,
+)
+from .generic import (
+  TypeParameterVariance,
+  TypeParameterMode,
+  TypeParameterConstraintKind,
+  TypeParameterHead,
+)
+
+/// A module directive retained with its exact parser item anchor.
+export data ModuleDirectiveUse(
+  _ source: ItemId,
+  _ directive: ModuleDirective,
+)
+
+export data ModuleDependencyKind {
+  WholeImport
+  SelectiveImport
+  Reexport
+  Expose
+}
+
+/// Absolute targets require project-root authority; local targets are already
+/// normalized to canonical project-relative paths.
+export data ModuleDependencyTarget {
+  External(_ written: SemanticModulePath)
+  Local(_ target: SemanticModulePath)
+}
+
+export data ModuleDependencyUse(
+  _ source: ItemId,
+  _ dependencyKind: ModuleDependencyKind,
+  _ target: ModuleDependencyTarget,
+)
+
+/// C1 semantic product for one source module.
+export data ModuleIndex(
+  _ moduleId: ModuleId,
+  _ moduleKind: SemanticModuleKind,
+  _ path: SemanticModulePath,
+  _ rootScope: ScopeId,
+  _ scopes: List<Scope>,
+  _ declarations: List<DeclarationHead>,
+  _ exports: List<ScopeBinding>,
+  _ directives: List<ModuleDirectiveUse>,
+  _ dependencies: List<ModuleDependencyUse>,
+  _ syntaxDiagnostics: Int,
+  _ diagnostics: List<SemanticDiagnostic>,
+)
+
+/// Generation-local allocation shared across package indexing.
+export class SemanticIdAllocator {
+  mut _nextDeclaration: Int
+  mut _nextScope: Int
+  mut _nextTypeParameter: Int
+
+  init Self() {
+    _nextDeclaration = 0
+    _nextScope = 0
+    _nextTypeParameter = 0
+  }
+
+  nextDeclaration() -> DeclarationId {
+    const result = DeclarationId(_nextDeclaration)
+    _nextDeclaration = _nextDeclaration + 1
+    result
+  }
+
+  nextScope() -> ScopeId {
+    const result = ScopeId(_nextScope)
+    _nextScope = _nextScope + 1
+    result
+  }
+
+  nextTypeParameter() -> TypeParameterId {
+    const result = TypeParameterId(_nextTypeParameter)
+    _nextTypeParameter = _nextTypeParameter + 1
+    result
+  }
+}
+
+fn nominalKind(_ kind: NominalKind) -> DeclarationKind {
+  match kind {
+    NominalKind::Class => DeclarationKind::Class
+    NominalKind::Trait => DeclarationKind::Trait
+    NominalKind::Protocol => DeclarationKind::Protocol
+    NominalKind::Object => DeclarationKind::Object
+  }
+}
+
+fn parameterVariance(_ variance: VarianceSyntax) -> TypeParameterVariance {
+  match variance {
+    VarianceSyntax::Invariant => TypeParameterVariance::Invariant
+    VarianceSyntax::Covariant => TypeParameterVariance::Covariant
+    VarianceSyntax::Contravariant => TypeParameterVariance::Contravariant
+  }
+}
+
+fn parameterMode(_ expansion: Option<TokenKind>) -> TypeParameterMode {
+  match expansion {
+    None => TypeParameterMode::Single
+    Some(TokenKind::Asterisk) => TypeParameterMode::PositionalPack
+    Some(TokenKind::DoubleAsterisk) => TypeParameterMode::LabeledPack
+    Some(TokenKind::TripleAsterisk) => TypeParameterMode::CompletePack
+    Some(_) => TypeParameterMode::Unsupported
+  }
+}
+
+fn declarationNamespaces(_ declarationKind: DeclarationKind) -> List<SymbolNamespace> {
+  match declarationKind {
+    DeclarationKind::Class | DeclarationKind::Data | DeclarationKind::Object =>
+      [SymbolNamespace::Type, SymbolNamespace::Value]
+    DeclarationKind::Trait | DeclarationKind::Protocol | DeclarationKind::Type =>
+      [SymbolNamespace::Type]
+    DeclarationKind::Function | DeclarationKind::Variant =>
+      [SymbolNamespace::Value]
+    DeclarationKind::Member =>
+      [SymbolNamespace::Member]
+    DeclarationKind::Implementation =>
+      []
+  }
+}
+
+class ModuleIndexer {
+  _input: ModuleInput
+  _allocator: SemanticIdAllocator
+  _rootScope: ScopeId
+  _declarations: List<DeclarationHead>
+  _bindings: List<ScopeBinding>
+  _exports: List<ScopeBinding>
+  _directives: List<ModuleDirectiveUse>
+  _dependencies: List<ModuleDependencyUse>
+  _diagnostics: List<SemanticDiagnostic>
+
+  init Self(_ input: ModuleInput, _ allocator: SemanticIdAllocator) {
+    _input = input
+    _allocator = allocator
+    _rootScope = allocator.nextScope()
+    _declarations = List<DeclarationHead>()
+    _bindings = List<ScopeBinding>()
+    _exports = List<ScopeBinding>()
+    _directives = List<ModuleDirectiveUse>()
+    _dependencies = List<ModuleDependencyUse>()
+    _diagnostics = List<SemanticDiagnostic>()
+  }
+
+  tokenText(_ token: TokenIndex) -> String {
+    const span = _input.parsed.tokens.at(token).span
+    span.text(_input.parsed.source.text).unwrapOr("")
+  }
+
+  pathComponents(_ path: ModulePath) -> List<String> {
+    const result = List<String>()
+    let mut index = 0
+    while index < path.segments.size {
+      result.append(self.tokenText(path.segments.at(index)))
+      index = index + 1
+    }
+    result
+  }
+
+  relativeBase -> SemanticModulePath {
+    match _input.moduleKind {
+      SemanticModuleKind::Package => _input.path
+      SemanticModuleKind::Module => {
+        match _input.path.parent {
+          Some(parent) => parent
+          None => SemanticModulePath([])
+        }
+      }
+    }
+  }
+
+  resolveRelative(_ path: ModulePath) -> Option<SemanticModulePath> {
+    const base = self.relativeBase
+    const ascend = path.relativeDepth - 1
+
+    if ascend < 0 or ascend > base.components.size {
+      _diagnostics.append(SemanticDiagnostic(
+        DiagnosticCode("semantic.module.relative_beyond_root"),
+        DiagnosticSeverity::Error,
+        "relative module path escapes the package root",
+        DiagnosticLocation::Source(_input.id, path.span),
+      ))
+      return None
+    }
+
+    const components = List<String>()
+    const keep = base.components.size - ascend
+
+    let mut index = 0
+    while index < keep {
+      components.append(base.components.at(index))
+      index = index + 1
+    }
+
+    const suffix = self.pathComponents(path)
+    index = 0
+    while index < suffix.size {
+      components.append(suffix.at(index))
+      index = index + 1
+    }
+
+    Some(SemanticModulePath(components))
+  }
+
+  dependencyTarget(_ path: ModulePath) -> Option<ModuleDependencyTarget> {
+    if path.relativeDepth == 0 {
+      return Some(ModuleDependencyTarget::External(
+        SemanticModulePath(self.pathComponents(path)),
+      ))
+    }
+
+    match self.resolveRelative(path) {
+      Some(target) => Some(ModuleDependencyTarget::Local(target))
+      None => None
+    }
+  }
+
+  recordDependency(
+    _ sourceItem: ItemId,
+    _ dependencyKind: ModuleDependencyKind,
+    _ path: ModulePath,
+  ) -> Unit {
+    match self.dependencyTarget(path) {
+      Some(target) => {
+        _dependencies.append(ModuleDependencyUse(
+          sourceItem,
+          dependencyKind,
+          target,
+        ))
+      }
+      None => {}
+    }
+  }
+
+  parameterConstraint(_ parameter: GenericParameter) -> TypeParameterConstraintKind {
+    match parameter.bound {
+      None => TypeParameterConstraintKind::None
+      Some(bound) => {
+        match bound.relation {
+          ConstraintRelation::Classification => {
+            if bound.terms.size == 1 {
+              match _input.parsed.arena.get(bound.terms.at(0)).value {
+                TypeSyntax::Name(token) => {
+                  if self.tokenText(token) == "Type" {
+                    return TypeParameterConstraintKind::ProperType
+                  }
+                }
+                _ => {}
+              }
+            }
+            TypeParameterConstraintKind::Classification
+          }
+          ConstraintRelation::Subtype => TypeParameterConstraintKind::Subtype
+          ConstraintRelation::Equivalent => TypeParameterConstraintKind::Equivalent
+          ConstraintRelation::Conformance => TypeParameterConstraintKind::Conformance
+        }
+      }
+    }
+  }
+
+  formTypeParameters(
+    _ owner: DeclarationId,
+    _ parameters: List<GenericParameter>,
+  ) -> List<TypeParameterHead> {
+    const result = List<TypeParameterHead>()
+    let mut ordinal = 0
+    while ordinal < parameters.size {
+      const parameter = parameters.at(ordinal)
+      result.append(TypeParameterHead(
+        _allocator.nextTypeParameter(),
+        owner,
+        ordinal,
+        self.tokenText(parameter.name),
+        parameterVariance(parameter.variance),
+        parameterMode(parameter.expansion),
+        self.parameterConstraint(parameter),
+        parameter.span,
+      ))
+      ordinal = ordinal + 1
+    }
+    result
+  }
+
+  publication(_ modifiers: List<TokenIndex>) -> DeclarationPublication {
+    let mut index = 0
+    while index < modifiers.size {
+      const token = modifiers.at(index)
+      if _input.parsed.tokens.at(token).kind === TokenKind::Export {
+        return DeclarationPublication::Exported
+      }
+      index = index + 1
+    }
+    DeclarationPublication::Local
+  }
+
+  conflicts(_ name: String, _ namespaces: List<SymbolNamespace>) -> Bool {
+    let mut i = 0
+    while i < _bindings.size {
+      const binding = _bindings.at(i)
+      let mut j = 0
+      while j < namespaces.size {
+        if binding.name == name and binding.namespace === namespaces.at(j) {
+          return true
+        }
+        j = j + 1
+      }
+      i = i + 1
+    }
+    false
+  }
+
+  bind(_ head: DeclarationHead) -> Unit {
+    match head.declarationName {
+      DeclarationName::Named(name) => {
+        const namespaces = declarationNamespaces(head.declarationKind)
+        if self.conflicts(name, namespaces) {
+          _diagnostics.append(SemanticDiagnostic(
+            DiagnosticCode("semantic.declaration.duplicate"),
+            DiagnosticSeverity::Error,
+            "duplicate declaration '" + name + "'",
+            DiagnosticLocation::Source(_input.id, head.span),
+          ))
+        }
+
+        let mut index = 0
+        while index < namespaces.size {
+          const binding = ScopeBinding(
+            name,
+            namespaces.at(index),
+            SymbolTarget::Declaration(head.id),
+          )
+          _bindings.append(binding)
+          if head.publication === DeclarationPublication::Exported {
+            _exports.append(binding)
+          }
+          index = index + 1
+        }
+      }
+      DeclarationName::Anonymous => {}
+    }
+  }
+
+  add(
+    _ declarationKind: DeclarationKind,
+    _ declarationName: DeclarationName,
+    _ generics: List<GenericParameter>,
+    _ modifiers: List<TokenIndex>,
+    _ declarationItem: ItemId,
+    _ sourceItem: ItemId,
+  ) -> Unit {
+    const span = _input.parsed.arena.get(sourceItem).span
+    const declarationId = _allocator.nextDeclaration()
+    const typeParameters = self.formTypeParameters(declarationId, generics)
+    const head = DeclarationHead(
+      declarationId,
+      declarationKind,
+      declarationName,
+      self.publication(modifiers),
+      _input.id,
+      _rootScope,
+      typeParameters,
+      DeclarationSource::Item(declarationItem, sourceItem),
+      span,
+    )
+    _declarations.append(head)
+    self.bind(head)
+  }
+
+  addNamed(
+    _ declarationKind: DeclarationKind,
+    _ name: TokenIndex,
+    _ generics: List<GenericParameter>,
+    _ modifiers: List<TokenIndex>,
+    _ declarationItem: ItemId,
+    _ sourceItem: ItemId,
+  ) -> Unit {
+    self.add(
+      declarationKind,
+      DeclarationName::Named(self.tokenText(name)),
+      generics,
+      modifiers,
+      declarationItem,
+      sourceItem,
+    )
+  }
+
+  indexDirective(_ sourceItem: ItemId, _ directive: ModuleDirective) -> Unit {
+    _directives.append(ModuleDirectiveUse(sourceItem, directive))
+
+    match directive {
+      ModuleDirective::WholeImport(path, _) => {
+        self.recordDependency(
+          sourceItem,
+          ModuleDependencyKind::WholeImport,
+          path,
+        )
+      }
+      ModuleDirective::SelectiveImport(path, _) => {
+        self.recordDependency(
+          sourceItem,
+          ModuleDependencyKind::SelectiveImport,
+          path,
+        )
+      }
+      ModuleDirective::Reexport(_, path) => {
+        self.recordDependency(
+          sourceItem,
+          ModuleDependencyKind::Reexport,
+          path,
+        )
+      }
+      ModuleDirective::Expose(path) => {
+        self.recordDependency(
+          sourceItem,
+          ModuleDependencyKind::Expose,
+          path,
+        )
+      }
+      ModuleDirective::Export(_) => {}
+    }
+  }
+
+  indexItem(_ item: ItemId, _ sourceItem: ItemId) -> Unit {
+    const node = _input.parsed.arena.get(item)
+    match node.value {
+      Item::Nominal(declaration) => {
+        self.addNamed(
+          nominalKind(declaration.kind),
+          declaration.name,
+          declaration.header.generics,
+          declaration.header.modifiers,
+          item,
+          sourceItem,
+        )
+      }
+
+      Item::Data(declaration) => {
+        self.addNamed(
+          DeclarationKind::Data,
+          declaration.name,
+          declaration.header.generics,
+          declaration.header.modifiers,
+          item,
+          sourceItem,
+        )
+      }
+
+      Item::Function(declaration) => {
+        self.addNamed(
+          DeclarationKind::Function,
+          declaration.name,
+          declaration.header.generics,
+          declaration.header.modifiers,
+          item,
+          sourceItem,
+        )
+      }
+
+      Item::Implementation(declaration) => {
+        self.add(
+          DeclarationKind::Implementation,
+          DeclarationName::Anonymous,
+          declaration.header.generics,
+          declaration.header.modifiers,
+          item,
+          sourceItem,
+        )
+      }
+
+      Item::TypeDefinition(declaration) => {
+        self.addNamed(
+          DeclarationKind::Type,
+          declaration.name,
+          declaration.header.generics,
+          declaration.header.modifiers,
+          item,
+          sourceItem,
+        )
+      }
+
+      Item::Attributed(_, inner) => {
+        self.indexItem(inner, sourceItem)
+      }
+
+      Item::ModuleDirective(directive) => {
+        self.indexDirective(sourceItem, directive)
+      }
+
+      _ => {}
+    }
+  }
+
+  run() -> ModuleIndex {
+    let mut index = 0
+    while index < _input.parsed.root.size {
+      const item = _input.parsed.root.at(index)
+      self.indexItem(item, item)
+      index = index + 1
+    }
+
+    const root = Scope(
+      _rootScope,
+      None,
+      _bindings,
+    )
+
+    ModuleIndex(
+      _input.id,
+      _input.moduleKind,
+      _input.path,
+      _rootScope,
+      [root],
+      _declarations,
+      _exports,
+      _directives,
+      _dependencies,
+      _input.parsed.diagnostics.size,
+      _diagnostics,
+    )
+  }
+}
+
+export fn indexModule(
+  _ input: ModuleInput,
+  _ allocator: SemanticIdAllocator,
+) -> ModuleIndex {
+  ModuleIndexer(input, allocator).run()
+}

@@ -1,0 +1,16 @@
+//! Generic query product envelope.
+
+from ..diagnostic import SemanticDiagnostic
+
+export data AnalysisBlock {
+  Unsupported(_ feature: String)
+  BudgetExhausted
+  Cancelled
+  DependencyCycle
+}
+
+export data Analysis<T> {
+  Ready(_ value: T)
+  Blocked(_ reason: AnalysisBlock)
+  Invalid(_ diagnostics: List<SemanticDiagnostic>)
+}

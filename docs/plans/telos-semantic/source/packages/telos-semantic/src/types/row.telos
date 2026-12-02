@@ -1,0 +1,50 @@
+//! Canonical record-row semantic shapes.
+
+from ..identity import RecordRowId, SemanticTypeId, TypeParameterId
+
+/// Static field-key identity.
+///
+/// C2 initially forms Symbol keys from identifier syntax. String/Int/Bool and
+/// computed static keys join this domain when static-value elaboration lands.
+export data SemanticFieldKey {
+  Symbol(_ name: String)
+}
+
+export data RecordFieldPresence {
+  Required
+  Optional
+}
+
+export data AnonymousRecordRemainder {
+  Unconstrained(_ keyType: SemanticTypeId)
+  Typed(_ keyType: SemanticTypeId, _ valueType: SemanticTypeId)
+}
+
+export data RecordRowTail {
+  Closed
+  Anonymous(_ remainder: AnonymousRecordRemainder)
+  Parameter(_ parameter: TypeParameterId)
+  Projection(_ projection: SemanticTypeId)
+}
+
+export data RecordField(
+  _ key: SemanticFieldKey,
+  _ fieldType: SemanticTypeId,
+  _ presence: RecordFieldPresence,
+)
+
+/// Store-owned canonical row data. Identity is supplied separately by
+/// RecordRowId and therefore never appears inside this structural value.
+export data RecordRow(
+  _ fields: List<RecordField>,
+  _ tail: RecordRowTail,
+)
+
+export data RecordRowFormationError {
+  DuplicateField(_ key: SemanticFieldKey)
+}
+
+export data RecordRowFormation {
+  Formed(_ id: RecordRowId)
+  Invalid(_ reason: RecordRowFormationError)
+}
