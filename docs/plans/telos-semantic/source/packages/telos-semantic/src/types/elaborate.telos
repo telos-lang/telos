@@ -61,12 +61,14 @@ from .parameter_domain import (
   TypeParameterDomainAuthority,
   buildTypeParameterDomainAuthority(_, _),
 )
+from .alias import TypeAliasTemplateAuthority
 
 export data TypeElaborationAuthority(
   _ externalBindings: List<ScopeBinding>,
   _ preludeBindings: List<ScopeBinding>,
   _ core: CoreDeclarationAuthority,
   _ parameterDomains: TypeParameterDomainAuthority,
+  _ aliases: TypeAliasTemplateAuthority,
 )
 
 export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
@@ -75,6 +77,7 @@ export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
     [],
     CoreDeclarationAuthority([]),
     TypeParameterDomainAuthority([]),
+    TypeAliasTemplateAuthority([]),
   )
 }
 
@@ -91,6 +94,7 @@ export fn workspaceTypeElaborationAuthority(
     authority.preludeBindings,
     authority.core,
     buildTypeParameterDomainAuthority(workspace, authority),
+    TypeAliasTemplateAuthority([]),
   )
 }
 
@@ -256,7 +260,14 @@ class TypeElaborator {
               }
 
               DeclarationKind::Type => {
-                self.unsupported("type alias elaboration")
+                match _authority.aliases.template(declaration.id) {
+                  Analysis::Ready(template) =>
+                    Analysis::Ready(template.body)
+                  Analysis::Blocked(reason) =>
+                    Analysis::Blocked(reason)
+                  Analysis::Invalid(diagnostics) =>
+                    Analysis::Invalid(diagnostics)
+                }
               }
 
               _ => {
