@@ -8,3 +8,4 @@ expose .substitution_test
 expose .alias_test
 expose .signature_test
 expose .member_signature_test
+expose .semantic_constraint_test
