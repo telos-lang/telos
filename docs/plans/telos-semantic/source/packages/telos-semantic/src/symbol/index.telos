@@ -278,24 +278,23 @@ class ModuleIndexer {
       None => TypeParameterConstraintKind::None
       Some(bound) => {
         match bound.relation {
-          ConstraintRelation::Classification => {
-            if bound.terms.size == 1 {
-              match _input.parsed.arena.get(bound.terms.at(0)).value {
-                TypeSyntax::Name(token) => {
-                  if self.tokenText(token) == "Type" {
-                    return TypeParameterConstraintKind::ProperType
-                  }
-                }
-                _ => {}
-              }
-            }
+          ConstraintRelation::Classification =>
             TypeParameterConstraintKind::Classification
-          }
-          ConstraintRelation::Subtype => TypeParameterConstraintKind::Subtype
-          ConstraintRelation::Equivalent => TypeParameterConstraintKind::Equivalent
-          ConstraintRelation::Conformance => TypeParameterConstraintKind::Conformance
+          ConstraintRelation::Subtype =>
+            TypeParameterConstraintKind::Subtype
+          ConstraintRelation::Equivalent =>
+            TypeParameterConstraintKind::Equivalent
+          ConstraintRelation::Conformance =>
+            TypeParameterConstraintKind::Conformance
         }
       }
+    }
+  }
+
+  parameterConstraintTerms(_ parameter: GenericParameter) -> List<TypeId> {
+    match parameter.bound {
+      None => []
+      Some(bound) => bound.terms
     }
   }
 
@@ -315,6 +314,7 @@ class ModuleIndexer {
         parameterVariance(parameter.variance),
         parameterMode(parameter.expansion),
         self.parameterConstraint(parameter),
+        self.parameterConstraintTerms(parameter),
         parameter.span,
       ))
       ordinal = ordinal + 1
