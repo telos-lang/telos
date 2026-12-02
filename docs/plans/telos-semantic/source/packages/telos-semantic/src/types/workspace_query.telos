@@ -1,0 +1,94 @@
+//! Workspace-level canonical type elaboration query.
+//!
+//! This orchestration composes local/external/prelude authority, generic
+//! parameter domains and alias templates before invoking the low-level
+//! syntax-to-type elaborator.
+
+from telos_parser import TypeId
+from ..identity import (
+  PackageId,
+  ModuleId,
+  SemanticTypeId,
+)
+from ..query import (
+  AnalysisBlock,
+  Analysis,
+)
+from ..symbol import TypeParameterHead
+from ..workspace_graph import WorkspaceIndex
+from ..workspace_authority import WorkspaceAuthority
+from .store import TypeStore
+from .alias_template import buildTypeAliasTemplateAuthority(_, _, _)
+from .elaborate import (
+  TypeElaborationAuthority,
+  workspaceTypeElaborationAuthority(_, _, _, _),
+  elaborateType(_, _, _, _, _, _, _),
+)
+
+fn authorityWithAliases(
+  _ base: TypeElaborationAuthority,
+  _ aliases: super::alias::TypeAliasTemplateAuthority,
+) -> TypeElaborationAuthority {
+  TypeElaborationAuthority(
+    base.externalBindings,
+    base.preludeBindings,
+    base.core,
+    base.parameterDomains,
+    aliases,
+  )
+}
+
+/// Canonical workspace query for one source type.
+///
+/// Alias templates are formed once per query in this staged implementation.
+/// C6 should memoize alias-template authority independently of individual type
+/// annotations.
+export fn elaborateWorkspaceType(
+  _ workspace: WorkspaceIndex,
+  _ authority: WorkspaceAuthority,
+  _ packageId: PackageId,
+  _ moduleId: ModuleId,
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterHead>,
+  _ syntax: TypeId,
+) -> Analysis<SemanticTypeId> {
+  const input = match workspace.moduleInput(packageId, moduleId) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "workspace module input",
+      ))
+    }
+  }
+
+  const moduleIndex = match workspace.moduleIndex(packageId, moduleId) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "workspace module semantic index",
+      ))
+    }
+  }
+
+  const aliases = buildTypeAliasTemplateAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const baseAuthority = workspaceTypeElaborationAuthority(
+    workspace,
+    authority,
+    packageId,
+    moduleId,
+  )
+
+  elaborateType(
+    input,
+    moduleIndex,
+    workspace.allDeclarations,
+    store,
+    parameters,
+    authorityWithAliases(baseAuthority, aliases),
+    syntax,
+  )
+}
