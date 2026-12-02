@@ -9,9 +9,16 @@ from telos_semantic import (
   WorkspacePackageKind,
   WorkspacePackageInput,
   Analysis,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  TypeStore,
+  TypeSubstitutionEntry,
+  TypeSubstitution,
   parseModuleInput(_, _, _, _),
   indexWorkspace(_),
   buildTypeAliasAuthority(_),
+  buildTypeAliasTemplateAuthority(_, _, _),
+  substituteType(_, _, _, _),
 )
 
 let suite = Suite("telos-semantic.alias")
@@ -81,6 +88,114 @@ fn runAliasCycleIndexing() -> Unit {
 
 suite.case("indexes alias cycles without eager expansion") || {
   runAliasCycleIndexing()
+}
+
+fn emptyAuthority() -> WorkspaceAuthority {
+  WorkspaceAuthority(
+    [],
+    CoreDeclarationAuthority([]),
+    [],
+  )
+}
+
+fn runAliasTemplateChain() -> Unit {
+  const workspace = workspaceFor(
+    "type Alias = Base\n" +
+    "type Base = ()",
+  )
+  const store = TypeStore()
+  const templates = buildTypeAliasTemplateAuthority(
+    workspace,
+    emptyAuthority(),
+    store,
+  )
+  const declarations = workspace.packages.at(0).index.declarations
+
+  const baseBody = match templates.template(declarations.at(1).id) {
+    Analysis::Ready(template) => template.body
+    _ => { throw Error("base alias template") }
+  }
+  const aliasBody = match templates.template(declarations.at(0).id) {
+    Analysis::Ready(template) => template.body
+    _ => { throw Error("forward alias template") }
+  }
+
+  if aliasBody.raw != baseBody.raw or
+    aliasBody.raw != store.tuple([]).raw {
+    throw Error("alias chain canonical body identity")
+  }
+}
+
+suite.case("forms forward alias chains by bounded fixpoint") || {
+  runAliasTemplateChain()
+}
+
+fn runAliasTemplateCycle() -> Unit {
+  const workspace = workspaceFor(
+    "type A = B\n" +
+    "type B = A",
+  )
+  const store = TypeStore()
+  const templates = buildTypeAliasTemplateAuthority(
+    workspace,
+    emptyAuthority(),
+    store,
+  )
+  const declarations = workspace.packages.at(0).index.declarations
+
+  match templates.template(declarations.at(0).id) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("recursive alias A must remain blocked") }
+  }
+  match templates.template(declarations.at(1).id) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("recursive alias B must remain blocked") }
+  }
+}
+
+suite.case("blocks recursive alias-template cycles") || {
+  runAliasTemplateCycle()
+}
+
+fn runGenericAliasTemplate() -> Unit {
+  const workspace = workspaceFor("type Pair<T> = (T, T)")
+  const declaration = workspace.packages.at(0).index.declarations.at(0)
+  const parameter = declaration.typeParameters.at(0)
+  const store = TypeStore()
+  const templates = buildTypeAliasTemplateAuthority(
+    workspace,
+    emptyAuthority(),
+    store,
+  )
+
+  const template = match templates.template(declaration.id) {
+    Analysis::Ready(value) => value
+    _ => { throw Error("generic alias template") }
+  }
+  const replacement = store.nominal(
+    telos_semantic.DeclarationId(9999),
+    [],
+  )
+
+  match substituteType(
+    store,
+    template.body,
+    TypeSubstitution([
+      TypeSubstitutionEntry(parameter.id, replacement),
+    ]),
+    64,
+  ) {
+    Analysis::Ready(result) => {
+      if result.raw != store.tuple([replacement, replacement]).raw {
+        throw Error("generic alias semantic substitution")
+      }
+    }
+    _ => { throw Error("generic alias template substitution") }
+  }
+}
+
+suite.case("specializes generic alias templates through semantic substitution") || {
+  runGenericAliasTemplate()
 }
 
 export suite
