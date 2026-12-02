@@ -160,7 +160,7 @@ impl LocalTimeResolution {
   /// @raises ArgumentError — When `disambiguation` is `Reject` and the resolution is ambiguous or a gap.
   resolve(_ disambiguation: LocalTimeDisambiguation) -> ZonedDateTime {
     match self {
-      Unique(value) => value
+      Unique(value: value) => value
       Ambiguous(earlier: earlier, later: later) => {
         if disambiguation === LocalTimeDisambiguation::Reject { ArgumentError("local time is ambiguous").raise() }
         if disambiguation === LocalTimeDisambiguation::Later { later } else { earlier }

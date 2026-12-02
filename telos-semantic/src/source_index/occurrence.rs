@@ -650,9 +650,7 @@ impl OccurrenceBuilder<'_> {
                                 Some(&call.name),
                             );
                         }
-                        SourceNameResolution::Target(_)
-                        | SourceNameResolution::ImplicitSelf
-                        | SourceNameResolution::Unresolved => {
+                        SourceNameResolution::Target(_) | SourceNameResolution::ImplicitSelf | SourceNameResolution::Unresolved => {
                             self.record_targeted(
                                 range,
                                 OccurrenceKind::Member,

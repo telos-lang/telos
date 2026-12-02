@@ -89,18 +89,5 @@ const intrinsic data Argument {
   Dynamic
 }
 
-impl Type {
-  /// Tests the semantic subtype relation.
-  const native isSubtype(of other: Type) -> Bool
-
-  /// Tests semantic type identity.
-  const native isEquivalent(to other: Type) -> Bool
-
-  /// Constructs the normalized union of two types.
-  const native |(_ other: Type) -> Type
-
-  /// Constructs the normalized intersection of two types.
-  const native &(_ other: Type) -> Type
-}
 
 export TypeShape, Argument, CallableShape, CallableParameterShape, CallableRestMode, CallableRestContract

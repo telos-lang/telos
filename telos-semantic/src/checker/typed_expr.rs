@@ -34,6 +34,9 @@ pub struct TypedExpression {
     pub knowledge: TypeKnowledge,
     pub status: AnalysisStatus,
     pub denotation: Option<SemanticDenotation>,
+    /// Checker-local kind of a selected control-flow result. Unlike an exact
+    /// denotation, this does not identify the term before static evaluation.
+    pub(crate) joined_static_kind: Option<crate::types::id::KindId>,
     /// Solver-local carrier for a canonical algebraic realization selected
     /// during bidirectional expression checking.
     pub contextual_realization: Option<Arc<crate::checker::analysis::ContextualRealization>>,
@@ -105,6 +108,7 @@ impl TypedExpression {
                 _ => AnalysisStatus::Ready,
             },
             denotation: None,
+            joined_static_kind: None,
             contextual_realization: None,
             dispatch_lookup: DispatchLookup::Normal,
             constraints: Vec::new(),
@@ -133,6 +137,7 @@ impl TypedExpression {
             knowledge,
             status: AnalysisStatus::Ready,
             denotation: None,
+            joined_static_kind: None,
             contextual_realization: None,
             dispatch_lookup: DispatchLookup::Normal,
             constraints: Vec::new(),
@@ -161,6 +166,7 @@ impl TypedExpression {
             knowledge,
             status: AnalysisStatus::Ready,
             denotation: None,
+            joined_static_kind: None,
             contextual_realization: None,
             dispatch_lookup: DispatchLookup::Normal,
             constraints: Vec::new(),
@@ -186,6 +192,7 @@ impl TypedExpression {
             knowledge: TypeKnowledge::Unknown(reason),
             status: AnalysisStatus::Ready,
             denotation: None,
+            joined_static_kind: None,
             contextual_realization: None,
             dispatch_lookup: DispatchLookup::Normal,
             constraints: Vec::new(),
@@ -211,6 +218,7 @@ impl TypedExpression {
             knowledge: TypeKnowledge::Dynamic(reason.clone()),
             status: AnalysisStatus::DynamicBoundary(reason),
             denotation: None,
+            joined_static_kind: None,
             contextual_realization: None,
             dispatch_lookup: DispatchLookup::Normal,
             constraints: Vec::new(),

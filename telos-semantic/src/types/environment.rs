@@ -384,7 +384,22 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
         } => {
             let arguments = arguments
                 .iter()
-                .map(|&argument| materialize_view(store, argument, env))
+                .map(|arg| match arg {
+                    super::store::StaticArgument::Term(arg) => {
+                        if let TypeData::Parameter(param) = store.get(*arg) {
+                            if env.is_dynamic(*param) {
+                                return super::store::StaticArgument::DynamicType;
+                            }
+                            if let Some(value) = env.get_value(*param) {
+                                return super::store::StaticArgument::Value(value);
+                            }
+                        }
+                        super::store::StaticArgument::Term(materialize_view(store, *arg, env))
+                    }
+                    super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(materialize_view_row_id(store, *row, env)),
+                    super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                    super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                })
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
             store.intern_with_kind(
@@ -404,6 +419,10 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
         TypeData::Union(members) => {
             let subst_members: Vec<TypeId> = members.iter().map(|&m| materialize_view(store, m, env)).collect();
             store.union(&subst_members)
+        }
+        TypeData::Intersection(members) => {
+            let subst_members: Vec<TypeId> = members.iter().map(|&m| materialize_view(store, m, env)).collect();
+            store.intersection(&subst_members)
         }
         TypeData::Tuple(elems) => {
             let subst_elems: Vec<TupleTypeElement> = elems

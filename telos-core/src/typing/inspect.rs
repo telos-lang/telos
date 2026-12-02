@@ -21,6 +21,7 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
     match handle {
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)? {
             RuntimeOverlayTypeNode::Nominal { .. } => Some(Vec::new()),
+            RuntimeOverlayTypeNode::ExactCase { enum_type, .. } => Some(vec![*enum_type]),
             RuntimeOverlayTypeNode::Applied { origin, arguments } => {
                 let mut children = Vec::with_capacity(arguments.len() + 1);
                 children.push(*origin);
@@ -33,9 +34,14 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                 }
                 Some(children)
             }
-            RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
+            RuntimeOverlayTypeNode::Union(members) | RuntimeOverlayTypeNode::Intersection(members) => Some(members.to_vec()),
             RuntimeOverlayTypeNode::Tuple(elements) | RuntimeOverlayTypeNode::Pack(elements) => Some(elements.iter().map(|element| element.ty).collect()),
-            RuntimeOverlayTypeNode::OpenPack {
+            RuntimeOverlayTypeNode::OpenTuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            }
+            | RuntimeOverlayTypeNode::OpenPack {
                 elements,
                 positional_remainder,
                 labeled_remainder,
@@ -49,6 +55,23 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                 Some(children)
             }
             RuntimeOverlayTypeNode::Record(fields) => Some(fields.iter().map(|f| f.ty).collect()),
+            RuntimeOverlayTypeNode::AnonymousRecord { fields, remainder } => {
+                let mut children: Vec<_> = fields.iter().map(|f| f.ty).collect();
+                match remainder {
+                    crate::typing::overlay::RuntimeRecordRemainder::Unconstrained { key_type } => {
+                        if let Some(k) = key_type {
+                            children.push(*k);
+                        }
+                    }
+                    crate::typing::overlay::RuntimeRecordRemainder::Typed { key_type, value_type } => {
+                        if let Some(k) = key_type {
+                            children.push(*k);
+                        }
+                        children.push(*value_type);
+                    }
+                }
+                Some(children)
+            }
             RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
                 let mut children = parameters.iter().map(|parameter| parameter.ty).collect::<Vec<_>>();
                 children.push(*return_type);
@@ -100,7 +123,9 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                     }
                     Some(children)
                 }
-                TypeNode::Union(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
+                TypeNode::Union(members) | TypeNode::Intersection(members) => {
+                    Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect())
+                }
                 TypeNode::Pack(pack) => {
                     let mut children = pack
                         .elements
@@ -171,10 +196,16 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
-            RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
+            RuntimeOverlayTypeNode::Union(members) | RuntimeOverlayTypeNode::Intersection(members) => Some(members.to_vec()),
             RuntimeOverlayTypeNode::Nominal { .. } => Some(Vec::new()),
+            RuntimeOverlayTypeNode::ExactCase { enum_type, .. } => arguments(context, registry, *enum_type),
             RuntimeOverlayTypeNode::Tuple(elements) | RuntimeOverlayTypeNode::Pack(elements) => Some(elements.iter().map(|element| element.ty).collect()),
-            RuntimeOverlayTypeNode::OpenPack {
+            RuntimeOverlayTypeNode::OpenTuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            }
+            | RuntimeOverlayTypeNode::OpenPack {
                 elements,
                 positional_remainder,
                 labeled_remainder,
@@ -188,6 +219,13 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 Some(arguments)
             }
             RuntimeOverlayTypeNode::Record(fields) => Some(fields.iter().map(|f| f.ty).collect()),
+            RuntimeOverlayTypeNode::AnonymousRecord { fields, remainder } => {
+                let mut arguments: Vec<_> = fields.iter().map(|f| f.ty).collect();
+                if let crate::typing::overlay::RuntimeRecordRemainder::Typed { value_type, .. } = remainder {
+                    arguments.push(*value_type);
+                }
+                Some(arguments)
+            }
             RuntimeOverlayTypeNode::Callable { parameters, .. } => Some(parameters.iter().map(|parameter| parameter.ty).collect()),
             RuntimeOverlayTypeNode::TypeLambda { .. }
             | RuntimeOverlayTypeNode::Special(_)
@@ -205,7 +243,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
-            TypeNode::Union(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
+            TypeNode::Union(members) | TypeNode::Intersection(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
             TypeNode::Pack(pack) => Some(pack.elements.iter().map(|element| RuntimeTypeRef::Base { pool, node: element.ty }).collect()),
             _ => Some(Vec::new()),
         },
@@ -255,11 +293,15 @@ pub fn remaining_parameter_count(context: &TypingContextData, registry: &Runtime
                 };
                 arity.saturating_sub(arguments.len())
             }
-            Some(RuntimeOverlayTypeNode::Union(_))
+            Some(RuntimeOverlayTypeNode::ExactCase { .. })
+            | Some(RuntimeOverlayTypeNode::Union(_))
+            | Some(RuntimeOverlayTypeNode::Intersection(_))
             | Some(RuntimeOverlayTypeNode::Tuple(_))
+            | Some(RuntimeOverlayTypeNode::OpenTuple { .. })
             | Some(RuntimeOverlayTypeNode::Pack(_))
             | Some(RuntimeOverlayTypeNode::OpenPack { .. })
             | Some(RuntimeOverlayTypeNode::Record(_))
+            | Some(RuntimeOverlayTypeNode::AnonymousRecord { .. })
             | Some(RuntimeOverlayTypeNode::Callable { .. })
             | Some(RuntimeOverlayTypeNode::TypeLambda { .. })
             | Some(RuntimeOverlayTypeNode::Special(_))
@@ -315,6 +357,9 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
     match handle {
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id) {
             Some(RuntimeOverlayTypeNode::Nominal { class }) => heap.class(*class).name.clone(),
+            Some(RuntimeOverlayTypeNode::ExactCase { variant, enum_type }) => {
+                format!("{}::{}", display_inner(context, registry, heap, *enum_type, depth + 1), variant.selector)
+            }
             Some(RuntimeOverlayTypeNode::Applied { origin, arguments }) => {
                 let args = arguments
                     .iter()
@@ -345,6 +390,11 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .map(|member| display_inner(context, registry, heap, *member, depth + 1))
                 .collect::<Vec<_>>()
                 .join(" | "),
+            Some(RuntimeOverlayTypeNode::Intersection(members)) => members
+                .iter()
+                .map(|member| display_inner(context, registry, heap, *member, depth + 1))
+                .collect::<Vec<_>>()
+                .join(" & "),
             Some(RuntimeOverlayTypeNode::Tuple(elements)) => format!(
                 "({})",
                 elements
@@ -353,6 +403,34 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
+            Some(RuntimeOverlayTypeNode::OpenTuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            }) => {
+                let mut parts = elements
+                    .iter()
+                    .map(|element| {
+                        let ty = display_inner(context, registry, heap, element.ty, depth + 1);
+                        element.label.as_ref().map_or(ty.clone(), |label| format!("{label}: {ty}"))
+                    })
+                    .collect::<Vec<_>>();
+                match positional_remainder {
+                    crate::typing::overlay::RuntimePackRemainder::None => {}
+                    crate::typing::overlay::RuntimePackRemainder::Unconstrained => parts.push("...".to_string()),
+                    crate::typing::overlay::RuntimePackRemainder::Typed(ty) => {
+                        parts.push(format!("*: {}", display_inner(context, registry, heap, *ty, depth + 1)));
+                    }
+                }
+                match labeled_remainder {
+                    crate::typing::overlay::RuntimePackRemainder::None => {}
+                    crate::typing::overlay::RuntimePackRemainder::Unconstrained => parts.push("**...".to_string()),
+                    crate::typing::overlay::RuntimePackRemainder::Typed(ty) => {
+                        parts.push(format!("**: {}", display_inner(context, registry, heap, *ty, depth + 1)));
+                    }
+                }
+                format!("({})", parts.join(", "))
+            }
             Some(RuntimeOverlayTypeNode::Pack(elements)) => format!(
                 "Pack<{}>",
                 elements
@@ -400,6 +478,29 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
+            Some(RuntimeOverlayTypeNode::AnonymousRecord { fields, remainder }) => {
+                let mut parts: Vec<_> = fields
+                    .iter()
+                    .map(|f| format!("{}: {}", f.key, display_inner(context, registry, heap, f.ty, depth + 1)))
+                    .collect();
+                match remainder {
+                    crate::typing::overlay::RuntimeRecordRemainder::Unconstrained { key_type: None } => parts.push("**".to_string()),
+                    crate::typing::overlay::RuntimeRecordRemainder::Unconstrained { key_type: Some(k) } => {
+                        parts.push(format!("**{} => Any", display_inner(context, registry, heap, *k, depth + 1)));
+                    }
+                    crate::typing::overlay::RuntimeRecordRemainder::Typed { key_type: None, value_type } => {
+                        parts.push(format!("**{}", display_inner(context, registry, heap, *value_type, depth + 1)));
+                    }
+                    crate::typing::overlay::RuntimeRecordRemainder::Typed { key_type: Some(k), value_type } => {
+                        parts.push(format!(
+                            "**{} => {}",
+                            display_inner(context, registry, heap, *k, depth + 1),
+                            display_inner(context, registry, heap, *value_type, depth + 1)
+                        ));
+                    }
+                }
+                format!("{{{}}}", parts.join(", "))
+            }
             Some(RuntimeOverlayTypeNode::Callable { parameters, return_type }) => format!(
                 "({}) -> {}",
                 parameters
@@ -479,11 +580,21 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 }
                 TypeNode::Surface(_) | TypeNode::RecursiveSurface(_) => "protocol { ... }".to_string(),
                 TypeNode::SurfaceSelf(idx) => format!("Self#{idx}"),
+                TypeNode::ExactCase { variant, enum_type } => format!(
+                    "{}::{}",
+                    display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *enum_type }, depth + 1),
+                    variant.selector
+                ),
                 TypeNode::Union(members) => members
                     .iter()
                     .map(|member| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *member }, depth + 1))
                     .collect::<Vec<_>>()
                     .join(" | "),
+                TypeNode::Intersection(members) => members
+                    .iter()
+                    .map(|member| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *member }, depth + 1))
+                    .collect::<Vec<_>>()
+                    .join(" & "),
                 TypeNode::Tuple(elements) => format!(
                     "({})",
                     elements
@@ -585,11 +696,17 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                             ));
                         }
                         telos_type_meta::type_node::AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => {
-                            parts.push(format!("**[{}]: ...", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *key_type }, depth + 1)));
+                            parts.push(format!(
+                                "**[{}]: ...",
+                                display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *key_type }, depth + 1)
+                            ));
                         }
                         telos_type_meta::type_node::AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => {
-                            parts.push(format!("**[{}]: {}", display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *key_type }, depth + 1),
-                                display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *value_type }, depth + 1)));
+                            parts.push(format!(
+                                "**[{}]: {}",
+                                display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *key_type }, depth + 1),
+                                display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *value_type }, depth + 1)
+                            ));
                         }
                     }
                     format!("{{{}}}", parts.join(", "))
@@ -796,6 +913,7 @@ pub fn nominal_origin_class(context: &TypingContextData, registry: &RuntimeTypin
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)? {
             RuntimeOverlayTypeNode::Nominal { class } => Some(*class),
             RuntimeOverlayTypeNode::Applied { origin, .. } => nominal_class(context, registry, *origin),
+            RuntimeOverlayTypeNode::ExactCase { enum_type, .. } => nominal_origin_class(context, registry, *enum_type),
             _ => None,
         },
         RuntimeTypeRef::Base { pool, node } => {

@@ -2,7 +2,7 @@
 
 Status: **authoritative for Telos NEXT**, accepted 2026-11-16; relocated and
 reconciled with reflection authority, unified product semantics, and closed-sum
-structural contracts on 2026-11-30.
+structural contracts on 2026-11-30; amended 2026-12-01.
 
 Semantic ownership: compiler-derived Product/Sum classification, the public
 structural descriptor vocabulary in `universe.reflect.structural`, viewer-scoped
@@ -349,6 +349,44 @@ their owning specifications.
 For opaque or partially visible user data, complete static shape requires explicitly
 authorized structural reflection rather than universal trait projection.
 
+### Symbolic and unavailable component evidence
+
+Structural classification, observable shape topology and component type
+specialization are separate judgments. An abstract type parameter does not
+by itself make an otherwise known shape unavailable. A symbolic type may
+appear in a descriptor only where the descriptor domain can represent it
+with its correct binder and scope. For example, the entries of Pair<T> may
+retain T symbolically and specialize to Int when observing Pair<Int>.
+
+Constructor-local existential parameters retain their own scopes; a reflected
+case of Expression<Int> may still contain a constructor-local U. No free
+existential variable may escape through a public descriptor. If the current
+descriptor domain cannot faithfully express its scope, the projection remains
+stuck rather than fabricating or erasing the type. This rule does not ratify
+a new public binder-bearing descriptor syntax or change the runtime Type domain.
+
+Specialization preserves its actual outcome through the semantic boundary:
+
+| Evidence | Outcome |
+|---|---|
+| Canonical, admissible type | Reduced descriptor |
+| Scoped symbolic type | Faithful symbolic descriptor where admissible; otherwise stuck |
+| Unresolved associated projection | Stuck with original projection evidence |
+| Unavailable semantic prerequisite | Blocked with its actual reason |
+| Invalid request | Invalid |
+| Broken compiler invariant | Internal error |
+
+Do not collapse these states into an unqualified absent type. Unit, Any and
+arbitrary concrete types are never substitutes for missing evidence.
+
+Filter inaccessible components before materializing observable types. Hidden
+component specialization failures do not independently block a known observable
+shape; complete-state operations retain their own evidence obligations. Ordered
+variant shapes preserve positional and labeled lanes, and unordered variants
+preserve visible FieldKeys, using the same canonical projection authority as
+decomposition. Static shape admission remains subject to the authority rules
+above, including when symbolic.
+
 ### Implementation-alignment note
 
 The current Universe source at
@@ -381,3 +419,6 @@ structure.
 | `STRUCT-RECORD-ENUM-ORDER` | Runtime Record enumeration order does not redefine unordered structural identity. |
 | `STRUCT-STATIC-SHAPE-AUTH` | Complete static shape exposure requires globally public shape or explicit authority. |
 | `STRUCT-CACHE-NOT-AUTHORITY` | Reflected structural metadata cannot amplify viewer authority. |
+| `STRUCT-SYMBOLIC-SCOPE` | Symbolic descriptors preserve scope; unrepresentable scoped evidence remains stuck. |
+| `STRUCT-EVIDENCE-NO-FABRICATION` | Specialization outcomes remain distinct and no missing type is fabricated. |
+| `STRUCT-FILTER-BEFORE-SPECIALIZE` | Inaccessible fields do not impose observable type-materialization obligations. |

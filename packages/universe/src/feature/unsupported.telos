@@ -34,10 +34,10 @@ impl Unsupported {
   /// @returns A message identifying the declined member or unsupported operands.
   message -> String {
     match self {
-      Unsupported::Member(r, s) =>
+      Unsupported::Member(receiver: r, selector: s) =>
         "\(r) does not support \(s)"
 
-      Unsupported::Operands(o, l, r) =>
+      Unsupported::Operands(operator: o, left: l, right: r) =>
         "unsupported operands for \(o): \(l) and \(r)"
     }
   }

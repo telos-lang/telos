@@ -6,11 +6,11 @@
 //! recomputed here.
 
 use super::analysis::{CallableAnalysis, CallableBindingOrigin, ExpressionAnalysis, FlowStateSummary, SequenceConstructionPlan};
-use crate::diagnostic::{DiagnosticGuidance, SemanticDiagnostic};
-use crate::match_semantics::{PatternBindingResolution, PatternResolution, PatternSiteKey};
 use super::analysis_map::AnalysisMap;
+use crate::diagnostic::{DiagnosticGuidance, SemanticDiagnostic};
 use crate::explain::{EvidenceRef, ExplanationArena, ExplanationStep};
 use crate::identity::ModuleId;
+use crate::match_semantics::{PatternBindingResolution, PatternResolution, PatternSiteKey};
 use crate::types::evidence::TypeKnowledge;
 use std::sync::Arc;
 use telos_common::range::SourceRange;
@@ -148,21 +148,44 @@ impl<'a> Relocation<'a> {
         // Explicitly audit all fields. Rich dispatch evidence can embed
         // declaration-owned source spans and must not be translated as local.
         let ExpressionAnalysis {
-            id: _, range, interpolation_site, bottom_intrinsic: _, bilateral_dispatch,
-            knowledge, callable: _, call_specialization, conditional_dispatch: _,
-            conditional_capability, alternate_conditional_capability, trait_dispatch,
-            trait_dispatch_candidates, contextual_realization, denotation,
-            status: _, causal_invalidity: _, explanation: _, call: _,
-            binding_read_safety: _, binding_read: _, binding_write: _,
-            call_boundary: _, caller_surface: _,
+            id: _,
+            range,
+            interpolation_site,
+            bottom_intrinsic: _,
+            bilateral_dispatch,
+            knowledge,
+            callable: _,
+            call_specialization,
+            conditional_dispatch: _,
+            conditional_capability,
+            alternate_conditional_capability,
+            trait_dispatch,
+            trait_dispatch_candidates,
+            contextual_realization,
+            denotation,
+            status: _,
+            causal_invalidity: _,
+            explanation: _,
+            call: _,
+            binding_read_safety: _,
+            binding_read: _,
+            binding_write: _,
+            call_boundary: _,
+            caller_surface: _,
         } = expression;
         if interpolation_site.is_some()
             || bilateral_dispatch.is_some()
-            || call_specialization.as_ref().is_some_and(|specialization| !specialization.conformances.is_empty())
-            || conditional_capability.is_some() || alternate_conditional_capability.is_some()
-            || trait_dispatch.as_ref().is_some_and(|site| !matches!(site, crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }))
+            || call_specialization
+                .as_ref()
+                .is_some_and(|specialization| !specialization.conformances.is_empty())
+            || conditional_capability.is_some()
+            || alternate_conditional_capability.is_some()
+            || trait_dispatch
+                .as_ref()
+                .is_some_and(|site| !matches!(site, crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }))
             || trait_dispatch_candidates.is_some()
-            || contextual_realization.is_some() || !source_independent_denotation(denotation.as_ref())
+            || contextual_realization.is_some()
+            || !source_independent_denotation(denotation.as_ref())
         {
             return None;
         }
@@ -194,6 +217,7 @@ impl<'a> Relocation<'a> {
         match pattern {
             Wildcard | Char(_) => {}
             Binding { knowledge, .. } => self.knowledge(knowledge)?,
+            TypeTest(pattern) => self.knowledge(&mut pattern.knowledge)?,
             Variant(variant) => {
                 for candidate in variant.candidates.iter_mut() {
                     for field in candidate.fields.iter_mut() {
@@ -205,6 +229,11 @@ impl<'a> Relocation<'a> {
             Or(or) => {
                 for alternative in or.alternatives.iter_mut() {
                     self.pattern(alternative)?;
+                }
+            }
+            Product(product) => {
+                for field in product.fields.iter_mut() {
+                    self.pattern(&mut field.child)?;
                 }
             }
             Tuple(entries) => {
@@ -264,7 +293,8 @@ impl<'a> Relocation<'a> {
                 DiagnosticGuidance::ChangeAnnotation { range, .. } | DiagnosticGuidance::EstablishTypeEvidence { range, .. } => {
                     *range = self.range(*range)?;
                 }
-                DiagnosticGuidance::SupplyAssignableValue { .. } | DiagnosticGuidance::UseCallableShape { .. }
+                DiagnosticGuidance::SupplyAssignableValue { .. }
+                | DiagnosticGuidance::UseCallableShape { .. }
                 | DiagnosticGuidance::ResolveGenericParameter { .. } => {}
             }
         }
@@ -313,10 +343,16 @@ impl<'a> Relocation<'a> {
             CollectionSynthesis { .. } => {}
             // These steps contain canonical identities and body-local
             // expression/explanation ordinals, not declaration spans.
-            CallableSelection { .. } | UnionArm { .. } | CallableKind { .. }
-            | CallableReturn { .. } | SelfTypeSpecialization { .. }
-            | CallShape { .. } | MethodCall { .. }
-            | UnresolvedCall { .. } | GenericConstraint { .. } | GenericSolution { .. }
+            CallableSelection { .. }
+            | UnionArm { .. }
+            | CallableKind { .. }
+            | CallableReturn { .. }
+            | SelfTypeSpecialization { .. }
+            | CallShape { .. }
+            | MethodCall { .. }
+            | UnresolvedCall { .. }
+            | GenericConstraint { .. }
+            | GenericSolution { .. }
             | GenericConflict { .. } => {}
             ArgumentCheck { actual, .. } => self.knowledge(actual)?,
             IterationElement { iterable, element, .. } => {
@@ -330,13 +366,13 @@ impl<'a> Relocation<'a> {
 
 fn source_independent_denotation(denotation: Option<&crate::types::denotation::SemanticDenotation>) -> bool {
     use crate::types::denotation::SemanticDenotation::*;
-    matches!(denotation, None | Some(TypeForm(_) | Kind(_) | StaticDomain(_) | StaticTerm(_) | ModuleDescriptor(_) | AssociatedValue(_) | BehavioralFamily(_)))
+    matches!(
+        denotation,
+        None | Some(TypeForm(_) | Kind(_) | StaticDomain(_) | StaticTerm(_) | ModuleDescriptor(_) | AssociatedValue(_) | BehavioralFamily(_))
+    )
 }
 
-fn map_index<K: Ord + Clone, V: Clone>(
-    index: &AnalysisMap<K, V>,
-    mut transform: impl FnMut(K, V) -> Option<(K, V)>,
-) -> Option<AnalysisMap<K, V>> {
+fn map_index<K: Ord + Clone, V: Clone>(index: &AnalysisMap<K, V>, mut transform: impl FnMut(K, V) -> Option<(K, V)>) -> Option<AnalysisMap<K, V>> {
     if index.is_frozen() {
         return None;
     }
@@ -353,10 +389,7 @@ fn map_index<K: Ord + Clone, V: Clone>(
 /// Rebuild a source-local analysis after the caller has established identical
 /// member bytes, matching formal inputs and current dependency observations.
 /// The old product is never mutated, including its nested Arc-backed indexes.
-pub(crate) fn relocate_callable_analysis(
-    analysis: &CallableAnalysis,
-    current_range: SourceRange,
-) -> Option<CallableAnalysis> {
+pub(crate) fn relocate_callable_analysis(analysis: &CallableAnalysis, current_range: SourceRange) -> Option<CallableAnalysis> {
     let relocation = Relocation::new(analysis.body_range, current_range)?;
     relocate_with_mapping(analysis, relocation)
 }
@@ -379,41 +412,73 @@ pub(crate) fn relocate_callable_analysis_with_source(
         return relocate_callable_analysis(analysis, current_range);
     }
     let tokens = matching_tokens(previous_source, current_source)?;
-    relocate_with_mapping(analysis, Relocation {
-        old: analysis.body_range,
-        new: current_range,
-        tokens: Some(&tokens),
-    })
+    relocate_with_mapping(
+        analysis,
+        Relocation {
+            old: analysis.body_range,
+            new: current_range,
+            tokens: Some(&tokens),
+        },
+    )
 }
 
 fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>) -> Option<CallableAnalysis> {
     let current_range = relocation.new;
     let mut refreshed = analysis.clone();
     let CallableAnalysis {
-        callable, body_range, body_source_owner, expressions, bindings, binding_origins,
-        for_iteration_lanes, positional_expansions, known_invalid_positional_expansions,
-        sequence_literals, type_tests, existential_coercions, unreachable_statements,
-        proof_predicates, associated_resolutions: _, callable_reference_resolutions,
-        family_applications: _, match_resolutions, pattern_site_resolutions, local_proof_graph: _,
-        flow_graph, entry_flow, exits, return_validation: _, diagnostics, internal_incidents,
-        explanations, return_explanation: _, dependencies: _, semantic_dependencies: _,
-        constructor_super_initializer, dependency_fingerprint: _, status, observed_import_phases,
+        callable,
+        body_range,
+        body_source_owner,
+        expressions,
+        bindings,
+        binding_origins,
+        for_iteration_lanes,
+        positional_expansions,
+        known_invalid_positional_expansions,
+        sequence_literals,
+        type_tests,
+        existential_coercions,
+        unreachable_statements,
+        proof_predicates,
+        associated_resolutions: _,
+        callable_reference_resolutions,
+        family_applications: _,
+        match_resolutions,
+        pattern_site_resolutions,
+        local_proof_graph: _,
+        flow_graph,
+        entry_flow,
+        exits,
+        return_validation: _,
+        diagnostics,
+        internal_incidents,
+        explanations,
+        return_explanation: _,
+        dependencies: _,
+        semantic_dependencies: _,
+        constructor_super_initializer,
+        dependency_fingerprint: _,
+        status,
+        observed_import_phases,
     } = &mut refreshed;
-    if body_source_owner.is_some() || !status.is_complete()
+    if body_source_owner.is_some()
+        || !status.is_complete()
         || !internal_incidents.is_empty()
-        || !for_iteration_lanes.is_empty() || !positional_expansions.is_empty()
+        || !for_iteration_lanes.is_empty()
+        || !positional_expansions.is_empty()
         || callable_reference_resolutions.values().any(|resolution| {
             use crate::checker::associated::CallableReferenceResolutionKind;
             match &resolution.kind {
                 CallableReferenceResolutionKind::Associated(_) => false,
-                CallableReferenceResolutionKind::BoundFamily { members, .. }
-                | CallableReferenceResolutionKind::UnboundFamily { members, .. } => members.iter().any(|member| {
-                    member.conditional_capability.is_some() || member.trait_dispatch.is_some()
-                }),
+                CallableReferenceResolutionKind::BoundFamily { members, .. } | CallableReferenceResolutionKind::UnboundFamily { members, .. } => members
+                    .iter()
+                    .any(|member| member.conditional_capability.is_some() || member.trait_dispatch.is_some()),
             }
         })
         || !observed_import_phases.is_empty()
-        || expressions.is_frozen() || bindings.is_frozen() || binding_origins.is_frozen()
+        || expressions.is_frozen()
+        || bindings.is_frozen()
+        || binding_origins.is_frozen()
         || explanations.is_frozen()
         || binding_origins.values().any(|origin| !matches!(origin, CallableBindingOrigin::BodyLocal))
     {
@@ -463,9 +528,7 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
         if let SequenceConstructionPlan::VectorIdentitySpread { source_range, .. } = &mut literal.construction {
             *source_range = relocation.range(*source_range)?;
         }
-        literal.exact_expansions = map_index(&literal.exact_expansions, |range, expansion| {
-            Some((relocation.range(range)?, expansion))
-        })?;
+        literal.exact_expansions = map_index(&literal.exact_expansions, |range, expansion| Some((relocation.range(range)?, expansion)))?;
         Some((id, literal))
     })?);
     let mut predicates = proof_predicates.as_ref().clone();
@@ -530,9 +593,7 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
         relocation.flow(flow)?;
     }
 
-    *unreachable_statements = Arc::new(
-        unreachable_statements.iter().map(|range| relocation.range(*range)).collect::<Option<_>>()?,
-    );
+    *unreachable_statements = Arc::new(unreachable_statements.iter().map(|range| relocation.range(*range)).collect::<Option<_>>()?);
 
     let mut arena = ExplanationArena::new();
     for (id, node) in explanations.iter() {
@@ -545,7 +606,9 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
                 EvidenceRef::TypeId(_) | EvidenceRef::BindingVersion { .. } | EvidenceRef::Suppressed { .. } | EvidenceRef::CallResolution(_) => {}
             }
         }
-        let allocated = arena.alloc_full(step, node.rule.clone(), node.status, node.origin, evidence, node.parents.clone()).ok()?;
+        let allocated = arena
+            .alloc_full(step, node.rule.clone(), node.status, node.origin, evidence, node.parents.clone())
+            .ok()?;
         if allocated != *id {
             return None;
         }

@@ -201,13 +201,17 @@ pub(crate) fn lifecycle_read_knowledge(
 
 pub(crate) fn finalize_instance_field_lifecycle<'a>(
     defaults: &FieldLifecycleTable,
+    owner: &DeclarationId,
     constructors: impl IntoIterator<Item = &'a CallableAnalysis>,
 ) -> FieldLifecycleTable {
     let constructors = constructors.into_iter().collect::<Vec<_>>();
-    if constructors.is_empty() {
-        return defaults.clone();
+    let mut result = FieldLifecycleTable::default();
+    for (field, fact) in defaults.fields.iter().filter(|(field, _)| &field.owner == owner) {
+        result.insert(field.clone(), fact.clone());
     }
-    let mut result = defaults.clone();
+    if constructors.is_empty() {
+        return result;
+    }
     for fact in result.fields.values_mut() {
         let normal_exits = constructors
             .iter()

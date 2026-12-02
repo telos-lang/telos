@@ -163,8 +163,19 @@ fn materialize_type_inner(
         } => {
             let arguments = arguments
                 .iter()
-                .map(|&argument| materialize_type_inner(store, argument, instantiation, row_mode, visiting_rows))
-                .collect::<Result<Vec<_>, _>>()?
+                .map(|argument| match argument {
+                    super::store::StaticArgument::Term(argument) => materialize_term_argument(store, *argument, instantiation, row_mode, visiting_rows),
+                    super::store::StaticArgument::RecordRow(row) => Ok(super::store::StaticArgument::RecordRow(materialize_row_id(
+                        store,
+                        *row,
+                        instantiation,
+                        row_mode,
+                        visiting_rows,
+                    )?)),
+                    super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                    super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
+                })
+                .collect::<Result<Vec<_>, TypeMaterializationError>>()?
                 .into_boxed_slice();
             Ok(store.intern_with_kind(
                 TypeData::StaticApplication {
@@ -243,6 +254,13 @@ fn materialize_type_inner(
                 .map(|&member| materialize_type_inner(store, member, instantiation, row_mode, visiting_rows))
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(store.union(&members))
+        }
+        TypeData::Intersection(members) => {
+            let members = members
+                .iter()
+                .map(|&member| materialize_type_inner(store, member, instantiation, row_mode, visiting_rows))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(store.intersection(&members))
         }
         TypeData::Tuple(tuple) => {
             let elements = tuple

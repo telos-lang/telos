@@ -490,6 +490,12 @@ fn analyze_static_expression_with_demands_at(
         .filter(|(expression, _)| expressions.contains_key(expression))
         .map(|(expr, res)| (*expr, res.clone()))
         .collect();
+    let type_tests: crate::checker::type_test::TypeTestAnalysisIndex = context
+        .type_tests
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, test)| (*expression, test.clone()))
+        .collect();
     let match_resolutions: crate::match_semantics::MatchResolutionIndex = context
         .match_resolutions
         .iter()
@@ -554,6 +560,7 @@ fn analyze_static_expression_with_demands_at(
         callable_reference_resolutions: Arc::new(callable_reference_resolutions),
         family_applications: Arc::new(family_applications),
         sequence_literals: Arc::new(sequence_literals),
+        type_tests: Arc::new(type_tests),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
         local_proof_graph: Arc::new(proofs.graph),
@@ -630,6 +637,7 @@ fn analyze_static_body_inner(
         .filter_map(|parameter| parameter.type_parameter_id.map(|id| (parameter.index, id)))
         .collect::<BTreeMap<_, _>>();
     let mut static_parameter_bindings = BTreeSet::new();
+    let mut static_type_level_bindings = BTreeMap::new();
     for parameter in definition.signature.parameters.iter() {
         let StaticValueDomain::ValueType(elem_ty) = parameter.domain else {
             continue;
@@ -674,6 +682,13 @@ fn analyze_static_body_inner(
         if let crate::checker::binding::BindingDeclarationResult::Inserted(binding) = inserted {
             parameter_bindings.insert(parameter.index, binding);
             static_parameter_bindings.insert(binding);
+            static_type_level_bindings.insert(
+                parameter.name.clone(),
+                crate::types::annotation::TypeLevelBinding::StaticValue {
+                    index: parameter.index,
+                    value_type: elem_ty,
+                },
+            );
         }
     }
 
@@ -698,7 +713,7 @@ fn analyze_static_body_inner(
     // static cases and is never evaluated.
     let is_canonical_type_alias = crate::typing_builtins::TypingBuiltins::shared().and_then(|builtins| builtins.classify(&definition.id))
         == Some(crate::typing_builtins::TypingBuiltin::TypeAlias);
-    let typed_result = match &definition.body {
+    let typed_result = context.with_type_level_binding_overrides(&static_type_level_bindings, |context| match &definition.body {
         StaticDefinitionBodyRepr::TypeForm(_) if is_canonical_type_alias => None,
         StaticDefinitionBodyRepr::TypeForm(annotation) => {
             // The parser keeps a neutral type-form bridge for an ambiguous
@@ -715,7 +730,7 @@ fn analyze_static_body_inner(
                 .flatten();
             if let Some(value) = value_binding {
                 Some(analyze_expression(
-                    &mut context,
+                    context,
                     &Expr::Var {
                         value,
                         range: annotation.range,
@@ -724,31 +739,20 @@ fn analyze_static_body_inner(
                 ))
             } else {
                 let expr = Expr::TypeForm(Box::new(annotation.clone()));
-                Some(analyze_expression(&mut context, &expr, &expected))
+                Some(analyze_expression(context, &expr, &expected))
             }
         }
-        StaticDefinitionBodyRepr::Expression(expression) => Some(analyze_expression(&mut context, expression, &expected)),
-        StaticDefinitionBodyRepr::Block(block) => analyze_executable_region(&mut context, &block.body, block.range, &expected).value,
+        StaticDefinitionBodyRepr::Expression(expression) => Some(analyze_expression(context, expression, &expected)),
+        StaticDefinitionBodyRepr::Block(block) => analyze_executable_region(context, &block.body, block.range, &expected).value,
         StaticDefinitionBodyRepr::Operational(_) => None,
-    };
+    });
 
     let result_range = definition.body.range();
     let mut typed_result = typed_result;
     if let Some(typed) = typed_result.as_mut() {
         match definition.signature.result_domain {
             StaticValueDomain::Kind(expected_kind) => {
-                let actual_kind = match typed.denotation.as_ref() {
-                    Some(crate::types::denotation::SemanticDenotation::TypeForm(form)) => match context.store.get(*form) {
-                        TypeData::Lambda(lambda) => Some(context.store.arena().get_lambda(*lambda).result_kind),
-                        _ => Some(context.store.kind_of(*form)),
-                    },
-                    Some(crate::types::denotation::SemanticDenotation::StaticApplication(application)) => context
-                        .checked_static_applications
-                        .iter()
-                        .find(|candidate| candidate.id == *application)
-                        .and_then(|candidate| candidate.signature.result_domain.as_kind()),
-                    _ => None,
-                };
+                let actual_kind = super::control::static_result_kind(&context, typed);
                 if actual_kind != Some(expected_kind) {
                     let actual = actual_kind.map_or_else(|| "a non-type value".to_string(), |kind| context.store.format_kind(kind));
                     let expected = context.store.format_kind(expected_kind);
@@ -848,6 +852,12 @@ fn analyze_static_body_inner(
     let static_constructions = std::mem::take(&mut context.checked_static_constructions);
     let member_projections = checked_member_projection_index(&context, &expressions);
     let dependencies: Arc<[SemanticDependency]> = context.semantic_dependencies_snapshot().into_iter().collect::<Vec<_>>().into();
+    let type_tests: crate::checker::type_test::TypeTestAnalysisIndex = context
+        .type_tests
+        .iter()
+        .filter(|(expression, _)| expressions.contains_key(expression))
+        .map(|(expression, test)| (*expression, test.clone()))
+        .collect();
     let match_resolutions: crate::match_semantics::MatchResolutionIndex = context
         .match_resolutions
         .iter()
@@ -924,6 +934,13 @@ fn analyze_static_body_inner(
     let diagnostics = Arc::from(context.diagnostics[diagnostic_start..].to_vec().into_boxed_slice());
     CheckedStaticBody {
         owner: StaticBodyId(definition.id.clone()),
+        unreachable_statements: Arc::new(
+            context
+                .skipped_unreachable_statements
+                .difference(&context.reached_statements)
+                .copied()
+                .collect(),
+        ),
         root: definition.body.clone(),
         expressions: Arc::new(expressions),
         bindings: Arc::new(bindings),
@@ -936,6 +953,7 @@ fn analyze_static_body_inner(
         callable_reference_resolutions: Arc::new(callable_reference_resolutions),
         family_applications: Arc::new(family_applications),
         sequence_literals: Arc::new(sequence_literals),
+        type_tests: Arc::new(type_tests),
         match_resolutions: Arc::new(proofs.matches),
         pattern_site_resolutions: Arc::new(proofs.sites),
         local_proof_graph: Arc::new(proofs.graph),
@@ -1189,6 +1207,7 @@ mod tests {
             callable_reference_resolutions: Default::default(),
             family_applications: Default::default(),
             sequence_literals: Default::default(),
+            type_tests: Default::default(),
             match_resolutions: Arc::new(proofs.matches),
             pattern_site_resolutions: Arc::new(proofs.sites),
             local_proof_graph: Arc::new(proofs.graph),
@@ -1210,6 +1229,7 @@ mod tests {
         assert_eq!(outcome, StaticEvalOutcome::Invalid(StaticEvalError::UnsupportedExpression));
         let body = CheckedStaticBody {
             owner: StaticBodyId(DeclarationId::new(ModuleId::universe_root(), "BadProof".into())),
+            unreachable_statements: Default::default(),
             root: StaticDefinitionBodyRepr::Expression(expression.root.clone()),
             expressions: expression.expressions.clone(),
             bindings: expression.bindings.clone(),
@@ -1222,6 +1242,7 @@ mod tests {
             callable_reference_resolutions: expression.callable_reference_resolutions.clone(),
             family_applications: expression.family_applications.clone(),
             sequence_literals: expression.sequence_literals.clone(),
+            type_tests: expression.type_tests.clone(),
             match_resolutions: expression.match_resolutions.clone(),
             pattern_site_resolutions: expression.pattern_site_resolutions.clone(),
             local_proof_graph: expression.local_proof_graph.clone(),

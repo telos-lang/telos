@@ -1491,8 +1491,7 @@ fn forged_record_fields_source_owner_cannot_reduce_intrinsic_projection() {
     let fake_param = env
         .store
         .intern_type_parameter(TypeParameterData::new(fake_param_owner.clone(), 0, "Fs", KindId::RECORD_ROW).with_mode(GenericParameterMode::LabeledPack));
-    let fake_signature =
-        GenericSignature::new(fake_param_owner, Box::new([fake_param])).with_parameter_modes(Box::new([GenericParameterMode::LabeledPack]));
+    let fake_signature = GenericSignature::new(fake_param_owner, Box::new([fake_param])).with_parameter_modes(Box::new([GenericParameterMode::LabeledPack]));
     let fake_kind = env.store.arrow_kind(vec![KindId::RECORD_ROW].into_boxed_slice(), KindId::TYPE);
     let fake_form = env.store.nominal_form(fake_owner.clone(), fake_kind);
     env.declarations.insert(DeclarationTypeInfo {

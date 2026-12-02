@@ -1,10 +1,10 @@
 //! Alpha-normalized Type Lambda calculus and scoped bound representation.
 
 use super::id::{KindId, ScopedTypeId, TypeId, TypeLambdaId, TypeParameterId};
+use super::kind::KindData;
 use super::overlay::PersistentHashMapOverlay;
 use super::parameter::GenericParameterMode;
 use super::row::{RecordRowFormationError, RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
-use super::kind::KindData;
 use super::store::{PackFormationError, StaticArgument, TypeData, TypeStore};
 use super::substitution::TypeSubstitution;
 use super::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
@@ -13,6 +13,25 @@ use crate::field_key::FieldKey;
 use crate::identity::{DeclarationId, ModuleId};
 use im::Vector;
 use telos_common::selector::{Selector, SelectorPattern};
+
+/// A static application argument inside a scoped type lambda body.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ScopedStaticArgument {
+    Term(ScopedTypeId),
+    RecordRow(super::id::RecordRowId),
+    DynamicType,
+    Value(crate::static_value::StaticValueId),
+}
+
+impl ScopedStaticArgument {
+    #[inline]
+    pub fn as_scoped_type_id(self) -> Option<ScopedTypeId> {
+        match self {
+            Self::Term(ty) => Some(ty),
+            Self::RecordRow(_) | Self::DynamicType | Self::Value(_) => None,
+        }
+    }
+}
 
 /// Representation of scoped types inside a type lambda body arena.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -27,7 +46,7 @@ pub enum ScopedTypeData {
     /// signature or constraint. Arguments remain scoped until specialization.
     StaticApplication {
         definition: DeclarationId,
-        arguments: Box<[ScopedTypeId]>,
+        arguments: Box<[ScopedStaticArgument]>,
         result_kind: KindId,
     },
     /// Flat union of scoped types.
@@ -441,7 +460,9 @@ impl TypeLambdaArena {
             ScopedTypeData::Applied { origin, arguments } => {
                 self.has_free_bound(*origin, current_depth) || arguments.iter().any(|&a| self.has_free_bound(a, current_depth))
             }
-            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&a| self.has_free_bound(a, current_depth)),
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments
+                .iter()
+                .any(|a| a.as_scoped_type_id().is_some_and(|ty| self.has_free_bound(ty, current_depth))),
             ScopedTypeData::Union(members) => members.iter().any(|&m| self.has_free_bound(m, current_depth)),
             ScopedTypeData::Tuple(elems) => elems.iter().any(|e| self.has_free_bound(e.ty, current_depth)),
             ScopedTypeData::Record(fields) => fields.iter().any(|f| self.has_free_bound(f.ty, current_depth)),
@@ -555,8 +576,10 @@ impl TypeLambdaArena {
                 }
             }
             ScopedTypeData::StaticApplication { arguments, .. } => {
-                for &argument in arguments.iter() {
-                    self.collect_free_types(argument, out);
+                for argument in arguments.iter() {
+                    if let Some(ty) = argument.as_scoped_type_id() {
+                        self.collect_free_types(ty, out);
+                    }
                 }
             }
             ScopedTypeData::Union(members) => {
@@ -794,7 +817,10 @@ impl TypeLambdaArena {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| self.substitute_free_scoped(argument, substitution, store))
+                    .map(|&argument| match argument {
+                        ScopedStaticArgument::Term(ty) => ScopedStaticArgument::Term(self.substitute_free_scoped(ty, substitution, store)),
+                        other => other,
+                    })
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::StaticApplication {
@@ -1047,9 +1073,9 @@ impl TypeLambdaArena {
         store: &mut TypeStore,
     ) -> Result<TypeId, BetaReductionError> {
         match self.get_scoped(scoped).clone() {
-            ScopedTypeData::Bound { depth: d, index: idx } => {
-                Self::bound_argument(args, depth, d, idx)?.as_type_id().ok_or(BetaReductionError::UnsupportedRecordRowArgument)
-            }
+            ScopedTypeData::Bound { depth: d, index: idx } => Self::bound_argument(args, depth, d, idx)?
+                .as_type_id()
+                .ok_or(BetaReductionError::UnsupportedRecordRowArgument),
             ScopedTypeData::Free(ty) => Ok(ty),
             ScopedTypeData::Applied { origin, arguments } => {
                 let can_origin = self.subst_scoped_to_canonical(origin, depth, args, store)?;
@@ -1083,7 +1109,12 @@ impl TypeLambdaArena {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| self.subst_scoped_to_canonical(argument, depth, args, store))
+                    .map(|&argument| match argument {
+                        ScopedStaticArgument::Term(ty) => self.subst_scoped_to_static_argument(ty, depth, args, store),
+                        ScopedStaticArgument::RecordRow(row) => Ok(StaticArgument::RecordRow(row)),
+                        ScopedStaticArgument::DynamicType => Ok(StaticArgument::DynamicType),
+                        ScopedStaticArgument::Value(value) => Ok(StaticArgument::Value(value)),
+                    })
                     .collect::<Result<Vec<_>, _>>()?
                     .into_boxed_slice();
                 Ok(store.intern_with_kind(
@@ -1279,9 +1310,7 @@ impl TypeLambdaArena {
             ScopedTypeData::TypeMemberProjection(proj) => {
                 let subject = match proj.subject {
                     ScopedProjectionSubject::Type(ty) => ProjectionSubject::Type(self.subst_scoped_to_canonical(ty, depth, args, store)?),
-                    ScopedProjectionSubject::RecordRow(row) => {
-                        ProjectionSubject::RecordRow(self.subst_scoped_projection_row(row, depth, args, store)?)
-                    }
+                    ScopedProjectionSubject::RecordRow(row) => ProjectionSubject::RecordRow(self.subst_scoped_projection_row(row, depth, args, store)?),
                 };
                 let arguments = proj
                     .arguments
@@ -1366,9 +1395,7 @@ impl TypeLambdaArena {
             .collect::<Result<Vec<_>, BetaReductionError>>()?;
         let tail = match row.tail {
             ScopedRecordRowTail::Closed => RecordRowTail::Closed,
-            ScopedRecordRowTail::Bound { depth: bound_depth, index } => {
-                Self::splice_bound_record_row(&mut fields, args, depth, bound_depth, index, store)?
-            }
+            ScopedRecordRowTail::Bound { depth: bound_depth, index } => Self::splice_bound_record_row(&mut fields, args, depth, bound_depth, index, store)?,
             ScopedRecordRowTail::FreeParameter(parameter) => RecordRowTail::Parameter(parameter),
             ScopedRecordRowTail::Projection(projection) => RecordRowTail::Projection(projection),
             ScopedRecordRowTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained { key_type }) => {
@@ -1438,7 +1465,10 @@ impl TypeLambdaArena {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| self.subst_scoped_partial(argument, depth, args, store))
+                    .map(|&argument| match argument {
+                        ScopedStaticArgument::Term(ty) => ScopedStaticArgument::Term(self.subst_scoped_partial(ty, depth, args, store)),
+                        other => other,
+                    })
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::StaticApplication {
@@ -1484,12 +1514,10 @@ impl TypeLambdaArena {
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 let tail = match record.tail {
-                    ScopedRecordTail::Bound { depth: bound_depth, index } if bound_depth == depth && index >= args.len() as u32 => {
-                        ScopedRecordTail::Bound {
-                            depth: bound_depth,
-                            index: index - args.len() as u32,
-                        }
-                    }
+                    ScopedRecordTail::Bound { depth: bound_depth, index } if bound_depth == depth && index >= args.len() as u32 => ScopedRecordTail::Bound {
+                        depth: bound_depth,
+                        index: index - args.len() as u32,
+                    },
                     ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained { key_type }) => {
                         ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained {
                             key_type: self.subst_scoped_partial(key_type, depth, args, store),

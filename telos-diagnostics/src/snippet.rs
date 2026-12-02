@@ -148,7 +148,10 @@ fn render_line_block(
             LabelKind::Primary => Role::SpanPrimary,
             LabelKind::Secondary(_) => Role::SpanSecondary,
         };
-        let multiline = source[label.span.start..label.span.end.min(source.len())].contains('\n');
+        let start = label.span.start.min(source.len());
+        let end = label.span.end.min(source.len()).max(start);
+        let span_text = source.get(start..end).unwrap_or_default();
+        let multiline = span_text.contains('\n');
         let start_byte = byte_in_line(label, line_start, line_text);
         let end_byte = if multiline {
             line_text.len()
@@ -182,7 +185,7 @@ fn render_line_block(
         out.push_str(&" ".repeat(ustart));
         let mut text = label.text.to_string();
         if multiline {
-            let spans = source[label.span.start..label.span.end.min(source.len())].matches('\n').count() + 1;
+            let spans = span_text.matches('\n').count() + 1;
             text.push_str(&format!(" (spans {spans} lines)"));
         }
         out.push_str(&styler.paint(Role::Rail, glyphs.branch_corner));
@@ -308,6 +311,28 @@ mod tests {
 
     fn range(start: usize, end: usize) -> SourceRange {
         SourceRange { start, end }
+    }
+
+    #[test]
+    fn unavailable_source_with_stale_span_renders_without_panicking() {
+        let labels = [Label {
+            span: range(4575, 4590),
+            text: "unavailable source",
+            kind: LabelKind::Primary,
+        }];
+        let out = Snippet::new().render("", &labels, &cfg(false, GlyphSet::Unicode, 80));
+        assert!(out.contains("unavailable source"));
+    }
+
+    #[test]
+    fn malformed_span_at_utf8_boundary_renders_without_panicking() {
+        let labels = [Label {
+            span: range(1, 100),
+            text: "stale span",
+            kind: LabelKind::Primary,
+        }];
+        let out = Snippet::new().render("é\nnext", &labels, &cfg(false, GlyphSet::Unicode, 80));
+        assert!(out.contains("stale span"));
     }
 
     #[test]

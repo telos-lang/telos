@@ -55,6 +55,17 @@ class Substring {
   /// The byte length of this substring view.
   byteCount -> Int = _end - _start
 
+  /// Collection-style byte length, matching String.size.
+  size -> Int = byteCount
+
+  /// Finds a string needle and returns its relative byte offset, or -1.
+  indexOf(_ needle: String) -> Int {
+    match needle.findIn(self, 0) {
+      Option::Some(bounds) => bounds.rawAt(0)
+      _ => -1
+    }
+  }
+
   /// Indicates whether the substring contains zero bytes.
   isEmpty -> Bool = _start == _end
 

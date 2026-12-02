@@ -31,7 +31,8 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// typed static-domain catalog and v7 retains selected source member identity.
 /// Schema v20 adds explicit key domains to canonical and scoped Record remainders.
 /// Schema v21 adds selector-pattern values in type-member arguments.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 21;
+/// Schema v22 adds canonical proper-type intersection nodes.
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 22;
 pub const SEMANTIC_MODEL_VERSION: u32 = 1;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;
 

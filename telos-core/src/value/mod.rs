@@ -165,6 +165,8 @@ impl Value {
                 Object::Array(_) => vm.universe.classes.array_class,
                 Object::Vector(_) => vm.universe.classes.vector_class,
                 Object::Buffer(_) => vm.universe.classes.buffer_class,
+                Object::BoundedStorage(_) => vm.universe.classes.bounded_storage_class,
+                Object::FrozenStorage(_) => vm.universe.classes.frozen_storage_class,
                 Object::Slice(_) => vm.universe.classes.slice_class,
                 Object::ArrayLiteralBuilder(_) => vm.universe.classes.nil_class,
                 Object::Bytes(_) => vm.universe.classes.bytes_class,
@@ -207,6 +209,7 @@ impl Value {
                         .expect("registered variant descriptor for ADT case")
                         .behavior_class
                 }
+                Object::OptionSome(_) => vm.universe.classes.some_class,
                 Object::Data(data) => {
                     vm.data_registry
                         .descriptor(data.descriptor)
@@ -260,6 +263,8 @@ impl Value {
                 | Object::Array(_)
                 | Object::Vector(_)
                 | Object::Buffer(_)
+                | Object::BoundedStorage(_)
+                | Object::FrozenStorage(_)
                 | Object::Slice(_)
                 | Object::ArrayLiteralBuilder(_)
                 | Object::Bytes(_)
@@ -298,6 +303,7 @@ impl Value {
                 | Object::AttributeLayoutSlot(_)
                 | Object::StorageCell(_)
                 | Object::AdtCase(_)
+                | Object::OptionSome(_)
                 | Object::Data(_)
                 | Object::AssociatedFamily(_) => CallContext::Instance { instance: id },
                 Object::PackBuilder(_) => panic!("pack builders are not surface receivers"),
@@ -340,17 +346,54 @@ impl Value {
             return false;
         }
 
-        if self.is_option() || other.is_option() {
-            if self.option_depth() != other.option_depth() {
-                return false;
+        let is_boxed_some = |v: Value| v.as_obj().is_some_and(|id| matches!(heap.get(id), Object::OptionSome(_)));
+        let is_opt = |v: Value| v.is_option() || is_boxed_some(v);
+        if is_opt(*self) || is_opt(*other) {
+            let mut a = *self;
+            let mut b = *other;
+            loop {
+                if a.is_none() && b.is_none() {
+                    return true;
+                }
+                let a_some = a.is_some() || is_boxed_some(a);
+                let b_some = b.is_some() || is_boxed_some(b);
+                if a_some && b_some {
+                    // Fast O(1) peel when both are immediate compressed Some layers.
+                    if a.is_some() && b.is_some() {
+                        let da = a.option_depth();
+                        let db = b.option_depth();
+                        let common = da.min(db);
+                        let rem_a = da - common;
+                        let rem_b = db - common;
+                        a = if rem_a == 0 { a.without_some_wrappers() } else { a.with_some_depth(rem_a) };
+                        b = if rem_b == 0 { b.without_some_wrappers() } else { b.with_some_depth(rem_b) };
+                        continue;
+                    }
+                    a = if let Some(inner) = a.unwrap_some() {
+                        inner
+                    } else if let Some(id) = a.as_obj()
+                        && let Object::OptionSome(opt) = heap.get(id)
+                    {
+                        opt.payload
+                    } else {
+                        return false;
+                    };
+                    b = if let Some(inner) = b.unwrap_some() {
+                        inner
+                    } else if let Some(id) = b.as_obj()
+                        && let Object::OptionSome(opt) = heap.get(id)
+                    {
+                        opt.payload
+                    } else {
+                        return false;
+                    };
+                    continue;
+                }
+                if is_opt(a) || is_opt(b) {
+                    return false;
+                }
+                return a.value_eq(&b, heap);
             }
-            if self.is_none() && other.is_none() {
-                return true;
-            }
-            if self.is_some() && other.is_some() {
-                return self.without_some_wrappers().value_eq(&other.without_some_wrappers(), heap);
-            }
-            return false;
         }
 
         if let (Some(a), Some(b)) = (self.as_adt_singleton(), other.as_adt_singleton()) {

@@ -222,7 +222,7 @@ impl TypeFormationSite {
         self
     }
 
-    fn resolve_type_level_binding(&self, resolver: &dyn TypeResolver, name: &str) -> Option<TypeLevelBinding> {
+    pub(crate) fn resolve_type_level_binding(&self, resolver: &dyn TypeResolver, name: &str) -> Option<TypeLevelBinding> {
         self.type_level_binding_overrides
             .get(name)
             .copied()
@@ -300,6 +300,40 @@ pub trait TypeResolver {
 
     /// Returns the snapshot's shared static value store if available.
     fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
+        None
+    }
+
+    /// Resolves a module-scoped `const` binding referenced inside a type annotation
+    /// value argument, returning its canonical identity and evaluated product.
+    fn resolve_static_constant(
+        &self,
+        _current_module: &ModuleId,
+        _root: &str,
+        _members: &[String],
+    ) -> Option<(
+        crate::static_constant::StaticConstantId,
+        std::sync::Arc<crate::static_constant::StaticConstantProduct>,
+    )> {
+        None
+    }
+
+    /// Returns the snapshot's shared checked data table if available.
+    fn data_semantics_table(&self) -> Option<std::sync::Arc<crate::data_semantics::DataSemanticTable>> {
+        None
+    }
+
+    /// Returns the snapshot's shared checked enum table if available.
+    fn enum_semantics_table(&self) -> Option<std::sync::Arc<crate::enum_semantics::EnumSemanticTable>> {
+        None
+    }
+
+    /// Returns the snapshot's class hierarchy if available.
+    fn class_hierarchy(&self) -> Option<std::sync::Arc<crate::types::relation::MapTypeHierarchy>> {
+        None
+    }
+
+    /// Returns the snapshot's portable static callable programs if available.
+    fn static_callable_programs_table(&self) -> Option<std::sync::Arc<crate::static_callable::StaticCallableProgramTable>> {
         None
     }
 
@@ -452,6 +486,34 @@ impl TypeResolver for ProjectedRecordKeyResolver<'_> {
         self.parent.static_values_store()
     }
 
+    fn resolve_static_constant(
+        &self,
+        current_module: &ModuleId,
+        root: &str,
+        members: &[String],
+    ) -> Option<(
+        crate::static_constant::StaticConstantId,
+        std::sync::Arc<crate::static_constant::StaticConstantProduct>,
+    )> {
+        self.parent.resolve_static_constant(current_module, root, members)
+    }
+
+    fn data_semantics_table(&self) -> Option<std::sync::Arc<crate::data_semantics::DataSemanticTable>> {
+        self.parent.data_semantics_table()
+    }
+
+    fn enum_semantics_table(&self) -> Option<std::sync::Arc<crate::enum_semantics::EnumSemanticTable>> {
+        self.parent.enum_semantics_table()
+    }
+
+    fn class_hierarchy(&self) -> Option<std::sync::Arc<crate::types::relation::MapTypeHierarchy>> {
+        self.parent.class_hierarchy()
+    }
+
+    fn static_callable_programs_table(&self) -> Option<std::sync::Arc<crate::static_callable::StaticCallableProgramTable>> {
+        self.parent.static_callable_programs_table()
+    }
+
     fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
         self.parent.resolve_module_alias(current_module, alias)
     }
@@ -574,6 +636,34 @@ impl<'a> TypeResolver for ScopedTypeResolver<'a> {
 
     fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
         self.parent.static_values_store()
+    }
+
+    fn resolve_static_constant(
+        &self,
+        current_module: &ModuleId,
+        root: &str,
+        members: &[String],
+    ) -> Option<(
+        crate::static_constant::StaticConstantId,
+        std::sync::Arc<crate::static_constant::StaticConstantProduct>,
+    )> {
+        self.parent.resolve_static_constant(current_module, root, members)
+    }
+
+    fn data_semantics_table(&self) -> Option<std::sync::Arc<crate::data_semantics::DataSemanticTable>> {
+        self.parent.data_semantics_table()
+    }
+
+    fn enum_semantics_table(&self) -> Option<std::sync::Arc<crate::enum_semantics::EnumSemanticTable>> {
+        self.parent.enum_semantics_table()
+    }
+
+    fn class_hierarchy(&self) -> Option<std::sync::Arc<crate::types::relation::MapTypeHierarchy>> {
+        self.parent.class_hierarchy()
+    }
+
+    fn static_callable_programs_table(&self) -> Option<std::sync::Arc<crate::static_callable::StaticCallableProgramTable>> {
+        self.parent.static_callable_programs_table()
     }
 
     fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
@@ -925,8 +1015,7 @@ pub fn resolve_static_generic_value_argument(
     use crate::static_domain::StaticValueDomain;
     use crate::static_value::{StaticFloat, StaticValueData};
 
-    let value_classifier =
-        parameter_classifier.is_some_and(|parameter| matches!(store.split_classifier(parameter.element), StaticValueDomain::ValueType(_)));
+    let value_classifier = parameter_classifier.is_some_and(|parameter| matches!(store.split_classifier(parameter.element), StaticValueDomain::ValueType(_)));
     let legacy_const_int = matches!(
         store.get_kind(expected_kind),
         KindData::StaticDomain(domain) if *domain == store.const_int_domain()
@@ -979,7 +1068,9 @@ pub(crate) fn resolve_trait_literal_argument(
     let kind = parameter.kind;
     let classifier = parameter.value_classifier.map(super::kind::ParameterClassifier::single);
     resolve_static_generic_value_argument(store, classifier, kind, expression, expression.range(), diagnostics, module).map_ready(|argument| {
-        let StaticArgument::Value(value) = argument else { unreachable!("literal arguments produce exact values") };
+        let StaticArgument::Value(value) = argument else {
+            unreachable!("literal arguments produce exact values")
+        };
         store.intern_with_kind(TypeData::Exact(value), KindId::TYPE)
     })
 }
@@ -1354,7 +1445,10 @@ fn resolve_const_enum_singleton_value_argument(
         diagnostics.push(SemanticDiagnostic::error_in(
             site.module.clone(),
             DiagnosticCode::ApplicationArgumentKindMismatch,
-            format!("variant `{variant_name}` on `{}` is a constructor and cannot be used as a singleton static value", owner_decl.name),
+            format!(
+                "variant `{variant_name}` on `{}` is a constructor and cannot be used as a singleton static value",
+                owner_decl.name
+            ),
             range,
         ));
         return Some(TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch));
@@ -1593,7 +1687,592 @@ fn static_type_definition_for_application(
         return None;
     }
     let product = resolver.resolve_static_definition(&declaration)?;
-    (product.alias_info.is_none() && product.definition.signature.result_domain.as_kind() == Some(KindId::TYPE)).then_some((declaration, product))
+    (product.alias_info.is_none() && product.definition.signature.result_domain.as_kind().is_some()).then_some((declaration, product))
+}
+
+fn value_static_definition_for_application(
+    resolver: &dyn TypeResolver,
+    current_module: &ModuleId,
+    origin: &TypeAnnotation,
+) -> Option<(DeclarationId, std::sync::Arc<crate::static_definition::StaticDefinitionProduct>)> {
+    let TypeAnnotationExpr::Reference(reference) = &origin.expr else {
+        return None;
+    };
+    let members = reference.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
+    let declaration = resolver.resolve_type_name(current_module, &reference.root, &members)?;
+    let product = resolver.resolve_static_definition(&declaration)?;
+    (product.alias_info.is_none()
+        && matches!(
+            product.definition.signature.result_domain,
+            crate::static_domain::StaticValueDomain::ValueType(_)
+        ))
+    .then_some((declaration, product))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_static_value_argument_domain(
+    store: &mut TypeStore,
+    resolver: &dyn TypeResolver,
+    value_id: crate::static_value::StaticValueId,
+    expected_type: TypeId,
+    parameter_index: u32,
+    definition_name: &str,
+    range: telos_common::range::SourceRange,
+    current_module: &ModuleId,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeFormationOutcome<()> {
+    let hierarchy = resolver.class_hierarchy();
+    let no_hierarchy = crate::types::fits::NoHierarchy;
+    let hierarchy_ref: &dyn crate::types::relation::TypeHierarchy = match hierarchy.as_deref() {
+        Some(h) => h,
+        None => &no_hierarchy,
+    };
+
+    let data = store.value_data(value_id).cloned();
+    if let Some(crate::static_value::StaticValueData::Type(value_type)) | Some(crate::static_value::StaticValueData::TestCarrier(value_type)) = data {
+        let certified_test = matches!(store.value_data(value_id), Some(crate::static_value::StaticValueData::TestCarrier(_)));
+        let mut budget = crate::types::outcome::QueryBudget::default();
+        let cancel = crate::types::outcome::CancellationToken::new();
+        match crate::static_value::membership::type_value_in_type(store, hierarchy_ref, value_type, certified_test, expected_type, &mut budget, &cancel) {
+            crate::static_value::membership::StaticMembership::Member => return TypeFormationOutcome::Ready(()),
+            crate::static_value::membership::StaticMembership::Unknown if store.contains_any_type_parameter(expected_type) => {
+                return TypeFormationOutcome::Ready(());
+            }
+            crate::static_value::membership::StaticMembership::Cancelled => return TypeFormationOutcome::Cancelled,
+            crate::static_value::membership::StaticMembership::BudgetExceeded(report) => return TypeFormationOutcome::BudgetExceeded(report),
+            crate::static_value::membership::StaticMembership::Blocked(reason) => return TypeFormationOutcome::Blocked(reason),
+            crate::static_value::membership::StaticMembership::Dynamic(_) => return TypeFormationOutcome::Dynamic,
+            crate::static_value::membership::StaticMembership::NotMember
+            | crate::static_value::membership::StaticMembership::Unknown
+            | crate::static_value::membership::StaticMembership::InternalFailure(_) => {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    current_module.clone(),
+                    DiagnosticCode::ApplicationArgumentKindMismatch,
+                    format!(
+                        "argument {} of static definition `{}` does not inhabit expected type `{}`",
+                        parameter_index + 1,
+                        definition_name,
+                        store.format_type(expected_type)
+                    ),
+                    range,
+                ));
+                return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+            }
+        }
+    }
+
+    match crate::types::fits::argument_fits(store, hierarchy_ref, StaticArgument::Value(value_id), expected_type) {
+        crate::types::fits::Fit::Yes | crate::types::fits::Fit::Unknown => TypeFormationOutcome::Ready(()),
+        crate::types::fits::Fit::No(_) => {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::ApplicationArgumentKindMismatch,
+                format!(
+                    "argument {} of static definition `{}` does not inhabit expected type `{}`",
+                    parameter_index + 1,
+                    definition_name,
+                    store.format_type(expected_type)
+                ),
+                range,
+            ));
+            TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn evaluate_static_definition_value_application(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    definition: &DeclarationId,
+    product: &crate::static_definition::StaticDefinitionProduct,
+    arguments: &[telos_ast::ast::GenericArgumentSyntax],
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeFormationOutcome<StaticArgument> {
+    let signature = &product.definition.signature;
+    if arguments.len() != signature.parameters.len() {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::ApplicationTooManyArguments,
+            format!(
+                "static definition `{}` expects {} arguments but received {}",
+                definition.name,
+                signature.parameters.len(),
+                arguments.len()
+            ),
+            range,
+        ));
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::TooManyTypeArguments);
+    }
+
+    let mut canonical_arguments = Vec::with_capacity(arguments.len());
+    for (parameter, argument) in signature.parameters.iter().zip(arguments) {
+        if parameter.mode != GenericParameterMode::Single {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                "static definition pack parameters are not supported in type annotations",
+                argument.range(),
+            ));
+            return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+        }
+        let resolved = match &parameter.domain {
+            crate::static_domain::StaticValueDomain::Kind(expected_kind) => {
+                let telos_ast::ast::GenericArgumentSyntax::Single(arg_ann) = argument else {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        site.module.clone(),
+                        DiagnosticCode::AnnotationUnsupported,
+                        "kinded static arguments require type-form syntax",
+                        argument.range(),
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+                };
+                let ty = scoped_ready_or_propagate!(resolve_type_form(store, declarations, resolver, site, arg_ann, diagnostics));
+                let actual_kind = store.kind_of(ty);
+                if actual_kind != *expected_kind {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        site.module.clone(),
+                        DiagnosticCode::ApplicationArgumentKindMismatch,
+                        format!(
+                            "argument {} of static definition `{}` has kind {}, expected {}",
+                            parameter.index + 1,
+                            definition.name,
+                            store.format_kind(actual_kind),
+                            store.format_kind(*expected_kind)
+                        ),
+                        arg_ann.range,
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                }
+                StaticArgument::Term(ty)
+            }
+            crate::static_domain::StaticValueDomain::ValueType(expected_type) => {
+                scoped_ready_or_propagate!(resolve_static_application_value_argument(
+                    store,
+                    declarations,
+                    resolver,
+                    site,
+                    parameter.index,
+                    *expected_type,
+                    argument,
+                    definition.name.as_ref(),
+                    diagnostics,
+                ))
+            }
+        };
+        canonical_arguments.push(resolved);
+    }
+
+    let has_open_arg = canonical_arguments.iter().any(|arg| match arg {
+        StaticArgument::Term(ty) => store.contains_any_type_parameter(*ty),
+        StaticArgument::RecordRow(_) | StaticArgument::DynamicType => true,
+        StaticArgument::Value(_) => false,
+    });
+    if has_open_arg {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::ApplicationArgumentKindMismatch,
+            format!(
+                "nested value static application `{}` must have closed arguments in a type annotation",
+                definition.name
+            ),
+            range,
+        ));
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+    }
+
+    let Some(defs) = resolver.static_definitions_table() else {
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+    };
+    let checked_body = product.checked_body.as_ref();
+    let canonical_program = product.canonical_program.as_deref();
+    if checked_body.is_none() && canonical_program.is_none() {
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+    }
+
+    let mut values = resolver.static_values_store().unwrap_or_default();
+    let Some(static_args) = build_evaluator_static_arguments(store, &mut values, signature, &canonical_arguments) else {
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+    };
+    let mut budget = crate::types::outcome::QueryBudget::default();
+    let cancel = crate::types::outcome::CancellationToken::new();
+    let outcome = run_static_definition_evaluator(store, resolver, product, &defs, &mut values, &mut budget, &cancel, &static_args);
+    match outcome {
+        crate::static_eval::StaticEvalOutcome::Reduced(val_ref) => match store.values_mut().import_value(&values, val_ref) {
+            Ok(imported) => TypeFormationOutcome::Ready(StaticArgument::Value(imported.value_id())),
+            Err(_) => TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax),
+        },
+        crate::static_eval::StaticEvalOutcome::Cancelled => TypeFormationOutcome::Cancelled,
+        crate::static_eval::StaticEvalOutcome::BudgetExceeded(report) => TypeFormationOutcome::BudgetExceeded(report),
+        crate::static_eval::StaticEvalOutcome::Recursive(_) => {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::StaticConstantCycle,
+                format!("recursive static evaluation while evaluating `{}`", definition.name),
+                range,
+            ));
+            TypeFormationOutcome::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint)
+        }
+        crate::static_eval::StaticEvalOutcome::Blocked(reason) => TypeFormationOutcome::Blocked(reason),
+        crate::static_eval::StaticEvalOutcome::Dynamic(_) => TypeFormationOutcome::Dynamic,
+        _ => {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                site.module.clone(),
+                DiagnosticCode::ApplicationArgumentKindMismatch,
+                format!("static value application `{}` did not reduce to a compile-time value", definition.name),
+                range,
+            ));
+            TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_static_application_value_argument(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    parameter_index: u32,
+    expected_type: TypeId,
+    argument: &telos_ast::ast::GenericArgumentSyntax,
+    definition_name: &str,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeFormationOutcome<StaticArgument> {
+    let range = argument.range();
+    let current_module = &site.module;
+    match argument {
+        telos_ast::ast::GenericArgumentSyntax::Value(expr) => {
+            let resolved = scoped_ready_or_propagate!(resolve_static_generic_value_argument(
+                store,
+                Some(super::kind::ParameterClassifier::single(expected_type)),
+                KindId::TYPE,
+                expr,
+                range,
+                diagnostics,
+                current_module,
+            ));
+            if let StaticArgument::Value(val_id) = resolved {
+                scoped_ready_or_propagate!(validate_static_value_argument_domain(
+                    store,
+                    resolver,
+                    val_id,
+                    expected_type,
+                    parameter_index,
+                    definition_name,
+                    range,
+                    current_module,
+                    diagnostics,
+                ));
+            }
+            TypeFormationOutcome::Ready(resolved)
+        }
+        telos_ast::ast::GenericArgumentSyntax::Single(arg_ann) => {
+            if let TypeAnnotationExpr::Reference(sym_ref) = &arg_ann.expr {
+                if sym_ref.members.is_empty() {
+                    let binding = site
+                        .type_level_binding_overrides
+                        .get(&sym_ref.root)
+                        .cloned()
+                        .or_else(|| resolver.resolve_type_level_binding(&sym_ref.root));
+                    if let Some(binding) = binding {
+                        match binding {
+                            TypeLevelBinding::TypeForm(param_ty) => {
+                                if let TypeData::Parameter(param_id) = store.get(param_ty)
+                                    && store.type_parameter(*param_id).value_classifier.is_some()
+                                {
+                                    let hierarchy = resolver.class_hierarchy();
+                                    let no_hierarchy = crate::types::fits::NoHierarchy;
+                                    let hierarchy_ref: &dyn crate::types::relation::TypeHierarchy = match hierarchy.as_deref() {
+                                        Some(h) => h,
+                                        None => &no_hierarchy,
+                                    };
+                                    match crate::types::fits::argument_fits(store, hierarchy_ref, StaticArgument::Term(param_ty), expected_type) {
+                                        crate::types::fits::Fit::Yes | crate::types::fits::Fit::Unknown => {
+                                            return TypeFormationOutcome::Ready(StaticArgument::Term(param_ty));
+                                        }
+                                        crate::types::fits::Fit::No(_) => {
+                                            diagnostics.push(SemanticDiagnostic::error_in(
+                                                current_module.clone(),
+                                                DiagnosticCode::ApplicationArgumentKindMismatch,
+                                                format!(
+                                                    "argument {} of static definition `{}` does not inhabit expected type `{}`",
+                                                    parameter_index + 1,
+                                                    definition_name,
+                                                    store.format_type(expected_type)
+                                                ),
+                                                range,
+                                            ));
+                                            return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                                        }
+                                    }
+                                }
+                                if expected_type == store.any() || crate::types::classifier::type_value_carrier(store, expected_type).is_some() {
+                                    return TypeFormationOutcome::Ready(StaticArgument::Term(param_ty));
+                                }
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::ApplicationArgumentKindMismatch,
+                                    format!(
+                                        "argument {} of static definition `{}` expects a compile-time value of type `{}`",
+                                        parameter_index + 1,
+                                        definition_name,
+                                        store.format_type(expected_type)
+                                    ),
+                                    range,
+                                ));
+                                return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                            }
+                            TypeLevelBinding::StaticValue { .. } | TypeLevelBinding::RecordRow(_) | TypeLevelBinding::SelectorRow(_) => {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::ApplicationArgumentKindMismatch,
+                                    format!(
+                                        "argument {} of static definition `{}` expects a compile-time value of type `{}`",
+                                        parameter_index + 1,
+                                        definition_name,
+                                        store.format_type(expected_type)
+                                    ),
+                                    range,
+                                ));
+                                return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                            }
+                        }
+                    }
+                }
+                let members = sym_ref.members.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
+                if let Some((_const_id, product)) = resolver.resolve_static_constant(current_module, &sym_ref.root, &members) {
+                    if let Some(val_ref) = product.value
+                        && let Some(source_values) = resolver.static_values_store()
+                    {
+                        let Ok(imported) = store.values_mut().import_value(&source_values, val_ref) else {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::ApplicationArgumentKindMismatch,
+                                format!("failed to import static constant `{}` into type store", sym_ref.root),
+                                range,
+                            ));
+                            return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                        };
+                        let val_id = imported.value_id();
+                        scoped_ready_or_propagate!(validate_static_value_argument_domain(
+                            store,
+                            resolver,
+                            val_id,
+                            expected_type,
+                            parameter_index,
+                            definition_name,
+                            range,
+                            current_module,
+                            diagnostics,
+                        ));
+                        return TypeFormationOutcome::Ready(StaticArgument::Value(val_id));
+                    }
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::ApplicationArgumentKindMismatch,
+                        format!("static constant `{}` did not reduce to a compile-time value", sym_ref.root),
+                        range,
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                }
+            }
+
+            if let TypeAnnotationExpr::ExactEnumCase {
+                enum_target,
+                variant_name,
+                generic_arguments,
+                payload_shape,
+                range: case_range,
+                ..
+            } = &arg_ann.expr
+                && let Some(result) = resolve_const_enum_singleton_value_argument(
+                    store,
+                    declarations,
+                    resolver,
+                    site,
+                    enum_target,
+                    variant_name,
+                    generic_arguments,
+                    payload_shape.as_ref(),
+                    *case_range,
+                    diagnostics,
+                )
+            {
+                let resolved = scoped_ready_or_propagate!(result);
+                if let StaticArgument::Value(val_id) = resolved {
+                    scoped_ready_or_propagate!(validate_static_value_argument_domain(
+                        store,
+                        resolver,
+                        val_id,
+                        expected_type,
+                        parameter_index,
+                        definition_name,
+                        range,
+                        current_module,
+                        diagnostics,
+                    ));
+                }
+                return TypeFormationOutcome::Ready(resolved);
+            }
+
+            if let TypeAnnotationExpr::Application {
+                origin,
+                arguments: nested_args,
+                range: app_range,
+            } = &arg_ann.expr
+                && let Some((nested_def, nested_product)) = value_static_definition_for_application(resolver, current_module, origin)
+            {
+                let resolved = scoped_ready_or_propagate!(evaluate_static_definition_value_application(
+                    store,
+                    declarations,
+                    resolver,
+                    site,
+                    &nested_def,
+                    &nested_product,
+                    nested_args,
+                    *app_range,
+                    diagnostics,
+                ));
+                if let StaticArgument::Value(val_id) = resolved {
+                    scoped_ready_or_propagate!(validate_static_value_argument_domain(
+                        store,
+                        resolver,
+                        val_id,
+                        expected_type,
+                        parameter_index,
+                        definition_name,
+                        range,
+                        current_module,
+                        diagnostics,
+                    ));
+                }
+                return TypeFormationOutcome::Ready(resolved);
+            }
+
+            if expected_type == store.any() || crate::types::classifier::type_value_carrier(store, expected_type).is_some() {
+                let ty = scoped_ready_or_propagate!(resolve_type_form(store, declarations, resolver, site, arg_ann, diagnostics));
+                if store.contains_any_type_parameter(ty) {
+                    return TypeFormationOutcome::Ready(StaticArgument::Term(ty));
+                }
+                let val_id = store.values_mut().intern_type_reconstructed(ty).value_id();
+                scoped_ready_or_propagate!(validate_static_value_argument_domain(
+                    store,
+                    resolver,
+                    val_id,
+                    expected_type,
+                    parameter_index,
+                    definition_name,
+                    range,
+                    current_module,
+                    diagnostics,
+                ));
+                return TypeFormationOutcome::Ready(StaticArgument::Value(val_id));
+            }
+
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::ApplicationArgumentKindMismatch,
+                format!(
+                    "argument {} of static definition `{}` expects a compile-time value of type `{}`",
+                    parameter_index + 1,
+                    definition_name,
+                    store.format_type(expected_type)
+                ),
+                range,
+            ));
+            TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch)
+        }
+        _ => {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                "static definition value parameters require a compile-time value argument",
+                range,
+            ));
+            TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax)
+        }
+    }
+}
+
+fn build_evaluator_static_arguments(
+    store: &TypeStore,
+    values: &mut crate::static_value::StaticValueStore,
+    signature: &crate::static_definition::StaticDefinitionSignature,
+    arguments: &[StaticArgument],
+) -> Option<Vec<crate::static_eval::StaticArgument>> {
+    if signature.parameters.len() != arguments.len() {
+        return None;
+    }
+    let mut static_args = Vec::with_capacity(arguments.len());
+    for (parameter, argument) in signature.parameters.iter().zip(arguments) {
+        match (&parameter.domain, argument) {
+            (crate::static_domain::StaticValueDomain::Kind(_), StaticArgument::Term(ty)) => {
+                static_args.push(crate::static_eval::StaticArgument::Kinded(*ty));
+            }
+            (crate::static_domain::StaticValueDomain::ValueType(_), StaticArgument::Value(val_id)) => {
+                let source_ref = crate::static_value::StaticValueRef::new(store.values().id(), *val_id);
+                let imported = values.import_value(store.values(), source_ref).ok()?;
+                static_args.push(crate::static_eval::StaticArgument::Value(imported));
+            }
+            (crate::static_domain::StaticValueDomain::ValueType(_), StaticArgument::Term(ty)) => {
+                let type_val = values.intern_type(*ty, store).ok()?;
+                static_args.push(crate::static_eval::StaticArgument::Value(type_val));
+            }
+            _ => return None,
+        }
+    }
+    Some(static_args)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_static_definition_evaluator(
+    store: &mut TypeStore,
+    resolver: &dyn TypeResolver,
+    product: &crate::static_definition::StaticDefinitionProduct,
+    defs: &crate::static_definition::StaticDefinitionTable,
+    values: &mut crate::static_value::StaticValueStore,
+    budget: &mut crate::types::outcome::QueryBudget,
+    cancellation: &crate::types::outcome::CancellationToken,
+    static_args: &[crate::static_eval::StaticArgument],
+) -> crate::static_eval::StaticEvalOutcome {
+    let data_table = resolver.data_semantics_table();
+    let enum_table = resolver.enum_semantics_table();
+    let consts = resolver.static_constants_table();
+    let callable_programs = resolver.static_callable_programs_table();
+    let hierarchy = resolver.class_hierarchy();
+
+    let checked_body = product.checked_body.as_ref();
+    let canonical_program = product.canonical_program.as_deref();
+    let mut evaluator = match (checked_body, canonical_program) {
+        (Some(body), _) => crate::static_eval::StaticEvaluator::new(body, values, budget, cancellation, static_args),
+        (None, Some(program)) => {
+            crate::static_eval::StaticEvaluator::for_canonical_definition(&product.definition, program, values, budget, cancellation, static_args)
+        }
+        (None, None) => return crate::static_eval::StaticEvalOutcome::Unknown(crate::types::evidence::UnknownReason::UncheckedExpression),
+    }
+    .with_static_definitions(defs);
+
+    if let (Some(data_table), Some(enum_table)) = (&data_table, &enum_table) {
+        evaluator = evaluator.with_semantic_tables_mut(store, data_table, enum_table);
+    } else {
+        evaluator = evaluator.with_type_store_mut(store);
+    }
+
+    if let Some(ref consts) = consts {
+        evaluator = evaluator.with_static_constants(consts);
+    }
+    if let Some(ref programs) = callable_programs {
+        evaluator = evaluator.with_callable_programs(programs);
+    }
+    if let Some(ref hierarchy) = hierarchy {
+        evaluator = evaluator.with_hierarchy(hierarchy.as_ref());
+    }
+
+    evaluator.evaluate()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1610,6 +2289,15 @@ fn lower_scoped_static_type_application(
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> TypeFormationOutcome<crate::types::id::ScopedTypeId> {
     let signature = &product.definition.signature;
+    let Some(result_kind) = signature.result_domain.as_kind() else {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            site.module.clone(),
+            DiagnosticCode::AnnotationUnsupported,
+            format!("static definition `{}` does not return a type-level form", definition.name),
+            range,
+        ));
+        return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+    };
     if arguments.len() != signature.parameters.len() {
         diagnostics.push(SemanticDiagnostic::error_in(
             site.module.clone(),
@@ -1627,61 +2315,81 @@ fn lower_scoped_static_type_application(
 
     let mut scoped_arguments = Vec::with_capacity(arguments.len());
     for (parameter, argument) in signature.parameters.iter().zip(arguments) {
-        let expected_kind = match &parameter.domain {
-            crate::static_domain::StaticValueDomain::Kind(kind) if parameter.mode == GenericParameterMode::Single && *kind == KindId::TYPE => *kind,
-            _ => {
-                diagnostics.push(SemanticDiagnostic::error_in(
-                    site.module.clone(),
-                    DiagnosticCode::AnnotationUnsupported,
-                    "symbolic static type applications currently require fixed Type parameters",
-                    argument.range(),
-                ));
-                return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
-            }
-        };
-        let telos_ast::ast::GenericArgumentSyntax::Single(argument) = argument else {
+        if parameter.mode != GenericParameterMode::Single {
             diagnostics.push(SemanticDiagnostic::error_in(
                 site.module.clone(),
                 DiagnosticCode::AnnotationUnsupported,
-                "symbolic static type applications require single type-form arguments",
+                "symbolic static type applications do not support pack parameters",
                 argument.range(),
             ));
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
-        };
-        let scoped_argument = scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, argument, diagnostics,));
-        let actual_kind = match scoped_kind(store, scoped_argument, binders) {
-            TypeFormationOutcome::Ready(kind) => kind,
-            TypeFormationOutcome::Dynamic => return TypeFormationOutcome::Dynamic,
-            TypeFormationOutcome::Missing(reason) => return TypeFormationOutcome::Missing(reason),
-            TypeFormationOutcome::Unresolved(reason) => return TypeFormationOutcome::Unresolved(reason),
-            TypeFormationOutcome::Invalid(reason) => return TypeFormationOutcome::Invalid(reason),
-            TypeFormationOutcome::Blocked(reason) => return TypeFormationOutcome::Blocked(reason),
-            TypeFormationOutcome::Cancelled => return TypeFormationOutcome::Cancelled,
-            TypeFormationOutcome::BudgetExceeded(report) => return TypeFormationOutcome::BudgetExceeded(report),
-            TypeFormationOutcome::InternalFailure(failure) => return TypeFormationOutcome::InternalFailure(failure),
-        };
-        if actual_kind != expected_kind {
-            diagnostics.push(SemanticDiagnostic::error_in(
-                site.module.clone(),
-                DiagnosticCode::ApplicationArgumentKindMismatch,
-                format!(
-                    "argument {} of static type definition `{}` has kind {}, expected {}",
-                    parameter.index + 1,
-                    definition.name,
-                    store.format_kind(actual_kind),
-                    store.format_kind(expected_kind)
-                ),
-                argument.range,
-            ));
-            return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
         }
-        scoped_arguments.push(scoped_argument);
+        match &parameter.domain {
+            crate::static_domain::StaticValueDomain::Kind(expected_kind) => {
+                let telos_ast::ast::GenericArgumentSyntax::Single(argument) = argument else {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        site.module.clone(),
+                        DiagnosticCode::AnnotationUnsupported,
+                        "symbolic static type applications require single type-form arguments for kinded parameters",
+                        argument.range(),
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+                };
+                let scoped_argument = scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, argument, diagnostics,));
+                let actual_kind = scoped_ready_or_propagate!(scoped_kind(store, scoped_argument, binders));
+                if actual_kind != *expected_kind {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        site.module.clone(),
+                        DiagnosticCode::ApplicationArgumentKindMismatch,
+                        format!(
+                            "argument {} of static type definition `{}` has kind {}, expected {}",
+                            parameter.index + 1,
+                            definition.name,
+                            store.format_kind(actual_kind),
+                            store.format_kind(*expected_kind)
+                        ),
+                        argument.range,
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                }
+                scoped_arguments.push(crate::types::type_lambda::ScopedStaticArgument::Term(scoped_argument));
+            }
+            crate::static_domain::StaticValueDomain::ValueType(expected_type) => {
+                if let telos_ast::ast::GenericArgumentSyntax::Single(arg_ann) = argument
+                    && let TypeAnnotationExpr::Reference(sym_ref) = &arg_ann.expr
+                    && sym_ref.members.is_empty()
+                    && let Some((depth, index, _kind)) = binders.resolve(&sym_ref.root)
+                {
+                    let bound = store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth, index });
+                    scoped_arguments.push(crate::types::type_lambda::ScopedStaticArgument::Term(bound));
+                    continue;
+                }
+                let resolved = scoped_ready_or_propagate!(resolve_static_application_value_argument(
+                    store,
+                    declarations,
+                    resolver,
+                    site,
+                    parameter.index,
+                    *expected_type,
+                    argument,
+                    definition.name.as_ref(),
+                    diagnostics,
+                ));
+                let scoped_arg = match resolved {
+                    StaticArgument::Term(ty) => crate::types::type_lambda::ScopedStaticArgument::Term(intern_scoped_free(store, ty)),
+                    StaticArgument::RecordRow(row) => crate::types::type_lambda::ScopedStaticArgument::RecordRow(row),
+                    StaticArgument::DynamicType => crate::types::type_lambda::ScopedStaticArgument::DynamicType,
+                    StaticArgument::Value(val) => crate::types::type_lambda::ScopedStaticArgument::Value(val),
+                };
+                scoped_arguments.push(scoped_arg);
+            }
+        }
     }
 
     TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::StaticApplication {
         definition: definition.clone(),
         arguments: scoped_arguments.into_boxed_slice(),
-        result_kind: KindId::TYPE,
+        result_kind,
     }))
 }
 
@@ -1957,24 +2665,40 @@ fn lower_scoped_derived_projection(
         }
         let scoped = match argument {
             telos_ast::ast::TypeMemberArgumentSyntax::TypeForm(annotation) => {
-                match lower_scoped_type_form(store, declarations, resolver, site, binders, annotation, diagnostics) {
-                    TypeFormationOutcome::Ready(scoped) => scoped,
-                    other => return Some(other),
+                if let TypeAnnotationExpr::Reference(reference) = &annotation.expr
+                    && reference.members.is_empty()
+                    && let Some(TypeLevelBinding::StaticValue { value_type, .. }) = site.resolve_type_level_binding(resolver, &reference.root)
+                {
+                    intern_scoped_free(store, value_type)
+                } else {
+                    match lower_scoped_type_form(store, declarations, resolver, site, binders, annotation, diagnostics) {
+                        TypeFormationOutcome::Ready(scoped) => scoped,
+                        other => return Some(other),
+                    }
                 }
             }
             telos_ast::ast::TypeMemberArgumentSyntax::Name { name, range } => {
-                let annotation = TypeAnnotation {
-                    expr: TypeAnnotationExpr::Reference(telos_ast::ast::StaticSymbolRef {
-                        root: name.clone(),
-                        root_range: *range,
-                        members: Vec::new(),
+                if let Some(TypeLevelBinding::StaticValue { value_type, .. }) = site.resolve_type_level_binding(resolver, name) {
+                    // A value-domain static parameter is an executable
+                    // projection argument, not a type binder. Retain its
+                    // classifier only as the scoped formation placeholder;
+                    // checked static-body lowering records ReadParameter and
+                    // supplies the exact value during evaluation.
+                    intern_scoped_free(store, value_type)
+                } else {
+                    let annotation = TypeAnnotation {
+                        expr: TypeAnnotationExpr::Reference(telos_ast::ast::StaticSymbolRef {
+                            root: name.clone(),
+                            root_range: *range,
+                            members: Vec::new(),
+                            range: *range,
+                        }),
                         range: *range,
-                    }),
-                    range: *range,
-                };
-                match lower_scoped_type_form(store, declarations, resolver, site, binders, &annotation, diagnostics) {
-                    TypeFormationOutcome::Ready(scoped) => scoped,
-                    other => return Some(other),
+                    };
+                    match lower_scoped_type_form(store, declarations, resolver, site, binders, &annotation, diagnostics) {
+                        TypeFormationOutcome::Ready(scoped) => scoped,
+                        other => return Some(other),
+                    }
                 }
             }
             telos_ast::ast::TypeMemberArgumentSyntax::IntLiteral { value, .. } => {
@@ -2114,7 +2838,9 @@ fn lower_scoped_type_form(
                                 "static value parameter cannot be used as an ordinary type",
                                 annotation.range,
                             ));
-                            TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: store.kind_of(value_type) })
+                            TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType {
+                                actual: store.kind_of(value_type),
+                            })
                         }
                     };
                 }
@@ -2150,6 +2876,10 @@ fn lower_scoped_type_form(
                         TypingBuiltin::Any => {
                             let any = store.any();
                             return TypeFormationOutcome::Ready(intern_scoped_free(store, any));
+                        }
+                        TypingBuiltin::TypeAlias => {
+                            let classifier = store.type_classifier();
+                            return TypeFormationOutcome::Ready(intern_scoped_free(store, classifier));
                         }
                         TypingBuiltin::Dynamic => return TypeFormationOutcome::Dynamic,
                         _ => {}
@@ -3917,7 +4647,9 @@ pub fn resolve_type_form(
                                 "static value parameter cannot be used as an ordinary type",
                                 annotation.range,
                             ));
-                            TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType { actual: store.kind_of(value_type) })
+                            TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
+                                actual: store.kind_of(value_type),
+                            })
                         }
                     };
                 }
@@ -3944,6 +4676,7 @@ pub fn resolve_type_form(
                     match builtin {
                         TypingBuiltin::Never => return TypeFormResolution::Ready(store.never()),
                         TypingBuiltin::Any => return TypeFormResolution::Ready(store.any()),
+                        TypingBuiltin::TypeAlias => return TypeFormResolution::Ready(store.type_classifier()),
                         TypingBuiltin::Dynamic => return TypeFormResolution::Dynamic,
                         _ => {}
                     }
@@ -3966,6 +4699,7 @@ pub fn resolve_type_form(
         TypeAnnotationExpr::Application { origin, arguments, range } => {
             if let Some((definition, product)) = static_type_definition_for_application(resolver, current_module, origin) {
                 let signature = &product.definition.signature;
+                let result_kind = signature.result_domain.as_kind().unwrap_or(KindId::TYPE);
                 if arguments.len() != signature.parameters.len() {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),
@@ -3983,75 +4717,128 @@ pub fn resolve_type_form(
 
                 let mut canonical_arguments = Vec::with_capacity(arguments.len());
                 for (parameter, argument) in signature.parameters.iter().zip(arguments) {
-                    let expected_kind = match &parameter.domain {
-                        crate::static_domain::StaticValueDomain::Kind(kind) if parameter.mode == GenericParameterMode::Single && *kind == KindId::TYPE => *kind,
-                        _ => {
-                            diagnostics.push(SemanticDiagnostic::error_in(
-                                current_module.clone(),
-                                DiagnosticCode::AnnotationUnsupported,
-                                "symbolic static type applications currently require fixed Type parameters",
-                                argument.range(),
-                            ));
-                            return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
-                        }
-                    };
-                    let telos_ast::ast::GenericArgumentSyntax::Single(argument) = argument else {
+                    if parameter.mode != GenericParameterMode::Single {
                         diagnostics.push(SemanticDiagnostic::error_in(
                             current_module.clone(),
                             DiagnosticCode::AnnotationUnsupported,
-                            "symbolic static type applications require single type-form arguments",
+                            "static type applications do not support pack parameters",
                             argument.range(),
                         ));
                         return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
-                    };
-                    let argument_range = argument.range;
-                    let argument = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, argument, diagnostics));
-                    let actual_kind = store.kind_of(argument);
-                    if actual_kind != expected_kind {
-                        diagnostics.push(SemanticDiagnostic::error_in(
-                            current_module.clone(),
-                            DiagnosticCode::ApplicationArgumentKindMismatch,
-                            format!(
-                                "argument {} of static type definition `{}` has kind {}, expected {}",
-                                parameter.index + 1,
-                                definition.name,
-                                store.format_kind(actual_kind),
-                                store.format_kind(expected_kind)
-                            ),
-                            argument_range,
-                        ));
-                        return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
                     }
-                    canonical_arguments.push(argument);
-                }
-
-                if let Some(checked_body) = &product.checked_body
-                    && !canonical_arguments.iter().any(|&arg| store.contains_any_type_parameter(arg))
-                    && let Some(defs) = resolver.static_definitions_table()
-                {
-                    let static_args: Vec<crate::static_eval::StaticArgument> =
-                        canonical_arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
-                    let mut values = resolver.static_values_store().unwrap_or_default();
-                    let mut budget = crate::types::outcome::QueryBudget::default();
-                    let cancellation = crate::types::outcome::CancellationToken::new();
-                    let mut evaluator = crate::static_eval::StaticEvaluator::new(checked_body, &mut values, &mut budget, &cancellation, &static_args)
-                        .with_type_store_mut(store)
-                        .with_static_definitions(&defs);
-                    let consts = resolver.static_constants_table();
-                    if let Some(ref consts) = consts {
-                        evaluator = evaluator.with_static_constants(consts);
-                    }
-                    let outcome = evaluator.evaluate();
-                    match outcome {
-                        crate::static_eval::StaticEvalOutcome::Reduced(value) => {
-                            if let Ok(crate::static_value::StaticValueData::Type(reduced_ty)) = values.get(value) {
-                                return TypeFormResolution::Ready(*reduced_ty);
+                    let resolved_arg = match &parameter.domain {
+                        crate::static_domain::StaticValueDomain::Kind(expected_kind) => {
+                            let telos_ast::ast::GenericArgumentSyntax::Single(argument) = argument else {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::AnnotationUnsupported,
+                                    "static type applications require single type-form arguments for kinded parameters",
+                                    argument.range(),
+                                ));
+                                return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                            };
+                            let argument_range = argument.range;
+                            let argument = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, argument, diagnostics));
+                            let actual_kind = store.kind_of(argument);
+                            if actual_kind != *expected_kind {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::ApplicationArgumentKindMismatch,
+                                    format!(
+                                        "argument {} of static type definition `{}` has kind {}, expected {}",
+                                        parameter.index + 1,
+                                        definition.name,
+                                        store.format_kind(actual_kind),
+                                        store.format_kind(*expected_kind)
+                                    ),
+                                    argument_range,
+                                ));
+                                return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
+                            }
+                            StaticArgument::Term(argument)
+                        }
+                        crate::static_domain::StaticValueDomain::ValueType(expected_type) => {
+                            match resolve_static_application_value_argument(
+                                store,
+                                declarations,
+                                resolver,
+                                site,
+                                parameter.index,
+                                *expected_type,
+                                argument,
+                                definition.name.as_ref(),
+                                diagnostics,
+                            ) {
+                                TypeFormationOutcome::Ready(arg) => arg,
+                                TypeFormationOutcome::Dynamic => return TypeFormResolution::Dynamic,
+                                TypeFormationOutcome::Missing(reason) => return TypeFormResolution::Missing(reason),
+                                TypeFormationOutcome::Unresolved(reason) => return TypeFormResolution::Unresolved(reason),
+                                TypeFormationOutcome::Invalid(reason) => return TypeFormResolution::Invalid(reason),
+                                TypeFormationOutcome::Blocked(reason) => return TypeFormResolution::Blocked(reason),
+                                TypeFormationOutcome::Cancelled => return TypeFormResolution::Cancelled,
+                                TypeFormationOutcome::BudgetExceeded(report) => return TypeFormResolution::BudgetExceeded(report),
+                                TypeFormationOutcome::InternalFailure(failure) => return TypeFormResolution::InternalFailure(failure),
                             }
                         }
-                        crate::static_eval::StaticEvalOutcome::ReducedKinded(reduced_ty) => {
-                            return TypeFormResolution::Ready(reduced_ty);
+                    };
+                    canonical_arguments.push(resolved_arg);
+                }
+
+                let is_closed = !canonical_arguments.iter().any(|arg| match arg {
+                    StaticArgument::Term(ty) => store.contains_any_type_parameter(*ty),
+                    StaticArgument::RecordRow(_) | StaticArgument::DynamicType => true,
+                    StaticArgument::Value(_) => false,
+                });
+                if is_closed
+                    && (product.checked_body.is_some() || product.canonical_program.is_some())
+                    && let Some(defs) = resolver.static_definitions_table()
+                {
+                    let mut values = resolver.static_values_store().unwrap_or_default();
+                    if let Some(static_args) = build_evaluator_static_arguments(store, &mut values, signature, &canonical_arguments) {
+                        let mut budget = crate::types::outcome::QueryBudget::default();
+                        let cancellation = crate::types::outcome::CancellationToken::new();
+                        let outcome = run_static_definition_evaluator(store, resolver, &product, &defs, &mut values, &mut budget, &cancellation, &static_args);
+                        match outcome {
+                            crate::static_eval::StaticEvalOutcome::Reduced(value) => {
+                                if let Ok(crate::static_value::StaticValueData::Type(reduced_ty)) = values.get(value) {
+                                    return TypeFormResolution::Ready(*reduced_ty);
+                                }
+                            }
+                            crate::static_eval::StaticEvalOutcome::ReducedKinded(reduced_ty) => {
+                                return TypeFormResolution::Ready(reduced_ty);
+                            }
+                            crate::static_eval::StaticEvalOutcome::Cancelled => {
+                                return TypeFormResolution::Cancelled;
+                            }
+                            crate::static_eval::StaticEvalOutcome::BudgetExceeded(report) => {
+                                return TypeFormResolution::BudgetExceeded(report);
+                            }
+                            crate::static_eval::StaticEvalOutcome::Recursive(_) => {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::StaticConstantCycle,
+                                    format!("recursive static type evaluation while evaluating `{}`", definition.name),
+                                    *range,
+                                ));
+                                return TypeFormResolution::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint);
+                            }
+                            crate::static_eval::StaticEvalOutcome::Blocked(reason) => {
+                                return TypeFormResolution::Blocked(reason);
+                            }
+                            crate::static_eval::StaticEvalOutcome::Dynamic(_) => {
+                                return TypeFormResolution::Dynamic;
+                            }
+                            crate::static_eval::StaticEvalOutcome::Invalid(err) => {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::AnnotationUnsupported,
+                                    format!("static type application `{}` failed to evaluate: {err:?}", definition.name),
+                                    *range,
+                                ));
+                                return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                            }
+                            crate::static_eval::StaticEvalOutcome::Symbolic(_) | crate::static_eval::StaticEvalOutcome::Unknown(_) => {}
                         }
-                        _ => {}
                     }
                 }
 
@@ -4059,9 +4846,9 @@ pub fn resolve_type_form(
                     TypeData::StaticApplication {
                         definition,
                         arguments: canonical_arguments.into_boxed_slice(),
-                        result_kind: KindId::TYPE,
+                        result_kind,
                     },
-                    KindId::TYPE,
+                    result_kind,
                 ));
             }
             let origin_res = if let TypeAnnotationExpr::Reference(reference) = &origin.expr {
@@ -5979,6 +6766,16 @@ fn resolve_type_member_projection(
     for arg in arguments {
         match arg {
             telos_ast::ast::TypeMemberArgumentSyntax::TypeForm(ann) => {
+                if let TypeAnnotationExpr::Reference(reference) = &ann.expr
+                    && reference.members.is_empty()
+                    && let Some(TypeLevelBinding::StaticValue { value_type, .. }) = site.resolve_type_level_binding(resolver, &reference.root)
+                {
+                    // Value-domain static parameters remain symbolic until
+                    // checked static execution. Their declared classifier is
+                    // sufficient to validate a ValueType member parameter.
+                    canonical_args.push(TypeMemberArgument::Type(value_type));
+                    continue;
+                }
                 let arg_res = resolve_type_form(store, declarations, resolver, site, ann, diagnostics);
                 let arg_ty = match arg_res {
                     TypeFormResolution::Ready(ty) => ty,
@@ -5990,6 +6787,14 @@ fn resolve_type_member_projection(
                 canonical_args.push(TypeMemberArgument::Type(store.exact_int(*value)));
             }
             telos_ast::ast::TypeMemberArgumentSyntax::Name { name, range: arg_range } => {
+                // Value-domain static definition parameters are not themselves
+                // type forms. Use the declared classifier only as a formation
+                // placeholder; static-body lowering records the corresponding
+                // ReadParameter so evaluation supplies the exact static value.
+                if let Some(TypeLevelBinding::StaticValue { value_type, .. }) = site.resolve_type_level_binding(resolver, name) {
+                    canonical_args.push(TypeMemberArgument::Type(value_type));
+                    continue;
+                }
                 let dummy_ann = TypeAnnotation {
                     expr: TypeAnnotationExpr::Reference(telos_ast::ast::StaticSymbolRef {
                         root: name.clone(),
@@ -6063,7 +6868,10 @@ fn resolve_type_member_projection(
                 if store.kind_of(*argument) == KindId::TYPE || matches!(store.get_kind(store.kind_of(*argument)), KindData::StaticDomain(_))
         ) || matches!(
             (intrinsic, canonical_args.as_slice()),
-            (Some(IntrinsicTypeOperation::ProtocolPick), [TypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(_))])
+            (
+                Some(IntrinsicTypeOperation::ProtocolPick),
+                [TypeMemberArgument::Const(crate::types::type_member::ConstTerm::SelectorPattern(_))]
+            )
         )
     } else if at_operation {
         matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.exact_int_value(*argument).is_some())
@@ -6311,7 +7119,11 @@ pub(crate) fn resolve_trait_ref_for_conformance(
     };
 
     let uses_literal = type_arguments_syntax.iter().any(|argument| matches!(argument, GenericArgumentSyntax::Value(_)));
-    let header = if type_arguments_syntax.is_empty() { None } else { resolver.resolve_trait_header(&trait_declaration) };
+    let header = if type_arguments_syntax.is_empty() {
+        None
+    } else {
+        resolver.resolve_trait_header(&trait_declaration)
+    };
     let parameters = header
         .as_ref()
         .and_then(|header| header.generic_signature.as_ref())
@@ -6331,14 +7143,23 @@ pub(crate) fn resolve_trait_ref_for_conformance(
     for (index, argument) in type_arguments_syntax.iter().enumerate() {
         let ty = match argument {
             GenericArgumentSyntax::Single(form) => {
-                if parameters.get(index).is_some_and(|&parameter| store.type_parameter(parameter).value_classifier.is_some()) {
+                if parameters
+                    .get(index)
+                    .is_some_and(|&parameter| store.type_parameter(parameter).value_classifier.is_some())
+                {
                     scoped_ready_or_propagate!(resolve_value_classified_term_argument(store, declarations, resolver, site, form, diagnostics))
                 } else {
                     scoped_ready_or_propagate!(resolve_type_form(store, declarations, resolver, site, form, diagnostics))
                 }
             }
             GenericArgumentSyntax::Value(expression) => {
-                scoped_ready_or_propagate!(resolve_trait_literal_argument(store, parameters[index], expression, diagnostics, current_module))
+                scoped_ready_or_propagate!(resolve_trait_literal_argument(
+                    store,
+                    parameters[index],
+                    expression,
+                    diagnostics,
+                    current_module
+                ))
             }
             other => {
                 let message = match other {
@@ -6347,7 +7168,12 @@ pub(crate) fn resolve_trait_ref_for_conformance(
                     }
                     _ => "type-pack expansion is not available in conformance bounds",
                 };
-                diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::AnnotationUnsupported, message, other.range()));
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    message,
+                    other.range(),
+                ));
                 return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
             }
         };
@@ -6360,7 +7186,12 @@ pub(crate) fn resolve_trait_ref_for_conformance(
         return match TraitRef::form_identity_from_header(store, &crate::types::fits::NoHierarchy, &header, &arg_tys) {
             Ok(trait_ref) => TypeFormationOutcome::Ready(trait_ref),
             Err(error) => {
-                diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), DiagnosticCode::TypeMismatch, error.to_string(), annotation.range));
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    current_module.clone(),
+                    DiagnosticCode::TypeMismatch,
+                    error.to_string(),
+                    annotation.range,
+                ));
                 TypeFormationOutcome::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch)
             }
         };
@@ -6487,7 +7318,13 @@ pub fn resolve_generic_binder_header_with_context(
     let mut where_kind_facts = std::collections::HashMap::new();
     if let Some(clause) = where_clause {
         for c in &clause.constraints {
-            if let GenericConstraintSyntax::KindFact { subject, subject_range, kind, range } = c {
+            if let GenericConstraintSyntax::KindFact {
+                subject,
+                subject_range,
+                kind,
+                range,
+            } = c
+            {
                 if !params.iter().any(|parameter| parameter.name == *subject) {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),

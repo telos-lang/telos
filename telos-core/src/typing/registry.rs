@@ -1,11 +1,37 @@
 //! VM-owned RuntimeTypingRegistry.
 
 use crate::heap::ClassId;
-use crate::typing::handle::{MetadataPoolId, RuntimeCallableSignatureRef, RuntimeDeclarationMetadataRef, RuntimeFieldSignatureRef};
+use crate::typing::environment::RuntimeTypeEnvironmentId;
+use crate::typing::handle::{
+    MetadataPoolId, RuntimeCallableSignatureRef, RuntimeDeclarationMetadataRef, RuntimeFieldSignatureRef, RuntimeKindRef, RuntimeTypeRef,
+};
 use crate::typing::loader::{LoadedSemanticMetadata, RuntimeNominalBindingTable};
 use crate::typing::side_table::{MethodImplementationIndex, MethodSemanticIndex};
-use std::sync::Arc;
-use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableFieldRef, StableModuleRef};
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+use telos_semantic::identity::DeclarationId;
+use telos_type_meta::fingerprint::Fingerprint128;
+use telos_type_meta::generic::StableTypeParameterRef;
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableFieldRef, StableModuleRef, StableStaticDomainDeclarationRef};
+use telos_type_meta::kind::KindNodeId;
+use telos_type_meta::type_node::{TypeNode, TypeNodeId};
+
+fn executable_semantic_digest(fingerprint: Fingerprint128) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key("telos.telosc.executable.semantic-type.v1");
+    hasher.update(fingerprint.as_bytes());
+    *hasher.finalize().as_bytes()
+}
+
+const MAX_CALLABLE_SPECIALIZATION_CACHE: usize = 4096;
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct RuntimeCallableSpecializationKey {
+    pub(crate) pool: MetadataPoolId,
+    pub(crate) record: telos_type_meta::declaration::CallableRecordId,
+    pub(crate) receiver: Option<RuntimeTypeRef>,
+    pub(crate) callable_generics: Box<[RuntimeTypeRef]>,
+    pub(crate) bind_callable_generics: bool,
+}
 
 /// Central runtime typing registry owned by the VM.
 #[derive(Clone, Debug, Default)]
@@ -23,6 +49,24 @@ pub struct RuntimeTypingRegistry {
     declaration_metadata: std::collections::HashMap<StableDeclarationRef, RuntimeDeclarationMetadataRef>,
     callable_metadata: std::collections::HashMap<StableCallableRef, RuntimeCallableSignatureRef>,
     field_metadata: std::collections::HashMap<StableFieldRef, RuntimeFieldSignatureRef>,
+    /// Immutable metadata indexes built once as pools are registered. Runtime
+    /// type-query adapters borrow these directly instead of rescanning every
+    /// loaded package on each relation or generic specialization.
+    parameter_records: HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
+    parameter_order: Vec<StableTypeParameterRef>,
+    static_domains: HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
+    declaration_type_nodes: HashMap<StableDeclarationRef, RuntimeTypeRef>,
+    parameter_type_nodes: HashMap<StableTypeParameterRef, RuntimeTypeRef>,
+    canonical_type_digests: HashMap<[u8; 32], RuntimeTypeRef>,
+    canonical_kind_digests: HashMap<[u8; 32], RuntimeKindRef>,
+    callable_specializations: HashMap<RuntimeCallableSpecializationKey, (RuntimeTypeEnvironmentId, Box<[(ClassId, Option<ClassId>)]>)>,
+    binding_recipe_epoch: u64,
+    pub(crate) metadata_hierarchy: OnceLock<crate::typing::relation::RuntimeMetadataHierarchy>,
+    semantic_classes: HashMap<DeclarationId, ClassId>,
+    class_semantic_declarations: HashMap<ClassId, DeclarationId>,
+    stable_classes: HashMap<StableDeclarationRef, ClassId>,
+    stable_semantic_declarations: HashMap<StableDeclarationRef, DeclarationId>,
+    declarations_by_stable_module: HashMap<StableModuleRef, std::collections::HashSet<StableDeclarationRef>>,
     pub method_semantics: MethodSemanticIndex,
     pub method_implementations: MethodImplementationIndex,
     /// Exact executable methods whose inherent implementation is guarded by
@@ -37,7 +81,48 @@ impl RuntimeTypingRegistry {
     }
 
     pub fn register_pool(&mut self, pool: LoadedSemanticMetadata) -> MetadataPoolId {
+        self.callable_specializations.clear();
+        self.metadata_hierarchy.take();
+        self.advance_binding_recipe_epoch();
         let id = MetadataPoolId(self.pools.len() as u32);
+
+        for (index, record) in pool.bundle.parameters.iter().enumerate() {
+            if let std::collections::hash_map::Entry::Vacant(entry) = self.parameter_records.entry(record.id.clone()) {
+                entry.insert((id, index));
+                self.parameter_order.push(record.id.clone());
+            }
+        }
+        for (index, record) in pool.bundle.static_domains.iter().enumerate() {
+            self.static_domains.entry(record.declaration.clone()).or_insert((id, index));
+        }
+        for (index, entry) in pool.bundle.types.iter().enumerate() {
+            let node_ref = RuntimeTypeRef::Base {
+                pool: id,
+                node: TypeNodeId(index as u32),
+            };
+            self.canonical_type_digests
+                .entry(executable_semantic_digest(entry.structural_fingerprint))
+                .or_insert(node_ref);
+            match &entry.form {
+                TypeNode::Nominal { declaration } => {
+                    self.declaration_type_nodes.entry(declaration.clone()).or_insert(node_ref);
+                }
+                TypeNode::Parameter(parameter) => {
+                    self.parameter_type_nodes.entry(parameter.clone()).or_insert(node_ref);
+                }
+                _ => {}
+            }
+        }
+        for (index, entry) in pool.bundle.kinds.iter().enumerate() {
+            let kind_ref = RuntimeKindRef::Base {
+                pool: id,
+                node: KindNodeId(index as u32),
+            };
+            self.canonical_kind_digests
+                .entry(executable_semantic_digest(entry.structural_fingerprint))
+                .or_insert(kind_ref);
+        }
+
         for (idx, decl) in pool.bundle.declarations.iter().enumerate() {
             self.declaration_metadata.insert(
                 decl.declaration.clone(),
@@ -93,6 +178,65 @@ impl RuntimeTypingRegistry {
         &self.pools
     }
 
+    pub(crate) fn parameter_records(&self) -> &HashMap<StableTypeParameterRef, (MetadataPoolId, usize)> {
+        &self.parameter_records
+    }
+
+    pub(crate) fn parameter_order(&self) -> &[StableTypeParameterRef] {
+        &self.parameter_order
+    }
+
+    pub(crate) fn static_domains(&self) -> &HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)> {
+        &self.static_domains
+    }
+
+    pub(crate) fn declaration_type_nodes(&self) -> &HashMap<StableDeclarationRef, RuntimeTypeRef> {
+        &self.declaration_type_nodes
+    }
+
+    pub(crate) fn parameter_type_nodes(&self) -> &HashMap<StableTypeParameterRef, RuntimeTypeRef> {
+        &self.parameter_type_nodes
+    }
+
+    pub(crate) fn canonical_type_for_digest(&self, digest: &[u8; 32]) -> Option<RuntimeTypeRef> {
+        self.canonical_type_digests.get(digest).copied()
+    }
+
+    pub(crate) fn canonical_kind_for_digest(&self, digest: &[u8; 32]) -> Option<RuntimeKindRef> {
+        self.canonical_kind_digests.get(digest).copied()
+    }
+
+    pub(crate) fn callable_specialization(&self, key: &RuntimeCallableSpecializationKey) -> Option<RuntimeTypeEnvironmentId> {
+        self.callable_specializations.get(key).map(|(environment, _)| *environment)
+    }
+
+    pub(crate) fn cache_callable_specialization(&mut self, key: RuntimeCallableSpecializationKey, environment: RuntimeTypeEnvironmentId) {
+        if self.callable_specializations.len() >= MAX_CALLABLE_SPECIALIZATION_CACHE && !self.callable_specializations.contains_key(&key) {
+            self.callable_specializations.clear();
+        }
+        self.cache_callable_specialization_with_edges(key, environment, Box::new([]));
+    }
+
+    pub(crate) fn callable_specialization_with_heap(&self, key: &RuntimeCallableSpecializationKey, heap: &crate::heap::Heap) -> Option<RuntimeTypeEnvironmentId> {
+        let (environment, edges) = self.callable_specializations.get(key)?;
+        edges.iter().all(|(class, parent)| heap.as_class(*class).is_some_and(|object| object.superclass == *parent)).then_some(*environment)
+    }
+
+    pub(crate) fn cache_callable_specialization_with_edges(&mut self, key: RuntimeCallableSpecializationKey, environment: RuntimeTypeEnvironmentId, edges: Box<[(ClassId, Option<ClassId>)]>) {
+        if self.callable_specializations.len() >= MAX_CALLABLE_SPECIALIZATION_CACHE && !self.callable_specializations.contains_key(&key) {
+            self.callable_specializations.clear();
+        }
+        self.callable_specializations.insert(key, (environment, edges));
+    }
+
+    pub(crate) fn binding_recipe_epoch(&self) -> u64 {
+        self.binding_recipe_epoch
+    }
+
+    fn advance_binding_recipe_epoch(&mut self) {
+        self.binding_recipe_epoch = self.binding_recipe_epoch.checked_add(1).expect("runtime typing authority epoch exhausted");
+    }
+
     /// Returns loaded semantic snapshots from newest pool to Universe fallback.
     pub fn semantic_snapshots(&self) -> impl Iterator<Item = &Arc<telos_semantic::SemanticSnapshot>> {
         self.pools.iter().rev().filter_map(|loaded| loaded.semantic_snapshot.as_ref())
@@ -103,8 +247,22 @@ impl RuntimeTypingRegistry {
     }
 
     pub fn register_nominal_binding(&mut self, decl: StableDeclarationRef, class: ClassId) {
+        self.callable_specializations.clear();
+        self.advance_binding_recipe_epoch();
+        self.unindex_stable_declaration(&decl);
+        if let Some(previous) = self.stable_classes.get(&decl).copied()
+            && previous != class
+            && self.runtime_declarations.get(&previous) == Some(&decl)
+        {
+            self.runtime_declarations.remove(&previous);
+            self.class_semantic_declarations.remove(&previous);
+        }
         self.nominal_bindings.insert(decl.clone(), class);
-        self.runtime_declarations.insert(class, decl);
+        self.stable_classes.insert(decl.clone(), class);
+        self.declarations_by_stable_module.entry(decl.module.clone()).or_default().insert(decl.clone());
+        self.runtime_declarations.insert(class, decl.clone());
+        self.class_semantic_declarations.remove(&class);
+        self.index_stable_declaration(&decl);
     }
 
     /// Records the stable declaration corresponding to one runtime module
@@ -114,6 +272,11 @@ impl RuntimeTypingRegistry {
     /// This is independent of nominal declarations: a module containing only
     /// receiverless functions still needs to participate in reflection.
     pub fn register_module_identity(&mut self, module: telos_modules::ModuleId, stable_module: StableModuleRef) {
+        self.callable_specializations.clear();
+        self.metadata_hierarchy.take();
+        self.advance_binding_recipe_epoch();
+        let affected_module = stable_module.clone();
+        let new_module_mapping = !self.stable_modules.contains_key(&stable_module);
         match self.stable_modules.get(&stable_module) {
             Some(existing) => debug_assert_eq!(existing, &module, "stable module identity remapped to a different runtime module"),
             None => {
@@ -124,6 +287,14 @@ impl RuntimeTypingRegistry {
             Some(existing) => debug_assert_eq!(existing, &stable_module, "runtime module identity remapped to a different stable module"),
             None => {
                 self.runtime_modules.insert(module, stable_module);
+            }
+        }
+        if new_module_mapping {
+            let affected: Vec<_> = self.declarations_by_stable_module.get(&affected_module)
+                .into_iter().flat_map(|declarations| declarations.iter().cloned()).collect();
+            for declaration in affected {
+                self.unindex_stable_declaration(&declaration);
+                self.index_stable_declaration(&declaration);
             }
         }
     }
@@ -170,6 +341,40 @@ impl RuntimeTypingRegistry {
     /// Drops a stale weak constructor entry after its heap generation vanished.
     pub fn evict_type_constructor(&mut self, declaration: &StableDeclarationRef) {
         self.type_constructors.remove(declaration);
+    }
+
+    fn unindex_stable_declaration(&mut self, stable: &StableDeclarationRef) {
+        if let Some(declaration) = self.stable_semantic_declarations.remove(stable) {
+            if let Some(&class) = self.stable_classes.get(stable) {
+                if self.semantic_classes.get(&declaration) == Some(&class) {
+                    self.semantic_classes.remove(&declaration);
+                }
+                if self.runtime_declarations.get(&class) == Some(stable) {
+                    self.class_semantic_declarations.remove(&class);
+                }
+            }
+        }
+    }
+
+    fn index_stable_declaration(&mut self, stable: &StableDeclarationRef) {
+        let Some(&class) = self.stable_classes.get(stable) else { return };
+        let [name] = stable.path.as_ref() else { return };
+        let Some(module) = self.stable_modules.get(&stable.module).cloned()
+            .or_else(|| telos_semantic::metadata::stable_identity::from_stable_module(&stable.module).ok()) else { return };
+        let declaration = DeclarationId::new(module, name.clone());
+        self.semantic_classes.insert(declaration.clone(), class);
+        self.stable_semantic_declarations.insert(stable.clone(), declaration.clone());
+        if self.runtime_declarations.get(&class) == Some(stable) {
+            self.class_semantic_declarations.insert(class, declaration);
+        }
+    }
+
+    pub(crate) fn class_for_semantic_declaration(&self, declaration: &DeclarationId) -> Option<ClassId> {
+        self.semantic_classes.get(declaration).copied()
+    }
+
+    pub(crate) fn semantic_declaration_for_class(&self, class: ClassId) -> Option<&DeclarationId> {
+        self.class_semantic_declarations.get(&class)
     }
 
     pub fn resolve_nominal(&self, decl: &StableDeclarationRef) -> Option<ClassId> {
@@ -308,7 +513,8 @@ mod tests {
             extensions: Box::new([]),
         };
 
-        let pool_id = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), Arc::new(bundle)));
+        let bundle = Arc::new(bundle);
+        let pool_id = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), Arc::clone(&bundle)));
         assert_eq!(pool_id, MetadataPoolId(0));
 
         let decl_meta = registry.lookup_declaration_metadata(&decl_ref).expect("declaration metadata");
@@ -322,5 +528,116 @@ mod tests {
         let field_meta = registry.lookup_field_metadata(&field_ref).expect("field metadata");
         assert_eq!(field_meta.pool, pool_id);
         assert_eq!(field_meta.record.0, 0);
+
+        let key = RuntimeCallableSpecializationKey {
+            pool: pool_id,
+            record: callable_meta.record,
+            receiver: None,
+            callable_generics: Box::new([]),
+            bind_callable_generics: false,
+        };
+        let id = RuntimeTypeEnvironmentId(7);
+        registry.cache_callable_specialization(key.clone(), id);
+        assert_eq!(registry.callable_specialization(&key), Some(id));
+        let mut different_mode = key.clone();
+        different_mode.bind_callable_generics = true;
+        assert_eq!(registry.callable_specialization(&different_mode), None);
+        registry.register_module_identity(
+            telos_semantic::metadata::stable_identity::from_stable_module(&decl_ref.module).unwrap(),
+            decl_ref.module.clone(),
+        );
+        assert_eq!(registry.callable_specialization(&key), None);
+
+        #[cfg(feature = "perf-observability")]
+        {
+            use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
+            use telos_type_meta::generic::{GenericSignatureRecord, GenericSignatureRecordId, StableTypeParameterOwnerRef};
+            // Exercise the actual specialization entry, not merely the cache
+            // data structure. A kernel VM isolates this from Universe startup.
+            let mut vm = crate::vm::VM::new_kernel();
+            let parameter = StableTypeParameterRef {
+                owner: StableTypeParameterOwnerRef::Callable(callable_ref.clone()),
+                index: 0,
+            };
+            let mut generic_bundle = (*bundle).clone();
+            generic_bundle.generic_signatures = Box::new([GenericSignatureRecord {
+                owner: parameter.owner.clone(),
+                parameters: Box::new([parameter.clone()]),
+                constraints: Box::new([]),
+            }]);
+            generic_bundle.callables[0].generic_signature = Some(GenericSignatureRecordId(0));
+            let mut child_decl = decl_ref.clone();
+            child_decl.path = Box::new(["Child".into()]);
+            let mut other_child_decl = decl_ref.clone();
+            other_child_decl.path = Box::new(["OtherChild".into()]);
+            let mut declarations = generic_bundle.declarations.to_vec();
+            let mut child_record = declarations[0].clone();
+            child_record.declaration = child_decl.clone();
+            declarations.push(child_record.clone());
+            child_record.declaration = other_child_decl.clone();
+            declarations.push(child_record);
+            generic_bundle.declarations = declarations.into_boxed_slice();
+            let pool = vm.typing_registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), Arc::new(generic_bundle)));
+            let argument = vm.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into()));
+            let recorder = PerfRecorder::new(PerfRunMetadata::new("runtime-specialization-reuse", ObservabilityLevel::Summary));
+            let installed = recorder.context().install_current_thread();
+            let first = crate::typing::runtime_conformance::specialize_callable_ref_environment(
+                &mut vm, pool, callable_meta.record, None, &[argument], true, "specialization counter regression"
+            ).unwrap();
+            assert_ne!(first.type_environment, RuntimeTypeEnvironmentId::EMPTY);
+            assert_eq!(first.type_env.get(&parameter), Some(argument));
+            for _ in 0..100 {
+                let next = crate::typing::runtime_conformance::specialize_callable_ref_environment(
+                    &mut vm, pool, callable_meta.record, None, &[argument], true, "specialization counter regression"
+                ).unwrap();
+                assert_eq!(next.type_environment, first.type_environment);
+            }
+            drop(installed);
+            let report = recorder.report();
+            let counter = |key| report.counters.get(&key).copied().unwrap_or(0);
+            assert_eq!(counter(PerfCounter::RuntimeSpecializationRequests), 101);
+            assert_eq!(counter(PerfCounter::RuntimeSpecializationCacheHits), 100);
+            assert_eq!(counter(PerfCounter::RuntimeSpecializationCacheMisses), 1);
+            assert_eq!(counter(PerfCounter::RuntimeTypeEnvironmentInternRequests), 1);
+            assert_eq!(counter(PerfCounter::RuntimeTypeEnvironmentEntriesCreated), 1);
+            assert_eq!(counter(PerfCounter::RuntimeTypeAdapterConstructions), 0);
+            assert_eq!(counter(PerfCounter::RuntimeHierarchyBuilds), 0);
+            println!("specialization reuse: 101 requests, 100 hits, 1 miss, 1 intern, 1 entry, 0 adapters, 0 hierarchy builds");
+
+            // Two receiver misses share one metadata baseline; the warmed
+            // receiver result must be checked against its live superclass edge.
+            let parent_class = vm.heap.alloc_class(crate::heap::ClassObject::bare("MyClass"));
+            let child_class = vm.heap.alloc_class(crate::heap::ClassObject::bare("Child"));
+            let other_class = vm.heap.alloc_class(crate::heap::ClassObject::bare("OtherChild"));
+            vm.heap.class_mut(child_class).set_superclass(Some(parent_class));
+            vm.heap.class_mut(other_class).set_superclass(Some(parent_class));
+            vm.typing_registry.register_nominal_binding(decl_ref.clone(), parent_class);
+            vm.typing_registry.register_nominal_binding(child_decl, child_class);
+            vm.typing_registry.register_nominal_binding(other_child_decl, other_class);
+            let first_receiver = vm.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class: child_class });
+            let second_receiver = vm.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class: other_class });
+            let recorder = PerfRecorder::new(PerfRunMetadata::new("metadata-receiver-reuse", ObservabilityLevel::Summary));
+            let installed = recorder.context().install_current_thread();
+            let invoke = |vm: &mut crate::vm::VM, receiver| {
+                crate::typing::runtime_conformance::specialize_callable_ref_environment(
+                    vm, pool, callable_meta.record, Some(receiver), &[argument], true, "receiver cache regression"
+                )
+            };
+            invoke(&mut vm, first_receiver).unwrap();
+            invoke(&mut vm, second_receiver).unwrap();
+            invoke(&mut vm, first_receiver).unwrap();
+            vm.heap.class_mut(child_class).set_superclass(None);
+            assert!(invoke(&mut vm, first_receiver).is_err());
+            vm.heap.class_mut(child_class).set_superclass(Some(parent_class));
+            invoke(&mut vm, first_receiver).unwrap();
+            drop(installed);
+            let report = recorder.report();
+            let counter = |key| report.counters.get(&key).copied().unwrap_or(0);
+            assert_eq!(counter(PerfCounter::RuntimeSpecializationRequests), 5);
+            assert_eq!(counter(PerfCounter::RuntimeSpecializationCacheHits), 2);
+            assert_eq!(counter(PerfCounter::RuntimeSpecializationCacheMisses), 3);
+            assert_eq!(counter(PerfCounter::RuntimeHierarchyBuilds), 1);
+
+        }
     }
 }

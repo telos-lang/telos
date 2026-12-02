@@ -59,6 +59,45 @@ fn pat_ctx_06_required_destructuring_uses_shared_emitter() {
 }
 
 #[test]
+fn pat_ctx_type_pattern_match_uses_certified_runtime_membership() {
+    let source = r#"
+fn classify(_ value: Any) -> Int { match value { n is Int => n + 1 _ => 0 } }
+let result = classify(42)
+let miss = classify("text")
+"#;
+    let (vm, module) = run_inline(source).expect("type-pattern match should execute");
+    assert_eq!(slot(&vm, module, "result"), Some(Value::int(43)));
+    assert_eq!(slot(&vm, module, "miss"), Some(Value::int(0)));
+}
+
+#[test]
+fn pat_ctx_type_pattern_and_expression_membership_agree() {
+    let source = r#"
+fn expression(_ value: Any) -> Bool { value is Int }
+fn pattern(_ value: Any) -> Bool { match value { n is Int => true _ => false } }
+let hits = expression(42) == pattern(42)
+let misses = expression("text") == pattern("text")
+let result = if hits and misses { 1 } else { 0 }
+"#;
+    let (vm, module) = run_inline(source).expect("paired expression and pattern membership should execute");
+    assert_eq!(slot(&vm, module, "result"), Some(Value::int(1)));
+}
+
+#[test]
+fn pat_ctx_type_pattern_if_let_commits_narrowed_binding() {
+    let source = "let value: Any = 42\nlet result = if let n is Int = value { n } else { 0 }\n";
+    let (vm, module) = run_inline(source).expect("type-pattern if-let should execute");
+    assert_eq!(slot(&vm, module, "result"), Some(Value::int(42)));
+}
+
+#[test]
+fn pat_ctx_type_pattern_while_let_tests_each_iteration() {
+    let source = "let mut value: Any = 42\nlet mut result = 0\nwhile let n is Int = value { result = n\n value = \"done\" }\n";
+    let (vm, module) = run_inline(source).expect("type-pattern while-let should execute");
+    assert_eq!(slot(&vm, module, "result"), Some(Value::int(42)));
+}
+
+#[test]
 fn pat_ctx_07_for_pattern_binds_each_item() {
     let source = "let mut total = 0\nfor value in [1, 2, 3] { total = total + value }\n";
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("for-pattern fixture should compile");

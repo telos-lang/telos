@@ -1430,10 +1430,7 @@ fn partial_type_lambda_application_can_be_applied_again() {
     let reduced = env.store.apply_type_form(residual, &[string_ty]).unwrap();
     let expected = env
         .store
-        .apply_type_form(
-            env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap(),
-            &[int_ty],
-        )
+        .apply_type_form(env.declarations.form(&universe_declaration(UniverseKey::List)).unwrap(), &[int_ty])
         .unwrap();
     assert_eq!(reduced, expected, "residual application must preserve substituted outer argument");
 }
@@ -1456,8 +1453,14 @@ fn partially_applied_map_has_residual_constructor_kind() {
 fn canonical_record_bootstrap_and_contextual_binder_select_same_parameter() {
     let mut env = setup();
     let record = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().record.clone();
-    let header = env.declarations.get(&record).expect("Record declaration")
-        .generic_binder_header.as_ref().expect("Record binder header").clone();
+    let header = env
+        .declarations
+        .get(&record)
+        .expect("Record declaration")
+        .generic_binder_header
+        .as_ref()
+        .expect("Record binder header")
+        .clone();
     assert_eq!(header.parameter_kinds.as_ref(), &[KindId::RECORD_ROW]);
     assert_eq!(header.parameter_modes.as_ref(), &[GenericParameterMode::LabeledPack]);
     let params = [telos_ast::ast::GenericParameterSyntax {
@@ -1941,9 +1944,9 @@ fn labeled_pack_application_preserves_order_through_partial_and_scoped_applicati
     let declaration = DeclarationId::new(env.module.clone(), "OrderedFamily".into());
     let owner = TypeParameterOwner::Declaration(declaration.clone());
     let fixed = env.store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
-    let labeled = env.store.intern_type_parameter(
-        TypeParameterData::new(owner.clone(), 1, "Ps", KindId::LABELED_TYPE_PACK).with_mode(GenericParameterMode::LabeledPack),
-    );
+    let labeled = env
+        .store
+        .intern_type_parameter(TypeParameterData::new(owner.clone(), 1, "Ps", KindId::LABELED_TYPE_PACK).with_mode(GenericParameterMode::LabeledPack));
     let signature = GenericSignature::new(owner, vec![fixed, labeled].into_boxed_slice())
         .with_parameter_modes(vec![GenericParameterMode::Single, GenericParameterMode::LabeledPack].into_boxed_slice());
     let kind = env.store.arrow_kind_for_parameters(&[fixed, labeled], KindId::TYPE);
@@ -1963,14 +1966,38 @@ fn labeled_pack_application_preserves_order_through_partial_and_scoped_applicati
 
     let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
     let string = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
-    let pack = env.store.labeled_type_pack(vec![
-        LabeledTypePackElement { label: "z".into(), element: int },
-        LabeledTypePackElement { label: "a".into(), element: string },
-    ].into_boxed_slice()).unwrap();
-    let reversed = env.store.labeled_type_pack(vec![
-        LabeledTypePackElement { label: "a".into(), element: string },
-        LabeledTypePackElement { label: "z".into(), element: int },
-    ].into_boxed_slice()).unwrap();
+    let pack = env
+        .store
+        .labeled_type_pack(
+            vec![
+                LabeledTypePackElement {
+                    label: "z".into(),
+                    element: int,
+                },
+                LabeledTypePackElement {
+                    label: "a".into(),
+                    element: string,
+                },
+            ]
+            .into_boxed_slice(),
+        )
+        .unwrap();
+    let reversed = env
+        .store
+        .labeled_type_pack(
+            vec![
+                LabeledTypePackElement {
+                    label: "a".into(),
+                    element: string,
+                },
+                LabeledTypePackElement {
+                    label: "z".into(),
+                    element: int,
+                },
+            ]
+            .into_boxed_slice(),
+        )
+        .unwrap();
 
     assert_ne!(pack, reversed, "labeled packs are ordered");
     let partial = env.store.apply_type_form(form, &[int]).unwrap();
@@ -2000,10 +2027,9 @@ fn labeled_pack_application_preserves_order_through_partial_and_scoped_applicati
         application(reference("F"), vec![reference("Ps")]),
     );
     let mut diagnostics = Vec::new();
-    let TypeFormResolution::Ready(higher_order) = telos_semantic::types::annotation::resolve_type_form(
-        &mut env.store, &env.declarations, &env.resolver, &env.site,
-        &higher_order, &mut diagnostics,
-    ) else {
+    let TypeFormResolution::Ready(higher_order) =
+        telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &higher_order, &mut diagnostics)
+    else {
         panic!("expected higher-order aggregate application: {diagnostics:?}");
     };
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -2021,8 +2047,16 @@ fn labeled_pack_application_preserves_order_through_partial_and_scoped_applicati
                     operand: TypeAnnotation {
                         expr: TypeAnnotationExpr::Tuple {
                             elements: vec![
-                                telos_ast::ast::TypeTupleItem::Element(TypeTupleElement { label: Some("z".into()), ty: reference("T"), range: RANGE }),
-                                telos_ast::ast::TypeTupleItem::Element(TypeTupleElement { label: Some("a".into()), ty: reference("String"), range: RANGE }),
+                                telos_ast::ast::TypeTupleItem::Element(TypeTupleElement {
+                                    label: Some("z".into()),
+                                    ty: reference("T"),
+                                    range: RANGE,
+                                }),
+                                telos_ast::ast::TypeTupleItem::Element(TypeTupleElement {
+                                    label: Some("a".into()),
+                                    ty: reference("String"),
+                                    range: RANGE,
+                                }),
                             ],
                             range: RANGE,
                         },
@@ -2037,8 +2071,12 @@ fn labeled_pack_application_preserves_order_through_partial_and_scoped_applicati
     };
     let mut diagnostics = Vec::new();
     let TypeFormResolution::Ready(lambda) = telos_semantic::types::annotation::resolve_type_form(
-        &mut env.store, &env.declarations, &env.resolver, &env.site,
-        &type_lambda(&["T"], application), &mut diagnostics,
+        &mut env.store,
+        &env.declarations,
+        &env.resolver,
+        &env.site,
+        &type_lambda(&["T"], application),
+        &mut diagnostics,
     ) else {
         panic!("expected scoped labeled pack application: {diagnostics:?}");
     };

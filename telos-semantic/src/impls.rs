@@ -162,7 +162,6 @@ impl EffectiveWitnessRouteCandidate {
             conditional_domain: self.conditional_domain.clone(),
         }
     }
-
 }
 
 /// Fingerprintable result of one exact inherent-witness route lookup.
@@ -206,8 +205,7 @@ pub fn resolve_effective_inherent_witness_route(
 ) -> Result<EffectiveWitnessRouteFact, EffectiveWitnessRouteTerminal> {
     // The first candidate that is not proven `NotApplicable` decides the
     // selector, so a terminal state blocks every lower-precedence candidate.
-    let conditional =
-        receiver_effective_conditional_members_with_outcomes(store, hierarchy, dispatch, receiver_type, lookup_owner, side, ambient_constraints);
+    let conditional = receiver_effective_conditional_members_with_outcomes(store, hierarchy, dispatch, receiver_type, lookup_owner, side, ambient_constraints);
     if let Some((owner, member, applicability)) = conditional
         .into_iter()
         .find(|(_, member, _)| member.callable.selector == *selector && member.callable.side == side)
@@ -227,12 +225,8 @@ pub fn resolve_effective_inherent_witness_route(
                 Ok(EffectiveWitnessRouteFact::Candidate(candidate))
             }
             ImplApplicabilityResult::Cancelled => Err(EffectiveWitnessRouteTerminal::Cancelled),
-            ImplApplicabilityResult::BudgetExceeded(report) => {
-                Err(EffectiveWitnessRouteTerminal::BudgetExceeded(report))
-            }
-            ImplApplicabilityResult::InternalFailure(message) => {
-                Err(EffectiveWitnessRouteTerminal::InternalFailure(message.into_boxed_str()))
-            }
+            ImplApplicabilityResult::BudgetExceeded(report) => Err(EffectiveWitnessRouteTerminal::BudgetExceeded(report)),
+            ImplApplicabilityResult::InternalFailure(message) => Err(EffectiveWitnessRouteTerminal::InternalFailure(message.into_boxed_str())),
             terminal => Ok(EffectiveWitnessRouteFact::Deferred {
                 candidate,
                 state: applicability_to_completeness(terminal),
@@ -689,13 +683,7 @@ impl ConformanceAdmissionProduct {
     ) -> Self {
         heads.sort();
         heads.dedup();
-        let fingerprint = Self::fingerprint_parts(
-            &source_impl,
-            &heads,
-            &invalid_requirements,
-            &invalid_members,
-            &associated_type_plans,
-        );
+        let fingerprint = Self::fingerprint_parts(&source_impl, &heads, &invalid_requirements, &invalid_members, &associated_type_plans);
         Self {
             source_impl,
             heads: heads.into_boxed_slice(),
@@ -742,11 +730,7 @@ impl ConformanceAdmissionFacts {
                 .filter(|(head, _)| head_set.contains(*head))
                 .map(|(head, requirements)| (head.clone(), requirements.clone()))
                 .collect();
-            let product_invalid_members = invalid_members
-                .iter()
-                .filter(|head| head_set.contains(*head))
-                .cloned()
-                .collect();
+            let product_invalid_members = invalid_members.iter().filter(|head| head_set.contains(*head)).cloned().collect();
             let product_associated_type_plans = associated_type_plans
                 .iter()
                 .filter(|(head, _)| head_set.contains(*head))
@@ -775,15 +759,17 @@ impl ConformanceAdmissionFacts {
     pub fn invalid_requirements(&self) -> BTreeMap<ConformanceHeadId, BTreeSet<crate::traits::TraitRequirementId>> {
         self.by_impl
             .values()
-            .flat_map(|product| product.invalid_requirements.iter().map(|(head, requirements)| (head.clone(), requirements.clone())))
+            .flat_map(|product| {
+                product
+                    .invalid_requirements
+                    .iter()
+                    .map(|(head, requirements)| (head.clone(), requirements.clone()))
+            })
             .collect()
     }
 
     pub fn invalid_members(&self) -> BTreeSet<ConformanceHeadId> {
-        self.by_impl
-            .values()
-            .flat_map(|product| product.invalid_members.iter().cloned())
-            .collect()
+        self.by_impl.values().flat_map(|product| product.invalid_members.iter().cloned()).collect()
     }
 
     pub fn associated_type_plans(&self) -> BTreeMap<ConformanceHeadId, ConformanceAssociatedTypePlan> {
@@ -3505,7 +3491,11 @@ fn specialize_inherent_applicability(
     environment: &TypeEnvironment,
 ) -> InherentImplSpecialization {
     let materialize = |store: &mut TypeStore, ty| crate::types::environment::TypeView::new(ty, environment.clone()).materialize(store);
-    let bindings = applicability.bindings.iter().map(|(&parameter, &ty)| (parameter, materialize(store, ty))).collect();
+    let bindings = applicability
+        .bindings
+        .iter()
+        .map(|(&parameter, &ty)| (parameter, materialize(store, ty)))
+        .collect();
     let mut specialized_environment = TypeEnvironment::new();
     for (&parameter, &ty) in &applicability.environment.bindings {
         let specialized = materialize(store, ty);
@@ -3797,7 +3787,9 @@ fn occurs_in_conformance_binding(store: &TypeStore, parameter: TypeParameterId, 
                 })
         }
         TypeData::ExactCase { enum_type, .. } => occurs_in_conformance_binding(store, parameter, *enum_type, bindings),
-        TypeData::Union(members) => members.iter().any(|&member| occurs_in_conformance_binding(store, parameter, member, bindings)),
+        TypeData::Union(members) | TypeData::Intersection(members) => {
+            members.iter().any(|&member| occurs_in_conformance_binding(store, parameter, member, bindings))
+        }
         TypeData::Tuple(elements) => elements
             .elements
             .iter()
@@ -3885,8 +3877,7 @@ fn match_conformance_argument(
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
     match (left, right) {
-        (StaticArgument::Term(left), StaticArgument::Term(right)) =>
-            match_conformance_head_with_mode(store, left, right, mode, bindings),
+        (StaticArgument::Term(left), StaticArgument::Term(right)) => match_conformance_head_with_mode(store, left, right, mode, bindings),
         (StaticArgument::Term(term), StaticArgument::Value(value)) => {
             let TypeData::Parameter(parameter) = *store.get(term) else {
                 return matches!(store.get(term), TypeData::Exact(actual) if *actual == value);
@@ -4512,9 +4503,9 @@ pub fn resolve_conformance_head(
                 ty
             }
             GenericArgumentSyntax::Value(expression) => {
-                let TypeFormationOutcome::Ready(ty) = crate::types::annotation::resolve_trait_literal_argument(
-                    ctx.store, parameter, expression, &mut diagnostics, &ctx.current_module,
-                ) else {
+                let TypeFormationOutcome::Ready(ty) =
+                    crate::types::annotation::resolve_trait_literal_argument(ctx.store, parameter, expression, &mut diagnostics, &ctx.current_module)
+                else {
                     return Err(diagnostics);
                 };
                 ty
@@ -4826,6 +4817,12 @@ pub struct InherentMemberContribution {
     pub visibility: MemberVisibility,
     pub source_member: usize,
     pub is_requirement: bool,
+    /// Whether this source contribution owns executable body authority. A
+    /// canonical classless intrinsic type may publish a `const native`
+    /// facade without a Telos body or ordinary native-surface row; such a
+    /// declaration contributes its checked callable surface but deliberately
+    /// does not synthesize a source definition.
+    pub has_executable_body_authority: bool,
     /// Portable authority for how this contributed callable body is obtained.
     pub body_provenance: CallableDefinitionBodyProvenance,
 }
@@ -5262,6 +5259,11 @@ pub struct EffectiveSurfaceProduct {
     /// entries. These have no source body definition but remain canonical
     /// callable signatures for semantic consumers.
     pub native_anchors: BTreeMap<CallableId, CallableSemanticSignature>,
+    /// Conflict-admitted semantic signatures for source-owned members that
+    /// intentionally publish a dispatch surface without executable source-body
+    /// authority or a native-catalog identity. Canonical classless intrinsic
+    /// type facades use this path.
+    pub surface_only_signatures: BTreeMap<CallableId, CallableSemanticSignature>,
     pub generated_data_getters: BTreeMap<CallableId, CallableSemanticSignature>,
     pub diagnostics: Arc<[SemanticDiagnostic]>,
 }
@@ -5280,6 +5282,7 @@ impl EffectiveSurfaceProduct {
             conditional_members,
             definitions,
             native_anchors: BTreeMap::new(),
+            surface_only_signatures: BTreeMap::new(),
             generated_data_getters: BTreeMap::new(),
             diagnostics,
         }
@@ -5309,6 +5312,7 @@ pub fn build_effective_surface(
     let mut conditional_members = ConditionalInherentMemberSet::new(Some(InherentImplTarget::Declaration(owner.clone())));
     let mut definitions = BTreeMap::new();
     let mut native_anchors = BTreeMap::new();
+    let mut surface_only_signatures = BTreeMap::new();
     let mut generated_data_getters = BTreeMap::new();
 
     let mut native_anchor_counts = HashMap::<telos_native_surface::NativeSurfaceId, usize>::new();
@@ -5346,7 +5350,7 @@ pub fn build_effective_surface(
     // normal instance getter with a canonical definition and projection body.
     if let Some(info) = data_info.filter(|info| info.static_data.is_none()) {
         for component in &info.components {
-            if component.local_name.starts_with('_') {
+            if !component.is_projectable() {
                 continue;
             }
             if let Ok(selector) = Selector::getter(component.local_name.as_ref()) {
@@ -5606,9 +5610,11 @@ pub fn build_effective_surface(
             if let Some(native_id) = member.signature.native_id {
                 debug_assert_eq!(native_anchor_counts.get(&native_id).copied(), Some(1));
                 native_anchors.insert(callable_id.clone(), member.signature.clone());
+            } else if !member.is_requirement && !member.has_executable_body_authority {
+                surface_only_signatures.insert(callable_id.clone(), member.signature.clone());
             }
 
-            if !member.is_requirement && member.signature.native_id.is_none() {
+            if !member.is_requirement && member.signature.native_id.is_none() && member.has_executable_body_authority {
                 definitions.insert(
                     callable_id.clone(),
                     EffectiveCallableDefinition {
@@ -5634,6 +5640,7 @@ pub fn build_effective_surface(
         conditional_members: Arc::new(conditional_members),
         definitions,
         native_anchors,
+        surface_only_signatures,
         generated_data_getters,
         diagnostics: Arc::from(diagnostics.into_boxed_slice()),
     }
@@ -5662,7 +5669,7 @@ pub fn collect_impl_params_in_type(store: &TypeStore, ty: TypeId, impl_id: &Impl
         TypeData::ExactCase { enum_type, .. } => {
             collect_impl_params_in_type(store, *enum_type, impl_id, out);
         }
-        TypeData::Union(members) => {
+        TypeData::Union(members) | TypeData::Intersection(members) => {
             for &m in members.iter() {
                 collect_impl_params_in_type(store, m, impl_id, out);
             }
@@ -5861,7 +5868,7 @@ fn contains_unresolved_applicability_type(store: &TypeStore, ty: TypeId) -> bool
                 })
         }
         TypeData::ExactCase { enum_type, .. } => contains_unresolved_applicability_type(store, *enum_type),
-        TypeData::Union(members) => members.iter().any(|&member| contains_unresolved_applicability_type(store, member)),
+        TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&member| contains_unresolved_applicability_type(store, member)),
         TypeData::Tuple(elements) => elements
             .elements
             .iter()
@@ -7255,6 +7262,25 @@ pub fn type_contains_impl_param(store: &TypeStore, ty: TypeId, impl_id: &ImplId)
     !parameters.is_empty()
 }
 
+/// Whether a bodyless `const native` member is a canonical classless
+/// intrinsic-type facade. These declarations publish semantic callable
+/// surfaces, but no Telos source body exists for them. They are privileged to
+/// the Universe and fail closed at execution unless a compiler/runtime
+/// implementation owns the selected operation.
+fn is_classless_intrinsic_const_native_facade(ctx: &CheckingContext<'_>, declaration: &DeclarationId, syntax: &CallableSyntaxRef<'_>) -> bool {
+    if !ctx.current_module.project.is_universe()
+        || syntax.has_body()
+        || !syntax.is_const()
+        || syntax.implementation() != telos_common::modifier::ImplementationKind::Native
+    {
+        return false;
+    }
+    ctx.declarations.get(declaration).is_some_and(|info| {
+        info.class_object_type.is_none()
+            && matches!(ctx.store.get(info.form), crate::types::store::TypeData::Nominal { declaration: owner } if owner == declaration)
+    })
+}
+
 /// Finds the exact-signature catalog row for a bodyless `native` inherent
 /// member whose catalog callable carries no usable type information.
 ///
@@ -7450,7 +7476,10 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
     // target resolves, so this cannot be decided from the impl syntax alone.
     let is_class_target = match &resolved_target.target {
         InherentImplTarget::Declaration(decl_id) => {
-            ctx.data_info(decl_id).is_none() && ctx.enum_info(decl_id).is_none() && structural_behavior_family(ctx.store, resolved_target.target_type).is_none()
+            ctx.declarations.get(decl_id).is_some_and(|info| info.class_object_type.is_some())
+                && ctx.data_info(decl_id).is_none()
+                && ctx.enum_info(decl_id).is_none()
+                && structural_behavior_family(ctx.store, resolved_target.target_type).is_none()
         }
         InherentImplTarget::ExactEnumCase(_) => false,
     };
@@ -7571,6 +7600,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     visibility: delegated_member_visibility(&delegation.name, &delegation.attributes),
                     source_member: source_member_idx,
                     is_requirement: false,
+                    has_executable_body_authority: true,
                     body_provenance: CallableDefinitionBodyProvenance::GeneratedDelegation {
                         target_field: delegation.target_field.clone().into_boxed_str(),
                     },
@@ -7644,6 +7674,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     visibility: property.visibility,
                     source_member: source_member_idx,
                     is_requirement: false,
+                    has_executable_body_authority: true,
                     body_provenance: CallableDefinitionBodyProvenance::GeneratedDelegation {
                         target_field: product.backing_field.name.clone(),
                     },
@@ -7762,6 +7793,8 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             }
         }
 
+        let classless_intrinsic_native_facade = is_classless_intrinsic_const_native_facade(ctx, target_owner.declaration(), &syntax);
+
         let is_requirement = if is_enum_root {
             if syntax.has_body() {
                 false
@@ -7808,13 +7841,15 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                     // the host signature as ABI-erased.
                     continue;
                 }
-                diagnostics.push(SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::ImplBodylessMemberUnsupported,
-                    "bodyless member declarations in inherent impl blocks are not supported",
-                    syntax.range(),
-                ));
-                continue;
+                if !classless_intrinsic_native_facade {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::ImplBodylessMemberUnsupported,
+                        "bodyless member declarations in inherent impl blocks are not supported",
+                        syntax.range(),
+                    ));
+                    continue;
+                }
             }
             // Otherwise: a typed source member published over an untyped catalog row.
             false
@@ -7936,6 +7971,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             visibility,
             source_member: source_member_idx,
             is_requirement,
+            has_executable_body_authority: !classless_intrinsic_native_facade,
             body_provenance: CallableDefinitionBodyProvenance::SourceBody,
         });
     }
@@ -7981,16 +8017,18 @@ mod completeness_tests {
         let mut store = TypeStore::new();
         let id = impl_id();
         let classifier = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
-        let n = store.intern_type_parameter(
-            TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "N", KindId::TYPE).with_value_classifier(classifier),
-        );
-        let m = store.intern_type_parameter(
-            TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 1, "M", KindId::TYPE).with_value_classifier(classifier),
-        );
+        let n =
+            store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "N", KindId::TYPE).with_value_classifier(classifier));
+        let m =
+            store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 1, "M", KindId::TYPE).with_value_classifier(classifier));
         let n_form = store.parameter_form(n);
         let m_form = store.parameter_form(m);
-        let StaticArgument::Value(three) = store.int_argument(StaticInt::new(3.into())) else { panic!("expected exact Int") };
-        let StaticArgument::Value(four) = store.int_argument(StaticInt::new(4.into())) else { panic!("expected exact Int") };
+        let StaticArgument::Value(three) = store.int_argument(StaticInt::new(3.into())) else {
+            panic!("expected exact Int")
+        };
+        let StaticArgument::Value(four) = store.int_argument(StaticInt::new(4.into())) else {
+            panic!("expected exact Int")
+        };
         let three = store.intern_with_kind(TypeData::Exact(three), KindId::TYPE);
         let four = store.intern_with_kind(TypeData::Exact(four), KindId::TYPE);
 
@@ -8006,7 +8044,13 @@ mod completeness_tests {
         assert!(!super::match_impl_domain_head(&mut store, n_form, four, &id, &mut concrete));
         assert_eq!(concrete.get(&n), Some(&three));
         let substitution = super::ConformanceMatchMode::Directional { impl_id: &id };
-        assert!(!super::match_conformance_head_with_mode(&mut store, three, four, substitution, &mut HashMap::new()));
+        assert!(!super::match_conformance_head_with_mode(
+            &mut store,
+            three,
+            four,
+            substitution,
+            &mut HashMap::new()
+        ));
         assert!(!super::unify_conformance_head(&mut store, three, four, &mut HashMap::new()));
         assert!(super::unify_conformance_head(&mut store, n_form, three, &mut HashMap::new()));
 

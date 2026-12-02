@@ -50,7 +50,7 @@ pub enum InferenceTerm {
     },
     StaticApplication {
         definition: DeclarationId,
-        arguments: Box<[InferenceTerm]>,
+        arguments: Box<[InferenceStaticArgument]>,
         result_kind: KindId,
     },
     /// Structural static-data constructor term. Concrete terms may remain
@@ -66,6 +66,7 @@ pub enum InferenceTerm {
         enum_type: Box<InferenceTerm>,
     },
     Union(Box<[InferenceTerm]>),
+    Intersection(Box<[InferenceTerm]>),
     Tuple(Box<[InferenceTupleElement]>),
     Callable(InferenceCallable),
     Record(InferenceRecord),
@@ -400,9 +401,11 @@ fn inference_term_contains_row_variable(
         InferenceTerm::StaticData { arguments, .. } => arguments
             .iter()
             .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, var_terms, aliases, visiting)),
-        InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|nested| visit!(nested)),
+        InferenceTerm::StaticApplication { arguments, .. } => arguments
+            .iter()
+            .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, var_terms, aliases, visiting)),
         InferenceTerm::ExactCase { enum_type, .. } => visit!(enum_type),
-        InferenceTerm::Union(members) => members.iter().any(|nested| visit!(nested)),
+        InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|nested| visit!(nested)),
         InferenceTerm::Tuple(elements) => elements.iter().any(|element| visit!(&element.term)),
         InferenceTerm::Callable(callable) => callable.parameters.iter().any(|parameter| visit!(&parameter.term)) || visit!(&callable.return_type),
         InferenceTerm::Record(record) => inference_record_contains_row_variable(record, target, row_solver, var_terms, aliases, visiting),
@@ -1188,9 +1191,10 @@ impl InferenceSession {
                 arguments,
                 result_kind,
             } => {
+                let row_subst = HashMap::new();
                 let argument_terms = arguments
                     .iter()
-                    .map(|&argument| self.type_id_to_inference(argument, subst, store))
+                    .map(|argument| self.static_argument_to_inference_with_rows(argument, subst, &row_subst, store))
                     .collect::<Vec<_>>();
                 InferenceTerm::StaticApplication {
                     definition: definition.clone(),
@@ -1220,6 +1224,10 @@ impl InferenceSession {
             TypeData::Union(members) => {
                 let member_terms: Vec<InferenceTerm> = members.iter().map(|&m| self.type_id_to_inference(m, subst, store)).collect();
                 InferenceTerm::Union(member_terms.into_boxed_slice())
+            }
+            TypeData::Intersection(members) => {
+                let member_terms: Vec<InferenceTerm> = members.iter().map(|&m| self.type_id_to_inference(m, subst, store)).collect();
+                InferenceTerm::Intersection(member_terms.into_boxed_slice())
             }
             TypeData::Tuple(elems) => {
                 let elem_terms: Vec<InferenceTupleElement> = elems
@@ -1398,7 +1406,7 @@ impl InferenceSession {
             } => {
                 let argument_terms = arguments
                     .iter()
-                    .map(|&argument| self.type_id_to_inference_with_rows(argument, subst, row_subst, store))
+                    .map(|argument| self.static_argument_to_inference_with_rows(argument, subst, row_subst, store))
                     .collect::<Vec<_>>();
                 InferenceTerm::StaticApplication {
                     definition: definition.clone(),
@@ -1423,6 +1431,13 @@ impl InferenceSession {
                 enum_type: Box::new(self.type_id_to_inference_with_rows(*enum_type, subst, row_subst, store)),
             },
             TypeData::Union(members) => InferenceTerm::Union(
+                members
+                    .iter()
+                    .map(|&member| self.type_id_to_inference_with_rows(member, subst, row_subst, store))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            ),
+            TypeData::Intersection(members) => InferenceTerm::Intersection(
                 members
                     .iter()
                     .map(|&member| self.type_id_to_inference_with_rows(member, subst, row_subst, store))
@@ -1726,7 +1741,7 @@ impl InferenceSession {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|argument| self.materialize_for_expected(argument, store))
+                    .map(|argument| self.materialize_static_argument_for_expected(argument, store))
                     .collect::<Option<Vec<_>>>()?;
                 Some(store.intern_with_kind(
                     TypeData::StaticApplication {
@@ -1759,6 +1774,13 @@ impl InferenceSession {
                     .map(|member| self.materialize_for_expected(member, store))
                     .collect::<Option<Vec<_>>>()?;
                 Some(store.union(&members))
+            }
+            InferenceTerm::Intersection(members) => {
+                let members = members
+                    .iter()
+                    .map(|member| self.materialize_for_expected(member, store))
+                    .collect::<Option<Vec<_>>>()?;
+                Some(store.intersection(&members))
             }
             InferenceTerm::Tuple(elements) => {
                 let elements = elements
@@ -2463,7 +2485,7 @@ impl InferenceSession {
                 definition: definition.clone(),
                 arguments: arguments
                     .iter()
-                    .map(|argument| self.term_for_expected(argument))
+                    .map(|argument| self.static_argument_for_expected(argument))
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
                 result_kind: *result_kind,
@@ -2486,6 +2508,13 @@ impl InferenceSession {
                 enum_type: Box::new(self.term_for_expected(enum_type)),
             },
             InferenceTerm::Union(members) => InferenceTerm::Union(
+                members
+                    .iter()
+                    .map(|member| self.term_for_expected(member))
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            ),
+            InferenceTerm::Intersection(members) => InferenceTerm::Intersection(
                 members
                     .iter()
                     .map(|member| self.term_for_expected(member))
@@ -3037,7 +3066,19 @@ impl InferenceSession {
                 definition: definition.clone(),
                 arguments: arguments
                     .iter()
-                    .map(|arg| self.term_substitute_variables(arg))
+                    .map(|arg| match arg {
+                        InferenceStaticArgument::Term(t) => {
+                            if let InferenceTerm::Var(v) = t
+                                && let Some(value) = self.solved_value_for_var(*v)
+                            {
+                                return InferenceStaticArgument::Value(value);
+                            }
+                            InferenceStaticArgument::Term(self.term_substitute_variables(t))
+                        }
+                        InferenceStaticArgument::RecordRow(r) => InferenceStaticArgument::RecordRow(r.clone()),
+                        InferenceStaticArgument::DynamicType => InferenceStaticArgument::DynamicType,
+                        InferenceStaticArgument::Value(value) => InferenceStaticArgument::Value(*value),
+                    })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
                 result_kind: *result_kind,
@@ -3062,6 +3103,9 @@ impl InferenceSession {
             },
             InferenceTerm::Union(members) => {
                 InferenceTerm::Union(members.iter().map(|m| self.term_substitute_variables(m)).collect::<Vec<_>>().into_boxed_slice())
+            }
+            InferenceTerm::Intersection(members) => {
+                InferenceTerm::Intersection(members.iter().map(|m| self.term_substitute_variables(m)).collect::<Vec<_>>().into_boxed_slice())
             }
             InferenceTerm::Tuple(elems) => InferenceTerm::Tuple(
                 elems
@@ -3228,8 +3272,11 @@ impl InferenceSession {
                 InferenceStaticArgument::Term(t) => self.term_contains_projection(t),
                 InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
             }),
-            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.term_contains_projection(arg)),
-            InferenceTerm::Union(members) => members.iter().any(|m| self.term_contains_projection(m)),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| match arg {
+                InferenceStaticArgument::Term(t) => self.term_contains_projection(t),
+                InferenceStaticArgument::RecordRow(_) | InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
+            }),
+            InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|m| self.term_contains_projection(m)),
             InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.term_contains_projection(&e.term)),
             InferenceTerm::Callable(c) => c.parameters.iter().any(|p| self.term_contains_projection(&p.term)) || self.term_contains_projection(&c.return_type),
             InferenceTerm::Record(r) => r.fields.iter().any(|f| self.term_contains_projection(&f.term)),
@@ -3536,9 +3583,9 @@ impl InferenceSession {
                 self.term_has_unresolved_variables(origin) || arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument))
             }
             InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument)),
-            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|argument| self.term_has_unresolved_variables(argument)),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument)),
             InferenceTerm::ExactCase { enum_type, .. } => self.term_has_unresolved_variables(enum_type),
-            InferenceTerm::Union(members) => members.iter().any(|member| self.term_has_unresolved_variables(member)),
+            InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|member| self.term_has_unresolved_variables(member)),
             InferenceTerm::Tuple(elements) => elements.iter().any(|element| self.term_has_unresolved_variables(&element.term)),
             InferenceTerm::Callable(callable) => {
                 callable.parameters.iter().any(|parameter| self.term_has_unresolved_variables(&parameter.term))
@@ -3657,13 +3704,13 @@ impl InferenceSession {
             }
             InferenceTerm::StaticApplication { arguments, .. } => {
                 for argument in arguments.iter() {
-                    self.collect_term_variables(argument, variables);
+                    self.collect_static_argument_variables(argument, variables);
                 }
             }
             InferenceTerm::ExactCase { enum_type, .. } => {
                 self.collect_term_variables(enum_type, variables);
             }
-            InferenceTerm::Union(members) => {
+            InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => {
                 for member in members.iter() {
                     self.collect_term_variables(member, variables);
                 }
@@ -3790,13 +3837,13 @@ impl InferenceSession {
             }
             InferenceTerm::StaticApplication { arguments, .. } => {
                 for argument in arguments.iter() {
-                    self.record_term_proof_state(argument, proof.clone());
+                    self.record_static_argument_proof_state(argument, proof.clone());
                 }
             }
             InferenceTerm::ExactCase { enum_type, .. } => {
                 self.record_term_proof_state(enum_type, proof);
             }
-            InferenceTerm::Union(members) => {
+            InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => {
                 for member in members.iter() {
                     self.record_term_proof_state(member, proof.clone());
                 }
@@ -3914,13 +3961,13 @@ impl InferenceSession {
             }
             InferenceTerm::StaticApplication { arguments, .. } => {
                 for argument in arguments.iter() {
-                    self.record_term_support(argument, support);
+                    self.record_static_argument_support(argument, support);
                 }
             }
             InferenceTerm::ExactCase { enum_type, .. } => {
                 self.record_term_support(enum_type, support);
             }
-            InferenceTerm::Union(members) => {
+            InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => {
                 for member in members.iter() {
                     self.record_term_support(member, support);
                 }
@@ -4102,7 +4149,7 @@ impl InferenceSession {
                         .any(|argument| argument.as_type_id().is_some_and(|a| self.occurs_in_type(var, a, store)))
             }
             TypeData::ExactCase { enum_type, .. } => self.occurs_in_type(var, *enum_type, store),
-            TypeData::Union(members) => members.iter().any(|&m| self.occurs_in_type(var, m, store)),
+            TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| self.occurs_in_type(var, m, store)),
             TypeData::Tuple(elems) => elems.elements.iter().any(|e| self.occurs_in_type(var, e.ty, store)),
             TypeData::Record(row_id) => store.record_row(*row_id).fields.iter().any(|f| self.occurs_in_type(var, f.ty, store)),
             TypeData::Callable(c) => c.parameters.iter().any(|p| self.occurs_in_type(var, p.ty, store)) || self.occurs_in_type(var, c.return_type, store),
@@ -4125,9 +4172,9 @@ impl InferenceSession {
                 self.occurs_in_term(rep, origin) || arguments.iter().any(|argument| self.occurs_in_static_argument(rep, argument))
             }
             InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(|argument| self.occurs_in_static_argument(rep, argument)),
-            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.occurs_in_term(rep, arg)),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.occurs_in_static_argument(rep, arg)),
             InferenceTerm::ExactCase { enum_type, .. } => self.occurs_in_term(rep, enum_type),
-            InferenceTerm::Union(members) => members.iter().any(|m| self.occurs_in_term(rep, m)),
+            InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|m| self.occurs_in_term(rep, m)),
             InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.occurs_in_term(rep, &e.term)),
             InferenceTerm::Callable(c) => c.parameters.iter().any(|p| self.occurs_in_term(rep, &p.term)) || self.occurs_in_term(rep, &c.return_type),
             InferenceTerm::Record(record) => self
@@ -4202,9 +4249,9 @@ impl InferenceSession {
                 self.term_has_projection(origin, store) || arguments.iter().any(|argument| self.static_argument_has_projection(argument, store))
             }
             InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(|argument| self.static_argument_has_projection(argument, store)),
-            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.term_has_projection(arg, store)),
+            InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(|arg| self.static_argument_has_projection(arg, store)),
             InferenceTerm::ExactCase { enum_type, .. } => self.term_has_projection(enum_type, store),
-            InferenceTerm::Union(members) => members.iter().any(|m| self.term_has_projection(m, store)),
+            InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|m| self.term_has_projection(m, store)),
             InferenceTerm::Tuple(elems) => elems.iter().any(|e| self.term_has_projection(&e.term, store)),
             InferenceTerm::Callable(c) => {
                 c.parameters.iter().any(|p| self.term_has_projection(&p.term, store)) || self.term_has_projection(&c.return_type, store)
@@ -4622,7 +4669,7 @@ impl InferenceSession {
                 }
                 let mut changed = false;
                 for (left_arg, right_arg) in a1.iter().zip(a2.iter()) {
-                    changed |= self.unify_terms(left_arg, right_arg, store)?.is_changed();
+                    changed |= self.unify_static_arguments(left_arg, right_arg, left, right, store)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5181,6 +5228,22 @@ impl InferenceSession {
                 // finite arm rule once the left term is materializable.
                 Ok(SolveEffect::Unchanged)
             }
+            (sub, InferenceTerm::Intersection(members)) => {
+                // Target intersection is conjunction: T <: A & B requires
+                // both T <: A and T <: B.
+                let mut changed = false;
+                for member in members.iter() {
+                    changed |= self.subtype_terms(sub, member, store, hier)?.is_changed();
+                }
+                Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
+            }
+            (InferenceTerm::Intersection(_), _sup) => {
+                // Source intersection is disjunctive as a proof rule: one
+                // factor below the target suffices. With unresolved local
+                // terms, selecting a factor would be speculative. Defer until
+                // materialization lets the canonical relation decide.
+                Ok(SolveEffect::Unchanged)
+            }
             (InferenceTerm::StaticData { .. }, InferenceTerm::StaticData { .. }) => self.unify_terms(sub, sup, store),
             (InferenceTerm::StaticApplication { .. }, InferenceTerm::StaticApplication { .. }) => self.unify_terms(sub, sup, store),
             (
@@ -5530,7 +5593,7 @@ impl InferenceSession {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|argument| self.materialize(argument, store))
+                    .map(|argument| self.materialize_static_argument(argument, store))
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(store.intern_with_kind(
                     TypeData::StaticApplication {
@@ -5560,6 +5623,13 @@ impl InferenceSession {
                     member_tys.push(self.materialize(m, store)?);
                 }
                 Ok(store.union(&member_tys))
+            }
+            InferenceTerm::Intersection(members) => {
+                let mut member_tys = Vec::with_capacity(members.len());
+                for m in members.iter() {
+                    member_tys.push(self.materialize(m, store)?);
+                }
+                Ok(store.intersection(&member_tys))
             }
             InferenceTerm::Tuple(elems) => {
                 let mut tuple_elems = Vec::with_capacity(elems.len());
@@ -6195,6 +6265,25 @@ mod tests {
             outcome,
             InferenceOutcome::InternalFailure(InferenceFailureReason::MissingVariableMetadata { .. })
         ));
+    }
+
+    #[test]
+    fn inference_intersection_preserves_structure_and_materializes_back() {
+        let mut store = TypeStore::new();
+        let left = store.nominal(test_decl("Left"));
+        let right = store.nominal(test_decl("Right"));
+        let intersection = store.intersection(&[left, right]);
+        let session = InferenceSession::new();
+
+        let term = session.type_id_to_inference(intersection, &std::collections::HashMap::new(), &store);
+        let InferenceTerm::Intersection(members) = &term else {
+            panic!("canonical intersection must remain structural in inference: {term:?}");
+        };
+        assert_eq!(members.len(), 2);
+        assert!(members.iter().any(|member| member == &InferenceTerm::Canonical(left)));
+        assert!(members.iter().any(|member| member == &InferenceTerm::Canonical(right)));
+
+        assert_eq!(session.materialize(&term, &mut store).unwrap(), intersection);
     }
 
     #[test]

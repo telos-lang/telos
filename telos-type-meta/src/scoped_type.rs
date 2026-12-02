@@ -27,8 +27,13 @@ pub enum ScopedAnonymousRecordRemainderRef {
     Unconstrained,
     Typed(ScopedTypeNodeId),
     /// Schema v20: retain the exact key domain.
-    KeyedUnconstrained { key_type: ScopedTypeNodeId },
-    KeyedTyped { key_type: ScopedTypeNodeId, value_type: ScopedTypeNodeId },
+    KeyedUnconstrained {
+        key_type: ScopedTypeNodeId,
+    },
+    KeyedTyped {
+        key_type: ScopedTypeNodeId,
+        value_type: ScopedTypeNodeId,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

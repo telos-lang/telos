@@ -15,8 +15,8 @@ use telos_common::range::SourceRange;
 ///
 /// The private `Value::Nil` sentinel is rejected by the representation helper
 /// so it cannot enter a surface `Some` value.
-pub(crate) fn wrap_some(_vm: &mut VM, value: Value) -> Result<Value, RuntimeError> {
-    value.wrap_some()
+pub(crate) fn wrap_some(vm: &mut VM, value: Value) -> Result<Value, RuntimeError> {
+    vm.wrap_some_value(value, None)
 }
 
 /// Constructs a `Some` wrapping `args[0]` — the canonical `Some(_)` primitive.
@@ -63,7 +63,7 @@ pub fn option_match_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> V
     let some_branch = vm.stack[args.receiver_index() + 1];
     let none_branch = vm.stack[args.receiver_index() + 2];
 
-    match receiver.option_case() {
+    match vm.option_case_value(receiver) {
         OptionCase::Some(value) => {
             let receiver_idx = args.receiver_index();
             let source_range = SourceRange::default();

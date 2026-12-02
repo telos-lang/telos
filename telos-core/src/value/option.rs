@@ -58,7 +58,14 @@ impl Value {
     }
 
     /// Adds exactly one `Some` layer with a sum specialization without allocating an Option wrapper.
+    ///
+    /// Callers that may wrap an already-`Some` value MUST use [`crate::vm::VM::wrap_some_value`]
+    /// so nested specializations are preserved rather than overwritten.
     pub fn wrap_some_with_specialization(self, spec: crate::adt::RuntimeSumSpecializationId) -> Result<Self, RuntimeError> {
+        debug_assert!(
+            !self.is_some(),
+            "nested Some specialization must go through VM::wrap_some_value to preserve inner exactness"
+        );
         let wrapped = self.wrap_some()?;
         Ok(wrapped.with_some_specialization(spec))
     }

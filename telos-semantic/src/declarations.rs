@@ -263,8 +263,7 @@ pub struct DeclarationTypeTable {
     frozen: Option<Arc<BudgetedSortedMap<DeclarationId, DeclarationTypeInfo>>>,
     frozen_intrinsic_static_domains: Option<Arc<BudgetedSortedMap<DeclarationId, KindId>>>,
     frozen_intrinsic_type_owners: Option<Arc<BudgetedSortedMap<DeclarationId, IntrinsicTypeOwner>>>,
-    frozen_algebraic_static_capabilities:
-        Option<Arc<BudgetedSortedMap<DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability>>>,
+    frozen_algebraic_static_capabilities: Option<Arc<BudgetedSortedMap<DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability>>>,
     frozen_intrinsic_authority_installed: bool,
     frozen_algebraic_static_capabilities_installed: bool,
     entries: HashMap<DeclarationId, DeclarationTypeInfo>,
@@ -359,10 +358,7 @@ impl DeclarationTypeTable {
         type_owners: Vec<(DeclarationId, IntrinsicTypeOwner)>,
         allocations: &mut AllocationBudget,
     ) -> Result<(), FrozenDeclarationTypeTableError> {
-        if self.frozen_intrinsic_authority_installed
-            || self.frozen_intrinsic_static_domains.is_some()
-            || self.frozen_intrinsic_type_owners.is_some()
-        {
+        if self.frozen_intrinsic_authority_installed || self.frozen_intrinsic_static_domains.is_some() || self.frozen_intrinsic_type_owners.is_some() {
             return Err(FrozenDeclarationTypeTableError::FrozenAuthorityAlreadyInstalled);
         }
 
@@ -388,8 +384,7 @@ impl DeclarationTypeTable {
         if self.frozen_algebraic_static_capabilities_installed || self.frozen_algebraic_static_capabilities.is_some() {
             return Err(FrozenDeclarationTypeTableError::FrozenAlgebraicStaticCapabilitiesAlreadyInstalled);
         }
-        self.frozen_algebraic_static_capabilities =
-            build_frozen_algebraic_static_capabilities(capabilities, allocations)?;
+        self.frozen_algebraic_static_capabilities = build_frozen_algebraic_static_capabilities(capabilities, allocations)?;
         self.frozen_algebraic_static_capabilities_installed = true;
         Ok(())
     }
@@ -513,21 +508,14 @@ impl DeclarationTypeTable {
     /// Records the explicit source phase contract of an ordinary algebraic
     /// declaration. Re-registration by the same owner replaces the prior
     /// generation's local projection.
-    pub fn register_algebraic_static_capability(
-        &mut self,
-        declaration: DeclarationId,
-        capability: crate::algebraic_semantics::AlgebraicStaticCapability,
-    ) {
+    pub fn register_algebraic_static_capability(&mut self, declaration: DeclarationId, capability: crate::algebraic_semantics::AlgebraicStaticCapability) {
         self.algebraic_static_capabilities.insert(declaration, capability);
     }
 
     /// Returns `None` for non-algebraic declarations. This tri-state is
     /// intentional: primitive/native value classifiers such as `Int` remain
     /// governed by their own static contracts.
-    pub fn algebraic_static_capability(
-        &self,
-        declaration: &DeclarationId,
-    ) -> Option<crate::algebraic_semantics::AlgebraicStaticCapability> {
+    pub fn algebraic_static_capability(&self, declaration: &DeclarationId) -> Option<crate::algebraic_semantics::AlgebraicStaticCapability> {
         self.algebraic_static_capabilities
             .get(declaration)
             .copied()
@@ -871,10 +859,7 @@ fn build_frozen_intrinsic_static_domains(
 fn build_frozen_algebraic_static_capabilities(
     mut capabilities: Vec<(DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability)>,
     allocations: &mut AllocationBudget,
-) -> Result<
-    Option<Arc<BudgetedSortedMap<DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability>>>,
-    FrozenDeclarationTypeTableError,
-> {
+) -> Result<Option<Arc<BudgetedSortedMap<DeclarationId, crate::algebraic_semantics::AlgebraicStaticCapability>>>, FrozenDeclarationTypeTableError> {
     if capabilities.is_empty() {
         return Ok(None);
     }
@@ -1075,7 +1060,9 @@ fn source_parameter_contracts(
             let GenericConstraintSyntax::KindFact { subject, kind, .. } = constraint else {
                 continue;
             };
-            let parameter = parameters.iter().find(|p| p.name == *subject)
+            let parameter = parameters
+                .iter()
+                .find(|p| p.name == *subject)
                 .unwrap_or_else(|| panic!("canonical Universe kind fact names unknown parameter {subject}"));
             // A where classifier describes the whole parameter, not an element.
             let mut classifier = parameter.clone();
@@ -1088,27 +1075,40 @@ fn source_parameter_contracts(
         }
     }
 
-    parameters.iter().map(|parameter| {
-        let mode = GenericParameterMode::from_expansion(parameter.mode);
-        let (mut kind, mut value_classifier) = source_parameter_kind(store, parameter);
-        if let Some(&(explicit_kind, explicit_value)) = facts.get(parameter.name.as_str()) {
-            if mode == GenericParameterMode::Single {
-                if parameter.kind.is_some() {
-                    assert_eq!((kind, value_classifier), (explicit_kind, explicit_value),
-                        "conflicting canonical Universe binder and where classifier for {}", parameter.name);
+    parameters
+        .iter()
+        .map(|parameter| {
+            let mode = GenericParameterMode::from_expansion(parameter.mode);
+            let (mut kind, mut value_classifier) = source_parameter_kind(store, parameter);
+            if let Some(&(explicit_kind, explicit_value)) = facts.get(parameter.name.as_str()) {
+                if mode == GenericParameterMode::Single {
+                    if parameter.kind.is_some() {
+                        assert_eq!(
+                            (kind, value_classifier),
+                            (explicit_kind, explicit_value),
+                            "conflicting canonical Universe binder and where classifier for {}",
+                            parameter.name
+                        );
+                    }
+                    kind = explicit_kind;
+                    value_classifier = explicit_value;
+                } else {
+                    assert!(
+                        explicit_value.is_none(),
+                        "canonical Universe rest parameter {} requires an aggregate kind fact, not a value type",
+                        parameter.name
+                    );
+                    kind = explicit_kind;
                 }
-                kind = explicit_kind;
-                value_classifier = explicit_value;
-            } else {
-                assert!(explicit_value.is_none(),
-                    "canonical Universe rest parameter {} requires an aggregate kind fact, not a value type", parameter.name);
-                kind = explicit_kind;
             }
-        }
-        assert!(crate::types::parameter::expansion_mode_accepts_kind(mode, kind),
-            "canonical Universe binder {} has an incompatible aggregate kind {kind:?}", parameter.name);
-        (kind, value_classifier, mode)
-    }).collect()
+            assert!(
+                crate::types::parameter::expansion_mode_accepts_kind(mode, kind),
+                "canonical Universe binder {} has an incompatible aggregate kind {kind:?}",
+                parameter.name
+            );
+            (kind, value_classifier, mode)
+        })
+        .collect()
 }
 
 fn insert_source_nominal(
@@ -1237,7 +1237,13 @@ pub fn bootstrap_universe_declarations_with_provider(
                 Statement::Class(class_def) => {
                     source_nominals.insert((module.clone(), class_def.name.clone()));
                     let declaration = source_declaration_identity(&module, &class_def.name, universe_resolver);
-                    insert_source_nominal(&mut table, store, declaration.clone(), &class_def.generic_parameters, class_def.where_clause.as_ref());
+                    insert_source_nominal(
+                        &mut table,
+                        store,
+                        declaration.clone(),
+                        &class_def.generic_parameters,
+                        class_def.where_clause.as_ref(),
+                    );
                     if let Some(binding) = intrinsic_binding_for_source(&module, &class_def.name) {
                         table.register_intrinsic_semantic_form(&declaration, binding.semantic_form);
                         if let Some(owner) = binding.runtime_owner {
@@ -1270,7 +1276,13 @@ pub fn bootstrap_universe_declarations_with_provider(
                             }
                         } else if let Some(binding) = intrinsic_binding_for_source(&module, &data_def.name) {
                             source_nominals.insert((module.clone(), data_def.name.clone()));
-                            insert_source_nominal(&mut table, store, declaration.clone(), &data_def.generic_parameters, data_def.where_clause.as_ref());
+                            insert_source_nominal(
+                                &mut table,
+                                store,
+                                declaration.clone(),
+                                &data_def.generic_parameters,
+                                data_def.where_clause.as_ref(),
+                            );
                             let semantic_registered = table.register_intrinsic_semantic_form(&declaration, binding.semantic_form);
                             let owner_registered = binding
                                 .runtime_owner
@@ -1278,7 +1290,13 @@ pub fn bootstrap_universe_declarations_with_provider(
                             debug_assert!(semantic_registered && owner_registered, "intrinsic data shell projections were just registered");
                         } else {
                             source_nominals.insert((module.clone(), data_def.name.clone()));
-                            insert_source_nominal(&mut table, store, declaration.clone(), &data_def.generic_parameters, data_def.where_clause.as_ref());
+                            insert_source_nominal(
+                                &mut table,
+                                store,
+                                declaration.clone(),
+                                &data_def.generic_parameters,
+                                data_def.where_clause.as_ref(),
+                            );
                             let structural_module = source_module_id(&["reflect", "structural"]);
                             if module.eq(&structural_module) && data_def.name == "UnorderedShape" {
                                 table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::UnorderedShape);
@@ -1301,7 +1319,14 @@ pub fn bootstrap_universe_declarations_with_provider(
                                 type_def.name
                             ),
                         });
-                    insert_source_classless_intrinsic_type(&mut table, store, declaration, &type_def.generic_parameters(), type_def.where_clause.as_ref(), result_kind);
+                    insert_source_classless_intrinsic_type(
+                        &mut table,
+                        store,
+                        declaration,
+                        &type_def.generic_parameters(),
+                        type_def.where_clause.as_ref(),
+                        result_kind,
+                    );
                 }
                 _ => {}
             }
@@ -1461,8 +1486,8 @@ mod tests {
     #[test]
     fn canonical_intrinsic_owner_registration_rejects_wrong_source_declaration() {
         let mut table = DeclarationTypeTable::new();
-        let expected = crate::types::type_member::canonical_structural_owner_declaration(IntrinsicTypeOwner::Record)
-            .expect("Record has a canonical owner declaration");
+        let expected =
+            crate::types::type_member::canonical_structural_owner_declaration(IntrinsicTypeOwner::Record).expect("Record has a canonical owner declaration");
         let wrong = DeclarationId::new(ModuleId::universe_root(), "ForgedRecord".into());
 
         let result = table.try_register_intrinsic_type_owner(wrong.clone(), IntrinsicTypeOwner::Record);
@@ -1484,8 +1509,8 @@ mod tests {
         let mut allocations = AllocationBudget::new(64 * 1024);
         let domain_decl = crate::core_surface::StructuralDomainUniverseIds::canonical().type_pack.clone();
         let wrong_record = DeclarationId::new(ModuleId::universe_root(), "ForgedRecord".into());
-        let expected_record = crate::types::type_member::canonical_structural_owner_declaration(IntrinsicTypeOwner::Record)
-            .expect("Record has a canonical owner declaration");
+        let expected_record =
+            crate::types::type_member::canonical_structural_owner_declaration(IntrinsicTypeOwner::Record).expect("Record has a canonical owner declaration");
 
         let failed = table.install_frozen_intrinsic_authority_with_allocation_budget(
             vec![(domain_decl.clone(), KindId::TYPE_PACK)],
@@ -1524,9 +1549,6 @@ mod tests {
             .install_frozen_intrinsic_authority_with_allocation_budget(vec![], vec![], &mut allocations)
             .expect("empty frozen install succeeds once");
         let empty_second = empty_first.install_frozen_intrinsic_authority_with_allocation_budget(vec![], vec![], &mut allocations);
-        assert!(matches!(
-            empty_second,
-            Err(FrozenDeclarationTypeTableError::FrozenAuthorityAlreadyInstalled)
-        ));
+        assert!(matches!(empty_second, Err(FrozenDeclarationTypeTableError::FrozenAuthorityAlreadyInstalled)));
     }
 }

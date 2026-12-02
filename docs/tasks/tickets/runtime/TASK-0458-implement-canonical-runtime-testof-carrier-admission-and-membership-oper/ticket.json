@@ -1,0 +1,21 @@
+{
+  "id": "TASK-0458",
+  "area": "runtime",
+  "title": "Implement canonical runtime TestOf carrier admission and membership operations",
+  "kind": "feature",
+  "status": "needs-triage",
+  "severity": "major",
+  "priority": "p0",
+  "owner": null,
+  "created": "2026-12-01",
+  "updated": "2026-12-01",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [],
+  "acceptance": "Provide closed proper type-value admission with complete executable membership evidence and a preserved SubtypeOf<B> bound; wire canonical asTest, admits and narrow to the same membership kernel as compiled is. Verify class objects and reified non-nominal values, invalid/unsupported targets, authority, source-free transport, and no implicit blanket Narrow witness. Runtime RHS lowering must consume this capability rather than test the upper bound.",
+  "resolution": null,
+  "verification": "unverified",
+  "blocked_reason": null,
+  "path": "tickets/runtime/TASK-0458-implement-canonical-runtime-testof-carrier-admission-and-membership-oper"
+}

@@ -6,7 +6,7 @@ from universe.record import FieldKey
 from universe.selector import Selector
 from universe.traits import Hash
 from universe.type.domain import Kind
-from universe.reflect.structural import Presence
+from universe.reflect.structural import Presence, StructuralObservation
 from .attribute import DeclarationMetadata
 from .routes import SurfaceDescriptor
 from .type_parameter import Variance
@@ -187,6 +187,9 @@ impl TypeDescriptor {
 
   /// Behavioral surface visible to `viewer`.
   native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+
+  /// Viewer-scoped structural product/sum projection.
+  native structural(viewedFrom viewer: Module) -> StructuralObservation
 
   /// Structural hash agreeing with structural descriptor equality.
   native structuralHash -> Int

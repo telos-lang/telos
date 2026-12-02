@@ -36,6 +36,9 @@ pub struct LinkedTypeResolver {
     static_constants: Arc<RwLock<Arc<crate::static_constant::StaticConstantTable>>>,
     static_values: Arc<RwLock<Arc<crate::static_value::StaticValueStore>>>,
     enum_semantics: Arc<RwLock<Arc<crate::enum_semantics::EnumSemanticTable>>>,
+    data_semantics: Arc<RwLock<Arc<crate::data_semantics::DataSemanticTable>>>,
+    hierarchy: Arc<RwLock<Option<Arc<crate::types::relation::MapTypeHierarchy>>>>,
+    callable_programs: Arc<RwLock<Option<Arc<crate::static_callable::StaticCallableProgramTable>>>>,
 }
 
 impl LinkedTypeResolver {
@@ -71,6 +74,9 @@ impl LinkedTypeResolver {
             static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
             static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
             enum_semantics: Arc::new(RwLock::new(Arc::new(crate::enum_semantics::EnumSemanticTable::new()))),
+            data_semantics: Arc::new(RwLock::new(Arc::new(crate::data_semantics::DataSemanticTable::new()))),
+            hierarchy: Arc::new(RwLock::new(None)),
+            callable_programs: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -103,6 +109,9 @@ impl LinkedTypeResolver {
             static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
             static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
             enum_semantics: Arc::new(RwLock::new(Arc::new(crate::enum_semantics::EnumSemanticTable::new()))),
+            data_semantics: Arc::new(RwLock::new(Arc::new(crate::data_semantics::DataSemanticTable::new()))),
+            hierarchy: Arc::new(RwLock::new(None)),
+            callable_programs: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -138,6 +147,9 @@ impl LinkedTypeResolver {
             static_constants: Arc::new(RwLock::new(Arc::new(crate::static_constant::StaticConstantTable::new()))),
             static_values: Arc::new(RwLock::new(Arc::new(crate::static_value::StaticValueStore::new()))),
             enum_semantics: Arc::new(RwLock::new(Arc::new(crate::enum_semantics::EnumSemanticTable::new()))),
+            data_semantics: Arc::new(RwLock::new(Arc::new(crate::data_semantics::DataSemanticTable::new()))),
+            hierarchy: Arc::new(RwLock::new(None)),
+            callable_programs: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -266,6 +278,27 @@ impl LinkedTypeResolver {
         }
     }
 
+    /// Publishes the checked data declarations for static-definition evaluation during type formation.
+    pub fn update_data_semantics(&self, data_semantics: &crate::data_semantics::DataSemanticTable) {
+        if let Ok(mut current) = self.data_semantics.write() {
+            *current = Arc::new(data_semantics.clone());
+        }
+    }
+
+    /// Publishes the class hierarchy for static-definition evaluation during type formation.
+    pub fn update_hierarchy(&self, hierarchy: &crate::types::relation::MapTypeHierarchy) {
+        if let Ok(mut current) = self.hierarchy.write() {
+            *current = Some(Arc::new(hierarchy.clone()));
+        }
+    }
+
+    /// Publishes portable static callable programs for static-definition evaluation during type formation.
+    pub fn update_static_callable_programs(&self, programs: &crate::static_callable::StaticCallableProgramTable) {
+        if let Ok(mut current) = self.callable_programs.write() {
+            *current = Some(Arc::new(programs.clone()));
+        }
+    }
+
     fn is_known_declaration(&self, decl: &DeclarationId) -> bool {
         self.known_declarations.contains(decl) || self.static_definitions.read().ok().is_some_and(|defs| defs.contains_key(decl))
     }
@@ -290,6 +323,99 @@ impl TypeResolver for LinkedTypeResolver {
 
     fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
         self.static_values.read().ok().map(|v| (**v).clone())
+    }
+
+    fn resolve_static_constant(
+        &self,
+        current_module: &ModuleId,
+        root: &str,
+        members: &[String],
+    ) -> Option<(crate::static_constant::StaticConstantId, Arc<crate::static_constant::StaticConstantProduct>)> {
+        let constants = self.static_constants.read().ok()?;
+        let lookup = |module: ModuleId, name: &str| {
+            let id = crate::static_constant::StaticConstantId::new(module, name);
+            constants.get(&id).cloned().map(|product| (id, product))
+        };
+        if members.is_empty() {
+            if let Some(found) = lookup(current_module.clone(), root) {
+                return Some(found);
+            }
+            if let Some(semantic) = &self.semantic_linked
+                && let Some(sem_mod) = semantic.modules.get(current_module)
+                && let Some(binding) = sem_mod.imports.get(root)
+                && let SymbolicImportTarget::Binding { symbol: sym, .. } = &binding.target
+                && let Some(found) = lookup(sym.module.clone(), &sym.name)
+            {
+                return Some(found);
+            }
+            if let Some(linked_mod) = self.linked_module(current_module)
+                && let Some(&import_id) = linked_mod.bindings.imports.get::<str>(root)
+                && let Some(LinkedReadSpec::Binding(sym)) = linked_mod.linked_reads.get(import_id.0 as usize)
+                && let Some(found) = lookup(sym.module.clone(), &sym.name)
+            {
+                return Some(found);
+            }
+            if let Some(semantic) = &self.semantic_linked
+                && let Some(sem_mod) = semantic.modules.get(current_module)
+                && let Some(export) = sem_mod.interface.getter_route(root)
+                && let telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol: sym, .. } = &export.target
+                && let Some(found) = lookup(sym.module.clone(), &sym.name)
+            {
+                return Some(found);
+            }
+            if let Some(linked_mod) = self.linked_module(current_module)
+                && let Some(export) = linked_mod.interface.getter_route(root)
+                && let telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol: sym, .. } = &export.target
+                && let Some(found) = lookup(sym.module.clone(), &sym.name)
+            {
+                return Some(found);
+            }
+            None
+        } else {
+            if members.len() != 1 {
+                return None;
+            }
+            let target_mod = self.resolve_module_alias(current_module, root)?;
+            if let Some(semantic) = &self.semantic_linked {
+                let export = if let Some(target) = semantic.modules.get(&target_mod) {
+                    target.interface.getter_route(&members[0])
+                } else if let Some(target) = self.linked_module(&target_mod) {
+                    target.interface.getter_route(&members[0])
+                } else {
+                    None
+                };
+                if let Some(export) = export
+                    && let telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } = &export.target
+                    && let Some(found) = lookup(symbol.module.clone(), &symbol.name)
+                {
+                    return Some(found);
+                }
+            }
+            if let Some(target) = self.linked_module(&target_mod)
+                && let Some(export) = target.interface.getter_route(&members[0])
+                && let telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } = &export.target
+                && let Some(found) = lookup(symbol.module.clone(), &symbol.name)
+            {
+                return Some(found);
+            }
+            lookup(target_mod, &members[0])
+        }
+    }
+
+    fn data_semantics_table(&self) -> Option<Arc<crate::data_semantics::DataSemanticTable>> {
+        self.data_semantics.read().ok().map(|d| Arc::clone(&*d))
+    }
+
+    fn enum_semantics_table(&self) -> Option<Arc<crate::enum_semantics::EnumSemanticTable>> {
+        self.enum_semantics.read().ok().map(|e| Arc::clone(&*e))
+    }
+
+    fn class_hierarchy(&self) -> Option<Arc<crate::types::relation::MapTypeHierarchy>> {
+        self.hierarchy.read().ok()?.clone()
+    }
+
+    fn static_callable_programs_table(&self) -> Option<Arc<crate::static_callable::StaticCallableProgramTable>> {
+        self.callable_programs.read().ok()?.clone()
     }
 
     fn resolve_associated_static_domain(&self, owner: &DeclarationId, name: &str) -> Option<crate::identity::AssociatedStaticDomainDeclarationId> {

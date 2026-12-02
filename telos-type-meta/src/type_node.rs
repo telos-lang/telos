@@ -46,8 +46,13 @@ pub enum AnonymousRecordRemainderRef {
     Unconstrained,
     Typed(TypeNodeId),
     /// Schema v20: retain the exact key domain.
-    KeyedUnconstrained { key_type: TypeNodeId },
-    KeyedTyped { key_type: TypeNodeId, value_type: TypeNodeId },
+    KeyedUnconstrained {
+        key_type: TypeNodeId,
+    },
+    KeyedTyped {
+        key_type: TypeNodeId,
+        value_type: TypeNodeId,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
@@ -204,13 +209,27 @@ pub enum TypeMemberSelectorRef {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
-pub enum SelectorKindRef { Getter, Setter, Method, SubscriptGet, SubscriptSet }
+pub enum SelectorKindRef {
+    Getter,
+    Setter,
+    Method,
+    SubscriptGet,
+    SubscriptSet,
+}
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
-pub enum SelectorKindPatternRef { AnyNamed, NamedAccessors, AnySubscript, Exact(SelectorKindRef) }
+pub enum SelectorKindPatternRef {
+    AnyNamed,
+    NamedAccessors,
+    AnySubscript,
+    Exact(SelectorKindRef),
+}
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
-pub enum SelectorSlotRef { Positional, Label(Box<str>) }
+pub enum SelectorSlotRef {
+    Positional,
+    Label(Box<str>),
+}
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub struct SelectorPatternRef {
@@ -347,6 +366,8 @@ pub enum TypeNode {
     TypeForm(crate::kind::KindNodeId),
     BoundType(u32),
     Union(Box<[TypeNodeId]>),
+    /// Canonical flat proper-type intersection. Schema v22+.
+    Intersection(Box<[TypeNodeId]>),
     Tuple(Box<[TupleElementRef]>),
     Record(Box<[RecordFieldRef]>),
     GeneralRecord(GeneralRecordTypeRef),
@@ -395,6 +416,11 @@ pub enum TypeNode {
     RecursiveSurface(SurfaceRowRef),
     /// De Bruijn index referencing an enclosing `RecursiveSurface`.
     SurfaceSelf(u32),
+    /// Exact enum variant case type (`ExactCase<Variant, Enum>`).
+    ExactCase {
+        variant: crate::identity::StableVariantRef,
+        enum_type: TypeNodeId,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

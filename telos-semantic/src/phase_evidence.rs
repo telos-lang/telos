@@ -493,7 +493,8 @@ fn add_associated_resolution_owner_requirements(
                 add_specialized_member(importer, candidate, range, requirements);
             }
         }
-        AssociatedResolutionKind::DataExpansionField { .. }
+        AssociatedResolutionKind::VariantSlotRead { .. }
+        | AssociatedResolutionKind::DataExpansionField { .. }
         | AssociatedResolutionKind::StaticDomain { .. }
         | AssociatedResolutionKind::StaticTerm { .. }
         | AssociatedResolutionKind::CallKeySelector { .. } => {}
@@ -599,6 +600,18 @@ fn add_pattern_requirements<R, S, K>(
     use crate::match_semantics::PatternResolution;
 
     match pattern {
+        PatternResolution::TypeTest(pattern) => match &pattern.classification {
+            Ok(crate::checker::type_test::TypeTestClassification::Runtime(
+                crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry { classes }
+                | crate::checker::type_test::TypeTestRuntimeEvidence::Surface { classes, .. },
+            )) => {
+                for declaration in classes.iter() {
+                    push_declaration_read_requirement(importer, declaration, range, requirements);
+                }
+            }
+            Err(_) => *complete = false,
+            _ => {}
+        },
         PatternResolution::Variant(resolved) => {
             for owner in resolved.owner_candidates.iter() {
                 push_binding_owner_requirement(importer, owner, range, telos_modules::RuntimeRequirementProducer::PatternOwner, requirements);
@@ -619,6 +632,19 @@ fn add_pattern_requirements<R, S, K>(
         PatternResolution::Or(resolved) => {
             for alternative in resolved.alternatives.iter() {
                 add_pattern_requirements(importer, range, alternative, prelude, requirements, complete);
+            }
+        }
+        PatternResolution::Product(product) => {
+            push_binding_owner_requirement(
+                importer,
+                &product.owner,
+                range,
+                telos_modules::RuntimeRequirementProducer::PatternOwner,
+                requirements,
+            );
+            add_pattern_class_requirement(importer, "Error", range, prelude, requirements, complete);
+            for field in product.fields.iter() {
+                add_pattern_requirements(importer, range, &field.child, prelude, requirements, complete);
             }
         }
         PatternResolution::Tuple(items) => {
@@ -1253,6 +1279,7 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
                 collect_pattern_syntax_roots(&entry.pattern, roots);
             }
         }
+        Pattern::QualifiedProduct { shape, .. } => collect_pattern_syntax_roots(shape, roots),
         Pattern::Variant(variant) => {
             if let telos_ast::ast::VariantPatternMode::ExactCall { arguments } | telos_ast::ast::VariantPatternMode::CallablePattern { prefix: arguments, .. } =
                 &variant.mode
@@ -1272,6 +1299,7 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
                 collect_pattern_syntax_roots(alternative, roots);
             }
         }
+        Pattern::TypeTest { target, .. } => collect_type_annotation_roots(target, roots),
         Pattern::Wildcard { .. } | Pattern::Char { .. } | Pattern::Name { .. } => {}
     }
 }
@@ -1805,12 +1833,7 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                                                 range,
                                                 &mut generated_requirements,
                                             );
-                                            push_callable_owner_requirement(
-                                                module_id,
-                                                &selection.requirement.owner.module,
-                                                range,
-                                                &mut generated_requirements,
-                                            );
+                                            push_callable_owner_requirement(module_id, &selection.requirement.owner.module, range, &mut generated_requirements);
                                         }
                                         crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
                                             push_callable_owner_requirement(module_id, &requirement.owner.module, range, &mut generated_requirements);
@@ -1822,12 +1845,7 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                                                 range,
                                                 &mut generated_requirements,
                                             );
-                                            push_callable_owner_requirement(
-                                                module_id,
-                                                &selection.requirement.owner.module,
-                                                range,
-                                                &mut generated_requirements,
-                                            );
+                                            push_callable_owner_requirement(module_id, &selection.requirement.owner.module, range, &mut generated_requirements);
                                         }
                                     }
                                 }

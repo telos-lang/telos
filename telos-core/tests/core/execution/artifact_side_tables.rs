@@ -152,6 +152,169 @@ fn structural_surface_type_test_index_out_of_bounds_fails_validation() {
 }
 
 #[test]
+fn family_restriction_site_runs_source_free_from_artifact() {
+    let (_, image, output) = run_from_artifact(
+        "family_restriction_site_pkg",
+        r#"
+from universe.callable.family import Family
+protocol IntegerTransfer {
+  transfer(_ value: Int) -> Int
+}
+class Channel {
+  init Self() {}
+  transfer(_ value: Int) -> Int { value + 1 }
+  transfer(_ value: String, limit: Int) -> String { value }
+}
+let channel = Channel()
+let broad = &channel.transfer(...)
+let restricted = broad.restrict<IntegerTransfer>()
+System.print(restricted(42))
+"#,
+    );
+    assert_eq!(
+        image.compatibility.executable_schema,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V21
+    );
+    assert!(
+        image.semantic_pools.iter().any(|pool| !pool.family_restriction_specs.is_empty()),
+        "V21 artifact must persist Family restriction scopes"
+    );
+    assert!(
+        image.prototypes.iter().any(|prototype| !prototype.family_restriction_sites.is_empty()),
+        "V21 artifact must attach restriction evidence to the exact send"
+    );
+    assert_eq!(output, "43\n");
+}
+
+#[test]
+fn tampered_family_restriction_scope_is_rejected_against_checked_q() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch dir");
+    let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    let pkg_dir = create_temp_package(
+        scratch.path(),
+        "family_restriction_tamper_pkg",
+        r#"
+from universe.callable.family import Family
+protocol IntegerTransfer { transfer(_ value: Int) -> Int }
+class Channel {
+  init Self() {}
+  transfer(_ value: Int) -> Int { value }
+  transfer(_ value: String, limit: Int) -> String { value }
+}
+let channel = Channel()
+let restricted = (&channel.transfer(...)).restrict<IntegerTransfer>()
+System.print(restricted(1))
+"#,
+    );
+    let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits)
+        .expect("build restriction artifact")
+        .bytes;
+    let edited = with_edited_executable(&built, &limits, |image| {
+        let site = image
+            .prototypes
+            .iter()
+            .find_map(|prototype| prototype.family_restriction_sites.first().map(|site| (prototype.semantics, *site)))
+            .expect("restriction site");
+        let spec = &mut image.semantic_pools[site.0.0 as usize].family_restriction_specs[site.1.spec as usize];
+        assert_eq!(spec.domains.len(), 1);
+        spec.domains[0].fixed = "transfer(_, limit: _)".into();
+    });
+    let error = match load_package_telosc_from_bytes(&edited, &universe, &[], &limits) {
+        Ok(_) => panic!("tampered restriction scope must fail semantic recertification"),
+        Err(error) => format!("{error:?}"),
+    };
+    assert!(
+        error.contains("restriction scope disagrees") || error.contains("Family restriction evidence"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn family_restriction_site_out_of_bounds_fails_validation() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch dir");
+    let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    let pkg_dir = create_temp_package(
+        scratch.path(),
+        "family_restriction_bad_pkg",
+        r#"
+from universe.callable.family import Family
+protocol IntegerTransfer { transfer(_ value: Int) -> Int }
+class Channel {
+  init Self() {}
+  transfer(_ value: Int) -> Int { value }
+}
+let channel = Channel()
+let restricted = (&channel.transfer(...)).restrict<IntegerTransfer>()
+System.print(restricted(1))
+"#,
+    );
+    let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits)
+        .expect("build restriction artifact")
+        .bytes;
+    let edited = with_edited_executable(&built, &limits, |image| {
+        let mut edited = false;
+        for prototype in &mut image.prototypes {
+            if let Some(site) = prototype.family_restriction_sites.first_mut() {
+                site.spec = u32::MAX;
+                edited = true;
+                break;
+            }
+        }
+        assert!(edited, "the program must persist a Family restriction site");
+    });
+    let error = match load_package_telosc_from_bytes(&edited, &universe, &[], &limits) {
+        Ok(_) => panic!("an out-of-bounds Family restriction spec must fail closed"),
+        Err(error) => format!("{error:?}"),
+    };
+    assert!(error.contains("Family restriction"), "unexpected error: {error}");
+}
+
+#[test]
+fn family_restriction_noncanonical_scope_fails_validation() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch dir");
+    let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    let pkg_dir = create_temp_package(
+        scratch.path(),
+        "family_restriction_noncanonical_pkg",
+        r#"
+from universe.callable.family import Family
+protocol IntegerTransfer { transfer(_ value: Int) -> Int }
+class Channel {
+  init Self() {}
+  transfer(_ value: Int) -> Int { value }
+}
+let channel = Channel()
+let restricted = (&channel.transfer(...)).restrict<IntegerTransfer>()
+System.print(restricted(1))
+"#,
+    );
+    let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits)
+        .expect("build restriction artifact")
+        .bytes;
+    let edited = with_edited_executable(&built, &limits, |image| {
+        let mut edited = false;
+        for pool in &mut image.semantic_pools {
+            if let Some(spec) = pool.family_restriction_specs.first_mut()
+                && let Some(domain) = spec.domains.first().cloned()
+            {
+                spec.domains.push(domain);
+                edited = true;
+                break;
+            }
+        }
+        assert!(edited, "the program must persist a nonempty Family restriction scope");
+    });
+    let error = match load_package_telosc_from_bytes(&edited, &universe, &[], &limits) {
+        Ok(_) => panic!("duplicate Family restriction domains must fail closed"),
+        Err(error) => format!("{error:?}"),
+    };
+    assert!(error.contains("Family restriction selector domains"), "unexpected error: {error}");
+}
+
+#[test]
 fn generic_module_function_call_environment_runs_from_artifact() {
     let (_, image, output) = run_from_artifact(
         "call_env_pkg",

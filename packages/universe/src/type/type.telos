@@ -61,6 +61,20 @@ impl<K: Kind> TypeForm<K> {
   const native apply(***arguments: Any) -> Any
 }
 
+impl TypeForm<Kind::Type> {
+  /// Tests the semantic subtype relation.
+  const native isSubtype(of other: Type) -> Bool
+
+  /// Tests semantic type identity.
+  const native isEquivalent(to other: Type) -> Bool
+
+  /// Constructs the normalized union of two types.
+  const native |(_ other: Type) -> Type
+
+  /// Constructs the normalized intersection of two types.
+  const native &(_ other: Type) -> Type
+}
+
 impl<B: Type> SubtypeOf<B> {
   /// Returns complete membership evidence when the represented type is testable.
   const native asTest -> Option<TestOf<B>>

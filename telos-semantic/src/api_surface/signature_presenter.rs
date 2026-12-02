@@ -10,7 +10,8 @@ use crate::types::type_lambda::{
     ScopedRecordTail, ScopedTypeData,
 };
 
-use super::{ApiSignatureTokenDraft, ApiTokenKind, format_kind_signature_tokens, signature_token, type_signature_tokens};
+use super::{ApiSignatureTokenDraft, ApiTokenKind, format_kind_signature_tokens, row_signature_tokens, signature_token, type_signature_tokens};
+use telos_compiler_artifact::presentation::{PortableApiEntityRefV1, PortableApiFoundationV1};
 
 /// Present a type lambda using its source binder names and its canonical scoped body.
 pub(super) fn type_lambda_signature_tokens(
@@ -136,7 +137,24 @@ fn scoped_type_signature_tokens(
                 if index > 0 {
                     tokens.push(punctuation(", "));
                 }
-                tokens.extend(scoped_type_signature_tokens(*argument, store, identity_context, snapshot, binders, active));
+                match argument {
+                    crate::types::type_lambda::ScopedStaticArgument::Term(argument) => {
+                        tokens.extend(scoped_type_signature_tokens(*argument, store, identity_context, snapshot, binders, active));
+                    }
+                    crate::types::type_lambda::ScopedStaticArgument::RecordRow(row) => {
+                        tokens.extend(row_signature_tokens(*row, store, identity_context, snapshot));
+                    }
+                    crate::types::type_lambda::ScopedStaticArgument::DynamicType => {
+                        tokens.push(signature_token(
+                            ApiTokenKind::Type,
+                            "Dynamic",
+                            Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)),
+                        ));
+                    }
+                    crate::types::type_lambda::ScopedStaticArgument::Value(value) => {
+                        tokens.push(signature_token(ApiTokenKind::Literal, store.format_value(*value), None));
+                    }
+                }
             }
             tokens.push(punctuation(">"));
             tokens

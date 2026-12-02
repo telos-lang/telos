@@ -151,7 +151,28 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "MakeAssumedFamily",
     "MakeExistentialFamily",
     "MakeUnboundFamily",
+    "TypeTestRuntime",
+    "RuntimeTestAsTest",
+    "RuntimeTestAdmits",
+    "RuntimeTestNarrow",
+    "ReifyTypeForm",
+    "RuntimeTypeUnion",
+    "RuntimeTypeOp",
+    "RuntimeTypeIntersection",
 ];
+
+/// Compiler-owned runtime operation on reified type-form denotations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeTypeOperation {
+    /// Proper-type subtype relation; consumes two operands.
+    Subtype,
+    /// Proper-type semantic equivalence; consumes two operands.
+    Equivalent,
+    /// General kind-aware TypeForm equality; consumes two operands.
+    Equal,
+    /// Stable semantic TypeForm hash; consumes one operand.
+    Hash,
+}
 
 /// Distinguishes exact selector identity from a structural selector pattern
 /// at a `MakeFamily` site. The opcode keeps one stable histogram index while
@@ -658,6 +679,33 @@ pub enum Bytecode {
         /// Whether the source test was `is not`.
         negated: bool,
     },
+    /// Compiler-certified membership against a runtime-selected `TestOf<B>` /
+    /// `Meta<B>` carrier value (`subject is target` / `subject is not target`).
+    /// Stack effect: `[subject, carrier]` becomes one `Bool`.
+    TypeTestRuntime {
+        /// Index into the executable semantic pool's runtime test carriers.
+        index: u16,
+        /// Whether the source test was `is not`.
+        negated: bool,
+    },
+    /// Compiler-certified `SubtypeOf<B>.asTest -> Option<TestOf<B>>`.
+    /// Stack effect: `[carrier]` becomes `Option<TestOf<B>>`.
+    RuntimeTestAsTest {
+        /// Index into the executable semantic pool's runtime test carriers.
+        index: u16,
+    },
+    /// Compiler-certified `TestOf<B>.admits(_ value: Any) -> Bool`.
+    /// Stack effect: `[carrier, subject]` becomes one `Bool`.
+    RuntimeTestAdmits {
+        /// Index into the executable semantic pool's runtime test carriers.
+        index: u16,
+    },
+    /// Compiler-certified `TestOf<B>.narrow(_ value: Any) -> Option<B>`.
+    /// Stack effect: `[carrier, subject]` becomes `Option<B>`.
+    RuntimeTestNarrow {
+        /// Index into the executable semantic pool's runtime test carriers.
+        index: u16,
+    },
     /// Compiler-certified structural surface type test (`REIFY-TYPETEST`).
     ///
     /// Stack effect: `[subject]` becomes one `Bool`.
@@ -670,6 +718,15 @@ pub enum Bytecode {
     /// Attach an exact ground/instantiated runtime type tag to the value on top
     /// of the operand stack without modifying stack depth (`[v] -> [v]`).
     RetainRuntimeType(u16),
+    /// Push a reified type denotation using a canonical executable recipe.
+    ReifyTypeForm(u16),
+    /// Canonical proper-type union: [left, right] -> [descriptor].
+    RuntimeTypeUnion,
+    /// Compiler-owned type-form operation. Subtype/equivalence/equality
+    /// consume [left, right] and push Bool; hash consumes [receiver] and pushes Int.
+    RuntimeTypeOp(RuntimeTypeOperation),
+    /// Canonical bounded proper-type intersection: [left, right] -> [descriptor].
+    RuntimeTypeIntersection,
     /// Compiler-lowered pack membership `subject is in (C1, .., Cn)`, `is! in`,
     /// and (with `negated`) `is not in`.
     ///
@@ -972,7 +1029,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 147;
+    pub const VARIANTS: usize = 155;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1130,6 +1187,14 @@ impl Bytecode {
             Bytecode::MakeAssumedFamily(..) => 144,
             Bytecode::MakeExistentialFamily(..) => 145,
             Bytecode::MakeUnboundFamily { .. } => 146,
+            Bytecode::TypeTestRuntime { .. } => 147,
+            Bytecode::RuntimeTestAsTest { .. } => 148,
+            Bytecode::RuntimeTestAdmits { .. } => 149,
+            Bytecode::RuntimeTestNarrow { .. } => 150,
+            Bytecode::ReifyTypeForm(..) => 151,
+            Bytecode::RuntimeTypeUnion => 152,
+            Bytecode::RuntimeTypeOp(..) => 153,
+            Bytecode::RuntimeTypeIntersection => 154,
         }
     }
 

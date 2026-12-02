@@ -163,9 +163,32 @@ fn adt_case_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResu
 fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<Option<bool>> {
     // `Some(a) == Some(b)` must agree with `a == b`: compare the payloads
     // through a semantic `==` send, not the low-level `value_eq` shortcut.
-    if lhs.is_some() && rhs.is_some() && lhs.option_depth() == rhs.option_depth() {
-        let (a, b) = (lhs.without_some_wrappers(), rhs.without_some_wrappers());
-        return Ok(Some(crate::primitive::send_eq(vm, a, b)?));
+    if vm.is_some_value(lhs) || vm.is_some_value(rhs) {
+        let mut a = lhs;
+        let mut b = rhs;
+        loop {
+            let a_some = vm.is_some_value(a);
+            let b_some = vm.is_some_value(b);
+            if a_some && b_some {
+                if a.is_some() && b.is_some() {
+                    let da = a.option_depth();
+                    let db = b.option_depth();
+                    let common = da.min(db);
+                    let rem_a = da - common;
+                    let rem_b = db - common;
+                    a = if rem_a == 0 { a.without_some_wrappers() } else { a.with_some_depth(rem_a) };
+                    b = if rem_b == 0 { b.without_some_wrappers() } else { b.with_some_depth(rem_b) };
+                    continue;
+                }
+                a = vm.unwrap_some_value(a).expect("checked is_some_value");
+                b = vm.unwrap_some_value(b).expect("checked is_some_value");
+                continue;
+            }
+            if a_some || b_some {
+                return Ok(Some(false));
+            }
+            return Ok(Some(crate::primitive::send_eq(vm, a, b)?));
+        }
     }
     if let Some(eq) = adt_case_eq(vm, lhs, rhs)? {
         return Ok(Some(eq));

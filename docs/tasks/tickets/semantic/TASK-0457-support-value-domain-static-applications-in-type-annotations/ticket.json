@@ -1,0 +1,21 @@
+{
+  "id": "TASK-0457",
+  "area": "semantic",
+  "title": "Support value-domain static applications in type annotations",
+  "kind": "feature",
+  "status": "needs-triage",
+  "severity": "major",
+  "priority": "p1",
+  "owner": null,
+  "created": "2026-12-01",
+  "updated": "2026-12-01",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [],
+  "acceptance": "Compile source-backed and source-denied type-producing static definitions with value-domain parameters used in type annotations; verify positive and negative membership-selected result types, argument domain validation, specialization, and artifact parity without treating value arguments as kinded arguments.",
+  "resolution": null,
+  "verification": "unverified",
+  "blocked_reason": null,
+  "path": "tickets/semantic/TASK-0457-support-value-domain-static-applications-in-type-annotations"
+}

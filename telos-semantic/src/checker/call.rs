@@ -13,13 +13,13 @@ use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::dispatch::{
     CallableParameter, CallableParameterContract, CallableSemanticKind, CallableSignature, DispatchSignatureSpecialization, RestValueContractKnowledge,
 };
-use crate::identity::{CallableId, ExplanationId};
+use crate::identity::{CallableId, CallableLocalId, DispatchEntryId, DispatchSide, ExplanationId};
 use crate::types::evidence::DynamicReason;
 use crate::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason, join_type_knowledge};
 use crate::types::id::{KindId, RecordRowId, ScopedTypeId, StaticDomainId, TypeId, TypeLambdaId, TypeParameterId};
 use crate::types::instantiation::TypeMaterializationError;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterOwner, TypeTerm};
-use crate::types::row::{RecordRowFormationError, RecordRowTail};
+use crate::types::row::{RecordRowFormationError, RecordRowTail, SurfaceRouteArm};
 use crate::types::store::{StaticArgument, StaticDomainData, TypeData, TypeStore};
 use telos_ast::ast::{ExpansionMode, Expr, PackItem, PackLabel, RestMode};
 use telos_common::range::SourceRange;
@@ -611,6 +611,69 @@ impl CallableApplicationTarget {
 /// Both direct invocation and explicit `.call()` invocation use this target so
 /// argument binding, generic proof, status propagation, and return publication
 /// remain identical.
+fn callable_type_signature_for_selector(store: &TypeStore, callable_ty: TypeId, selector: &Selector) -> Option<CallableSignature> {
+    let TypeData::Callable(callable) = store.get(callable_ty) else {
+        return None;
+    };
+
+    let mut parameters = Vec::with_capacity(callable.parameters.len());
+    for parameter in callable.parameters.iter() {
+        let mut formal = CallableParameter::new("argument", TypeKnowledge::assumed(parameter.ty, EvidenceOrigin::CallableSignature)).with_rest(parameter.rest);
+        if let Some(label) = &parameter.label {
+            formal = formal.with_label(label.to_string());
+        }
+        parameters.push(formal);
+    }
+
+    Some(CallableSignature::new(
+        selector.clone(),
+        parameters,
+        TypeKnowledge::assumed(callable.return_type, EvidenceOrigin::CallableSignature),
+    ))
+}
+
+/// Reifies a structural multi-arm surface entry into the same certified route
+/// product used by ordinary dispatch. The synthetic source-callable identities
+/// are semantic scaffolding only: CallableValue authority prevents them from
+/// becoming execution provenance or dependencies.
+pub(crate) fn structural_route_target(
+    ctx: &mut CheckingContext<'_>,
+    selector: &Selector,
+    arms: &[SurfaceRouteArm],
+    authority: EvidenceStatus,
+) -> Option<CallableApplicationTarget> {
+    if arms.len() < 2 || arms.iter().any(|arm| !arm.routable) {
+        return None;
+    }
+
+    let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Family);
+    let entry = DispatchEntryId::new(owner, selector.clone(), DispatchSide::Instance);
+    let mut candidates = Vec::with_capacity(arms.len());
+    for (index, arm) in arms.iter().enumerate() {
+        let local = u32::try_from(index).ok().map(CallableLocalId)?;
+        let signature = callable_type_signature_for_selector(ctx.store, arm.signature, selector)?;
+        candidates.push(crate::routes::RouteCandidate {
+            callable: entry.source_callable(local),
+            signature,
+            is_final: arm.is_final,
+            is_intrinsic: false,
+            declared_result: true,
+            range: None,
+        });
+    }
+
+    let route = {
+        let mut env = crate::routes::RouteRelationEnv {
+            store: ctx.store,
+            hierarchy: &ctx.hierarchy,
+        };
+        crate::routes::form_declared_route_set(&mut env, entry, &candidates).ok()?
+    };
+    let route = std::sync::Arc::new(route);
+    let signature = crate::routes::route_entry_signature(ctx.store, &route);
+    Some(CallableApplicationTarget::callable_value(signature, authority))
+}
+
 pub(crate) fn callable_value_target(store: &TypeStore, callable_ty: TypeId, authority: EvidenceStatus) -> Option<CallableApplicationTarget> {
     let TypeData::Callable(callable) = store.get(callable_ty) else {
         return None;
@@ -2477,9 +2540,8 @@ fn apply_generic_callable_in_context(
         let row_constraint_owned_by_application = row_session.is_some()
             && matches!(&parameter_term, InferenceTerm::Record(record)
                 if matches!(record.tail, super::row_inference::InferenceRecordTail::Var(_)));
-        let argument_typed = analyze_application_argument_owned(
-            ctx, argument, &argument_expected, Some(publication_owner), row_constraint_owned_by_application,
-        );
+        let argument_typed =
+            analyze_application_argument_owned(ctx, argument, &argument_expected, Some(publication_owner), row_constraint_owned_by_application);
         record_generic_argument_capture(ctx, &argument_typed);
         let explanation = argument_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id));
         let origin = argument_typed
@@ -3205,6 +3267,13 @@ fn apply_generic_callable_in_context(
         ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint));
     }
 
+    #[cfg(debug_assertions)]
+    if callable.as_ref().is_some_and(|callable| callable.selector.encode() == "restrict()") {
+        eprintln!(
+            "[family-restrict-inference-debug] outcome={outcome:?} fixed_generics={fixed_generics:?} vars={var_map:?} residuals={:?}",
+            session_handle.borrow().residual_obligations()
+        );
+    }
     if let crate::checker::inference::InferenceOutcome::Solved(_) = &outcome {
         for parameter in domains.signatures().flat_map(|signature| signature.parameters.iter()).copied() {
             let projected_solution = {
@@ -3896,6 +3965,9 @@ fn conflict_source_range(
 }
 
 fn generic_conflict_message(conflict: &crate::checker::inference::InferenceConflict) -> String {
+    if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+        eprintln!("generic conflict: {conflict:?}");
+    }
     match &conflict.failure {
         crate::checker::inference::InferenceFailureReason::ConflictingBounds { .. } => "generic argument does not satisfy type constraints".into(),
         crate::checker::inference::InferenceFailureReason::StructuralMismatch { .. } => "generic argument constraints conflict".into(),
@@ -3941,12 +4013,12 @@ impl<'a> ParameterUseWalker<'a> {
             TypeData::Applied { origin, arguments } => {
                 self.visit_type(origin) || arguments.iter().copied().any(|argument| self.visit_static_argument(argument))
             }
-            TypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| self.visit_type(argument)),
+            TypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| self.visit_static_argument(argument)),
             TypeData::StaticDomainForm { domain } => self.visit_static_domain(domain),
             TypeData::StaticData(term) => {
                 self.visit_static_domain(term.domain) || term.arguments.iter().copied().any(|argument| self.visit_static_argument(argument))
             }
-            TypeData::Union(members) => members.iter().copied().any(|member| self.visit_type(member)),
+            TypeData::Union(members) | TypeData::Intersection(members) => members.iter().copied().any(|member| self.visit_type(member)),
             TypeData::Tuple(elements) => elements.elements.iter().any(|element| self.visit_type(element.ty)),
             TypeData::Pack(pack) => pack.elements.iter().any(|element| self.visit_type(element.ty)),
             TypeData::Record(row) => self.visit_row(row),
@@ -4069,7 +4141,11 @@ impl<'a> ParameterUseWalker<'a> {
             ScopedTypeData::Applied { origin, arguments } => {
                 self.visit_scoped_type(origin) || arguments.iter().copied().any(|argument| self.visit_scoped_type(argument))
             }
-            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| self.visit_scoped_type(argument)),
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().copied().any(|argument| match argument {
+                crate::types::type_lambda::ScopedStaticArgument::Term(ty) => self.visit_scoped_type(ty),
+                crate::types::type_lambda::ScopedStaticArgument::RecordRow(row) => self.visit_row(row),
+                crate::types::type_lambda::ScopedStaticArgument::DynamicType | crate::types::type_lambda::ScopedStaticArgument::Value(_) => false,
+            }),
             ScopedTypeData::Union(members) | ScopedTypeData::TypePack(members) | ScopedTypeData::LabeledTypePackConcat(members) => {
                 members.iter().copied().any(|member| self.visit_scoped_type(member))
             }
@@ -4681,17 +4757,36 @@ fn discharge_generic_obligations_with_instantiation(
                         continue;
                     };
 
-                    let outcome = {
+                    // Resolve instantiated projections with the current module's member surfaces.
+                    // The relation can then prove nominal behavioral surfaces without losing
+                    // the proof dependencies needed by call specialization.
+                    let mut used_goals = std::collections::BTreeSet::new();
+                    let (lower, upper) = {
+                        let empty_surfaces = crate::traits::TraitSurfaceTable::new();
                         let mut budget = ctx.control.budget.borrow_mut();
-                        crate::types::relation::check_subtype_bounded(
-                            ctx.store,
-                            ctx.hierarchy.inner(),
-                            lower,
-                            upper,
+                        let mut norm_context = crate::types::ProjectionNormalizationContext::new(
+                            crate::types::ProjectionNormalizationMode::Generic {
+                                evidence: &evidence,
+                                conformance_index: ctx.conformance_semantics.map(|cs| cs.conformance_index),
+                                witness_plans: ctx.conformance_semantics.map(|cs| cs.witness_plans),
+                                trait_surfaces: ctx.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
+                                derived_rules: ctx.conformance_semantics.map(|cs| cs.derived_conformance_rules),
+                                declarations: ctx.declarations,
+                                hierarchy: &ctx.hierarchy,
+                            },
                             &mut budget,
                             &ctx.control.cancellation,
                         )
+                        .with_used_proof_goals(&mut used_goals);
+                        let norm_lower = crate::types::normalize_type(ctx.store, lower, &mut norm_context).type_id().unwrap_or(lower);
+                        let norm_upper = crate::types::normalize_type(ctx.store, upper, &mut norm_context).type_id().unwrap_or(upper);
+                        (norm_lower, norm_upper)
                     };
+                    for key in used_goals {
+                        ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
+                    }
+
+                    let outcome = ctx.check_subtype_with_generic_evidence(lower, upper);
                     match outcome {
                         crate::types::outcome::RelationOutcome::Proven { .. } => {}
                         crate::types::outcome::RelationOutcome::Refuted(_) => {
@@ -4901,7 +4996,7 @@ fn publish_call_specialization(
         // surface that is a wrapper's type parameter, or a row left open,
         // has no selector set to certify; the wrapper must not forward it.
         let ground = match surface {
-            crate::types::store::StaticArgument::Term(ty) => crate::core_surface::ground_attenuation_surface(ctx.store, *ty).is_some(),
+            crate::types::store::StaticArgument::Term(ty) => crate::core_surface::ground_capability_attenuation_surface(ctx.store, *ty).is_some(),
             _ => false,
         };
         if !ground {
@@ -4914,7 +5009,7 @@ fn publish_call_specialization(
                 ctx.current_module.clone(),
                 DiagnosticCode::ProxyAttenuationSurfaceNotGround,
                 format!(
-                    "Capability.attenuate needs a concrete protocol surface for `P`, found `{found}`: name the protocol at this call; a generic wrapper cannot forward `P`"
+                    "Capability.attenuate needs a concrete, confineable protocol surface for `S`, found `{found}`: name the protocol at this call; a generic wrapper cannot forward `S`"
                 ),
                 call_range,
             );
@@ -5116,6 +5211,21 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
     let Some(owner) = ctx.declaration_generic_signature(owner_id) else {
         return;
     };
+    // The canonical TypeForm equality/hash natives are kind-polymorphic but
+    // their callable contracts do not mention the owner parameter K. Their
+    // exact receiver descriptor is the semantic authority for K, and the
+    // native kernel consumes that descriptor directly. Do not manufacture a
+    // value-level Kind binding merely to populate call-specialization metadata.
+    //
+    // This exemption is keyed by exact CallableId through the canonical native
+    // registry, never by selector spelling. First-class/bound activation still
+    // requires explicit Kind reification and is handled by that workstream.
+    if matches!(
+        crate::const_native::ConstNativeRegistry::canonical().operation(callable),
+        Some(crate::const_native::ConstNativeOperation::TypeFormEqual | crate::const_native::ConstNativeOperation::TypeFormHash)
+    ) {
+        return;
+    }
     if owner.parameters.is_empty()
         && !owner
             .constraints
@@ -5230,13 +5340,15 @@ pub(crate) fn apply_resolved_callable(
 /// that normalization may resolve.
 fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: TypeId) -> bool {
     match store.get(ty) {
-        crate::types::TypeData::AssociatedProjection(_) => true,
+        crate::types::TypeData::AssociatedProjection(_) | crate::types::TypeData::TypeMemberProjection(_) => true,
         crate::types::TypeData::Applied { arguments, .. } => arguments.iter().any(|argument| match argument {
             crate::types::store::StaticArgument::Term(argument_ty) => mentions_associated_projection(store, *argument_ty),
             _ => false,
         }),
         crate::types::TypeData::Tuple(tuple) => tuple.elements.iter().any(|element| mentions_associated_projection(store, element.ty)),
-        crate::types::TypeData::Union(members) => members.iter().any(|&member| mentions_associated_projection(store, member)),
+        crate::types::TypeData::Union(members) | crate::types::TypeData::Intersection(members) => {
+            members.iter().any(|&member| mentions_associated_projection(store, member))
+        }
         crate::types::TypeData::Callable(callable) => {
             callable.parameters.iter().any(|parameter| mentions_associated_projection(store, parameter.ty))
                 || mentions_associated_projection(store, callable.return_type)
@@ -5360,11 +5472,19 @@ fn apply_route_call(
         Ok(RouteApplication::Static { arm }) => {
             let signature = arm_signatures[arm].clone();
             let selected_arm = &route.arms[arm];
-            ctx.dependencies.insert(selected_arm.source_callable.clone());
-            ctx.record_consumed_callable_signature(&selected_arm.source_callable, &signature);
+            let retain_dispatch_provenance = matches!(target.authority, CallTargetAuthority::ExactDispatch);
+            if retain_dispatch_provenance {
+                ctx.dependencies.insert(selected_arm.source_callable.clone());
+                ctx.record_consumed_callable_signature(&selected_arm.source_callable, &signature);
+            }
             let mut arm_target = entry_target.clone();
-            arm_target.callable = Some(selected_arm.source_callable.clone());
-            arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(selected_arm.source_callable.clone()));
+            if retain_dispatch_provenance {
+                arm_target.callable = Some(selected_arm.source_callable.clone());
+                arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(selected_arm.source_callable.clone()));
+            } else {
+                arm_target.callable = None;
+                arm_target.target = None;
+            }
             arm_target.signature = signature;
             arm_target.signature.route = None;
             let call_result = apply_resolved_callable_unnormalized_inner(ctx, &arm_target, premise, &pre_analyzed, expected, call_range, false);
@@ -5401,9 +5521,14 @@ fn apply_route_call(
             // of least-covering results (TD-RESULT).
             let residual = join_route_arm_signature(ctx, &arm_signatures, &candidates, &results);
             let mut residual_target = entry_target;
-            let entry = route.entry.primary_callable();
-            residual_target.callable = Some(entry.clone());
-            residual_target.target = Some(crate::identity::InvocationTargetId::Behavioral(entry));
+            if matches!(target.authority, CallTargetAuthority::ExactDispatch) {
+                let entry = route.entry.primary_callable();
+                residual_target.callable = Some(entry.clone());
+                residual_target.target = Some(crate::identity::InvocationTargetId::Behavioral(entry));
+            } else {
+                residual_target.callable = None;
+                residual_target.target = None;
+            }
             residual_target.signature = residual;
             residual_target.signature.route = None;
             apply_resolved_callable_unnormalized_inner(ctx, &residual_target, premise, &pre_analyzed, expected, call_range, false)
@@ -5792,10 +5917,7 @@ fn meet_union_status(status: &mut Option<AnalysisStatus>, candidate: AnalysisSta
     if candidate.is_ready() {
         return;
     }
-    if status
-        .as_ref()
-        .is_none_or(|current| candidate.precedence() > current.precedence())
-    {
+    if status.as_ref().is_none_or(|current| candidate.precedence() > current.precedence()) {
         *status = Some(candidate);
     }
 }

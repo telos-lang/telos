@@ -119,28 +119,10 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 None
             };
             if let Some(relation_application) = &relation {
-                crate::checker::body::merge_return_relation_status(
-                    ctx,
-                    &mut val_typed.status,
-                    &mut val_typed.causal_invalidity,
-                    relation_application,
-                );
+                crate::checker::body::merge_return_relation_status(ctx, &mut val_typed.status, &mut val_typed.causal_invalidity, relation_application);
             }
             if let Some(expected_kind) = ctx.expected_kinded_return {
-                let actual_kind = match val_typed.denotation.as_ref() {
-                    Some(crate::types::denotation::SemanticDenotation::TypeForm(form) | crate::types::denotation::SemanticDenotation::StaticTerm(form)) => {
-                        match ctx.store.get(*form) {
-                            crate::types::store::TypeData::Lambda(lambda) => Some(ctx.store.arena().get_lambda(*lambda).result_kind),
-                            _ => Some(ctx.store.kind_of(*form)),
-                        }
-                    }
-                    Some(crate::types::denotation::SemanticDenotation::StaticApplication(application)) => ctx
-                        .checked_static_applications
-                        .iter()
-                        .find(|candidate| candidate.id == *application)
-                        .and_then(|candidate| candidate.signature.result_domain.as_kind()),
-                    _ => None,
-                };
+                let actual_kind = super::control::static_result_kind(ctx, &val_typed);
                 if actual_kind != Some(expected_kind) {
                     let actual = actual_kind.map_or_else(|| "a non-kinded value".to_string(), |kind| ctx.store.format_kind(kind));
                     let expected = ctx.store.format_kind(expected_kind);
@@ -358,8 +340,15 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                 engine.retain_blocked(reason.clone());
                                             }
                                             let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
-                                            let usefulness =
-                                                engine.classify_arm(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, coverage_pat);
+                                            let usefulness = engine.classify_arm(
+                                                ctx.declarations,
+                                                ctx.store,
+                                                &ctx.hierarchy,
+                                                &mut ctx.rigids,
+                                                ctx.enum_table,
+                                                ctx.data_table,
+                                                coverage_pat,
+                                            );
                                             if usefulness == crate::match_semantics::PatternUsefulness::Impossible {
                                                 ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
                                                     ctx.current_module.clone(),
@@ -448,6 +437,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                     &ctx.hierarchy,
                                                     &mut ctx.rigids,
                                                     ctx.enum_table,
+                                                    ctx.data_table,
                                                     coverage_pat,
                                                 );
                                                 if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
@@ -517,7 +507,15 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             engine.retain_blocked(reason.clone());
                         }
                         let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
-                        let usefulness = engine.classify_arm(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, coverage_pat);
+                        let usefulness = engine.classify_arm(
+                            ctx.declarations,
+                            ctx.store,
+                            &ctx.hierarchy,
+                            &mut ctx.rigids,
+                            ctx.enum_table,
+                            ctx.data_table,
+                            coverage_pat,
+                        );
                         if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
                             ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
                                 ctx.current_module.clone(),
@@ -841,7 +839,7 @@ fn local_list_element(local_type: &LocalType) -> Option<LocalType> {
 
 fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern) {
     match pattern {
-        Pattern::Char { range, .. } => {
+        Pattern::Char { range, .. } | Pattern::TypeTest { range, .. } => {
             ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
                 crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
@@ -878,6 +876,14 @@ fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern
                 ctx.current_module.clone(),
                 crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
                 "or-patterns are refutable and cannot be used in declaration destructuring",
+                *range,
+            ));
+        }
+        Pattern::QualifiedProduct { range, .. } => {
+            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
+                "nominal product declaration pattern requires checked irrefutability",
                 *range,
             ));
         }
@@ -1056,6 +1062,30 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         None => None,
     };
 
+    // The expression's raw class-object classifier retains class-side dispatch
+    // identity, not the bound of a saturated type value. Only its checked,
+    // proper applied denotation can establish a refined carrier contract.
+    let applied_denotation = match (val_typed.knowledge.ty(), val_typed.denotation.as_ref()) {
+        (Some(classifier), Some(crate::types::denotation::SemanticDenotation::TypeForm(form)))
+            if matches!(val_typed.status, AnalysisStatus::Ready)
+                && ctx.store.is_proper_type(*form)
+                && matches!(ctx.store.get(*form), crate::types::TypeData::Applied { .. })
+                && matches!(ctx.store.get(classifier), crate::types::TypeData::ClassObject { declaration }
+                    if ctx.store.nominal_origin_declaration(*form) == Some(declaration)) =>
+        {
+            Some(*form)
+        }
+        _ => None,
+    };
+    let applied_carrier = applied_denotation.and_then(|form| {
+        let builtins = crate::typing_builtins::TypingBuiltins::shared()?;
+        let origin = ctx.declaration_info(&builtins.subtype_of)?.form;
+        ctx.store.apply_type_form(origin, &[form]).ok()
+    });
+    let initializer_knowledge = match applied_carrier {
+        Some(carrier) => val_typed.knowledge.clone().map_type(|_| carrier),
+        None => val_typed.knowledge.clone(),
+    };
     let contract = if let Some(declared_k) = declared_k.as_ref().and_then(TypeKnowledge::ty) {
         Some(BindingContract {
             ty: declared_k,
@@ -1063,7 +1093,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
             source: binding.annotation.as_ref().map(|annotation| annotation.range),
         })
     } else if binding.annotation.is_none() {
-        val_typed.knowledge.ty().map(|ty| BindingContract {
+        initializer_knowledge.ty().map(|ty| BindingContract {
             ty,
             origin: BindingContractOrigin::InferredInitializer,
             source: binding.value.as_ref().map(|value| value.range()),
@@ -1072,8 +1102,21 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         None
     };
     let relation = match contract.as_ref() {
+        Some(contract)
+            if applied_denotation.is_some()
+                && matches!(
+                    crate::types::classifier::type_value_carrier(ctx.store, contract.ty),
+                    Some(crate::types::classifier::TypeValueCarrier::SubtypeOf(_))
+                ) =>
+        {
+            let Some(crate::types::classifier::TypeValueCarrier::SubtypeOf(bound)) = crate::types::classifier::type_value_carrier(ctx.store, contract.ty)
+            else {
+                unreachable!()
+            };
+            ctx.check_subtype_with_generic_evidence(applied_denotation.unwrap(), bound)
+        }
         None => RelationOutcome::proven(()),
-        Some(contract) => match &val_typed.knowledge {
+        Some(contract) => match &initializer_knowledge {
             TypeKnowledge::Unknown(reason)
                 if matches!(contract.origin, BindingContractOrigin::SourceAnnotation)
                     && reason.contract_assumption_eligibility() == ContractAssumptionEligibility::MaySupplyAssumption =>
@@ -1084,17 +1127,18 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
             TypeKnowledge::Dynamic(_) => RelationOutcome::DynamicBoundary(DynamicBoundaryObligation {
                 reason: "binding contract crosses dynamic boundary".into(),
             }),
-            TypeKnowledge::Known(_) => ctx.check_knowledge_against_type(&val_typed.knowledge, contract.ty),
+            TypeKnowledge::Known(_) => ctx.check_knowledge_against_type(&initializer_knowledge, contract.ty),
         },
     };
     if let (Some(contract), Some(value)) = (contract.as_ref(), binding.value.as_ref()) {
-        ctx.record_proven_existential_coercion(&relation, &val_typed.knowledge, contract.ty, value.range());
+        ctx.record_proven_existential_coercion(&relation, &initializer_knowledge, contract.ty, value.range());
     }
     let relation_explanation = contract.as_ref().map(|contract| {
         let parents = val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)).into_iter().collect();
-        ctx.record_type_relation_with_parents(&val_typed.knowledge, contract.ty, &relation, binding.range, parents)
+        ctx.record_type_relation_with_parents(&initializer_knowledge, contract.ty, &relation, binding.range, parents)
     });
-    let reconciliation = reconcile_binding_relation(contract.as_ref(), &val_typed.knowledge, relation.clone());
+    let reconciliation = reconcile_binding_relation(contract.as_ref(), &initializer_knowledge, relation.clone());
+    let contract_proven = relation.is_proven();
     let mut causal_invalidity = val_typed.causal_invalidity.join(annotation_invalidity);
     if matches!(reconciliation.consistency, crate::checker::binding::BindingConsistency::Refuted { .. }) {
         let mut diag = SemanticDiagnostic::error_in(
@@ -1114,7 +1158,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         {
             diag = diag.with_guidance(crate::diagnostic::DiagnosticGuidance::SupplyAssignableValue { expected: contract.ty });
         }
-        if let (Some(expected), TypeKnowledge::Known(actual)) = (contract.as_ref().map(|contract| contract.ty), &val_typed.knowledge) {
+        if let (Some(expected), TypeKnowledge::Known(actual)) = (contract.as_ref().map(|contract| contract.ty), &initializer_knowledge) {
             let expected_is_canonical_map = ctx
                 .store
                 .applied_nominal_static_parts(expected)
@@ -1126,7 +1170,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         if let (Some(callable), Some(explanation)) = (ctx.current_callable.clone(), relation_explanation) {
             diag = diag.with_explanation(crate::diagnostic::ExplanationRef::new(callable, explanation));
         }
-        if let (Some(annotation), TypeKnowledge::Known(evidence)) = (&binding.annotation, &val_typed.knowledge) {
+        if let (Some(annotation), TypeKnowledge::Known(evidence)) = (&binding.annotation, &initializer_knowledge) {
             if evidence.status() == crate::types::evidence::EvidenceStatus::Established {
                 diag = diag.with_guidance(crate::diagnostic::DiagnosticGuidance::ChangeAnnotation {
                     range: annotation.range,
@@ -1163,7 +1207,6 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         ctx.finish_inference_context(owner.0);
     }
 
-    validate_declaration_pattern(ctx, binding.pattern);
     let bound_knowledge = if let Some(contract) = contract.as_ref() {
         if matches!(ctx.store.get(contract.ty), crate::types::store::TypeData::Existential { .. }) {
             TypeKnowledge::assumed(contract.ty, EvidenceOrigin::DeveloperAnnotation)
@@ -1173,12 +1216,81 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     } else {
         reconciliation.current
     };
+    // Ordinary bindings hold the reified value, not its class dispatch
+    // origin. Keep explicit carrier bounds rather than leaking a narrower
+    // initializer bound through a declared (possibly mutable) contract.
+    let carrier_contract = contract.as_ref().filter(|contract| {
+        contract_proven
+            && applied_carrier.is_some()
+            && matches!(
+                crate::types::classifier::type_value_carrier(ctx.store, contract.ty),
+                Some(crate::types::classifier::TypeValueCarrier::SubtypeOf(_) | crate::types::classifier::TypeValueCarrier::Form(crate::types::KindId::TYPE))
+            )
+    });
+    let (bound_knowledge, binding_denotation) = match carrier_contract {
+        Some(contract) => (bound_knowledge.map_type(|_| contract.ty), None),
+        None if contract_proven && applied_carrier.is_some() => (bound_knowledge, None),
+        None => (bound_knowledge, val_typed.denotation),
+    };
+    if let Some((mut pattern, mut bindings)) = super::pattern::resolve_declaration_product(ctx, binding.pattern, &bound_knowledge, val_typed.local_type.clone())
+    {
+        // A rejected product never falls through to anonymous destructuring.
+        if !matches!(pattern, crate::match_semantics::PatternResolution::Product(_)) {
+            return;
+        }
+        if binding.kind.phase() == telos_ast::ast::BindingPhase::Static {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::DeclarationPatternRefutable,
+                "static declaration product binding is not yet supported by the static binding evaluator",
+                binding.pattern.range(),
+            ));
+            return;
+        }
+        let mut replacements = std::collections::BTreeMap::new();
+        for field in &mut bindings {
+            let result = ctx.declare_binding(BindingSeed {
+                parameter: None,
+                name: field.name.to_string(),
+                range: field.source,
+                contract: None,
+                current: field.knowledge.clone(),
+                denotation: None,
+                causal_invalidity,
+                mutable: binding.kind.is_mutable(),
+                initialization: init_state,
+            });
+            let id = match result {
+                super::binding::BindingDeclarationResult::Inserted(id) => {
+                    ctx.record_binding_phase(id, binding.kind.phase());
+                    id
+                }
+                super::binding::BindingDeclarationResult::Redeclared(id) => id,
+            };
+            if let Some(local_type) = field.local_type.clone() {
+                ctx.set_local_binding_type(id, local_type);
+            }
+            field.binding = id;
+            replacements.insert(field.name.to_string(), (id, field.knowledge.clone()));
+        }
+        super::pattern::remap_pattern_bindings(&mut pattern, &replacements);
+        ctx.record_pattern_site_resolution(crate::match_semantics::PatternSiteResolution {
+            kind: crate::match_semantics::PatternSiteKind::Declaration,
+            range: binding.pattern.range(),
+            subject: bound_knowledge,
+            pattern,
+            bindings: bindings.into_boxed_slice(),
+            usefulness: crate::match_semantics::PatternUsefulness::Useful,
+        });
+        return;
+    }
+    validate_declaration_pattern(ctx, binding.pattern);
     bind_declaration_pattern(
         ctx,
         binding.pattern,
         ValueSemanticFact {
             knowledge: bound_knowledge,
-            denotation: val_typed.denotation,
+            denotation: binding_denotation,
         },
         contract,
         causal_invalidity,

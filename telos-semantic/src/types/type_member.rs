@@ -184,10 +184,12 @@ pub enum IntrinsicTypeOperation {
     ProtocolClosed,
     ProtocolMapResults,
     ProtocolMapArguments,
+    ProtocolOpen,
+    ProtocolRequirements,
 }
 
 impl IntrinsicTypeOperation {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::TuplePositionals,
         Self::TupleLabeled,
         Self::TupleEntries,
@@ -219,6 +221,8 @@ impl IntrinsicTypeOperation {
         Self::ProtocolClosed,
         Self::ProtocolMapResults,
         Self::ProtocolMapArguments,
+        Self::ProtocolOpen,
+        Self::ProtocolRequirements,
     ];
 
     pub const fn owner(self) -> IntrinsicTypeOwner {
@@ -240,6 +244,8 @@ impl IntrinsicTypeOperation {
             | Self::ProtocolOptional
             | Self::ProtocolAllOptional
             | Self::ProtocolClosed
+            | Self::ProtocolOpen
+            | Self::ProtocolRequirements
             | Self::ProtocolMapResults
             | Self::ProtocolMapArguments => IntrinsicTypeOwner::Protocol,
         }
@@ -282,6 +288,8 @@ impl IntrinsicTypeOperation {
             Self::ProtocolOptional => "Protocol::Optional",
             Self::ProtocolAllOptional => "Protocol::AllOptional",
             Self::ProtocolClosed => "Protocol::Closed",
+            Self::ProtocolOpen => "Protocol::Open",
+            Self::ProtocolRequirements => "Protocol::Requirements",
             Self::ProtocolMapResults => "Protocol::MapResults",
             Self::ProtocolMapArguments => "Protocol::MapArguments",
         }
@@ -320,7 +328,7 @@ impl IntrinsicTypeOperation {
             | Self::ProtocolMerge
             | Self::ProtocolOverride
             | Self::ProtocolOptional => (Box::new([KindId::TYPE]), KindId::TYPE),
-            Self::ProtocolAllOptional | Self::ProtocolClosed => (Box::new([]), KindId::TYPE),
+            Self::ProtocolAllOptional | Self::ProtocolClosed | Self::ProtocolOpen | Self::ProtocolRequirements => (Box::new([]), KindId::TYPE),
             Self::ProtocolMapResults | Self::ProtocolMapArguments => (Box::new([type_to_type]), KindId::TYPE),
         }
     }
@@ -518,9 +526,7 @@ fn value_term_domain(store: &mut TypeStore, ty: TypeId) -> TypeMemberDomain {
             let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
             TypeMemberDomain::ValueType(store.nominal(int))
         }
-        crate::types::store::TypeData::Parameter(parameter) => {
-            TypeMemberDomain::ValueType(store.type_parameter(*parameter).value_classifier.unwrap_or(ty))
-        }
+        crate::types::store::TypeData::Parameter(parameter) => TypeMemberDomain::ValueType(store.type_parameter(*parameter).value_classifier.unwrap_or(ty)),
         _ => TypeMemberDomain::ValueType(ty),
     }
 }
@@ -599,9 +605,9 @@ pub fn validate_type_member_arguments(
                         let integer = store.exact_int(value.clone());
                         value_term_domain(store, integer)
                     }
-                    TypeMemberArgument::Const(ConstTerm::SelectorPattern(_)) => TypeMemberDomain::ValueType(
-                        store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SelectorPattern)),
-                    ),
+                    TypeMemberArgument::Const(ConstTerm::SelectorPattern(_)) => {
+                        TypeMemberDomain::ValueType(store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SelectorPattern)))
+                    }
                     TypeMemberArgument::RecordRow(_) => TypeMemberDomain::Kind(KindId::RECORD_ROW),
                 };
                 if actual != TypeMemberDomain::ValueType(*expected_ty) {
@@ -698,8 +704,7 @@ pub fn resolve_intrinsic_projection_operation(
     };
 
     let source_claimed_owner = source_declaration.and_then(|source| {
-        canonical_intrinsic_owner_for_declaration(&source.owner)
-            .or_else(|| declarations.and_then(|table| table.intrinsic_type_owner(&source.owner)))
+        canonical_intrinsic_owner_for_declaration(&source.owner).or_else(|| declarations.and_then(|table| table.intrinsic_type_owner(&source.owner)))
     });
 
     let operation = if let Some(source) = source_declaration {
@@ -881,8 +886,7 @@ pub(crate) fn resolve_scoped_intrinsic_projection_operation(
 
     let (subject_owner, subject_kind) = scoped_subject_intrinsic_owner_and_kind(store, declarations, subject);
     let source_claimed_owner = source_declaration.and_then(|source| {
-        canonical_intrinsic_owner_for_declaration(&source.owner)
-            .or_else(|| declarations.and_then(|table| table.intrinsic_type_owner(&source.owner)))
+        canonical_intrinsic_owner_for_declaration(&source.owner).or_else(|| declarations.and_then(|table| table.intrinsic_type_owner(&source.owner)))
     });
 
     let operation = if let Some(source) = source_declaration {
@@ -943,9 +947,13 @@ pub(crate) fn resolve_scoped_intrinsic_projection_operation(
         } else {
             return Err(TypeMemberApplicationError::NotIntrinsic);
         }
-    } else if (subject_kind.is_none() || subject_kind == Some(KindId::TYPE)) && let Some(operation) = derived_surface_operation(selector) {
+    } else if (subject_kind.is_none() || subject_kind == Some(KindId::TYPE))
+        && let Some(operation) = derived_surface_operation(selector)
+    {
         operation
-    } else if subject_kind.is_some() && let Some(derived_op) = derived_surface_operation(selector) {
+    } else if subject_kind.is_some()
+        && let Some(derived_op) = derived_surface_operation(selector)
+    {
         return Err(TypeMemberApplicationError::OwnerSubjectMismatch {
             source_owner: derived_op.owner(),
             subject_owner: None,
@@ -1094,6 +1102,8 @@ pub fn lookup_intrinsic_type_operation(owner: IntrinsicTypeOwner, selector: &Typ
             TypeMemberSelector::Named(name) if name.as_ref() == "Optional" => Some(IntrinsicTypeOperation::ProtocolOptional),
             TypeMemberSelector::Named(name) if name.as_ref() == "AllOptional" => Some(IntrinsicTypeOperation::ProtocolAllOptional),
             TypeMemberSelector::Named(name) if name.as_ref() == "Closed" || name.as_ref() == "Exact" => Some(IntrinsicTypeOperation::ProtocolClosed),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Open" => Some(IntrinsicTypeOperation::ProtocolOpen),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Requirements" => Some(IntrinsicTypeOperation::ProtocolRequirements),
             TypeMemberSelector::Named(name) if name.as_ref() == "MapResults" => Some(IntrinsicTypeOperation::ProtocolMapResults),
             TypeMemberSelector::Named(name) if name.as_ref() == "MapArguments" => Some(IntrinsicTypeOperation::ProtocolMapArguments),
             _ => None,

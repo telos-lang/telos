@@ -115,6 +115,7 @@ pub enum LocalType<R = RigidTypeVariableId, K = FieldKey> {
         enum_type: Box<LocalType<R, K>>,
     },
     Union(Box<[LocalType<R, K>]>),
+    Intersection(Box<[LocalType<R, K>]>),
     Tuple(Box<[LocalTupleElement<R, K>]>),
     Record(Box<[LocalRecordField<R, K>]>),
     Callable {
@@ -158,7 +159,7 @@ impl<R: Copy + Ord, K: PartialEq> LocalType<R, K> {
                 }
             }
             Self::ExactCase { enum_type, .. } => enum_type.collect_free_rigids(result),
-            Self::Union(members) => members.iter().for_each(|member| member.collect_free_rigids(result)),
+            Self::Union(members) | Self::Intersection(members) => members.iter().for_each(|member| member.collect_free_rigids(result)),
             Self::Tuple(elements) => elements.iter().for_each(|element| element.ty.collect_free_rigids(result)),
             Self::Record(fields) => fields.iter().for_each(|field| field.ty.collect_free_rigids(result)),
             Self::Callable { parameters, return_type } => {
@@ -217,7 +218,7 @@ impl<R: Copy + Ord, K: PartialEq> LocalType<R, K> {
                         enum_type: right_enum,
                     },
                 ) => left_variant == right_variant && compare(left_enum, right_enum, mapping, reverse),
-                (LocalType::Union(left), LocalType::Union(right)) => {
+                (LocalType::Union(left), LocalType::Union(right)) | (LocalType::Intersection(left), LocalType::Intersection(right)) => {
                     left.len() == right.len() && left.iter().zip(right.iter()).all(|(left, right)| compare(left, right, mapping, reverse))
                 }
                 (LocalType::Tuple(left), LocalType::Tuple(right)) => {
@@ -281,6 +282,10 @@ impl LocalType {
                 let members = members.iter().map(|member| member.materialize(store)).collect::<Result<Vec<_>, _>>()?;
                 Ok(store.union(&members))
             }
+            Self::Intersection(members) => {
+                let members = members.iter().map(|member| member.materialize(store)).collect::<Result<Vec<_>, _>>()?;
+                Ok(store.intersection(&members))
+            }
             Self::Tuple(elements) => {
                 let mut tuple = Vec::with_capacity(elements.len());
                 for element in elements.iter() {
@@ -340,6 +345,7 @@ impl LocalType {
                 enum_type: Box::new(Self::from_canonical(store, enum_type, replacements)),
             },
             TypeData::Union(members) => Self::Union(members.iter().map(|member| Self::from_canonical(store, *member, replacements)).collect()),
+            TypeData::Intersection(members) => Self::Intersection(members.iter().map(|member| Self::from_canonical(store, *member, replacements)).collect()),
             TypeData::Tuple(tuple) => Self::Tuple(
                 tuple
                     .elements
@@ -402,6 +408,9 @@ impl LocalType {
                 enum_type: Box::new(Self::from_canonical_types(store, enum_type, replacements)),
             },
             TypeData::Union(members) => Self::Union(members.iter().map(|member| Self::from_canonical_types(store, *member, replacements)).collect()),
+            TypeData::Intersection(members) => {
+                Self::Intersection(members.iter().map(|member| Self::from_canonical_types(store, *member, replacements)).collect())
+            }
             TypeData::Tuple(tuple) => Self::Tuple(
                 tuple
                     .elements
@@ -478,8 +487,11 @@ impl RigidSubstitution {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::identity::DeclarationId;
     use crate::types::id::KindId;
     use crate::types::store::TypeStore;
+    use std::collections::HashMap;
+    use telos_modules::identity::ModuleId;
 
     #[test]
     fn rigid_scopes_and_kinds_are_stable_inside_one_arena() {
@@ -510,6 +522,24 @@ mod tests {
         };
         assert_eq!(left_type.free_rigids().into_iter().collect::<Vec<_>>(), vec![left]);
         assert!(left_type.alpha_equivalent(&right_type));
+    }
+
+    #[test]
+    fn local_intersection_preserves_canonical_members_and_materializes_back() {
+        let mut store = TypeStore::new();
+        let left = store.nominal(DeclarationId::new(ModuleId::universe_root(), "Left".into()));
+        let right = store.nominal(DeclarationId::new(ModuleId::universe_root(), "Right".into()));
+        let intersection = store.intersection(&[left, right]);
+
+        let local = LocalType::from_canonical(&store, intersection, &HashMap::new());
+        let LocalType::Intersection(members) = &local else {
+            panic!("canonical intersection must remain structural in LocalType: {local:?}");
+        };
+        assert_eq!(members.len(), 2);
+        assert!(members.iter().any(|member| member == &LocalType::Canonical(left)));
+        assert!(members.iter().any(|member| member == &LocalType::Canonical(right)));
+
+        assert_eq!(local.materialize(&mut store).unwrap(), intersection);
     }
 
     #[test]

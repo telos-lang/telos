@@ -629,12 +629,22 @@ fn type_signature_tokens(
                 if index > 0 {
                     tokens.push(punctuation(", "));
                 }
-                tokens.extend(type_signature_tokens(*argument, store, identity_context, snapshot));
+                match argument {
+                    crate::types::store::StaticArgument::Term(argument) => tokens.extend(type_signature_tokens(*argument, store, identity_context, snapshot)),
+                    crate::types::store::StaticArgument::RecordRow(row) => tokens.extend(row_signature_tokens(*row, store, identity_context, snapshot)),
+                    crate::types::store::StaticArgument::DynamicType => tokens.push(signature_token(
+                        ApiTokenKind::Type,
+                        "Dynamic",
+                        Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)),
+                    )),
+                    crate::types::store::StaticArgument::Value(value) => tokens.push(signature_token(ApiTokenKind::Literal, store.format_value(*value), None)),
+                }
             }
             tokens.push(punctuation(">"));
             tokens
         }
-        TypeData::Union(types) => {
+        TypeData::Union(types) | TypeData::Intersection(types) => {
+            let separator = if matches!(store.get(ty), TypeData::Union(_)) { " | " } else { " & " };
             let mut tokens = Vec::new();
             let mut members = types
                 .iter()
@@ -650,7 +660,7 @@ fn type_signature_tokens(
             members.sort_by(|left, right| left.0.cmp(&right.0));
             for (index, (_, member_tokens)) in members.into_iter().enumerate() {
                 if index > 0 {
-                    tokens.push(punctuation(" | "));
+                    tokens.push(punctuation(separator));
                 }
                 tokens.extend(member_tokens);
             }

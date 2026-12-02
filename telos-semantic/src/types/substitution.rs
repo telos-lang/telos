@@ -169,7 +169,7 @@ impl TypeSubstitution {
                 } else {
                     Ok(ty)
                 }
-            },
+            }
             TypeData::CompleteTypePack { positionals, labeled } => {
                 let positionals = self.try_apply_with_arena(store, arena, positionals)?;
                 let labeled = self.try_apply_with_arena(store, arena, labeled)?;
@@ -255,8 +255,22 @@ impl TypeSubstitution {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| self.try_apply_with_arena(store, arena, argument))
-                    .collect::<Result<Vec<_>, _>>()?
+                    .map(|argument| match argument {
+                        super::store::StaticArgument::Term(argument) => {
+                            if let TypeData::Parameter(param_id) = store.get(*argument)
+                                && let Some(&value) = self.value_bindings.get(param_id)
+                            {
+                                return Ok(super::store::StaticArgument::Value(value));
+                            }
+                            Ok(super::store::StaticArgument::Term(self.try_apply_with_arena(store, arena, *argument)?))
+                        }
+                        super::store::StaticArgument::RecordRow(row) => {
+                            Ok(super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row)))
+                        }
+                        super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                        super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
+                    })
+                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?
                     .into_boxed_slice();
                 Ok(store.intern_with_kind(
                     TypeData::StaticApplication {
@@ -423,7 +437,21 @@ impl TypeSubstitution {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| self.apply_with_arena(store, arena, argument))
+                    .map(|argument| match argument {
+                        super::store::StaticArgument::Term(argument) => {
+                            if let TypeData::Parameter(param_id) = store.get(*argument)
+                                && let Some(&value) = self.value_bindings.get(param_id)
+                            {
+                                return super::store::StaticArgument::Value(value);
+                            }
+                            super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument))
+                        }
+                        super::store::StaticArgument::RecordRow(row) => {
+                            super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row))
+                        }
+                        super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                        super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                    })
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 store.intern_with_kind(
@@ -443,6 +471,10 @@ impl TypeSubstitution {
             TypeData::Union(members) => {
                 let subst_members: Vec<TypeId> = members.iter().map(|&m| self.apply_with_arena(store, arena, m)).collect();
                 store.union(&subst_members)
+            }
+            TypeData::Intersection(members) => {
+                let subst_members: Vec<TypeId> = members.iter().map(|&m| self.apply_with_arena(store, arena, m)).collect();
+                store.intersection(&subst_members)
             }
             TypeData::Tuple(tuple) => {
                 let subst_elements: Vec<TupleTypeElement> = tuple
@@ -817,7 +849,16 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
         } => {
             let arguments = arguments
                 .iter()
-                .map(|&argument| specialize_self_type(store, declarations, receiver, argument))
+                .map(|argument| match argument {
+                    super::store::StaticArgument::Term(argument) => {
+                        super::store::StaticArgument::Term(specialize_self_type(store, declarations, receiver, *argument))
+                    }
+                    super::store::StaticArgument::RecordRow(row) => {
+                        super::store::StaticArgument::RecordRow(specialize_self_row(store, declarations, receiver, *row))
+                    }
+                    super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                    super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                })
                 .collect::<Vec<_>>()
                 .into_boxed_slice();
             store.intern_with_kind(
@@ -887,6 +928,10 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
         TypeData::Union(members) => {
             let subst_members: Vec<TypeId> = members.iter().map(|&m| specialize_self_type(store, declarations, receiver, m)).collect();
             store.union(&subst_members)
+        }
+        TypeData::Intersection(members) => {
+            let subst_members: Vec<TypeId> = members.iter().map(|&m| specialize_self_type(store, declarations, receiver, m)).collect();
+            store.intersection(&subst_members)
         }
         TypeData::Tuple(tuple) => {
             let subst_elements: Vec<TupleTypeElement> = tuple
@@ -1071,9 +1116,9 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
 mod analysis_map_tests {
     use super::TypeSubstitution;
     use crate::identity::DeclarationId;
+    use crate::static_value::StaticInt;
     use crate::types::id::{KindId, TypeId, TypeParameterId};
     use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
-    use crate::static_value::StaticInt;
     use crate::types::store::{StaticArgument, TypeData, TypeStore};
     use std::collections::HashMap;
     use telos_modules::identity::ModuleId;
@@ -1092,7 +1137,7 @@ mod analysis_map_tests {
         let open_application = store.intern_with_kind(
             TypeData::StaticApplication {
                 definition: definition.clone(),
-                arguments: Box::new([first_form, second_form]),
+                arguments: Box::new([StaticArgument::Term(first_form), StaticArgument::Term(second_form)]),
                 result_kind: KindId::TYPE,
             },
             KindId::TYPE,
@@ -1112,7 +1157,7 @@ mod analysis_map_tests {
                 result_kind,
             } => {
                 assert_eq!(actual_definition, &definition);
-                assert_eq!(arguments.as_ref(), &[int_type, string_type]);
+                assert_eq!(arguments.as_ref(), &[StaticArgument::Term(int_type), StaticArgument::Term(string_type)]);
                 assert_eq!(*result_kind, KindId::TYPE);
             }
             other => panic!("expected a substituted StaticApplication, got {other:?}"),
@@ -1125,10 +1170,8 @@ mod analysis_map_tests {
         let module = ModuleId::universe_root();
         let owner_decl = DeclarationId::new(module.clone(), "SizedBy".into());
         let int_type = store.nominal(DeclarationId::new(module, "Int".into()));
-        let parameter = store.intern_type_parameter(
-            TypeParameterData::new(TypeParameterOwner::Declaration(owner_decl), 0, "N", KindId::TYPE)
-                .with_value_classifier(int_type),
-        );
+        let parameter = store
+            .intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner_decl), 0, "N", KindId::TYPE).with_value_classifier(int_type));
         let parameter_form = store.parameter_form(parameter);
         let StaticArgument::Value(value) = store.int_argument(StaticInt::new(3.into())) else {
             panic!("modern Int arguments must use the paired static-value store");
@@ -1140,7 +1183,9 @@ mod analysis_map_tests {
         let applied = substitution.apply(&mut store, parameter_form);
         assert!(matches!(store.get(applied), TypeData::Exact(actual) if *actual == value));
 
-        let applied = substitution.try_apply(&mut store, parameter_form).expect("value substitution should remain canonical");
+        let applied = substitution
+            .try_apply(&mut store, parameter_form)
+            .expect("value substitution should remain canonical");
         assert!(matches!(store.get(applied), TypeData::Exact(actual) if *actual == value));
     }
 

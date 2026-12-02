@@ -145,7 +145,8 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
         TypeData::StaticApplication { definition, arguments, .. } => {
             let args = arguments
                 .iter()
-                .map(|&argument| export_type_form(store, argument))
+                .map(|argument| argument.as_type_id().ok_or(SemanticExportError::NonExportableTypeForm { form }))
+                .map(|argument| argument.and_then(|argument| export_type_form(store, argument)))
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(CompiledTypeRef::StaticApplication {
                 definition: definition.clone(),
@@ -199,6 +200,7 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
         }
         TypeData::ExactCase { enum_type, .. } => export_type_form(store, *enum_type),
         TypeData::Lambda(_)
+        | TypeData::Intersection(_)
         | TypeData::Surface(_)
         | TypeData::SurfaceRow(_)
         | TypeData::RecursiveSurface(_)

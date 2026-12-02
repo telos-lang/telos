@@ -141,11 +141,7 @@ pub enum ProjectionNormalizationResult {
 /// Returns the exact row carried by a source-selected intrinsic `Record::Fields`
 /// projection when its subject is already concrete or a canonical applied Record
 /// family. Unresolved projections remain represented by their projection TypeId.
-pub(crate) fn selected_record_fields_row(
-    store: &mut TypeStore,
-    declarations: Option<&DeclarationTypeTable>,
-    form: TypeId,
-) -> Option<RecordRowId> {
+pub(crate) fn selected_record_fields_row(store: &mut TypeStore, declarations: Option<&DeclarationTypeTable>, form: TypeId) -> Option<RecordRowId> {
     let TypeData::TypeMemberProjection(projection) = store.get(form).clone() else {
         return None;
     };
@@ -249,11 +245,31 @@ fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut Project
         } => {
             let mut symbolic = false;
             let mut normalized_arguments = Vec::with_capacity(arguments.len());
-            for &argument in arguments.iter() {
-                let result = normalize_type(store, argument, context);
-                symbolic |= result.is_symbolic();
-                let Some(arg_ty) = result.type_id() else { return result };
-                normalized_arguments.push(arg_ty);
+            for argument in arguments {
+                match argument {
+                    StaticArgument::Term(argument_ty) => {
+                        let result = normalize_type(store, argument_ty, context);
+                        symbolic |= result.is_symbolic();
+                        match result {
+                            ProjectionNormalizationResult::Normalized(t) | ProjectionNormalizationResult::Symbolic(t) => {
+                                normalized_arguments.push(StaticArgument::Term(t));
+                            }
+                            ProjectionNormalizationResult::Dynamic(_) => {
+                                normalized_arguments.push(StaticArgument::DynamicType);
+                            }
+                            other => return other,
+                        }
+                    }
+                    StaticArgument::RecordRow(row) => {
+                        normalized_arguments.push(StaticArgument::RecordRow(row));
+                    }
+                    StaticArgument::DynamicType => {
+                        normalized_arguments.push(StaticArgument::DynamicType);
+                    }
+                    StaticArgument::Value(value) => {
+                        normalized_arguments.push(StaticArgument::Value(value));
+                    }
+                }
             }
             let normalized = store.intern_with_kind(
                 TypeData::StaticApplication {
@@ -335,6 +351,22 @@ fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut Project
                 normalized_members.push(member);
             }
             let normalized = store.union(&normalized_members);
+            if symbolic {
+                ProjectionNormalizationResult::Symbolic(normalized)
+            } else {
+                ProjectionNormalizationResult::Normalized(normalized)
+            }
+        }
+        TypeData::Intersection(members) => {
+            let mut symbolic = false;
+            let mut normalized_members = Vec::with_capacity(members.len());
+            for member in members {
+                let result = normalize_type(store, member, context);
+                symbolic |= result.is_symbolic();
+                let Some(member) = result.type_id() else { return result };
+                normalized_members.push(member);
+            }
+            let normalized = store.intersection(&normalized_members);
             if symbolic {
                 ProjectionNormalizationResult::Symbolic(normalized)
             } else {
@@ -1352,17 +1384,44 @@ fn normalize_intrinsic_projection(
 ) -> Option<ProjectionNormalizationResult> {
     let declarations = mode_declarations(&context.mode);
     let result_kind = store.kind_of(symbolic_fallback);
-    let resolved = resolve_intrinsic_projection_operation(
-        store,
-        declarations,
-        subject,
-        selector,
-        arguments,
-        source_declaration,
-        result_kind,
-    )
-    .ok()?;
+    let resolved = resolve_intrinsic_projection_operation(store, declarations, subject, selector, arguments, source_declaration, result_kind).ok()?;
     let intrinsic = resolved.operation;
+    // Canonicalize symbolic chains before attempting concrete row reduction.
+    // Requirements is innermost; the last tail operation wins. Never rewrite
+    // a source-defined associated member merely because its name matches.
+    if matches!(
+        intrinsic,
+        IntrinsicTypeOperation::ProtocolOpen | IntrinsicTypeOperation::ProtocolClosed | IntrinsicTypeOperation::ProtocolRequirements
+    ) && let ProjectionSubject::Type(subject_ty) = subject
+        && let TypeData::TypeMemberProjection(inner) = store.get(*subject_ty).clone()
+        && inner.source_declaration.is_none()
+        && inner.arguments.is_empty()
+        && let Some(inner_operation) = derived_surface_operation(&inner.selector)
+        && matches!(
+            inner_operation,
+            IntrinsicTypeOperation::ProtocolOpen | IntrinsicTypeOperation::ProtocolClosed | IntrinsicTypeOperation::ProtocolRequirements
+        )
+        && let TypeData::TypeMemberProjection(outer) = store.get(symbolic_fallback).clone()
+    {
+        if intrinsic == inner_operation {
+            return Some(ProjectionNormalizationResult::Symbolic(*subject_ty));
+        }
+        if intrinsic != IntrinsicTypeOperation::ProtocolRequirements && inner_operation != IntrinsicTypeOperation::ProtocolRequirements {
+            let mut outer = outer;
+            outer.subject = inner.subject;
+            let canonical = store.type_member_projection(outer, result_kind);
+            return Some(normalize_type(store, canonical, context));
+        }
+        if intrinsic == IntrinsicTypeOperation::ProtocolRequirements {
+            let mut requirements = outer;
+            requirements.subject = inner.subject.clone();
+            let requirements = store.type_member_projection(requirements, result_kind);
+            let mut tail = inner;
+            tail.subject = ProjectionSubject::Type(requirements);
+            let canonical = store.type_member_projection(tail, result_kind);
+            return Some(normalize_type(store, canonical, context));
+        }
+    }
     let subject_data = match subject {
         ProjectionSubject::Type(ty) => match store.get(*ty).clone() {
             TypeData::Tuple(tuple) => Some(TypeData::Tuple(tuple)),
@@ -1767,6 +1826,8 @@ fn normalize_intrinsic_projection(
         | IntrinsicTypeOperation::ProtocolOptional => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
         IntrinsicTypeOperation::ProtocolAllOptional
         | IntrinsicTypeOperation::ProtocolClosed
+        | IntrinsicTypeOperation::ProtocolOpen
+        | IntrinsicTypeOperation::ProtocolRequirements
         | IntrinsicTypeOperation::ProtocolMerge
         | IntrinsicTypeOperation::ProtocolOverride
         | IntrinsicTypeOperation::ProtocolMapResults
@@ -1811,6 +1872,8 @@ pub(crate) fn is_protocol_form_selector(selector: &TypeMemberSelector) -> bool {
                 | IntrinsicTypeOperation::ProtocolOptional
                 | IntrinsicTypeOperation::ProtocolAllOptional
                 | IntrinsicTypeOperation::ProtocolClosed
+                | IntrinsicTypeOperation::ProtocolOpen
+                | IntrinsicTypeOperation::ProtocolRequirements
                 | IntrinsicTypeOperation::ProtocolMapResults
                 | IntrinsicTypeOperation::ProtocolMapArguments
         )
@@ -1850,16 +1913,6 @@ fn normalize_surface_operator(
         let row = store.surface_row(*row_id).clone();
         matches!(row.tail, SurfaceRowTail::Open | SurfaceRowTail::Closed).then_some(row)
     };
-    // `Closed` of an already-closed symbolic surface is itself.
-    if operation == IntrinsicTypeOperation::ProtocolClosed
-        && let TypeData::TypeMemberProjection(projection) = store.get(subject)
-        && derived_surface_operation(&projection.selector) == Some(IntrinsicTypeOperation::ProtocolClosed)
-    {
-        return Ok(Some(MappedPayload {
-            ty: subject,
-            symbolic: subject_symbolic,
-        }));
-    }
     let argument_type = |index: usize| match arguments.get(index) {
         Some(TypeMemberArgument::Type(ty)) => Some(*ty),
         _ => None,
@@ -1884,13 +1937,47 @@ fn normalize_surface_operator(
         }
     }
     let subject = ground_behavioral_surface(store, subject, context).unwrap_or(subject);
+    // Tail replacement and required-entry filtering are defined even on a
+    // captured tail. Recursive references inside retained contracts are left
+    // untouched: the projection is shallow, not a recursive type map.
+    if matches!(
+        operation,
+        IntrinsicTypeOperation::ProtocolClosed | IntrinsicTypeOperation::ProtocolOpen | IntrinsicTypeOperation::ProtocolRequirements
+    ) {
+        let (row_id, recursive) = match store.get(subject) {
+            TypeData::Surface(row) => (*row, false),
+            TypeData::RecursiveSurface(row) => (*row, true),
+            _ => return Ok(None),
+        };
+        let row = store.surface_row(row_id).clone();
+        let requirements = operation == IntrinsicTypeOperation::ProtocolRequirements;
+        let tail = match operation {
+            IntrinsicTypeOperation::ProtocolClosed => SurfaceRowTail::Closed,
+            IntrinsicTypeOperation::ProtocolOpen => SurfaceRowTail::Open,
+            _ => row.tail,
+        };
+        let rebuilt = if requirements { row.requirements() } else { row.with_tail(tail) };
+        if recursive {
+            // A changed recursive root needs capture-avoiding unfolding of
+            // SurfaceSelf references before rebuilding a shallow projection.
+            // Until that is available, retain the symbolic operation rather
+            // than silently changing nested callable contracts.
+            return Ok((rebuilt == row).then_some(MappedPayload {
+                ty: subject,
+                symbolic: subject_symbolic,
+            }));
+        }
+        let ty = store.surface(rebuilt);
+        return Ok(Some(MappedPayload {
+            ty,
+            symbolic: subject_symbolic,
+        }));
+    }
     let Some(row) = ground_row(store, subject) else {
         return Ok(None);
     };
     let mut symbolic = false;
     let rebuilt = match operation {
-        IntrinsicTypeOperation::ProtocolClosed => SurfaceRowData::new(row.entries.to_vec(), row.rest_entries.to_vec(), SurfaceRowTail::Closed)
-            .map_err(|error| ProjectionNormalizationResult::InternalFailure(format!("surface rebuilding failed: {error:?}").into_boxed_str()))?,
         IntrinsicTypeOperation::ProtocolAllOptional => {
             let entries = row
                 .entries

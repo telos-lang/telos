@@ -668,7 +668,37 @@ impl VM {
             };
             let target_class = shape_class;
             let (access_class, access_origin) = authority;
-            let shape = self.proxy_stub_shape(shape_class, access_class, access_origin, only);
+            let shape = if mode == ProxySynthesisMode::Attenuating {
+                // Attenuation currently certifies exact selectors only. Resolve
+                // each certified selector in the same captured world and reject
+                // a rest implementation rather than copying its broader
+                // signature into a generated stub. Do not scan other methods.
+                let required = only.ok_or_else(|| RuntimeError::NotAllowed("Capability.attenuate requires certified exact selectors".into()))?;
+                let capture = self.capture_dispatch_world();
+                let mut shape = Vec::with_capacity(required.len());
+                for &selector in required {
+                    let text = self.resolve_symbol(selector);
+                    if !telos_common::selector::is_canonical_exact_selector(text)
+                        || crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&text)
+                        || crate::modules::semantic_lowering::is_initializer_body_selector(text)
+                    {
+                        return Err(RuntimeError::NotAllowed("Capability.attenuate received invalid exact-selector evidence".into()).into());
+                    }
+                    let (binding, _) = capture
+                        .world()
+                        .lookup_method_with_definer(&self.heap, shape_class, selector)
+                        .ok_or_else(|| RuntimeError::NotAllowed("Capability.attenuate could not synthesize a certified required selector".into()))?;
+                    let method = binding.head();
+                    if self.heap.method(method).signature.rest.is_some() {
+                        return Err(RuntimeError::NotAllowed("Capability.attenuate cannot widen an exact selector into a rest stub".into()).into());
+                    }
+                    self.authorize_method_access_as(method, access_class, access_origin)?;
+                    shape.push((selector, method));
+                }
+                shape.into_boxed_slice()
+            } else {
+                self.proxy_stub_shape(shape_class, access_class, access_origin, only)
+            };
             let key = ProxyTypeKey {
                 surface,
                 access_class,

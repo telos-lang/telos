@@ -1232,18 +1232,21 @@ mod callable_analysis_table_tests {
         let old_input = InputFingerprint::new(1);
         let new_input = InputFingerprint::new(2);
         db.publish_trusted_product_ready(
-            key.clone(), revision, old_input, original.dependency_fingerprint,
-            SemanticProduct::CallableBody(original.clone()), [],
-        ).unwrap();
+            key.clone(),
+            revision,
+            old_input,
+            original.dependency_fingerprint,
+            SemanticProduct::CallableBody(original.clone()),
+            [],
+        )
+        .unwrap();
         db.remember_published_callable_body_source(&key, "abc");
         let original_state = db.query_state(&key).unwrap().clone();
         let original_product = db.product(&key).unwrap().clone();
 
         db.begin_transaction();
         db.begin_revision();
-        let refreshed = Arc::new(crate::checker::provenance::relocate_callable_analysis(
-            &original, SourceRange { start: 20, end: 23 },
-        ).unwrap());
+        let refreshed = Arc::new(crate::checker::provenance::relocate_callable_analysis(&original, SourceRange { start: 20, end: 23 }).unwrap());
         assert!(!db.refresh_callable_body_provenance(&key, old_input, new_input, refreshed.clone(), "xyz"));
         assert!(db.refresh_callable_body_provenance(&key, old_input, new_input, refreshed.clone(), "abc"));
         assert_eq!(db.query_state(&key).unwrap().revision(), Some(revision));

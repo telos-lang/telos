@@ -142,10 +142,7 @@ pub fn analyze_callable_body(context: BodyAnalysisContext<'_>, request: Callable
 }
 
 /// Analyzes a single callable body and returns its [`CallableAnalysis`] plus consumption-time observations.
-pub(crate) fn analyze_callable_body_with_observations(
-    context: BodyAnalysisContext<'_>,
-    request: CallableBodyRequest<'_>,
-) -> ObservedCallableAnalysis {
+pub(crate) fn analyze_callable_body_with_observations(context: BodyAnalysisContext<'_>, request: CallableBodyRequest<'_>) -> ObservedCallableAnalysis {
     analyze_callable_body_with_attribute_context(context, request, None, None)
 }
 
@@ -615,12 +612,7 @@ fn analyze_callable_body_with_attribute_context(
                             "tail expression result is not assignable to method's declared return type",
                             *range,
                         );
-                        crate::checker::body::merge_return_relation_status(
-                            &mut ctx,
-                            &mut typed.status,
-                            &mut typed.causal_invalidity,
-                            &relation,
-                        );
+                        crate::checker::body::merge_return_relation_status(&mut ctx, &mut typed.status, &mut typed.causal_invalidity, &relation);
                         ctx.sync_expression_outcome(&typed);
                     }
                 }
@@ -728,12 +720,7 @@ fn analyze_callable_body_with_attribute_context(
                     "expression body result is not assignable to its declared return type",
                     expression.range(),
                 );
-                crate::checker::body::merge_return_relation_status(
-                    &mut ctx,
-                    &mut typed.status,
-                    &mut typed.causal_invalidity,
-                    &relation,
-                );
+                crate::checker::body::merge_return_relation_status(&mut ctx, &mut typed.status, &mut typed.causal_invalidity, &relation);
                 ctx.sync_expression_outcome(&typed);
             }
             if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status.clone() {

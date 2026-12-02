@@ -2,25 +2,25 @@
 
 Generated from ticket.json by tools/tasks.py index; do not edit.
 
-Total: **452**. needs-triage: 348 · deferred: 61 · done: 37 · rejected: 4 · superseded: 2
+Total: **458**. needs-triage: 351 · in-progress: 2 · deferred: 61 · done: 38 · rejected: 4 · superseded: 2
 
 Imported needs-triage records are historical observations, not confirmed current failures.
 
 | Area | Active/parked | Closed | Total |
 |---|---:|---:|---:|
 | artifact | 12 | 8 | 20 |
-| compiler | 24 | 0 | 24 |
+| compiler | 26 | 0 | 26 |
 | concurrency | 2 | 12 | 14 |
 | docs | 8 | 0 | 8 |
 | editor | 3 | 1 | 4 |
 | perf | 21 | 0 | 21 |
-| runtime | 129 | 4 | 133 |
-| semantic | 153 | 15 | 168 |
+| runtime | 131 | 4 | 135 |
+| semantic | 154 | 15 | 169 |
 | static-eval | 25 | 0 | 25 |
 | stdlib | 20 | 2 | 22 |
 | syntax | 3 | 0 | 3 |
 | toolchain | 7 | 1 | 8 |
-| verification | 2 | 0 | 2 |
+| verification | 2 | 1 | 3 |
 
 ## artifact
 
@@ -75,6 +75,8 @@ Imported needs-triage records are historical observations, not confirmed current
 | [TASK-0407](tickets/compiler/TASK-0407-mixed-declared-inferred-fields-in-one-class-dec-annot-h/README.md) | Mixed declared / inferred fields in one class (DEC-ANNOT-H) | deferred | unranked |  |
 | [TASK-0408](tickets/compiler/TASK-0408-derive-construct-emits-keyword-labeled-parameters-only/README.md) | `derive_construct` emits keyword-labeled parameters only | deferred | unranked |  |
 | [TASK-0435](tickets/compiler/TASK-0435-reclaim-destructuring-scratch-slots-safely/README.md) | Reclaim destructuring scratch slots safely | deferred | unranked |  |
+| [TASK-0453](tickets/compiler/TASK-0453-publish-generated-variant-getter-callable-metadata/README.md) | Publish generated variant getter callable metadata | in-progress | unranked |  |
+| [TASK-0454](tickets/compiler/TASK-0454-implement-slot-only-data-component-projection-privacy/README.md) | Implement slot-only data component projection privacy | needs-triage | unranked |  |
 
 ## concurrency
 
@@ -147,6 +149,7 @@ Imported needs-triage records are historical observations, not confirmed current
 
 | Ticket | Scope | Status | Priority | Legacy IDs |
 |---|---|---|---|---|
+| [TASK-0458](tickets/runtime/TASK-0458-implement-canonical-runtime-testof-carrier-admission-and-membership-oper/README.md) | Implement canonical runtime TestOf carrier admission and membership operations | needs-triage | p0 |  |
 | [TASK-0002](tickets/runtime/TASK-0002-super-dispatch-follows-a-replacement-class-instead-of-its-lexical-owner/README.md) | Super dispatch follows a replacement class instead of its lexical owner | needs-triage | unranked | AUD-RUNTIME-002 |
 | [TASK-0003](tickets/runtime/TASK-0003-gc-tracing-omits-retained-lexical-and-layout-authority/README.md) | GC tracing omits retained lexical and layout authority | needs-triage | unranked | AUD-RUNTIME-003 |
 | [TASK-0004](tickets/runtime/TASK-0004-validate-host-send-argument-shape-before-native-activation/README.md) | Validate host send argument shape before native activation | needs-triage | unranked | AUD-RUNTIME-004 |
@@ -276,6 +279,7 @@ Imported needs-triage records are historical observations, not confirmed current
 | [TASK-0447](tickets/runtime/TASK-0447-design-near-miss-selector-suggestions/README.md) | Design near-miss selector suggestions | deferred | unranked |  |
 | [TASK-0448](tickets/runtime/TASK-0448-audit-typed-catch-reification/README.md) | Audit typed catch reification | deferred | unranked |  |
 | [TASK-0452](tickets/runtime/TASK-0452-expose-error-stacktrace-reflection/README.md) | Expose Error stackTrace reflection | deferred | unranked |  |
+| [TASK-0455](tickets/runtime/TASK-0455-retain-exact-specializations-of-nested-compressed-option-values/README.md) | Retain exact specializations of nested compressed Option values | in-progress | unranked |  |
 | [TASK-0026](tickets/runtime/TASK-0026-rest-parameter-shape-acceptance-checks-count-but-may-not-check-fixed-lab/README.md) | Rest-parameter shape acceptance checks count but may not check fixed labels | rejected | unranked | RUNTIME-L03 |
 | [TASK-0120](tickets/runtime/TASK-0120-block-ensure-frees-the-protected-block-s-pending-result-if-the-cleanup-c/README.md) | `block_ensure` frees the protected block's pending result if the cleanup collects | done | unranked | E001 |
 | [TASK-0439](tickets/runtime/TASK-0439-traceback-source-unwrap-panic/README.md) | Traceback source unwrap panic | done | unranked |  |
@@ -285,6 +289,7 @@ Imported needs-triage records are historical observations, not confirmed current
 
 | Ticket | Scope | Status | Priority | Legacy IDs |
 |---|---|---|---|---|
+| [TASK-0457](tickets/semantic/TASK-0457-support-value-domain-static-applications-in-type-annotations/README.md) | Support value-domain static applications in type annotations | needs-triage | p1 |  |
 | [TASK-0064](tickets/semantic/TASK-0064-tuple-subtype-checking-ignores-labeled-entry-order/README.md) | Tuple subtype checking ignores labeled-entry order | needs-triage | unranked | INC-002 |
 | [TASK-0065](tickets/semantic/TASK-0065-union-target-subtype-checking-short-circuits-on-blocked-candidates/README.md) | Union-target subtype checking short-circuits on blocked candidates | needs-triage | unranked | INC-003 |
 | [TASK-0070](tickets/semantic/TASK-0070-semantic-update-failure-can-be-published-as-an-apparently-complete-snaps/README.md) | Semantic update failure can be published as an apparently complete snapshot | needs-triage | unranked | INC-007 |
@@ -538,3 +543,4 @@ Imported needs-triage records are historical observations, not confirmed current
 |---|---|---|---|---|
 | [TASK-0063](tickets/verification/TASK-0063-workspace-baseline-is-blocked-by-parser-and-stale-snapshots/README.md) | Workspace baseline is blocked by parser and stale snapshots | needs-triage | unranked | INC-001 |
 | [TASK-0141](tickets/verification/TASK-0141-dispatch-tests-write-to-bare-val-fields-that-the-checker-treats-as-immut/README.md) | dispatch tests write to bare `_val` fields that the checker treats as immutable | needs-triage | unranked | F-008 |
+| [TASK-0456](tickets/verification/TASK-0456-attribute-canonical-source-diagnostics-blocking-checked-storage-fixture/README.md) | Attribute canonical-source diagnostics blocking checked storage fixture | done | unranked |  |

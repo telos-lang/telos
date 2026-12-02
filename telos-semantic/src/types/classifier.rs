@@ -189,17 +189,13 @@ fn report_retired_spelling(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSy
 /// Post-elaboration checks, in the order of the specification.
 fn check_classifier(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax, classifier: TypeId) -> TypeFormationOutcome<TypeId> {
     if let Some((declaration, _)) = cx.store.applied_nominal_static_parts(classifier)
-        && cx.declarations.algebraic_static_capability(&declaration)
-            == Some(crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly)
+        && cx.declarations.algebraic_static_capability(&declaration) == Some(crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly)
     {
         cx.diagnostics.push(
             SemanticDiagnostic::error_in(
                 cx.site.module.clone(),
                 DiagnosticCode::DomainNoStaticInhabitants,
-                format!(
-                    "data declaration `{}` is runtime-only and cannot classify static values",
-                    declaration.name
-                ),
+                format!("data declaration `{}` is runtime-only and cannot classify static values", declaration.name),
                 syntax.range(),
             )
             .with_help("declare the type with `const data` when its values and component projections are valid at compile time"),
@@ -249,14 +245,110 @@ fn refined_carrier(cx: &ClassifierContext<'_>, classifier: TypeId) -> Option<Typ
     })
 }
 
+/// Canonical reified-type carrier, independent of its runtime representation.
+/// These are compiler-owned forms, never recognized by user spelling.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TypeValueCarrier {
+    AnyForm,
+    Form(KindId),
+    SubtypeOf(TypeId),
+    TestOf(TypeId),
+    Meta(TypeId),
+}
+
+impl TypeValueCarrier {
+    /// Upper bound available for a certified runtime membership operand.
+    pub(crate) fn test_bound(self) -> Option<TypeId> {
+        match self {
+            Self::TestOf(bound) | Self::Meta(bound) => Some(bound),
+            _ => None,
+        }
+    }
+
+    /// Proper-type bound and strength of the carrier. Greater strength
+    /// means a stricter representation/capability promise.
+    pub(crate) fn proper_bound(self, any: TypeId) -> Option<(TypeId, u8)> {
+        match self {
+            Self::Form(KindId::TYPE) => Some((any, 0)),
+            Self::SubtypeOf(bound) => Some((bound, 0)),
+            Self::TestOf(bound) => Some((bound, 1)),
+            Self::Meta(bound) => Some((bound, 2)),
+            Self::AnyForm | Self::Form(_) => None,
+        }
+    }
+}
+
+/// Inspect a proper type-value carrier by canonical declaration identity.
+pub(crate) fn type_value_carrier(store: &TypeStore, ty: TypeId) -> Option<TypeValueCarrier> {
+    use crate::types::store::StaticArgument;
+
+    let data = store.try_get(ty)?;
+    if !store.is_proper_type(ty) {
+        return None;
+    }
+    if let TypeData::TypeForm(kind) = data {
+        return Some(TypeValueCarrier::Form(*kind));
+    }
+    let (declaration, bound) = match data {
+        TypeData::Nominal { declaration } => (declaration, None),
+        TypeData::Applied { origin, arguments } => {
+            let TypeData::Nominal { declaration } = store.try_get(*origin)? else {
+                return None;
+            };
+            let [StaticArgument::Term(bound)] = arguments.as_ref() else {
+                return None;
+            };
+            if store.try_get(*bound).is_none() || !store.is_proper_type(*bound) {
+                return None;
+            }
+            (declaration, Some(*bound))
+        }
+        _ => return None,
+    };
+    // Cheap exclusion for the ordinary nominal/application hot path.
+    // Positive recognition still requires exact canonical identity below.
+    if !matches!(declaration.name.as_ref(), "AnyForm" | "SubtypeOf" | "TestOf" | "Meta") {
+        return None;
+    }
+    let builtins = TypingBuiltins::shared()?;
+    match (builtins.classify(declaration)?, bound) {
+        (TypingBuiltin::AnyForm, None) => Some(TypeValueCarrier::AnyForm),
+        (TypingBuiltin::SubtypeOf, Some(bound)) => Some(TypeValueCarrier::SubtypeOf(bound)),
+        (TypingBuiltin::TestOf, Some(bound)) => Some(TypeValueCarrier::TestOf(bound)),
+        (TypingBuiltin::Meta, Some(bound)) => Some(TypeValueCarrier::Meta(bound)),
+        _ => None,
+    }
+}
+
+/// Projects the exact canonical refined carrier declaration and its proper
+/// bound for runtime relation adapters. Non-refined type forms return None.
+pub fn refined_type_value_carrier_bound(store: &TypeStore, ty: TypeId) -> Option<(TypingBuiltin, TypeId)> {
+    match type_value_carrier(store, ty)? {
+        TypeValueCarrier::SubtypeOf(bound) => Some((TypingBuiltin::SubtypeOf, bound)),
+        TypeValueCarrier::TestOf(bound) => Some((TypingBuiltin::TestOf, bound)),
+        TypeValueCarrier::Meta(bound) => Some((TypingBuiltin::Meta, bound)),
+        _ => None,
+    }
+}
+
+/// Returns the proper bound of the exact canonical `TestOf<B>` classifier.
+///
+/// Runtime operation adapters use this same recognizer to validate an admitted
+/// result recipe, rather than inferring intrinsic authority from its spelling.
+pub fn exact_test_of_bound(store: &TypeStore, ty: TypeId) -> Option<TypeId> {
+    match type_value_carrier(store, ty)? {
+        TypeValueCarrier::TestOf(bound) => Some(bound),
+        _ => None,
+    }
+}
+
 /// Whether a classifier provably has no static inhabitants. A runtime-only
 /// nominal contributes the empty static domain, including inside unions.
 /// Unknown declaration authority and unresolved projections are not evidence
 /// that a domain is empty.
 fn is_provably_empty(store: &TypeStore, builtins: &TypingBuiltins, declarations: &DeclarationTypeTable, classifier: TypeId) -> bool {
     if let Some((declaration, _)) = store.applied_nominal_static_parts(classifier)
-        && declarations.algebraic_static_capability(&declaration)
-            == Some(crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly)
+        && declarations.algebraic_static_capability(&declaration) == Some(crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly)
     {
         return true;
     }
@@ -264,6 +356,7 @@ fn is_provably_empty(store: &TypeStore, builtins: &TypingBuiltins, declarations:
         TypeData::Never | TypeData::Callable(_) => true,
         TypeData::Nominal { declaration } => builtins.classify(declaration) == Some(TypingBuiltin::Never),
         TypeData::Union(members) => !members.is_empty() && members.iter().all(|member| is_provably_empty(store, builtins, declarations, *member)),
+        TypeData::Intersection(members) => !members.is_empty() && members.iter().any(|member| is_provably_empty(store, builtins, declarations, *member)),
         _ => false,
     }
 }

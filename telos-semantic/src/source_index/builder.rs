@@ -2161,6 +2161,10 @@ impl SourceScopeBuilder<'_> {
             Pattern::Name { name, range } => {
                 self.declare_with_annotation(scope, name.clone(), kind, *range, mutable, has_explicit_annotation);
             }
+            Pattern::TypeTest { name, name_range, target, .. } => {
+                self.visit_annotation_projection_targets(target);
+                self.declare_with_annotation(scope, name.clone(), kind, *name_range, mutable, true);
+            }
             Pattern::Tuple { entries, .. } => {
                 for entry in entries {
                     let child = match entry {
@@ -2182,6 +2186,9 @@ impl SourceScopeBuilder<'_> {
                 for alt in alternatives {
                     self.declare_pattern_with_annotation(scope, alt, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }
+            }
+            Pattern::QualifiedProduct { shape, .. } => {
+                self.declare_pattern_with_annotation(scope, shape, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
             }
             Pattern::Variant(variant) => match &variant.mode {
                 telos_ast::ast::VariantPatternMode::ExactCall { arguments } => {
@@ -2420,9 +2427,7 @@ impl SourceScopeBuilder<'_> {
             Expr::CallableReference(reference) => match &reference.target {
                 telos_ast::ast::CallableReferenceTarget::Bound { receiver, .. }
                 | telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
-                | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => {
-                    self.visit_expr(scope, receiver)
-                }
+                | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => self.visit_expr(scope, receiver),
                 telos_ast::ast::CallableReferenceTarget::PrimaryDataConstructor { receiver, .. } => self.visit_expr(scope, receiver),
             },
             Expr::Match(match_expr) => {

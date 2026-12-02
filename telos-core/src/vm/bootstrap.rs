@@ -330,14 +330,59 @@ impl VM {
                 trace_semantic_bootstrap!("primitive origins complete");
                 if let Some(metadata_bundle) = canonical.program().semantic_metadata.clone() {
                     let snapshot = std::sync::Arc::clone(canonical.formal_image().snapshot());
-                    vm.install_semantic_metadata_bundle_with_snapshot(metadata_bundle, Some(std::sync::Arc::clone(&snapshot)))
+                    let metadata_pool_id = vm
+                        .install_semantic_metadata_bundle_with_snapshot(std::sync::Arc::clone(&metadata_bundle), Some(std::sync::Arc::clone(&snapshot)))
                         .map_err(crate::error::VmBootstrapError::Runtime)?;
+                    let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&canonical.program().project_universe);
+                    for module_id in canonical.program().modules.keys() {
+                        let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(module_id, &identity_context);
+                        vm.typing_registry.register_module_identity(module_id.clone(), stable_module.clone());
+                        for declaration in metadata_bundle.declarations.iter().filter(|record| record.declaration.module == stable_module) {
+                            if let Some(name) = declaration.declaration.path.last() {
+                                vm.typing_registry
+                                    .register_declaration_identity(module_id.clone(), name.clone(), declaration.declaration.clone());
+                            }
+                        }
+                    }
                     for (decl_id, _) in snapshot.trait_headers.iter() {
                         let stable_decl = telos_semantic::metadata::stable_identity::to_stable_declaration(decl_id);
                         vm.typing_registry
                             .register_declaration_identity(decl_id.module.clone(), decl_id.name.clone(), stable_decl);
                     }
+                    // The source bootstrap loads Pool 0 before any Universe
+                    // initializer executes. Publish the same nominal and
+                    // pending-bundle state used by ordinary program
+                    // materialization so a checked send during initialization
+                    // can bind its exact semantic callable on demand.
+                    for binding in telos_native_meta::UNIVERSE_BINDINGS.iter() {
+                        let class_id = vm.universe.classes.resolve(binding.key);
+                        let module_path = binding
+                            .key
+                            .source_path()
+                            .iter()
+                            .map(|component| (*component).into())
+                            .collect::<Vec<_>>()
+                            .into_boxed_slice();
+                        let declaration = telos_type_meta::identity::StableDeclarationRef {
+                            module: telos_type_meta::identity::StableModuleRef {
+                                project: telos_type_meta::identity::StableProjectRef::Builtin {
+                                    namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
+                                    version: telos_common::identity::BUILTIN_UNIVERSE.version.into(),
+                                },
+                                path: module_path,
+                            },
+                            path: Box::new([binding.name.into()]),
+                        };
+                        vm.typing_registry.register_nominal_binding(declaration, class_id);
+                    }
+                    vm.pending_metadata_pool = Some((metadata_pool_id, std::sync::Arc::clone(&metadata_bundle)));
                     vm.pending_metadata_project_universe = Some(canonical.program().project_universe.clone());
+                    vm.pending_route_arm_lowering = canonical
+                        .program()
+                        .modules
+                        .iter()
+                        .map(|(id, compiled)| (id.clone(), compiled.lowering.clone()))
+                        .collect();
                 }
                 trace_semantic_bootstrap!("metadata complete");
 

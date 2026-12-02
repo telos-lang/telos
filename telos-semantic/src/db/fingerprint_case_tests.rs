@@ -83,6 +83,8 @@ fn operational_program(
             elements: vec![N::Constant(constant), N::TypeForm(ty)],
         },
         applications: Arc::new([]),
+        patterns: Arc::new([]),
+        local_proof_graph: Arc::default(),
         kinded_parameters: Arc::new([]),
         static_constant_reads: Arc::new([]),
         dependencies: Arc::new([]),
@@ -137,6 +139,7 @@ fn record_key_checked(value: bool, at: usize) -> Arc<crate::static_constant::Che
         callable_reference_resolutions: Default::default(),
         family_applications: Default::default(),
         sequence_literals: Default::default(),
+        type_tests: Default::default(),
         match_resolutions: Default::default(),
         pattern_site_resolutions: Default::default(),
         local_proof_graph: Default::default(),
@@ -235,5 +238,66 @@ fn portable_diagnostic_hash_ignores_cause_ids_and_type_slots() {
         diagnostic_digest(true, 2, "m", "Int"),
         diagnostic_digest(true, 2, "m", "String"),
         "a changed guidance type must change the hash"
+    );
+}
+
+#[test]
+fn canonical_static_program_pattern_and_proof_graph_mutate_fingerprint() {
+    use crate::identity::BindingId;
+    use crate::match_semantics::PatternResolution;
+    use crate::static_definition::CanonicalStaticPattern;
+    use crate::types::id::KindId;
+    use crate::types::proof::{CallableProofGraph, CallableProofScope, CallableRigid, ProofScopeOrdinal};
+    use crate::types::rigid::RigidOrigin;
+
+    let digest = |program: &crate::static_definition::CanonicalStaticProgram, types: &TypeStore, values: &crate::static_value::StaticValueStore| {
+        let mut hasher = StableHasher::new();
+        hash_canonical_static_program(program, types, values, &Default::default(), &mut hasher).expect("program fingerprints");
+        hasher.finish()
+    };
+
+    let mut types = TypeStore::new();
+    let mut values = crate::static_value::StaticValueStore::new();
+    let base = operational_program(&mut types, &mut values, false, 7, "Int");
+    let base_digest = digest(&base, &types, &values);
+
+    let mut with_pattern = base.clone();
+    with_pattern.patterns = Arc::from([CanonicalStaticPattern {
+        pattern: PatternResolution::Wildcard,
+        arm_index: 0,
+        bindings: Box::new([]),
+    }]);
+    let pattern_digest = digest(&with_pattern, &types, &values);
+    assert_ne!(base_digest, pattern_digest, "adding a pattern row must change the fingerprint");
+
+    let mut with_slot = base.clone();
+    with_slot.patterns = Arc::from([CanonicalStaticPattern {
+        pattern: PatternResolution::Binding {
+            binding: BindingId(0),
+            name: "x".into(),
+            knowledge: crate::types::TypeKnowledge::Unknown(crate::types::UnknownReason::UncheckedExpression),
+        },
+        arm_index: 0,
+        bindings: Box::new([(BindingId(0), 1)]),
+    }]);
+    assert_ne!(
+        pattern_digest,
+        digest(&with_slot, &types, &values),
+        "changing pattern binding/slot must change the fingerprint"
+    );
+
+    let mut with_proof = base;
+    with_proof.local_proof_graph = Arc::new(CallableProofGraph {
+        scopes: vec![CallableProofScope { parent: None }],
+        rigids: vec![CallableRigid {
+            scope: ProofScopeOrdinal(0),
+            kind: KindId::TYPE,
+            origin: RigidOrigin::Synthetic,
+        }],
+    });
+    assert_ne!(
+        base_digest,
+        digest(&with_proof, &types, &values),
+        "changing local_proof_graph must change the fingerprint"
     );
 }

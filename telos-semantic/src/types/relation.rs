@@ -463,22 +463,34 @@ enum RelationConnective {
     Any,
 }
 
+/// Returns `true` only for definitive subtype refutations, never for
+/// non-definitive limits/cycles or opaque failures.
+fn is_definitive_mismatch(failure: &RelationFailure) -> bool {
+    matches!(
+        failure,
+        RelationFailure::TypeMismatch { .. } | RelationFailure::IncompatibleNominal { .. } | RelationFailure::UnionMemberMismatch { .. }
+    )
+}
+
 /// The single authority for folding branch outcomes of a quantified relation.
 ///
-/// `Blocked` and `DynamicBoundary` are epistemic: they are recorded and the
+/// `Blocked`, non-definitive failures (`CycleDetected`, `DepthExceeded`,
+/// `Custom`), and `DynamicBoundary` are epistemic: they are recorded and the
 /// fold continues, so an unresolved early branch never hides a later decisive
-/// one (`Refuted` for [`RelationConnective::All`], `Proven` for
+/// one (a definitive refutation for [`RelationConnective::All`], `Proven` for
 /// [`RelationConnective::Any`]). Operational terminals (`Cancelled`,
 /// `BudgetExceeded`, `InternalFailure`) stop the fold immediately because the
 /// computation itself cannot validly continue.
 ///
 /// Unresolved precedence is isolated in [`RelationReducer::finish`]: a
-/// `Blocked` branch dominates a `DynamicBoundary` one, since a runtime check
-/// cannot discharge a branch whose static relation is still undecided.
+/// `Blocked` branch dominates a non-definitive failure, which in turn
+/// dominates a `DynamicBoundary` one, since a runtime check cannot discharge a
+/// branch whose static relation is still undecided.
 struct RelationReducer {
     connective: RelationConnective,
-    /// Failure published when the connective decides falsity.
+    /// Failure published when the connective decides falsity via definitive mismatches.
     failure: RelationFailure,
+    non_definitive: Option<RelationFailure>,
     blocked: Option<BlockReason>,
     dynamic: Option<DynamicBoundaryObligation>,
 }
@@ -488,6 +500,7 @@ impl RelationReducer {
         Self {
             connective,
             failure,
+            non_definitive: None,
             blocked: None,
             dynamic: None,
         }
@@ -497,9 +510,24 @@ impl RelationReducer {
     fn observe(&mut self, outcome: RelationOutcome) -> std::ops::ControlFlow<RelationOutcome> {
         use std::ops::ControlFlow::{Break, Continue};
         match (self.connective, outcome) {
-            (RelationConnective::All, RelationOutcome::Proven { .. }) | (RelationConnective::Any, RelationOutcome::Refuted(_)) => Continue(()),
-            (RelationConnective::All, RelationOutcome::Refuted(_)) => Break(RelationOutcome::Refuted(self.failure.clone())),
+            (RelationConnective::All, RelationOutcome::Proven { .. }) => Continue(()),
+            (RelationConnective::All, RelationOutcome::Refuted(failure)) => {
+                if is_definitive_mismatch(&failure) {
+                    Break(RelationOutcome::Refuted(self.failure.clone()))
+                } else {
+                    if self.non_definitive.is_none() {
+                        self.non_definitive = Some(failure);
+                    }
+                    Continue(())
+                }
+            }
             (RelationConnective::Any, proven @ RelationOutcome::Proven { .. }) => Break(proven),
+            (RelationConnective::Any, RelationOutcome::Refuted(failure)) => {
+                if !is_definitive_mismatch(&failure) && self.non_definitive.is_none() {
+                    self.non_definitive = Some(failure);
+                }
+                Continue(())
+            }
             (_, RelationOutcome::Blocked(reason)) => {
                 self.blocked = Some(match self.blocked.take() {
                     Some(previous) => previous.join(reason),
@@ -521,6 +549,9 @@ impl RelationReducer {
     fn finish(self) -> RelationOutcome {
         if let Some(reason) = self.blocked {
             return RelationOutcome::Blocked(reason);
+        }
+        if let Some(failure) = self.non_definitive {
+            return RelationOutcome::Refuted(failure);
         }
         if let Some(obligation) = self.dynamic {
             return RelationOutcome::DynamicBoundary(obligation);
@@ -694,12 +725,57 @@ fn check_subtype_impl(
     }
 
     if !visited.insert((sub, sup)) {
-        return RelationOutcome::Refuted(RelationFailure::CycleDetected { sub, sup });
+        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
     }
 
     let res = (|| {
         let sub_data = store.get(sub).clone();
         let sup_data = store.get(sup).clone();
+
+        // T1083–T1086: the intrinsic type-value lattice is semantic,
+        // not a chain of ordinary nominal class inheritance. Bound checks
+        // use the same bounded relation and keep its terminal outcomes.
+        use super::classifier::{TypeValueCarrier, type_value_carrier};
+        if let Some(target) = type_value_carrier(store, sup) {
+            let source = type_value_carrier(store, sub).or_else(|| {
+                // A class object denotes its instance family. A non-generic
+                // class has its exact nominal proper type; for a generic
+                // origin without a proper nominal form, only Any is certified
+                // here. Do not fabricate an applied instance type.
+                if let TypeData::ClassObject { declaration } = &sub_data {
+                    Some(TypeValueCarrier::Meta(store.nominal_type_id(declaration).unwrap_or_else(|| store.any())))
+                } else {
+                    None
+                }
+            });
+            if let Some(source) = source {
+                let mismatch = || RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+                return match (source, target) {
+                    (_, TypeValueCarrier::AnyForm) => RelationOutcome::proven(()),
+                    (TypeValueCarrier::Form(actual), TypeValueCarrier::Form(expected)) => {
+                        if actual == expected {
+                            RelationOutcome::proven(())
+                        } else {
+                            mismatch()
+                        }
+                    }
+                    _ => match (source.proper_bound(store.any()), target.proper_bound(store.any())) {
+                        (Some((actual, actual_strength)), Some((expected, expected_strength))) if actual_strength >= expected_strength => {
+                            check_subtype_impl(store, hierarchy, actual, expected, budget, cancellation, visited, depth + 1)
+                        }
+                        _ => mismatch(),
+                    },
+                };
+            }
+            // An exact proper type value carries its denotation; this proves
+            // SubtypeOf bounds, but does not by itself certify a TestOf witness.
+            if let (TypeData::Exact(value), TypeValueCarrier::SubtypeOf(bound)) = (&sub_data, target)
+                && let Some(crate::static_value::StaticValueData::Type(term)) = store.value_data(*value).cloned()
+                && store.kind_of(term) == super::id::KindId::TYPE
+            {
+                return check_subtype_impl(store, hierarchy, term, bound, budget, cancellation, visited, depth + 1);
+            }
+        }
 
         match (sub_data, sup_data) {
             (TypeData::Union(members), _) => {
@@ -715,6 +791,27 @@ fn check_subtype_impl(
                 let mut reducer = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
                 for &m in members.iter() {
                     observe_branch!(reducer, check_subtype_impl(store, hierarchy, sub, m, budget, cancellation, visited, depth + 1));
+                }
+                reducer.finish()
+            }
+            (_, TypeData::Intersection(members)) => {
+                // Target intersection is ALL: `T <: A & B` requires both
+                // `T <: A` and `T <: B` (T0508).
+                let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
+                for &m in members.iter() {
+                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, sub, m, budget, cancellation, visited, depth + 1));
+                }
+                reducer.finish()
+            }
+            (TypeData::Intersection(members), _) => {
+                // Every intersection is contained in each factor. Therefore a
+                // single factor known to be below `T` proves `A & B <: T`.
+                // This rule is deliberately proof-conservative: failure to
+                // find such a factor is not a proof that the intersection is
+                // nonempty or unrelated.
+                let mut reducer = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
+                for &m in members.iter() {
+                    observe_branch!(reducer, check_subtype_impl(store, hierarchy, m, sup, budget, cancellation, visited, depth + 1));
                 }
                 reducer.finish()
             }
@@ -1316,24 +1413,39 @@ pub fn check_family_fragment_attenuation(
     cancellation: &CancellationToken,
 ) -> RelationOutcome {
     if !matches!(store.get(source), TypeData::Surface(_)) {
-        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+        return RelationOutcome::Refuted(RelationFailure::Custom(
+            "Family restriction source must be a normalized protocol surface".into(),
+        ));
     }
     let TypeData::Surface(target_row) = store.get(target) else {
-        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+        return RelationOutcome::Refuted(RelationFailure::Custom(
+            "Family restriction target must be a normalized protocol surface".into(),
+        ));
     };
     let target_row = store.surface_row(*target_row).clone();
-    if !matches!(target_row.tail, crate::types::row::SurfaceRowTail::Closed | crate::types::row::SurfaceRowTail::Open) {
-        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+    // The requested shape must be enumerable as a closed row. Captured tails
+    // require instantiation before a new capability is materialized.
+    if !matches!(
+        target_row.tail,
+        crate::types::row::SurfaceRowTail::Closed | crate::types::row::SurfaceRowTail::Open
+    ) {
+        return RelationOutcome::Blocked(BlockReason::OpaqueNative(
+            "Family restriction requires a normalized closed/open target tail before certification".into(),
+        ));
     }
-    let Some(open_target) = crate::types::row::SurfaceRowData::new(
-        target_row.entries.to_vec(),
-        target_row.rest_entries.to_vec(),
-        crate::types::row::SurfaceRowTail::Open,
-    ).ok() else {
-        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+    let Some(confined) = target_row.confined_requirements() else {
+        return RelationOutcome::Blocked(BlockReason::OpaqueNative(
+            "Family restriction requirements cannot yet be confined without losing optional/rest overlap information".into(),
+        ));
     };
-    let open_target = store.surface(open_target);
-    check_subtype_bounded(store, hierarchy, source, open_target, budget, cancellation)
+    let coverage = store.surface(target_row.requirements().with_tail(crate::types::row::SurfaceRowTail::Open));
+    let coverage_outcome = check_subtype_bounded(store, hierarchy, source, coverage, budget, cancellation);
+    if !coverage_outcome.is_proven() {
+        return coverage_outcome;
+    }
+    let result = store.surface(confined);
+    let promised = store.surface(target_row.with_tail(crate::types::row::SurfaceRowTail::Closed));
+    check_subtype_bounded(store, hierarchy, result, promised, budget, cancellation)
 }
 
 /// Evaluates assignability with bounded queries, cancellation, and cycle tracking.
@@ -1424,13 +1536,16 @@ pub fn check_knowledge_against_type(store: &mut TypeStore, hierarchy: &dyn TypeH
 fn relation_to_assignability(outcome: RelationOutcome, actual: Option<TypeId>, expected: Option<TypeId>) -> Assignability {
     match outcome {
         RelationOutcome::Proven { .. } => Assignability::Assignable,
+        RelationOutcome::Refuted(RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded) => {
+            Assignability::Blocked(BlockReason::RecursiveFixpoint)
+        }
         RelationOutcome::Refuted(failure) => {
             let (failure_actual, failure_expected, reason) = match failure {
                 RelationFailure::IncompatibleNominal { .. } => (actual, expected, RefutationReason::IncompatibleNominal),
                 RelationFailure::UnionMemberMismatch { actual, expected } => (Some(actual), Some(expected), RefutationReason::UnionMemberMismatch),
                 RelationFailure::TypeMismatch { actual, expected } => (Some(actual), Some(expected), RefutationReason::TypeMismatch),
-                RelationFailure::CycleDetected { sub, sup } => (Some(sub), Some(sup), RefutationReason::TypeMismatch),
-                RelationFailure::DepthExceeded | RelationFailure::Custom(_) => (actual, expected, RefutationReason::TypeMismatch),
+                RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded => unreachable!("handled above"),
+                RelationFailure::Custom(_) => (actual, expected, RefutationReason::TypeMismatch),
             };
             let (Some(actual), Some(expected)) = (failure_actual, failure_expected) else {
                 return Assignability::Blocked(BlockReason::RecursiveFixpoint);
@@ -1603,7 +1718,7 @@ fn field_key_type(store: &mut TypeStore, key: &FieldKey) -> TypeId {
 fn key_domain_contains_unresolved_parameter(store: &TypeStore, key_type: TypeId) -> bool {
     match store.get(key_type) {
         TypeData::Parameter(_) => true,
-        TypeData::Union(members) => members.iter().any(|&member| key_domain_contains_unresolved_parameter(store, member)),
+        TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&member| key_domain_contains_unresolved_parameter(store, member)),
         _ => false,
     }
 }
@@ -1846,6 +1961,81 @@ mod tests {
     }
 
     #[test]
+    fn type_value_lattice_uses_canonical_carriers_and_bounded_relation() {
+        let builtins = crate::typing_builtins::TypingBuiltins::shared().expect("canonical typing identities");
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let unit = store.unit();
+        let any = store.any();
+        let plain_type = store.type_classifier();
+        let other_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let constructor_form = store.classifier_of_kind(other_kind);
+        let any_form = store.nominal_type(builtins.any_form.clone());
+        let apply = |store: &mut TypeStore, declaration: DeclarationId, bound: TypeId| {
+            let origin = store.nominal_form(declaration, other_kind);
+            store.apply_type_form(origin, &[bound]).unwrap()
+        };
+        let subtype_unit = apply(&mut store, builtins.subtype_of.clone(), unit);
+        let subtype_any = apply(&mut store, builtins.subtype_of.clone(), any);
+        let test_unit = apply(&mut store, builtins.test_of.clone(), unit);
+        let test_any = apply(&mut store, builtins.test_of.clone(), any);
+        let meta_unit = apply(&mut store, builtins.meta.clone(), unit);
+        let meta_any = apply(&mut store, builtins.meta.clone(), any);
+        let user_test = apply(&mut store, test_decl("TestOf"), unit);
+        for (source, target) in [
+            (meta_unit, test_unit),
+            (meta_unit, meta_any),
+            (meta_unit, subtype_any),
+            (test_unit, test_any),
+            (test_unit, subtype_unit),
+            (subtype_unit, subtype_any),
+            (subtype_any, plain_type),
+            (plain_type, subtype_any),
+            (meta_unit, plain_type),
+            (constructor_form, any_form),
+            (test_unit, any_form),
+        ] {
+            assert!(relate(&mut store, &hierarchy, source, target).is_proven(), "{source:?} <: {target:?}");
+        }
+        for (source, target) in [
+            (subtype_unit, test_unit),
+            (test_unit, meta_unit),
+            (plain_type, test_any),
+            (test_any, test_unit),
+            (constructor_form, plain_type),
+            (user_test, test_any),
+            (any_form, plain_type),
+        ] {
+            assert!(relate(&mut store, &hierarchy, source, target).is_refuted(), "{source:?} !<: {target:?}");
+        }
+        let mut budget = QueryBudget {
+            max_relation_pairs: 1,
+            ..QueryBudget::default()
+        };
+        assert!(matches!(
+            check_subtype_bounded(&mut store, &hierarchy, meta_unit, test_any, &mut budget, &CancellationToken::new()),
+            RelationOutcome::BudgetExceeded(_)
+        ));
+    }
+
+    #[test]
+    fn class_object_type_refines_testable_instance_bound() {
+        let builtins = crate::typing_builtins::TypingBuiltins::shared().expect("canonical typing identities");
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let declaration = test_decl("CarrierProbe");
+        let instance = store.nominal_type(declaration.clone());
+        let object = store.class_object_type(declaration);
+        let kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let origin = store.nominal_form(builtins.test_of.clone(), kind);
+        let target = store.apply_type_form(origin, &[instance]).unwrap();
+        let plain = store.type_classifier();
+        assert!(relate(&mut store, &hierarchy, object, target).is_proven());
+        assert!(relate(&mut store, &hierarchy, object, plain).is_proven());
+        assert!(relate(&mut store, &hierarchy, instance, target).is_refuted());
+    }
+
+    #[test]
     fn inc003_target_union_proof_survives_earlier_blocked_member() {
         let mut store = TypeStore::new();
         let hier = MapTypeHierarchy::new();
@@ -2004,6 +2194,57 @@ mod tests {
                 assert_eq!(left.clone().join(right.clone()), right.clone().join(left.clone()), "{left:?} vs {right:?}");
             }
         }
+    }
+
+    #[test]
+    fn intersection_representation_and_glb_laws_are_conservative() {
+        let mut store = TypeStore::new();
+        let mut hierarchy = MapTypeHierarchy::new();
+
+        let animal_decl = test_decl("Animal");
+        let dog_decl = test_decl("Dog");
+        let cat_decl = test_decl("Cat");
+        let poodle_decl = test_decl("Poodle");
+        hierarchy.insert(dog_decl.clone(), animal_decl.clone());
+        hierarchy.insert(cat_decl.clone(), animal_decl.clone());
+        hierarchy.insert(poodle_decl.clone(), dog_decl.clone());
+
+        let animal = store.nominal(animal_decl);
+        let dog = store.nominal(dog_decl);
+        let cat = store.nominal(cat_decl);
+        let poodle = store.nominal(poodle_decl);
+        let any = store.any();
+        let never = store.never();
+
+        assert_eq!(store.intersection(&[]), any);
+        assert_eq!(store.intersection(&[dog]), dog);
+        assert_eq!(store.intersection(&[dog, dog]), dog);
+        assert_eq!(store.intersection(&[dog, any]), dog);
+        assert_eq!(store.intersection(&[dog, never]), never);
+
+        let dog_animal = store.intersection(&[dog, animal]);
+        assert!(matches!(store.get(dog_animal), TypeData::Intersection(members) if members.len() == 2));
+        assert!(relate(&mut store, &hierarchy, dog_animal, dog).is_proven());
+        assert!(relate(&mut store, &hierarchy, dog_animal, animal).is_proven());
+        assert!(
+            relate(&mut store, &hierarchy, dog, dog_animal).is_proven(),
+            "subtype absorption must make Dog equivalent to Dog & Animal"
+        );
+        assert!(
+            relate(&mut store, &hierarchy, poodle, dog_animal).is_proven(),
+            "GLB introduction: L <: A and L <: B implies L <: A & B"
+        );
+
+        let nested = store.intersection(&[dog_animal, cat]);
+        assert!(matches!(store.get(nested), TypeData::Intersection(members) if members.len() == 3));
+        assert!(relate(&mut store, &hierarchy, nested, animal).is_proven());
+
+        let siblings = store.intersection(&[dog, cat]);
+        assert!(matches!(store.get(siblings), TypeData::Intersection(members) if members.len() == 2));
+        assert!(
+            !relate(&mut store, &hierarchy, siblings, never).is_proven(),
+            "unproved disjointness must not collapse to Never"
+        );
     }
 
     #[test]
@@ -2320,5 +2561,75 @@ mod tests {
         let p1 = store.type_pack(vec![int].into_boxed_slice()).unwrap();
         let p2 = store.type_pack(vec![string].into_boxed_slice()).unwrap();
         assert!(!is_subtype(&mut store, &hier, p1, p2), "Unequal TypePacks do not have subtype relation");
+    }
+
+    #[test]
+    fn r07_relation_reducer_preserves_non_definitive_failures() {
+        let mut store = TypeStore::new();
+        let int = store.nominal(test_decl("Int"));
+        let string = store.nominal(test_decl("String"));
+        let default_mismatch = RelationFailure::TypeMismatch { actual: int, expected: string };
+
+        // All: non-definitive failure is preserved, never overwritten by self.failure.
+        let mut all_depth = RelationReducer::new(RelationConnective::All, default_mismatch.clone());
+        assert!(all_depth.observe(RelationOutcome::proven(())).is_continue());
+        assert!(all_depth.observe(RelationOutcome::Refuted(RelationFailure::DepthExceeded)).is_continue());
+        assert_eq!(all_depth.finish(), RelationOutcome::Refuted(RelationFailure::DepthExceeded));
+
+        // All: a later definitive mismatch still refutes the conjunction.
+        let mut all_definitive = RelationReducer::new(RelationConnective::All, default_mismatch.clone());
+        assert!(all_definitive.observe(RelationOutcome::Refuted(RelationFailure::DepthExceeded)).is_continue());
+        let decided = all_definitive.observe(RelationOutcome::Refuted(RelationFailure::IncompatibleNominal {
+            actual: test_decl("Int"),
+            expected: test_decl("String"),
+        }));
+        assert_eq!(decided, std::ops::ControlFlow::Break(RelationOutcome::Refuted(default_mismatch.clone())));
+
+        // Any: non-definitive failure prevents fabricating TypeMismatch when no branch proves.
+        let mut any_cycle = RelationReducer::new(RelationConnective::Any, default_mismatch.clone());
+        assert!(any_cycle.observe(RelationOutcome::Refuted(default_mismatch.clone())).is_continue());
+        assert!(
+            any_cycle
+                .observe(RelationOutcome::Refuted(RelationFailure::CycleDetected { sub: int, sup: string }))
+                .is_continue()
+        );
+        assert_eq!(
+            any_cycle.finish(),
+            RelationOutcome::Refuted(RelationFailure::CycleDetected { sub: int, sup: string })
+        );
+
+        // Any: a later Proven branch still proves the disjunction.
+        let mut any_proven = RelationReducer::new(RelationConnective::Any, default_mismatch.clone());
+        assert!(any_proven.observe(RelationOutcome::Refuted(RelationFailure::DepthExceeded)).is_continue());
+        assert!(any_proven.observe(RelationOutcome::proven(())).is_break());
+
+        // Assignability: CycleDetected and DepthExceeded stay Blocked, never Refuted.
+        assert_eq!(
+            relation_to_assignability(
+                RelationOutcome::Refuted(RelationFailure::CycleDetected { sub: int, sup: string }),
+                Some(int),
+                Some(string),
+            ),
+            Assignability::Blocked(BlockReason::RecursiveFixpoint)
+        );
+        assert_eq!(
+            relation_to_assignability(RelationOutcome::Refuted(RelationFailure::DepthExceeded), Some(int), Some(string)),
+            Assignability::Blocked(BlockReason::RecursiveFixpoint)
+        );
+    }
+
+    #[test]
+    fn r07_cycle_in_subtype_check_returns_blocked_not_definitive_mismatch() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let string = store.nominal(test_decl("String"));
+
+        let mut visited = std::collections::HashSet::new();
+        visited.insert((int, string));
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let outcome = check_subtype_impl(&mut store, &hier, int, string, &mut budget, &cancellation, &mut visited, 0);
+        assert_eq!(outcome, RelationOutcome::Blocked(BlockReason::RecursiveFixpoint));
     }
 }

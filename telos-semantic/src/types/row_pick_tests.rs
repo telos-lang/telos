@@ -67,13 +67,40 @@ fn broad_pick_keeps_only_matching_entries_and_contained_symbolic_rest() {
 }
 
 #[test]
-fn partial_rest_intersection_and_exact_rest_route_remain_unresolved() {
+fn contained_rest_intersection_narrows_symbolically_while_exact_rest_needs_specialization() {
     let declaration = rest(SelectorPattern::named_method("render", vec![], vec![], true).unwrap());
     let row = SurfaceRowData::new(vec![], vec![declaration], SurfaceRowTail::Closed).unwrap();
     let narrower = SelectorPattern::named_method("render", vec![SelectorSlot::Positional], vec![], true).unwrap();
-    assert!(pick(row.clone(), &narrower).is_none());
+    let fragment = pick(row.clone(), &narrower).expect("contained symbolic intersection is representable");
+    assert_eq!(fragment.rest_entries.len(), 1);
+    assert_eq!(fragment.rest_entries[0].pattern, narrower);
+
+    // Exact selection through a rest declaration still needs callable-route
+    // specialization; structural domain narrowing alone cannot invent it.
     let exact = Selector::try_decode_exact("render(_)").unwrap();
     assert!(pick(row, &SelectorPattern::exact(&exact)).is_none());
+}
+
+#[test]
+fn crossing_rest_intersection_remains_explicitly_unresolved() {
+    let declaration = rest(
+        SelectorPattern::named_method(
+            "render",
+            vec![SelectorSlot::Positional, SelectorSlot::Label("mode".into())],
+            vec![SelectorSlot::Label("end".into())],
+            true,
+        )
+        .unwrap(),
+    );
+    let row = SurfaceRowData::new(vec![], vec![declaration], SurfaceRowTail::Closed).unwrap();
+    let crossing = SelectorPattern::named_method(
+        "render",
+        vec![SelectorSlot::Positional],
+        vec![SelectorSlot::Label("mode".into()), SelectorSlot::Label("end".into())],
+        true,
+    )
+    .unwrap();
+    assert!(pick(row, &crossing).is_none());
 }
 
 #[test]
@@ -94,4 +121,168 @@ fn unknown_tail_and_optional_exact_entry_do_not_prove_a_route() {
     optional.optional = true;
     let exact = SelectorPattern::exact(&optional.selector);
     assert!(pick(SurfaceRowData::closed(vec![optional]).unwrap(), &exact).is_none());
+}
+
+/// Constructs a compiler-owned projection directly so symbolic normalization
+/// is tested independently of source parsing and type-member lookup.
+fn projection(store: &mut TypeStore, subject: TypeId, name: &str) -> TypeId {
+    use crate::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberSelector};
+    store.type_member_projection(
+        TypeLevelProjection {
+            subject: ProjectionSubject::Type(subject),
+            selector: TypeMemberSelector::named(name),
+            arguments: Box::new([]),
+            source_declaration: None,
+            viewer: None,
+        },
+        crate::types::id::KindId::TYPE,
+    )
+}
+
+fn normalize(store: &mut TypeStore, ty: TypeId) -> TypeId {
+    use crate::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, normalize_type};
+    let evidence = crate::generic_evidence::GenericEvidenceEnvironment::empty();
+    let declarations = crate::declarations::DeclarationTypeTable::new();
+    let surfaces = crate::traits::TraitSurfaceTable::new();
+    let hierarchy = crate::types::MapTypeHierarchy::new();
+    let mut budget = crate::types::outcome::QueryBudget::default();
+    let cancellation = crate::types::outcome::CancellationToken::new();
+    let mut context = ProjectionNormalizationContext::new(
+        ProjectionNormalizationMode::Generic {
+            evidence: &evidence,
+            conformance_index: None,
+            witness_plans: None,
+            trait_surfaces: &surfaces,
+            derived_rules: None,
+            declarations: &declarations,
+            hierarchy: &hierarchy,
+        },
+        &mut budget,
+        &cancellation,
+    );
+    normalize_type(store, ty, &mut context)
+        .type_id()
+        .expect("projection normalization succeeds or remains symbolic")
+}
+
+#[test]
+fn protocol_coverage_symbolic_projection_laws() {
+    use crate::types::id::KindId;
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    let mut store = TypeStore::new();
+    let owner = TypeParameterOwner::Declaration(crate::identity::DeclarationId::new(
+        telos_modules::identity::ModuleId::universe_root(),
+        "Coverage".into(),
+    ));
+    let parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "S", KindId::TYPE));
+    let subject = store.parameter_form(parameter);
+    for (a, b, expected) in [
+        ("Open", "Open", vec!["Open"]),
+        ("Closed", "Closed", vec!["Closed"]),
+        ("Open", "Closed", vec!["Closed"]),
+        ("Closed", "Open", vec!["Open"]),
+        ("Requirements", "Requirements", vec!["Requirements"]),
+        ("Open", "Requirements", vec!["Requirements", "Open"]),
+        ("Closed", "Requirements", vec!["Requirements", "Closed"]),
+    ] {
+        let inner = projection(&mut store, subject, a);
+        let nested = projection(&mut store, inner, b);
+        let expected = expected.iter().fold(subject, |ty, op| projection(&mut store, ty, op));
+        assert_eq!(normalize(&mut store, nested), normalize(&mut store, expected), "{a}::{b}");
+    }
+}
+
+#[test]
+fn protocol_coverage_filters_optional_exact_and_rest_and_preserves_tail() {
+    use crate::types::id::KindId;
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    let mut store = TypeStore::new();
+    let owner = TypeParameterOwner::Declaration(crate::identity::DeclarationId::new(
+        telos_modules::identity::ModuleId::universe_root(),
+        "Coverage".into(),
+    ));
+    let parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "R", KindId::SELECTOR_ROW));
+    let required = entry("read()", 1);
+    let mut optional = entry("flush()", 1);
+    optional.optional = true;
+    let required_rest = rest(SelectorPattern::named_method("readMany", vec![], vec![], true).unwrap());
+    let mut optional_rest = rest(SelectorPattern::named_method("flushMany", vec![], vec![], true).unwrap());
+    optional_rest.optional = true;
+    let tail = SurfaceRowTail::Parameter(parameter);
+    let row = SurfaceRowData::new(vec![required.clone(), optional], vec![required_rest.clone(), optional_rest], tail).unwrap();
+    let subject = store.surface(row);
+    let requirements = projection(&mut store, subject, "Requirements");
+    let requirements = normalize(&mut store, requirements);
+    let TypeData::Surface(row) = store.get(requirements) else {
+        panic!("expected concrete row")
+    };
+    let row = store.surface_row(*row);
+    assert_eq!(row.entries.as_ref(), &[required]);
+    assert_eq!(row.rest_entries.as_ref(), &[required_rest]);
+    assert_eq!(row.tail, tail);
+    for (op, tail) in [("Open", SurfaceRowTail::Open), ("Closed", SurfaceRowTail::Closed)] {
+        let projected = projection(&mut store, requirements, op);
+        let projected = normalize(&mut store, projected);
+        let TypeData::Surface(row) = store.get(projected) else {
+            panic!("expected concrete row")
+        };
+        assert_eq!(store.surface_row(*row).tail, tail);
+    }
+}
+
+#[test]
+fn protocol_coverage_confined_result_rejects_optional_rest_overlap() {
+    let exact = entry("render(_)", 1);
+    let mut optional_rest = rest(SelectorPattern::named_method("render", vec![], vec![], true).unwrap());
+    optional_rest.optional = true;
+    let row = SurfaceRowData::new(vec![exact.clone()], vec![optional_rest], SurfaceRowTail::Open).unwrap();
+    assert!(row.confined_requirements().is_none());
+    assert_eq!(row.requirements().entries.as_ref(), &[exact.clone()]);
+
+    let mut optional = exact;
+    optional.optional = true;
+    let required_rest = rest(SelectorPattern::named_method("render", vec![], vec![], true).unwrap());
+    let row = SurfaceRowData::new(vec![optional], vec![required_rest], SurfaceRowTail::Open).unwrap();
+    assert!(row.confined_requirements().is_none());
+
+    let mut disjoint = rest(SelectorPattern::named_method("flush", vec![], vec![], true).unwrap());
+    disjoint.optional = true;
+    let row = SurfaceRowData::new(vec![entry("render(_)", 1)], vec![disjoint], SurfaceRowTail::Open).unwrap();
+    let confined = row.confined_requirements().expect("disjoint optional domain can be omitted");
+    assert_eq!(confined.tail, SurfaceRowTail::Closed);
+    assert_eq!(confined.entries.len(), 1);
+    assert!(confined.rest_entries.is_empty());
+}
+
+#[test]
+fn protocol_coverage_symbolic_projections_survive_artifact_round_trip() {
+    use crate::types::id::KindId;
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use crate::types::store::artifact::TypeExportContext;
+    use telos_compiler_artifact::{ValidationLimits, semantic::type_store::TypeGraphV1};
+
+    let mut store = TypeStore::new();
+    let owner = TypeParameterOwner::Declaration(crate::identity::DeclarationId::new(
+        telos_modules::identity::ModuleId::universe_root(),
+        "Coverage".into(),
+    ));
+    let parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "S", KindId::TYPE));
+    let subject = store.parameter_form(parameter);
+    let required = projection(&mut store, subject, "Requirements");
+    let open = projection(&mut store, required, "Open");
+    let closed = projection(&mut store, required, "Closed");
+    let projects = telos_modules::ProjectUniverse::new();
+    let limits = ValidationLimits::default();
+    let export = TypeExportContext::new_full(&store, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
+    let ids = [subject, required, open, closed].map(|ty| export.ty(ty).unwrap());
+    let bytes = export.project_graph(&store, &limits).unwrap().encode().unwrap();
+    let decoded = TypeGraphV1::decode(&bytes, &limits).unwrap();
+    let (mut restored, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
+    let [subject, required, open, closed] = ids.map(|id| relocation.ty(id).unwrap());
+    assert_eq!(projection(&mut restored, subject, "Requirements"), required);
+    assert_eq!(projection(&mut restored, required, "Open"), open);
+    assert_eq!(projection(&mut restored, required, "Closed"), closed);
+    let reversed = projection(&mut restored, subject, "Open");
+    let reversed = projection(&mut restored, reversed, "Requirements");
+    assert_eq!(normalize(&mut restored, reversed), open);
 }

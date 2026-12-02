@@ -229,7 +229,7 @@ fn record_call_contributions(product: &mut AdvisoryFlowProduct, context: &Adviso
 
 fn bind_pattern(pattern: &Pattern, fact: &AdvisoryFact, context: &AdvisoryFlowContext<'_>, product: &mut AdvisoryFlowProduct) {
     match pattern {
-        Pattern::Name { range, .. } => {
+        Pattern::Name { range, .. } | Pattern::TypeTest { name_range: range, .. } => {
             if let Some(binding) = context.scope_index.binding_for_declaration(*range) {
                 let value = fact
                     .clone()
@@ -266,6 +266,7 @@ fn bind_pattern(pattern: &Pattern, fact: &AdvisoryFact, context: &AdvisoryFlowCo
                 bind_pattern(alt, fact, context, product);
             }
         }
+        Pattern::QualifiedProduct { shape, .. } => bind_pattern(shape, &AdvisoryFact::unknown(), context, product),
         Pattern::Variant(variant) => match &variant.mode {
             telos_ast::ast::VariantPatternMode::ExactCall { arguments } => {
                 for argument in arguments {

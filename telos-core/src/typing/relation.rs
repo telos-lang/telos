@@ -15,7 +15,7 @@ use crate::typing::membership::{
     SurfaceTupleRemainderSpec, SurfaceTypeTerm,
 };
 use crate::typing::overlay::{
-    RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeRecordField, RuntimeRecordRow, RuntimeStaticArgument, RuntimeTupleElement,
+    RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeRecordField, RuntimeRecordRow, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeOverlaySink,
     RuntimeTypingOverlay,
 };
 use crate::typing::{RuntimeTypeRecipe, RuntimeTypeRef, RuntimeTypingRegistry, TypingContextData};
@@ -59,6 +59,7 @@ use telos_type_meta::type_node::{
 const MAX_RUNTIME_TYPES_CACHE: usize = 65536;
 
 pub(crate) fn build_hierarchy(adapter: &mut RuntimeTypes<'_>, heap: &Heap) -> (MapTypeHierarchy, HashMap<DeclarationId, ClassId>) {
+    crate::perf_counter!(telos_observability::PerfCounter::RuntimeHierarchyBuilds, 1);
     let mut hierarchy = MapTypeHierarchy::default();
     let mut decl_to_class = HashMap::new();
 
@@ -98,6 +99,123 @@ pub(crate) fn build_hierarchy(adapter: &mut RuntimeTypes<'_>, heap: &Heap) -> (M
     (hierarchy, decl_to_class)
 }
 
+/// Immutable metadata hierarchy and the exact type arena that owns its templates.
+/// Query-local values and proof scratch never enter this baseline.
+#[derive(Clone, Debug)]
+pub(crate) struct RuntimeMetadataHierarchy {
+    pub(crate) hierarchy: MapTypeHierarchy,
+    pub(crate) store: TypeStore,
+    pub(crate) declarations: HashSet<DeclarationId>,
+    memo: HashMap<RuntimeTypeRef, TypeId>,
+    reverse_memo: HashMap<TypeId, RuntimeTypeRef>,
+    kind_memo: HashMap<(MetadataPoolId, KindNodeId), KindId>,
+    parameter_memo: HashMap<StableTypeParameterRef, TypeParameterId>,
+}
+
+impl RuntimeMetadataHierarchy {
+    pub(crate) fn get<'a>(context: &TypingContextData, registry: &'a RuntimeTypingRegistry) -> &'a Self {
+        registry.metadata_hierarchy.get_or_init(|| {
+            crate::perf_counter!(telos_observability::PerfCounter::RuntimeHierarchyBuilds, 1);
+            let mut adapter = RuntimeTypes::new_with_recipes_and_snapshot_mode(context, registry, None, None, false);
+            let mut hierarchy = MapTypeHierarchy::default();
+            let mut declarations = HashSet::new();
+            for loaded in registry.pools() {
+                for declaration in loaded.bundle.declarations.iter() {
+                    let Some(sub) = adapter.declaration(&declaration.declaration) else { continue };
+                    declarations.insert(sub.clone());
+                    if let Some(node) = declaration.superclass_template
+                        && hierarchy.supertype_template(&sub).is_none()
+                        && let Some(supertype) = adapter.ty(RuntimeTypeRef::Base { pool: loaded.id, node })
+                    {
+                        if hierarchy.superclass(&sub).is_none()
+                            && let Some(parent) = adapter.store.nominal_origin_declaration(supertype).cloned()
+                            && parent != sub
+                        {
+                            hierarchy.insert(sub.clone(), parent);
+                        }
+                        hierarchy.insert_template(GenericSupertypeTemplate::from_type(&adapter.store, sub, supertype));
+                    }
+                }
+            }
+            Self {
+                hierarchy,
+                store: adapter.store,
+                declarations,
+                memo: adapter.memo,
+                reverse_memo: adapter.reverse_memo,
+                kind_memo: adapter.kind_memo,
+                parameter_memo: adapter.parameter_memo,
+            }
+        })
+    }
+}
+
+/// Consult live class edges without copying or scanning the registry per query.
+pub(crate) struct RuntimeHierarchyView<'a> {
+    pub(crate) metadata: &'a dyn TypeHierarchy,
+    pub(crate) declarations: &'a HashSet<DeclarationId>,
+    pub(crate) registry: &'a RuntimeTypingRegistry,
+    pub(crate) heap: &'a Heap,
+    pub(crate) queried_edges: std::cell::RefCell<Vec<(ClassId, Option<ClassId>)>>,
+}
+
+impl RuntimeHierarchyView<'_> {
+    fn live_parent(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
+        if !self.declarations.contains(declaration) { return None; }
+        let class = self.registry.class_for_semantic_declaration(declaration)?;
+        let parent = self.heap.class(class).superclass;
+        self.queried_edges.borrow_mut().push((class, parent));
+        self.registry.semantic_declaration_for_class(parent?)
+    }
+}
+
+impl TypeHierarchy for RuntimeHierarchyView<'_> {
+    fn superclass(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
+        self.live_parent(declaration).or_else(|| self.metadata.superclass(declaration))
+    }
+
+    fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {
+        let mut current = sub;
+        let mut visited = HashSet::new();
+        loop {
+            if current == sup { return true; }
+            if !visited.insert(current) { return false; }
+            let Some(parent) = self.superclass(current) else { return false };
+            current = parent;
+        }
+    }
+
+    fn supertype_template(&self, declaration: &DeclarationId) -> Option<&GenericSupertypeTemplate> {
+        // Existing metadata authority retains its template even if a live edge
+        // disagrees. Supertype projection prefers this template to superclass().
+        self.metadata.supertype_template(declaration)
+    }
+
+    fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<telos_semantic::types::relation::ClassInheritancePolicy> {
+        self.metadata.inheritance_policy(declaration)
+    }
+
+    fn trait_authority(&self) -> Option<telos_semantic::types::relation::TraitAuthority<'_>> {
+        self.metadata.trait_authority()
+    }
+}
+
+/// Projects a canonical `RelationOutcome` into a sound runtime boolean decision.
+/// Only definitive mismatches yield `Some(false)`; non-definitive failures
+/// (`CycleDetected`, `DepthExceeded`, `Custom`), `Blocked`, `DynamicBoundary`,
+/// and operational limits yield `None` (`Unavailable`).
+fn relation_outcome_to_decision(outcome: telos_semantic::types::outcome::RelationOutcome) -> Option<bool> {
+    match outcome {
+        telos_semantic::types::outcome::RelationOutcome::Proven { .. } => Some(true),
+        telos_semantic::types::outcome::RelationOutcome::Refuted(
+            telos_semantic::types::outcome::RelationFailure::TypeMismatch { .. }
+            | telos_semantic::types::outcome::RelationFailure::IncompatibleNominal { .. }
+            | telos_semantic::types::outcome::RelationFailure::UnionMemberMismatch { .. },
+        ) => Some(false),
+        _ => None,
+    }
+}
+
 /// Decides the shared subtype judgment for runtime-representable ground forms.
 /// `None` retains an unsupported representation or incomplete proof explicitly.
 pub(crate) fn subtype(context: &TypingContextData, registry: &RuntimeTypingRegistry, heap: &Heap, left: RuntimeTypeRef, right: RuntimeTypeRef) -> Option<bool> {
@@ -108,9 +226,141 @@ pub(crate) fn subtype(context: &TypingContextData, registry: &RuntimeTypingRegis
     let right = adapter.ty(right)?;
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    match check_subtype_bounded(&mut adapter.store, &hierarchy, left, right, &mut budget, &cancellation) {
-        telos_semantic::types::outcome::RelationOutcome::Proven { .. } => Some(true),
-        telos_semantic::types::outcome::RelationOutcome::Refuted(_) => Some(false),
+    relation_outcome_to_decision(check_subtype_bounded(&mut adapter.store, &hierarchy, left, right, &mut budget, &cancellation))
+}
+
+/// Computes the bounded semantic union of two reified proper types and
+/// returns runtime handles for the surviving canonical members.
+///
+/// The semantic join is decided in the shared TypeForm kernel, so runtime
+/// construction uses the same flattened subtype antichain as static evaluation
+/// and TypeForm hashing.
+pub(crate) fn proper_type_union(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    heap: &Heap,
+    left: RuntimeTypeRef,
+    right: RuntimeTypeRef,
+) -> Option<Box<[RuntimeTypeRef]>> {
+    use telos_semantic::types::type_form_identity::{TypeFormIdentityOutcome, union_bounded};
+
+    let mut adapter = RuntimeTypes::new(context, registry);
+    let (hierarchy, _) = build_hierarchy(&mut adapter, heap);
+    let left = adapter.ty(left)?;
+    let right = adapter.ty(right)?;
+    let mut budget = telos_semantic::types::outcome::QueryBudget::default();
+    let cancellation = telos_semantic::types::outcome::CancellationToken::new();
+    let TypeFormIdentityOutcome::Decided(result) = union_bounded(&mut adapter.store, &hierarchy, left, right, &mut budget, &cancellation) else {
+        return None;
+    };
+
+    match adapter.store.get(result) {
+        TypeData::Union(members) => members.iter().map(|member| adapter.reverse_memo.get(member).copied()).collect(),
+        _ => Some(Box::new([*adapter.reverse_memo.get(&result)?])),
+    }
+}
+
+/// Computes the bounded semantic intersection of two reified proper types and
+/// returns runtime handles for the surviving canonical members.
+///
+/// The semantic meet is decided in the shared TypeForm kernel, so runtime
+/// construction obeys the same hierarchy absorption and conservative unknown
+/// handling as static evaluation.
+pub(crate) fn proper_type_intersection(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    heap: &Heap,
+    left: RuntimeTypeRef,
+    right: RuntimeTypeRef,
+) -> Option<Box<[RuntimeTypeRef]>> {
+    use telos_semantic::types::type_form_identity::{TypeFormIdentityOutcome, intersection_bounded};
+
+    let mut adapter = RuntimeTypes::new(context, registry);
+    let (hierarchy, _) = build_hierarchy(&mut adapter, heap);
+    let left = adapter.ty(left)?;
+    let right = adapter.ty(right)?;
+    let mut budget = telos_semantic::types::outcome::QueryBudget::default();
+    let cancellation = telos_semantic::types::outcome::CancellationToken::new();
+    let TypeFormIdentityOutcome::Decided(result) = intersection_bounded(&mut adapter.store, &hierarchy, left, right, &mut budget, &cancellation) else {
+        return None;
+    };
+
+    match adapter.store.get(result) {
+        TypeData::Intersection(members) => members.iter().map(|member| adapter.reverse_memo.get(member).copied()).collect(),
+        _ => Some(Box::new([*adapter.reverse_memo.get(&result)?])),
+    }
+}
+
+/// Compare two proper type denotations with one adapter, hierarchy and
+/// bounded query budget. Equivalence is mutual subtyping, not handle equality.
+pub(crate) fn proper_type_relation(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    heap: &Heap,
+    left: RuntimeTypeRef,
+    right: RuntimeTypeRef,
+    operation: crate::bytecode::RuntimeTypeOperation,
+) -> Option<bool> {
+    let mut adapter = RuntimeTypes::new(context, registry);
+    let (hierarchy, _) = build_hierarchy(&mut adapter, heap);
+    let left = adapter.ty(left)?;
+    let right = adapter.ty(right)?;
+    if !adapter.store.is_proper_type(left) || !adapter.store.is_proper_type(right) {
+        return None;
+    }
+    let mut budget = telos_semantic::types::outcome::QueryBudget::default();
+    let cancellation = telos_semantic::types::outcome::CancellationToken::new();
+    let mut subtype = |sub, sup| relation_outcome_to_decision(check_subtype_bounded(&mut adapter.store, &hierarchy, sub, sup, &mut budget, &cancellation));
+    let forward = subtype(left, right)?;
+    match operation {
+        crate::bytecode::RuntimeTypeOperation::Subtype => Some(forward),
+        crate::bytecode::RuntimeTypeOperation::Equivalent if forward => subtype(right, left),
+        crate::bytecode::RuntimeTypeOperation::Equivalent => Some(false),
+        crate::bytecode::RuntimeTypeOperation::Equal | crate::bytecode::RuntimeTypeOperation::Hash => None,
+    }
+}
+
+/// Kind-aware semantic equality for first-class runtime TypeForm values.
+///
+/// Runtime handles are first projected into the same canonical semantic arena
+/// used by proper-type relations; this keeps higher-kinded structural identity,
+/// proper-type mutual subtyping, and union absorption identical to static
+/// evaluation.
+pub(crate) fn type_form_equal(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    heap: &Heap,
+    left: RuntimeTypeRef,
+    right: RuntimeTypeRef,
+) -> Option<bool> {
+    use telos_semantic::types::type_form_identity::TypeFormIdentityOutcome;
+
+    let mut adapter = RuntimeTypes::new(context, registry);
+    let (hierarchy, _) = build_hierarchy(&mut adapter, heap);
+    let left = adapter.ty(left)?;
+    let right = adapter.ty(right)?;
+    let mut budget = telos_semantic::types::outcome::QueryBudget::default();
+    let cancellation = telos_semantic::types::outcome::CancellationToken::new();
+    match telos_semantic::types::type_form_identity::equal_bounded(&mut adapter.store, &hierarchy, left, right, &mut budget, &cancellation) {
+        TypeFormIdentityOutcome::Decided(value) => Some(value),
+        _ => None,
+    }
+}
+
+/// Stable semantic hash for a first-class runtime TypeForm value.
+///
+/// The returned bits are the same canonical digest used by static evaluation;
+/// callers apply the ordinary Telos 53-bit hash-code projection.
+pub(crate) fn type_form_hash(context: &TypingContextData, registry: &RuntimeTypingRegistry, heap: &Heap, value: RuntimeTypeRef) -> Option<u64> {
+    use telos_semantic::types::type_form_identity::TypeFormIdentityOutcome;
+
+    let mut adapter = RuntimeTypes::new(context, registry);
+    let (hierarchy, _) = build_hierarchy(&mut adapter, heap);
+    let value = adapter.ty(value)?;
+    let mut budget = telos_semantic::types::outcome::QueryBudget::default();
+    let cancellation = telos_semantic::types::outcome::CancellationToken::new();
+    match telos_semantic::types::type_form_identity::hash_bounded(&mut adapter.store, &hierarchy, value, &mut budget, &cancellation) {
+        TypeFormIdentityOutcome::Decided(hash) => Some(hash),
         _ => None,
     }
 }
@@ -505,8 +755,8 @@ pub(crate) fn value_satisfies_surface_row_spec(
         any_class: core_classes.any_class,
         object_class: core_classes.object_class,
         viewer_origin,
-        parameter_records: &adapter.parameter_records,
-        static_domains: &adapter.static_domains,
+        parameter_records: adapter.parameter_records,
+        static_domains: adapter.static_domains,
     };
 
     let left_id = if let Some(target_cls) = class_side_target {
@@ -519,11 +769,14 @@ pub(crate) fn value_satisfies_surface_row_spec(
 
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    match check_subtype_bounded(&mut adapter.store, &hierarchy, left_id, right_id, &mut budget, &cancellation) {
-        telos_semantic::types::outcome::RelationOutcome::Proven { .. } => Some(true),
-        telos_semantic::types::outcome::RelationOutcome::Refuted(_) => Some(false),
-        _ => None,
-    }
+    relation_outcome_to_decision(check_subtype_bounded(
+        &mut adapter.store,
+        &hierarchy,
+        left_id,
+        right_id,
+        &mut budget,
+        &cancellation,
+    ))
 }
 
 /// Checks whether a value with runtime type `actual` (and `value_class`,
@@ -582,8 +835,8 @@ pub(crate) fn value_satisfies_runtime_surface(
         any_class: core_classes.any_class,
         object_class: core_classes.object_class,
         viewer_origin,
-        parameter_records: &adapter.parameter_records,
-        static_domains: &adapter.static_domains,
+        parameter_records: adapter.parameter_records,
+        static_domains: adapter.static_domains,
     };
 
     let right_id = if let Some(cls) = surface_of_class {
@@ -602,11 +855,14 @@ pub(crate) fn value_satisfies_runtime_surface(
 
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    match check_subtype_bounded(&mut adapter.store, &hierarchy, left_id, right_id, &mut budget, &cancellation) {
-        telos_semantic::types::outcome::RelationOutcome::Proven { .. } => Some(true),
-        telos_semantic::types::outcome::RelationOutcome::Refuted(_) => Some(false),
-        _ => None,
-    }
+    relation_outcome_to_decision(check_subtype_bounded(
+        &mut adapter.store,
+        &hierarchy,
+        left_id,
+        right_id,
+        &mut budget,
+        &cancellation,
+    ))
 }
 
 /// Checks whether a runtime value type `left_actual` (or its behavioral class)
@@ -643,17 +899,20 @@ pub(crate) fn runtime_type_satisfies_surface_term(
         any_class: core_classes.any_class,
         object_class: core_classes.object_class,
         viewer_origin,
-        parameter_records: &adapter.parameter_records,
-        static_domains: &adapter.static_domains,
+        parameter_records: adapter.parameter_records,
+        static_domains: adapter.static_domains,
     };
 
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    match check_subtype_bounded(&mut adapter.store, &hierarchy, left_id, right_id, &mut budget, &cancellation) {
-        telos_semantic::types::outcome::RelationOutcome::Proven { .. } => Some(true),
-        telos_semantic::types::outcome::RelationOutcome::Refuted(_) => Some(false),
-        _ => None,
-    }
+    relation_outcome_to_decision(check_subtype_bounded(
+        &mut adapter.store,
+        &hierarchy,
+        left_id,
+        right_id,
+        &mut budget,
+        &cancellation,
+    ))
 }
 
 pub(crate) enum CallableTarget<'a> {
@@ -749,8 +1008,8 @@ pub(crate) fn method_callable_satisfies_target(
         any_class: core_classes.any_class,
         object_class: core_classes.object_class,
         viewer_origin,
-        parameter_records: &adapter.parameter_records,
-        static_domains: &adapter.static_domains,
+        parameter_records: adapter.parameter_records,
+        static_domains: adapter.static_domains,
     };
 
     let subst = matched_subst.unwrap_or_default();
@@ -762,11 +1021,14 @@ pub(crate) fn method_callable_satisfies_target(
 
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    match check_subtype_bounded(&mut adapter.store, &hierarchy, arm.signature, right_id, &mut budget, &cancellation) {
-        telos_semantic::types::outcome::RelationOutcome::Proven { .. } => Some(true),
-        telos_semantic::types::outcome::RelationOutcome::Refuted(_) => Some(false),
-        _ => None,
-    }
+    relation_outcome_to_decision(check_subtype_bounded(
+        &mut adapter.store,
+        &hierarchy,
+        arm.signature,
+        right_id,
+        &mut budget,
+        &cancellation,
+    ))
 }
 
 pub(crate) struct RuntimeTypes<'a> {
@@ -774,8 +1036,9 @@ pub(crate) struct RuntimeTypes<'a> {
     pub(crate) registry: &'a RuntimeTypingRegistry,
     pub(crate) store: TypeStore,
     value_store: StaticValueStore,
-    parameter_records: HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
-    static_domains: HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
+    baseline: Option<&'a RuntimeMetadataHierarchy>,
+    parameter_records: &'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
+    static_domains: &'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
     borrowed_parameter_records: Option<&'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>>,
     borrowed_static_domains: Option<&'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>>,
     resolved_recipes: Option<&'a HashMap<RuntimeTypeRecipe, RuntimeTypeRef>>,
@@ -783,8 +1046,8 @@ pub(crate) struct RuntimeTypes<'a> {
     pub(crate) preserve_symbolic_self: bool,
     memo: HashMap<RuntimeTypeRef, TypeId>,
     reverse_memo: HashMap<TypeId, RuntimeTypeRef>,
-    declaration_type_nodes: HashMap<StableDeclarationRef, RuntimeTypeRef>,
-    parameter_type_nodes: HashMap<StableTypeParameterRef, RuntimeTypeRef>,
+    declaration_type_nodes: &'a HashMap<StableDeclarationRef, RuntimeTypeRef>,
+    parameter_type_nodes: &'a HashMap<StableTypeParameterRef, RuntimeTypeRef>,
     reverse_declarations: HashMap<DeclarationId, StableDeclarationRef>,
     reverse_parameters: HashMap<TypeParameterId, StableTypeParameterRef>,
     active_types: HashSet<RuntimeTypeRef>,
@@ -806,7 +1069,31 @@ impl<'a> RuntimeTypes<'a> {
         registry: &'a RuntimeTypingRegistry,
         snapshot: Option<&telos_semantic::SemanticSnapshot>,
     ) -> Self {
-        Self::new_with_recipes_and_snapshot(context, registry, None, snapshot)
+        Self::new_with_recipes_and_snapshot_mode(context, registry, None, snapshot, true)
+    }
+
+    /// Specialization adapter with lazy parameter interning.
+    ///
+    /// Runtime dispatch normally needs only parameters reachable from the
+    /// selected receiver/owner path. Pre-interning every parameter in every
+    /// loaded package turns each generic call into whole-world work.
+    pub(crate) fn from_snapshot_for_specialization(
+        context: &'a TypingContextData,
+        registry: &'a RuntimeTypingRegistry,
+        snapshot: Option<&telos_semantic::SemanticSnapshot>,
+    ) -> Self {
+        Self::new_with_recipes_and_snapshot_mode(context, registry, None, snapshot, false)
+    }
+
+    pub(crate) fn from_metadata_hierarchy(
+        context: &'a TypingContextData,
+        registry: &'a RuntimeTypingRegistry,
+        baseline: &'a RuntimeMetadataHierarchy,
+    ) -> Self {
+        let mut adapter = Self::new_with_recipes_and_snapshot_mode(context, registry, None, None, false);
+        adapter.store = baseline.store.fork_from_baseline();
+        adapter.baseline = Some(baseline);
+        adapter
     }
 
     fn new_with_recipes(
@@ -823,43 +1110,25 @@ impl<'a> RuntimeTypes<'a> {
         resolved_recipes: Option<&'a HashMap<RuntimeTypeRecipe, RuntimeTypeRef>>,
         snapshot: Option<&telos_semantic::SemanticSnapshot>,
     ) -> Self {
-        let mut parameter_records = HashMap::new();
-        let mut static_domains = HashMap::new();
-        let mut param_refs = Vec::new();
-        let mut declaration_type_nodes = HashMap::new();
-        let mut parameter_type_nodes = HashMap::new();
-        for loaded in registry.pools() {
-            for (index, record) in loaded.bundle.parameters.iter().enumerate() {
-                if parameter_records.entry(record.id.clone()).or_insert((loaded.id, index)) == &(loaded.id, index) {
-                    param_refs.push(record.id.clone());
-                }
-            }
-            for (index, record) in loaded.bundle.static_domains.iter().enumerate() {
-                static_domains.entry(record.declaration.clone()).or_insert((loaded.id, index));
-            }
-            for (index, entry) in loaded.bundle.types.iter().enumerate() {
-                let node_ref = RuntimeTypeRef::Base {
-                    pool: loaded.id,
-                    node: telos_type_meta::type_node::TypeNodeId(index as u32),
-                };
-                match &entry.form {
-                    TypeNode::Nominal { declaration } => {
-                        declaration_type_nodes.entry(declaration.clone()).or_insert(node_ref);
-                    }
-                    TypeNode::Parameter(param) => {
-                        parameter_type_nodes.entry(param.clone()).or_insert(node_ref);
-                    }
-                    _ => {}
-                }
-            }
-        }
+        Self::new_with_recipes_and_snapshot_mode(context, registry, resolved_recipes, snapshot, true)
+    }
+
+    fn new_with_recipes_and_snapshot_mode(
+        context: &'a TypingContextData,
+        registry: &'a RuntimeTypingRegistry,
+        resolved_recipes: Option<&'a HashMap<RuntimeTypeRecipe, RuntimeTypeRef>>,
+        snapshot: Option<&telos_semantic::SemanticSnapshot>,
+        preintern_all_parameters: bool,
+    ) -> Self {
+        crate::perf_counter!(telos_observability::PerfCounter::RuntimeTypeAdapterConstructions, 1);
         let mut adapter = Self {
             context,
             registry,
             store: snapshot.map(|s| (*s.store).clone()).unwrap_or_else(TypeStore::new),
             value_store: snapshot.map(|s| (*s.static_values).clone()).unwrap_or_else(StaticValueStore::new),
-            parameter_records,
-            static_domains,
+            baseline: None,
+            parameter_records: registry.parameter_records(),
+            static_domains: registry.static_domains(),
             borrowed_parameter_records: None,
             borrowed_static_domains: None,
             resolved_recipes,
@@ -867,8 +1136,8 @@ impl<'a> RuntimeTypes<'a> {
             preserve_symbolic_self: false,
             memo: HashMap::new(),
             reverse_memo: HashMap::new(),
-            declaration_type_nodes,
-            parameter_type_nodes,
+            declaration_type_nodes: registry.declaration_type_nodes(),
+            parameter_type_nodes: registry.parameter_type_nodes(),
             reverse_declarations: HashMap::new(),
             reverse_parameters: HashMap::new(),
             active_types: HashSet::new(),
@@ -879,23 +1148,13 @@ impl<'a> RuntimeTypes<'a> {
             value_memo: HashMap::new(),
             active_values: HashSet::new(),
         };
-        let decl_refs: Vec<_> = adapter
-            .registry
-            .pools()
-            .iter()
-            .flat_map(|loaded| loaded.bundle.declarations.iter().map(|d| d.declaration.clone()))
-            .collect();
-        for decl_ref in decl_refs {
-            if let Some(decl_id) = adapter.declaration(&decl_ref) {
-                adapter.reverse_declarations.entry(decl_id).or_insert(decl_ref);
-            }
-        }
-        // Pre-intern declared parameters so nominal variance and superclass
-        // template lookups (`TypeStore::find_type_parameter_id`) always resolve
-        // even when a type parameter does not appear directly in an applied node.
-        for param_ref in param_refs {
-            if let Some(param_id) = adapter.intern_parameter(&param_ref) {
-                adapter.reverse_parameters.entry(param_id).or_insert(param_ref);
+        // Pre-intern declared parameters only for general relation adapters.
+        // Specialization adapters intern the selected owner path lazily.
+        if preintern_all_parameters && snapshot.is_none() {
+            for param_ref in registry.parameter_order() {
+                if let Some(param_id) = adapter.intern_parameter(param_ref) {
+                    adapter.reverse_parameters.entry(param_id).or_insert_with(|| param_ref.clone());
+                }
             }
         }
         adapter
@@ -913,8 +1172,9 @@ impl<'a> RuntimeTypes<'a> {
             registry,
             store: TypeStore::new(),
             value_store: StaticValueStore::new(),
-            parameter_records: HashMap::new(),
-            static_domains: HashMap::new(),
+            baseline: None,
+            parameter_records: registry.parameter_records(),
+            static_domains: registry.static_domains(),
             borrowed_parameter_records: Some(borrowed_parameter_records),
             borrowed_static_domains: Some(borrowed_static_domains),
             resolved_recipes: None,
@@ -922,8 +1182,8 @@ impl<'a> RuntimeTypes<'a> {
             preserve_symbolic_self: false,
             memo: HashMap::new(),
             reverse_memo: HashMap::new(),
-            declaration_type_nodes: HashMap::new(),
-            parameter_type_nodes: HashMap::new(),
+            declaration_type_nodes: registry.declaration_type_nodes(),
+            parameter_type_nodes: registry.parameter_type_nodes(),
             reverse_declarations: HashMap::new(),
             reverse_parameters: HashMap::new(),
             active_types: HashSet::new(),
@@ -987,12 +1247,7 @@ impl<'a> RuntimeTypes<'a> {
             telos_type_meta::identity::StableDispatchSide::Instance => DispatchSide::Instance,
             telos_type_meta::identity::StableDispatchSide::Class => DispatchSide::Class,
         };
-        Some(CallableId {
-            owner,
-            selector,
-            side,
-            local,
-        })
+        Some(CallableId { owner, selector, side, local })
     }
 
     pub(crate) fn associated_type_requirement(
@@ -1043,15 +1298,32 @@ impl<'a> RuntimeTypes<'a> {
         }
     }
 
+    /// Interns only the declaration parameters required to specialize one
+    /// owner. Supertype templates intern any additional parameters lazily as
+    /// they are traversed.
+    pub(crate) fn intern_declaration_parameters(&mut self, declaration: &StableDeclarationRef) -> Option<()> {
+        let metadata = self.registry.lookup_declaration_metadata(declaration)?;
+        let loaded = self.registry.get_pool(metadata.pool)?;
+        let record = loaded.bundle.declarations.get(metadata.record.0 as usize)?;
+        let Some(signature_id) = record.generic_signature else {
+            return Some(());
+        };
+        let parameters = loaded.bundle.generic_signatures.get(signature_id.0 as usize)?.parameters.clone();
+        for parameter in parameters.iter() {
+            self.intern_parameter(parameter)?;
+        }
+        Some(())
+    }
+
     pub(crate) fn intern_parameter(&mut self, param_ref: &StableTypeParameterRef) -> Option<TypeParameterId> {
-        if let Some(&id) = self.parameter_memo.get(param_ref) {
+        if let Some(&id) = self.parameter_memo.get(param_ref).or_else(|| self.baseline.and_then(|b| b.parameter_memo.get(param_ref))) {
             return Some(id);
         }
         if !self.active_parameters.insert(param_ref.clone()) {
             return None;
         }
         let result = (|| {
-            let &(pool, index) = self.borrowed_parameter_records.unwrap_or(&self.parameter_records).get(param_ref)?;
+            let &(pool, index) = self.borrowed_parameter_records.unwrap_or(self.parameter_records).get(param_ref)?;
             let record = self.registry.get_pool(pool)?.bundle.parameters.get(index)?.clone();
             self.intern_parameter_record(pool, &record)
         })();
@@ -1097,7 +1369,7 @@ impl<'a> RuntimeTypes<'a> {
 
     fn kind(&mut self, pool: MetadataPoolId, kind_id: KindNodeId) -> Option<KindId> {
         let key = (pool, kind_id);
-        if let Some(&known) = self.kind_memo.get(&key) {
+        if let Some(&known) = self.kind_memo.get(&key).or_else(|| self.baseline.and_then(|b| b.kind_memo.get(&key))) {
             return Some(known);
         }
         if self.kind_memo.len() >= MAX_RUNTIME_TYPES_CACHE || !self.active_kinds.insert(key) {
@@ -1374,7 +1646,7 @@ impl<'a> RuntimeTypes<'a> {
             StaticDomainRef::Nominal { declaration } => StableStaticDomainDeclarationRef::Nominal(declaration.clone()),
             StaticDomainRef::Associated { declaration, .. } => StableStaticDomainDeclarationRef::Associated(declaration.clone()),
         };
-        let &(record_pool, index) = self.borrowed_static_domains.unwrap_or(&self.static_domains).get(&key)?;
+        let &(record_pool, index) = self.borrowed_static_domains.unwrap_or(self.static_domains).get(&key)?;
         let record = self.registry.get_pool(record_pool)?.bundle.static_domains.get(index)?;
         Some((record_pool, record))
     }
@@ -1427,7 +1699,7 @@ impl<'a> RuntimeTypes<'a> {
     }
 
     pub(crate) fn ty(&mut self, ty: RuntimeTypeRef) -> Option<TypeId> {
-        if let Some(known) = self.memo.get(&ty) {
+        if let Some(known) = self.memo.get(&ty).or_else(|| self.baseline.and_then(|b| b.memo.get(&ty))) {
             return Some(*known);
         }
         // Published type graphs are acyclic. A bound also protects malformed overlays.
@@ -1469,6 +1741,10 @@ impl<'a> RuntimeTypes<'a> {
                     TypeNode::Union(members) => {
                         let members = members.iter().map(|member| self.ty(child(*member))).collect::<Option<Vec<_>>>()?;
                         self.store.union(&members)
+                    }
+                    TypeNode::Intersection(members) => {
+                        let members = members.iter().map(|member| self.ty(child(*member))).collect::<Option<Vec<_>>>()?;
+                        self.store.intersection(&members)
                     }
                     TypeNode::Tuple(elements) => {
                         let elements = elements
@@ -1651,7 +1927,11 @@ impl<'a> RuntimeTypes<'a> {
                     }
                     TypeNode::StaticApplication(application) => {
                         let definition = self.declaration(&application.definition)?;
-                        let arguments = application.arguments.iter().map(|&arg| self.ty(child(arg))).collect::<Option<Box<[_]>>>()?;
+                        let arguments = application
+                            .arguments
+                            .iter()
+                            .map(|&arg| self.ty(child(arg)).map(telos_semantic::types::store::StaticArgument::Term))
+                            .collect::<Option<Box<[_]>>>()?;
                         let result_kind = self.kind(pool, kind_node).unwrap_or(KindId::TYPE);
                         self.store.intern_with_kind(
                             TypeData::StaticApplication {
@@ -1715,6 +1995,11 @@ impl<'a> RuntimeTypes<'a> {
                         }
                     }
                     TypeNode::SurfaceSelf(depth) => self.store.surface_self(depth),
+                    TypeNode::ExactCase { variant, enum_type } => {
+                        let variant = self.variant(&variant)?;
+                        let enum_type = self.ty(child(enum_type))?;
+                        self.store.exact_case_type(&variant, enum_type).ok()?
+                    }
                     TypeNode::SelfType(self_ref) => {
                         if let Some(replacement) = self.self_replacement {
                             return Some(replacement);
@@ -1740,11 +2025,7 @@ impl<'a> RuntimeTypes<'a> {
                     } => {
                         let subject = self.ty(child(subject))?;
                         let trait_decl = self.declaration(&trait_application.declaration)?;
-                        let trait_args = trait_application
-                            .arguments
-                            .iter()
-                            .map(|&arg| self.ty(child(arg)))
-                            .collect::<Option<Vec<_>>>()?;
+                        let trait_args = trait_application.arguments.iter().map(|&arg| self.ty(child(arg))).collect::<Option<Vec<_>>>()?;
                         let trait_ref = telos_semantic::traits::TraitRef::new(trait_decl, trait_args);
                         let req_id = self.associated_type_requirement(&requirement)?;
                         self.store.associated_projection(subject, trait_ref, req_id)
@@ -1769,6 +2050,11 @@ impl<'a> RuntimeTypes<'a> {
                         .unwrap_or(KindId::TYPE);
                     Some(self.store.nominal_form(declaration, kind))
                 }
+                RuntimeOverlayTypeNode::ExactCase { variant, enum_type } => {
+                    let variant = self.variant(&variant)?;
+                    let enum_type = self.ty(enum_type)?;
+                    self.store.exact_case_type(&variant, enum_type).ok()
+                }
                 RuntimeOverlayTypeNode::Applied { origin, arguments } => {
                     let origin = self.ty(origin)?;
                     let arguments = arguments
@@ -1781,6 +2067,10 @@ impl<'a> RuntimeTypes<'a> {
                     let members = members.iter().map(|member| self.ty(*member)).collect::<Option<Vec<_>>>()?;
                     Some(self.store.union(&members))
                 }
+                RuntimeOverlayTypeNode::Intersection(members) => {
+                    let members = members.iter().map(|member| self.ty(*member)).collect::<Option<Vec<_>>>()?;
+                    Some(self.store.intersection(&members))
+                }
                 RuntimeOverlayTypeNode::Tuple(elements) => {
                     let elements = elements
                         .iter()
@@ -1792,6 +2082,32 @@ impl<'a> RuntimeTypes<'a> {
                         })
                         .collect::<Option<Box<[_]>>>()?;
                     Some(self.store.tuple(elements))
+                }
+                RuntimeOverlayTypeNode::OpenTuple {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                } => {
+                    let elements = elements
+                        .iter()
+                        .map(|element| {
+                            Some(TupleTypeElement {
+                                label: element.label.clone(),
+                                ty: self.ty(element.ty)?,
+                            })
+                        })
+                        .collect::<Option<Box<[_]>>>()?;
+                    let positional_remainder = match positional_remainder {
+                        crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
+                        crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+                        crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
+                    };
+                    let labeled_remainder = match labeled_remainder {
+                        crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
+                        crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+                        crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
+                    };
+                    Some(self.store.open_tuple(elements, positional_remainder, labeled_remainder))
                 }
                 RuntimeOverlayTypeNode::Pack(elements) => {
                     let elements = elements
@@ -1861,6 +2177,36 @@ impl<'a> RuntimeTypes<'a> {
                         })
                         .collect::<Option<Vec<_>>>()?;
                     self.store.record_row_type_checked(fields, RecordRowTail::Closed).ok()
+                }
+                RuntimeOverlayTypeNode::AnonymousRecord { fields, remainder } => {
+                    let fields = fields
+                        .iter()
+                        .map(|field| {
+                            Some(RecordRowField {
+                                key: field.key.clone(),
+                                ty: self.ty(field.ty)?,
+                                presence: StructuralMemberPresence::Required,
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()?;
+                    let tail = match remainder {
+                        crate::typing::overlay::RuntimeRecordRemainder::Unconstrained { key_type } => {
+                            let key_type = match key_type {
+                                Some(k) => self.ty(k)?,
+                                None => self.store.field_key_type_from_core(),
+                            };
+                            RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type })
+                        }
+                        crate::typing::overlay::RuntimeRecordRemainder::Typed { key_type, value_type } => {
+                            let key_type = match key_type {
+                                Some(k) => self.ty(k)?,
+                                None => self.store.field_key_type_from_core(),
+                            };
+                            let value_type = self.ty(value_type)?;
+                            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type })
+                        }
+                    };
+                    self.store.record_row_type_checked(fields, tail).ok()
                 }
                 RuntimeOverlayTypeNode::Special(name) if &*name == "Any" => Some(self.store.any()),
                 RuntimeOverlayTypeNode::Special(name) if &*name == "Never" => Some(self.store.never()),
@@ -1969,10 +2315,7 @@ impl<'a> RuntimeTypes<'a> {
                     .stable_module_identity(&imp.module)
                     .cloned()
                     .unwrap_or_else(|| telos_semantic::metadata::stable_identity::to_stable_module(&imp.module));
-                StableTypeParameterOwnerRef::Impl(StableImplRef {
-                    module,
-                    local_id: imp.local.0,
-                })
+                StableTypeParameterOwnerRef::Impl(StableImplRef { module, local_id: imp.local.0 })
             }
         };
         Some(StableTypeParameterRef {
@@ -1981,15 +2324,15 @@ impl<'a> RuntimeTypes<'a> {
         })
     }
 
-    pub(crate) fn to_runtime_type_ref(&self, overlay: &mut RuntimeTypingOverlay, id: TypeId) -> Option<RuntimeTypeRef> {
+    pub(crate) fn to_runtime_type_ref<S: RuntimeTypeOverlaySink>(&self, overlay: &mut S, id: TypeId) -> Option<RuntimeTypeRef> {
         self.to_runtime_type_ref_depth(overlay, id, 0)
     }
 
-    fn to_runtime_type_ref_depth(&self, overlay: &mut RuntimeTypingOverlay, id: TypeId, depth: usize) -> Option<RuntimeTypeRef> {
+    fn to_runtime_type_ref_depth<S: RuntimeTypeOverlaySink>(&self, overlay: &mut S, id: TypeId, depth: usize) -> Option<RuntimeTypeRef> {
         if depth > 64 {
             return None;
         }
-        if let Some(&known) = self.reverse_memo.get(&id) {
+        if let Some(&known) = self.reverse_memo.get(&id).or_else(|| self.baseline.and_then(|b| b.reverse_memo.get(&id))) {
             return Some(known);
         }
         match self.store.get(id).clone() {
@@ -2003,6 +2346,18 @@ impl<'a> RuntimeTypes<'a> {
                 }
                 let class = self.registry.resolve_nominal(&stable)?;
                 Some(overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class }))
+            }
+            TypeData::ExactCase { variant, enum_type } => {
+                let variant = self.store.variant_identity(variant);
+                let owner = self.stable_declaration(&variant.owner)?;
+                let enum_type = self.to_runtime_type_ref_depth(overlay, enum_type, depth + 1)?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::ExactCase {
+                    variant: StableVariantRef {
+                        owner,
+                        selector: variant.selector.encode().into(),
+                    },
+                    enum_type,
+                }))
             }
             TypeData::Applied { origin, arguments } => {
                 let origin = self.to_runtime_type_ref_depth(overlay, origin, depth + 1)?;
@@ -2046,6 +2401,13 @@ impl<'a> RuntimeTypes<'a> {
                     .map(|member| self.to_runtime_type_ref_depth(overlay, *member, depth + 1))
                     .collect::<Option<Box<[_]>>>()?;
                 Some(overlay.type_ref(RuntimeOverlayTypeNode::Union(members)))
+            }
+            TypeData::Intersection(members) => {
+                let members = members
+                    .iter()
+                    .map(|member| self.to_runtime_type_ref_depth(overlay, *member, depth + 1))
+                    .collect::<Option<Box<[_]>>>()?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::Intersection(members)))
             }
             TypeData::Tuple(tuple) => {
                 if !tuple.is_closed() {
@@ -2643,6 +3005,12 @@ mod tests {
         let heap = Heap::new();
 
         let r = |node| RuntimeTypeRef::Base { pool, node };
+        let baseline = RuntimeMetadataHierarchy::get(&context, &registry);
+        let mut adapter = RuntimeTypes::from_metadata_hierarchy(&context, &registry, baseline);
+        let receiver = adapter.ty(r(child_cat)).unwrap();
+        let projected = telos_semantic::types::specialization::project_direct_supertype(&mut adapter.store, &baseline.hierarchy, receiver).unwrap();
+        let expected = adapter.ty(r(cov_cat)).unwrap();
+        assert_eq!(projected, expected);
         assert_eq!(subtype(&context, &registry, &heap, r(cat), r(animal)), Some(true));
         assert_eq!(subtype(&context, &registry, &heap, r(child_cat), r(cov_animal)), Some(true));
         assert_eq!(subtype(&context, &registry, &heap, r(cov_cat), r(cov_animal)), Some(true));
@@ -2650,6 +3018,170 @@ mod tests {
         assert_eq!(subtype(&context, &registry, &heap, r(cov_cat), r(inv_animal)), Some(false));
         assert_eq!(subtype(&context, &registry, &heap, r(inv_cat), r(inv_animal)), Some(false));
         assert_eq!(subtype(&context, &registry, &heap, r(inv_cat), r(inv_cat)), Some(true));
+    }
+
+    #[test]
+    fn metadata_hierarchy_reuses_baseline_and_observes_live_edges() {
+        let mut b = BundleBuilder::new();
+        let parent = builtin_decl("Parent");
+        let alternate = builtin_decl("Alternate");
+        let child = builtin_decl("Child");
+        let parent_type = b.decl(parent.clone(), None);
+        b.decl(alternate.clone(), None);
+        b.decl(child.clone(), Some(parent_type));
+        let mut registry = RuntimeTypingRegistry::new();
+        registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+        let context = TypingContextData::new(Box::new([]));
+        let mut heap = Heap::new();
+        let parent_class = heap.alloc_class(crate::heap::ClassObject::bare("Parent"));
+        let alternate_class = heap.alloc_class(crate::heap::ClassObject::bare("Alternate"));
+        let child_class = heap.alloc_class(crate::heap::ClassObject::bare("Child"));
+        heap.class_mut(child_class).set_superclass(Some(parent_class));
+        registry.register_nominal_binding(parent.clone(), parent_class);
+        registry.register_nominal_binding(alternate.clone(), alternate_class);
+        registry.register_nominal_binding(child.clone(), child_class);
+
+        let baseline = RuntimeMetadataHierarchy::get(&context, &registry);
+        assert!(std::ptr::eq(baseline, RuntimeMetadataHierarchy::get(&context, &registry)));
+        let adapter = RuntimeTypes::from_metadata_hierarchy(&context, &registry, baseline);
+        let child_id = adapter.declaration(&child).unwrap();
+        let parent_id = adapter.declaration(&parent).unwrap();
+        let alternate_id = adapter.declaration(&alternate).unwrap();
+        let view = RuntimeHierarchyView {
+            metadata: &baseline.hierarchy,
+            declarations: &baseline.declarations,
+            registry: &registry,
+            heap: &heap,
+            queried_edges: std::cell::RefCell::new(Vec::new()),
+        };
+        assert!(view.is_subclass(&child_id, &parent_id));
+        assert!(view.supertype_template(&child_id).is_some());
+        let edges = view.queried_edges.into_inner();
+        let key = crate::typing::registry::RuntimeCallableSpecializationKey {
+            pool: MetadataPoolId(0),
+            record: telos_type_meta::declaration::CallableRecordId(0),
+            receiver: None,
+            callable_generics: Box::new([]),
+            bind_callable_generics: false,
+        };
+        registry.cache_callable_specialization_with_edges(key.clone(), crate::typing::environment::RuntimeTypeEnvironmentId(7), edges.into_boxed_slice());
+        assert!(registry.callable_specialization_with_heap(&key, &heap).is_some());
+        heap.class_mut(child_class).set_superclass(Some(alternate_class));
+        assert!(registry.callable_specialization_with_heap(&key, &heap).is_none());
+        let baseline = RuntimeMetadataHierarchy::get(&context, &registry);
+        let view = RuntimeHierarchyView {
+            metadata: &baseline.hierarchy,
+            declarations: &baseline.declarations,
+            registry: &registry,
+            heap: &heap,
+            queried_edges: std::cell::RefCell::new(Vec::new()),
+        };
+        assert!(view.is_subclass(&child_id, &alternate_id));
+        assert!(!view.is_subclass(&child_id, &parent_id));
+        assert!(view.supertype_template(&child_id).is_some());
+        let alias = builtin_decl("AliasWithoutMetadata");
+        registry.register_nominal_binding(alias.clone(), child_class);
+        let adapter = RuntimeTypes::new(&context, &registry);
+        let alias_id = adapter.declaration(&alias).unwrap();
+        assert_eq!(registry.class_for_semantic_declaration(&child_id), Some(child_class));
+        assert_eq!(registry.semantic_declaration_for_class(child_class), Some(&alias_id));
+        let baseline = RuntimeMetadataHierarchy::get(&context, &registry);
+        let view = RuntimeHierarchyView {
+            metadata: &baseline.hierarchy,
+            declarations: &baseline.declarations,
+            registry: &registry,
+            heap: &heap,
+            queried_edges: std::cell::RefCell::new(Vec::new()),
+        };
+        assert!(view.superclass(&alias_id).is_none());
+        let replacement = heap.alloc_class(crate::heap::ClassObject::bare("ChildReplacement"));
+        registry.register_nominal_binding(child, replacement);
+        assert_eq!(registry.semantic_declaration_for_class(child_class), Some(&alias_id));
+        assert_eq!(registry.class_for_semantic_declaration(&child_id), Some(replacement));
+        assert!(registry.callable_specialization_with_heap(&key, &heap).is_none());
+    }
+
+    #[test]
+    fn metadata_hierarchy_publications_invalidate_hierarchy_and_specializations() {
+        let mut first = BundleBuilder::new();
+        let parent = builtin_decl("PublishedParent");
+        first.decl(parent.clone(), None);
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), first.build()));
+        let context = TypingContextData::new(Box::new([]));
+        let key = crate::typing::registry::RuntimeCallableSpecializationKey {
+            pool,
+            record: telos_type_meta::declaration::CallableRecordId(0),
+            receiver: None,
+            callable_generics: Box::new([]),
+            bind_callable_generics: false,
+        };
+        let environment = crate::typing::environment::RuntimeTypeEnvironmentId(7);
+        let parent_id = RuntimeTypes::new(&context, &registry).declaration(&parent).unwrap();
+        assert!(RuntimeMetadataHierarchy::get(&context, &registry).declarations.contains(&parent_id));
+        registry.cache_callable_specialization(key.clone(), environment);
+
+        let mut second = BundleBuilder::new();
+        let child = builtin_decl("PublishedChild");
+        second.decl(child.clone(), None);
+        registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), second.build()));
+        assert!(registry.metadata_hierarchy.get().is_none());
+        assert_eq!(registry.callable_specialization(&key), None);
+        let child_id = RuntimeTypes::new(&context, &registry).declaration(&child).unwrap();
+        let rebuilt = RuntimeMetadataHierarchy::get(&context, &registry);
+        assert!(rebuilt.declarations.contains(&parent_id));
+        assert!(rebuilt.declarations.contains(&child_id));
+        registry.cache_callable_specialization(key.clone(), environment);
+
+        registry.register_module_identity(
+            telos_semantic::metadata::stable_identity::from_stable_module(&parent.module).unwrap(),
+            parent.module.clone(),
+        );
+        assert!(registry.metadata_hierarchy.get().is_none());
+        assert_eq!(registry.callable_specialization(&key), None);
+        let rebuilt = RuntimeMetadataHierarchy::get(&context, &registry);
+        assert!(rebuilt.declarations.contains(&parent_id));
+        assert!(rebuilt.declarations.contains(&child_id));
+    }
+
+    #[test]
+    fn metadata_hierarchy_static_values_survive_and_remain_local_to_forks() {
+        use telos_semantic::types::store::{StaticArgument, TypeData};
+
+        let mut b = BundleBuilder::new();
+        let parent = b.decl(builtin_decl("ValueParent"), None);
+        let value = b.val(StaticValueNode::Int(StaticInt::Small(3)));
+        let supertype = b.ty(TypeNode::Applied {
+            origin: parent,
+            arguments: Box::new([StaticArgumentRef::Value(value)]),
+        });
+        let child = b.decl(builtin_decl("ValueChild"), Some(supertype));
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+        let context = TypingContextData::new(Box::new([]));
+        let baseline = RuntimeMetadataHierarchy::get(&context, &registry);
+        let baseline_count = baseline.store.values().value_count();
+        assert!(baseline_count > 0);
+        let child_ref = RuntimeTypeRef::Base { pool, node: child };
+        let super_ref = RuntimeTypeRef::Base { pool, node: supertype };
+        let mut first = RuntimeTypes::from_metadata_hierarchy(&context, &registry, baseline);
+        let mut second = RuntimeTypes::from_metadata_hierarchy(&context, &registry, baseline);
+        let receiver = first.ty(child_ref).unwrap();
+        let projected = telos_semantic::types::specialization::project_direct_supertype(&mut first.store, &baseline.hierarchy, receiver).unwrap();
+        let expected = first.ty(super_ref).unwrap();
+        assert_eq!(projected, expected);
+        let TypeData::Applied { arguments, .. } = first.store.get(projected) else { panic!("projected superclass is applied") };
+        let [StaticArgument::Value(value_id)] = arguments.as_ref() else { panic!("superclass retains its value argument") };
+        assert_eq!(first.store.value_data(*value_id), baseline.store.value_data(*value_id));
+        assert!(first.store.value_data(*value_id).is_some());
+
+        first.store.int_argument(StaticInt::Small(987654));
+        assert_eq!(first.store.values().value_count(), baseline_count + 1);
+        assert_eq!(second.store.values().value_count(), baseline_count);
+        assert_eq!(baseline.store.values().value_count(), baseline_count);
+        let receiver = second.ty(child_ref).unwrap();
+        let projected = telos_semantic::types::specialization::project_direct_supertype(&mut second.store, &baseline.hierarchy, receiver).unwrap();
+        assert_eq!(projected, second.ty(super_ref).unwrap());
     }
 
     #[test]
@@ -2980,5 +3512,33 @@ mod tests {
         assert_eq!(subtype(&context, &registry, &heap, r(callable_sup), r(callable_unrelated)), Some(false));
         assert_eq!(subtype(&context, &registry, &heap, r(open_record_a), r(general_record_b)), Some(true));
         assert_eq!(subtype(&context, &registry, &heap, r(row_param_carrier), r(row_param_carrier)), Some(true));
+    }
+
+    #[test]
+    fn r07_runtime_relation_decision_never_refutes_non_definitive_outcomes() {
+        use telos_semantic::types::id::TypeId;
+        use telos_semantic::types::outcome::{BlockReason, RelationFailure, RelationOutcome};
+
+        assert_eq!(relation_outcome_to_decision(RelationOutcome::proven(())), Some(true));
+        assert_eq!(
+            relation_outcome_to_decision(RelationOutcome::Refuted(RelationFailure::TypeMismatch {
+                actual: TypeId(0),
+                expected: TypeId(1),
+            })),
+            Some(false)
+        );
+        assert_eq!(
+            relation_outcome_to_decision(RelationOutcome::Refuted(RelationFailure::CycleDetected {
+                sub: TypeId(0),
+                sup: TypeId(1),
+            })),
+            None
+        );
+        assert_eq!(relation_outcome_to_decision(RelationOutcome::Refuted(RelationFailure::DepthExceeded)), None);
+        assert_eq!(
+            relation_outcome_to_decision(RelationOutcome::Refuted(RelationFailure::Custom("opaque".into()))),
+            None
+        );
+        assert_eq!(relation_outcome_to_decision(RelationOutcome::Blocked(BlockReason::RecursiveFixpoint)), None);
     }
 }

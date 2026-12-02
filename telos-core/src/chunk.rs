@@ -387,6 +387,16 @@ pub enum ExecutableProxyCreationHandler {
     Forwarded(InterceptionHandlerKind),
 }
 
+/// Runtime-owned Family restriction evidence attached to one certified
+/// restriction send. The scope is closed and compiler-projected from the
+/// requested protocol's confined requirements.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct ExecutableFamilyRestrictionSpec {
+    pub scope: telos_common::selector::SelectorScope,
+    pub scope_type: Option<RuntimeTypeRecipe>,
+    pub result_type: RuntimeTypeRecipe,
+}
+
 /// Runtime-owned creation evidence attached to a generated-proxy send instruction.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ExecutableProxyCreationSpec {
@@ -465,7 +475,10 @@ pub struct ExecutableSemanticPool {
     pub type_parameter_class_receivers: Vec<StableTypeParameterRef>,
     /// Certified reified membership targets addressed by TypeTestReified.
     pub type_tests: Vec<Arc<crate::typing::membership::ReifiedTypeTestSpec>>,
-    /// Exact runtime value type recipes addressed by RetainRuntimeType.
+    /// Certified runtime test carrier operations addressed by TypeTestRuntime,
+    /// RuntimeTestAsTest, RuntimeTestAdmits, and RuntimeTestNarrow.
+    pub runtime_test_carriers: Vec<Arc<crate::typing::membership::RuntimeTestCarrierSpec>>,
+    /// Canonical type recipes addressed by RetainRuntimeType and ReifyTypeForm.
     pub exact_value_types: Vec<RuntimeTypeRecipe>,
 }
 
@@ -816,6 +829,8 @@ pub struct Chunk {
     /// Generated-proxy creation evidence keyed by the instruction index (`ip`)
     /// of the creating send. Read by the creation native from its caller frame.
     pub proxy_creation_sites: HashMap<usize, Arc<ExecutableProxyCreationSpec>>,
+    /// Family restriction evidence keyed by the exact restriction send.
+    pub family_restriction_sites: HashMap<usize, Arc<ExecutableFamilyRestrictionSpec>>,
     /// Certified structural surface type-test specs indexed by `Bytecode::TypeTestSurface::index`.
     pub type_test_surfaces: Vec<Arc<crate::typing::membership::SurfaceTestSpec>>,
     /// Typed pool of executable semantic specifications.
@@ -844,6 +859,7 @@ impl Chunk {
             send_sites: HashMap::new(),
             send_sites_recorded: false,
             proxy_creation_sites: HashMap::new(),
+            family_restriction_sites: HashMap::new(),
             type_test_surfaces: Vec::new(),
             executable_semantics: ExecutableSemanticPool::new(),
         }
@@ -894,6 +910,14 @@ impl Chunk {
     /// The generated-proxy creation evidence of the send at `ip`, if any.
     pub fn proxy_creation_site_at(&self, ip: usize) -> Option<&Arc<ExecutableProxyCreationSpec>> {
         self.proxy_creation_sites.get(&ip)
+    }
+
+    pub fn register_family_restriction_site_at(&mut self, ip: usize, spec: Arc<ExecutableFamilyRestrictionSpec>) {
+        self.family_restriction_sites.insert(ip, spec);
+    }
+
+    pub fn family_restriction_site_at(&self, ip: usize) -> Option<&Arc<ExecutableFamilyRestrictionSpec>> {
+        self.family_restriction_sites.get(&ip)
     }
 
     pub fn register_variant_construction_at(&mut self, ip: usize, construction: Arc<VariantConstructionLoweringSpec>) {

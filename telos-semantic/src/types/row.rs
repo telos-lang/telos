@@ -2,7 +2,7 @@
 
 use super::id::{KindId, TypeId, TypeParameterId};
 use crate::field_key::FieldKey;
-use telos_common::selector::{Selector, SelectorKind, SelectorKindPattern, SelectorPattern};
+use telos_common::selector::{Selector, SelectorKindPattern, SelectorPattern, SelectorPatternIntersection};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StructuralMemberPresence {
@@ -266,6 +266,51 @@ impl SurfaceRowData {
         })
     }
 
+    /// Rebuild the canonical row with a different extension tail, preserving
+    /// every explicit route contract and its presence.
+    pub fn with_tail(&self, tail: SurfaceRowTail) -> Self {
+        Self {
+            entries: self.entries.clone(),
+            rest_entries: self.rest_entries.clone(),
+            tail,
+        }
+    }
+
+    /// The shallow Requirements projection; retain the captured tail and
+    /// required contracts without altering nested argument/result types.
+    pub fn requirements(&self) -> Self {
+        Self {
+            entries: self.entries.iter().filter(|entry| !entry.optional).cloned().collect(),
+            rest_entries: self.rest_entries.iter().filter(|entry| !entry.optional).cloned().collect(),
+            tail: self.tail,
+        }
+    }
+
+    /// Required-only closed result for capability formation. Unlike the
+    /// transparent Requirements projection, formation must prove that omitted
+    /// optional declarations do not still admit shapes through a retained
+    /// exact/rest domain. Until overlap route specialization is implemented,
+    /// conservatively reject such formations.
+    pub fn confined_requirements(&self) -> Option<Self> {
+        let required = self.requirements();
+        if self
+            .entries
+            .iter()
+            .filter(|entry| entry.optional)
+            .any(|entry| required.rest_entries.iter().any(|rest| rest.pattern.matches(&entry.selector)))
+            || self.rest_entries.iter().filter(|rest| rest.optional).any(|rest| {
+                required.entries.iter().any(|entry| rest.pattern.matches(&entry.selector))
+                    || required
+                        .rest_entries
+                        .iter()
+                        .any(|required| !matches!(rest.pattern.intersection(&required.pattern), SelectorPatternIntersection::Empty))
+            })
+        {
+            return None;
+        }
+        Some(required.with_tail(SurfaceRowTail::Closed))
+    }
+
     pub fn find_entry(&self, selector: &Selector) -> Option<&SurfaceRowEntry> {
         self.entries
             .binary_search_by(|entry| entry.selector.cmp(selector))
@@ -308,57 +353,17 @@ pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) ->
     let entries = row.entries.iter().filter(|entry| pattern.matches(&entry.selector)).cloned().collect();
     let mut rest_entries = Vec::new();
     for rest in row.rest_entries.iter() {
-        match pattern_relation(pattern, &rest.pattern) {
-            PatternRelation::Contains => rest_entries.push(rest.clone()),
-            PatternRelation::Disjoint => {}
-            PatternRelation::Unknown => return None,
+        match pattern.intersection(&rest.pattern) {
+            SelectorPatternIntersection::Empty => {}
+            SelectorPatternIntersection::Pattern(intersection) => {
+                let mut retained = rest.clone();
+                retained.pattern = intersection;
+                rest_entries.push(retained);
+            }
+            SelectorPatternIntersection::Unrepresentable => return None,
         }
     }
     SurfaceRowData::new(entries, rest_entries, SurfaceRowTail::Closed).ok()
-}
-
-enum PatternRelation {
-    Contains,
-    Disjoint,
-    Unknown,
-}
-
-/// Conservative relation between the selected domain and one rest domain.
-fn pattern_relation(selected: &SelectorPattern, rest: &SelectorPattern) -> PatternRelation {
-    if selected.base != rest.base || kind_mask(&selected.kind) & kind_mask(&rest.kind) == 0 {
-        return PatternRelation::Disjoint;
-    }
-    let prefix_conflicts = selected.prefix.iter().zip(rest.prefix.iter()).any(|(left, right)| left != right);
-    let suffix_conflicts = selected.suffix.iter().rev().zip(rest.suffix.iter().rev()).any(|(left, right)| left != right);
-    if prefix_conflicts || suffix_conflicts {
-        return PatternRelation::Disjoint;
-    }
-    let kind_contains = kind_mask(&rest.kind) & !kind_mask(&selected.kind) == 0;
-    let slot_contains = selected.has_gap
-        && rest.prefix.starts_with(&selected.prefix)
-        && rest.suffix.ends_with(&selected.suffix)
-        && rest.prefix.len() + rest.suffix.len() >= selected.prefix.len() + selected.suffix.len();
-    if kind_contains && (selected == rest || slot_contains) {
-        PatternRelation::Contains
-    } else {
-        PatternRelation::Unknown
-    }
-}
-
-fn kind_mask(kind: &SelectorKindPattern) -> u8 {
-    let bit = |kind| match kind {
-        SelectorKind::Getter => 1,
-        SelectorKind::Setter => 2,
-        SelectorKind::Method => 4,
-        SelectorKind::SubscriptGet => 8,
-        SelectorKind::SubscriptSet => 16,
-    };
-    match kind {
-        SelectorKindPattern::Exact(kind) => bit(*kind),
-        SelectorKindPattern::AnyNamed => 1 | 2 | 4,
-        SelectorKindPattern::NamedAccessors => 1 | 2,
-        SelectorKindPattern::AnySubscript => 8 | 16,
-    }
 }
 
 #[cfg(test)]

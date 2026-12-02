@@ -79,6 +79,9 @@ pub enum VarianceStep {
     UnionMember {
         index: u32,
     },
+    IntersectionMember {
+        index: u32,
+    },
 }
 
 /// Detailed diagnostic trace when a declared variance fails validation.
@@ -152,6 +155,26 @@ pub fn compute_variance_occurrence(
             let mut result_variance = None;
             for (idx, &m) in members.iter().enumerate() {
                 path.push(VarianceStep::UnionMember { index: idx as u32 });
+                if let Some((occ, p)) = compute_variance_occurrence(store, param, m, context_polarity, path) {
+                    result_variance = match result_variance {
+                        None => Some((occ, p)),
+                        Some((prev_occ, prev_p)) => {
+                            if prev_occ == occ {
+                                Some((prev_occ, prev_p))
+                            } else {
+                                Some((Variance::Invariant, p))
+                            }
+                        }
+                    };
+                }
+                path.pop();
+            }
+            result_variance
+        }
+        TypeData::Intersection(members) => {
+            let mut result_variance = None;
+            for (idx, &m) in members.iter().enumerate() {
+                path.push(VarianceStep::IntersectionMember { index: idx as u32 });
                 if let Some((occ, p)) = compute_variance_occurrence(store, param, m, context_polarity, path) {
                     result_variance = match result_variance {
                         None => Some((occ, p)),

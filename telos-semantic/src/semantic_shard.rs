@@ -334,7 +334,11 @@ fn conformance_fingerprints(source: &ParsedModuleUnit) -> (BTreeMap<ImplId, u64>
         }
         let id = ImplId::new(source.id.clone(), ImplLocalId(index as u32));
         complete.insert(id.clone(), hash_range(source, implementation.range));
-        let body_ranges = implementation.members.iter().filter_map(|member| member.behavior().and_then(behavior_body_range)).collect();
+        let body_ranges = implementation
+            .members
+            .iter()
+            .filter_map(|member| member.behavior().and_then(behavior_body_range))
+            .collect();
         // The complete impl range retains associated-type members and all
         // other non-behavior contributions, including bodyless impls.
         formal.insert(id, hash_range_without_bodies(source, implementation.range, body_ranges));

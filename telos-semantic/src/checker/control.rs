@@ -356,6 +356,114 @@ pub(crate) fn analyze_branch_pair(
     BranchPairResult { typed, then_flow, else_flow }
 }
 
+/// The result kind of a checked static expression. A computed branch result
+/// establishes a kind without inventing an exact denotation or a type union.
+pub(crate) fn static_result_kind(ctx: &CheckingContext<'_>, value: &TypedExpression) -> Option<crate::types::id::KindId> {
+    use crate::types::denotation::SemanticDenotation;
+    use crate::types::store::TypeData;
+    if !value.status.is_ready() || !matches!(value.causal_invalidity, CausalInvalidity::Clean) {
+        return None;
+    }
+    if let Some(kind) = value.joined_static_kind {
+        return Some(kind);
+    }
+    // Symbolic proper-type algebra does not necessarily have an exact
+    // denotation yet (for example `A | B` or `A & B` in a generic static
+    // definition), but exact semantic dispatch still certifies that the result
+    // is a proper type form. Use CallableId-backed const-native authority;
+    // never infer this from operator spelling.
+    if value
+        .callable
+        .as_ref()
+        .and_then(|callable| crate::const_native::ConstNativeRegistry::canonical().operation(callable))
+        .is_some_and(|operation| {
+            matches!(
+                operation,
+                crate::const_native::ConstNativeOperation::TypeUnion | crate::const_native::ConstNativeOperation::TypeIntersection
+            )
+        })
+    {
+        return Some(crate::types::id::KindId::TYPE);
+    }
+    match value.denotation.as_ref() {
+        Some(SemanticDenotation::TypeForm(form) | SemanticDenotation::StaticTerm(form)) => match ctx.store.get(*form) {
+            TypeData::Lambda(lambda) => Some(ctx.store.arena().get_lambda(*lambda).result_kind),
+            _ => Some(ctx.store.kind_of(*form)),
+        },
+        Some(SemanticDenotation::StaticApplication(application)) => ctx
+            .checked_static_applications
+            .iter()
+            .find(|candidate| candidate.id == *application)
+            .and_then(|candidate| candidate.signature.result_domain.as_kind()),
+        _ => None,
+    }
+}
+
+/// Joins the static result kinds of normally completing branches.
+/// Returns `Some(kind)` only when at least one branch completes normally and
+/// every such branch produces the same checked kind.
+pub(crate) fn join_static_result_kinds<'a>(
+    ctx: &CheckingContext<'_>,
+    branches: impl IntoIterator<Item = Option<&'a TypedExpression>>,
+) -> Option<crate::types::id::KindId> {
+    let mut kinds = branches.into_iter().map(|value| value.and_then(|value| static_result_kind(ctx, value)));
+    let kind = kinds.next()??;
+    if kinds.all(|other| other == Some(kind)) { Some(kind) } else { None }
+}
+
+/// Emits `ProofRefinementEscape` if any branch-local proof dependency is
+/// unfulfilled by `ctx.flow.proofs.positive`, and returns whether any escaped.
+pub(crate) fn check_branch_proof_escape<'a>(
+    ctx: &mut CheckingContext<'_>,
+    branches: impl IntoIterator<Item = &'a TypedExpression>,
+    whole_range: SourceRange,
+) -> (bool, crate::proof_fact::ProofDependencySet) {
+    let mut escaped = None;
+    let mut retained = crate::proof_fact::ProofDependencySet::default();
+    for branch in branches {
+        if escaped.is_none() {
+            let unfulfilled = branch.proof_dependencies.unfulfilled_by(&ctx.flow.proofs.positive);
+            if !unfulfilled.is_empty() {
+                escaped = Some(unfulfilled);
+            }
+        }
+        for fact in &branch.proof_dependencies.facts {
+            if ctx.flow.proofs.positive.contains(fact) {
+                retained.insert(fact.clone());
+            }
+        }
+    }
+    if let Some(escaping_facts) = escaped {
+        let fact_descriptions = escaping_facts
+            .iter()
+            .map(|fact| match fact {
+                crate::proof_fact::ProofFact::Conforms { key } => {
+                    let subject_str = match &key.subject {
+                        crate::types::parameter::TypeTerm::Canonical(ty) => ctx.store.format_type(*ty),
+                        other => format!("{other:?}"),
+                    };
+                    format!("`{} |= {}`", subject_str, key.trait_ref.declaration.name)
+                }
+                crate::proof_fact::ProofFact::Equal { left, right } => {
+                    format!("`{} == {}`", ctx.store.format_type(*left), ctx.store.format_type(*right))
+                }
+                crate::proof_fact::ProofFact::Subtype { lower, upper } => {
+                    format!("`{} <: {}`", ctx.store.format_type(*lower), ctx.store.format_type(*upper))
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ProofRefinementEscape,
+            format!("branch-local proof refinement evidence ({fact_descriptions}) escapes into joined context"),
+            whole_range,
+        ));
+        return (true, retained);
+    }
+    (false, retained)
+}
+
 pub(crate) fn join_branch_results(
     ctx: &mut CheckingContext<'_>,
     premise_causal: CausalInvalidity,
@@ -457,55 +565,12 @@ pub(crate) fn join_branch_results(
     }
 
     // Validate that branch-local proof dependencies do not escape into the joined context (D7).
-    let proof_escape = local_values
-        .iter()
-        .filter_map(
-            |(value, reachable)| {
-                if *reachable { value.as_ref().map(|v| &v.proof_dependencies) } else { None }
-            },
-        )
-        .find_map(|deps| {
-            let unfulfilled = deps.unfulfilled_by(&ctx.flow.proofs.positive);
-            if unfulfilled.is_empty() { None } else { Some(unfulfilled) }
-        });
-
-    if let Some(escaping_facts) = proof_escape {
-        let fact_descriptions = escaping_facts
-            .iter()
-            .map(|fact| match fact {
-                crate::proof_fact::ProofFact::Conforms { key } => {
-                    let subject_str = match &key.subject {
-                        crate::types::parameter::TypeTerm::Canonical(ty) => ctx.store.format_type(*ty),
-                        other => format!("{other:?}"),
-                    };
-                    format!("`{} |= {}`", subject_str, key.trait_ref.declaration.name)
-                }
-                crate::proof_fact::ProofFact::Equal { left, right } => {
-                    format!("`{} == {}`", ctx.store.format_type(*left), ctx.store.format_type(*right))
-                }
-                crate::proof_fact::ProofFact::Subtype { lower, upper } => {
-                    format!("`{} <: {}`", ctx.store.format_type(*lower), ctx.store.format_type(*upper))
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-            ctx.current_module.clone(),
-            DiagnosticCode::ProofRefinementEscape,
-            format!("branch-local proof refinement evidence ({fact_descriptions}) escapes into joined context"),
-            whole_range,
-        ));
-    }
-
-    for (value, reachable) in &local_values {
-        if *reachable && let Some(val) = value {
-            for fact in &val.proof_dependencies.facts {
-                if ctx.flow.proofs.positive.contains(fact) {
-                    typed.proof_dependencies.insert(fact.clone());
-                }
-            }
-        }
-    }
+    let (proof_escaped, retained_proofs) = check_branch_proof_escape(
+        ctx,
+        local_values.iter().filter_map(|(value, reachable)| if *reachable { *value } else { None }),
+        whole_range,
+    );
+    typed.proof_dependencies = retained_proofs;
 
     let mut explanation_parents = Vec::new();
     if let Some(val) = &then_result.value {
@@ -543,6 +608,20 @@ pub(crate) fn join_branch_results(
         explanation_parents,
     );
     typed.explanation_parents.push(join_derivation);
+
+    // This is a checker-local result-category fact, not a value denotation.
+    // Only static kinded-definition checking needs it, and every reachable
+    // normal completion must agree. Abrupt branches contribute no result.
+    if ctx.phase == super::context::EvaluationPhase::Static
+        && ctx.expected_kinded_return.is_some()
+        && expected.is_none()
+        && typed.status.is_ready()
+        && matches!(typed.causal_invalidity, CausalInvalidity::Clean)
+        && local_escape.is_none()
+        && !proof_escaped
+    {
+        typed.joined_static_kind = join_static_result_kinds(ctx, local_values.iter().filter(|(_, reachable)| *reachable).map(|(value, _)| *value));
+    }
 
     if let (Some(d1), Some(d2)) = (
         then_result.value.as_ref().and_then(|v| v.denotation.as_ref()),

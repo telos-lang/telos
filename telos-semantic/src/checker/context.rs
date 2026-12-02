@@ -22,7 +22,7 @@ use crate::types::evidence::{ContractAssumptionEligibility, EvidenceOrigin, Type
 use crate::types::id::TypeId;
 use crate::types::native::register_native_surfaces;
 use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
-use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded, is_subtype};
+use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded, check_subtype_bounded, is_subtype};
 use crate::types::rigid::{LocalConstraint, LocalType, RigidArena};
 use crate::types::specialization::SpecializationControl;
 use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, specialize_receiver_to_owner};
@@ -474,7 +474,11 @@ impl TypeResolver for TrackingTypeResolver<'_> {
             let is_dynamic_constant = crate::typing_builtins::TypingBuiltins::shared()
                 .is_some_and(|builtins| builtins.classify(declaration) == Some(crate::typing_builtins::TypingBuiltin::Dynamic));
             if !is_dynamic_constant {
-                if let Some(product) = self.inner.resolve_static_definition(declaration) {
+                if self.inner.resolve_trait_header(declaration).is_some() {
+                    // Traits publish a header, not a nominal declaration shell.
+                    // Even a rejected type/value use must observe its real owner.
+                    self.record(SemanticDependency::TraitHeader(declaration.clone()));
+                } else if let Some(product) = self.inner.resolve_static_definition(declaration) {
                     if product.alias_info.is_none() {
                         self.record(SemanticDependency::StaticDefinition(declaration.clone()));
                     } else {
@@ -691,6 +695,35 @@ impl TypeResolver for TrackingTypeResolver<'_> {
     fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
         self.inner.static_values_store()
     }
+
+    fn resolve_static_constant(
+        &self,
+        current_module: &ModuleId,
+        root: &str,
+        members: &[String],
+    ) -> Option<(crate::static_constant::StaticConstantId, Arc<crate::static_constant::StaticConstantProduct>)> {
+        let resolved = self.inner.resolve_static_constant(current_module, root, members);
+        if let Some((ref id, _)) = resolved {
+            self.record(SemanticDependency::StaticConstant(id.clone()));
+        }
+        resolved
+    }
+
+    fn data_semantics_table(&self) -> Option<Arc<crate::data_semantics::DataSemanticTable>> {
+        self.inner.data_semantics_table()
+    }
+
+    fn enum_semantics_table(&self) -> Option<Arc<crate::enum_semantics::EnumSemanticTable>> {
+        self.inner.enum_semantics_table()
+    }
+
+    fn class_hierarchy(&self) -> Option<Arc<crate::types::relation::MapTypeHierarchy>> {
+        self.inner.class_hierarchy()
+    }
+
+    fn static_callable_programs_table(&self) -> Option<Arc<crate::static_callable::StaticCallableProgramTable>> {
+        self.inner.static_callable_programs_table()
+    }
 }
 
 /// Resolver view that records only static-case catalog and signature reads.
@@ -847,6 +880,35 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
 
     fn static_values_store(&self) -> Option<crate::static_value::StaticValueStore> {
         self.inner.static_values_store()
+    }
+
+    fn resolve_static_constant(
+        &self,
+        current_module: &ModuleId,
+        root: &str,
+        members: &[String],
+    ) -> Option<(crate::static_constant::StaticConstantId, Arc<crate::static_constant::StaticConstantProduct>)> {
+        let resolved = self.inner.resolve_static_constant(current_module, root, members);
+        if let Some((ref id, _)) = resolved {
+            self.record(SemanticDependency::StaticConstant(id.clone()));
+        }
+        resolved
+    }
+
+    fn data_semantics_table(&self) -> Option<Arc<crate::data_semantics::DataSemanticTable>> {
+        self.inner.data_semantics_table()
+    }
+
+    fn enum_semantics_table(&self) -> Option<Arc<crate::enum_semantics::EnumSemanticTable>> {
+        self.inner.enum_semantics_table()
+    }
+
+    fn class_hierarchy(&self) -> Option<Arc<crate::types::relation::MapTypeHierarchy>> {
+        self.inner.class_hierarchy()
+    }
+
+    fn static_callable_programs_table(&self) -> Option<Arc<crate::static_callable::StaticCallableProgramTable>> {
+        self.inner.static_callable_programs_table()
     }
 }
 
@@ -1363,6 +1425,20 @@ impl<'a> CheckingContext<'a> {
         } else {
             std::borrow::Cow::Borrowed(&self.generic_evidence)
         }
+    }
+
+    /// Checks a subtype relation with the lexical generic assumptions of the
+    /// active body. Generic call obligations must use this path rather than the
+    /// bare declaration hierarchy so bounds such as `U <: T` remain available
+    /// after call-site instantiation.
+    pub(crate) fn check_subtype_with_generic_evidence(&mut self, sub: TypeId, sup: TypeId) -> RelationOutcome {
+        let evidence = self.effective_generic_evidence().into_owned();
+        let hierarchy = InferenceTypeHierarchy {
+            inner: &self.hierarchy,
+            evidence: &evidence,
+        };
+        let mut budget = self.control.budget.borrow_mut();
+        check_subtype_bounded(self.store, &hierarchy, sub, sup, &mut budget, &self.control.cancellation)
     }
 
     pub(crate) fn record_proof_dependency(&self, fact: crate::proof_fact::ProofFact) {
@@ -2179,24 +2255,40 @@ impl<'a> CheckingContext<'a> {
     /// Records that the checker analyzes `statement`. A statement analyzed in any
     /// pass is never published as unreachable, even if an earlier pass skipped it.
     pub(crate) fn record_statement_reached(&mut self, statement: &telos_ast::ast::Statement) {
-        self.reached_statements.insert(statement.range());
+        let range = statement.range();
+        self.reached_statements.insert(range);
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products.unreachable_statements.remove(&range);
+        }
     }
 
     /// Records statements the checker skips because control flow cannot reach them.
     pub(crate) fn record_statements_skipped_as_unreachable(&mut self, statements: &[telos_ast::ast::Statement]) {
-        self.skipped_unreachable_statements
-            .extend(statements.iter().map(telos_ast::ast::Statement::range));
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products.unreachable_statements.extend(statements.iter().map(telos_ast::ast::Statement::range));
+        } else {
+            self.skipped_unreachable_statements
+                .extend(statements.iter().map(telos_ast::ast::Statement::range));
+        }
     }
 
     /// Records a brace-less branch expression the checker reached, keyed by
     /// its range just as an expression statement is.
     pub(crate) fn record_expression_reached(&mut self, expr: &telos_ast::ast::Expr) {
-        self.reached_statements.insert(expr.range());
+        let range = expr.range();
+        self.reached_statements.insert(range);
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products.unreachable_statements.remove(&range);
+        }
     }
 
     /// Records a brace-less branch expression control flow cannot reach.
     pub(crate) fn record_expression_skipped_as_unreachable(&mut self, expr: &telos_ast::ast::Expr) {
-        self.skipped_unreachable_statements.insert(expr.range());
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products.unreachable_statements.insert(expr.range());
+        } else {
+            self.skipped_unreachable_statements.insert(expr.range());
+        }
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -2886,11 +2978,7 @@ impl<'a> CheckingContext<'a> {
             );
         }
         if let Some(frame) = self.call_dependency_frames.last_mut() {
-            if frame
-                .status
-                .as_ref()
-                .is_none_or(|current| status.precedence() > current.precedence())
-            {
+            if frame.status.as_ref().is_none_or(|current| status.precedence() > current.precedence()) {
                 frame.status = Some(status);
             }
         } else {
@@ -3238,13 +3326,21 @@ impl<'a> CheckingContext<'a> {
     }
 
     /// Evaluates a closed static type-definition application to its reduced type.
-    pub fn evaluate_static_type_application(&mut self, definition: &DeclarationId, arguments: &[TypeId]) -> Option<TypeId> {
-        if arguments.iter().any(|&arg| self.store.contains_any_type_parameter(arg)) {
+    pub fn evaluate_static_type_application(&mut self, definition: &DeclarationId, arguments: &[crate::types::store::StaticArgument]) -> Option<TypeId> {
+        if arguments.iter().any(|arg| match arg {
+            crate::types::store::StaticArgument::Term(ty) => self.store.contains_any_type_parameter(*ty),
+            crate::types::store::StaticArgument::RecordRow(_) | crate::types::store::StaticArgument::DynamicType => true,
+            crate::types::store::StaticArgument::Value(_) => false,
+        }) {
             return None;
         }
         let Some(product) = self.resolver.resolve_static_definition(definition) else {
             return None;
         };
+        let signature = &product.definition.signature;
+        if signature.parameters.len() != arguments.len() {
+            return None;
+        }
         // A source-denied import carries only its canonical program; source
         // definitions keep the checked body as their authority.
         let checked_body = product.checked_body.as_ref();
@@ -3256,8 +3352,25 @@ impl<'a> CheckingContext<'a> {
             return None;
         };
 
-        let static_args: Vec<crate::static_eval::StaticArgument> = arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
         let mut values = self.resolver.static_values_store().unwrap_or_default();
+        let mut static_args = Vec::with_capacity(arguments.len());
+        for (parameter, argument) in signature.parameters.iter().zip(arguments) {
+            match (&parameter.domain, argument) {
+                (crate::static_domain::StaticValueDomain::Kind(_), crate::types::store::StaticArgument::Term(ty)) => {
+                    static_args.push(crate::static_eval::StaticArgument::Kinded(*ty));
+                }
+                (crate::static_domain::StaticValueDomain::ValueType(_), crate::types::store::StaticArgument::Value(val_id)) => {
+                    let source_ref = crate::static_value::StaticValueRef::new(self.store.values().id(), *val_id);
+                    let imported = values.import_value(self.store.values(), source_ref).ok()?;
+                    static_args.push(crate::static_eval::StaticArgument::Value(imported));
+                }
+                (crate::static_domain::StaticValueDomain::ValueType(_), crate::types::store::StaticArgument::Term(ty)) => {
+                    let type_val = values.intern_type(*ty, self.store).ok()?;
+                    static_args.push(crate::static_eval::StaticArgument::Value(type_val));
+                }
+                _ => return None,
+            }
+        }
         let mut budget = crate::types::outcome::QueryBudget::default();
         let cancellation = crate::types::outcome::CancellationToken::new();
 
@@ -3284,6 +3397,10 @@ impl<'a> CheckingContext<'a> {
         let consts_table = self.resolver.static_constants_table();
         if let Some(ref consts) = consts_table {
             evaluator = evaluator.with_static_constants(consts);
+        }
+        let callable_programs = self.resolver.static_callable_programs_table();
+        if let Some(ref programs) = callable_programs {
+            evaluator = evaluator.with_callable_programs(programs);
         }
         evaluator = evaluator.with_hierarchy(self.hierarchy.inner());
         if let Some(conformance) = self.conformance_semantics {
@@ -3317,7 +3434,17 @@ impl<'a> CheckingContext<'a> {
                 arguments,
                 result_kind,
             } => {
-                let normalized_args: Vec<TypeId> = arguments.iter().map(|&arg| self.normalize_static_type_applications_deep(arg)).collect();
+                let normalized_args: Vec<crate::types::store::StaticArgument> = arguments
+                    .iter()
+                    .map(|arg| match arg {
+                        crate::types::store::StaticArgument::Term(t) => {
+                            crate::types::store::StaticArgument::Term(self.normalize_static_type_applications_deep(*t))
+                        }
+                        crate::types::store::StaticArgument::RecordRow(row) => crate::types::store::StaticArgument::RecordRow(*row),
+                        crate::types::store::StaticArgument::DynamicType => crate::types::store::StaticArgument::DynamicType,
+                        crate::types::store::StaticArgument::Value(val) => crate::types::store::StaticArgument::Value(*val),
+                    })
+                    .collect();
                 if let Some(reduced) = self.evaluate_static_type_application(&definition, &normalized_args) {
                     return self.normalize_static_type_applications_deep(reduced);
                 }
@@ -3391,9 +3518,17 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
+    /// Resolves one type-level binding through the same lexical override row
+    /// used by type-form formation.
+    pub(crate) fn resolve_type_level_binding(&self, resolver: &dyn TypeResolver, site: &TypeFormationSite, name: &str) -> Option<TypeLevelBinding> {
+        site.clone()
+            .with_type_level_binding_overrides(&self.type_level_binding_overrides)
+            .resolve_type_level_binding(resolver, name)
+    }
+
     /// Runs a checker operation with additional lexical type-form bindings.
-    /// Existing overlays are restored afterward, so nested static loops shadow
-    /// the outer row only for the duration of their own body analysis.
+    /// Existing overlays are restored afterward, so nested static contexts
+    /// shadow the outer row only for the duration of their own body analysis.
     pub(crate) fn with_type_level_binding_overrides<R>(&mut self, overrides: &BTreeMap<String, TypeLevelBinding>, run: impl FnOnce(&mut Self) -> R) -> R {
         let previous = self.type_level_binding_overrides.clone();
         self.type_level_binding_overrides.extend(overrides.clone());
@@ -4714,7 +4849,7 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
-    fn specialize_self_type(&mut self, receiver: TypeId, ty: TypeId) -> TypeId {
+    pub(crate) fn specialize_self_type(&mut self, receiver: TypeId, ty: TypeId) -> TypeId {
         if let Some(origin) = self.receiver_declaration(receiver) {
             record_declaration_shell_dependency(&self.semantic_dependencies, &self.semantic_observations, self.observation_db, &origin);
         }
@@ -4779,6 +4914,161 @@ impl<'a> CheckingContext<'a> {
                 _ => None,
             },
         }
+    }
+
+    /// Resolves direct compiler-owned behavior of a first-class type form
+    /// before the universal `Any`/`Object` surface can shadow it.
+    ///
+    /// The generic `impl<K> TypeForm<K>` is a covering inherent impl, so its
+    /// members are published on the ordinary `TypeForm` declaration surface
+    /// rather than in the conditional-member table. A source expression such
+    /// as `Dog` still dispatches through its class-object runtime carrier;
+    /// `specialization_receiver` is the exact semantic type-form denotation.
+    /// Only exact canonical TypeForm natives take this precedence. This keeps
+    /// ordinary/user-defined equality and hashing on their normal dispatch
+    /// path and avoids selector-spelling-based interception.
+    fn direct_type_form_native_target(&mut self, receiver: TypeId, denotation: Option<TypeId>, selector: &Selector) -> Option<ResolvedDispatchResult> {
+        use crate::types::classifier::{TypeValueCarrier, type_value_carrier};
+
+        // Type literals carry their exact type-form denotation. First-class
+        // runtime values carry either the broad TypeForm<K>/AnyForm classifier
+        // or one of the canonical refined proper-type carriers. All of those
+        // values denote type-level entities and therefore inherit TypeForm
+        // identity operations; ordinary objects do not.
+        let exact_denotation = denotation.is_some_and(|denotation| self.store.try_get(denotation).is_some());
+        let carrier = type_value_carrier(self.store, receiver);
+        let classified_form = matches!(
+            carrier,
+            Some(
+                TypeValueCarrier::Form(_)
+                    | TypeValueCarrier::AnyForm
+                    | TypeValueCarrier::SubtypeOf(_)
+                    | TypeValueCarrier::TestOf(_)
+                    | TypeValueCarrier::Meta(_)
+            )
+        );
+        if !exact_denotation && !classified_form {
+            return None;
+        }
+        let proper_form = denotation.is_some_and(|denotation| self.store.is_proper_type(denotation))
+            || matches!(
+                carrier,
+                Some(
+                    TypeValueCarrier::Form(crate::types::KindId::TYPE)
+                        | TypeValueCarrier::SubtypeOf(_)
+                        | TypeValueCarrier::TestOf(_)
+                        | TypeValueCarrier::Meta(_)
+                )
+            );
+
+        let builtins = crate::typing_builtins::TypingBuiltins::shared()?;
+        let result = self
+            .dispatch
+            .get()
+            .resolve_dispatch_with_trace(&self.hierarchy, &builtins.type_form, DispatchSide::Instance, selector);
+        let ResolvedDispatchResult::Found(mut resolved) = result else {
+            return None;
+        };
+        if resolved.callable.declaration_owner() != &builtins.type_form {
+            return None;
+        }
+        let operation = crate::const_native::ConstNativeRegistry::canonical().operation(&resolved.callable)?;
+        let generic_identity = matches!(
+            operation,
+            crate::const_native::ConstNativeOperation::TypeFormEqual | crate::const_native::ConstNativeOperation::TypeFormHash
+        );
+        let proper_type_operation = matches!(
+            operation,
+            crate::const_native::ConstNativeOperation::TypeUnion
+                | crate::const_native::ConstNativeOperation::TypeIntersection
+                | crate::const_native::ConstNativeOperation::TypeSubtype
+                | crate::const_native::ConstNativeOperation::TypeEquivalent
+        );
+        if !generic_identity && !(proper_form && proper_type_operation) {
+            return None;
+        }
+
+        record_declaration_surface_dependency(
+            &self.semantic_dependencies,
+            &self.semantic_observations,
+            self.observation_db,
+            &builtins.type_form,
+        );
+        self.dependencies.insert(resolved.callable.clone());
+        self.record_consumed_callable_signature(&resolved.callable, &resolved.signature);
+        resolved = Box::new(self.authorize_dispatch(*resolved));
+        if let Some(expression) = self.current_expression_id() {
+            self.resolved_callables.insert(expression, resolved.callable.clone());
+        }
+        Some(ResolvedDispatchResult::Found(resolved))
+    }
+
+    /// Walks the acyclic canonical type-value carrier lattice for instance
+    /// member lookup: `ClassObject(C) -> Meta<C> -> TestOf<C> -> SubtypeOf<C>`
+    /// (for proper-kinded `C`) and `Type -> SubtypeOf<Any>`. This lets refined
+    /// carriers and class objects inherit `asTest`, `admits`, and `narrow`
+    /// with their exact upper bound specialized.
+    fn carrier_dispatch_supertype(&mut self, receiver: TypeId, denotation: Option<TypeId>, selector: &Selector) -> Option<TypeId> {
+        use crate::types::classifier::{TypeValueCarrier, type_value_carrier};
+        let builtins = crate::typing_builtins::TypingBuiltins::shared()?;
+        if let TypeData::ClassObject { declaration } = self.store.get(receiver).clone() {
+            let info = self.declarations.get(&declaration)?;
+            if self.store.kind_of(info.form) != crate::types::KindId::TYPE {
+                // An applied generic type form has a descriptor with the
+                // origin's class-object identity for class-side sends. Its
+                // checked denotation, not the unsaturated origin, supplies
+                // the bound for instance-side type-value behavior. It is
+                // not implicitly a runtime test carrier.
+                let form = denotation.filter(|&form| {
+                    self.store.is_proper_type(form)
+                        && matches!(self.store.get(form), TypeData::Applied { .. })
+                        && self.store.nominal_origin_declaration(form) == Some(&declaration)
+                })?;
+                let origin = self.declarations.get(&builtins.subtype_of)?.form;
+                return self.store.apply_type_form(origin, &[form]).ok();
+            }
+            let meta_origin = self.declarations.get(&builtins.meta)?.form;
+            return self.store.apply_type_form(meta_origin, &[info.form]).ok();
+        }
+        let carrier = type_value_carrier(self.store, receiver)?;
+        let (decl, bound) = match carrier {
+            TypeValueCarrier::Meta(bound) => (&builtins.test_of, bound),
+            TypeValueCarrier::TestOf(bound) => (&builtins.subtype_of, bound),
+            TypeValueCarrier::Form(kind) if kind == crate::types::KindId::TYPE => (&builtins.subtype_of, self.store.any()),
+            TypeValueCarrier::SubtypeOf(_) => {
+                // TypeForm is represented canonically by TypeData::TypeForm,
+                // but its source inherent impl retains a nominal head with
+                // the exact Kind value. Project that admitted head only when
+                // it denotes Kind::Type, never a different kind or open impl.
+                let owner = crate::impls::InherentImplTarget::Declaration(builtins.type_form.clone());
+                let member = self
+                    .dispatch
+                    .get()
+                    .get_conditional_members(&owner)?
+                    .get_member(DispatchSide::Instance, selector)?;
+                let head = member.domain.head_type;
+                let TypeData::Applied { origin, arguments } = self.store.get(head) else {
+                    return None;
+                };
+                if !matches!(self.store.get(*origin), TypeData::Nominal { declaration } if *declaration == builtins.type_form) {
+                    return None;
+                }
+                let [crate::types::store::StaticArgument::Value(value)] = arguments.as_ref() else {
+                    return None;
+                };
+                let crate::static_value::StaticValueData::Variant(id) = self.store.value_data(*value)? else {
+                    return None;
+                };
+                let value = self.store.values().get_variant(*id).ok()?;
+                if value.variant.owner == builtins.kind && value.variant.selector.encode() == "Type" && value.fields.is_empty() {
+                    return Some(head);
+                }
+                return None;
+            }
+            TypeValueCarrier::AnyForm | TypeValueCarrier::Form(_) => return None,
+        };
+        let origin = self.declarations.get(decl)?.form;
+        self.store.apply_type_form(origin, &[bound]).ok()
     }
 
     fn conditional_selected_call_capability(
@@ -5149,8 +5439,13 @@ impl<'a> CheckingContext<'a> {
         self.record_consumed_callable_signature(&member.callable, &signature);
         if let Some(expression) = self.current_expression_id() {
             self.resolved_callables.insert(expression, member.callable.clone());
-            self.resolved_conditional_dispatches.insert(expression, selection.clone());
-            self.resolved_conditional_capabilities.insert(expression, capability.clone());
+            // The exact-case table also contains unconditional and covering
+            // members. They are installed on the case behavior class, not in
+            // the detached conditional-method registry.
+            if member.is_conditionally_applicable {
+                self.resolved_conditional_dispatches.insert(expression, selection.clone());
+                self.resolved_conditional_capabilities.insert(expression, capability.clone());
+            }
         }
         ConditionalLookup::Selected(Box::new(ResolvedDispatch {
             callable: member.callable.clone(),
@@ -5164,8 +5459,8 @@ impl<'a> CheckingContext<'a> {
                 path: Box::new([]),
                 unspecialized_return,
             }),
-            conditional: Some(selection),
-            conditional_capability: Some(capability),
+            conditional: member.is_conditionally_applicable.then_some(selection),
+            conditional_capability: member.is_conditionally_applicable.then_some(capability),
             trait_dispatch: None,
             abstract_contract: false,
             visited_owners,
@@ -5706,6 +6001,11 @@ impl<'a> CheckingContext<'a> {
                 return result;
             }
         }
+        if matches!(lookup, crate::dispatch::DispatchLookup::Normal)
+            && let Some(result) = self.direct_type_form_native_target(dispatch_receiver, specialization_receiver, selector)
+        {
+            return result;
+        }
         if let Some(result) = self.resolve_trait_contract_target(dispatch_receiver, selector, &lookup) {
             return result;
         }
@@ -5716,7 +6016,10 @@ impl<'a> CheckingContext<'a> {
         // descriptor (which cannot identify this computed result's owner).
         if fallback_side == DispatchSide::Class
             && let Some(subject) = specialization_receiver
-            && matches!(self.store.get(subject), crate::types::store::TypeData::StaticApplication { .. })
+            && matches!(
+                self.store.get(subject),
+                crate::types::store::TypeData::StaticApplication { .. } | crate::types::store::TypeData::Parameter(_)
+            )
             && let Some(result) = self.resolve_assumed_trait_target(subject, selector, DispatchSide::Class)
         {
             return result;
@@ -5737,16 +6040,27 @@ impl<'a> CheckingContext<'a> {
             {
                 use crate::types::parameter::{GenericConstraint, TypeTerm};
                 let evidence = self.effective_generic_evidence();
-                let mut bounds = evidence.constraints().iter().filter_map(|constraint| match constraint {
-                    GenericConstraint::Subtype { lower: TypeTerm::Canonical(lower), upper: TypeTerm::Canonical(upper) }
-                        if *lower == dispatch_receiver && self.store.nominal_origin_declaration(*upper).is_some() => Some(*upper),
-                    _ => None,
-                }).collect::<Vec<_>>();
+                let mut bounds = evidence
+                    .constraints()
+                    .iter()
+                    .filter_map(|constraint| match constraint {
+                        GenericConstraint::Subtype {
+                            lower: TypeTerm::Canonical(lower),
+                            upper: TypeTerm::Canonical(upper),
+                        } if *lower == dispatch_receiver && self.store.nominal_origin_declaration(*upper).is_some() => Some(*upper),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
                 bounds.sort_unstable();
                 bounds.dedup();
                 if let [bound] = bounds.as_slice() {
                     return self.resolve_dispatch_target_with_specialization(*bound, Some(*bound), fallback_side, selector, lookup);
                 }
+            }
+            if matches!(lookup, crate::dispatch::DispatchLookup::Normal)
+                && let Some(super_carrier) = self.carrier_dispatch_supertype(dispatch_receiver, specialization_receiver, selector)
+            {
+                return self.resolve_dispatch_target_with_specialization(super_carrier, Some(super_carrier), DispatchSide::Instance, selector, lookup);
             }
             return ResolvedDispatchResult::Missing { visited_owners: Box::new([]) };
         };
@@ -5786,7 +6100,8 @@ impl<'a> CheckingContext<'a> {
                 if !structural_family_receiver {
                     let unspecialized_return = resolved.signature.return_type.clone();
                     let declaring_owner = resolved.callable.declaration_owner().clone();
-                    let Ok((signature, specialization)) = self.specialize_dispatch_signature(specialization_receiver, &declaring_owner, resolved.signature) else {
+                    let Ok((signature, specialization)) = self.specialize_dispatch_signature(specialization_receiver, &declaring_owner, resolved.signature)
+                    else {
                         return ResolvedDispatchResult::Dynamic;
                     };
                     resolved.specialization = Some(crate::dispatch::DispatchSignatureSpecialization {
@@ -6038,6 +6353,15 @@ impl<'a> CheckingContext<'a> {
                         }
                     }
                 }
+                if matches!(lookup, crate::dispatch::DispatchLookup::Normal)
+                    && let Some(super_carrier) = self.carrier_dispatch_supertype(dispatch_receiver, Some(conformance_receiver), selector)
+                {
+                    let promoted =
+                        self.resolve_dispatch_target_with_specialization(super_carrier, Some(super_carrier), DispatchSide::Instance, selector, lookup);
+                    if !matches!(promoted, ResolvedDispatchResult::Missing { .. }) {
+                        return promoted;
+                    }
+                }
                 ResolvedDispatchResult::Missing { visited_owners }
             }
             ResolvedDispatchResult::TraitTerminal(terminal) => ResolvedDispatchResult::TraitTerminal(terminal),
@@ -6263,10 +6587,26 @@ impl<'a> CheckingContext<'a> {
                 .is_some_and(|current_class| self.hierarchy.is_subclass(current_class, &field.owner));
         if checking_same_receiver_hierarchy {
             if let Some(state) = self.flow.get_field(&field) {
+                if matches!(&state.current, TypeKnowledge::Unknown(UnknownReason::MissingInitializer))
+                    && std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some()
+                {
+                    eprintln!(
+                        "missing current field: {field:?}; callable={:?}; initialization={:?}; validity={:?}",
+                        self.current_callable, state.initialization, state.validity
+                    );
+                }
                 return Some((field, state.current.clone(), state.causal_invalidity));
             }
         }
         if let Some(fact) = self.field_lifecycle.and_then(|t| t.fields.get(&field)) {
+            if matches!(&fact.read_knowledge, TypeKnowledge::Unknown(UnknownReason::MissingInitializer))
+                && std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some()
+            {
+                eprintln!(
+                    "missing field lifecycle: {field:?}; callable={:?}; initialization={:?}; validity={:?}",
+                    self.current_callable, fact.initialization, fact.validity
+                );
+            }
             return Some((field, fact.read_knowledge.clone(), fact.causal_invalidity));
         }
         Some((field, contract, crate::checker::causal::CausalInvalidity::Clean))
@@ -6559,6 +6899,18 @@ impl<'a> CheckingContext<'a> {
             .expect("checking context pattern resolutions are source mutable");
     }
 
+    pub(crate) fn record_type_test(&mut self, resolution: crate::checker::type_test::TypeTestAnalysis) {
+        self.type_tests
+            .insert_source(resolution.expression, resolution.clone())
+            .expect("checking context type tests are source mutable");
+        if let Some(products) = self.active_static_iteration_products_mut() {
+            products
+                .type_tests
+                .insert_source(resolution.expression, resolution)
+                .expect("scoped type tests are source mutable");
+        }
+    }
+
     pub fn record_proof_predicate(&mut self, resolution: crate::checker::proof_predicate::ProofPredicateResolution) {
         self.proof_predicates.insert(resolution.expression, resolution.clone());
         if let Some(products) = self.active_static_iteration_products_mut() {
@@ -6590,6 +6942,11 @@ impl<'a> CheckingContext<'a> {
             current.expressions.extend(products.expressions);
             current.lanes.extend(products.lanes);
             current.proof_predicates.extend(products.proof_predicates);
+            current
+                .type_tests
+                .extend_source(products.type_tests.iter().map(|(id, test)| (*id, test.clone())))
+                .expect("scoped type tests are source mutable");
+            current.unreachable_statements.extend(products.unreachable_statements);
         }
     }
 
@@ -6780,6 +7137,12 @@ fn local_type_is_soundly_widenable(ctx: &mut CheckingContext<'_>, local_type: &L
             _ => false,
         },
         LocalType::Union(members) => members.iter().all(|member| local_type_is_soundly_widenable(ctx, member, expected, constraints)),
+        LocalType::Intersection(members) => {
+            // A & B <: T is sound when at least one factor is known below T.
+            // Do not require all factors: that would reject valid intersection
+            // narrowing and is stricter than the canonical relation.
+            members.iter().any(|member| local_type_is_soundly_widenable(ctx, member, expected, constraints))
+        }
         LocalType::Tuple(elements) => {
             let LocalType::Tuple(expected_elements) = LocalType::from_canonical(ctx.store, expected, &HashMap::new()) else {
                 return false;
@@ -6833,7 +7196,10 @@ fn collect_equivalent_rigid_bindings(left: &LocalType, right: &LocalType, bindin
                 enum_type: right_enum,
             },
         ) if left_variant == right_variant => collect_equivalent_rigid_bindings(left_enum, right_enum, bindings),
-        (LocalType::Union(left), LocalType::Union(right)) if left.len() == right.len() => {
+        (LocalType::Union(left), LocalType::Union(right)) | (LocalType::Intersection(left), LocalType::Intersection(right)) if left.len() == right.len() => {
+            // This collector is opportunistic: canonicalized members normally
+            // share order; a mismatch merely yields fewer bindings and later
+            // proof logic remains authoritative.
             for (left, right) in left.iter().zip(right.iter()) {
                 collect_equivalent_rigid_bindings(left, right, bindings);
             }
@@ -6884,6 +7250,7 @@ fn rewrite_local_rigids(local: &LocalType, bindings: &BTreeMap<crate::types::id:
             enum_type: Box::new(rewrite_local_rigids(enum_type, bindings)),
         },
         LocalType::Union(members) => LocalType::Union(members.iter().map(|member| rewrite_local_rigids(member, bindings)).collect()),
+        LocalType::Intersection(members) => LocalType::Intersection(members.iter().map(|member| rewrite_local_rigids(member, bindings)).collect()),
         LocalType::Tuple(elements) => LocalType::Tuple(
             elements
                 .iter()

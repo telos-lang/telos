@@ -737,8 +737,7 @@ fn every_supported_metadata_schema_reaches_feature_validation() {
     let limits = ValidationLimits::default();
     for version in MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION..=TYPE_METADATA_SCHEMA_VERSION {
         let bundle = sample_bundle(version, false);
-        validate_metadata_bundle(&bundle, &limits)
-            .unwrap_or_else(|error| panic!("supported schema {version} rejected its basic bundle: {error}"));
+        validate_metadata_bundle(&bundle, &limits).unwrap_or_else(|error| panic!("supported schema {version} rejected its basic bundle: {error}"));
     }
 }
 

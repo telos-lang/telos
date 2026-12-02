@@ -121,6 +121,32 @@ class Probe {
 }
 
 #[test]
+fn lexical_generic_upper_bound_satisfies_nested_call_constraint() {
+    let fixture = Fixture::new(
+        r#"
+base class Number {}
+class Allowed is Number { init Self() {} }
+class Probe {
+  Self.keep<T>(_ value: T) -> T where T <: Number { value }
+
+  Self.forward<U>(_ value: U) -> U where U <: Number {
+    Probe.keep(value)
+  }
+
+  Self.run(_ value: Allowed) -> Unit {
+    let result = Probe.forward(value)
+  }
+}
+"#,
+    );
+    let forward = fixture.callable("Probe", "forward", DispatchSide::Class);
+    let nested = fixture.expression(forward, "Probe.keep(value)");
+    assert!(nested.knowledge.ty().is_some(), "nested call should retain the open `U` result: {nested:#?}");
+    assert!(matches!(nested.status, AnalysisStatus::Ready), "{nested:#?}");
+    fixture.assert_no_diagnostic(DiagnosticCode::GenericConstraintUnsatisfied);
+}
+
+#[test]
 fn f_bound_is_checked_after_argument_selects_candidate() {
     let fixture = Fixture::new(
         r#"

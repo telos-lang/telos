@@ -283,8 +283,7 @@ impl From<crate::db::LivePublicationError> for QueryFailureCause {
 fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<QueryFailureCause>) -> QueryOutcome<T> {
     let failure = match failure.into() {
         QueryFailureCause::Publication(
-            error @ (crate::db::LivePublicationError::StaleObservation { .. }
-            | crate::db::LivePublicationError::StaleRevision { .. }),
+            error @ (crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. }),
         ) => {
             if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
                 eprintln!("query publication deferred: {key:?}: {error:?}");
@@ -339,6 +338,9 @@ fn query_cancelled<T>(db: &mut SemanticDb, key: QueryKey) -> QueryOutcome<T> {
 }
 
 fn query_budget_exceeded<T>(db: &mut SemanticDb, key: QueryKey, report: crate::db::budget::BudgetReport) -> QueryOutcome<T> {
+    if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+        eprintln!("query budget exceeded: {key:?}: {report:?}");
+    }
     if db.is_canonical_query(&key) {
         return QueryOutcome::Failed(format!(
             "{}; original budget report: {report:?}",
@@ -461,14 +463,7 @@ fn publish_current_product(
         dependency: edge.dependency,
         observed_fingerprint: edge.observed_fingerprint,
     });
-    db.publish_observed_product_ready(
-        key,
-        revision,
-        input_fingerprint,
-        product_fingerprint,
-        product,
-        observations,
-    )
+    db.publish_observed_product_ready(key, revision, input_fingerprint, product_fingerprint, product, observations)
 }
 
 /// Publishes compiler-owned source structure as a typed incremental product.
@@ -1400,14 +1395,10 @@ pub(crate) fn query_effective_witness_route(
         );
     }
 
-    let input_fingerprint =
-        crate::db::fingerprint::effective_witness_route_input_fingerprint(&key, contribution);
+    let input_fingerprint = crate::db::fingerprint::effective_witness_route_input_fingerprint(&key, contribution);
 
     if validate_reuse_timed(db, &query_key, input_fingerprint, query_start) {
-        if let Some(product) = db
-            .product(&query_key)
-            .and_then(|product| product.as_effective_witness_route())
-        {
+        if let Some(product) = db.product(&query_key).and_then(|product| product.as_effective_witness_route()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
         }
@@ -1500,8 +1491,7 @@ pub(crate) fn query_effective_witness_route(
         }
     };
 
-    let product_fingerprint =
-        crate::db::fingerprint::effective_witness_route_product_fingerprint(&key, &fact, store);
+    let product_fingerprint = crate::db::fingerprint::effective_witness_route_product_fingerprint(&key, &fact, store);
     let product = Arc::new(EffectiveWitnessRouteProduct { key, fact });
     if let Err(error) = publish_current_product(
         db,
@@ -1515,7 +1505,6 @@ pub(crate) fn query_effective_witness_route(
     }
     QueryOutcome::Ready(product)
 }
-
 
 pub fn query_data_declaration(
     db: &mut SemanticDb,
@@ -1860,7 +1849,12 @@ pub fn query_static_constant(
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
-                    QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+                    QueryOutcome::Blocked(reason) => {
+                        if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                            eprintln!("static constant {key:?} blocked on {semantic_dependency:?}: {reason:?}");
+                        }
+                        return QueryOutcome::Blocked(reason);
+                    }
                     QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
                 }
                 let dependency_key = semantic_dependency_query_key(semantic_dependency);
@@ -2273,10 +2267,7 @@ fn unavailable_computed_signature_owner(
             {
                 let callable = crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member)?;
                 let key = QueryKey::CallableDeclarationContract(callable);
-                let published = db
-                    .product(&key)
-                    .and_then(|product| product.as_callable_declaration_contract())
-                    .is_some();
+                let published = db.product(&key).and_then(|product| product.as_callable_declaration_contract()).is_some();
                 Some((published, key))
             }
             _ => None,
@@ -2504,9 +2495,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
     proof_budget: Option<QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<()> {
-    ensure_formal_semantic_dependency_current_with_policy(
-        db, dependency, inputs, store, proof_budget, proof_cancel, false,
-    )
+    ensure_formal_semantic_dependency_current_with_policy(db, dependency, inputs, store, proof_budget, proof_cancel, false)
 }
 
 fn ensure_formal_semantic_dependency_current_with_policy(
@@ -2589,18 +2578,11 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                         .and_then(|table| table.get(callable))
                         .filter(|table_sig| table_sig.declaration_contract() == signature.declaration_contract())
                         .filter(|table_sig| {
-                            table_sig.return_validation != signature.return_validation
-                                || table_sig.inferred_return != signature.inferred_return
+                            table_sig.return_validation != signature.return_validation || table_sig.inferred_return != signature.inferred_return
                         })
                         .map(|table_sig| (table_sig.return_validation, table_sig.inferred_return.clone()));
                     if let Some((return_validation, inferred_return)) = effective_state {
-                        unit_outcome(query_callable_effective_signature(
-                            db,
-                            store,
-                            callable,
-                            return_validation,
-                            inferred_return,
-                        ))
+                        unit_outcome(query_callable_effective_signature(db, store, callable, return_validation, inferred_return))
                     } else {
                         QueryOutcome::Ready(())
                     }
@@ -2661,7 +2643,8 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                 for member in &class_def.members {
                     match member {
                         telos_ast::ast::ClassMember::Field(_) | telos_ast::ast::ClassMember::StoredProperty(_) => {
-                            if matches!(member, telos_ast::ast::ClassMember::StoredProperty(property) if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. })) {
+                            if matches!(member, telos_ast::ast::ClassMember::StoredProperty(property) if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. }))
+                            {
                                 continue;
                             }
                             if let Some(field_id) = crate::checker::declaration_signature::field_id_for_member(declaration, member)
@@ -2741,8 +2724,7 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
             if view.witness_plans.get(impl_id).is_some() {
-                if db.dependency_fingerprint(&key) == Some(fingerprint)
-                    || (db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key))
+                if db.dependency_fingerprint(&key) == Some(fingerprint) || (db.ready_product_fingerprint(&key) == Some(fingerprint) && db.validate_ready(&key))
                 {
                     QueryOutcome::Ready(())
                 } else {
@@ -3028,10 +3010,7 @@ pub(crate) fn refresh_trait_dispatch_bucket_root(
 /// catalog for one module. Negative generic-conformance proofs observe this
 /// root so adding/removing/changing a formal conformance contribution wakes
 /// the exact proof consumers without depending on the late editor source index.
-pub(crate) fn refresh_conformance_candidate_catalog_root(
-    db: &mut SemanticDb,
-    shard: &crate::semantic_shard::ModuleSemanticStructureShard,
-) -> QueryOutcome<()> {
+pub(crate) fn refresh_conformance_candidate_catalog_root(db: &mut SemanticDb, shard: &crate::semantic_shard::ModuleSemanticStructureShard) -> QueryOutcome<()> {
     let key = QueryKey::ConformanceCandidateCatalog(shard.module.clone());
 
     let mut input_hasher = StableHasher::new();
@@ -3183,10 +3162,7 @@ fn generic_conformance_direct_dependency_edges(
             QueryOutcome::Ready(()) => {}
             other => return Err(other),
         }
-        if let Err(error) = db.record_dependency(
-            &mut recorder,
-            QueryKey::TraitSurface(key.trait_ref.declaration.clone()),
-        ) {
+        if let Err(error) = db.record_dependency(&mut recorder, QueryKey::TraitSurface(key.trait_ref.declaration.clone())) {
             return Err(query_failure(db, dependent.clone(), error));
         }
     }
@@ -3223,9 +3199,7 @@ fn generic_conformance_direct_dependency_edges(
             // A retained matching plan can regain currentness without a new
             // semantic fingerprint. Only its actual owner may replace a
             // differing plan; the proof provider cannot synthesize one.
-            if db.dependency_fingerprint(&dispatch_key).is_none()
-                && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint)
-            {
+            if db.dependency_fingerprint(&dispatch_key).is_none() && db.ready_product_fingerprint(&dispatch_key) == Some(expected_fingerprint) {
                 db.validate_ready(&dispatch_key);
             }
             let observation = match db.observe_dependency(&dispatch_key) {
@@ -3272,12 +3246,7 @@ fn publish_generic_conformance_suspension(
         dependency: edge.dependency,
         observed_fingerprint: edge.observed_fingerprint,
     });
-    if let Err(error) = db.publish_observed_blocked(
-        query_key.clone(),
-        db.revision(),
-        reason.clone(),
-        observations,
-    ) {
+    if let Err(error) = db.publish_observed_blocked(query_key.clone(), db.revision(), reason.clone(), observations) {
         return query_failure(db, query_key, error);
     }
     QueryOutcome::Blocked(reason)
@@ -3338,9 +3307,7 @@ fn generic_conformance_proof_fingerprint(
     ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
 }
 
-fn generic_conformance_proof_is_publishable(
-    proof: &crate::generic_evidence::GenericConformanceProof,
-) -> bool {
+fn generic_conformance_proof_is_publishable(proof: &crate::generic_evidence::GenericConformanceProof) -> bool {
     !matches!(
         proof,
         crate::generic_evidence::GenericConformanceProof::Cancelled
@@ -3356,10 +3323,7 @@ fn publish_memoized_generic_conformance_node(
     key: &crate::generic_evidence::GenericConformanceKey,
     root: &crate::generic_evidence::GenericConformanceKey,
     memo: &BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::ProofMemoState>,
-    edges: &BTreeMap<
-        crate::generic_evidence::GenericConformanceKey,
-        BTreeSet<crate::generic_evidence::GenericConformanceKey>,
-    >,
+    edges: &BTreeMap<crate::generic_evidence::GenericConformanceKey, BTreeSet<crate::generic_evidence::GenericConformanceKey>>,
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     store: &mut TypeStore,
     published: &mut BTreeMap<crate::generic_evidence::GenericConformanceKey, ProductFingerprint>,
@@ -3382,17 +3346,7 @@ fn publish_memoized_generic_conformance_node(
     let mut dependencies = generic_conformance_direct_dependency_edges(db, key, view, store, &query_key)?;
     if let Some(children) = edges.get(key) {
         for child in children {
-            if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(
-                db,
-                child,
-                root,
-                memo,
-                edges,
-                view,
-                store,
-                published,
-                visiting,
-            )? {
+            if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(db, child, root, memo, edges, view, store, published, visiting)? {
                 dependencies.push(DependencyEdge {
                     dependent: query_key.clone(),
                     dependency: QueryKey::GenericConformance(child.clone()),
@@ -3403,19 +3357,13 @@ fn publish_memoized_generic_conformance_node(
     }
 
     dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
-    let same_observations = db
-        .index()
-        .dependencies_of(&query_key)
-        .is_some_and(|current| current == dependencies.as_slice());
+    let same_observations = db.index().dependencies_of(&query_key).is_some_and(|current| current == dependencies.as_slice());
     let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
     let product_fingerprint = generic_conformance_proof_fingerprint(key, proof, store);
     let already_current = same_observations
         && db.ready_product_fingerprint(&query_key) == Some(product_fingerprint)
         && db.validate_reuse(&query_key, input_fingerprint)
-        && db
-            .product(&query_key)
-            .and_then(|product| product.as_generic_conformance())
-            .is_some();
+        && db.product(&query_key).and_then(|product| product.as_generic_conformance()).is_some();
 
     if !already_current {
         if db.query_state(&query_key).is_some() {
@@ -3462,12 +3410,8 @@ pub(crate) fn refresh_generic_conformance_root(
     budget: QueryBudget,
     cancel: &CancellationToken,
 ) -> QueryOutcome<()> {
-    match refresh_generic_conformance_root_for_settlement(
-        db, key, view, declarations, hierarchy, store, budget, cancel,
-    ) {
-        QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
-            if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) =>
-        {
+    match refresh_generic_conformance_root_for_settlement(db, key, view, declarations, hierarchy, store, budget, cancel) {
+        QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) => {
             QueryOutcome::Blocked(BlockReason::SuppressedDependency)
         }
         outcome => outcome,
@@ -3491,10 +3435,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     let input_fingerprint = generic_conformance_input_fingerprint(key, view, store);
 
     if validate_reuse_timed(db, &query_key, input_fingerprint, query_start)
-        && db
-            .product(&query_key)
-            .and_then(|product| product.as_generic_conformance())
-            .is_some()
+        && db.product(&query_key).and_then(|product| product.as_generic_conformance()).is_some()
     {
         return QueryOutcome::Ready(());
     }
@@ -3506,13 +3447,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     // Capture direct authority before proof execution. The prior dependency
     // frontier remains installed until this provider reaches a new terminal
     // state, so recursive suspension cannot erase the edges that wake it.
-    let mut dependencies = match generic_conformance_direct_dependency_edges(
-        db,
-        key,
-        view,
-        store,
-        &query_key,
-    ) {
+    let mut dependencies = match generic_conformance_direct_dependency_edges(db, key, view, store, &query_key) {
         Ok(dependencies) => dependencies,
         Err(outcome) => return outcome,
     };
@@ -3529,8 +3464,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     .with_derived_rules(Some(view.derived_conformance_rules))
     .with_budget_and_cancellation(budget, cancel.clone());
 
-    db.metrics()
-        .record_provider_execution(crate::db::QueryKind::GenericConformance);
+    db.metrics().record_provider_execution(crate::db::QueryKind::GenericConformance);
     let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
     let observations = std::mem::take(&mut proof_context.observations);
     let memo = std::mem::take(&mut proof_context.memo);
@@ -3548,13 +3482,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
             // proposition it reached into the wake-up frontier; additionally
             // retain exact child proof products that are already publishable.
             for proposition in &observations.propositions {
-                let nested = match generic_conformance_direct_dependency_edges(
-                    db,
-                    proposition,
-                    view,
-                    store,
-                    &query_key,
-                ) {
+                let nested = match generic_conformance_direct_dependency_edges(db, proposition, view, store, &query_key) {
                     Ok(dependencies) => dependencies,
                     Err(outcome) => return outcome,
                 };
@@ -3568,12 +3496,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
                     });
                 }
             }
-            return publish_generic_conformance_suspension(
-                db,
-                query_key,
-                reason.clone(),
-                dependencies,
-            );
+            return publish_generic_conformance_suspension(db, query_key, reason.clone(), dependencies);
         }
         Proof::InternalFailure(message) => {
             return query_failure(db, query_key, message.to_string());
@@ -3600,24 +3523,13 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
                 Ok(fingerprint) => fingerprint,
                 Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint)) => {
                     for proposition in &observations.propositions {
-                        let nested = match generic_conformance_direct_dependency_edges(
-                            db,
-                            proposition,
-                            view,
-                            store,
-                            &query_key,
-                        ) {
+                        let nested = match generic_conformance_direct_dependency_edges(db, proposition, view, store, &query_key) {
                             Ok(dependencies) => dependencies,
                             Err(outcome) => return outcome,
                         };
                         dependencies.extend(nested);
                     }
-                    return publish_generic_conformance_suspension(
-                        db,
-                        query_key,
-                        BlockReason::RecursiveFixpoint,
-                        dependencies,
-                    );
+                    return publish_generic_conformance_suspension(db, query_key, BlockReason::RecursiveFixpoint, dependencies);
                 }
                 Err(other) => return other,
             } {
@@ -3631,10 +3543,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     }
 
     let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof, store);
-    let product = Arc::new(crate::db::product::GenericConformanceQueryProduct {
-        key: key.clone(),
-        proof,
-    });
+    let product = Arc::new(crate::db::product::GenericConformanceQueryProduct { key: key.clone(), proof });
     if let Err(error) = publish_current_product(
         db,
         query_key.clone(),
@@ -3659,9 +3568,7 @@ pub(crate) enum CachedFormalDependencyReplay {
 
 /// Body replay has a dedicated scheduler for admitted conformance heads.
 fn attribute_body_dispatch_block(reason: BlockReason, dependency: &QueryKey) -> BlockReason {
-    if matches!(reason, BlockReason::SuppressedDependency)
-        && matches!(dependency, QueryKey::ConformanceDispatch(_))
-    {
+    if matches!(reason, BlockReason::SuppressedDependency) && matches!(dependency, QueryKey::ConformanceDispatch(_)) {
         BlockReason::UnavailableSemanticOwner(Box::new(dependency.clone()))
     } else {
         reason
@@ -3747,22 +3654,14 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
     proof_budget: Option<QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<()> {
-    match try_revalidate_cached_formal_semantic_dependencies(
-        db,
-        key,
-        inputs,
-        store,
-        proof_budget,
-        proof_cancel,
-    ) {
+    match try_revalidate_cached_formal_semantic_dependencies(db, key, inputs, store, proof_budget, proof_cancel) {
         QueryOutcome::Ready(_) => QueryOutcome::Ready(()),
         QueryOutcome::Blocked(BlockReason::SuppressedDependency) => {
             db.discard_for_recompute(key);
             QueryOutcome::Ready(())
         }
         QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
-            if matches!(key, QueryKey::CallableBody(_))
-                && matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) =>
+            if matches!(key, QueryKey::CallableBody(_)) && matches!(owner.as_ref(), QueryKey::ConformanceDispatch(_)) =>
         {
             // The body provider is already being invoked. Its retained
             // frontier may belong to an older source body: do not strand a
@@ -4087,13 +3986,22 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
                 .map(|product| product.generated_callable_signatures.clone())
         })
         .ok_or_else(|| format!("declaration surface {declaration:?} is not published"))?;
-    for signature in generated.iter() {
+    publish_generated_callable_signatures(db, store, &surface_key, generated.iter())
+}
+
+/// Publishes a generated callable from its structural owner product.
+/// The caller supplies only signatures produced by that owner.
+pub(crate) fn publish_generated_callable_signatures<'a>(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    owner_key: &QueryKey,
+    generated: impl IntoIterator<Item = &'a CallableSemanticSignature>,
+) -> Result<(), String> {
+    for signature in generated {
         let contract = Arc::new(signature.declaration_contract());
         let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
-        let contract_input =
-            crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
-        let contract_product =
-            crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+        let contract_input = crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
+        let contract_product = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
         let contract_current = validate_reuse_timed(db, &contract_key, contract_input, Instant::now())
             && matches!(
                 db.query_state(&contract_key),
@@ -4105,24 +4013,19 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
             && db
                 .index()
                 .dependencies_of(&contract_key)
-                .is_some_and(|edges| edges.iter().any(|edge| edge.dependency == surface_key));
+                .is_some_and(|edges| edges.iter().any(|edge| &edge.dependency == owner_key));
         if !contract_current {
             if db.query_state(&contract_key).is_some() {
                 db.discard_for_recompute(&contract_key);
             }
             let mut contract_recorder = crate::db::DependencyRecorder::new(contract_key.clone());
-            db.record_dependency(&mut contract_recorder, surface_key.clone())?;
+            db.record_dependency(&mut contract_recorder, owner_key.clone())?;
             publish_current_product(
                 db,
                 contract_key.clone(),
                 contract_input,
                 contract_product,
-                SemanticProduct::CallableDeclarationContract(Arc::new(
-                    crate::db::product::CallableDeclarationContractProduct::new(
-                        contract,
-                        Arc::from([]),
-                    ),
-                )),
+                SemanticProduct::CallableDeclarationContract(Arc::new(crate::db::product::CallableDeclarationContractProduct::new(contract, Arc::from([])))),
                 contract_recorder.finish(),
             )
             .map_err(|err| format!("{err:?}"))?;
@@ -4130,8 +4033,7 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
 
         let query_start = Instant::now();
         let key = QueryKey::CallableSignature(signature.callable.clone());
-        let input_fingerprint =
-            callable_signature_from_contract_input_fingerprint(&signature.callable, contract_input, contract_product);
+        let input_fingerprint = callable_signature_from_contract_input_fingerprint(&signature.callable, contract_input, contract_product);
         let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
         let has_contract_edge = db
             .index()
@@ -4147,7 +4049,7 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
             db.discard_for_recompute(&key);
         }
         let mut recorder = crate::db::DependencyRecorder::new(key.clone());
-        db.record_dependency(&mut recorder, surface_key.clone())?;
+        db.record_dependency(&mut recorder, owner_key.clone())?;
         db.record_dependency(&mut recorder, contract_key)?;
         publish_current_product(
             db,
@@ -4180,9 +4082,7 @@ pub fn query_bootstrap_callable_declaration_contract(
     // A compatibility caller may observe matching semantic authority, but it
     // must never replace a source/admission/generated dependency frontier with
     // a dependency-free row. Only the original owner can rebuild that row.
-    if !db.is_canonical_query(&key)
-        && db.index().dependencies_of(&key).is_some_and(|edges| !edges.is_empty())
-    {
+    if !db.is_canonical_query(&key) && db.index().dependencies_of(&key).is_some_and(|edges| !edges.is_empty()) {
         if db.validate_ready(&key) {
             if let Some(current) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
                 let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
@@ -4202,7 +4102,9 @@ pub fn query_bootstrap_callable_declaration_contract(
                 for edge in edges {
                     eprintln!(
                         "  contract prerequisite {:?}: observed={:?}, current={:?}",
-                        edge.dependency, edge.observed_fingerprint, db.dependency_fingerprint(&edge.dependency),
+                        edge.dependency,
+                        edge.observed_fingerprint,
+                        db.dependency_fingerprint(&edge.dependency),
                     );
                 }
             }
@@ -4210,39 +4112,28 @@ pub fn query_bootstrap_callable_declaration_contract(
         return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
     }
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
-        if let Some(product) = db
-            .product(&key)
-            .and_then(|product| product.as_callable_declaration_contract())
-        {
+        if let Some(product) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
         }
     }
-    if let Some(failure) = canonical_query_reuse_failure(
-        db,
-        &key,
-        input_fingerprint,
-        "CallableDeclarationContract",
-    ) {
+    if let Some(failure) = canonical_query_reuse_failure(db, &key, input_fingerprint, "CallableDeclarationContract") {
         return failure;
     }
     if db.query_state(&key).is_some() {
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint =
-        crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+    let product_fingerprint = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
         input_fingerprint,
         product_fingerprint,
-        SemanticProduct::CallableDeclarationContract(Arc::new(
-            crate::db::product::CallableDeclarationContractProduct::new(
-                contract.clone(),
-                Arc::from([]),
-            ),
-        )),
+        SemanticProduct::CallableDeclarationContract(Arc::new(crate::db::product::CallableDeclarationContractProduct::new(
+            contract.clone(),
+            Arc::from([]),
+        ))),
         Vec::new(),
     ) {
         return query_failure(db, key, error);
@@ -4258,11 +4149,7 @@ pub fn query_bootstrap_callable_signature(
     store: &TypeStore,
     signature: Arc<CallableSemanticSignature>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
-    match query_bootstrap_callable_declaration_contract(
-        db,
-        store,
-        Arc::new(signature.declaration_contract()),
-    ) {
+    match query_bootstrap_callable_declaration_contract(db, store, Arc::new(signature.declaration_contract())) {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -4291,13 +4178,7 @@ pub fn query_bootstrap_callable_signature(
         return QueryOutcome::Ready(current);
     }
 
-    query_callable_effective_signature(
-        db,
-        store,
-        &signature.callable,
-        signature.return_validation,
-        signature.inferred_return.clone(),
-    )
+    query_callable_effective_signature(db, store, &signature.callable, signature.return_validation, signature.inferred_return.clone())
 }
 
 /// Composes and publishes the effective caller-facing signature from the current
@@ -4344,8 +4225,7 @@ pub(crate) fn query_callable_effective_signature(
     let Some(contract_input_fingerprint) = db.query_state(&contract_key).and_then(QueryState::input_fingerprint) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    let input_fingerprint =
-        callable_signature_from_contract_input_fingerprint(callable, contract_input_fingerprint, contract_fingerprint);
+    let input_fingerprint = callable_signature_from_contract_input_fingerprint(callable, contract_input_fingerprint, contract_fingerprint);
     let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
     if matches!(
         db.query_state(&key),
@@ -4369,9 +4249,7 @@ pub(crate) fn query_callable_effective_signature(
         .and_then(|product| product.as_callable_declaration_contract_diagnostics())
         .cloned()
         .unwrap_or_else(|| Arc::from([]));
-    if db.refresh_callable_signature_provenance(
-        &key, input_fingerprint, product_fingerprint, signature.clone(), diagnostics.clone(),
-    ) {
+    if db.refresh_callable_signature_provenance(&key, input_fingerprint, product_fingerprint, signature.clone(), diagnostics.clone()) {
         db.metrics().record_hit();
         return QueryOutcome::Ready(signature);
     }
@@ -4394,10 +4272,7 @@ pub(crate) fn query_callable_effective_signature(
         key.clone(),
         input_fingerprint,
         product_fingerprint,
-        SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(
-            signature.clone(),
-            diagnostics,
-        ))),
+        SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(signature.clone(), diagnostics))),
         dependencies,
     ) {
         return query_failure(db, key, error);
@@ -4462,9 +4337,10 @@ pub(crate) fn query_admitted_callable_declaration_contract(
     }
     let contract = Arc::new(definition.contract.clone());
     let input_fingerprint = crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
-    let observes_definition = db.index().dependencies_of(&key).is_some_and(|edges| {
-        edges.len() == 1 && edges[0].dependency == definition_key
-    });
+    let observes_definition = db
+        .index()
+        .dependencies_of(&key)
+        .is_some_and(|edges| edges.len() == 1 && edges[0].dependency == definition_key);
     if observes_definition && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(current) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
             return QueryOutcome::Ready(current.clone());
@@ -4483,9 +4359,10 @@ pub(crate) fn query_admitted_callable_declaration_contract(
         key.clone(),
         input_fingerprint,
         product_fingerprint,
-        SemanticProduct::CallableDeclarationContract(Arc::new(
-            crate::db::product::CallableDeclarationContractProduct::new(contract.clone(), Arc::from([])),
-        )),
+        SemanticProduct::CallableDeclarationContract(Arc::new(crate::db::product::CallableDeclarationContractProduct::new(
+            contract.clone(),
+            Arc::from([]),
+        ))),
         recorder.finish(),
     ) {
         return query_failure(db, key, error);
@@ -4553,10 +4430,7 @@ pub fn query_callable_declaration_contract_with_inputs(
         return query_admitted_callable_declaration_contract(db, store, &callable);
     }
     let definition_key = QueryKey::CallableDefinition(callable.clone());
-    let effective_definition = db
-        .product(&definition_key)
-        .and_then(|product| product.as_callable_definition())
-        .cloned();
+    let effective_definition = db.product(&definition_key).and_then(|product| product.as_callable_definition()).cloned();
     if let Some(definition) = &effective_definition {
         // A retained product is not proof of current admission. The owning
         // session must settle the definition before it can select the source,
@@ -4568,9 +4442,7 @@ pub fn query_callable_declaration_contract_with_inputs(
             return query_failure(db, key, "admitted definition and declaration contract disagree on callable identity");
         }
     }
-    if record_key_projections.is_none()
-        && callable_source_has_computed_record_key(&unit, &callable, effective_definition.as_deref())
-    {
+    if record_key_projections.is_none() && callable_source_has_computed_record_key(&unit, &callable, effective_definition.as_deref()) {
         // A consumer without projection evidence may read the current owner,
         // but must not re-form it with a different direct input fingerprint or
         // overwrite its exact static dependencies using an unprojected resolver.
@@ -4899,11 +4771,8 @@ pub fn query_callable_signature_with_inputs(
     let Some(contract_input_fingerprint) = db.query_state(&contract_key).and_then(QueryState::input_fingerprint) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    let input_fingerprint =
-        callable_signature_from_contract_input_fingerprint(&callable, contract_input_fingerprint, contract_fingerprint);
-    if db.is_reusable(&key, input_fingerprint)
-        && validate_reuse_timed(db, &key, input_fingerprint, query_start)
-    {
+    let input_fingerprint = callable_signature_from_contract_input_fingerprint(&callable, contract_input_fingerprint, contract_fingerprint);
+    if db.is_reusable(&key, input_fingerprint) && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -4916,24 +4785,14 @@ pub fn query_callable_signature_with_inputs(
     // initial (Unchecked / no inferred return) signature first would create a
     // false semantic transition, dirty exact body consumers, and then require a
     // second publication merely to restore the state we already retained.
-    let retained_effective_state = db
-        .product(&key)
-        .and_then(|product| product.as_callable_signature())
-        .and_then(|previous| {
-            let previous_contract = previous.declaration_contract();
-            let previous_contract_fingerprint =
-                crate::db::fingerprint::callable_declaration_contract_product_fingerprint(
-                    &previous_contract,
-                    &*inputs.store,
-                );
-            (previous_contract_fingerprint == contract_fingerprint)
-                .then(|| (previous.return_validation, previous.inferred_return.clone()))
-        });
+    let retained_effective_state = db.product(&key).and_then(|product| product.as_callable_signature()).and_then(|previous| {
+        let previous_contract = previous.declaration_contract();
+        let previous_contract_fingerprint = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&previous_contract, &*inputs.store);
+        (previous_contract_fingerprint == contract_fingerprint).then(|| (previous.return_validation, previous.inferred_return.clone()))
+    });
 
     let signature = Arc::new(match retained_effective_state {
-        Some((return_validation, inferred_return)) => {
-            contract.to_effective_signature(return_validation, inferred_return)
-        }
+        Some((return_validation, inferred_return)) => contract.to_effective_signature(return_validation, inferred_return),
         None => contract.to_initial_effective_signature(),
     });
     let contract_diagnostics = db
@@ -4942,9 +4801,7 @@ pub fn query_callable_signature_with_inputs(
         .cloned()
         .unwrap_or_else(|| Arc::from([]));
     let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, &*inputs.store);
-    if db.refresh_callable_signature_provenance(
-        &key, input_fingerprint, product_fingerprint, signature.clone(), contract_diagnostics.clone(),
-    ) {
+    if db.refresh_callable_signature_provenance(&key, input_fingerprint, product_fingerprint, signature.clone(), contract_diagnostics.clone()) {
         db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
         db.metrics().record_hit();
         return QueryOutcome::Ready(signature);
@@ -5547,9 +5404,7 @@ pub(crate) fn declaration_signature_id_for_body(
     }
 
     let definition_key = QueryKey::CallableDefinition(callable.clone());
-    if db.is_dependency_current(&definition_key)
-        && db.product(&definition_key).and_then(|product| product.as_callable_definition()).is_some()
-    {
+    if db.is_dependency_current(&definition_key) && db.product(&definition_key).and_then(|product| product.as_callable_definition()).is_some() {
         return Some(callable.clone());
     }
     if let Some(class_def) = class_definition_for(unit, callable.declaration_owner()) {
@@ -6032,7 +5887,9 @@ impl TentativeBodyReads {
         // represented by ordinary dispatch reads. Do not park these yet.
         if callable.conformance_owner().is_some()
             || !status.is_complete()
-            || !dependencies.iter().any(|dependency| matches!(dependency, crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)))
+            || !dependencies
+                .iter()
+                .any(|dependency| matches!(dependency, crate::checker::analysis::SemanticDependency::ConformanceDispatch(_)))
         {
             return None;
         }
@@ -6063,7 +5920,11 @@ impl TentativeBodyReads {
             }
             reads.insert(key.clone(), (current, db.ready_product_fingerprint(key)));
         }
-        Some(Self { reads, dispatch_projections, direct_dispatch_reads })
+        Some(Self {
+            reads,
+            dispatch_projections,
+            direct_dispatch_reads,
+        })
     }
 
     pub(crate) fn contains_dispatch(&self, head: &crate::identity::ConformanceHeadId) -> bool {
@@ -6076,11 +5937,13 @@ impl TentativeBodyReads {
         plans: &crate::impls::ConformanceWitnessPlans,
         rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
     ) -> bool {
-        self.reads.iter().any(|(key, previous)| {
-            *previous != (db.dependency_fingerprint(key), db.ready_product_fingerprint(key))
-        }) || self.dispatch_projections.iter().any(|(head, previous)| {
-            *previous != crate::trait_dispatch::conformance_dispatch_fingerprint(plans, rules, head)
-        })
+        self.reads
+            .iter()
+            .any(|(key, previous)| *previous != (db.dependency_fingerprint(key), db.ready_product_fingerprint(key)))
+            || self
+                .dispatch_projections
+                .iter()
+                .any(|(head, previous)| *previous != crate::trait_dispatch::conformance_dispatch_fingerprint(plans, rules, head))
     }
 }
 
@@ -6094,9 +5957,7 @@ pub(crate) fn query_callable_body_for_settlement(
     tentative: &mut Option<TentativeBodyReads>,
 ) -> QueryOutcome<Arc<CallableAnalysis>> {
     *tentative = None;
-    let outcome = query_callable_body_with_requirement(
-        db, query, CallableBodyDeclarationRequirement::Required, expression, Some(&mut *tentative),
-    );
+    let outcome = query_callable_body_with_requirement(db, query, CallableBodyDeclarationRequirement::Required, expression, Some(&mut *tentative));
     if !matches!(&outcome, QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))
         if matches!(owner.as_ref(), QueryKey::ConformanceDispatch(head)
             if tentative.as_ref().is_some_and(|reads| reads.contains_dispatch(head))))
@@ -6543,21 +6404,11 @@ fn query_callable_body_with_requirement(
     let declared_contract_observation = if trait_surface.is_none() {
         match declared_contract.as_ref() {
             Some((contract_id, _)) => {
-                let semantic_dependency =
-                    crate::checker::analysis::SemanticDependency::CallableDeclarationContract(contract_id.clone());
+                let semantic_dependency = crate::checker::analysis::SemanticDependency::CallableDeclarationContract(contract_id.clone());
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store, Some(budget), Some(cancel))
                 } else {
-                    ensure_semantic_dependency_current(
-                        db,
-                        &semantic_dependency,
-                        None,
-                        declarations,
-                        None,
-                        None,
-                        Some(store),
-                        resolver,
-                    )
+                    ensure_semantic_dependency_current(db, &semantic_dependency, None, declarations, None, None, Some(store), resolver)
                 };
                 match outcome {
                     QueryOutcome::Ready(()) => {}
@@ -6626,9 +6477,11 @@ fn query_callable_body_with_requirement(
 
     // Provisional requests may reuse the final module-environment product.
     // Relocation must test the same context modes at the retained anchor.
-    let refined_input_fingerprint = formal_inputs.filter(|inputs| inputs.module_values.is_none())
+    let refined_input_fingerprint = formal_inputs
+        .filter(|inputs| inputs.module_values.is_none())
         .map(|inputs| formal_input_at(inputs, body_range, true, None));
-    let current_source = formal_inputs.and_then(|inputs| inputs.sources.get(callable.module()))
+    let current_source = formal_inputs
+        .and_then(|inputs| inputs.sources.get(callable.module()))
         .and_then(|unit| unit.text.get(body_range.start..body_range.end));
     let complete_input = |base: InputFingerprint| {
         if let Some(expression) = expression_body {
@@ -6649,11 +6502,12 @@ fn query_callable_body_with_requirement(
     // formerly owned by a primary declaration has no definition edge; it
     // cannot validate an inherent implementation just because its other
     // input fingerprints happen to match.
-    let retained_definition_observation = db.index().dependencies_of(&key)
+    let retained_definition_observation = db
+        .index()
+        .dependencies_of(&key)
         .and_then(|edges| edges.iter().find(|edge| edge.dependency == definition_key))
         .map(|edge| edge.observed_fingerprint);
-    let current_definition_observation = callable_definition_observation.as_ref()
-        .map(|observation| observation.observed_fingerprint);
+    let current_definition_observation = callable_definition_observation.as_ref().map(|observation| observation.observed_fingerprint);
     // A relocated source product retains the original semantic computation,
     // but must publish its current absolute ranges. Reconstruct the previous
     // input from the retained bytes and current structural syntax/context.
@@ -6694,9 +6548,7 @@ fn query_callable_body_with_requirement(
                 db.refresh_callable_body_provenance(&key, previous_input, current_input, refreshed.clone(), source)
             } else {
                 let previous_source = previous_source.to_owned();
-                db.refresh_callable_body_provenance_from_source(
-                    &key, previous_input, current_input, refreshed.clone(), &previous_source, source,
-                )
+                db.refresh_callable_body_provenance_from_source(&key, previous_input, current_input, refreshed.clone(), &previous_source, source)
             };
             if published {
                 db.record_time_before_reuse(key.kind(), query_start.elapsed().as_nanos() as u64);
@@ -6707,9 +6559,7 @@ fn query_callable_body_with_requirement(
     }
 
     // 1. Check if already computed and ready for the same callable input and dependency products.
-    if retained_definition_observation == current_definition_observation
-        && validate_reuse_timed(db, &key, input_fingerprint, query_start)
-    {
+    if retained_definition_observation == current_definition_observation && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_body()) {
             db.metrics().record_hit();
             return QueryOutcome::Ready(product.clone());
@@ -6819,8 +6669,14 @@ fn query_callable_body_with_requirement(
     // the final round state before deciding whether it can park the body.
     if let (Some(tentative), Some(view)) = (tentative, formal_inputs.and_then(|inputs| inputs.conformance_semantics)) {
         *tentative = TentativeBodyReads::capture(
-            db, &arc_analysis.callable, arc_analysis.status, &arc_analysis.semantic_dependencies, &observations, view,
-            declared_contract_observation.as_ref(), callable_definition_observation.as_ref(),
+            db,
+            &arc_analysis.callable,
+            arc_analysis.status,
+            &arc_analysis.semantic_dependencies,
+            &observations,
+            view,
+            declared_contract_observation.as_ref(),
+            callable_definition_observation.as_ref(),
         );
     }
 
@@ -6937,10 +6793,9 @@ fn query_callable_body_with_requirement(
                 {
                     query_blocked(db, key, BlockReason::UnavailableSemanticOwner(Box::new(dependency)))
                 }
-                Err(
-                    crate::db::LivePublicationError::StaleObservation { .. }
-                    | crate::db::LivePublicationError::StaleRevision { .. },
-                ) => query_blocked(db, key, BlockReason::SuppressedDependency),
+                Err(crate::db::LivePublicationError::StaleObservation { .. } | crate::db::LivePublicationError::StaleRevision { .. }) => {
+                    query_blocked(db, key, BlockReason::SuppressedDependency)
+                }
                 Err(error) => query_failure(db, key, error.to_string()),
             }
         }
@@ -7420,7 +7275,6 @@ mod exact_module_fact_tests {
     }
 }
 
-
 #[cfg(test)]
 mod generic_conformance_query_tests {
     use super::*;
@@ -7431,20 +7285,14 @@ mod generic_conformance_query_tests {
     use crate::types::parameter::TypeTerm;
     use crate::types::relation::MapTypeHierarchy;
 
-    fn run_with_controls(
-        budget: QueryBudget,
-        cancel: &CancellationToken,
-    ) -> QueryOutcome<()> {
+    fn run_with_controls(budget: QueryBudget, cancel: &CancellationToken) -> QueryOutcome<()> {
         let module = ModuleId::universe_root();
         let subject_decl = DeclarationId::new(module.clone(), "ProofSubject".into());
         let trait_decl = DeclarationId::new(module, "ProofTrait".into());
 
         let mut store = TypeStore::new();
         let subject = store.nominal_type(subject_decl);
-        let key = crate::generic_evidence::GenericConformanceKey::new(
-            TypeTerm::Canonical(subject),
-            TraitRef::new(trait_decl, Vec::<TypeId>::new()),
-        );
+        let key = crate::generic_evidence::GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(trait_decl, Vec::<TypeId>::new()));
         let trait_dispatch = TraitDispatchIndex::default();
         let conformance_index = ConformanceIndex::new();
         let witness_plans = ConformanceWitnessPlans::default();
@@ -7463,25 +7311,13 @@ mod generic_conformance_query_tests {
         let mut db = SemanticDb::new();
         db.begin_revision();
 
-        refresh_generic_conformance_root(
-            &mut db,
-            &key,
-            &view,
-            &declarations,
-            &hierarchy,
-            &mut store,
-            budget,
-            cancel,
-        )
+        refresh_generic_conformance_root(&mut db, &key, &view, &declarations, &hierarchy, &mut store, budget, cancel)
     }
 
     #[test]
     fn body_dispatch_block_attribution_preserves_other_terminal_reasons() {
         let module = ModuleId::universe_root();
-        let head = crate::identity::ConformanceHeadId::new(
-            crate::identity::ImplId::new(module.clone(), crate::identity::ImplLocalId(3)),
-            0,
-        );
+        let head = crate::identity::ConformanceHeadId::new(crate::identity::ImplId::new(module.clone(), crate::identity::ImplLocalId(3)), 0);
         let dispatch = QueryKey::ConformanceDispatch(head);
         let unrelated = QueryKey::PublicExport(module, "other".into());
         assert_eq!(
@@ -7504,19 +7340,13 @@ mod generic_conformance_query_tests {
     fn generic_conformance_query_uses_caller_cancellation() {
         let cancel = CancellationToken::new();
         cancel.cancel();
-        assert!(matches!(
-            run_with_controls(QueryBudget::default(), &cancel),
-            QueryOutcome::Cancelled
-        ));
+        assert!(matches!(run_with_controls(QueryBudget::default(), &cancel), QueryOutcome::Cancelled));
     }
 
     #[test]
     fn generic_conformance_query_uses_caller_budget() {
         let cancel = CancellationToken::new();
-        assert!(matches!(
-            run_with_controls(QueryBudget::new(0), &cancel),
-            QueryOutcome::BudgetExceeded(_)
-        ));
+        assert!(matches!(run_with_controls(QueryBudget::new(0), &cancel), QueryOutcome::BudgetExceeded(_)));
     }
 }
 
@@ -7587,7 +7417,10 @@ mod callable_effective_signature_query_tests {
             query_bootstrap_callable_declaration_contract(&mut db, &store, Arc::new(definition.contract.clone())),
             QueryOutcome::Ready(_)
         ));
-        let edges = db.index().dependencies_of(&contract_key).expect("admission observation survives bootstrap access");
+        let edges = db
+            .index()
+            .dependencies_of(&contract_key)
+            .expect("admission observation survives bootstrap access");
         assert_eq!(edges.len(), 1);
         assert_eq!(edges[0].dependency, definition_key);
 
@@ -7598,17 +7431,25 @@ mod callable_effective_signature_query_tests {
             QueryOutcome::Blocked(BlockReason::SuppressedDependency)
         ));
         assert_eq!(
-            db.product(&contract_key).and_then(|product| product.as_callable_declaration_contract()).map(AsRef::as_ref),
+            db.product(&contract_key)
+                .and_then(|product| product.as_callable_declaration_contract())
+                .map(AsRef::as_ref),
             Some(&definition.contract)
         );
-        assert_eq!(db.index().dependencies_of(&contract_key).expect("retained admission observation")[0].dependency, definition_key);
+        assert_eq!(
+            db.index().dependencies_of(&contract_key).expect("retained admission observation")[0].dependency,
+            definition_key
+        );
 
         db.begin_revision();
         assert!(matches!(
             query_bootstrap_callable_declaration_contract(&mut db, &store, Arc::new(definition.contract.clone())),
             QueryOutcome::Blocked(BlockReason::SuppressedDependency)
         ));
-        assert_eq!(db.index().dependencies_of(&contract_key).expect("retained admission observation")[0].dependency, definition_key);
+        assert_eq!(
+            db.index().dependencies_of(&contract_key).expect("retained admission observation")[0].dependency,
+            definition_key
+        );
         assert!(matches!(
             query_admitted_callable_declaration_contract(&mut db, &store, &callable),
             QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if *owner == definition_key
@@ -7635,13 +7476,7 @@ mod callable_effective_signature_query_tests {
             QueryOutcome::Ready(_)
         ));
 
-        let first = match query_callable_effective_signature(
-            &mut db,
-            &store,
-            &callable,
-            ReturnContractValidation::NotApplicable,
-            None,
-        ) {
+        let first = match query_callable_effective_signature(&mut db, &store, &callable, ReturnContractValidation::NotApplicable, None) {
             QueryOutcome::Ready(signature) => signature,
             other => panic!("initial effective signature must publish: {other:?}"),
         };
@@ -7654,13 +7489,7 @@ mod callable_effective_signature_query_tests {
         let first_product = db.ready_product_fingerprint(&key).expect("signature fingerprint");
 
         let inferred = TypeKnowledge::established(store.unit(), EvidenceOrigin::Flow);
-        let second = match query_callable_effective_signature(
-            &mut db,
-            &store,
-            &callable,
-            ReturnContractValidation::NotApplicable,
-            Some(inferred.clone()),
-        ) {
+        let second = match query_callable_effective_signature(&mut db, &store, &callable, ReturnContractValidation::NotApplicable, Some(inferred.clone())) {
             QueryOutcome::Ready(signature) => signature,
             other => panic!("updated effective signature must publish: {other:?}"),
         };
@@ -7685,9 +7514,9 @@ mod callable_effective_signature_query_tests {
         let contract_fingerprint = db.ready_product_fingerprint(&contract_key).expect("contract fingerprint");
         let edges = db.index().dependencies_of(&key).expect("signature dependency edge");
         assert!(
-            edges.iter().any(|edge| {
-                edge.dependency == contract_key && edge.observed_fingerprint == contract_fingerprint
-            }),
+            edges
+                .iter()
+                .any(|edge| { edge.dependency == contract_key && edge.observed_fingerprint == contract_fingerprint }),
             "effective signature must observe the current declaration contract exactly"
         );
     }

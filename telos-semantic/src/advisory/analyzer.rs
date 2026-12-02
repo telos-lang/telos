@@ -309,8 +309,7 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
                     };
                     (receiver, selector)
                 }
-                telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. }
-                | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => {
+                telos_ast::ast::CallableReferenceTarget::Unbound { receiver, .. } | telos_ast::ast::CallableReferenceTarget::Associated { receiver, .. } => {
                     let _ = analyze_expr(receiver, context);
                     return unknown_at(context, range);
                 }

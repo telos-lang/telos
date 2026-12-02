@@ -19,12 +19,27 @@ pub enum RuntimeOverlayTypeNode {
     Nominal {
         class: ClassId,
     },
+    /// Runtime-only exact case evidence for receiver specialization. The
+    /// enclosing application retains generic arguments; the stable variant
+    /// identity is never inferred from a selected method's owner.
+    ExactCase {
+        variant: telos_type_meta::identity::StableVariantRef,
+        enum_type: RuntimeTypeRef,
+    },
     Applied {
         origin: RuntimeTypeRef,
         arguments: Box<[RuntimeStaticArgument]>,
     },
     Union(Box<[RuntimeTypeRef]>),
+    /// Canonical proper-type intersection constructed by compiler-owned TypeForm operations.
+    Intersection(Box<[RuntimeTypeRef]>),
     Tuple(Box<[RuntimeTupleElement]>),
+    /// Ground open tuple with fixed elements and optional positional/labeled remainders.
+    OpenTuple {
+        elements: Box<[RuntimeTupleElement]>,
+        positional_remainder: RuntimePackRemainder,
+        labeled_remainder: RuntimePackRemainder,
+    },
     /// Closed argument pack with positional order and canonical labeled entries.
     Pack(Box<[RuntimeTupleElement]>),
     /// Ground open argument Pack. Fixed elements retain selector order while
@@ -35,6 +50,11 @@ pub enum RuntimeOverlayTypeNode {
         labeled_remainder: RuntimePackRemainder,
     },
     Record(Box<[RuntimeRecordField]>),
+    /// Ground open record with fixed required fields and an anonymous remainder.
+    AnonymousRecord {
+        fields: Box<[RuntimeRecordField]>,
+        remainder: RuntimeRecordRemainder,
+    },
     Callable {
         parameters: Box<[RuntimeCallableParameter]>,
         return_type: RuntimeTypeRef,
@@ -143,6 +163,18 @@ pub struct RuntimeRecordField {
     pub ty: RuntimeTypeRef,
 }
 
+/// Anonymous remainder of an instantiated open runtime record.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimeRecordRemainder {
+    Unconstrained {
+        key_type: Option<RuntimeTypeRef>,
+    },
+    Typed {
+        key_type: Option<RuntimeTypeRef>,
+        value_type: RuntimeTypeRef,
+    },
+}
+
 /// One closed or open record-row argument carried by an applied runtime type.
 ///
 /// A row is not itself a type term: keeping it distinct prevents an applied
@@ -185,6 +217,65 @@ pub struct RuntimeCallableParameter {
     pub rest: bool,
 }
 
+pub(crate) trait RuntimeTypeOverlaySink {
+    fn type_ref(&mut self, node: RuntimeOverlayTypeNode) -> RuntimeTypeRef;
+}
+
+fn canonicalize_type_node(node: &mut RuntimeOverlayTypeNode) {
+    match node {
+        RuntimeOverlayTypeNode::Pack(elements) | RuntimeOverlayTypeNode::OpenPack { elements, .. } => {
+            elements.sort_by(|left, right| left.label.cmp(&right.label));
+        }
+        _ => {}
+    }
+}
+
+/// Append-only transaction for type nodes produced by one runtime typing
+/// operation. It borrows the installed overlay for deduplication but records
+/// only newly-created nodes, avoiding a full overlay clone for rollback.
+pub(crate) struct RuntimeTypingOverlayTypeTransaction<'a> {
+    base: &'a RuntimeTypingOverlay,
+    base_len: usize,
+    types: Vec<RuntimeOverlayTypeNode>,
+    interner: HashMap<RuntimeOverlayTypeNode, RuntimeOverlayTypeId>,
+}
+
+pub(crate) struct RuntimeTypingOverlayTypeDelta {
+    base_len: usize,
+    types: Vec<RuntimeOverlayTypeNode>,
+}
+
+impl RuntimeTypingOverlayTypeDelta {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.types.is_empty()
+    }
+}
+
+impl RuntimeTypeOverlaySink for RuntimeTypingOverlayTypeTransaction<'_> {
+    fn type_ref(&mut self, mut node: RuntimeOverlayTypeNode) -> RuntimeTypeRef {
+        canonicalize_type_node(&mut node);
+        if let Some(&id) = self.base.type_interner.get(&node) {
+            return RuntimeTypeRef::Overlay(id);
+        }
+        if let Some(&id) = self.interner.get(&node) {
+            return RuntimeTypeRef::Overlay(id);
+        }
+        let id = RuntimeOverlayTypeId((self.base_len + self.types.len()) as u32);
+        self.types.push(node.clone());
+        self.interner.insert(node, id);
+        RuntimeTypeRef::Overlay(id)
+    }
+}
+
+impl RuntimeTypingOverlayTypeTransaction<'_> {
+    pub(crate) fn finish(self) -> RuntimeTypingOverlayTypeDelta {
+        RuntimeTypingOverlayTypeDelta {
+            base_len: self.base_len,
+            types: self.types,
+        }
+    }
+}
+
 /// Bounded overlay for explicitly constructed type forms.
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeTypingOverlay {
@@ -195,18 +286,19 @@ pub struct RuntimeTypingOverlay {
     pub bytes_used: usize,
 }
 
+impl RuntimeTypeOverlaySink for RuntimeTypingOverlay {
+    fn type_ref(&mut self, node: RuntimeOverlayTypeNode) -> RuntimeTypeRef {
+        RuntimeTypeRef::Overlay(self.intern_type(node))
+    }
+}
+
 impl RuntimeTypingOverlay {
     pub fn new() -> Self {
         Self::default()
     }
 
     pub fn intern_type(&mut self, mut node: RuntimeOverlayTypeNode) -> RuntimeOverlayTypeId {
-        match &mut node {
-            RuntimeOverlayTypeNode::Pack(elements) | RuntimeOverlayTypeNode::OpenPack { elements, .. } => {
-                elements.sort_by(|left, right| left.label.cmp(&right.label));
-            }
-            _ => {}
-        }
+        canonicalize_type_node(&mut node);
         if let Some(&id) = self.type_interner.get(&node) {
             return id;
         }
@@ -222,6 +314,36 @@ impl RuntimeTypingOverlay {
 
     pub fn type_node(&self, id: RuntimeOverlayTypeId) -> Option<&RuntimeOverlayTypeNode> {
         self.types.get(id.0 as usize)
+    }
+
+    pub(crate) fn type_transaction(&self) -> RuntimeTypingOverlayTypeTransaction<'_> {
+        RuntimeTypingOverlayTypeTransaction {
+            base: self,
+            base_len: self.types.len(),
+            types: Vec::new(),
+            interner: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn commit_type_delta(&mut self, delta: RuntimeTypingOverlayTypeDelta) {
+        assert_eq!(
+            self.types.len(),
+            delta.base_len,
+            "runtime typing overlay changed while a type transaction was active"
+        );
+        crate::perf_counter!(telos_observability::PerfCounter::RuntimeOverlayTypeNodesCommitted, delta.types.len());
+        for mut node in delta.types {
+            canonicalize_type_node(&mut node);
+            if self.type_interner.contains_key(&node) {
+                // The transaction assigns IDs against an unchanged append-only
+                // base, so a pre-existing node here would invalidate the IDs
+                // already embedded in later delta nodes.
+                panic!("runtime typing overlay transaction lost canonical ID stability");
+            }
+            let id = RuntimeOverlayTypeId(self.types.len() as u32);
+            self.types.push(node.clone());
+            self.type_interner.insert(node, id);
+        }
     }
 
     pub fn intern_kind(&mut self, node: RuntimeOverlayKindNode) -> RuntimeOverlayKindId {
@@ -240,5 +362,47 @@ impl RuntimeTypingOverlay {
 
     pub fn kind_node(&self, id: RuntimeOverlayKindId) -> Option<&RuntimeOverlayKindNode> {
         self.kinds.get(id.0 as usize)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn type_transaction_preserves_ids_and_commits_only_new_nodes() {
+        let mut overlay = RuntimeTypingOverlay::new();
+        let any = overlay.type_ref(RuntimeOverlayTypeNode::Special("Any".into()));
+        let base_len = overlay.types.len();
+
+        let mut transaction = overlay.type_transaction();
+        assert_eq!(
+            RuntimeTypeOverlaySink::type_ref(&mut transaction, RuntimeOverlayTypeNode::Special("Any".into())),
+            any,
+            "transaction must reuse canonical nodes from the installed overlay"
+        );
+        let first = RuntimeTypeOverlaySink::type_ref(&mut transaction, RuntimeOverlayTypeNode::Special("Unit".into()));
+        let repeated = RuntimeTypeOverlaySink::type_ref(&mut transaction, RuntimeOverlayTypeNode::Special("Unit".into()));
+        assert_eq!(first, repeated, "transaction-local interning must preserve provisional IDs");
+        let second = RuntimeTypeOverlaySink::type_ref(&mut transaction, RuntimeOverlayTypeNode::Special("Never".into()));
+        assert_eq!(first, RuntimeTypeRef::Overlay(RuntimeOverlayTypeId(base_len as u32)));
+        assert_eq!(second, RuntimeTypeRef::Overlay(RuntimeOverlayTypeId(base_len as u32 + 1)));
+
+        let delta = transaction.finish();
+        overlay.commit_type_delta(delta);
+        assert_eq!(overlay.types.len(), base_len + 2);
+        assert_eq!(overlay.type_ref(RuntimeOverlayTypeNode::Special("Unit".into())), first);
+        assert_eq!(overlay.type_ref(RuntimeOverlayTypeNode::Special("Never".into())), second);
+
+        let before_drop = overlay.types.len();
+        {
+            let mut abandoned = overlay.type_transaction();
+            let _ = RuntimeTypeOverlaySink::type_ref(&mut abandoned, RuntimeOverlayTypeNode::Special("Dropped".into()));
+        }
+        assert_eq!(
+            overlay.types.len(),
+            before_drop,
+            "dropping an uncommitted transaction must leave the overlay unchanged"
+        );
     }
 }

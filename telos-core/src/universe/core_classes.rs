@@ -173,6 +173,8 @@ impl Universe {
         let vector_class = make_core_class(heap, "Vector", value_class, metaclass_class);
         let slice_class = make_core_class(heap, "Slice", object_class, metaclass_class);
         let buffer_class = make_core_class(heap, "Buffer", object_class, metaclass_class);
+        let bounded_storage_class = make_core_class(heap, "BoundedStorage", object_class, metaclass_class);
+        let frozen_storage_class = make_core_class(heap, "FrozenStorage", value_class, metaclass_class);
 
         let mut_map_class = make_core_class(heap, "MutMap", object_class, metaclass_class);
         let mut_set_class = make_core_class(heap, "MutSet", object_class, metaclass_class);
@@ -294,6 +296,8 @@ impl Universe {
             vector_class,
             slice_class,
             buffer_class,
+            bounded_storage_class,
+            frozen_storage_class,
             mut_map_class,
             mut_set_class,
             map_class,
@@ -371,6 +375,8 @@ impl Universe {
             res.vector_class,
             res.slice_class,
             res.buffer_class,
+            res.bounded_storage_class,
+            res.frozen_storage_class,
             res.mut_map_class,
             res.mut_set_class,
             res.map_class,
@@ -569,6 +575,10 @@ pub struct CoreClasses {
     pub slice_class: ClassId,
     /// `Buffer`, bounded mutable construction storage.
     pub buffer_class: ClassId,
+    /// Internal fixed-capacity mutable storage.
+    pub bounded_storage_class: ClassId,
+    /// Internal immutable runtime-sized storage.
+    pub frozen_storage_class: ClassId,
     /// `Map`, the native insertion-ordered hash map
     /// ([ADR-0032](../../../docs/adr/accepted/0032-collections-representation-and-literals.md) §1,
     /// [ADR-0039](../../../docs/adr/accepted/0039-amend-floor-admit-collection-container-primitives.md)).
@@ -747,6 +757,8 @@ impl CoreClasses {
             UniverseKey::Vector => self.vector_class,
             UniverseKey::Slice => self.slice_class,
             UniverseKey::Buffer => self.buffer_class,
+            UniverseKey::BoundedStorage => self.bounded_storage_class,
+            UniverseKey::FrozenStorage => self.frozen_storage_class,
             UniverseKey::MutMap => self.mut_map_class,
             UniverseKey::MutSet => self.mut_set_class,
             UniverseKey::Map => self.map_class,
@@ -883,6 +895,8 @@ impl CoreClasses {
             vector_class,
             slice_class,
             buffer_class,
+            bounded_storage_class,
+            frozen_storage_class,
             mut_map_class,
             mut_set_class,
             map_class,
@@ -968,6 +982,8 @@ impl CoreClasses {
             vector_class,
             slice_class,
             buffer_class,
+            bounded_storage_class,
+            frozen_storage_class,
             mut_map_class,
             mut_set_class,
             map_class,

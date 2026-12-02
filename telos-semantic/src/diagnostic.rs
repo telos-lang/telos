@@ -181,6 +181,7 @@ pub enum DiagnosticCode {
     /// A module function family conflicts with another binding in its module.
     DeclarationDuplicateName,
     DataDuplicateComponent,
+    DataProjectionOrder,
     DataComponentImmutable,
     DataUsedAsSuperclass,
     AttributeConformanceRequired,
@@ -401,6 +402,7 @@ impl DiagnosticCode {
             Self::MatchAnalysisBlocked => "match.analysis.blocked",
             Self::DeclarationPatternRefutable => "declaration.pattern_refutable",
             Self::DataDuplicateComponent => "data.duplicate_component",
+            Self::DataProjectionOrder => "data.projection_order",
             Self::DataComponentImmutable => "data.component_immutable",
             Self::DataUsedAsSuperclass => "data.used_as_superclass",
             Self::AttributeConformanceRequired => "attr.conformance_required",
@@ -605,6 +607,7 @@ impl DiagnosticCode {
             "match.analysis.blocked" => Self::MatchAnalysisBlocked,
             "declaration.pattern_refutable" => Self::DeclarationPatternRefutable,
             "data.duplicate_component" => Self::DataDuplicateComponent,
+            "data.projection_order" => Self::DataProjectionOrder,
             "data.component_immutable" => Self::DataComponentImmutable,
             "data.used_as_superclass" => Self::DataUsedAsSuperclass,
             "attr.conformance_required" => Self::AttributeConformanceRequired,

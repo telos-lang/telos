@@ -243,6 +243,14 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
             let projected = members.into_iter().map(|member| project(vm, member, next)).collect::<Projected<Vec<_>>>()?;
             Ok(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Union(projected.into())))
         }
+        "Intersection" => {
+            let members = positionals(vm, payload(vm, descriptor, 0, "Intersection")?, "intersection members")?;
+            let projected = members.into_iter().map(|member| project(vm, member, next)).collect::<Projected<Vec<_>>>()?;
+            Ok(vm
+                .runtime_typing_context
+                .overlay
+                .type_ref(RuntimeOverlayTypeNode::Intersection(projected.into())))
+        }
         "Record" => record(vm, payload(vm, descriptor, 0, "Record")?, next),
         "Callable" => callable(vm, payload(vm, descriptor, 0, "Callable")?, next),
         "Singleton" => {
@@ -276,7 +284,6 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
         }
         "Variant" => unsupported("variant types have no exact runtime type form"),
         "Routes" => unsupported("route-set types have no exact runtime type form"),
-        "Intersection" => unsupported("intersection types have no exact runtime type form"),
         "Surface" => surface(vm, payload(vm, descriptor, 0, "Surface")?, next),
         "Generated" => unsupported("generated types have no exact runtime type form"),
         other => malformed(format!("unknown TypeDescriptor case `{other}`")),
@@ -629,6 +636,7 @@ fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTy
 #[cfg(test)]
 mod tests {
     use super::{DescriptorProjectError, project_type_descriptor};
+    use crate::primitive::route_reflection::{construct_variant, positional_pack, universe_declaration};
     use crate::typing::descriptor_materialize::reify_runtime_type;
     use crate::typing::handle::{MetadataPoolId, RuntimeTypeRef};
     use crate::typing::identity::equivalent;
@@ -724,6 +732,7 @@ mod tests {
             class: *classes.last().unwrap(),
         });
         let union = overlay.type_ref(RuntimeOverlayTypeNode::Union(Box::new([a, b])));
+        let intersection = overlay.type_ref(RuntimeOverlayTypeNode::Intersection(Box::new([a, b])));
         let tuple = overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
             RuntimeTupleElement { label: None, ty: a },
             RuntimeTupleElement { label: None, ty: union },
@@ -757,7 +766,7 @@ mod tests {
             ]),
             return_type: tuple,
         });
-        for ty in [a, b, union, tuple, record, callable] {
+        for ty in [a, b, union, intersection, tuple, record, callable] {
             assert!(round_trips(&mut vm, ty), "{ty:?} should be reifiable");
         }
     }
@@ -777,6 +786,22 @@ mod tests {
             arguments: Box::new([RuntimeStaticArgument::Term(instance)]),
         });
         assert!(round_trips(&mut vm, applied));
+    }
+
+    #[test]
+    fn intersection_descriptor_rejects_non_descriptor_members() {
+        let mut vm = VM::new();
+        let members = positional_pack(&mut vm, vec![crate::value::Value::int(3)]).expect("construct malformed member pack");
+        vm.stack.push(members);
+        let owner = universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor");
+        let descriptor = construct_variant(&mut vm, &owner, "Intersection", vec![members]).expect("construct intersection descriptor");
+        vm.stack.push(descriptor);
+
+        let error = project_type_descriptor(&mut vm, descriptor).expect_err("Int is not a valid intersection descriptor member");
+        assert!(matches!(error, DescriptorProjectError::Malformed(_)), "{error}");
+
+        vm.stack.pop();
+        vm.stack.pop();
     }
 
     #[test]

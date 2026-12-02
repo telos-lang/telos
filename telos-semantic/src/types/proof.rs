@@ -256,6 +256,7 @@ impl ProofFreezer<'_> {
                 enum_type: Box::new(self.local(enum_type, scope)?),
             },
             LocalType::Union(terms) => LocalType::Union(self.locals(terms, scope)?),
+            LocalType::Intersection(terms) => LocalType::Intersection(self.locals(terms, scope)?),
             LocalType::Tuple(elements) => LocalType::Tuple(
                 elements
                     .iter()
@@ -397,6 +398,7 @@ impl ProofFreezer<'_> {
                 name: name.clone(),
                 knowledge: knowledge.clone(),
             },
+            PatternResolution::TypeTest(pattern) => PatternResolution::TypeTest(pattern.clone()),
             PatternResolution::Variant(variant) => {
                 // Register candidate openings in stable identity order, preserving the checked candidate sequence.
                 let mut ordered = variant.candidates.iter().collect::<Vec<_>>();
@@ -438,6 +440,24 @@ impl ProofFreezer<'_> {
             }
             PatternResolution::Or(or) => PatternResolution::Or(ResolvedOrPattern {
                 alternatives: self.patterns(&or.alternatives, enclosing)?,
+            }),
+            PatternResolution::Product(product) => PatternResolution::Product(crate::match_semantics::ResolvedProductPattern {
+                owner: product.owner.clone(),
+                ty: product.ty,
+                blocked: product.blocked.clone(),
+                fields: product
+                    .fields
+                    .iter()
+                    .map(|field| {
+                        Ok(crate::match_semantics::ResolvedProductField {
+                            component: field.component.clone(),
+                            coordinate: field.coordinate.clone(),
+                            ty: field.ty,
+                            child: Box::new(self.pattern(&field.child, enclosing)?),
+                        })
+                    })
+                    .collect::<Result<Vec<_>, ProofPublicationError>>()?
+                    .into_boxed_slice(),
             }),
             PatternResolution::Tuple(elements) => PatternResolution::Tuple(
                 elements

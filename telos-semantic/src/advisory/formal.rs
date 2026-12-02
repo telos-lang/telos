@@ -60,7 +60,8 @@ fn shape_from_type_for_receiver(store: &TypeStore, ty: TypeId, receiver: &ValueS
                 .collect::<Vec<_>>()
                 .into(),
         ),
-        TypeData::Record(_)
+        TypeData::Intersection(_)
+        | TypeData::Record(_)
         | TypeData::Surface(_)
         | TypeData::SurfaceRow(_)
         | TypeData::RecursiveSurface(_)
@@ -133,7 +134,8 @@ fn shape_from_type(store: &TypeStore, ty: TypeId, depth: usize) -> ValueShape {
                 crate::identity::DispatchSide::Instance => ValueShape::Instance(term.owner.clone()),
             },
         },
-        TypeData::Record(_)
+        TypeData::Intersection(_)
+        | TypeData::Record(_)
         | TypeData::Surface(_)
         | TypeData::SurfaceRow(_)
         | TypeData::RecursiveSurface(_)

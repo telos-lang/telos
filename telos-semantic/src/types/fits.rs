@@ -140,7 +140,11 @@ fn value_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: Stati
         return Fit::Yes;
     }
     if let super::store::TypeData::Exact(expected) = store.get(classifier) {
-        return if *expected == value { Fit::Yes } else { Fit::No(FitFailure::NotInClassifier { expected: classifier }) };
+        return if *expected == value {
+            Fit::Yes
+        } else {
+            Fit::No(FitFailure::NotInClassifier { expected: classifier })
+        };
     }
     if let super::store::TypeData::Union(members) = store.get(classifier).clone() {
         let mut residual = false;
@@ -151,7 +155,22 @@ fn value_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: Stati
                 Fit::No(_) => {}
             }
         }
-        return if residual { Fit::Unknown } else { Fit::No(FitFailure::NotInClassifier { expected: classifier }) };
+        return if residual {
+            Fit::Unknown
+        } else {
+            Fit::No(FitFailure::NotInClassifier { expected: classifier })
+        };
+    }
+    if let super::store::TypeData::Intersection(members) = store.get(classifier).clone() {
+        let mut residual = false;
+        for member in members.iter().copied() {
+            match value_fits(store, hierarchy, value, member) {
+                Fit::Yes => {}
+                Fit::Unknown => residual = true,
+                Fit::No(_) => return Fit::No(FitFailure::NotInClassifier { expected: classifier }),
+            }
+        }
+        return if residual { Fit::Unknown } else { Fit::Yes };
     }
     if let Some(StaticValueData::Type(term)) = store.value_data(value).cloned() {
         return term_fits(store, hierarchy, term, classifier);
@@ -173,9 +192,13 @@ fn value_domain_relation(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, a
         RelationOutcome::Proven { .. } => Fit::Yes,
         RelationOutcome::Refuted(_) => {
             use super::store::TypeData;
-            if matches!(store.get(actual), TypeData::Parameter(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_))
-                || matches!(store.get(expected), TypeData::Parameter(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_))
-            {
+            if matches!(
+                store.get(actual),
+                TypeData::Parameter(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_)
+            ) || matches!(
+                store.get(expected),
+                TypeData::Parameter(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_)
+            ) {
                 Fit::Unknown
             } else {
                 Fit::No(FitFailure::NotInClassifier { expected })
@@ -191,9 +214,7 @@ fn term_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId,
     {
         return match store.split_classifier(classifier) {
             StaticValueDomain::Kind(_) => Fit::No(FitFailure::NotInClassifier { expected: classifier }),
-            StaticValueDomain::ValueType(expected) => {
-                value_domain_relation(store, hierarchy, actual_value_ty, expected)
-            }
+            StaticValueDomain::ValueType(expected) => value_domain_relation(store, hierarchy, actual_value_ty, expected),
         };
     }
     let actual = store.kind_of(term);
@@ -319,6 +340,23 @@ mod tests {
             panic!("a static Int is not a type-level entity of kind Type");
         };
         assert_eq!(expected, KindId::TYPE);
+    }
+
+    #[test]
+    fn static_value_fits_intersection_conjunctively() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let exact_three = store.exact_int(3);
+        let classifier = store.intersection(&[exact_three, int]);
+        let three = store.int_argument(3);
+        let four = store.int_argument(4);
+
+        assert_eq!(argument_fits(&mut store, &hierarchy, three, classifier), Fit::Yes);
+        assert_eq!(
+            argument_fits(&mut store, &hierarchy, four, classifier),
+            Fit::No(FitFailure::NotInClassifier { expected: classifier })
+        );
     }
 
     #[test]

@@ -472,7 +472,8 @@ pub(crate) fn syntax_visible_completions(program: &Program, text: &str, offset: 
 
 fn collect_pattern_names(pattern: &Pattern, out: &mut Vec<String>) {
     match pattern {
-        Pattern::Name { name, .. } => out.push(name.clone()),
+        Pattern::Name { name, .. } | Pattern::TypeTest { name, .. } => out.push(name.clone()),
+        Pattern::QualifiedProduct { shape, .. } => collect_pattern_names(shape, out),
         Pattern::Tuple { entries, .. } => entries.iter().for_each(|entry| {
             let pattern = match entry {
                 telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
@@ -546,6 +547,22 @@ mod tests {
             let target = target_at_offset(source, source.len()).unwrap();
             assert_eq!(&source[target.receiver_range.start..target.receiver_range.end], receiver);
         }
+    }
+
+    #[test]
+    fn collects_bindings_from_type_tests_and_qualified_products() {
+        use telos_ast::ast::Expr;
+
+        let program = telos_ast::parse_source("match subject { geometry.Pair<Int>(left, right is Int) => left }", 0).expect("qualified product pattern");
+        let Statement::Expr {
+            expr: Expr::Match(expression), ..
+        } = &program.statements[0]
+        else {
+            panic!("expected match expression");
+        };
+        let mut names = Vec::new();
+        collect_pattern_names(&expression.arms[0].pattern, &mut names);
+        assert_eq!(names, ["left", "right"]);
     }
 
     #[test]

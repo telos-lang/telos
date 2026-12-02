@@ -85,9 +85,7 @@ pub(super) struct SourceNativeCallableBinding {
 
 impl SourceNativeCallableBinding {
     pub(super) fn apply(self, contract: &mut crate::signature::CallableDeclarationContract) {
-        if contract.implementation == telos_common::modifier::ImplementationKind::Native
-            && contract.native_id.is_none()
-        {
+        if contract.implementation == telos_common::modifier::ImplementationKind::Native && contract.native_id.is_none() {
             contract.native_id = Some(self.native_id);
             contract.effects = self.effects;
             contract.raises = self.raises;
@@ -241,10 +239,7 @@ impl SemanticDb {
 
     /// Supplies the immutable native binding environment at session construction.
     /// This is catalog metadata, not a second declaration-contract producer.
-    pub(crate) fn with_source_native_callable_bindings(
-        mut self,
-        signatures: &crate::signature::CallableSignatureTable,
-    ) -> Self {
+    pub(crate) fn with_source_native_callable_bindings(mut self, signatures: &crate::signature::CallableSignatureTable) -> Self {
         self.source_native_callable_bindings = signatures
             .iter()
             .filter_map(|(callable, signature)| {
@@ -449,8 +444,12 @@ impl SemanticDb {
         restore_query_products(&mut self.products, undo.products);
         for (key, source) in undo.callable_body_sources {
             match source {
-                Some(source) => { self.callable_body_sources.insert(key, source); }
-                None => { self.callable_body_sources.remove(&key); }
+                Some(source) => {
+                    self.callable_body_sources.insert(key, source);
+                }
+                None => {
+                    self.callable_body_sources.remove(&key);
+                }
             }
         }
         restore_query_products(&mut self.last_known_good, undo.last_known_good);
@@ -578,9 +577,11 @@ impl SemanticDb {
         for root in roots {
             let current = self.ready_product_fingerprint(root);
             for dependent in self.index.dependents_of(root).into_iter().flatten() {
-                if self.index.dependencies_of(dependent).is_some_and(|edges| {
-                    edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current)
-                }) {
+                if self
+                    .index
+                    .dependencies_of(dependent)
+                    .is_some_and(|edges| edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current))
+                {
                     consumers.insert(dependent.clone());
                 }
             }
@@ -600,9 +601,16 @@ impl SemanticDb {
     }
 
     fn record_product_transition(&mut self, key: &QueryKey, current: Option<ProductFingerprint>) {
-        let previous = self.pending_replacements.remove(key).or_else(|| self.query_states.get(key).and_then(QueryState::product_fingerprint));
+        let previous = self
+            .pending_replacements
+            .remove(key)
+            .or_else(|| self.query_states.get(key).and_then(QueryState::product_fingerprint));
         if previous != current {
-            self.product_changes.push(ProductChange { key: key.clone(), previous, current });
+            self.product_changes.push(ProductChange {
+                key: key.clone(),
+                previous,
+                current,
+            });
             self.revoke_dependent_validation(key, current);
         }
     }
@@ -613,11 +621,18 @@ impl SemanticDb {
     /// old-revision and already-dirty rows: neither can furnish new current
     /// evidence through the normal dependency recorder.
     fn revoke_dependent_validation(&mut self, root: &QueryKey, current: Option<ProductFingerprint>) {
-        let mut work: Vec<QueryKey> = self.index.dependents_of(root).into_iter().flatten()
-            .filter(|dependent| self.index.dependencies_of(dependent).is_some_and(|edges| {
-                edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current)
-            }))
-            .cloned().collect();
+        let mut work: Vec<QueryKey> = self
+            .index
+            .dependents_of(root)
+            .into_iter()
+            .flatten()
+            .filter(|dependent| {
+                self.index
+                    .dependencies_of(dependent)
+                    .is_some_and(|edges| edges.iter().any(|edge| &edge.dependency == root && Some(edge.observed_fingerprint) != current))
+            })
+            .cloned()
+            .collect();
         while let Some(key) = work.pop() {
             if &key == root || !self.is_current(&key) {
                 continue;
@@ -755,9 +770,7 @@ impl SemanticDb {
     /// that will be used for later publication validation.
     pub fn observe_dependency(&self, key: &QueryKey) -> Result<SemanticObservation, ObservationError> {
         let Some(observed_fingerprint) = self.dependency_fingerprint(key) else {
-            return Err(ObservationError::Unavailable {
-                dependency: key.clone(),
-            });
+            return Err(ObservationError::Unavailable { dependency: key.clone() });
         };
         Ok(SemanticObservation {
             dependency: key.clone(),
@@ -771,9 +784,7 @@ impl SemanticDb {
     pub fn observe_product(&self, key: &QueryKey) -> Result<(Arc<SemanticProduct>, SemanticObservation), ObservationError> {
         let observation = self.observe_dependency(key)?;
         let Some(product) = self.product(key).cloned() else {
-            return Err(ObservationError::ProductUnavailable {
-                dependency: key.clone(),
-            });
+            return Err(ObservationError::ProductUnavailable { dependency: key.clone() });
         };
         Ok((product, observation))
     }
@@ -1046,7 +1057,6 @@ impl SemanticDb {
         Ok(())
     }
 
-
     pub fn publish_ready(
         &mut self,
         key: QueryKey,
@@ -1187,24 +1197,17 @@ impl SemanticDb {
         observations: impl IntoIterator<Item = SemanticObservation>,
     ) -> Result<(), LivePublicationError> {
         let edges = self.checked_observation_edges(&key, revision, observations)?;
-        self.publish_ready(
-            key.clone(),
-            revision,
-            input_fingerprint,
-            product_fingerprint,
-            value,
-            edges,
-        )
-        .map_err(|error| {
-            if error.is_immutable() {
-                LivePublicationError::ImmutableCanonical { key }
-            } else {
-                LivePublicationError::StaleRevision {
-                    expected: error.expected_revision(),
-                    actual: error.actual_revision(),
+        self.publish_ready(key.clone(), revision, input_fingerprint, product_fingerprint, value, edges)
+            .map_err(|error| {
+                if error.is_immutable() {
+                    LivePublicationError::ImmutableCanonical { key }
+                } else {
+                    LivePublicationError::StaleRevision {
+                        expected: error.expected_revision(),
+                        actual: error.actual_revision(),
+                    }
                 }
-            }
-        })
+            })
     }
 
     /// Publishes a live blocked/suspended state together with the exact
@@ -1230,13 +1233,7 @@ impl SemanticDb {
         self.record_product_transition(&key, None);
         self.dirty_current.remove(&key);
         self.products.remove(&key);
-        self.query_states.insert(
-            key.clone(),
-            QueryState::Blocked {
-                revision,
-                reason,
-            },
-        );
+        self.query_states.insert(key.clone(), QueryState::Blocked { revision, reason });
         self.record_query_recompute_finish(&key, QueryLifecycleEvent::Blocked);
         Ok(())
     }
@@ -1254,24 +1251,17 @@ impl SemanticDb {
         observations: impl IntoIterator<Item = SemanticObservation>,
     ) -> Result<(), LivePublicationError> {
         let edges = self.checked_observation_edges(&key, revision, observations)?;
-        self.publish_trusted_product_ready(
-            key.clone(),
-            revision,
-            input_fingerprint,
-            product_fingerprint,
-            product,
-            edges,
-        )
-        .map_err(|error| {
-            if error.is_immutable() {
-                LivePublicationError::ImmutableCanonical { key }
-            } else {
-                LivePublicationError::StaleRevision {
-                    expected: error.expected_revision(),
-                    actual: error.actual_revision(),
+        self.publish_trusted_product_ready(key.clone(), revision, input_fingerprint, product_fingerprint, product, edges)
+            .map_err(|error| {
+                if error.is_immutable() {
+                    LivePublicationError::ImmutableCanonical { key }
+                } else {
+                    LivePublicationError::StaleRevision {
+                        expected: error.expected_revision(),
+                        actual: error.actual_revision(),
+                    }
                 }
-            }
-        })
+            })
     }
 
     /// Publishes a typed product whose dependency closure has already been
@@ -1315,14 +1305,18 @@ impl SemanticDb {
         let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
         if self.canonical_entry(key).is_some()
             || &signature.callable != callable
-            || !self.index.dependencies_of(key).is_some_and(|edges| {
-                edges.len() == 1 && edges[0].dependency == contract_key && self.dependency_matches(&edges[0])
-            })
+            || !self
+                .index
+                .dependencies_of(key)
+                .is_some_and(|edges| edges.len() == 1 && edges[0].dependency == contract_key && self.dependency_matches(&edges[0]))
         {
             return false;
         }
-        let Some(QueryState::Ready { input_fingerprint: previous_input, product_fingerprint: previous_product, .. }) =
-            self.query_states.get(key)
+        let Some(QueryState::Ready {
+            input_fingerprint: previous_input,
+            product_fingerprint: previous_product,
+            ..
+        }) = self.query_states.get(key)
         else {
             return false;
         };
@@ -1356,9 +1350,10 @@ impl SemanticDb {
         self.remember_query_state(key);
         self.remember_query_products(key);
         self.remember_last_known_good(key);
-        let product = Arc::new(SemanticProduct::CallableSignature(Arc::new(
-            crate::db::product::CallableSignatureProduct::new(signature, diagnostics),
-        )));
+        let product = Arc::new(SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(
+            signature,
+            diagnostics,
+        ))));
         let Some(QueryState::Ready { input_fingerprint, value, .. }) = self.query_states.get_mut(key) else {
             unreachable!("validated signature must remain ready");
         };
@@ -1379,7 +1374,10 @@ impl SemanticDb {
         debug_assert!(matches!(key, QueryKey::CallableBody(_)));
         debug_assert!(self.is_current(key));
         if let Some(transaction) = self.transaction.as_mut() {
-            transaction.callable_body_sources.entry(key.clone()).or_insert_with(|| self.callable_body_sources.get(key).cloned());
+            transaction
+                .callable_body_sources
+                .entry(key.clone())
+                .or_insert_with(|| self.callable_body_sources.get(key).cloned());
         }
         self.callable_body_sources.insert(key.clone(), Arc::from(source));
     }
@@ -1396,9 +1394,7 @@ impl SemanticDb {
         analysis: Arc<crate::checker::CallableAnalysis>,
         current_source: &str,
     ) -> bool {
-        self.refresh_callable_body_provenance_from_source(
-            key, previous_input, current_input, analysis, current_source, current_source,
-        )
+        self.refresh_callable_body_provenance_from_source(key, previous_input, current_input, analysis, current_source, current_source)
     }
 
     /// The query provider has already established structural and token-site
@@ -1489,7 +1485,6 @@ impl SemanticDb {
             self.revision_recomputed.insert(key);
         }
     }
-
 
     pub fn invalidate(&mut self, seeds: impl IntoIterator<Item = QueryKey>) -> BTreeSet<QueryKey> {
         let seeds = seeds.into_iter().filter(|key| self.canonical_entry(key).is_none());
@@ -1745,12 +1740,7 @@ mod transaction_tests {
         let module = ModuleId::universe_root();
         let declaration = DeclarationId::new(module.clone(), "DiagnosticOwner".into());
         let key = QueryKey::TraitSurface(declaration.clone());
-        let diagnostic = SemanticDiagnostic::error_in(
-            module,
-            DiagnosticCode::TraitMemberConflict,
-            "owned diagnostic",
-            SourceRange::new(0, 1),
-        );
+        let diagnostic = SemanticDiagnostic::error_in(module, DiagnosticCode::TraitMemberConflict, "owned diagnostic", SourceRange::new(0, 1));
         let mut surface = TraitSurface::new(declaration, None);
         surface.diagnostics = vec![diagnostic.clone()].into_boxed_slice();
 
@@ -1767,10 +1757,7 @@ mod transaction_tests {
         .expect("trait surface publishes");
 
         let diagnostics = db.current_query_diagnostics();
-        assert_eq!(
-            diagnostics.get(&key).map(|items| items.as_ref()),
-            Some(&[diagnostic][..])
-        );
+        assert_eq!(diagnostics.get(&key).map(|items| items.as_ref()), Some(&[diagnostic][..]));
 
         db.retire_query(&key);
         assert!(
@@ -1800,13 +1787,8 @@ mod transaction_tests {
         )
         .expect("authority publishes");
         let observation = db.observe_dependency(&dependency).expect("current authority observation");
-        db.publish_observed_blocked(
-            suspended.clone(),
-            revision,
-            BlockReason::RecursiveFixpoint,
-            [observation],
-        )
-        .expect("suspended query publishes observations");
+        db.publish_observed_blocked(suspended.clone(), revision, BlockReason::RecursiveFixpoint, [observation])
+            .expect("suspended query publishes observations");
 
         assert!(matches!(
             db.query_state(&suspended),
@@ -1925,7 +1907,8 @@ mod transaction_tests {
         let mut db = SemanticDb::new();
         let revision = db.begin_revision();
         let publish = |db: &mut SemanticDb, fingerprint| {
-            db.publish_trusted_product_ready(key.clone(), db.revision(), InputFingerprint::new(1), fingerprint, empty_diagnostics(), []).unwrap();
+            db.publish_trusted_product_ready(key.clone(), db.revision(), InputFingerprint::new(1), fingerprint, empty_diagnostics(), [])
+                .unwrap();
         };
         let a = ProductFingerprint::new(11);
         let b = ProductFingerprint::new(22);
@@ -1939,16 +1922,34 @@ mod transaction_tests {
         publish(&mut db, b);
         db.discard_for_recompute(&key);
         publish(&mut db, a);
-        assert_eq!(db.revision_product_changes(), &[
-            super::ProductChange { key: key.clone(), previous: Some(a), current: Some(b) },
-            super::ProductChange { key: key.clone(), previous: Some(b), current: Some(a) },
-        ]);
+        assert_eq!(
+            db.revision_product_changes(),
+            &[
+                super::ProductChange {
+                    key: key.clone(),
+                    previous: Some(a),
+                    current: Some(b)
+                },
+                super::ProductChange {
+                    key: key.clone(),
+                    previous: Some(b),
+                    current: Some(a)
+                },
+            ]
+        );
         db.retire_query(&key);
         assert_eq!(db.revision_product_changes().last().unwrap().current, None);
         db.rollback_transaction();
         assert_eq!(db.revision(), revision);
         assert_eq!(db.ready_product_fingerprint(&key), Some(a));
-        assert_eq!(db.revision_product_changes(), &[super::ProductChange { key, previous: None, current: Some(a) }]);
+        assert_eq!(
+            db.revision_product_changes(),
+            &[super::ProductChange {
+                key,
+                previous: None,
+                current: Some(a)
+            }]
+        );
     }
 
     #[test]
@@ -1969,19 +1970,24 @@ mod transaction_tests {
             dependency: dependency.clone(),
             observed_fingerprint,
         };
-        db.publish_trusted_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
-        db.publish_trusted_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, a)]).unwrap();
-        db.publish_trusted_product_ready(leaf.clone(), revision, input, l, empty_diagnostics(), [edge(&leaf, &middle, m)]).unwrap();
+        db.publish_trusted_product_ready(root.clone(), revision, input, a, empty_diagnostics(), [])
+            .unwrap();
+        db.publish_trusted_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, a)])
+            .unwrap();
+        db.publish_trusted_product_ready(leaf.clone(), revision, input, l, empty_diagnostics(), [edge(&leaf, &middle, m)])
+            .unwrap();
         let retained_leaf = db.product(&leaf).unwrap().clone();
 
         db.discard_for_recompute(&root);
-        db.publish_trusted_product_ready(root.clone(), revision, input, a, empty_diagnostics(), []).unwrap();
+        db.publish_trusted_product_ready(root.clone(), revision, input, a, empty_diagnostics(), [])
+            .unwrap();
         assert!(db.is_current(&middle));
         assert!(db.is_current(&leaf));
 
         db.begin_transaction();
         let mut cursor = db.revision_product_changes().len();
-        db.publish_trusted_product_ready(root.clone(), revision, input, b, empty_diagnostics(), []).unwrap();
+        db.publish_trusted_product_ready(root.clone(), revision, input, b, empty_diagnostics(), [])
+            .unwrap();
         assert_eq!(db.changed_direct_consumers_since(&mut cursor), BTreeSet::from([middle.clone()]));
         assert!(db.current_revalidation_candidates().any(|key| key == &leaf));
         assert!(db.changed_direct_consumers_since(&mut cursor).is_empty());
@@ -1996,9 +2002,13 @@ mod transaction_tests {
         assert!(!db.validate_ready(&middle));
         assert!(!db.validate_ready(&leaf));
 
-        db.publish_trusted_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, b)]).unwrap();
+        db.publish_trusted_product_ready(middle.clone(), revision, input, m, empty_diagnostics(), [edge(&middle, &root, b)])
+            .unwrap();
         assert!(db.is_current(&middle));
-        assert!(db.changed_direct_consumers_since(&mut cursor).is_empty(), "stable intermediate must not schedule its consumers for execution");
+        assert!(
+            db.changed_direct_consumers_since(&mut cursor).is_empty(),
+            "stable intermediate must not schedule its consumers for execution"
+        );
         assert!(db.validate_ready(&leaf));
         assert!(Arc::ptr_eq(db.product(&leaf).unwrap(), &retained_leaf));
         assert_eq!(db.query_state(&leaf).and_then(QueryState::revision), Some(revision));

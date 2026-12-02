@@ -206,7 +206,7 @@ impl<'a> StableRowLackCollector<'a> {
             }
             TypeData::StaticApplication { arguments, .. } => {
                 for argument in arguments.iter().copied() {
-                    self.visit_type(argument);
+                    self.visit_static_argument(argument);
                 }
             }
             TypeData::StaticDomainForm { domain } => self.visit_static_domain(domain),
@@ -217,7 +217,7 @@ impl<'a> StableRowLackCollector<'a> {
                 }
             }
             TypeData::ExactCase { enum_type, .. } => self.visit_type(enum_type),
-            TypeData::Union(members) => {
+            TypeData::Union(members) | TypeData::Intersection(members) => {
                 for member in members.iter().copied() {
                     self.visit_type(member);
                 }
@@ -373,7 +373,11 @@ impl<'a> StableRowLackCollector<'a> {
             }
             ScopedTypeData::StaticApplication { arguments, .. } => {
                 for argument in arguments.iter().copied() {
-                    self.visit_scoped_type(argument);
+                    match argument {
+                        crate::types::type_lambda::ScopedStaticArgument::Term(ty) => self.visit_scoped_type(ty),
+                        crate::types::type_lambda::ScopedStaticArgument::RecordRow(row) => self.visit_row(row),
+                        crate::types::type_lambda::ScopedStaticArgument::DynamicType | crate::types::type_lambda::ScopedStaticArgument::Value(_) => {}
+                    }
                 }
             }
             ScopedTypeData::Union(members) | ScopedTypeData::TypePack(members) | ScopedTypeData::LabeledTypePackConcat(members) => {
@@ -580,7 +584,7 @@ pub fn term_has_row_variables(term: &InferenceTerm) -> bool {
         }
         InferenceTerm::Applied { origin, arguments } => term_has_row_variables(origin) || arguments.iter().any(static_argument_has_row_variables),
         InferenceTerm::ExactCase { enum_type, .. } => term_has_row_variables(enum_type),
-        InferenceTerm::Union(members) => members.iter().any(term_has_row_variables),
+        InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(term_has_row_variables),
         InferenceTerm::Tuple(elements) => elements.iter().any(|element| term_has_row_variables(&element.term)),
         InferenceTerm::Callable(callable) => {
             callable.parameters.iter().any(|parameter| term_has_row_variables(&parameter.term)) || term_has_row_variables(&callable.return_type)
@@ -616,7 +620,7 @@ pub fn term_has_row_variables(term: &InferenceTerm) -> bool {
         } => term_has_row_variables(positionals) || term_has_row_variables(labeled) || term_has_row_variables(return_type),
         InferenceTerm::PackProjection { subject, .. } => term_has_row_variables(subject),
         InferenceTerm::StaticData { arguments, .. } => arguments.iter().any(static_argument_has_row_variables),
-        InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(term_has_row_variables),
+        InferenceTerm::StaticApplication { arguments, .. } => arguments.iter().any(static_argument_has_row_variables),
         InferenceTerm::Canonical(_) | InferenceTerm::Var(_) | InferenceTerm::Rigid(_) => false,
     }
 }
@@ -637,11 +641,11 @@ fn row_variables_in_term(term: &InferenceTerm, variables: &mut HashSet<RecordRow
         }
         InferenceTerm::StaticApplication { arguments, .. } => {
             for argument in arguments.iter() {
-                row_variables_in_term(argument, variables);
+                static_argument_row_variables(argument, variables);
             }
         }
         InferenceTerm::ExactCase { enum_type, .. } => row_variables_in_term(enum_type, variables),
-        InferenceTerm::Union(members) => members.iter().for_each(|member| row_variables_in_term(member, variables)),
+        InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().for_each(|member| row_variables_in_term(member, variables)),
         InferenceTerm::Tuple(elements) => elements.iter().for_each(|element| row_variables_in_term(&element.term, variables)),
         InferenceTerm::Callable(callable) => {
             callable

@@ -37,6 +37,7 @@ struct Comparison<'a> {
 enum Shape {
     Metadata(Box<TypeNode>),
     RuntimeNominal(crate::heap::ClassId),
+    RuntimeExactCase(telos_type_meta::identity::StableVariantRef),
     RuntimeSpecial(Box<str>),
     RuntimeSelf(Option<crate::heap::ClassId>),
     RuntimeLambda(Box<[Box<str>]>),
@@ -100,6 +101,16 @@ impl Comparison<'_> {
                 }
                 continue;
             }
+            if matches!(&left.shape, Shape::Metadata(form) if matches!(form.as_ref(), TypeNode::Intersection(_)))
+                || matches!(&right.shape, Shape::Metadata(form) if matches!(form.as_ref(), TypeNode::Intersection(_)))
+            {
+                let Some(left) = self.intersection_members(left_type) else { return false };
+                let Some(right) = self.intersection_members(right_type) else { return false };
+                if left.len() != right.len() || !left.iter().all(|&left| right.iter().any(|&right| self.types(left, right))) {
+                    return false;
+                }
+                continue;
+            }
             if left.shape != right.shape || left.values != right.values || left.children.len() != right.children.len() || left.kinds.len() != right.kinds.len()
             {
                 return false;
@@ -133,6 +144,33 @@ impl Comparison<'_> {
                 Shape::Metadata(form) => match form.as_ref() {
                     TypeNode::Union(_) => pending.extend(node.children),
                     TypeNode::Never => {}
+                    _ => members.push(ty),
+                },
+                _ => members.push(ty),
+            }
+        }
+        let mut unique = Vec::new();
+        for member in members {
+            if !unique.iter().any(|&existing| self.types(member, existing)) {
+                unique.push(member);
+            }
+        }
+        Some(unique)
+    }
+
+    fn intersection_members(&mut self, ty: RuntimeTypeRef) -> Option<Vec<RuntimeTypeRef>> {
+        let mut members = Vec::new();
+        let mut pending = vec![ty];
+        let mut visited = HashSet::new();
+        while let Some(ty) = pending.pop() {
+            if !visited.insert(ty) {
+                continue;
+            }
+            let node = self.project(ty)?;
+            match node.shape {
+                Shape::Metadata(form) => match form.as_ref() {
+                    TypeNode::Intersection(_) => pending.extend(node.children),
+                    TypeNode::Any => {}
                     _ => members.push(ty),
                 },
                 _ => members.push(ty),
@@ -209,6 +247,15 @@ impl Comparison<'_> {
                             });
                         }
                     }
+                    RuntimeOverlayTypeNode::ExactCase { variant, enum_type } => {
+                        return Some(Projection {
+                            shape: Shape::RuntimeExactCase(variant.clone()),
+                            values,
+                            children: vec![*enum_type],
+                            kinds,
+                            scoped,
+                        });
+                    }
                     RuntimeOverlayTypeNode::Applied { origin, arguments } => TypeNode::Applied {
                         origin: child(*origin),
                         arguments: arguments
@@ -245,6 +292,7 @@ impl Comparison<'_> {
                             .collect::<Option<_>>()?,
                     },
                     RuntimeOverlayTypeNode::Union(members) => TypeNode::Union(members.iter().map(|ty| child(*ty)).collect()),
+                    RuntimeOverlayTypeNode::Intersection(members) => TypeNode::Intersection(members.iter().map(|ty| child(*ty)).collect()),
                     RuntimeOverlayTypeNode::Tuple(elements) => TypeNode::Tuple(
                         elements
                             .iter()
@@ -255,6 +303,35 @@ impl Comparison<'_> {
                             })
                             .collect(),
                     ),
+                    RuntimeOverlayTypeNode::OpenTuple {
+                        elements,
+                        positional_remainder,
+                        labeled_remainder,
+                    } => {
+                        let elements = elements
+                            .iter()
+                            .map(|element| TupleElementRef {
+                                label: element.label.clone(),
+                                ty: child(element.ty),
+                                presence: Default::default(),
+                            })
+                            .collect();
+                        let positional_remainder = match *positional_remainder {
+                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainderRef::None,
+                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainderRef::Unconstrained,
+                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainderRef::Typed(child(ty)),
+                        };
+                        let labeled_remainder = match *labeled_remainder {
+                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainderRef::None,
+                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainderRef::Unconstrained,
+                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainderRef::Typed(child(ty)),
+                        };
+                        TypeNode::OpenTuple(telos_type_meta::type_node::OpenTupleTypeRef {
+                            elements,
+                            positional_remainder,
+                            labeled_remainder,
+                        })
+                    }
                     RuntimeOverlayTypeNode::Pack(elements) => TypeNode::Pack(PackTypeRef {
                         elements: elements
                             .iter()
@@ -308,6 +385,36 @@ impl Comparison<'_> {
                             })
                             .collect::<Option<_>>()?,
                     ),
+                    RuntimeOverlayTypeNode::AnonymousRecord { fields, remainder } => {
+                        let fields = fields
+                            .iter()
+                            .map(|field| {
+                                Some(RecordFieldRef {
+                                    key: telos_semantic::metadata::stable_identity::to_field_key_ref(&field.key),
+                                    ty: child(field.ty),
+                                    presence: Default::default(),
+                                })
+                            })
+                            .collect::<Option<_>>()?;
+                        let remainder = match *remainder {
+                            crate::typing::overlay::RuntimeRecordRemainder::Unconstrained { key_type: None } => {
+                                telos_type_meta::type_node::AnonymousRecordRemainderRef::Unconstrained
+                            }
+                            crate::typing::overlay::RuntimeRecordRemainder::Unconstrained { key_type: Some(k) } => {
+                                telos_type_meta::type_node::AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: child(k) }
+                            }
+                            crate::typing::overlay::RuntimeRecordRemainder::Typed { key_type: None, value_type } => {
+                                telos_type_meta::type_node::AnonymousRecordRemainderRef::Typed(child(value_type))
+                            }
+                            crate::typing::overlay::RuntimeRecordRemainder::Typed { key_type: Some(k), value_type } => {
+                                telos_type_meta::type_node::AnonymousRecordRemainderRef::KeyedTyped {
+                                    key_type: child(k),
+                                    value_type: child(value_type),
+                                }
+                            }
+                        };
+                        TypeNode::AnonymousRecord(telos_type_meta::type_node::AnonymousRecordTypeRef { fields, remainder })
+                    }
                     RuntimeOverlayTypeNode::Callable { parameters, return_type } => TypeNode::Callable(CallableTypeRef {
                         parameters: parameters
                             .iter()
@@ -585,7 +692,12 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
             }
         }
         TypeNode::SurfaceSelf(_) => {}
-        TypeNode::Union(nodes) | TypeNode::TypePack(nodes) | TypeNode::TypePackConcat(nodes) | TypeNode::LabeledTypePackConcat(nodes) => {
+        TypeNode::ExactCase { enum_type, .. } => map(enum_type),
+        TypeNode::Union(nodes)
+        | TypeNode::Intersection(nodes)
+        | TypeNode::TypePack(nodes)
+        | TypeNode::TypePackConcat(nodes)
+        | TypeNode::LabeledTypePackConcat(nodes) => {
             for node in nodes {
                 map(node);
             }
@@ -823,11 +935,11 @@ fn map_scoped_children(
             if let telos_type_meta::scoped_type::ScopedRecordTailRef::Anonymous(remainder) = &mut record.tail {
                 match remainder {
                     RecordRest::Unconstrained => {}
-                RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
-                RecordRest::KeyedTyped { key_type, value_type } => {
-                    map(key_type);
-                    map(value_type);
-                }
+                    RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
+                    RecordRest::KeyedTyped { key_type, value_type } => {
+                        map(key_type);
+                        map(value_type);
+                    }
                 }
             }
         }
@@ -839,11 +951,11 @@ fn map_scoped_children(
                 telos_type_meta::scoped_type::ScopedRecordRowTailRef::Projection(node) => free(node),
                 telos_type_meta::scoped_type::ScopedRecordRowTailRef::Anonymous(remainder) => match remainder {
                     RecordRest::Unconstrained => {}
-                RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
-                RecordRest::KeyedTyped { key_type, value_type } => {
-                    map(key_type);
-                    map(value_type);
-                }
+                    RecordRest::Typed(node) | RecordRest::KeyedUnconstrained { key_type: node } => map(node),
+                    RecordRest::KeyedTyped { key_type, value_type } => {
+                        map(key_type);
+                        map(value_type);
+                    }
                 },
                 _ => {}
             }
@@ -1101,6 +1213,33 @@ mod tests {
         let nested = context
             .overlay
             .type_ref(RuntimeOverlayTypeNode::Union(Box::new([base(pool, 3), duplicate, base(pool, 4)])));
+        assert!(equivalent(&context, &registry, base(pool, 2), base(pool, 3)));
+        assert!(equivalent(&context, &registry, base(pool, 0), duplicate));
+        assert!(equivalent(&context, &registry, base(pool, 2), nested));
+        assert!(!equivalent(&context, &registry, base(pool, 2), duplicate));
+    }
+
+    #[test]
+    fn intersection_identity_ignores_pool_local_order_and_instantiation_duplicates() {
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = pool(
+            &mut registry,
+            vec![
+                nominal("scalar", "Int"),
+                nominal("scalar", "Float"),
+                TypeNode::Intersection(Box::new([TypeNodeId(0), TypeNodeId(1)])),
+                TypeNode::Intersection(Box::new([TypeNodeId(1), TypeNodeId(0)])),
+                TypeNode::Any,
+            ],
+        );
+        let mut context = TypingContextData::new(Box::new([]));
+        let duplicate = context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Intersection(Box::new([base(pool, 0), base(pool, 0)])));
+        let nested = context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Intersection(Box::new([base(pool, 3), duplicate, base(pool, 4)])));
+
         assert!(equivalent(&context, &registry, base(pool, 2), base(pool, 3)));
         assert!(equivalent(&context, &registry, base(pool, 0), duplicate));
         assert!(equivalent(&context, &registry, base(pool, 2), nested));

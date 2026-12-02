@@ -173,11 +173,7 @@ impl std::fmt::Display for LivePublicationError {
             Self::StaleRevision { expected, actual } => {
                 write!(formatter, "stale semantic publication revision: expected {expected:?}, attempted {actual:?}")
             }
-            Self::StaleObservation {
-                dependency,
-                observed,
-                current,
-            } => write!(
+            Self::StaleObservation { dependency, observed, current } => write!(
                 formatter,
                 "stale semantic observation for {dependency:?}: observed {observed:?}, current {current:?}"
             ),

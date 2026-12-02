@@ -16,10 +16,10 @@ fn adt_run_01_singleton_execution_and_variant_identity() {
 }
 
 #[test]
-fn adt_run_02_nullary_constructor_is_not_singleton() {
-    let source = "data State { Ready() Done() }\nlet first = State::Ready()\nlet second = State::Ready()\nlet distinct = not (first === second)\n";
+fn adt_run_02_nullary_constructor_is_exact() {
+    let source = "data State { Ready() Done() }\nlet first = State::Ready()\nlet second = State::Ready()\nlet same = first === second\n";
     let (vm, module) = run_inline(source).expect("nullary construction should run");
-    assert_eq!(slot(&vm, module, "distinct"), Some(Value::bool(true)));
+    assert_eq!(slot(&vm, module, "same"), Some(Value::bool(true)));
 }
 
 #[test]

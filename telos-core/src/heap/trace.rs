@@ -277,7 +277,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 trace_value(*element, push);
             }
         }
-        Object::Buffer(buffer) => {
+        Object::Buffer(buffer) | Object::BoundedStorage(buffer) => {
             for element in buffer.elements() {
                 trace_value(*element, push);
             }
@@ -288,7 +288,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 trace_value(*element, push);
             }
         }
-        Object::Vector(vector) => {
+        Object::Vector(vector) | Object::FrozenStorage(vector) => {
             for element in vector.elements() {
                 trace_value(*element, push);
             }
@@ -381,7 +381,12 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(order);
             }
         }
-        Object::SetIter(cursor) | Object::MapIter(cursor) => push(cursor.source()),
+        Object::SetIter(cursor) | Object::MapIter(cursor) => {
+            push(cursor.source());
+            if let Some(leaf) = cursor.cached_leaf().1 {
+                push(leaf);
+            }
+        }
         Object::Bijection(b) => {
             if let Some(root) = b.forward_root() {
                 push(root);
@@ -632,6 +637,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             if let Some(owner) = family.bound_owner {
                 trace_value(owner, push);
             }
+        }
+        Object::OptionSome(option_some) => {
+            trace_value(option_some.payload, push);
         }
         Object::Existential(carrier) => {
             trace_value(carrier.underlying, push);

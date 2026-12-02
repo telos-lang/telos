@@ -75,7 +75,10 @@ fn invariant_exit_native_contract_and_runtime_are_unit() {
     assert_eq!(object_invariant_enter(&mut vm, &second, &[]).expect("second receiver entry"), Value::bool(true));
 
     assert_eq!(object_invariant_exit(&mut vm, &first, &[]).expect("first exit"), Value::unit());
-    assert_eq!(object_invariant_enter(&mut vm, &second, &[]).expect("second receiver remains guarded"), Value::bool(false));
+    assert_eq!(
+        object_invariant_enter(&mut vm, &second, &[]).expect("second receiver remains guarded"),
+        Value::bool(false)
+    );
     assert_eq!(object_invariant_enter(&mut vm, &first, &[]).expect("first receiver reentry"), Value::bool(true));
 
     assert_eq!(object_invariant_exit(&mut vm, &first, &[]).expect("first cleanup"), Value::unit());

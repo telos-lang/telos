@@ -78,7 +78,32 @@ pub(crate) fn argument_templates(vm: &VM, method: ObjRef, selector: &Selector, a
             .map(|record| (pool, record))
     });
     let Some((pool, record)) = record else {
-        return Err(RuntimeError::Message("argument contract requires semantic callable metadata".into()));
+        let method_obj = vm.heap.method(method);
+        let holder_name = method_obj
+            .holder
+            .map(|holder| vm.heap.class(holder).name.clone())
+            .unwrap_or_else(|| "<none>".to_owned());
+        let declared_selector = vm.resolve_symbol(method_obj.signature.selector).to_owned();
+        let kind_detail = match &method_obj.kind {
+            crate::method::MethodKind::Closure(closure) => {
+                let closure = vm.heap.closure(*closure);
+                format!(
+                    "Closure(name={}, module={})",
+                    vm.resolve_symbol(closure.callable.name_sym),
+                    vm.heap.module(closure.module).id
+                )
+            }
+            crate::method::MethodKind::AttributeProvided => "AttributeProvided".to_owned(),
+            crate::method::MethodKind::Primitive(_) => "Primitive".to_owned(),
+            crate::method::MethodKind::ModuleProjection(_) => "ModuleProjection".to_owned(),
+            crate::method::MethodKind::RouteHead => "RouteHead".to_owned(),
+            crate::method::MethodKind::ProxyStub => "ProxyStub".to_owned(),
+            _ => "Other".to_owned(),
+        };
+        return Err(RuntimeError::Message(format!(
+            "argument contract requires semantic callable metadata (holder={holder_name}, declared={declared_selector}, incoming={}, kind={kind_detail})",
+            selector.encode(),
+        )));
     };
     let slot_type = |slot: &PublishedTypeSlot| -> Result<Option<RuntimeTypeRef>, RuntimeError> {
         match slot {

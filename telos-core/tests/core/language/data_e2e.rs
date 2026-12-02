@@ -997,3 +997,71 @@ let title = envelope.title
     assert_eq!(vm.heap.module(module).get(vm.interner.find("id").unwrap()), Some(Value::int(7)));
     assert_eq!(vm.heap.module(module).get(vm.interner.find("title").unwrap()).unwrap().to_string(&vm), "hello");
 }
+
+#[test]
+fn slot_only_data_preserves_owner_access_and_complete_state_exactness() {
+    let (vm, module) = run_inline(
+        r#"
+data Hidden<T>(_ visible: Int, _secret: T)
+impl<T> Hidden<T> {
+    reveal() -> T = _secret
+}
+let a = Hidden<Int>(3, secret: 10)
+let b = Hidden<Int>(3, secret: 10)
+let c = Hidden<Int>(3, secret: 11)
+let revealed = a.reveal()
+let same = a === b
+let distinct = not (a === c)
+"#,
+    )
+    .expect("slot-only owner read and construction should execute");
+    let get = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert_eq!(get("revealed"), Value::int(10));
+    assert_eq!(get("same"), Value::bool(true));
+    assert_eq!(get("distinct"), Value::bool(true));
+    let class = get("a").class(&vm);
+    for selector in ["secret", "_secret"] {
+        assert!(vm.interner.find(selector).and_then(|sym| vm.heap.class(class).get_method(sym)).is_none());
+    }
+}
+
+#[test]
+#[ignore = "TASK-0454: guest Behavior.declarationMetadata lacks declaration-backed Option evidence in this fixture"]
+fn slot_only_data_declaration_metadata_filters_foreign_viewer() {
+    let temp = tempfile::tempdir().expect("temporary reflection project");
+    let source = temp.path().join("src");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        temp.path().join("Archon.toml"),
+        "[package]\nname = \"slot_projection\"\nnamespace = \"slot_projection\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"slot_projection\"\nentry = \"slot_projection.main\"\n",
+    ).unwrap();
+    std::fs::write(source.join(".telos"), "expose .main\n").unwrap();
+    std::fs::write(
+        source.join("main.telos"),
+        r#"
+from universe.reflect import (TypeDescriptor, MethodDescriptor)
+
+data Hidden(_ visible: Int, _secret: Int)
+let localMeta = match Hidden.declarationMetadata {
+    Some(m) => m
+    None => panic("missing declaration metadata")
+}
+let localCount = localMeta.components.positionalCount
+let foreignViewer = match TypeDescriptor.reflect<MethodDescriptor>() {
+    TypeDescriptor::Applied(head, _) => head.module
+    _ => panic("expected Applied")
+}
+let foreignMeta = localMeta.declaration.declarationMetadata(viewedFrom: foreignViewer)
+let foreignCount = foreignMeta.components.positionalCount
+"#,
+    )
+    .unwrap();
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Project(temp.path().to_path_buf())).expect("reflection fixture compiles in project context");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("declaration metadata should respect viewer authority");
+    let module = vm.module_registry.get(program.initialization_order.last().unwrap()).unwrap().object;
+    let get = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert_eq!(get("localCount"), Value::int(2));
+    assert_eq!(get("foreignCount"), Value::int(1));
+}

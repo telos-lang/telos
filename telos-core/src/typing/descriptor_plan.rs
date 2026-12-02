@@ -80,6 +80,8 @@ pub enum DescriptorPlan {
     Callable(CallablePlan),
     /// `TypeDescriptor.Union`, members in published order.
     Union(Vec<DescriptorPlan>),
+    /// `TypeDescriptor.Intersection`, members in published order.
+    Intersection(Vec<DescriptorPlan>),
     /// `TypeDescriptor.Singleton` of an exact integer.
     Singleton(StaticInt),
     /// `TypeDescriptor.Meta`: the metaclass type `Meta<C>` of an instance type.
@@ -456,6 +458,11 @@ impl Planner<'_> {
                 .map(|member| self.node(*member, next))
                 .collect::<Result<Vec<_>, _>>()
                 .map(DescriptorPlan::Union),
+            TypeNode::Intersection(members) => members
+                .iter()
+                .map(|member| self.node(*member, next))
+                .collect::<Result<Vec<_>, _>>()
+                .map(DescriptorPlan::Intersection),
             TypeNode::Tuple(elements) => self.tuple(elements, next),
             TypeNode::Pack(pack) => {
                 let mut elements = Vec::with_capacity(pack.elements.len());
@@ -968,6 +975,7 @@ fn node_shape(node: &TypeNode) -> &'static str {
         TypeNode::Surface(_) => "Surface",
         TypeNode::RecursiveSurface(_) => "RecursiveSurface",
         TypeNode::SurfaceSelf(_) => "SurfaceSelf",
+        TypeNode::ExactCase { .. } => "ExactCase",
         // Handled by the planner before this point.
         TypeNode::Never
         | TypeNode::Unit
@@ -976,6 +984,7 @@ fn node_shape(node: &TypeNode) -> &'static str {
         | TypeNode::Nominal { .. }
         | TypeNode::Applied { .. }
         | TypeNode::Union(_)
+        | TypeNode::Intersection(_)
         | TypeNode::Tuple(_)
         | TypeNode::Record(_)
         | TypeNode::Callable(_)

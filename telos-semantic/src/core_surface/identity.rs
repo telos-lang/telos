@@ -35,6 +35,67 @@ fn class_member_of(callable: &crate::identity::CallableId, key: UniverseKey, sel
     owner == &universe_declaration(key) && callable.side == crate::identity::DispatchSide::Class && callable.selector.encode() == selector
 }
 
+fn instance_member_of(callable: &crate::identity::CallableId, key: UniverseKey, selector: &str) -> bool {
+    let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner else {
+        return false;
+    };
+    owner == &universe_declaration(key) && callable.side == crate::identity::DispatchSide::Instance && callable.selector.encode() == selector
+}
+
+/// Index of Q in the canonical Family restriction member.
+///
+/// The result is static restriction evidence. A ground creating call projects
+/// it to authenticated selector scope; forwarded generic calls require a
+/// runtime restriction recipe and therefore do not use ground evidence.
+pub fn family_restriction_protocol_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    instance_member_of(callable, UniverseKey::Family, "restrict()").then_some(0)
+}
+
+/// Compiler-owned runtime membership carrier operations declared in
+/// `universe.type.type`.
+///
+/// Identity is established strictly by canonical `TypingBuiltins` owner
+/// declaration, `DispatchSide::Instance`, and exact selector encoding.
+/// Spelling equality alone never authorizes a carrier operation.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum RuntimeTestCarrierOperation {
+    /// `SubtypeOf<B>.asTest -> Option<TestOf<B>>`.
+    AsTest,
+    /// `TestOf<B>.admits(_ value: Any) -> Bool`.
+    Admits,
+    /// `TestOf<B>.narrow(_ value: Any) -> Option<B>`.
+    Narrow,
+}
+
+/// Classifies a canonical runtime membership carrier callable and returns its
+/// declaring owner (`SubtypeOf` or `TestOf`), whose generic parameter `0` is
+/// the checked upper bound `B`.
+pub fn runtime_test_carrier_operation(callable: &crate::identity::CallableId) -> Option<(RuntimeTestCarrierOperation, DeclarationId)> {
+    if callable.side != crate::identity::DispatchSide::Instance {
+        return None;
+    }
+    let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner else {
+        return None;
+    };
+    // Cheap negative filter before consulting the canonical builtins table.
+    if !matches!(owner.name.as_ref(), "SubtypeOf" | "TestOf") {
+        return None;
+    }
+    let builtins = crate::typing_builtins::TypingBuiltins::shared()?;
+    match builtins.classify(owner)? {
+        crate::typing_builtins::TypingBuiltin::SubtypeOf if callable.selector.encode() == "asTest" => {
+            Some((RuntimeTestCarrierOperation::AsTest, owner.clone()))
+        }
+        crate::typing_builtins::TypingBuiltin::TestOf if callable.selector.encode() == "admits(_)" => {
+            Some((RuntimeTestCarrierOperation::Admits, owner.clone()))
+        }
+        crate::typing_builtins::TypingBuiltin::TestOf if callable.selector.encode() == "narrow(_)" => {
+            Some((RuntimeTestCarrierOperation::Narrow, owner.clone()))
+        }
+        _ => None,
+    }
+}
+
 /// Index of the target type parameter `T` of `Proxy<T, I>(of:via:)`,
 /// identified by Universe identity.
 ///
@@ -106,6 +167,20 @@ pub fn ground_attenuation_surface(store: &crate::types::store::TypeStore, surfac
     let row = store.surface_row(*row_id);
     let open_tail = matches!(row.tail, SurfaceRowTail::Parameter(_) | SurfaceRowTail::Projection(_));
     (!open_tail && row.rest_entries.iter().all(|rest| rest.optional)).then_some(*row_id)
+}
+
+/// Ground exact attenuation surface whose generated required-only shape
+/// does not accidentally expose an optional entry through a retained route.
+/// Kept separate from ordinary proxy synthesis, which preserves all entries.
+pub fn ground_capability_attenuation_surface(
+    store: &crate::types::store::TypeStore,
+    surface: crate::types::id::TypeId,
+) -> Option<crate::types::id::SurfaceRowId> {
+    use crate::types::store::TypeData;
+    let TypeData::Surface(_) = store.get(surface) else { return None };
+    let row = ground_attenuation_surface(store, surface)?;
+    store.surface_row(row).confined_requirements()?;
+    Some(row)
 }
 
 /// Canonical declaration IDs for core types and forms.
@@ -484,5 +559,57 @@ mod dispatch_identity_tests {
         assert!(ids.is_interception_handler_trait(&ids.interceptor));
         assert!(ids.is_interception_handler_trait(&ids.transformer));
         assert!(!ids.is_interception_handler_trait(&ids.call));
+    }
+
+    #[test]
+    fn runtime_test_carrier_operation_requires_canonical_identity() {
+        use super::{RuntimeTestCarrierOperation, runtime_test_carrier_operation};
+        use crate::identity::{CallableId, DispatchSide};
+        use telos_common::selector::{Selector, SelectorSlot};
+
+        let builtins = crate::typing_builtins::TypingBuiltins::shared().expect("canonical typing builtins");
+        let as_test = Selector::getter("asTest").unwrap();
+        let admits = Selector::method("admits", [SelectorSlot::Positional]).unwrap();
+        let narrow = Selector::method("narrow", [SelectorSlot::Positional]).unwrap();
+
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(builtins.subtype_of.clone(), as_test.clone(), DispatchSide::Instance)),
+            Some((RuntimeTestCarrierOperation::AsTest, builtins.subtype_of.clone()))
+        );
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(builtins.test_of.clone(), admits.clone(), DispatchSide::Instance)),
+            Some((RuntimeTestCarrierOperation::Admits, builtins.test_of.clone()))
+        );
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(builtins.test_of.clone(), narrow.clone(), DispatchSide::Instance)),
+            Some((RuntimeTestCarrierOperation::Narrow, builtins.test_of.clone()))
+        );
+
+        // Class-side, wrong owner, and forged user spellings must never authorize.
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(builtins.subtype_of.clone(), as_test.clone(), DispatchSide::Class)),
+            None
+        );
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(builtins.test_of.clone(), as_test.clone(), DispatchSide::Instance)),
+            None
+        );
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(builtins.meta.clone(), admits.clone(), DispatchSide::Instance)),
+            None
+        );
+        let forged_test_of = DeclarationId::new(
+            telos_modules::identity::ModuleId::resolved(ResolvedProjectId::from_raw(7), ModulePath::root()),
+            "TestOf".into(),
+        );
+        let forged_subtype_of = DeclarationId::new(universe_module(&["other"]), "SubtypeOf".into());
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(forged_test_of, admits, DispatchSide::Instance)),
+            None
+        );
+        assert_eq!(
+            runtime_test_carrier_operation(&CallableId::method(forged_subtype_of, as_test, DispatchSide::Instance)),
+            None
+        );
     }
 }

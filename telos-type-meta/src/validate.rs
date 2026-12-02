@@ -582,8 +582,15 @@ fn validate_record_remainder(
         AnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => [Some(*key_type), None],
         AnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => [Some(*key_type), Some(*value_type)],
     };
-    if bundle.header.schema_version < 20 && matches!(remainder, AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. }) {
-        return Err(MetadataValidationError::Malformed("explicit Record remainder key domains require schema 20+".into()));
+    if bundle.header.schema_version < 20
+        && matches!(
+            remainder,
+            AnonymousRecordRemainderRef::KeyedUnconstrained { .. } | AnonymousRecordRemainderRef::KeyedTyped { .. }
+        )
+    {
+        return Err(MetadataValidationError::Malformed(
+            "explicit Record remainder key domains require schema 20+".into(),
+        ));
     }
     for ty in children.into_iter().flatten() {
         let index = ty.0 as usize;
@@ -617,8 +624,15 @@ fn validate_scoped_record_remainder(
         ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { key_type } => [Some(*key_type), None],
         ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type } => [Some(*key_type), Some(*value_type)],
     };
-    if bundle.header.schema_version < 20 && matches!(remainder, ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { .. } | ScopedAnonymousRecordRemainderRef::KeyedTyped { .. }) {
-        return Err(MetadataValidationError::Malformed("explicit Record remainder key domains require schema 20+".into()));
+    if bundle.header.schema_version < 20
+        && matches!(
+            remainder,
+            ScopedAnonymousRecordRemainderRef::KeyedUnconstrained { .. } | ScopedAnonymousRecordRemainderRef::KeyedTyped { .. }
+        )
+    {
+        return Err(MetadataValidationError::Malformed(
+            "explicit Record remainder key domains require schema 20+".into(),
+        ));
     }
     for ty in children.into_iter().flatten() {
         if ty.0 >= before_node {
@@ -1487,7 +1501,15 @@ pub fn validate_metadata_bundle_with_budget(
                 }
             }
             TypeNode::SurfaceSelf(_) => {}
-            TypeNode::Union(members) => {
+            TypeNode::ExactCase { enum_type, .. } => {
+                if enum_type.0 as usize >= i {
+                    return Err(MetadataValidationError::TopologicalOrderViolation {
+                        index: i as u32,
+                        target: enum_type.0,
+                    });
+                }
+            }
+            TypeNode::Union(members) | TypeNode::Intersection(members) => {
                 for &m in members.iter() {
                     if m.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: m.0 });

@@ -96,6 +96,8 @@ pub struct StaticIterationScopedProducts {
     pub expressions: BTreeMap<ExpressionId, crate::checker::analysis::ExpressionAnalysis>,
     pub lanes: StaticIterationLaneResolutionIndex,
     pub proof_predicates: crate::checker::proof_predicate::ProofPredicateResolutionIndex,
+    pub type_tests: crate::checker::type_test::TypeTestAnalysisIndex,
+    pub unreachable_statements: std::collections::BTreeSet<SourceRange>,
 }
 
 /// Product index keyed by the enclosing loop sites and exact row ordinals.
@@ -350,7 +352,7 @@ pub fn resolve_static_iteration_lane(
                     source_expression: source_expr_id,
                     source_range,
                     source_type: source_ty,
-                    mode: StaticIterationMode::UnorderedProductFields,
+                    mode: StaticIterationMode::UnorderedProductValues,
                     item_domain: StaticIterationItemDomain::FiniteExact(items.into_boxed_slice()),
                     item_type_forms: None,
                 })

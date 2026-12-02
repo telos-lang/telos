@@ -241,13 +241,18 @@ pub enum TypeData {
     /// by the static evaluator once specialization makes those arguments exact.
     StaticApplication {
         definition: DeclarationId,
-        arguments: Box<[TypeId]>,
+        arguments: Box<[StaticArgument]>,
         result_kind: KindId,
     },
     /// Exact static enum case type (e.g. `ExactCase<Option::Some(_), Option<Int>>`).
     ExactCase { variant: VariantTypeId, enum_type: TypeId },
-    /// Flat, deduplicated, sorted union of two or more distinct types.
+    /// Flat, deduplicated, sorted union of two or more distinct proper types.
     Union(Box<[TypeId]>),
+    /// Flat, deduplicated, sorted intersection of two or more distinct proper
+    /// types. Formation performs only representation-safe normalization
+    /// (flattening, identities and exact duplicate removal); hierarchy-aware
+    /// subtype absorption belongs to the bounded intersection kernel.
+    Intersection(Box<[TypeId]>),
     /// Tuple type.
     Tuple(TupleType),
     /// Record / structural property map backed by a canonical record row.
@@ -1630,6 +1635,15 @@ impl TypeStore {
                         return Err(StaticValueStoreError::PackRepresentationAsType(*ty));
                     }
                 }
+                StaticValueData::TestCarrier(ty) => {
+                    if ty.index() >= self.len() {
+                        return Err(StaticValueStoreError::UnknownType(*ty));
+                    }
+                    let kind = self.kind_of(*ty);
+                    if kind != KindId::TYPE {
+                        return Err(StaticValueStoreError::NonProperType { ty: *ty, kind });
+                    }
+                }
                 StaticValueData::Sequence(sequence) => {
                     let sequence = self.values.get_sequence(*sequence)?;
                     proper(sequence.result_type)?;
@@ -1753,10 +1767,7 @@ impl TypeStore {
         if result_type.index() >= self.len() {
             return Err(StaticValueStoreError::UnknownType(result_type));
         }
-        if variant_info.id.owner != enum_info.owner
-            || variant_info.shape != crate::enum_semantics::VariantShape::Singleton
-            || !variant_info.fields.is_empty()
-        {
+        if variant_info.id.owner != enum_info.owner || variant_info.shape != crate::enum_semantics::VariantShape::Singleton || !variant_info.fields.is_empty() {
             return Err(StaticValueStoreError::InvalidVariantPayload);
         }
         let result_kind = self.kind_of(result_type);
@@ -1869,11 +1880,22 @@ impl TypeStore {
             StaticValueData::LayoutSlot(id) => return self.values.get_layout_slot(id).ok().map(|slot| slot.result_type),
             StaticValueData::BoundFamily(family) => return Some(family.family_type),
             StaticValueData::Type(ty) => return Some(self.classifier_of_kind(self.kind_of(ty))),
+            StaticValueData::TestCarrier(ty) => {
+                if let Some(builtins) = crate::typing_builtins::TypingBuiltins::shared() {
+                    let form_kind = self.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+                    let origin = self.nominal_form(builtins.test_of.clone(), form_kind);
+                    if let Ok(applied) = self.apply_type_form(origin, &[ty]) {
+                        return Some(applied);
+                    }
+                }
+                return Some(self.classifier_of_kind(self.kind_of(ty)));
+            }
             StaticValueData::Tuple(id) => {
                 let children = self.values.get_tuple(id).ok()?.to_vec();
-                let elements = children.into_iter().map(|child| {
-                    Some(TupleTypeElement::unlabeled(self.value_classifier_cached(child.value_id(), memo)?))
-                }).collect::<Option<Vec<_>>>()?;
+                let elements = children
+                    .into_iter()
+                    .map(|child| Some(TupleTypeElement::unlabeled(self.value_classifier_cached(child.value_id(), memo)?)))
+                    .collect::<Option<Vec<_>>>()?;
                 return Some(self.tuple(elements.into_boxed_slice()));
             }
             StaticValueData::Pack(id) => {
@@ -1892,9 +1914,15 @@ impl TypeStore {
             }
             StaticValueData::Record(id) => {
                 let fields = self.values.get_record(id).ok()?.to_vec();
-                let fields = fields.into_iter().map(|field| {
-                    Some(crate::types::row::RecordRowField::required(field.key, self.value_classifier_cached(field.value.value_id(), memo)?))
-                }).collect::<Option<Vec<_>>>()?;
+                let fields = fields
+                    .into_iter()
+                    .map(|field| {
+                        Some(crate::types::row::RecordRowField::required(
+                            field.key,
+                            self.value_classifier_cached(field.value.value_id(), memo)?,
+                        ))
+                    })
+                    .collect::<Option<Vec<_>>>()?;
                 return self.record_row_type_checked(fields, crate::types::row::RecordRowTail::Closed).ok();
             }
         };
@@ -1920,7 +1948,7 @@ impl TypeStore {
             Some(StaticValueData::String(id)) => format!("{:?}", self.values.get_string(*id).unwrap_or_default()),
             Some(StaticValueData::Symbol(id)) => format!("#{}", self.values.get_symbol(*id).unwrap_or_default()),
             Some(StaticValueData::SelectorPattern(pattern)) => format!("#{pattern}"),
-            Some(StaticValueData::Type(ty)) => self.format_type(*ty),
+            Some(StaticValueData::Type(ty)) | Some(StaticValueData::TestCarrier(ty)) => self.format_type(*ty),
             Some(StaticValueData::Variant(id)) => match self.values.get_variant(*id) {
                 Ok(variant) if variant.fields.is_empty() => format!("{}::{}", variant.variant.owner.name, variant.variant.selector),
                 Ok(variant) => {
@@ -3206,6 +3234,43 @@ impl TypeStore {
         }
     }
 
+    /// Normalizes and interns a semantic intersection representation.
+    ///
+    /// This deliberately does not decide arbitrary disjointness or hierarchy
+    /// absorption. Those facts require relation authority and a bounded query.
+    /// The store performs only representation-exact laws: nested intersections
+    /// flatten, duplicates disappear, Any is identity, Never is absorbing, and
+    /// zero/one-member products collapse.
+    pub fn intersection(&mut self, members: &[TypeId]) -> TypeId {
+        for &member in members {
+            debug_assert!(self.is_proper_type(member), "intersection member must be a proper type");
+        }
+        let mut flattened = Vec::new();
+        self.collect_intersection_members(members, &mut flattened);
+        flattened.sort_unstable_by_key(|ty| ty.0);
+        flattened.dedup();
+
+        if flattened.iter().any(|&ty| ty == self.never()) {
+            return self.never();
+        }
+        flattened.retain(|&ty| ty != self.any());
+
+        match flattened.len() {
+            0 => self.any(),
+            1 => flattened[0],
+            _ => self.intern_with_kind(TypeData::Intersection(flattened.into_boxed_slice()), KindId::TYPE),
+        }
+    }
+
+    fn collect_intersection_members(&self, members: &[TypeId], out: &mut Vec<TypeId>) {
+        for &member in members {
+            match self.get(member) {
+                TypeData::Intersection(nested) => self.collect_intersection_members(nested, out),
+                _ => out.push(member),
+            }
+        }
+    }
+
     /// Formats a canonical TypeId into human-readable type syntax.
     pub fn format_type(&self, ty: TypeId) -> String {
         match self.get(ty) {
@@ -3258,9 +3323,19 @@ impl TypeStore {
             TypeData::StaticApplication { definition, arguments, .. } => format!(
                 "{}<{}>",
                 definition.name,
-                arguments.iter().map(|&argument| self.format_type(argument)).collect::<Vec<_>>().join(", ")
+                arguments
+                    .iter()
+                    .map(|argument| match argument {
+                        StaticArgument::Term(ty) => self.format_type(*ty),
+                        StaticArgument::RecordRow(row) => format!("{row:?}"),
+                        StaticArgument::DynamicType => "Dynamic".to_string(),
+                        StaticArgument::Value(value) => self.format_value(*value),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             TypeData::Union(types) => types.iter().map(|&t| self.format_type(t)).collect::<Vec<_>>().join(" | "),
+            TypeData::Intersection(types) => types.iter().map(|&t| self.format_type(t)).collect::<Vec<_>>().join(" & "),
             TypeData::Tuple(tuple) => {
                 let mut parts = Vec::new();
                 for elem in tuple.elements.iter() {
@@ -3647,8 +3722,10 @@ impl TypeStore {
                         .iter()
                         .any(|argument| argument.as_type_id().is_some_and(|a| self.contains_type_parameter(a, target)))
             }
-            TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&argument| self.contains_type_parameter(argument, target)),
-            TypeData::Union(members) => members.iter().any(|&m| self.contains_type_parameter(m, target)),
+            TypeData::StaticApplication { arguments, .. } => arguments
+                .iter()
+                .any(|argument| argument.as_type_id().is_some_and(|a| self.contains_type_parameter(a, target))),
+            TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| self.contains_type_parameter(m, target)),
             TypeData::Tuple(tuple) => {
                 tuple.elements.iter().any(|e| self.contains_type_parameter(e.ty, target))
                     || match tuple.positional_remainder {
@@ -3751,8 +3828,10 @@ impl TypeStore {
                         .iter()
                         .any(|argument| argument.as_type_id().is_some_and(|a| self.contains_any_type_parameter(a)))
             }
-            TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&argument| self.contains_any_type_parameter(argument)),
-            TypeData::Union(members) => members.iter().any(|&m| self.contains_any_type_parameter(m)),
+            TypeData::StaticApplication { arguments, .. } => arguments
+                .iter()
+                .any(|argument| argument.as_type_id().is_some_and(|a| self.contains_any_type_parameter(a))),
+            TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| self.contains_any_type_parameter(m)),
             TypeData::Tuple(tuple) => {
                 tuple.elements.iter().any(|e| self.contains_any_type_parameter(e.ty))
                     || match tuple.positional_remainder {
@@ -4262,14 +4341,23 @@ mod tests {
             None,
         );
         let form = store.type_lambda(lambda);
-        let field = |name, ty, presence| RecordTypeField { key: FieldKey::symbol(name), ty, presence };
+        let field = |name, ty, presence| RecordTypeField {
+            key: FieldKey::symbol(name),
+            ty,
+            presence,
+        };
         let id = field("id", int, StructuralMemberPresence::Required);
         let z = field("z", int, StructuralMemberPresence::Required);
         let a = field("a", string, StructuralMemberPresence::Optional);
         let row = store.record_row_checked(vec![z.clone(), a.clone()], RecordRowTail::Closed).unwrap();
         let expected = store.record_row_type_checked(vec![id.clone(), a, z], RecordRowTail::Closed).unwrap();
 
-        assert_eq!(store.apply_static_form(form, &[StaticArgument::Term(int), StaticArgument::RecordRow(row)]).unwrap(), expected);
+        assert_eq!(
+            store
+                .apply_static_form(form, &[StaticArgument::Term(int), StaticArgument::RecordRow(row)])
+                .unwrap(),
+            expected
+        );
         let partial = store.apply_type_form(form, &[int]).unwrap();
         assert_eq!(store.apply_static_form(partial, &[StaticArgument::RecordRow(row)]).unwrap(), expected);
 
@@ -4278,10 +4366,17 @@ mod tests {
         assert_eq!(store.apply_static_form(partial, &[StaticArgument::RecordRow(empty)]).unwrap(), prefix);
 
         let duplicate = store.record_row_checked(vec![id], RecordRowTail::Closed).unwrap();
-        assert!(matches!(store.apply_static_form(partial, &[StaticArgument::RecordRow(duplicate)]), Err(TypeApplicationError::MalformedLambda)));
+        assert!(matches!(
+            store.apply_static_form(partial, &[StaticArgument::RecordRow(duplicate)]),
+            Err(TypeApplicationError::MalformedLambda)
+        ));
         assert!(matches!(
             store.apply_static_form(partial, &[StaticArgument::Term(expected)]),
-            Err(TypeApplicationError::ArgumentKindMismatch { expected: KindId::RECORD_ROW, actual: KindId::TYPE, .. })
+            Err(TypeApplicationError::ArgumentKindMismatch {
+                expected: KindId::RECORD_ROW,
+                actual: KindId::TYPE,
+                ..
+            })
         ));
     }
 

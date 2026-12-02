@@ -546,11 +546,20 @@ fn legacy_constructor_as_type_is_rejected_without_signature_cycle() {
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
-    assert!(result.snapshot.all_diagnostics().any(|diagnostic| {
-        diagnostic.code == DiagnosticCode::AnnotationUnresolved
-            && diagnostic.message.contains("exact enum case syntax")
-    }), "legacy constructor syntax must be rejected: {:?}", result.snapshot.diagnostics);
-    assert!(!result.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle));
+    assert!(
+        result
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| { diagnostic.code == DiagnosticCode::AnnotationUnresolved && diagnostic.message.contains("exact enum case syntax") }),
+        "legacy constructor syntax must be rejected: {:?}",
+        result.snapshot.diagnostics
+    );
+    assert!(
+        !result
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle)
+    );
     let domain = StaticDomainDeclarationId::Nominal(DeclarationId::new(module.clone(), "Shape".into()));
     assert!(!result.snapshot.static_case_catalogs.contains_key(&domain));
     assert!(!result.snapshot.type_aliases.contains_key(&DeclarationId::new(module, "Alias".into())));
@@ -566,13 +575,24 @@ fn legacy_associated_generic_constructor_as_type_is_rejected_without_signature_c
     let result = SemanticWorkspaceSession::new()
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");
-    assert!(result.snapshot.all_diagnostics().any(|diagnostic| {
-        diagnostic.code == DiagnosticCode::AnnotationUnresolved
-            && diagnostic.message.contains("exact enum case syntax")
-    }), "legacy constructor syntax must be rejected: {:?}", result.snapshot.diagnostics);
-    assert!(!result.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle));
+    assert!(
+        result
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| { diagnostic.code == DiagnosticCode::AnnotationUnresolved && diagnostic.message.contains("exact enum case syntax") }),
+        "legacy constructor syntax must be rejected: {:?}",
+        result.snapshot.diagnostics
+    );
+    assert!(
+        !result
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::TypeSignatureCycle)
+    );
     let domain = StaticDomainDeclarationId::Associated(AssociatedStaticDomainDeclarationId::new(
-        DeclarationId::new(module.clone(), "Container".into()), "State"));
+        DeclarationId::new(module.clone(), "Container".into()),
+        "State",
+    ));
     assert!(!result.snapshot.static_case_catalogs.contains_key(&domain));
     assert!(!result.snapshot.type_aliases.contains_key(&DeclarationId::new(module, "Alias".into())));
 }
@@ -665,13 +685,18 @@ fn editing_consumer_preserves_unchanged_provider_data_capability() {
         .apply_module_mutations([overlay(&provider_path, provider, 1), overlay(&consumer_path, &consumer(1), 1)])
         .expect("initial analysis");
     assert!(!initial.snapshot.has_errors(), "{:?}", initial.snapshot.diagnostics);
-    let updated = session.apply_module_mutations([overlay(&consumer_path, &consumer(2), 2)]).expect("warm analysis");
+    let updated = session
+        .apply_module_mutations([overlay(&consumer_path, &consumer(2), 2)])
+        .expect("warm analysis");
     let cold = SemanticWorkspaceSession::new()
         .apply_module_mutations([overlay(&provider_path, provider, 1), overlay(&consumer_path, &consumer(2), 1)])
         .expect("cold analysis");
     for snapshot in [&updated.snapshot, &cold.snapshot] {
         let provider = snapshot.module_for_display_path(&provider_path).expect("provider module");
-        for (name, capability) in [("Sample", AlgebraicStaticCapability::DeclaredConst), ("RuntimeOnly", AlgebraicStaticCapability::RuntimeOnly)] {
+        for (name, capability) in [
+            ("Sample", AlgebraicStaticCapability::DeclaredConst),
+            ("RuntimeOnly", AlgebraicStaticCapability::RuntimeOnly),
+        ] {
             let declaration = DeclarationId::new(provider.clone(), name.into());
             assert_eq!(snapshot.declarations.algebraic_static_capability(&declaration), Some(capability), "{name}");
         }
@@ -699,23 +724,27 @@ fn associated_data_type_alias_selects_nominal_not_case_value() {
     let alias = DeclarationId::new(module.clone(), "Initial".into());
     let start = VariantId::new(state.clone(), Selector::getter("Start").unwrap());
     let domain = StaticDomainDeclarationId::Associated(AssociatedStaticDomainDeclarationId::new(
-        DeclarationId::new(module.clone(), "Parser".into()), "State"));
-    assert_eq!(first.snapshot.type_aliases.get(&alias).expect("nominal alias").form,
-        first.snapshot.declarations.form(&state).expect("associated nominal form"));
+        DeclarationId::new(module.clone(), "Parser".into()),
+        "State",
+    ));
+    assert_eq!(
+        first.snapshot.type_aliases.get(&alias).expect("nominal alias").form,
+        first.snapshot.declarations.form(&state).expect("associated nominal form")
+    );
     assert!(first.snapshot.enum_semantics.variant_info(&start).is_some());
     assert!(!first.snapshot.static_case_catalogs.contains_key(&domain));
 
     let updated = session.update(single_module_input(module.clone(), after, 2)).expect("updated analysis");
-    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, after, 1)).expect("cold analysis");
+    let cold = SemanticWorkspaceSession::new()
+        .update(single_module_input(module, after, 1))
+        .expect("cold analysis");
     for snapshot in [&updated.snapshot, &cold.snapshot] {
         assert!(snapshot.has_errors(), "a bare case value is not a proper type");
         assert!(!snapshot.type_aliases.contains_key(&alias));
         assert!(snapshot.enum_semantics.variant_info(&start).is_some());
         assert!(!snapshot.static_case_catalogs.contains_key(&domain));
     }
-    let codes = |snapshot: &telos_semantic::SemanticSnapshot| {
-        snapshot.all_diagnostics().map(|diagnostic| diagnostic.code).collect::<Vec<_>>()
-    };
+    let codes = |snapshot: &telos_semantic::SemanticSnapshot| snapshot.all_diagnostics().map(|diagnostic| diagnostic.code).collect::<Vec<_>>();
     assert_eq!(codes(&updated.snapshot), codes(&cold.snapshot));
     assert!(first.snapshot.type_aliases.contains_key(&alias), "old snapshot retains the valid nominal alias");
 }
@@ -911,7 +940,10 @@ fn associated_data_case_edit_invalidates_and_matches_cold_analysis() {
     assert!(updated.snapshot.enum_semantics.variant_info(&parsed).is_none());
     assert!(updated.snapshot.enum_semantics.variant_info(&ready).is_some());
     assert!(first.snapshot.enum_semantics.variant_info(&ready).is_none());
-    assert_ne!(first.snapshot.associated_surfaces.surfaces.get(&state), updated.snapshot.associated_surfaces.surfaces.get(&state));
+    assert_ne!(
+        first.snapshot.associated_surfaces.surfaces.get(&state),
+        updated.snapshot.associated_surfaces.surfaces.get(&state)
+    );
     assert_eq!(
         first_keep.signature,
         updated.snapshot.type_member_declarations.get(&keep).expect("Keep product").signature
@@ -966,34 +998,50 @@ fn assert_associated_data_payload_edit(owner: &str, before: &str, after: &str, h
     assert!(!initial.snapshot.has_errors(), "initial diagnostics: {:?}", initial.snapshot.diagnostics);
     let updated = incremental.update(single_module_input(module.clone(), &source_b, 2)).expect("updated analysis");
     assert!(!updated.snapshot.has_errors(), "updated diagnostics: {:?}", updated.snapshot.diagnostics);
-    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, &source_b, 1)).expect("cold analysis");
+    let cold = SemanticWorkspaceSession::new()
+        .update(single_module_input(module, &source_b, 1))
+        .expect("cold analysis");
     assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
 
-    for (snapshot, expected) in [
-        (&initial.snapshot, &shape),
-        (&updated.snapshot, &other),
-        (&cold.snapshot, &other),
-    ] {
+    for (snapshot, expected) in [(&initial.snapshot, &shape), (&updated.snapshot, &other), (&cold.snapshot, &other)] {
         let info = snapshot.enum_semantics.enum_info(&state).expect("nominal associated data");
         assert!(info.variants.contains(&value));
-        let signature = snapshot.enum_semantics.variant_info(&value).expect("Value variant")
-            .constructor.as_ref().expect("Value constructor");
+        let signature = snapshot
+            .enum_semantics
+            .variant_info(&value)
+            .expect("Value variant")
+            .constructor
+            .as_ref()
+            .expect("Value constructor");
         assert_eq!(signature.parameters.len(), 1);
         let expected_type = snapshot.declarations.form(expected).expect("payload type");
         assert_eq!(signature.parameters[0].declared_type.canonical_type(), Some(expected_type));
         if has_sibling {
-            let sibling = snapshot.enum_semantics.variant_info(&stay).expect("Stay variant")
-                .constructor.as_ref().expect("Stay constructor");
+            let sibling = snapshot
+                .enum_semantics
+                .variant_info(&stay)
+                .expect("Stay variant")
+                .constructor
+                .as_ref()
+                .expect("Stay constructor");
             assert_eq!(sibling.parameters[0].declared_type.canonical_type(), snapshot.declarations.form(&shape));
         }
         assert!(!snapshot.static_case_catalogs.contains_key(&obsolete_domain));
     }
     // A payload edit changes constructor authority, not case membership.
-    assert_eq!(initial.snapshot.associated_surfaces.surfaces.get(&state), updated.snapshot.associated_surfaces.surfaces.get(&state));
-    assert_eq!(updated.snapshot.associated_surfaces.surfaces.get(&state), cold.snapshot.associated_surfaces.surfaces.get(&state));
-    assert_eq!(initial.snapshot.associated_surfaces.surfaces.get(&parent), updated.snapshot.associated_surfaces.surfaces.get(&parent));
+    assert_eq!(
+        initial.snapshot.associated_surfaces.surfaces.get(&state),
+        updated.snapshot.associated_surfaces.surfaces.get(&state)
+    );
+    assert_eq!(
+        updated.snapshot.associated_surfaces.surfaces.get(&state),
+        cold.snapshot.associated_surfaces.surfaces.get(&state)
+    );
+    assert_eq!(
+        initial.snapshot.associated_surfaces.surfaces.get(&parent),
+        updated.snapshot.associated_surfaces.surfaces.get(&parent)
+    );
 }
-
 
 #[test]
 fn associated_data_payload_tracks_generic_owner_kind_edit_with_cold_parity() {
@@ -1012,7 +1060,9 @@ fn associated_data_payload_tracks_generic_owner_kind_edit_with_cold_parity() {
     let mut incremental = SemanticWorkspaceSession::new();
     let initial = incremental.update(single_module_input(module.clone(), before, 1)).expect("initial analysis");
     let updated = incremental.update(single_module_input(module.clone(), after, 2)).expect("updated analysis");
-    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, after, 1)).expect("cold analysis");
+    let cold = SemanticWorkspaceSession::new()
+        .update(single_module_input(module, after, 1))
+        .expect("cold analysis");
 
     let mut parameters = Vec::new();
     let mut payloads = Vec::new();
@@ -1025,8 +1075,13 @@ fn associated_data_payload_tracks_generic_owner_kind_edit_with_cold_parity() {
         assert_eq!(snapshot.store.type_parameter(parameter).kind != KindId::TYPE, higher_kinded);
         let info = snapshot.enum_semantics.enum_info(&state).expect("associated enum");
         assert_eq!(info.generic_signature.as_ref(), Some(nested));
-        let constructor = snapshot.enum_semantics.variant_info(&case).expect("Box variant")
-            .constructor.as_ref().expect("Box constructor");
+        let constructor = snapshot
+            .enum_semantics
+            .variant_info(&case)
+            .expect("Box variant")
+            .constructor
+            .as_ref()
+            .expect("Box constructor");
         let payload = constructor.parameters[0].declared_type.canonical_type().expect("checked payload");
         assert_eq!(snapshot.store.kind_of(payload), KindId::TYPE);
         if !higher_kinded {
@@ -1059,12 +1114,18 @@ fn associated_data_value_parameter_is_not_a_payload_type() {
     let repaired = "const data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: Shape) } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let initial = session.update(single_module_input(module.clone(), invalid, 1)).expect("invalid analysis");
-    assert!(initial.snapshot.all_diagnostics().any(|diagnostic| {
-        diagnostic.code == DiagnosticCode::KindExpectedType
-            && diagnostic.message.contains("static value parameter")
-    }), "a value classified by Shape cannot be used as a proper payload type: {:?}", initial.snapshot.diagnostics);
+    assert!(
+        initial
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| { diagnostic.code == DiagnosticCode::KindExpectedType && diagnostic.message.contains("static value parameter") }),
+        "a value classified by Shape cannot be used as a proper payload type: {:?}",
+        initial.snapshot.diagnostics
+    );
     let updated = session.update(single_module_input(module.clone(), repaired, 2)).expect("repaired analysis");
-    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, repaired, 1)).expect("cold analysis");
+    let cold = SemanticWorkspaceSession::new()
+        .update(single_module_input(module, repaired, 1))
+        .expect("cold analysis");
 
     for snapshot in [&updated.snapshot, &cold.snapshot] {
         assert!(!snapshot.has_errors(), "the value binder itself is legal: {:?}", snapshot.diagnostics);
@@ -1084,11 +1145,17 @@ fn associated_data_value_parameter_is_not_a_tuple_element_type() {
 
     let module = module();
     let source = "const data Shape { Scalar }\nclass Container<S: Shape> { data State { Box(_ value: (S, Int)) } }\n";
-    let result = SemanticWorkspaceSession::new().update(single_module_input(module, source, 1)).expect("semantic analysis");
-    assert!(result.snapshot.all_diagnostics().any(|diagnostic| {
-        diagnostic.code == DiagnosticCode::KindExpectedType
-            && diagnostic.message.contains("tuple element must be a proper type")
-    }), "structural type construction must not conceal a value parameter: {:?}", result.snapshot.diagnostics);
+    let result = SemanticWorkspaceSession::new()
+        .update(single_module_input(module, source, 1))
+        .expect("semantic analysis");
+    assert!(
+        result
+            .snapshot
+            .all_diagnostics()
+            .any(|diagnostic| { diagnostic.code == DiagnosticCode::KindExpectedType && diagnostic.message.contains("tuple element must be a proper type") }),
+        "structural type construction must not conceal a value parameter: {:?}",
+        result.snapshot.diagnostics
+    );
 }
 
 #[test]
@@ -1100,7 +1167,6 @@ fn inherent_impl_data_payload_edit_invalidates_and_matches_cold_analysis() {
         false,
     );
 }
-
 
 #[test]
 fn test_incremental_tuple_at_edit_matches_cold_session() {

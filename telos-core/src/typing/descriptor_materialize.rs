@@ -194,11 +194,7 @@ pub fn reify_type_constructor(vm: &mut VM, declaration: &StableDeclarationRef) -
     let loaded = if let Some(metadata) = vm.typing_registry.lookup_declaration_metadata(declaration) {
         vm.typing_registry.get_pool(metadata.pool).cloned().ok_or(MaterializeError::MissingMetadata)?
     } else {
-        vm.typing_registry
-            .pools()
-            .last()
-            .cloned()
-            .ok_or(MaterializeError::MissingMetadata)?
+        vm.typing_registry.pools().last().cloned().ok_or(MaterializeError::MissingMetadata)?
     };
     let rooted = vm.stack.len();
     let result = Materializer {
@@ -424,6 +420,7 @@ enum RuntimePlan {
     Tuple(Vec<RuntimePlan>),
     Pack(PackShapePlan<RuntimePlan>),
     Union(Vec<RuntimePlan>),
+    Intersection(Vec<RuntimePlan>),
     Record {
         fields: Vec<(FieldKeyRef, RuntimePlan, PresencePlan)>,
         tail: RowTailPlan,
@@ -471,6 +468,9 @@ fn runtime_plan_with_binder(
                         Ok(RuntimePlan::Generated(class))
                     }
                 }
+                RuntimeOverlayTypeNode::ExactCase { .. } => Err(MaterializeError::UnsupportedRuntimeType(
+                    "exact-case receiver evidence has no public runtime type descriptor yet".into(),
+                )),
                 RuntimeOverlayTypeNode::Applied { origin, arguments } => {
                     let origin = runtime_plan_with_binder(vm, origin, binder_owner, next)?;
                     let (head, is_trait, origin_arguments_empty) = match origin {
@@ -521,6 +521,12 @@ fn runtime_plan_with_binder(
                     .map(|member| runtime_plan_with_binder(vm, member, binder_owner, next))
                     .collect::<Outcome<Vec<_>>>()
                     .map(RuntimePlan::Union),
+                RuntimeOverlayTypeNode::Intersection(members) => members
+                    .iter()
+                    .copied()
+                    .map(|member| runtime_plan_with_binder(vm, member, binder_owner, next))
+                    .collect::<Outcome<Vec<_>>>()
+                    .map(RuntimePlan::Intersection),
                 RuntimeOverlayTypeNode::Tuple(elements) => {
                     if elements.iter().any(|element| element.label.is_some()) {
                         return Err(MaterializeError::UnsupportedRuntimeType(
@@ -622,6 +628,12 @@ fn runtime_plan_with_binder(
                 RuntimeOverlayTypeNode::SurfaceSelf(_) => Err(MaterializeError::UnsupportedRuntimeType(
                     "recursive surface self reference has no canonical TypeDescriptor case".into(),
                 )),
+                RuntimeOverlayTypeNode::OpenTuple { .. } => Err(MaterializeError::UnsupportedRuntimeType(
+                    "open runtime tuple descriptors have no canonical TypeDescriptor case".into(),
+                )),
+                RuntimeOverlayTypeNode::AnonymousRecord { .. } => Err(MaterializeError::UnsupportedRuntimeType(
+                    "open runtime record descriptors have no canonical TypeDescriptor case".into(),
+                )),
             }
         }
     }
@@ -671,9 +683,13 @@ fn plan_runtime_base_node_with_binder(
                     };
                     if is_meta_declaration(declaration) {
                         return match arguments.as_ref() {
-                            [StaticArgumentRef::Term(instance)] => {
-                                Ok(RuntimePlan::Meta(Box::new(plan_runtime_base_node_with_binder(vm, pool, *instance, binder_owner, next)?)))
-                            }
+                            [StaticArgumentRef::Term(instance)] => Ok(RuntimePlan::Meta(Box::new(plan_runtime_base_node_with_binder(
+                                vm,
+                                pool,
+                                *instance,
+                                binder_owner,
+                                next,
+                            )?))),
                             _ => Err(ReifyBlock::MalformedMeta(node).into()),
                         };
                     }
@@ -686,9 +702,7 @@ fn plan_runtime_base_node_with_binder(
                     let mut planned = Vec::with_capacity(arguments.len());
                     for argument in arguments.iter() {
                         match argument {
-                            StaticArgumentRef::Term(term) => {
-                                planned.push(plan_runtime_base_node_with_binder(vm, pool, *term, binder_owner, next)?)
-                            }
+                            StaticArgumentRef::Term(term) => planned.push(plan_runtime_base_node_with_binder(vm, pool, *term, binder_owner, next)?),
                             StaticArgumentRef::DynamicType => return Err(ReifyBlock::DynamicArgument.into()),
                             StaticArgumentRef::RecordRow(row) => {
                                 let tail = match (&row.tail, &row.remainder) {
@@ -733,6 +747,11 @@ fn plan_runtime_base_node_with_binder(
                     .map(|member| plan_runtime_base_node_with_binder(vm, pool, *member, binder_owner, next))
                     .collect::<Outcome<Vec<_>>>()
                     .map(RuntimePlan::Union),
+                TypeNode::Intersection(members) => members
+                    .iter()
+                    .map(|member| plan_runtime_base_node_with_binder(vm, pool, *member, binder_owner, next))
+                    .collect::<Outcome<Vec<_>>>()
+                    .map(RuntimePlan::Intersection),
                 TypeNode::Tuple(elements) => {
                     let mut plans = Vec::with_capacity(elements.len());
                     for element in elements.iter() {
@@ -752,10 +771,7 @@ fn plan_runtime_base_node_with_binder(
                         if entry.presence != StructuralMemberPresenceRef::Required {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement).into());
                         }
-                        elements.push((
-                            entry.label.clone(),
-                            plan_runtime_base_node_with_binder(vm, pool, entry.ty, binder_owner, next)?,
-                        ));
+                        elements.push((entry.label.clone(), plan_runtime_base_node_with_binder(vm, pool, entry.ty, binder_owner, next)?));
                     }
                     Ok(RuntimePlan::Pack(PackShapePlan {
                         elements,
@@ -827,13 +843,7 @@ fn plan_runtime_base_node_with_binder(
                     }
                     Ok(RuntimePlan::Callable {
                         parameters,
-                        result: Box::new(plan_runtime_base_node_with_binder(
-                            vm,
-                            pool,
-                            callable.return_type,
-                            binder_owner,
-                            next,
-                        )?),
+                        result: Box::new(plan_runtime_base_node_with_binder(vm, pool, callable.return_type, binder_owner, next)?),
                     })
                 }
                 _ => Err(ReifyBlock::Unsupported(UnsupportedForm::Node("Surface")).into()),
@@ -853,8 +863,8 @@ fn plan_specialized_callable_signature(
     receiver_type: RuntimeTypeRef,
 ) -> Outcome<CallableSignaturePlan> {
     use crate::typing::descriptor_plan::{
-        BoundPlan, CallableSignaturePlan, GenericParameterPlan, RestContractPlan, RestKindPlan, SignatureParameterPlan, VariancePlan,
-        plan_kind_node, plan_rest_lane_type_node_with_binder,
+        BoundPlan, CallableSignaturePlan, GenericParameterPlan, RestContractPlan, RestKindPlan, SignatureParameterPlan, VariancePlan, plan_kind_node,
+        plan_rest_lane_type_node_with_binder,
     };
     use crate::typing::environment::instantiate_type_preserving_unbound;
     use telos_type_meta::declaration::{CallableParameterRoleRef, RestContractRef, RestModeRef, StaticCallContractRef};
@@ -888,13 +898,7 @@ fn plan_specialized_callable_signature(
             pool: handle.pool,
             node: *form,
         };
-        let instantiated = instantiate_type_preserving_unbound(
-            raw,
-            &spec.type_env,
-            &mut vm.runtime_typing_context,
-            &vm.typing_registry,
-        )
-        .unwrap_or(raw);
+        let instantiated = instantiate_type_preserving_unbound(raw, &spec.type_env, &mut vm.runtime_typing_context, &vm.typing_registry).unwrap_or(raw);
         plan_runtime_to_descriptor(vm, instantiated)
     };
 
@@ -934,29 +938,16 @@ fn plan_specialized_callable_signature(
                         pool: handle.pool,
                         node: *upper,
                     };
-                    let upper_inst = instantiate_type_preserving_unbound(
-                        upper_raw,
-                        &spec.type_env,
-                        &mut vm.runtime_typing_context,
-                        &vm.typing_registry,
-                    )
-                    .unwrap_or(upper_raw);
+                    let upper_inst = instantiate_type_preserving_unbound(upper_raw, &spec.type_env, &mut vm.runtime_typing_context, &vm.typing_registry)
+                        .unwrap_or(upper_raw);
                     (*lower, BoundPlan::Subtype(plan_runtime_to_descriptor(vm, upper_inst)?))
                 }
                 GenericConstraintRef::Conforms { subject, trait_application } => {
                     let mut planned_args = Vec::with_capacity(trait_application.arguments.len());
                     for &arg in trait_application.arguments.iter() {
-                        let arg_raw = RuntimeTypeRef::Base {
-                            pool: handle.pool,
-                            node: arg,
-                        };
-                        let arg_inst = instantiate_type_preserving_unbound(
-                            arg_raw,
-                            &spec.type_env,
-                            &mut vm.runtime_typing_context,
-                            &vm.typing_registry,
-                        )
-                        .unwrap_or(arg_raw);
+                        let arg_raw = RuntimeTypeRef::Base { pool: handle.pool, node: arg };
+                        let arg_inst = instantiate_type_preserving_unbound(arg_raw, &spec.type_env, &mut vm.runtime_typing_context, &vm.typing_registry)
+                            .unwrap_or(arg_raw);
                         planned_args.push(plan_runtime_to_descriptor(vm, arg_inst)?);
                     }
                     (
@@ -971,11 +962,7 @@ fn plan_specialized_callable_signature(
                     return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape).into());
                 }
             };
-            let subject_form = &bundle
-                .types
-                .get(subject.0 as usize)
-                .ok_or(ReifyBlock::DanglingNode(subject))?
-                .form;
+            let subject_form = &bundle.types.get(subject.0 as usize).ok_or(ReifyBlock::DanglingNode(subject))?.form;
             let TypeNode::Parameter(subject) = subject_form else {
                 return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape).into());
             };
@@ -990,10 +977,7 @@ fn plan_specialized_callable_signature(
 
     let mut parameters = Vec::with_capacity(record.parameters.len());
     for parameter in record.parameters.iter() {
-        let role = parameter
-            .role
-            .as_ref()
-            .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableParameterRole))?;
+        let role = parameter.role.as_ref().ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableParameterRole))?;
         let planned = match role {
             CallableParameterRoleRef::Positional => SignatureParameterPlan::Positional(plan_slot_specialized(vm, &parameter.ty)?),
             CallableParameterRoleRef::Labeled => {
@@ -1024,13 +1008,8 @@ fn plan_specialized_callable_signature(
                             pool: handle.pool,
                             node: *node,
                         };
-                        let instantiated = instantiate_type_preserving_unbound(
-                            raw,
-                            &spec.type_env,
-                            &mut vm.runtime_typing_context,
-                            &vm.typing_registry,
-                        )
-                        .unwrap_or(raw);
+                        let instantiated =
+                            instantiate_type_preserving_unbound(raw, &spec.type_env, &mut vm.runtime_typing_context, &vm.typing_registry).unwrap_or(raw);
                         match instantiated {
                             RuntimeTypeRef::Base { pool, node } => {
                                 let target_bundle = &vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?.bundle;
@@ -1070,11 +1049,7 @@ fn plan_specialized_callable_signature(
     })
 }
 
-fn vm_plan_helper(
-    vm: &VM,
-    handle: RuntimeTypeRef,
-    binder_owner: Option<&telos_type_meta::generic::StableTypeParameterOwnerRef>,
-) -> Outcome<RuntimePlan> {
+fn vm_plan_helper(vm: &VM, handle: RuntimeTypeRef, binder_owner: Option<&telos_type_meta::generic::StableTypeParameterOwnerRef>) -> Outcome<RuntimePlan> {
     runtime_plan_with_binder(vm, handle, binder_owner, 0)
 }
 
@@ -1110,6 +1085,9 @@ fn runtime_plan_to_descriptor(plan: RuntimePlan) -> Outcome<DescriptorPlan> {
             },
         })),
         RuntimePlan::Union(items) => Ok(DescriptorPlan::Union(
+            items.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?,
+        )),
+        RuntimePlan::Intersection(items) => Ok(DescriptorPlan::Intersection(
             items.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?,
         )),
         RuntimePlan::Record { fields, tail } => Ok(DescriptorPlan::Record {
@@ -1274,6 +1252,10 @@ impl Materializer<'_> {
                 let members = self.runtime_descriptors(members)?;
                 self.variant(owner, "Union", vec![members])
             }
+            RuntimePlan::Intersection(members) => {
+                let members = self.runtime_descriptors(members)?;
+                self.variant(owner, "Intersection", vec![members])
+            }
             RuntimePlan::Record { fields, tail } => {
                 let row = self.runtime_record_row(fields, *tail)?;
                 self.variant(owner, "Record", vec![row])
@@ -1427,6 +1409,10 @@ impl Materializer<'_> {
             DescriptorPlan::Union(members) => {
                 let members = self.descriptors(members)?;
                 self.variant(owner, "Union", vec![members])
+            }
+            DescriptorPlan::Intersection(members) => {
+                let members = self.descriptors(members)?;
+                self.variant(owner, "Intersection", vec![members])
             }
             DescriptorPlan::Record { fields, tail } => {
                 let row = self.record_row(fields, *tail)?;
@@ -1756,19 +1742,19 @@ impl Materializer<'_> {
             }
         };
 
-        let mut overlay = self.vm.runtime_typing_context.overlay.clone();
-        let mut overlay_modified = false;
+        let mut overlay = self.vm.runtime_typing_context.overlay.type_transaction();
 
         let mut supertrait_specs: Vec<(StableDeclarationRef, Vec<RuntimeTypeRef>)> = Vec::new();
-        let mut param_specs: Vec<(Box<str>, KindPlan, VariancePlan, Vec<(bool, Option<RuntimeTypeRef>, Option<(StableDeclarationRef, Vec<RuntimeTypeRef>)>)>)> =
-            Vec::new();
+        let mut param_specs: Vec<(
+            Box<str>,
+            KindPlan,
+            VariancePlan,
+            Vec<(bool, Option<RuntimeTypeRef>, Option<(StableDeclarationRef, Vec<RuntimeTypeRef>)>)>,
+        )> = Vec::new();
 
         {
-            let adapter = crate::typing::relation::RuntimeTypes::from_snapshot(
-                &self.vm.runtime_typing_context,
-                &self.vm.typing_registry,
-                Some(snapshot.as_ref()),
-            );
+            let adapter =
+                crate::typing::relation::RuntimeTypes::from_snapshot(&self.vm.runtime_typing_context, &self.vm.typing_registry, Some(snapshot.as_ref()));
 
             if let Some(surface) = surface.as_ref() {
                 for supertrait in surface.direct_supertraits.iter() {
@@ -1778,7 +1764,7 @@ impl Materializer<'_> {
                         let Some(arg_ref) = adapter.to_runtime_type_ref(&mut overlay, arg_id) else {
                             return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))));
                         };
-                        overlay_modified = true;
+
                         st_args.push(arg_ref);
                     }
                     supertrait_specs.push((st_decl, st_args));
@@ -1816,7 +1802,7 @@ impl Materializer<'_> {
                                     let Some(upper_ref) = adapter.to_runtime_type_ref(&mut overlay, *upper_id) else {
                                         return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))));
                                     };
-                                    overlay_modified = true;
+
                                     bounds.push((false, Some(upper_ref), None));
                                 }
                             }
@@ -1830,7 +1816,7 @@ impl Materializer<'_> {
                                         let Some(arg_ref) = adapter.to_runtime_type_ref(&mut overlay, arg_id) else {
                                             return Err(MaterializeError::Blocked(Box::new(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))));
                                         };
-                                        overlay_modified = true;
+
                                         bound_args.push(arg_ref);
                                     }
                                     bounds.push((true, None, Some((bound_decl, bound_args))));
@@ -1844,9 +1830,8 @@ impl Materializer<'_> {
             }
         }
 
-        if overlay_modified {
-            self.vm.runtime_typing_context.overlay = overlay;
-        }
+        let delta = overlay.finish();
+        self.vm.runtime_typing_context.overlay.commit_type_delta(delta);
 
         let mut supertrait_values = Vec::with_capacity(supertrait_specs.len());
         for (st_decl, st_args) in supertrait_specs {

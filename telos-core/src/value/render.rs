@@ -23,7 +23,7 @@ impl Value {
         if self.is_uninitialized_binding() {
             panic!("uninitialized binding reached user string conversion");
         }
-        if self.is_some() {
+        if vm.is_some_value(*self) {
             return render_option(*self, vm, false);
         }
         if self.is_nil() {
@@ -77,6 +77,8 @@ impl Value {
                 }
                 Object::ArrayLiteralBuilder(_) => "<array-builder>".to_string(),
                 Object::Vector(vector) => format!("Vector({:?})", vector.elements()),
+                Object::FrozenStorage(storage) => format!("FrozenStorage({:?})", storage.elements()),
+                Object::BoundedStorage(storage) => format!("BoundedStorage({:?})", storage.elements()),
                 Object::Buffer(buffer) => {
                     let parts: Vec<String> = buffer.elements().iter().map(|value| value.to_string(vm)).collect();
                     format!("Buffer([{}], capacity: {})", parts.join(", "), buffer.capacity())
@@ -208,7 +210,7 @@ impl Value {
         if self.is_uninitialized_binding() {
             panic!("uninitialized binding reached user print representation");
         }
-        if self.is_some() {
+        if vm.is_some_value(*self) {
             return render_option(*self, vm, true);
         }
         if self.is_nil() {
@@ -263,6 +265,8 @@ impl Value {
                 Object::Array(_) => "<array>".to_string(),
                 Object::Vector(_) => "<vector>".to_string(),
                 Object::Buffer(_) => "<buffer>".to_string(),
+                Object::BoundedStorage(_) => "<bounded storage>".to_string(),
+                Object::FrozenStorage(_) => "<frozen storage>".to_string(),
                 Object::Slice(_) => "<slice>".to_string(),
                 Object::ArrayLiteralBuilder(_) => "<array-builder>".to_string(),
                 Object::Bytes(_) => "<bytes>".to_string(),
@@ -300,6 +304,7 @@ impl Value {
                 Object::AttributeLayoutSlot(slot) => format!("<layout slot @{}:{}>", slot.application.name, slot.key),
                 Object::StorageCell(_) => "<storage cell>".to_string(),
                 Object::AdtCase(_) => "<case>".to_string(),
+                Object::OptionSome(_) => render_option(*self, vm, true),
                 Object::AssociatedFamily(_) => "<associated family>".to_string(),
                 Object::Data(data) => {
                     if let Some(desc) = vm.data_registry.descriptor(data.descriptor) {
@@ -395,20 +400,34 @@ impl Display for Value {
     }
 }
 
-fn render_option(value: Value, vm: &VM, debug: bool) -> String {
-    let depth = value.option_depth();
-    let base = value.without_some_wrappers();
-    let inner = if debug { base.to_debug(vm) } else { base.to_string(vm) };
+fn render_option(mut value: Value, vm: &VM, debug: bool) -> String {
+    let mut depth: u64 = 0;
+    loop {
+        if value.is_some() {
+            depth = depth.saturating_add(u64::from(value.option_depth()));
+            value = value.without_some_wrappers();
+            continue;
+        }
+        if let Some(id) = value.as_obj()
+            && let Object::OptionSome(opt) = vm.heap.get(id)
+        {
+            depth = depth.saturating_add(1);
+            value = opt.payload;
+            continue;
+        }
+        break;
+    }
+    let inner = if debug { value.to_debug(vm) } else { value.to_string(vm) };
 
     let depth_usize = usize::try_from(depth).unwrap_or(usize::MAX);
     let extra = depth_usize.saturating_mul(6);
     let mut out = String::with_capacity(inner.len().saturating_add(extra));
 
-    for _ in 0..depth {
+    for _ in 0..depth_usize {
         out.push_str("Some(");
     }
     out.push_str(&inner);
-    for _ in 0..depth {
+    for _ in 0..depth_usize {
         out.push(')');
     }
     out

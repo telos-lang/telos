@@ -23,19 +23,37 @@ use super::flow::predicate::{FlowPredicate, PredicateAuthority, TrustedFlowPredi
 use super::typed_expr::TypedExpression;
 use crate::checker::analysis_map::AnalysisMap;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
-use crate::identity::{DeclarationId, ExpressionId};
+use crate::identity::{BindingId, DeclarationId, ExpressionId};
 use crate::types::KindId;
 use crate::types::annotation::{TypeFormResolution, TypeFormationSite};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::{RecordRowId, SurfaceRowId, TypeId};
 use crate::types::outcome::RelationOutcome;
-use crate::types::relation::{self, TypeHierarchy};
+use crate::types::relation::TypeHierarchy;
 use crate::types::row::{AnonymousRecordRemainder, RecordRowTail, SurfaceRowTail};
 use crate::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData, TypeStore};
 use std::collections::HashSet;
-use telos_ast::ast::{Expr, TypeTestExpr, UnaryOp};
+use telos_ast::ast::{Expr, TypeAnnotation, TypeTestExpr, UnaryOp};
 use telos_common::range::SourceRange;
 use telos_modules::ModuleId;
+
+/// Checked membership target for `e is T` / `e is not T`.
+///
+/// Static type targets and runtime-selected `TestOf<B>` carriers are kept
+/// structurally distinct so no consumer can mistake a carrier's upper bound
+/// `B` for the exact runtime-denoted target.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum CheckedMembershipTarget {
+    /// A statically formed proper type target (`e is Int`, `e is T`).
+    StaticType(TypeId),
+    /// A runtime-selected `TestOf<B>` / `Meta<B>` lexical binding target (§4.4).
+    /// `upper_bound` is `B`, never the actual runtime-denoted target.
+    RuntimeBinding {
+        binding: BindingId,
+        carrier_type: TypeId,
+        upper_bound: TypeId,
+    },
+}
 
 /// Checked semantic product of one `is` / `is not` expression.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -46,15 +64,44 @@ pub struct TypeTestAnalysis {
     pub source_range: SourceRange,
     /// Static type of the subject, or `None` for an authorized `Dynamic` subject.
     pub subject_type: Option<TypeId>,
-    /// The formed proper target type.
-    pub target_type: TypeId,
+    /// The checked membership target (either a static proper type or a runtime carrier).
+    pub target: CheckedMembershipTarget,
     /// `true` for `is not`.
     pub negated: bool,
     /// Certified membership decision for the un-negated test.
     pub classification: TypeTestClassification,
 }
 
+/// Checked semantic product shared by refutable `name is T` patterns.
+/// Unlike [`TypeTestAnalysis`], this has no expression identity and is always
+/// the positive membership test represented by the pattern syntax.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct PatternTypeTestAnalysis {
+    pub subject_type: TypeId,
+    pub target_type: TypeId,
+    pub classification: TypeTestClassification,
+}
+
 impl TypeTestAnalysis {
+    /// Returns the exact static proper target type when this test targets a
+    /// static type form; returns `None` for runtime-selected carrier targets.
+    pub fn static_target_type(&self) -> Option<TypeId> {
+        match self.target {
+            CheckedMembershipTarget::StaticType(ty) => Some(ty),
+            CheckedMembershipTarget::RuntimeBinding { .. } => None,
+        }
+    }
+
+    /// Returns the static target type or the runtime carrier's checked proper
+    /// upper bound `B`. Callers must never treat an upper bound as an exact
+    /// static target.
+    pub fn upper_bound_type(&self) -> TypeId {
+        match self.target {
+            CheckedMembershipTarget::StaticType(ty) => ty,
+            CheckedMembershipTarget::RuntimeBinding { upper_bound, .. } => upper_bound,
+        }
+    }
+
     /// The observed Boolean when this test is statically decided, after
     /// applying `is not` negation.
     pub fn constant_result(&self) -> Option<bool> {
@@ -109,6 +156,16 @@ pub enum TypeTestRuntimeEvidence {
         /// Syntactic module containing the `is` / `is not` test (`VIEW-SITES`).
         viewer: ModuleId,
     },
+    /// Runtime-selected `TestOf<B>` / `Meta<B>` lexical binding target (§4.4).
+    /// Both subject and binding are evaluated once in left-to-right order;
+    /// runtime membership tests against the carrier's actual denotation and
+    /// validates it against `bound`.
+    RuntimeCarrier {
+        binding: BindingId,
+        carrier_type: TypeId,
+        bound: TypeId,
+        viewer: ModuleId,
+    },
 }
 
 /// Per-callable index of checked type tests.
@@ -135,25 +192,20 @@ pub(crate) fn synthesize_type_test(ctx: &mut CheckingContext<'_>, test: &TypeTes
     let expression = ctx.current_expression_id();
     let subject = analyze_expression(ctx, &test.subject, &ExpectedType::None);
 
+    // Runtime-selected `TestOf<B>` / `Meta<B>` lexical binding right operand
+    // (spec §4.4). A bare lexical value binding shadows any static declaration
+    // of the same spelling and is checked before static type-form resolution.
+    if let Some((binding_id, name)) = bare_non_static_binding_target(ctx, &test.target) {
+        return synthesize_runtime_carrier_type_test(ctx, test, expression, subject, binding_id, &name);
+    }
+
     let Some(target) = form_target(ctx, test) else {
         return invalid_result(subject, None);
     };
 
-    let subject_type = match &subject.knowledge {
-        TypeKnowledge::Known(evidence) => Some(evidence.ty()),
-        TypeKnowledge::Dynamic(_) => None,
-        TypeKnowledge::Unknown(reason) => {
-            if subject.causal_invalidity.suppression_cause().is_some() || matches!(reason, UnknownReason::SuppressedByInvalidCause) {
-                return invalid_result(subject, None);
-            }
-            let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::TypeTestUnresolvedSubjectType,
-                "tested expression has no completed static type; a type test is not an inference escape hatch",
-                test.subject.range(),
-            ));
-            return invalid_result(subject, cause);
-        }
+    let subject_type = match validate_subject_type(ctx, &subject, test.subject.range()) {
+        Ok(subject_type) => subject_type,
+        Err(result) => return result,
     };
 
     let proof = match subject_type {
@@ -196,44 +248,194 @@ pub(crate) fn synthesize_type_test(ctx: &mut CheckingContext<'_>, test: &TypeTes
     };
 
     if matches!(classification, TypeTestClassification::Runtime(_)) {
-        // Runtime membership reads the class object of every imported root in
-        // the target, which upgrades the annotation's interface-only use.
-        let mut roots = Vec::new();
-        crate::phase_evidence::collect_type_annotation_roots(&test.target, &mut roots);
-        for root in roots {
-            if let Some(import_id) = crate::types::annotation::TypeResolver::resolve_import_binding_id(&ctx.resolver, &ctx.current_module, &root) {
-                ctx.record_import_phase(&import_id, telos_modules::graph::DependencyPhase::Runtime);
-            }
-        }
+        record_runtime_target_imports(ctx, &test.target);
     }
 
     if let Some(expression) = expression {
-        ctx.type_tests
-            .insert_source(
-                expression,
-                TypeTestAnalysis {
-                    expression,
-                    source_range: test.range,
-                    subject_type,
-                    target_type: target,
-                    negated: test.negated,
-                    classification,
-                },
-            )
-            .expect("checking context type tests are source mutable");
+        ctx.record_type_test(TypeTestAnalysis {
+            expression,
+            source_range: test.range,
+            subject_type,
+            target: CheckedMembershipTarget::StaticType(target),
+            negated: test.negated,
+            classification,
+        });
     }
 
+    finish_bool_type_test(ctx, subject, test.range)
+}
+
+fn validate_subject_type(ctx: &mut CheckingContext<'_>, subject: &TypedExpression, subject_range: SourceRange) -> Result<Option<TypeId>, TypedExpression> {
+    match &subject.knowledge {
+        TypeKnowledge::Known(evidence) => Ok(Some(evidence.ty())),
+        TypeKnowledge::Dynamic(_) => Ok(None),
+        TypeKnowledge::Unknown(reason) => {
+            if subject.causal_invalidity.suppression_cause().is_some() || matches!(reason, UnknownReason::SuppressedByInvalidCause) {
+                return Err(invalid_result(subject.clone(), None));
+            }
+            let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::TypeTestUnresolvedSubjectType,
+                "tested expression has no completed static type; a type test is not an inference escape hatch",
+                subject_range,
+            ));
+            Err(invalid_result(subject.clone(), cause))
+        }
+    }
+}
+
+fn finish_bool_type_test(ctx: &mut CheckingContext<'_>, subject: TypedExpression, range: SourceRange) -> TypedExpression {
     let mut result = match ctx.core_type(&ctx.core_ids.bool_.clone()) {
-        Some(bool_ty) => TypedExpression::established(bool_ty, EvidenceOrigin::DeclarationSemantics, test.range),
+        Some(bool_ty) => TypedExpression::established(bool_ty, EvidenceOrigin::DeclarationSemantics, range),
         None => TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause),
     };
     crate::checker::composition::propagate_required_dependencies(&mut result, &[subject]);
     result
 }
 
+fn bare_non_static_binding_target(ctx: &CheckingContext<'_>, target_syntax: &TypeAnnotation) -> Option<(BindingId, String)> {
+    let telos_ast::ast::TypeAnnotationExpr::Reference(reference) = &target_syntax.expr else {
+        return None;
+    };
+    if !reference.is_bare() {
+        return None;
+    }
+    let binding = ctx.lookup_binding_info(&reference.root)?;
+    if ctx.is_static_binding(binding.id) {
+        return None;
+    }
+    Some((binding.id, reference.root.clone()))
+}
+
+fn check_runtime_carrier_binding(
+    ctx: &mut CheckingContext<'_>,
+    binding_id: BindingId,
+    name: &str,
+    target_range: SourceRange,
+) -> Result<(TypeId, TypeId), Option<crate::identity::DiagnosticCauseId>> {
+    if let Some(import_id) = ctx.imported_source_bindings.get(&binding_id).cloned() {
+        ctx.record_import_phase(&import_id, telos_modules::graph::DependencyPhase::Runtime);
+    }
+    if let Some(local_type) = ctx.local_binding_type(binding_id).cloned() {
+        ctx.record_local_capture(binding_id, local_type);
+    }
+    if let Some(state) = ctx.flow.get_binding(binding_id)
+        && !ctx.is_enclosing_closure_binding(binding_id)
+        && matches!(state.initialization, crate::checker::flow::InitializationState::Uninitialized)
+    {
+        let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::UninitializedBindingRead,
+            format!("binding `{name}` is read before it is initialized"),
+            target_range,
+        ));
+        return Err(cause);
+    }
+
+    let knowledge = ctx.lookup_local_knowledge(name);
+    let carrier_type = knowledge.as_ref().and_then(TypeKnowledge::ty);
+    let Some((carrier_type, upper_bound)) = carrier_type.and_then(|ty| runtime_test_carrier_bound(ctx.store, ty).map(|bound| (ty, bound))) else {
+        let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::TypeTestInvalidTargetKind,
+            "a runtime value used as a membership target must have type TestOf<B>",
+            target_range,
+        ));
+        return Err(cause);
+    };
+    Ok((carrier_type, upper_bound))
+}
+
+fn synthesize_runtime_carrier_type_test(
+    ctx: &mut CheckingContext<'_>,
+    test: &TypeTestExpr,
+    expression: Option<ExpressionId>,
+    subject: TypedExpression,
+    binding_id: BindingId,
+    name: &str,
+) -> TypedExpression {
+    let (carrier_type, upper_bound) = match check_runtime_carrier_binding(ctx, binding_id, name, test.target.range) {
+        Ok(pair) => pair,
+        Err(cause) => return invalid_result(subject, cause),
+    };
+
+    let subject_type = match validate_subject_type(ctx, &subject, test.subject.range()) {
+        Ok(subject_type) => subject_type,
+        Err(result) => return result,
+    };
+
+    if let Some(expression) = expression {
+        ctx.record_type_test(TypeTestAnalysis {
+            expression,
+            source_range: test.range,
+            subject_type,
+            target: CheckedMembershipTarget::RuntimeBinding {
+                binding: binding_id,
+                carrier_type,
+                upper_bound,
+            },
+            negated: test.negated,
+            classification: TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier {
+                binding: binding_id,
+                carrier_type,
+                bound: upper_bound,
+                viewer: ctx.current_module.clone(),
+            }),
+        });
+    }
+
+    finish_bool_type_test(ctx, subject, test.range)
+}
+
 /// Forms the right operand through canonical type formation and requires a
 /// proper `Type` (spec §4.2, §17.2).
 fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<TypeId> {
+    form_target_annotation(ctx, &test.target, test.range)
+}
+
+/// Recognizes a canonical testable runtime carrier (`TestOf<B>`, `Meta<B>`, or
+/// a non-generic class object `ClassObject<C>`), never a user-defined type with
+/// the same spelling. Extracts only its proper upper bound `B`, never the exact
+/// runtime-denoted target.
+pub(crate) fn runtime_test_carrier_bound(store: &TypeStore, ty: TypeId) -> Option<TypeId> {
+    if let Some(bound) = crate::types::classifier::type_value_carrier(store, ty).and_then(|carrier| carrier.test_bound()) {
+        return Some(bound);
+    }
+    if let Some(TypeData::ClassObject { declaration }) = store.try_get(ty) {
+        return store.nominal_type_id(declaration);
+    }
+    None
+}
+
+fn form_target_annotation(ctx: &mut CheckingContext<'_>, target_syntax: &TypeAnnotation, whole_range: SourceRange) -> Option<TypeId> {
+    // A bare lexical value binding shadows a type declaration of the same
+    // spelling. Until runtime-selected targets have executable evidence,
+    // reject this lane explicitly rather than silently testing a type name
+    // or the upper bound of the runtime value.
+    if let telos_ast::ast::TypeAnnotationExpr::Reference(reference) = &target_syntax.expr
+        && reference.is_bare()
+        && let Some(binding) = ctx.lookup_binding_info(&reference.root)
+        && !ctx.is_static_binding(binding.id)
+    {
+        let knowledge = ctx.lookup_local_knowledge(&reference.root);
+        let carrier = knowledge
+            .as_ref()
+            .and_then(TypeKnowledge::ty)
+            .and_then(|ty| runtime_test_carrier_bound(ctx.store, ty));
+        let (code, message) = if carrier.is_some() {
+            (
+                DiagnosticCode::TypeTestRuntimeTestUnavailable,
+                "runtime-selected TestOf<B> membership requires executable target evidence",
+            )
+        } else {
+            (
+                DiagnosticCode::TypeTestInvalidTargetKind,
+                "a runtime value used as a membership target must have type TestOf<B>",
+            )
+        };
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, target_syntax.range));
+        return None;
+    }
     let resolver = ctx.resolver.static_case_tracking();
     let mut site = if let Some(owner) = ctx.current_class.clone() {
         TypeFormationSite::member(ctx.current_module.clone(), owner, ctx.current_side)
@@ -243,7 +445,7 @@ fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<Typ
     if let Some(self_type) = ctx.instance_self_override {
         site = site.with_self_type_override(self_type);
     }
-    let (resolution, causal) = ctx.resolve_type_form(&resolver, &site, &test.target);
+    let (resolution, causal) = ctx.resolve_type_form(&resolver, &site, target_syntax);
     match resolution {
         TypeFormResolution::Ready(target) if ctx.store.kind_of(target) == KindId::TYPE => {
             use crate::types::ProjectionNormalizationResult as N;
@@ -262,7 +464,7 @@ fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<Typ
                         RelationOutcome::InternalFailure(message.to_string()),
                         DiagnosticCode::TypeTestProofBlocked,
                         "type-test target normalization failed",
-                        test.range,
+                        whole_range,
                         ctx.current_expression_id(),
                         None,
                     );
@@ -273,7 +475,7 @@ fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<Typ
                         ctx.current_module.clone(),
                         DiagnosticCode::TypeTestMissingTypeWitness,
                         "type-test target could not be normalized under the available generic evidence",
-                        test.target.range,
+                        target_syntax.range,
                     ));
                     None
                 }
@@ -289,7 +491,7 @@ fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<Typ
                 ctx.current_module.clone(),
                 DiagnosticCode::TypeTestInvalidTargetKind,
                 message,
-                test.target.range,
+                target_syntax.range,
             ));
             None
         }
@@ -298,7 +500,7 @@ fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<Typ
                 ctx.current_module.clone(),
                 DiagnosticCode::TypeTestDynamicTarget,
                 "`Dynamic` is not a membership target; it is not a set of values a runtime test can decide",
-                test.target.range,
+                target_syntax.range,
             ));
             None
         }
@@ -308,12 +510,68 @@ fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<Typ
                     ctx.current_module.clone(),
                     DiagnosticCode::TypeTestInvalidTargetKind,
                     "type test requires a well-formed proper Type",
-                    test.target.range,
+                    target_syntax.range,
                 ));
             }
             None
         }
     }
+}
+
+/// Classifies the positive membership predicate carried by a `name is T`
+/// pattern through the same formation, proof, and runtime-evidence authority
+/// used by expression type tests.
+pub(crate) fn classify_pattern_type_test(
+    ctx: &mut CheckingContext<'_>,
+    subject_type: TypeId,
+    target_syntax: &TypeAnnotation,
+    range: SourceRange,
+) -> Option<PatternTypeTestAnalysis> {
+    if let Some((binding_id, name)) = bare_non_static_binding_target(ctx, target_syntax) {
+        let (carrier_type, upper_bound) = check_runtime_carrier_binding(ctx, binding_id, &name, target_syntax.range).ok()?;
+        return Some(PatternTypeTestAnalysis {
+            subject_type,
+            target_type: upper_bound,
+            classification: TypeTestClassification::Runtime(TypeTestRuntimeEvidence::RuntimeCarrier {
+                binding: binding_id,
+                carrier_type,
+                bound: upper_bound,
+                viewer: ctx.current_module.clone(),
+            }),
+        });
+    }
+    let target = form_target_annotation(ctx, target_syntax, range)?;
+    let classification = match prove_membership(ctx, subject_type, target) {
+        StaticMembership::AlwaysTrue => TypeTestClassification::ProvenTrue,
+        StaticMembership::AlwaysFalse => TypeTestClassification::ProvenFalse,
+        StaticMembership::Terminal(outcome) => {
+            ctx.apply_relation_outcome(
+                outcome,
+                DiagnosticCode::TypeTestProofBlocked,
+                "the membership proof for this type pattern could not be completed",
+                range,
+                ctx.current_expression_id(),
+                None,
+            );
+            return None;
+        }
+        StaticMembership::Undecided => match runtime_evidence(ctx, Some(subject_type), target) {
+            Ok(TypeTestRuntimeEvidence::NominalAncestry { classes }) if classes.is_empty() => TypeTestClassification::ProvenFalse,
+            Ok(evidence) => TypeTestClassification::Runtime(evidence),
+            Err(reason) => {
+                report_unavailable_at(ctx, range, reason);
+                return None;
+            }
+        },
+    };
+    if matches!(classification, TypeTestClassification::Runtime(_)) {
+        record_runtime_target_imports(ctx, target_syntax);
+    }
+    Some(PatternTypeTestAnalysis {
+        subject_type,
+        target_type: target,
+        classification,
+    })
 }
 
 fn invalid_result(subject: TypedExpression, cause: Option<crate::identity::DiagnosticCauseId>) -> TypedExpression {
@@ -331,9 +589,7 @@ fn prove_membership(ctx: &mut CheckingContext<'_>, subject: TypeId, target: Type
     if matches!(ctx.store.get(target), TypeData::Never) {
         return StaticMembership::AlwaysFalse;
     }
-    let outcome = ctx
-        .control
-        .relation(|budget, cancellation| relation::check_subtype_bounded(ctx.store, &ctx.hierarchy, subject, target, budget, cancellation));
+    let outcome = ctx.check_subtype_with_generic_evidence(subject, target);
     match outcome {
         RelationOutcome::Proven { .. } => return StaticMembership::AlwaysTrue,
         RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) | RelationOutcome::Blocked(_) => {}
@@ -399,7 +655,8 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
                 needs_reified = true;
                 continue;
             }
-            TypeData::Tuple(_)
+            TypeData::Intersection(_)
+            | TypeData::Tuple(_)
             | TypeData::Record(_)
             | TypeData::Callable(_)
             | TypeData::Pack(_)
@@ -503,7 +760,7 @@ fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) 
         | TypeData::Existential { .. } => false,
         TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) | TypeData::SurfaceRow(row_id) => surface_row_is_ground(store, *row_id, visited),
         TypeData::SurfaceSelf(_) => true,
-        TypeData::Union(members) => members.iter().all(|m| type_is_ground(store, *m, visited)),
+        TypeData::Union(members) | TypeData::Intersection(members) => members.iter().all(|m| type_is_ground(store, *m, visited)),
         TypeData::Applied { origin, arguments } => {
             type_is_ground(store, *origin, visited) && arguments.iter().all(|arg| static_argument_is_ground(store, *arg, visited))
         }
@@ -550,7 +807,21 @@ fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) 
     result
 }
 
+fn record_runtime_target_imports(ctx: &mut CheckingContext<'_>, target: &TypeAnnotation) {
+    let mut roots = Vec::new();
+    crate::phase_evidence::collect_type_annotation_roots(target, &mut roots);
+    for root in roots {
+        if let Some(import_id) = crate::types::annotation::TypeResolver::resolve_import_binding_id(&ctx.resolver, &ctx.current_module, &root) {
+            ctx.record_import_phase(&import_id, telos_modules::graph::DependencyPhase::Runtime);
+        }
+    }
+}
+
 fn report_unavailable(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, reason: RuntimeUnavailable) -> Option<crate::identity::DiagnosticCauseId> {
+    report_unavailable_at(ctx, test.range, reason)
+}
+
+fn report_unavailable_at(ctx: &mut CheckingContext<'_>, range: SourceRange, reason: RuntimeUnavailable) -> Option<crate::identity::DiagnosticCauseId> {
     let (code, message) = match reason {
         RuntimeUnavailable::ErasedSpecialization(member) => (
             DiagnosticCode::TypeTestErasedSpecialization,
@@ -581,7 +852,7 @@ fn report_unavailable(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, reason
             ),
         ),
     };
-    ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, test.range))
+    ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, range))
 }
 
 fn warn_constant(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, subject: Option<TypeId>, target: TypeId, value: bool) {
@@ -622,6 +893,8 @@ pub(crate) fn prove_disjoint(store: &TypeStore, hierarchy: &dyn TypeHierarchy, a
         (TypeData::Never, _) | (_, TypeData::Never) => true,
         (TypeData::Union(members), _) => members.iter().all(|member| prove_disjoint(store, hierarchy, *member, b)),
         (_, TypeData::Union(members)) => members.iter().all(|member| prove_disjoint(store, hierarchy, a, *member)),
+        (TypeData::Intersection(members), _) => members.iter().any(|member| prove_disjoint(store, hierarchy, *member, b)),
+        (_, TypeData::Intersection(members)) => members.iter().any(|member| prove_disjoint(store, hierarchy, a, *member)),
         _ => {
             let (Some(left), Some(right)) = (class_bound(store, a), class_bound(store, b)) else {
                 return false;
@@ -644,17 +917,33 @@ pub(crate) fn trusted_type_test_predicate(ctx: &mut CheckingContext<'_>, conditi
             let Expr::Var { value: name, .. } = &test.subject else { return None };
             let binding = ctx.lookup_binding_info(name)?.id;
             let analysis = ctx.type_tests.values().find(|analysis| analysis.source_range == test.range)?;
-            let target = analysis.target_type;
             let positive = truth != analysis.negated;
-            let predicate = if positive {
-                FlowPredicate::IsInstance { binding, target }
-            } else {
-                FlowPredicate::IsNotInstance { binding, target }
-            };
-            Some(TrustedFlowPredicate {
-                predicate,
-                authority: PredicateAuthority::AuthoritativeObservation,
-            })
+            match &analysis.target {
+                CheckedMembershipTarget::StaticType(target) => {
+                    let predicate = if positive {
+                        FlowPredicate::IsInstance { binding, target: *target }
+                    } else {
+                        FlowPredicate::IsNotInstance { binding, target: *target }
+                    };
+                    Some(TrustedFlowPredicate {
+                        predicate,
+                        authority: PredicateAuthority::AuthoritativeObservation,
+                    })
+                }
+                CheckedMembershipTarget::RuntimeBinding { upper_bound, .. } => {
+                    // For a runtime-selected `TestOf<B>` target denoting R <: B,
+                    // membership proves v ∈ R ⇒ v ∈ B (positive branch refines to
+                    // A & B), whereas non-membership proves only v ∉ R, NOT v ∉ B.
+                    if positive {
+                        Some(TrustedFlowPredicate {
+                            predicate: FlowPredicate::IsInstance { binding, target: *upper_bound },
+                            authority: PredicateAuthority::AuthoritativeObservation,
+                        })
+                    } else {
+                        None
+                    }
+                }
+            }
         }
         _ => None,
     }
@@ -676,6 +965,25 @@ mod tests {
     };
     use std::collections::HashSet;
     use telos_common::selector::Selector;
+
+    #[test]
+    fn runtime_test_carrier_bound_uses_canonical_identity_and_proper_argument() {
+        let builtins = crate::typing_builtins::TypingBuiltins::shared().expect("canonical typing identities");
+        let mut store = TypeStore::new();
+        let kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let bound = store.unit();
+        for (declaration, expected) in [
+            (builtins.test_of.clone(), Some(bound)),
+            (builtins.meta.clone(), Some(bound)),
+            (builtins.subtype_of.clone(), None),
+            (DeclarationId::new(ModuleId::universe_root(), "TestOf".into()), None),
+        ] {
+            let origin = store.nominal_form(declaration, kind);
+            let applied = store.apply_type_form(origin, &[bound]).expect("proper carrier application");
+            assert_eq!(super::runtime_test_carrier_bound(&store, applied), expected);
+        }
+        assert_eq!(super::runtime_test_carrier_bound(&store, store.type_classifier()), None);
+    }
 
     #[test]
     fn type_is_ground_covers_structural_pack_exact_and_non_ground_forms() {

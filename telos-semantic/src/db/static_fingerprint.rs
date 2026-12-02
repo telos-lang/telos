@@ -53,7 +53,7 @@ impl<'a> StaticSemanticFingerprinter<'a> {
         self.types.type_fingerprint(ty).map_err(|error| error.to_string())
     }
 
-    fn kind(&mut self, kind: KindId) -> Result<Fingerprint128, String> {
+    pub(crate) fn kind(&mut self, kind: KindId) -> Result<Fingerprint128, String> {
         self.types.kind_fingerprint(kind).map_err(|error| error.to_string())
     }
 
@@ -340,7 +340,10 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                     hash.write_u8(4);
                     use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorSlot};
                     match &pattern.base {
-                        SelectorBase::Named(name) => { hash.write_u8(0); hash.write_str(name); }
+                        SelectorBase::Named(name) => {
+                            hash.write_u8(0);
+                            hash.write_str(name);
+                        }
                         SelectorBase::Subscript => hash.write_u8(1),
                     }
                     match &pattern.kind {
@@ -364,7 +367,10 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                         for slot in slots.iter() {
                             match slot {
                                 SelectorSlot::Positional => hash.write_u8(0),
-                                SelectorSlot::Label(label) => { hash.write_u8(1); hash.write_str(label); }
+                                SelectorSlot::Label(label) => {
+                                    hash.write_u8(1);
+                                    hash.write_str(label);
+                                }
                             }
                         }
                     }
@@ -683,6 +689,10 @@ impl<'a> StaticSemanticFingerprinter<'a> {
             }
             StaticValueData::Type(ty) => {
                 hash.write_u8(7);
+                hash.write_fingerprint(self.ty(ty)?);
+            }
+            StaticValueData::TestCarrier(ty) => {
+                hash.write_u8(17);
                 hash.write_fingerprint(self.ty(ty)?);
             }
             StaticValueData::Tuple(id) => {

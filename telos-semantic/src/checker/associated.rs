@@ -47,6 +47,12 @@ pub enum AssociatedResolutionKind {
         member: AssociatedMemberId,
         value_type: TypeId,
     },
+    /// Owner-authorized immutable read of an exact case's logical slot.
+    /// This is not an associated callable or a generated getter.
+    VariantSlotRead {
+        field: crate::identity::VariantFieldId,
+        value_type: TypeId,
+    },
     /// A value field contributed by an exact nominal data expansion. Unlike a
     /// declared component, this has only specialization-local logical-slot
     /// identity and must not be assigned a `DataComponentId`.
@@ -164,11 +170,33 @@ pub struct BoundBehavioralMember {
     pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSite>,
 }
 
+/// Canonical semantic product of one behavioral Family acquisition.
+///
+/// The product keeps the selector-keyed fragment beside the retained routes so
+/// consumers do not independently reconstruct type authority from the legacy
+/// structural Family representation. The legacy type remains only as a
+/// compatibility fallback while generic/rest/multi-arm producers migrate.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BehavioralFamilyAcquisition {
+    pub lookup_owner: Option<DeclarationId>,
+    pub receiver_type: TypeId,
+    pub receiver_application: Option<TypeId>,
+    pub side: DispatchSide,
+    pub specification: BehavioralFamilySpec,
+    pub fragment: TypeId,
+    pub legacy_family_type: TypeId,
+    pub members: Box<[BoundBehavioralMember]>,
+}
+
 /// Semantic resolution product for an ordinary invocation on a first-class family value.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FamilyApplicationResolution {
     pub family_type: TypeId,
     pub kind: FamilyApplicationKind,
+    /// Exact selector proved for this activation when its structural shape is
+    /// statically known. Legacy/dynamic-shape applications may leave it absent.
+    /// This must not be reconstructed from a captured receiver.
+    pub selector: Option<Selector>,
     pub selection: FamilyApplicationSelection,
 }
 
@@ -313,15 +341,14 @@ pub fn resolve_bound_behavioral_family(
     lookup: crate::dispatch::DispatchLookup,
     spec: BehavioralFamilySpec,
     range: SourceRange,
-) -> Result<(Option<DeclarationId>, TypeId, Vec<BoundBehavioralMember>), AssociatedResolutionError> {
+) -> Result<BehavioralFamilyAcquisition, AssociatedResolutionError> {
     let mut owner = ctx.dispatch_owner_for_lookup(receiver_type, lookup.clone());
     let side = receiver_form.map_or(DispatchSide::Instance, |_| DispatchSide::Class);
     let conformance_receiver = receiver_form.unwrap_or(receiver_type);
     let is_normal = matches!(&lookup, crate::dispatch::DispatchLookup::Normal);
     let is_assumed_param = is_normal && matches!(ctx.store.get(conformance_receiver), TypeData::Parameter(_));
     let is_static_app_class = is_normal && receiver_form.is_some() && matches!(ctx.store.get(conformance_receiver), TypeData::StaticApplication { .. });
-    let is_abstract_self =
-        is_normal && receiver_form.is_none() && ctx.trait_surface.is_some() && matches!(ctx.store.get(receiver_type), TypeData::SelfType(_));
+    let is_abstract_self = is_normal && receiver_form.is_none() && ctx.trait_surface.is_some() && matches!(ctx.store.get(receiver_type), TypeData::SelfType(_));
     let is_existential = is_normal && receiver_form.is_none() && matches!(ctx.store.get(receiver_type), TypeData::Existential { .. });
     let trait_surface_receiver = is_assumed_param || is_static_app_class || is_abstract_self || is_existential;
 
@@ -397,7 +424,9 @@ pub fn resolve_bound_behavioral_family(
                     ));
                     return Err(AssociatedResolutionError);
                 }
-                if let Some(callable_type) = callable_type_from_signature(ctx, &resolved.signature) {
+                if let Some(callable_type) =
+                    exact_callable_type_from_signature(ctx, &resolved.signature, selector).or_else(|| callable_type_from_signature(ctx, &resolved.signature))
+                {
                     let member_kind = if selector.kind == SelectorKind::Getter {
                         crate::types::family::FamilyMemberTypeKind::Value
                     } else {
@@ -525,10 +554,7 @@ pub fn resolve_bound_behavioral_family(
                     bounds.sort();
                     bounds.dedup();
                     if let [bound_decl] = bounds.as_slice() {
-                        for owner in ctx
-                            .dispatch_ref()
-                            .dispatch_owners(ctx.hierarchy.inner(), bound_decl, DispatchSide::Instance)
-                        {
+                        for owner in ctx.dispatch_ref().dispatch_owners(ctx.hierarchy.inner(), bound_decl, DispatchSide::Instance) {
                             if let Some(surface) = ctx.get_surface(&owner.declaration) {
                                 selectors.extend(
                                     surface
@@ -651,8 +677,18 @@ pub fn resolve_bound_behavioral_family(
             }
         })
         .collect::<Vec<_>>();
-    let family_type = ctx.store.family_type(family_members).map_err(|_| AssociatedResolutionError)?;
-    Ok((owner.map(|(lookup_owner, _)| lookup_owner), family_type, members))
+    let legacy_family_type = ctx.store.family_type(family_members).map_err(|_| AssociatedResolutionError)?;
+    let fragment = behavioral_family_protocol_fragment(ctx, owner.as_ref().map(|(lookup_owner, _)| lookup_owner), &spec, &members)?;
+    Ok(BehavioralFamilyAcquisition {
+        lookup_owner: owner.map(|(lookup_owner, _)| lookup_owner),
+        receiver_type,
+        receiver_application: receiver_form,
+        side,
+        specification: spec,
+        fragment,
+        legacy_family_type,
+        members: members.into_boxed_slice(),
+    })
 }
 
 /// Projects the statically admitted operations of a behavioral family into the
@@ -663,6 +699,8 @@ pub fn resolve_bound_behavioral_family(
 /// behavior of its receiver.
 pub fn behavioral_family_protocol_fragment(
     ctx: &mut CheckingContext<'_>,
+    lookup_owner: Option<&DeclarationId>,
+    specification: &BehavioralFamilySpec,
     members: &[BoundBehavioralMember],
 ) -> Result<TypeId, AssociatedResolutionError> {
     let mut grouped = BTreeMap::<Selector, Vec<SurfaceRouteArm>>::new();
@@ -670,13 +708,39 @@ pub fn behavioral_family_protocol_fragment(
         let InvocationTargetId::Behavioral(callable) = &member.target else {
             return Err(AssociatedResolutionError);
         };
-        grouped.entry(callable.selector.clone()).or_default().push(SurfaceRouteArm {
+        let selector = match specification {
+            BehavioralFamilySpec::Exact(selector) => selector.clone(),
+            BehavioralFamilySpec::Pattern(_) => callable.selector.clone(),
+        };
+        let effective_route = lookup_owner
+            .and_then(|owner| ctx.dispatch_ref().effective_route(owner, callable.side, &callable.selector))
+            .cloned();
+        if let Some(route) = effective_route.filter(|route| route.arms.len() > 1) {
+            let arms = grouped.entry(selector.clone()).or_default();
+            for route_arm in route.arms.iter() {
+                let signature = match specification {
+                    BehavioralFamilySpec::Exact(exact) => exact_callable_type_from_signature(ctx, &route_arm.arm.signature, exact)
+                        .or_else(|| callable_type_from_signature(ctx, &route_arm.arm.signature)),
+                    BehavioralFamilySpec::Pattern(_) => callable_type_from_signature(ctx, &route_arm.arm.signature),
+                }
+                .ok_or(AssociatedResolutionError)?;
+                arms.push(SurfaceRouteArm {
+                    signature,
+                    is_final: route_arm.arm.is_final,
+                    routable: !route_arm.arm.is_intrinsic,
+                });
+            }
+            continue;
+        }
+
+        let contract = ctx.resolve_callable_signature(callable);
+        grouped.entry(selector).or_default().push(SurfaceRouteArm {
             signature: member.callable_type,
-            // Family protocol fragments describe callable contracts. Route
-            // finality/interception authority remains attached to the
-            // acquired executable member and is not invented here.
-            is_final: false,
-            routable: true,
+            // Only the canonical declaration may establish finality or
+            // intrinsic routing status. No capability is inferred from the
+            // selected selector alone.
+            is_final: contract.is_some_and(|signature| signature.is_final),
+            routable: !contract.is_some_and(|signature| signature.is_intrinsic),
         });
     }
     let entries = grouped
@@ -691,6 +755,139 @@ pub fn behavioral_family_protocol_fragment(
     Ok(ctx.store.surface(row))
 }
 
+/// Stage ordinary fixed-shape bound acquisitions on the nominal Family<P>
+/// representation. Generic and rest acquisitions still require the binder-
+/// and domain-aware fragment migration; do not misrepresent them as exact
+/// monomorphic protocols.
+pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisition: &BehavioralFamilyAcquisition) -> Option<TypeId> {
+    for member in acquisition.members.iter() {
+        let InvocationTargetId::Behavioral(callable) = &member.target else {
+            return None;
+        };
+        if ctx.resolve_callable_signature(callable).is_some_and(|signature| signature.generics.is_some()) {
+            return None;
+        }
+        // Exact rest-backed acquisitions may carry the declaration's minimum
+        // selector rather than the requested selector. Do not widen the type.
+        if match &acquisition.specification {
+            BehavioralFamilySpec::Exact(selector) => {
+                selector != &callable.selector
+                    && !ctx
+                        .get_surface(callable.declaration_owner())
+                        .is_some_and(|surface| surface.get_callable(callable.side, selector).is_some())
+            }
+            BehavioralFamilySpec::Pattern(pattern) => !pattern.matches(&callable.selector),
+        } {
+            return None;
+        }
+    }
+    let TypeData::Surface(row_id) = ctx.store.get(acquisition.fragment) else {
+        return None;
+    };
+    let row = ctx.store.surface_row(*row_id);
+    let arm_signatures = row
+        .entries
+        .iter()
+        .flat_map(|entry| entry.arms.iter())
+        .map(|arm| arm.signature)
+        .collect::<Vec<_>>();
+    for signature in arm_signatures {
+        let TypeData::Callable(callable) = ctx.store.get(signature) else {
+            return None;
+        };
+        if callable.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
+            || contains_type_parameter_through_projections(ctx.store, signature)
+        {
+            return None;
+        }
+    }
+
+    let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Family);
+    let form = ctx.nominal_type_of(&owner)?;
+    ctx.store.apply_type_form(form, &[acquisition.fragment]).ok()
+}
+
+fn exact_callable_type_from_signature(ctx: &mut CheckingContext<'_>, signature: &crate::dispatch::CallableSignature, selector: &Selector) -> Option<TypeId> {
+    use crate::dispatch::{CallableParameterContract, RestValueContractKnowledge};
+    use telos_ast::ast::RestMode;
+
+    if signature.selector == *selector && signature.parameters.iter().all(|parameter| parameter.rest == RestMode::None) {
+        return callable_type_from_signature(ctx, signature);
+    }
+    if !signature.accepts_selector(selector) || signature.generics.is_some() {
+        return None;
+    }
+
+    let fixed_positionals = signature
+        .parameters
+        .iter()
+        .enumerate()
+        .filter(|(_, parameter)| parameter.rest == RestMode::None && parameter.external_label.is_none())
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    let positional_rest = signature
+        .parameters
+        .iter()
+        .enumerate()
+        .find(|(_, parameter)| matches!(parameter.rest, RestMode::Positional | RestMode::Complete))
+        .map(|(index, _)| index);
+    let labeled_rest = signature
+        .parameters
+        .iter()
+        .enumerate()
+        .find(|(_, parameter)| matches!(parameter.rest, RestMode::Labeled | RestMode::Complete))
+        .map(|(index, _)| index);
+
+    let parameter_type = |parameter: &crate::dispatch::CallableParameter| -> Option<TypeId> {
+        match &parameter.contract {
+            CallableParameterContract::Fixed(knowledge) => knowledge.ty(),
+            CallableParameterContract::Rest {
+                contract: RestValueContractKnowledge::Element(knowledge),
+                ..
+            } => knowledge.ty(),
+            CallableParameterContract::Rest {
+                contract: RestValueContractKnowledge::Lane(_) | RestValueContractKnowledge::Unconstrained | RestValueContractKnowledge::Invalid(_),
+                ..
+            } => None,
+        }
+    };
+
+    let mut positional_cursor = 0usize;
+    let mut parameters = Vec::with_capacity(selector.slots.len());
+    for slot in selector.slots.iter() {
+        let parameter_index = match slot {
+            SelectorSlot::Positional => {
+                let fixed = fixed_positionals.get(positional_cursor).copied();
+                positional_cursor += usize::from(fixed.is_some());
+                fixed.or(positional_rest)?
+            }
+            SelectorSlot::Label(label) => signature
+                .parameters
+                .iter()
+                .enumerate()
+                .find(|(_, parameter)| parameter.rest == RestMode::None && parameter.external_label.as_deref() == Some(label.as_str()))
+                .map(|(index, _)| index)
+                .or(labeled_rest)?,
+        };
+        let ty = parameter_type(&signature.parameters[parameter_index])?;
+        parameters.push(CallableParameterType {
+            label: match slot {
+                SelectorSlot::Positional => None,
+                SelectorSlot::Label(label) => Some(label.clone().into()),
+            },
+            ty,
+            rest: RestMode::None,
+        });
+    }
+
+    let return_type = signature.return_type.ty()?;
+    Some(ctx.store.callable(CallableType {
+        parameters: parameters.into_boxed_slice(),
+        return_type,
+    }))
+}
+
+/// Projects a monomorphic declaration signature into a structural callable.
 pub(super) fn callable_type_from_signature(ctx: &mut CheckingContext<'_>, signature: &crate::dispatch::CallableSignature) -> Option<TypeId> {
     let return_type = signature.return_type.ty()?;
     let parameters = signature
@@ -1039,9 +1236,13 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                         .iter()
                         .any(|&argument| scoped_contains_any_type_parameter(store, projections, argument))
             }
-            ScopedTypeData::StaticApplication { arguments, .. } => arguments
-                .iter()
-                .any(|&argument| scoped_contains_any_type_parameter(store, projections, argument)),
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&argument| match argument {
+                crate::types::type_lambda::ScopedStaticArgument::Term(ty) => scoped_contains_any_type_parameter(store, projections, ty),
+                crate::types::type_lambda::ScopedStaticArgument::RecordRow(row) => {
+                    static_argument_contains_any_type_parameter(store, projections, crate::types::store::StaticArgument::RecordRow(row))
+                }
+                crate::types::type_lambda::ScopedStaticArgument::DynamicType | crate::types::type_lambda::ScopedStaticArgument::Value(_) => false,
+            }),
             ScopedTypeData::Union(members) => members.iter().any(|&member| scoped_contains_any_type_parameter(store, projections, member)),
             ScopedTypeData::Tuple(elements) => elements
                 .iter()
@@ -1166,7 +1367,7 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                     .copied()
                     .any(|argument| static_argument_contains_any_type_parameter(store, projections, argument))
         }
-        TypeData::Union(members) => members.iter().any(|&m| contains_type_parameter_with(store, projections, m)),
+        TypeData::Union(members) | TypeData::Intersection(members) => members.iter().any(|&m| contains_type_parameter_with(store, projections, m)),
         TypeData::Tuple(elems) => elems.elements.iter().any(|e| contains_type_parameter_with(store, projections, e.ty)),
         TypeData::Pack(pack) => {
             pack.elements.iter().any(|e| contains_type_parameter_with(store, projections, e.ty))
@@ -1247,7 +1448,7 @@ pub fn contains_only_variant_constructor_parameters(store: &TypeStore, ty: TypeI
                         .all(|argument| argument.as_type_id().is_some_and(|argument| visit(store, argument, found)))
             }
             TypeData::ExactCase { enum_type, .. } => visit(store, *enum_type, found),
-            TypeData::Union(members) => members.iter().all(|&member| visit(store, member, found)),
+            TypeData::Union(members) | TypeData::Intersection(members) => members.iter().all(|&member| visit(store, member, found)),
             TypeData::Tuple(elements) => elements.elements.iter().all(|element| visit(store, element.ty, found)),
             TypeData::Record(row_id) => store.record_row(*row_id).fields.iter().all(|field| visit(store, field.ty, found)),
             TypeData::Callable(callable) => {

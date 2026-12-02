@@ -1,5 +1,6 @@
 //! Portable type-graph projection and relocation at the TypeStore ownership boundary.
 use super::*;
+use crate::conformance_identity::PortableIdentity;
 use crate::field_key::FieldKey;
 use crate::identity::{AssociatedStaticDomainDeclarationId, CallableId, CallableOwnerId};
 use crate::metadata::stable_identity::{
@@ -549,11 +550,28 @@ impl<'identity> ExportIds<'identity> {
                 definition,
                 arguments,
                 result_kind,
-            } => TypeV1::StaticApplication {
-                definition: declaration_out(definition, &self.identity)?,
-                arguments: self.types(arguments)?,
-                result_kind: self.kind(*result_kind)?,
-            },
+            } => {
+                if arguments.iter().all(|argument| matches!(argument, StaticArgument::Term(_))) {
+                    let terms = arguments
+                        .iter()
+                        .map(|argument| match argument {
+                            StaticArgument::Term(ty) => self.ty(*ty),
+                            _ => unreachable!(),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    TypeV1::StaticApplication {
+                        definition: declaration_out(definition, &self.identity)?,
+                        arguments: terms,
+                        result_kind: self.kind(*result_kind)?,
+                    }
+                } else {
+                    TypeV1::StaticApplicationArgs {
+                        definition: declaration_out(definition, &self.identity)?,
+                        arguments: self.args(arguments)?,
+                        result_kind: self.kind(*result_kind)?,
+                    }
+                }
+            }
             TypeData::ExactCase { variant, enum_type } => TypeV1::ExactCase {
                 variant: self.variant(*variant)?,
                 enum_type: self.ty(*enum_type)?,
@@ -562,6 +580,11 @@ impl<'identity> ExportIds<'identity> {
                 let mut members = self.types(members)?;
                 members.sort_unstable();
                 TypeV1::Union { members }
+            }
+            TypeData::Intersection(members) => {
+                let mut members = self.types(members)?;
+                members.sort_unstable();
+                TypeV1::Intersection { members }
             }
             TypeData::Tuple(value) => TypeV1::Tuple {
                 tuple: self.tuple(&value.elements, value.positional_remainder, value.labeled_remainder)?,
@@ -683,7 +706,9 @@ impl<'identity> ExportIds<'identity> {
                             Ok(match argument {
                                 TypeMemberArgument::Type(ty) => TypeMemberArgumentV1::Type { ty: self.ty(*ty)? },
                                 TypeMemberArgument::Const(ConstTerm::Int(value)) => TypeMemberArgumentV1::ConstInt { decimal: value.to_string() },
-                                TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern)) => TypeMemberArgumentV1::SelectorPattern { pattern: pattern_argument_out(pattern) },
+                                TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern)) => TypeMemberArgumentV1::SelectorPattern {
+                                    pattern: pattern_argument_out(pattern),
+                                },
                                 TypeMemberArgument::RecordRow(row) => TypeMemberArgumentV1::RecordRow { row: self.row(*row)? },
                             })
                         })
@@ -769,11 +794,41 @@ impl<'identity> ExportIds<'identity> {
                 definition,
                 arguments,
                 result_kind,
-            } => ScopedTypeV1::StaticApplication {
-                definition: declaration_out(definition, &self.identity)?,
-                arguments: self.scopes(arguments)?,
-                result_kind: self.kind(*result_kind)?,
-            },
+            } => {
+                if arguments.iter().all(|argument| matches!(argument, ScopedStaticArgument::Term(_))) {
+                    let terms = arguments
+                        .iter()
+                        .map(|argument| match argument {
+                            ScopedStaticArgument::Term(ty) => self.scoped(*ty),
+                            _ => unreachable!(),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    ScopedTypeV1::StaticApplication {
+                        definition: declaration_out(definition, &self.identity)?,
+                        arguments: terms,
+                        result_kind: self.kind(*result_kind)?,
+                    }
+                } else {
+                    let exported = arguments
+                        .iter()
+                        .map(|argument| {
+                            Ok(match argument {
+                                ScopedStaticArgument::Term(ty) => ScopedStaticArgumentV1::Term { ty: self.scoped(*ty)? },
+                                ScopedStaticArgument::RecordRow(row) => ScopedStaticArgumentV1::RecordRow { row: self.row(*row)? },
+                                ScopedStaticArgument::DynamicType => ScopedStaticArgumentV1::DynamicType,
+                                ScopedStaticArgument::Value(value) => ScopedStaticArgumentV1::Value {
+                                    value: self.paired_value(*value)?,
+                                },
+                            })
+                        })
+                        .collect::<Result<Vec<_>, ArtifactError>>()?;
+                    ScopedTypeV1::StaticApplicationArgs {
+                        definition: declaration_out(definition, &self.identity)?,
+                        arguments: exported,
+                        result_kind: self.kind(*result_kind)?,
+                    }
+                }
+            }
             ScopedTypeData::Union(members) => {
                 let mut members = self.scopes(members)?;
                 members.sort_unstable();
@@ -900,7 +955,9 @@ impl<'identity> ExportIds<'identity> {
                                     ScopedTypeMemberArgumentV1::ConstInt { decimal: val.to_string() }
                                 }
                                 crate::types::type_lambda::ScopedTypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern)) => {
-                                    ScopedTypeMemberArgumentV1::SelectorPattern { pattern: pattern_argument_out(pattern) }
+                                    ScopedTypeMemberArgumentV1::SelectorPattern {
+                                        pattern: pattern_argument_out(pattern),
+                                    }
                                 }
                                 crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(row) => {
                                     ScopedTypeMemberArgumentV1::RecordRow { row: self.scoped(*row)? }
@@ -1172,6 +1229,19 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         self.leave(node, result)
     }
 
+    fn visit_unordered_type_members(&mut self, members: &[TypeId]) -> Result<(), ArtifactError> {
+        let identity = PortableIdentity::new(self.store);
+        let mut ordered = members.iter().copied().map(|ty| (identity.ty(ty), ty)).collect::<Vec<_>>();
+        ordered.sort_unstable_by_key(|(fingerprint, _)| *fingerprint);
+        if ordered.windows(2).any(|pair| pair[0].0 == pair[1].0 && pair[0].1 != pair[1].1) {
+            return Err(invalid("portable unordered type-member fingerprint collision"));
+        }
+        for (_, ty) in ordered {
+            self.visit_type(ty)?;
+        }
+        Ok(())
+    }
+
     fn visit_tuple_parts(
         &mut self,
         elements: &[TupleTypeElement],
@@ -1226,14 +1296,17 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                 }
                 TypeData::StaticApplication { arguments, .. } => {
                     for argument in arguments.iter().copied() {
-                        self.visit_type(argument)?;
+                        self.visit_static_argument(argument)?;
                     }
                 }
                 TypeData::ExactCase { variant, enum_type } => {
                     self.visit_variant(variant)?;
                     self.visit_type(enum_type)?;
                 }
-                TypeData::Union(values) | TypeData::TypePack(values) | TypeData::TypePackConcat(values) | TypeData::LabeledTypePackConcat(values) => {
+                TypeData::Union(values) | TypeData::Intersection(values) => {
+                    self.visit_unordered_type_members(&values)?;
+                }
+                TypeData::TypePack(values) | TypeData::TypePackConcat(values) | TypeData::LabeledTypePackConcat(values) => {
                     for value in values.iter().copied() {
                         self.visit_type(value)?;
                     }
@@ -1583,7 +1656,12 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                 }
                 ScopedTypeData::StaticApplication { arguments, .. } => {
                     for argument in arguments.iter().copied() {
-                        self.visit_scoped(argument)?;
+                        match argument {
+                            ScopedStaticArgument::Term(ty) => self.visit_scoped(ty)?,
+                            ScopedStaticArgument::RecordRow(row) => self.visit_row(row)?,
+                            ScopedStaticArgument::DynamicType => {}
+                            ScopedStaticArgument::Value(value) => self.visit_value(value)?,
+                        }
                     }
                 }
                 ScopedTypeData::Union(values)
@@ -1796,10 +1874,15 @@ fn pattern_argument_out(pattern: &SelectorPattern) -> SelectorPatternArgumentV1 
         SelectorKind::SubscriptGet => SelectorKindV1::SubscriptGet,
         SelectorKind::SubscriptSet => SelectorKindV1::SubscriptSet,
     };
-    let slots = |slots: &[SelectorSlot]| slots.iter().map(|slot| match slot {
-        SelectorSlot::Positional => SelectorSlotV1::Positional,
-        SelectorSlot::Label(name) => SelectorSlotV1::Label { name: name.clone() },
-    }).collect();
+    let slots = |slots: &[SelectorSlot]| {
+        slots
+            .iter()
+            .map(|slot| match slot {
+                SelectorSlot::Positional => SelectorSlotV1::Positional,
+                SelectorSlot::Label(name) => SelectorSlotV1::Label { name: name.clone() },
+            })
+            .collect()
+    };
     SelectorPatternArgumentV1 {
         base: match &pattern.base {
             SelectorBase::Named(name) => TypeMemberSelectorV1::Named { name: name.clone() },
@@ -1847,10 +1930,20 @@ pub(crate) fn pattern_argument_in(pattern: &SelectorPatternArgumentV1, allocatio
     };
     let prefix = convert(&pattern.prefix)?;
     let suffix = convert(&pattern.suffix)?;
-    if !pattern.has_gap && let SelectorKindPattern::Exact(exact_kind) = kind {
-        if !suffix.is_empty() { return Err(invalid("exact selector pattern has a suffix")); }
+    if !pattern.has_gap
+        && let SelectorKindPattern::Exact(exact_kind) = kind
+    {
+        if !suffix.is_empty() {
+            return Err(invalid("exact selector pattern has a suffix"));
+        }
         let selector = Selector::new(base, exact_kind, prefix).map_err(|_| invalid("invalid exact selector pattern"))?;
-        return Ok(SelectorPattern { base: selector.base, kind: SelectorKindPattern::Exact(selector.kind), prefix: selector.slots, suffix, has_gap: false });
+        return Ok(SelectorPattern {
+            base: selector.base,
+            kind: SelectorKindPattern::Exact(selector.kind),
+            prefix: selector.slots,
+            suffix,
+            has_gap: false,
+        });
     }
     SelectorPattern::new(base, kind, prefix, suffix, pattern.has_gap).map_err(|_| invalid("invalid selector pattern argument"))
 }
@@ -2167,13 +2260,16 @@ mod artifact_relocation_validation_tests {
         let mut source = TypeStore::new();
         let subject = source.any();
         let pattern = SelectorPattern::exact(&Selector::getter("render").unwrap());
-        let projection = source.type_member_projection(TypeLevelProjection {
-            subject: ProjectionSubject::Type(subject),
-            selector: TypeMemberSelector::Named("Pick".into()),
-            arguments: vec![TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern.clone()))].into_boxed_slice(),
-            source_declaration: None,
-            viewer: None,
-        }, KindId::TYPE);
+        let projection = source.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(subject),
+                selector: TypeMemberSelector::Named("Pick".into()),
+                arguments: vec![TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern.clone()))].into_boxed_slice(),
+                source_declaration: None,
+                viewer: None,
+            },
+            KindId::TYPE,
+        );
         let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
         let wire_id = export.ty(projection).unwrap();
         let graph = export.project_graph(&source, &limits).unwrap();
@@ -3065,9 +3161,24 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 definition,
                 arguments,
                 result_kind,
+            } => {
+                let mut converted = self.allocations.vector(arguments.len()).map_err(ArtifactError::Allocation)?;
+                for ty in arguments {
+                    converted.push(StaticArgument::Term(self.ty(*ty)?));
+                }
+                TypeData::StaticApplication {
+                    definition: declaration_in_with_allocation_budget(definition, self.allocations, self.owner_catalog)?,
+                    arguments: self.allocations.boxed_slice(converted).map_err(ArtifactError::Allocation)?,
+                    result_kind: self.kind(*result_kind)?,
+                }
+            }
+            TypeV1::StaticApplicationArgs {
+                definition,
+                arguments,
+                result_kind,
             } => TypeData::StaticApplication {
                 definition: declaration_in_with_allocation_budget(definition, self.allocations, self.owner_catalog)?,
-                arguments: self.type_list(arguments)?,
+                arguments: self.args(arguments)?,
                 result_kind: self.kind(*result_kind)?,
             },
             TypeV1::ExactCase { variant, enum_type } => TypeData::ExactCase {
@@ -3081,6 +3192,14 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     return Err(invalid("noncanonical union members"));
                 }
                 TypeData::Union(self.allocations.boxed_slice(members).map_err(ArtifactError::Allocation)?)
+            }
+            TypeV1::Intersection { members } => {
+                let mut members = self.type_list(members)?.into_vec();
+                members.sort_unstable();
+                if members.len() < 2 || members.windows(2).any(|pair| pair[0] == pair[1]) {
+                    return Err(invalid("noncanonical intersection members"));
+                }
+                TypeData::Intersection(self.allocations.boxed_slice(members).map_err(ArtifactError::Allocation)?)
             }
             TypeV1::Tuple { tuple } => TypeData::Tuple(self.tuple(tuple)?),
             TypeV1::Record { row } => TypeData::Record(self.row(*row)?),
@@ -3208,7 +3327,9 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         TypeMemberArgumentV1::ConstInt { decimal } => {
                             TypeMemberArgument::Const(ConstTerm::Int(integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?))
                         }
-                        TypeMemberArgumentV1::SelectorPattern { pattern } => TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern_argument_in(pattern, self.allocations)?)),
+                        TypeMemberArgumentV1::SelectorPattern { pattern } => {
+                            TypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern_argument_in(pattern, self.allocations)?))
+                        }
                         TypeMemberArgumentV1::RecordRow { row } => TypeMemberArgument::RecordRow(self.row(*row)?),
                     });
                 }
@@ -3273,12 +3394,34 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 result_kind,
             } => {
                 let result_kind = self.kind(*result_kind)?;
-                if result_kind != KindId::TYPE {
-                    return Err(invalid("static type application must return Type"));
+                let mut converted = self.allocations.vector(arguments.len()).map_err(ArtifactError::Allocation)?;
+                for ty in arguments {
+                    converted.push(ScopedStaticArgument::Term(self.scoped(*ty)?));
                 }
                 ScopedTypeData::StaticApplication {
                     definition: declaration_in_with_allocation_budget(definition, self.allocations, self.owner_catalog)?,
-                    arguments: self.scope_list(arguments)?,
+                    arguments: self.allocations.boxed_slice(converted).map_err(ArtifactError::Allocation)?,
+                    result_kind,
+                }
+            }
+            ScopedTypeV1::StaticApplicationArgs {
+                definition,
+                arguments,
+                result_kind,
+            } => {
+                let result_kind = self.kind(*result_kind)?;
+                let mut converted = self.allocations.vector(arguments.len()).map_err(ArtifactError::Allocation)?;
+                for argument in arguments {
+                    converted.push(match argument {
+                        ScopedStaticArgumentV1::Term { ty } => ScopedStaticArgument::Term(self.scoped(*ty)?),
+                        ScopedStaticArgumentV1::RecordRow { row } => ScopedStaticArgument::RecordRow(self.row(*row)?),
+                        ScopedStaticArgumentV1::DynamicType => ScopedStaticArgument::DynamicType,
+                        ScopedStaticArgumentV1::Value { value } => ScopedStaticArgument::Value(self.value(*value)?.value_id()),
+                    });
+                }
+                ScopedTypeData::StaticApplication {
+                    definition: declaration_in_with_allocation_budget(definition, self.allocations, self.owner_catalog)?,
+                    arguments: self.allocations.boxed_slice(converted).map_err(ArtifactError::Allocation)?,
                     result_kind,
                 }
             }
@@ -3374,7 +3517,9 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         ScopedTypeMemberArgumentV1::ConstInt { decimal } => {
                             ScopedTypeMemberArgument::Const(ConstTerm::Int(integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?))
                         }
-                        ScopedTypeMemberArgumentV1::SelectorPattern { pattern } => ScopedTypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern_argument_in(pattern, self.allocations)?)),
+                        ScopedTypeMemberArgumentV1::SelectorPattern { pattern } => {
+                            ScopedTypeMemberArgument::Const(ConstTerm::SelectorPattern(pattern_argument_in(pattern, self.allocations)?))
+                        }
                         ScopedTypeMemberArgumentV1::RecordRow { row } => ScopedTypeMemberArgument::RecordRow(self.scoped(*row)?),
                     });
                 }
@@ -3524,6 +3669,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             | TypeData::PackFromPacks { .. }
             | TypeData::CallableFromPacks { .. }
             | TypeData::Union(_)
+            | TypeData::Intersection(_)
                 if kind != KindId::TYPE =>
             {
                 return Err(invalid("proper type form has non-Type kind"));
@@ -3536,12 +3682,9 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             _ => {}
         }
         match data {
-            TypeData::StaticApplication { arguments, result_kind, .. } => {
-                if *result_kind != KindId::TYPE || kind != *result_kind {
-                    return Err(invalid("static type application must return Type"));
-                }
-                for &argument in arguments.iter() {
-                    proper(argument)?;
+            TypeData::StaticApplication { result_kind, .. } => {
+                if kind != *result_kind {
+                    return Err(invalid("static type application has inconsistent result kind"));
                 }
             }
             TypeData::Tuple(value) => {
@@ -3575,6 +3718,14 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     proper(*ty)?;
                     if matches!(self.get_type(*ty)?, TypeData::Union(_) | TypeData::Never) {
                         return Err(invalid("union is not flattened"));
+                    }
+                }
+            }
+            TypeData::Intersection(members) => {
+                for ty in members {
+                    proper(*ty)?;
+                    if matches!(self.get_type(*ty)?, TypeData::Intersection(_) | TypeData::Any | TypeData::Never) {
+                        return Err(invalid("intersection is not flattened/canonical"));
                     }
                 }
             }
@@ -3938,11 +4089,16 @@ impl TypeStore {
     }
 
     /// Relocates a validated `TypeGraphV1` into a fresh store with allocation budgeting.
+    /// Paired TestCarrier values require the full semantic-world importer, which
+    /// independently certifies their denotations before publishing authority.
     pub fn import_type_graph_with_allocation_budget(
         graph: &TypeGraphV1,
         limits: &ValidationLimits,
         allocations: &mut AllocationBudget,
     ) -> Result<(Self, TypeRelocation), ArtifactError> {
+        if graph.values.uses_test_carrier() {
+            return Err(invalid("paired TestCarrier requires semantic-world declaration authority"));
+        }
         Self::import_type_graph_with_owner_catalog_and_allocation_budget(graph, None, limits, allocations)
     }
 
@@ -4738,7 +4894,9 @@ fn validate_scoped_roots(store: &TypeStore, limits: &ValidationLimits, allocatio
                 ScopedTypeData::Lambda(lambda) => self.lambda(*lambda, context, next)?,
                 ScopedTypeData::StaticApplication { arguments, .. } => {
                     for &argument in arguments.iter() {
-                        self.walk(argument, context, next)?;
+                        if let ScopedStaticArgument::Term(argument) = argument {
+                            self.walk(argument, context, next)?;
+                        }
                     }
                 }
             }
@@ -4836,6 +4994,89 @@ mod artifact_owner_catalog_regressions {
         let mut resumed = imported.fork_from_baseline();
         let reinterned = resumed.intern_type_parameter(TypeParameterData::new(owner, 0, "Sel", KindId::TYPE).with_value_classifier(imported_classifier));
         assert_eq!(reinterned, imported_parameter);
+    }
+
+    #[test]
+    fn intersection_round_trip_is_relocation_stable_and_rejects_noncanonical_wire_forms() {
+        let limits = ValidationLimits::default();
+        let projects = ProjectUniverse::new();
+        let root_owner = DeclarationId::new(ModuleId::universe_root(), "IntersectionRoot".into());
+        let key = CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::DeclarationShell,
+            owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&root_owner, &StableIdentityContext::new(&projects))),
+            product_subkey: 0,
+        };
+
+        let mut source = TypeStore::new();
+        let a_owner = DeclarationId::new(ModuleId::universe_root(), "ArtifactA".into());
+        let b_owner = DeclarationId::new(ModuleId::universe_root(), "ArtifactB".into());
+        let a = source.nominal_type(a_owner.clone());
+        let b = source.nominal_type(b_owner.clone());
+        let intersection = source.intersection(&[a, b]);
+
+        let mut roots = TypeExportContext::new(&source, StableIdentityContext::new(&projects));
+        roots.register_type_root(roots.expected_lineage(), key.clone(), intersection).unwrap();
+        roots.close_graph(&source, &limits).unwrap();
+        let wire_intersection = roots.ty(intersection).unwrap();
+        let graph = roots.project_graph(&source, &limits).unwrap();
+
+        let mut receiver = TypeStore::new();
+        receiver.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Preexisting".into()));
+        let mut allocations = AllocationBudget::new(8 * 1024 * 1024);
+        let relocation =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver, &graph, None, &limits, &mut allocations)
+                .expect("intersection graph imports into shifted receiving store");
+        let imported = relocation.ty(wire_intersection).expect("intersection relocation");
+        let TypeData::Intersection(imported_members) = receiver.get(imported) else {
+            panic!("expected relocated intersection");
+        };
+        assert_eq!(imported_members.len(), 2);
+        let imported_names = imported_members
+            .iter()
+            .map(|member| match receiver.get(*member) {
+                TypeData::Nominal { declaration } => declaration.name.as_ref(),
+                other => panic!("expected nominal intersection member, got {other:?}"),
+            })
+            .collect::<BTreeSet<_>>();
+        assert_eq!(imported_names, BTreeSet::from(["ArtifactA", "ArtifactB"]));
+
+        let mut reexport = TypeExportContext::new(&receiver, StableIdentityContext::new(&projects));
+        reexport.register_type_root(reexport.expected_lineage(), key, imported).unwrap();
+        reexport.close_graph(&receiver, &limits).unwrap();
+        assert_eq!(
+            graph,
+            reexport.project_graph(&receiver, &limits).unwrap(),
+            "intersection graph must survive native-ID relocation without portable churn"
+        );
+
+        let TypeV1::Intersection { members } = &graph.types[wire_intersection.0 as usize].form else {
+            panic!("expected intersection wire form");
+        };
+        assert_eq!(members.len(), 2);
+
+        let mut duplicate = graph.clone();
+        duplicate.types[wire_intersection.0 as usize].form = TypeV1::Intersection {
+            members: vec![members[0], members[0]],
+        };
+        assert!(
+            TypeStore::import_type_graph(&duplicate, &limits).is_err(),
+            "duplicate intersection members must be rejected"
+        );
+
+        let any = graph
+            .types
+            .iter()
+            .position(|entry| matches!(entry.form, TypeV1::Any))
+            .map(|index| ArtifactTypeId(index as u32))
+            .expect("builtin Any is exported");
+        let mut with_any = graph.clone();
+        with_any.types[wire_intersection.0 as usize].form = TypeV1::Intersection {
+            members: vec![any, members[0]],
+        };
+        assert!(
+            TypeStore::import_type_graph(&with_any, &limits).is_err(),
+            "canonical multi-member intersection cannot contain Any"
+        );
     }
 
     #[test]

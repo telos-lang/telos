@@ -1,0 +1,133 @@
+Type-system stabilization planning baseline
+==========================================
+
+Worktree:
+/Users/altunhasanli/telos-lang/.worktrees/const-data
+
+Branch:
+feat/const-data
+
+HEAD:
+d7cde8d1c
+
+Observed 2026-12-02.
+
+The worktree was already broadly dirty before this plan was created. Relevant modified areas include:
+- docs/spec/lang dispatch/product/reflection files
+- packages/universe type/callable/collection files
+- telos-compiler-artifact semantic/executable schemas
+- telos-core compiler/runtime/typing/artifact modules
+- telos-semantic checker/artifact/static-eval/type modules
+- generated native surface and artifacts/universe.telosc
+- concurrent matching/callable/collection plans and tests
+
+Plan convention:
+docs/plans/README.md states docs/spec is normative, docs/implementation is the canonical lifecycle hierarchy, and docs/plans is a repository-grounded planning/research workspace.
+
+Confirmed source locations
+--------------------------
+Public type surface:
+packages/universe/src/type/type.telos
+packages/universe/src/type/shape.telos
+
+Semantic representation:
+telos-semantic/src/types/store.rs
+telos-semantic/src/types/rigid.rs
+telos-semantic/src/types/relation.rs
+telos-semantic/src/types/type_form_identity.rs
+
+Static operational/evaluation:
+telos-semantic/src/static_definition.rs
+telos-semantic/src/artifact/operational.rs
+telos-semantic/src/static_eval/machine.rs
+telos-compiler-artifact/src/semantic/operational.rs
+
+Runtime:
+telos-core/src/typing/membership.rs
+telos-core/src/typing/relation.rs
+telos-core/src/typing/identity.rs
+telos-core/src/typing/descriptor_plan.rs
+telos-core/src/typing/descriptor_project.rs
+telos-core/src/typing/descriptor_materialize.rs
+telos-core/src/typing/environment.rs
+telos-core/src/vm/dispatch.rs
+
+Executable artifacts:
+telos-core/src/bytecode.rs
+telos-core/src/artifact/instruction.rs
+telos-core/src/artifact/validate.rs
+telos-compiler-artifact/src/executable/instruction.rs
+telos-compiler-artifact/src/executable/image.rs
+telos-compiler-artifact/src/executable/prototype.rs
+
+Semantic artifacts:
+telos-compiler-artifact/src/semantic/type_store.rs
+telos-semantic/src/types/artifact.rs
+telos-semantic/src/artifact/type_import.rs
+telos-semantic/src/metadata/export.rs
+telos-semantic/src/metadata/import.rs
+
+Focused tests:
+telos-semantic/tests/semantic/integration/static_definition_bodies.rs
+  - static_type_intersection_lowers_and_preserves_glb_semantics
+  - user_defined_equality_is_not_intercepted_as_type_form_identity
+
+telos-core/tests/core/modules/static_callable_artifact.rs
+  - portable_runtime_type_form_identity_executes_without_source
+  - portable_runtime_type_intersection_executes_without_source
+
+Live verification attempt
+-------------------------
+Command:
+cargo test -p telos-semantic static_type_intersection_lowers_and_preserves_glb_semantics -- --nocapture
+
+Result:
+Compilation failed before the test ran.
+
+Confirmed E0004 missing LocalType::Intersection match coverage:
+- telos-semantic/src/artifact/export/proof.rs around line 226
+- telos-semantic/src/artifact/roots.rs around line 770
+- telos-semantic/src/checker/context.rs around line 7221
+- telos-semantic/src/conformance_identity.rs around line 1781
+- telos-semantic/src/types/proof.rs around line 247
+
+This evidence supersedes older notes that described the static intersection test itself as the immediate executable failure. The current first blocker is representation/exhaustiveness closure.
+
+Observed implementation facts
+-----------------------------
+- LocalType::Intersection exists in telos-semantic/src/types/rigid.rs.
+- TypeData::Intersection exists in telos-semantic/src/types/store.rs.
+- TypeNode::Intersection and runtime overlay support exist.
+- TypeV1::Intersection exists.
+- TypeStore::intersection performs representation-exact flatten/dedup/Any/Never laws.
+- type_form_identity::intersection_bounded adds bounded subtype absorption.
+- type_form_identity::hash_bounded canonicalizes union/intersection antichains and memoizes per TypeId.
+- OperationalNode has ReifyKindedResult but no explicit inverse adapter.
+- operational lowering reifies kinded binary TypeForm operands.
+- static_eval::machine special-cases TypeIntersection to write a value result into completed_kinded_result when source_eval_lane is Kinded.
+- RuntimeTypeIntersection exists in portable executable schema V27 / ABI17.
+- source-denied V27 runtime intersection test exists.
+- TypeDescriptor.Intersection projection exists.
+- Universe source still intentionally omits a blanket Narrow<B> for TestOf<B> impl.
+
+Normative source anchors
+------------------------
+docs/spec/lang/typing/type/type.intersection.md
+  T0500-T0515: kind, commutativity, associativity, idempotence, Any/Never, GLB, absorption, membership, disjointness.
+
+docs/spec/lang/typing/type/type.normalization.md
+  T0961-T0966: intersection flatten/unique/Any/Never/supertype redundancy/deterministic order.
+  T0969: no mandatory distributive expansion.
+  T0970-T0975: semantic consistency, kind preservation, termination, cache/source-order independence.
+
+docs/spec/lang/typing/type-values.md
+  TypeForm/AnyForm/Type/SubtypeOf/TestOf/Narrow vocabulary and one-membership invariant.
+
+docs/spec/lang/typing/type/type.type-value.md
+  runtime reification/equality/membership coherence; T1095 is explicitly deferred historical obligation.
+
+docs/spec/lang/typing/type-tests.md
+  intersection runtime membership is conjunctive; unresolved constituents must each be soundly runtime-testable.
+
+docs/spec/lang/reflection/descriptor-canonicalization.md
+  canonical descriptor formation, deterministic semantic member ordering, stable fingerprints, bounded caches.

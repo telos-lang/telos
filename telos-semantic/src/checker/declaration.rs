@@ -76,12 +76,18 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
             );
         }
 
-        // The `const` contract is one-way: an ordinary override of a `const`
-        // base is rejected, while an ordinary base may be overridden as `const`.
+        // SE §15.4 imposes the one-way const override contract on class-side
+        // methods. Instance-side native Any equality can be statically callable
+        // for admitted Value receivers without making ordinary Object overrides
+        // const (class instance const declarations are themselves illegal).
         let is_base_const = base_info
             .as_ref()
             .is_some_and(|(_, contract, _)| *contract == crate::signature::StaticCallContract::DeclaredConst);
-        if is_base_const && candidate_semantic.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary {
+        if callable.side == crate::identity::DispatchSide::Class
+            && ancestor_side == crate::identity::DispatchSide::Class
+            && is_base_const
+            && candidate_semantic.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary
+        {
             let (base_module, base_range) = base_info
                 .as_ref()
                 .and_then(|(_, _, loc)| loc.clone())
@@ -576,7 +582,7 @@ pub fn build_declared_class_surface(
                 );
                 surface.add_stored_property(product);
                 for contract in generated {
-            let signature = contract.to_initial_effective_signature();
+                    let signature = contract.to_initial_effective_signature();
                     let projection = super::declaration_signature::project_semantic_signature(&signature);
                     surface.add_callable_with_visibility(signature.side, projection, visibility);
                     signatures.insert(signature.callable.clone(), signature);
