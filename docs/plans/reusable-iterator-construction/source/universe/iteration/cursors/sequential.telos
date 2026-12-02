@@ -1,0 +1,32 @@
+//! Trait-constrained positional retrieval, with no stored callable.
+
+from universe.iteration.iter import Iter
+from ..base.indexed_cursor import IndexedCursor
+from ..sources.sequential import SequentialSource
+
+/// Cursor over an exact source providing SequentialSource evidence.
+export class SequentialIter<S>
+  is IndexedCursor<S, <S as SequentialSource>::Element>
+  where S |= SequentialSource
+{
+  init Self(_ source: S) {
+    super(source)
+  }
+
+  protected readAt(_ source: S, _ index: Int) -> Option< <S as SequentialSource>::Element> {
+    source.elementAt(index)
+  }
+}
+
+impl<S> Iter for SequentialIter<S>
+  where S |= SequentialSource
+{
+  type Item = <S as SequentialSource>::Element
+}
+
+/// Constructs a fresh cursor from a sequential source capability.
+export fn fromIndex<S>(_ source: S) -> SequentialIter<S>
+  where S |= SequentialSource
+{
+  SequentialIter<S>(source)
+}

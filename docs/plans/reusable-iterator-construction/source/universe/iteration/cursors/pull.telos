@@ -1,0 +1,40 @@
+//! Callable-driven cursor and elementary producer constructors.
+
+from universe.iteration.iter import Iter
+from ..base.cursor import Cursor
+
+/// Adapts an optional item producer into a single-pass cursor.
+export class PullIter<T> is Cursor<T> {
+  private _produce: () -> Option<T>
+
+  init Self(_ produce: () -> Option<T>) {
+    super()
+    _produce = produce
+  }
+
+  protected pull() -> Option<T> = _produce.call()
+}
+
+impl<T> Iter for PullIter<T> {
+  type Item = T
+}
+
+/// Creates a lazy cursor whose first absent producer result ends traversal.
+export fn fromNext<T>(_ produce: () -> Option<T>) -> PullIter<T> {
+  PullIter<T>(produce)
+}
+
+/// Creates a typed empty cursor.
+export fn empty<T>() -> PullIter<T> {
+  PullIter<T>(|| None)
+}
+
+/// Repeats the same value or object identity indefinitely.
+export fn repeat<T>(_ value: T) -> PullIter<T> {
+  PullIter<T>(|| Option::Some(value))
+}
+
+/// Calls produce once per requested item; no intrinsic termination.
+export fn generate<T>(_ produce: () -> T) -> PullIter<T> {
+  PullIter<T>(|| Option::Some(produce.call()))
+}

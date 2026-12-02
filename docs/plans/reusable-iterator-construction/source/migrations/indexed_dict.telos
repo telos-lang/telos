@@ -1,0 +1,25 @@
+//! Candidate sequential traversal for IndexedDict<K, V>.
+//!
+//! Merge into collection/indexed_dict.telos. Replace the previous cursor binding,
+//! retaining all other Iterate witnesses, imports, and collection behavior.
+//! Verify exact Cursor compatibility and traversal cost before adoption.
+
+from universe.iteration.iterate import Iterate
+from universe.iteration.sources.sequential import SequentialSource
+from universe.iteration.cursors.sequential import SequentialIter
+
+impl<K, V> SequentialSource for IndexedDict<K, V> {
+  type Element = (key: K, value: V)
+
+  elementAt(_ index: Int) -> Option<(key: K, value: V)> {
+    if index < 0 { return None }
+    self.entryAt(index)
+  }
+}
+
+impl<K, V> Iterate for IndexedDict<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = SequentialIter<IndexedDict<K, V>>
+
+  iter -> SequentialIter<IndexedDict<K, V>> = self.sequentialCursor
+}

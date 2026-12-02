@@ -1,0 +1,4 @@
+//! Expected rejection: wrong producer item type.
+import .iteration as iter
+
+let cursor = iter.fromNext<Int>(|| Option::Some("not an integer"))

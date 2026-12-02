@@ -1,0 +1,30 @@
+//! Explicit source and callable positional retrieval.
+
+from universe.iteration.iter import Iter
+from ..base.indexed_cursor import IndexedCursor
+
+/// Cursor over a source using a supplied optional retrieval callable.
+export class IndexedSourceIter<S, T> is IndexedCursor<S, T> {
+  private _read: (S, Int) -> Option<T>
+
+  init Self(_ source: S, _ read: (S, Int) -> Option<T>) {
+    super(source)
+    _read = read
+  }
+
+  protected readAt(_ source: S, _ index: Int) -> Option<T> {
+    _read.call(source, index)
+  }
+}
+
+impl<S, T> Iter for IndexedSourceIter<S, T> {
+  type Item = T
+}
+
+/// Traverses contiguous positions through an explicit source and reader.
+export fn fromIndex<S, T>(
+  _ source: S,
+  _ read: (S, Int) -> Option<T>
+) -> IndexedSourceIter<S, T> {
+  IndexedSourceIter<S, T>(source, read)
+}

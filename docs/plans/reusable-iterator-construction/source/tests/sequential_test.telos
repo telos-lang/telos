@@ -1,0 +1,62 @@
+//! Capability-driven cursor and explicit iterable evidence.
+
+from universe.iteration.iterate import Iterate
+import universe.iteration as iter
+from universe.iteration.sources.sequential import SequentialSource
+from universe.iteration.cursors.sequential import SequentialIter
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+class TestSource<T> {
+  _items: List<T>
+
+  init Self(_ items: List<T>) {
+    _items = items
+  }
+
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= _items.size { return None }
+    Option::Some(_items[index])
+  }
+}
+
+impl<T> SequentialSource for TestSource<T> {
+  type Element = T
+}
+
+impl<T> Iterate for TestSource<T> {
+  type Item = T
+  type Cursor = SequentialIter<TestSource<T>>
+
+  iter -> SequentialIter<TestSource<T>> = self.sequentialCursor
+}
+
+@test
+fn sequentialCursorObservesLiveSourceUntilEnd() -> Unit {
+  let items = List<Int>()
+  items.append(1)
+  let source = TestSource<Int>(items)
+  let cursor = iter.fromIndex<TestSource<Int>>(source)
+
+  expectEqual(cursor.next.unwrap, 1)
+  items.append(2)
+  expectEqual(cursor.next.unwrap, 2)
+  expect(cursor.next.isNone, message: "end of live source")
+  items.append(3)
+  expect(cursor.next.isNone, message: "growth cannot resurrect")
+  expectEqual(source.iter.next.unwrap, 1)
+}
+
+@test
+fn sequentialPreservesOptionalItems() -> Unit {
+  let items = List<Option<Int>>()
+  let absent: Option<Int> = None
+  items.append(absent)
+  let source = TestSource<Option<Int>>(items)
+  let cursor = source.iter
+
+  let step: Option<Option<Int>> = cursor.next
+  expect(step.isSome, message: "present position")
+  expect(step.unwrap.isNone, message: "absent element")
+  expect(cursor.next.isNone, message: "absent position")
+}

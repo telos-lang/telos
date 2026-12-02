@@ -1,0 +1,57 @@
+//! Public extension bases, explicit evidence and inherited lifecycle.
+
+from universe.iteration import Iter, Cursor, StatefulCursor
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+class ProbeCursor is Cursor<Int> {
+  mut calls: Int
+
+  init Self() {
+    super()
+    calls = 0
+  }
+
+  protected pull() -> Option<Int> {
+    calls = calls + 1
+    if calls == 2 { return None }
+    Option::Some(calls)
+  }
+}
+
+impl Iter for ProbeCursor {
+  type Item = Int
+}
+
+class CountingStateCursor is StatefulCursor<Int, Int> {
+  init Self() {
+    super(0)
+  }
+
+  protected step(_ state: Int) -> Option<(value: Int, state: Int)> {
+    if state == 2 { return None }
+    Option::Some((value: state, state: state + 1))
+  }
+}
+
+impl Iter for CountingStateCursor {
+  type Item = Int
+}
+
+@test
+fn finalNextOwnsExhaustion() -> Unit {
+  let cursor = ProbeCursor()
+  expectEqual(cursor.next.unwrap, 1)
+  expect(cursor.next.isNone, message: "first absence")
+  expect(cursor.next.isNone, message: "sticky absence")
+  expectEqual(cursor.calls, 2)
+}
+
+@test
+fn statefulBaseCommitsReplacementState() -> Unit {
+  let cursor = CountingStateCursor()
+  expectEqual(cursor.next.unwrap, 0)
+  expectEqual(cursor.next.unwrap, 1)
+  expect(cursor.next.isNone, message: "state ends")
+  expect(cursor.next.isNone, message: "sticky end")
+}

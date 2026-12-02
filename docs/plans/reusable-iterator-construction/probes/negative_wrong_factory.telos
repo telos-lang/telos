@@ -1,0 +1,4 @@
+//! Expected rejection: factory returns a non-Iter value.
+import .iteration as iter
+
+let source = iter.iterable<Int>(|| 1)

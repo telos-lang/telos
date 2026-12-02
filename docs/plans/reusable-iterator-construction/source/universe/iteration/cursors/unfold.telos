@@ -1,0 +1,43 @@
+//! Explicit-state cursor and single-element construction.
+
+from universe.iteration.iter import Iter
+from ..base.stateful_cursor import StatefulCursor
+
+/// Adapts a typed state transition into a cursor.
+export class UnfoldIter<S, T> is StatefulCursor<S, T> {
+  private _transition: (S) -> Option<(value: T, state: S)>
+
+  init Self(_ initial: S, _ transition: (S) -> Option<(value: T, state: S)>) {
+    super(initial)
+    _transition = transition
+  }
+
+  protected step(_ state: S) -> Option<(value: T, state: S)> {
+    _transition.call(state)
+  }
+}
+
+impl<S, T> Iter for UnfoldIter<S, T> {
+  type Item = T
+}
+
+/// Lazily unfolds state until the transition returns None.
+export fn unfold<S, T>(
+  _ initial: S,
+  _ step: (S) -> Option<(value: T, state: S)>
+) -> UnfoldIter<S, T> {
+  UnfoldIter<S, T>(initial, step)
+}
+
+/// Yields exactly one item, preserving a nested optional value.
+export fn once<T>(_ value: T) -> UnfoldIter<Option<T>, T> {
+  UnfoldIter<Option<T>, T>(Option::Some(value), |state| {
+    match state {
+      Option::Some(item) => {
+        let remaining: Option<T> = None
+        Option::Some((value: item, state: remaining))
+      }
+      Option::None => None
+    }
+  })
+}

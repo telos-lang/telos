@@ -1,0 +1,21 @@
+//! Exploratory: does a base conformance establish descendant evidence?
+from universe.iteration import Iter
+
+abstract base class BaseEvidence<T> {
+  init Self() {}
+  next -> Option<T> = None
+}
+
+impl<T> Iter for BaseEvidence<T> {
+  type Item = T
+}
+
+class DerivedEvidence is BaseEvidence<Int> {
+  init Self() { super() }
+}
+
+fn accepts<I>(_ value: I) -> Option<<I as Iter>::Item> where I |= Iter {
+  value.next
+}
+
+let value: Option<Int> = accepts(DerivedEvidence())

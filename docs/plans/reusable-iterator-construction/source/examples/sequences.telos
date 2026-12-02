@@ -1,0 +1,53 @@
+//! Finite and infinite source construction using ordinary typed data.
+
+import universe.iteration as iteration
+from universe.iteration.cursors.unfold import UnfoldIter
+from universe.iteration.sources.factory import IterableSource
+from universe.iteration.iterate import Iterate
+
+/// Explicit Fibonacci transition state.
+export data FibonacciState(a: Int, b: Int)
+
+/// Immutable recursive chain for state-driven iteration.
+export data Linked<T> {
+  End
+  Node(value: T, tail: Linked<T>)
+}
+
+impl<T> Iterate for Linked<T> {
+  type Item = T
+  type Cursor = UnfoldIter<Linked<T>, T>
+
+  iter -> UnfoldIter<Linked<T>, T> {
+    iteration.unfold<Linked<T>, T>(self, |node| {
+      match node {
+        Linked::End => None
+        Linked::Node(value, tail) => Option::Some((value: value, state: tail))
+      }
+    })
+  }
+}
+
+/// Common reusable sequence factories.
+export class Sequences {
+  /// Independent Fibonacci cursors, each starting at zero.
+  Self.fibonacci -> IterableSource<UnfoldIter<FibonacciState, Int>> {
+    iteration.iterable<UnfoldIter<FibonacciState, Int>>(|| {
+      iteration.unfold<FibonacciState, Int>(
+        FibonacciState(0, 1),
+        |state| Option::Some((
+          value: state.a,
+          state: FibonacciState(state.b, state.a + state.b)
+        ))
+      )
+    })
+  }
+
+  /// Infinite arithmetic progression with explicit state.
+  Self.progression(_ start: Int, step step: Int) -> UnfoldIter<Int, Int> {
+    iteration.unfold<Int, Int>(
+      start,
+      |current| Option::Some((value: current, state: current + step))
+    )
+  }
+}

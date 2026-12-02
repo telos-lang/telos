@@ -1,0 +1,3 @@
+//! Minimal baseline for distinguishing bootstrap from iterator failures.
+let value: Int = 1
+System.print(value)

@@ -1,0 +1,31 @@
+//! Representative merge-only filtering adapter redesign.
+
+from universe.iteration.iter import Iter
+from universe.iteration.base.cursor import Cursor
+
+/// Lazy filtering cursor; absence is reserved for terminal exhaustion.
+export class FilterIter<I> is Cursor<<I as Iter>::Item>
+  where I |= Iter
+{
+  private _upstream: I
+  private _predicate: (<I as Iter>::Item) -> Bool
+
+  init Self(_ upstream: I, _ predicate: (<I as Iter>::Item) -> Bool) {
+    super()
+    _upstream = upstream
+    _predicate = predicate
+  }
+
+  protected pull() -> Option< <I as Iter>::Item> {
+    while let Option::Some(value) = _upstream.next {
+      if _predicate.call(value) {
+        return Option::Some(value)
+      }
+    }
+    return None
+  }
+}
+
+impl<I> Iter for FilterIter<I> where I |= Iter {
+  type Item = <I as Iter>::Item
+}

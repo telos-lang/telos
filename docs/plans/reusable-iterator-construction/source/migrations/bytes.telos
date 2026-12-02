@@ -1,0 +1,25 @@
+//! Candidate sequential traversal for Bytes.
+//!
+//! Merge into collection/bytes.telos. Replace the previous cursor binding,
+//! retaining all other Iterate witnesses, imports, and collection behavior.
+//! Verify exact Cursor compatibility and traversal cost before adoption.
+
+from universe.iteration.iterate import Iterate
+from universe.iteration.sources.sequential import SequentialSource
+from universe.iteration.cursors.sequential import SequentialIter
+
+impl SequentialSource for Bytes {
+  type Element = Int
+
+  elementAt(_ index: Int) -> Option<Int> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self.at(index))
+  }
+}
+
+impl Iterate for Bytes {
+  type Item = Int
+  type Cursor = SequentialIter<Bytes>
+
+  iter -> SequentialIter<Bytes> = self.sequentialCursor
+}

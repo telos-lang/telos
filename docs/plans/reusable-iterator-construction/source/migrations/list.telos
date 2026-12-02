@@ -1,0 +1,24 @@
+//! Candidate replacement for the existing ListIter and List Iterate impl.
+//!
+//! Merge into collection/list.telos; do not load alongside the old Iterate impl.
+//! This intentionally leaves all unrelated collection operations intact.
+
+from universe.iteration.iterate import Iterate
+from universe.iteration.sources.sequential import SequentialSource
+from universe.iteration.cursors.sequential import SequentialIter
+
+impl<T> SequentialSource for List<T> {
+  type Element = T
+
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self[index])
+  }
+}
+
+impl<T> Iterate for List<T> {
+  type Item = T
+  type Cursor = SequentialIter<List<T>>
+
+  iter -> SequentialIter<List<T>> = self.sequentialCursor
+}

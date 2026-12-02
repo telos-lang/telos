@@ -1,0 +1,24 @@
+//! Candidate Buffer traversal replacement, preserving live initialized prefix.
+//!
+//! Merge into collection/buffer.telos so internal rawAt remains accessible.
+//! Replace existing Iterate evidence; do not load alongside it.
+
+from universe.iteration.iterate import Iterate
+from universe.iteration.sources.sequential import SequentialSource
+from universe.iteration.cursors.sequential import SequentialIter
+
+impl<T> SequentialSource for Buffer<T> {
+  type Element = T
+
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self.rawAt(index))
+  }
+}
+
+impl<T> Iterate for Buffer<T> {
+  type Item = T
+  type Cursor = SequentialIter<Buffer<T>>
+
+  iter -> SequentialIter<Buffer<T>> = self.sequentialCursor
+}

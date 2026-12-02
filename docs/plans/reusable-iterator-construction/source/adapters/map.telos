@@ -1,0 +1,29 @@
+//! Representative merge-only adapter redesign; retain nominal production names.
+
+from universe.iteration.iter import Iter
+from universe.iteration.base.cursor import Cursor
+
+/// Lazy mapping cursor; common exhaustion lives in Cursor.
+export class MappedIter<I, U> is Cursor<U>
+  where I |= Iter
+{
+  private _upstream: I
+  private _mapper: (<I as Iter>::Item) -> U
+
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> U) {
+    super()
+    _upstream = upstream
+    _mapper = mapper
+  }
+
+  protected pull() -> Option<U> {
+    match _upstream.next {
+      Option::Some(value) => Option::Some(_mapper.call(value))
+      Option::None => None
+    }
+  }
+}
+
+impl<I, U> Iter for MappedIter<I, U> where I |= Iter {
+  type Item = U
+}

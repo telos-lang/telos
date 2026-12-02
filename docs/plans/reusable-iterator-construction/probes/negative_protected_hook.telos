@@ -1,0 +1,5 @@
+//! Expected rejection: ordinary callers cannot access protected pull.
+from .iteration import fromNext(_)
+
+let cursor = fromNext<Int>(|| None)
+let result = cursor.pull()

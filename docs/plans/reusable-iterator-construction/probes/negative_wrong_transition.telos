@@ -1,0 +1,7 @@
+//! Expected rejection: replacement state does not match declared S.
+import .iteration as iter
+
+let cursor = iter.unfold<Int, Int>(
+  0,
+  |state| Option::Some((value: state, state: "not an integer"))
+)

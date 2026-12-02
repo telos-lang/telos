@@ -1,0 +1,11 @@
+//! Expected rejection: overlapping blanket evidence for a single trait.
+trait LeftProbe {}
+trait RightProbe {}
+trait TargetProbe {}
+
+impl<T> TargetProbe for T where T |= LeftProbe {}
+impl<T> TargetProbe for T where T |= RightProbe {}
+
+class BothProbe {}
+impl LeftProbe for BothProbe {}
+impl RightProbe for BothProbe {}

@@ -1,0 +1,13 @@
+parsed: docs/plans/reusable-iterator-construction/probes/associated_refinement.telos
+parsed: docs/plans/reusable-iterator-construction/probes/baseline.telos
+parsed: docs/plans/reusable-iterator-construction/probes/inherited_evidence.telos
+parsed: docs/plans/reusable-iterator-construction/probes/module_import.telos
+parsed: docs/plans/reusable-iterator-construction/probes/negative_abstract_instantiation.telos
+parsed: docs/plans/reusable-iterator-construction/probes/negative_final_override.telos
+parsed: docs/plans/reusable-iterator-construction/probes/negative_missing_capability.telos
+parsed: docs/plans/reusable-iterator-construction/probes/negative_protected_hook.telos
+parsed: docs/plans/reusable-iterator-construction/probes/negative_wrong_factory.telos
+parsed: docs/plans/reusable-iterator-construction/probes/negative_wrong_result.telos
+parsed: docs/plans/reusable-iterator-construction/probes/negative_wrong_transition.telos
+parsed: docs/plans/reusable-iterator-construction/probes/overlap.telos
+parsed: docs/plans/reusable-iterator-construction/probes/smoke.telos

@@ -1,0 +1,32 @@
+//! Measurement-gated version-checked indexed cursor, not baseline public API.
+
+from universe.iteration.iter import Iter
+from universe.iteration.base.indexed_cursor import IndexedCursor
+
+/// Validates the captured source version before each active positional read.
+export class VersionedIter<S, T> is IndexedCursor<S, T> {
+  private _version: Int
+  private _validate: (S, Int) -> Unit
+  private _read: (S, Int) -> Option<T>
+
+  init Self(
+    _ source: S,
+    version version: Int,
+    validate validate: (S, Int) -> Unit,
+    read read: (S, Int) -> Option<T>
+  ) {
+    super(source)
+    _version = version
+    _validate = validate
+    _read = read
+  }
+
+  protected readAt(_ source: S, _ index: Int) -> Option<T> {
+    _validate.call(source, _version)
+    _read.call(source, index)
+  }
+}
+
+impl<S, T> Iter for VersionedIter<S, T> {
+  type Item = T
+}

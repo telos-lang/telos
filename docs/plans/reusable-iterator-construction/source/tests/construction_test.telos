@@ -1,0 +1,94 @@
+//! Constructor contract fixtures; run after candidate modules are integrated.
+
+import universe.iteration as iter
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn pullIsLazyAndSticky() -> Unit {
+  let mut calls = 0
+  let cursor = iter.fromNext<Int>(|| {
+    calls = calls + 1
+    if calls == 2 { return None }
+    Option::Some(calls)
+  })
+
+  expectEqual(calls, 0)
+  expectEqual(cursor.next.unwrap, 1)
+  expect(cursor.next.isNone, message: "first absent pull")
+  expect(cursor.next.isNone, message: "sticky exhaustion")
+  expectEqual(calls, 2)
+}
+
+@test
+fn oncePreservesNestedOption() -> Unit {
+  let missing: Option<Int> = None
+  let cursor = iter.once<Option<Int>>(missing)
+
+  let first: Option<Option<Int>> = cursor.next
+  expect(first.isSome, message: "outer option is present")
+  expect(first.unwrap.isNone, message: "inner option is absent")
+  expect(cursor.next.isNone, message: "exhaustion is outer absence")
+}
+
+@test
+fn emptyAndRepeat() -> Unit {
+  let empty = iter.empty<Int>()
+  expect(empty.next.isNone, message: "empty")
+  expect(empty.next.isNone, message: "still empty")
+
+  let repeated = iter.repeat<Int>(7).take(3)
+  expectEqual(repeated.next.unwrap, 7)
+  expectEqual(repeated.next.unwrap, 7)
+  expectEqual(repeated.next.unwrap, 7)
+  expect(repeated.next.isNone, message: "bounded repeat")
+}
+
+@test
+fn generateIsLazyAndPreservesAbsentItems() -> Unit {
+  let mut calls = 0
+  let generated = iter.generate<Option<Int>>(|| {
+    calls = calls + 1
+    None
+  })
+
+  let bounded = generated.take(0)
+  expect(bounded.next.isNone, message: "zero take")
+  expectEqual(calls, 0)
+
+  let step: Option<Option<Int>> = generated.next
+  expect(step.isSome, message: "generated absence is an item")
+  expect(step.unwrap.isNone, message: "nested absence")
+  expectEqual(calls, 1)
+}
+
+@test
+fn unfoldAdvancesExplicitState() -> Unit {
+  let cursor = iter.unfold<Int, Int>(0, |state| {
+    if state >= 3 { return None }
+    Option::Some((value: state * 2, state: state + 1))
+  })
+
+  expectEqual(cursor.next.unwrap, 0)
+  expectEqual(cursor.next.unwrap, 2)
+  expectEqual(cursor.next.unwrap, 4)
+  expect(cursor.next.isNone, message: "end")
+  expect(cursor.next.isNone, message: "sticky end")
+}
+
+@test
+fn indexedSourceStopsAtFirstHole() -> Unit {
+  let mut calls = 0
+  let source = [10, 20, 30]
+  let cursor = iter.fromIndex<List<Int>, Int>(source, |values, index| {
+    calls = calls + 1
+    if index == 1 { return None }
+    Option::Some(values[index])
+  })
+
+  expectEqual(calls, 0)
+  expectEqual(cursor.next.unwrap, 10)
+  expect(cursor.next.isNone, message: "hole ends traversal")
+  expect(cursor.next.isNone, message: "no later retrieval")
+  expectEqual(calls, 2)
+}

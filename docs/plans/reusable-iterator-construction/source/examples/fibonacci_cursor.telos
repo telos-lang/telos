@@ -1,0 +1,25 @@
+//! Closure-free custom state machine using the public cursor base.
+
+from universe.iteration.iter import Iter
+from universe.iteration.base.stateful_cursor import StatefulCursor
+
+/// Fibonacci transition state.
+export data FibState(a: Int, b: Int)
+
+/// Infinite Fibonacci cursor with no concrete instance fields.
+export class FibonacciIter is StatefulCursor<FibState, Int> {
+  init Self() {
+    super(FibState(0, 1))
+  }
+
+  protected step(_ state: FibState) -> Option<(value: Int, state: FibState)> {
+    Option::Some((
+      value: state.a,
+      state: FibState(state.b, state.a + state.b)
+    ))
+  }
+}
+
+impl Iter for FibonacciIter {
+  type Item = Int
+}

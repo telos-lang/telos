@@ -1,0 +1,19 @@
+//! Probe whether a refinement equation supplies inherited evidence.
+//! This is an experimental syntax/semantic probe, not a ratified feature.
+trait ParentProbe {
+  type Item
+  read -> Self::Item
+}
+
+trait ChildProbe |= ParentProbe
+  where <Self as ParentProbe>::Item == Int
+{
+  read -> Int = 7
+}
+
+class SubjectProbe {}
+
+impl ChildProbe for SubjectProbe {}
+
+let value: Int = SubjectProbe().read
+System.print(value)

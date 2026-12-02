@@ -1,0 +1,69 @@
+//! Experimental version-checked cursor fixtures.
+//! Run only if the candidate is staged at the indicated Universe path.
+
+from universe.iteration.cursors.versioned import VersionedIter
+from universe.diagnostic.argument import ArgumentError
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn versionCheckedBeforeReadingAndNotAfterExhaustion() -> Unit {
+  let source = [10]
+  let mut version = 0
+  let mut validations = 0
+  let cursor = VersionedIter<List<Int>, Int>(
+    source,
+    version: version,
+    validate: |_, captured| {
+      validations = validations + 1
+      if captured != version {
+        throw ArgumentError("invalidated traversal")
+      }
+      ()
+    },
+    read: |values, index| {
+      if index >= values.size { return None }
+      Option::Some(values[index])
+    }
+  )
+
+  expectEqual(validations, 0)
+  expectEqual(cursor.next.unwrap, 10)
+  expect(cursor.next.isNone, message: "first exhaustion")
+  expectEqual(validations, 2)
+  version = 1
+  expect(cursor.next.isNone, message: "exhaustion bypasses validation")
+  expectEqual(validations, 2)
+}
+
+@test
+fn activeVersionMismatchPreventsRead() -> Unit {
+  let source = [10]
+  let mut version = 0
+  let mut reads = 0
+  let cursor = VersionedIter<List<Int>, Int>(
+    source,
+    version: version,
+    validate: |_, captured| {
+      if captured != version {
+        throw ArgumentError("invalidated traversal")
+      }
+      ()
+    },
+    read: |values, index| {
+      reads = reads + 1
+      if index >= values.size { return None }
+      Option::Some(values[index])
+    }
+  )
+
+  version = 1
+  let mut raised = false
+  try {
+    let _ = cursor.next
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "active version mismatch propagates")
+  expectEqual(reads, 0)
+}

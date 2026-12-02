@@ -1,0 +1,25 @@
+//! Shared invariant-preserving lifecycle for ordinary source cursors.
+
+/// Single-pass cursor base. First outer None permanently ends traversal.
+/// @typeparam T Exact yielded item type.
+export abstract base class Cursor<T> {
+  private mut _done: Bool
+
+  init Self() {
+    _done = false
+  }
+
+  /// Produces the next item. None means permanent exhaustion, not a skipped item.
+  protected pull() -> Option<T>
+
+  /// Advances once, enforcing sticky exhaustion before calling the hook.
+  final next -> Option<T> {
+    if _done { return None }
+
+    let result = self.pull()
+    if result.isNone {
+      _done = true
+    }
+    return result
+  }
+}

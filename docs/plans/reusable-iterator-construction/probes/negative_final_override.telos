@@ -1,0 +1,8 @@
+//! Expected rejection: final lifecycle behavior cannot be replaced.
+from .iteration import Cursor
+
+class BrokenCursor is Cursor<Int> {
+  init Self() { super() }
+  protected pull() -> Option<Int> = None
+  next -> Option<Int> = Option::Some(1)
+}

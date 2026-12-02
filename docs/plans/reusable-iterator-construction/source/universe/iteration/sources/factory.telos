@@ -1,0 +1,33 @@
+//! Deferred cursor construction for iterable sources.
+
+from universe.iteration.iter import Iter
+from universe.iteration.iterate import Iterate
+
+/// A source backed by a cursor factory. Independent traversals require
+/// a fresh cursor per invocation; the type system does not prove freshness.
+export class IterableSource<I>
+  where I |= Iter
+{
+  private _create: () -> I
+
+  init Self(_ create: () -> I) {
+    _create = create
+  }
+
+  /// Invokes the factory exactly once per read.
+  iter -> I = _create.call()
+}
+
+impl<I> Iterate for IterableSource<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+  type Cursor = I
+}
+
+/// Constructs an iterable source without invoking its cursor factory.
+export fn iterable<I>(_ create: () -> I) -> IterableSource<I>
+  where I |= Iter
+{
+  IterableSource<I>(create)
+}

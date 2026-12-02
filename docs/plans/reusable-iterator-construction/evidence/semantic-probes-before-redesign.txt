@@ -1,0 +1,22 @@
+head=d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+telos 0.1.0
+Built at: 2026-12-01T07:11:02Z
+Universe: live
+Archon version: unavailable
+Telos version: 0.1.0
+Toolchain version: unavailable (not running from a published generation)
+Archon digest: unavailable
+Telos digest: unavailable
+Universe component digest: unavailable
+Universe artifact digest: unavailable
+Generation digest: unavailable
+Compatibility digest: unavailable
+Universe digest: unavailable
+Source revision: d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+Host target: aarch64-apple-darwin
+Installed path: unavailable
+ab97e6a01bccffc59b2417f225509f94a3f0eead9445315a8387002eb39a463c  /Users/altunhasanli/telos-lang/.worktrees/const-data/artifacts/universe.telosc
+=== baseline-artifact ===
+error[artifact.limit.exceeded]: unsupported semantic world schema
+exit=4
+BLOCKED: artifact baseline failed; candidate conclusions unavailable

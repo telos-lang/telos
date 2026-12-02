@@ -1,0 +1,14 @@
+//! Optional root type re-exports only; never inject generic constructor names.
+//! Merge into packages/universe/src/.telos if root type export policy permits.
+
+export (
+  Cursor,
+  IndexedCursor,
+  StatefulCursor,
+  PullIter,
+  UnfoldIter,
+  IndexedSourceIter,
+  SequentialIter,
+  SequentialSource,
+  IterableSource
+) from .iteration

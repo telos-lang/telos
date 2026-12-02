@@ -1,0 +1,25 @@
+//! Candidate sequential traversal for Vector<T, N>.
+//!
+//! Merge into collection/vector.telos. Replace the previous cursor binding,
+//! retaining all other Iterate witnesses, imports, and collection behavior.
+//! Verify exact Cursor compatibility and traversal cost before adoption.
+
+from universe.iteration.iterate import Iterate
+from universe.iteration.sources.sequential import SequentialSource
+from universe.iteration.cursors.sequential import SequentialIter
+
+impl<T, N: Int> SequentialSource for Vector<T, N> {
+  type Element = T
+
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= self.size { return None }
+    Option::Some(self[index])
+  }
+}
+
+impl<T, N: Int> Iterate for Vector<T, N> {
+  type Item = T
+  type Cursor = SequentialIter<Vector<T, N>>
+
+  iter -> SequentialIter<Vector<T, N>> = self.sequentialCursor
+}

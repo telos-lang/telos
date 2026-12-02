@@ -1,0 +1,53 @@
+//! Custom collection implementing only retrieval plus explicit Iterate evidence.
+
+from universe.diagnostic.argument import ArgumentError
+from universe.iteration.iterate import Iterate
+from universe.iteration.sources.sequential import SequentialSource
+from universe.iteration.cursors.sequential import SequentialIter
+
+/// A rectangular row-major grid over a supplied array.
+/// The caller supplies dimensions consistent with the array.
+export class Grid<T> {
+  _cells: Array<T>
+  _width: Int
+  _height: Int
+
+  /// Retains the supplied cells and logical dimensions.
+  init Self(_ cells: Array<T>, width width: Int, height height: Int) {
+    if width < 0 or height < 0 or width * height != cells.size {
+      throw ArgumentError("Grid dimensions do not match cells")
+    }
+    _cells = cells
+    _width = width
+    _height = height
+  }
+
+  width -> Int = _width
+  height -> Int = _height
+  size -> Int = _cells.size
+
+  /// Returns a cell using strict coordinate bounds.
+  at(_ x: Int, _ y: Int) -> T {
+    if x < 0 or x >= _width or y < 0 or y >= _height {
+      throw ArgumentError("Grid coordinate out of bounds")
+    }
+    _cells[y * _width + x]
+  }
+
+  /// Returns a cell at an optional row-major position.
+  elementAt(_ index: Int) -> Option<T> {
+    if index < 0 or index >= _cells.size { return None }
+    Option::Some(_cells[index])
+  }
+}
+
+impl<T> SequentialSource for Grid<T> {
+  type Element = T
+}
+
+impl<T> Iterate for Grid<T> {
+  type Item = T
+  type Cursor = SequentialIter<Grid<T>>
+
+  iter -> SequentialIter<Grid<T>> = self.sequentialCursor
+}

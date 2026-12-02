@@ -1,0 +1,46 @@
+//! Callback failures are errors, not exhaustion.
+
+import universe.iteration as iter
+from universe.diagnostic.argument import ArgumentError
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn pullExceptionDoesNotExhaust() -> Unit {
+  let mut calls = 0
+  let cursor = iter.fromNext<Int>(|| {
+    calls = calls + 1
+    if calls == 1 { throw ArgumentError("producer failure") }
+    Option::Some(8)
+  })
+
+  let mut raised = false
+  try {
+    let _ = cursor.next
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "producer exception propagated")
+  expectEqual(cursor.next.unwrap, 8)
+  expectEqual(calls, 2)
+}
+
+@test
+fn unfoldExceptionDoesNotReplaceStoredState() -> Unit {
+  let mut calls = 0
+  let cursor = iter.unfold<Int, Int>(5, |state| {
+    calls = calls + 1
+    if calls == 1 { throw ArgumentError("transition failure") }
+    Option::Some((value: state, state: state + 1))
+  })
+
+  let mut raised = false
+  try {
+    let _ = cursor.next
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "transition exception propagated")
+  expectEqual(cursor.next.unwrap, 5)
+  expectEqual(cursor.next.unwrap, 6)
+}

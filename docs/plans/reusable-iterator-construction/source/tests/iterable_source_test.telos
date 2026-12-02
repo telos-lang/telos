@@ -1,0 +1,50 @@
+//! Factory and identity contract fixtures.
+
+import universe.iteration as iter
+from universe.iteration.cursors.unfold import UnfoldIter
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn factoryCreatesIndependentCursors() -> Unit {
+  let mut factories = 0
+  let source = iter.iterable<UnfoldIter<Int, Int>>(|| {
+    factories = factories + 1
+    iter.unfold<Int, Int>(0, |state| {
+      Option::Some((value: state, state: state + 1))
+    })
+  })
+
+  expectEqual(factories, 0)
+  let left = source.iter
+  let right = source.iter
+  expectEqual(factories, 2)
+  expectEqual(left.next.unwrap, 0)
+  expectEqual(left.next.unwrap, 1)
+  expectEqual(right.next.unwrap, 0)
+  expectEqual(factories, 2)
+}
+
+@test
+fn iterOnCursorSharesProgress() -> Unit {
+  let cursor = iter.once<Int>(42)
+  let alias = cursor.iter
+  expectEqual(alias.next.unwrap, 42)
+  expect(cursor.next.isNone, message: "cursor is its own iterable")
+}
+
+@test
+fn forConsumesFactoryOnce() -> Unit {
+  let mut factories = 0
+  let source = iter.iterable<UnfoldIter<Option<Int>, Int>>(|| {
+    factories = factories + 1
+    iter.once<Int>(5)
+  })
+
+  let mut sum = 0
+  for value in source {
+    sum = sum + value
+  }
+  expectEqual(sum, 5)
+  expectEqual(factories, 1)
+}

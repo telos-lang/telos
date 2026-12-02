@@ -1,0 +1,29 @@
+//! Shared explicit state replacement for state-machine cursors.
+
+from .cursor import Cursor
+
+/// State-transition cursor base; commits new state before yielding.
+/// @typeparam S Exact transition state.
+/// @typeparam T Exact yielded item type.
+export abstract base class StatefulCursor<S, T> is Cursor<T> {
+  private mut _state: S
+
+  init Self(_ initial: S) {
+    super()
+    _state = initial
+  }
+
+  /// Computes one transition, without direct access to stored state.
+  protected step(_ state: S) -> Option<(value: T, state: S)>
+
+  /// Commits the replacement state only after a present transition.
+  protected final pull() -> Option<T> {
+    match self.step(_state) {
+      Option::Some(result) => {
+        _state = result.state
+        Option::Some(result.value)
+      }
+      Option::None => None
+    }
+  }
+}

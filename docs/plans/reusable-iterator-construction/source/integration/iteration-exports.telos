@@ -1,0 +1,20 @@
+//! Merge-only additions to packages/universe/src/iteration/.telos.
+//! Preserve existing Iter, Iterate and adapter exports.
+
+expose .base
+expose .cursors
+expose .sources
+
+export (Cursor, IndexedCursor, StatefulCursor) from .base
+export (PullIter, UnfoldIter, IndexedSourceIter, SequentialIter) from .cursors
+export (SequentialSource, IterableSource) from .sources
+
+export fromNext(_) from .cursors
+export fromIndex(_) from .cursors
+export fromIndex(_, _) from .cursors
+export unfold(_, _) from .cursors
+export once(_) from .cursors
+export empty() from .cursors
+export repeat(_) from .cursors
+export generate(_) from .cursors
+export iterable(_) from .sources

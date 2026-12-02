@@ -1,0 +1,36 @@
+parsed: docs/plans/reusable-iterator-construction/source/adapters/filter.telos
+parsed: docs/plans/reusable-iterator-construction/source/adapters/map.telos
+parsed: docs/plans/reusable-iterator-construction/source/examples/fibonacci_cursor.telos
+parsed: docs/plans/reusable-iterator-construction/source/examples/grid.telos
+parsed: docs/plans/reusable-iterator-construction/source/examples/sequences.telos
+parsed: docs/plans/reusable-iterator-construction/source/experimental/versioned.telos
+parsed: docs/plans/reusable-iterator-construction/source/integration/iteration-exports.telos
+parsed: docs/plans/reusable-iterator-construction/source/integration/universe-exports.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/array.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/buffer.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/bytes.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/indexed_dict.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/list.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/ordered_set.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/slice.telos
+parsed: docs/plans/reusable-iterator-construction/source/migrations/vector.telos
+parsed: docs/plans/reusable-iterator-construction/source/tests/base_test.telos
+parsed: docs/plans/reusable-iterator-construction/source/tests/construction_test.telos
+parsed: docs/plans/reusable-iterator-construction/source/tests/error_test.telos
+parsed: docs/plans/reusable-iterator-construction/source/tests/iterable_source_test.telos
+parsed: docs/plans/reusable-iterator-construction/source/tests/sequential_test.telos
+parsed: docs/plans/reusable-iterator-construction/source/tests/versioned_test.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/base/.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/base/cursor.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/base/indexed_cursor.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/base/stateful_cursor.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/cursors/.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/cursors/indexed.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/cursors/pull.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/cursors/sequential.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/cursors/unfold.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/sources/.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/sources/factory.telos
+parsed: docs/plans/reusable-iterator-construction/source/universe/iteration/sources/sequential.telos
+source drafts parsed: 34; failed: 0
+source-docs: ok (34 Telos files)

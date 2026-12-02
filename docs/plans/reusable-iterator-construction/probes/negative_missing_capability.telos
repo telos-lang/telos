@@ -1,0 +1,5 @@
+//! Expected rejection: source has no SequentialSource evidence.
+import .iteration as iter
+
+class UnrelatedSource {}
+let cursor = iter.fromIndex(UnrelatedSource())

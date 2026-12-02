@@ -1,0 +1,4 @@
+//! Expected rejection: abstract cursor cannot be constructed directly.
+from .iteration import Cursor
+
+let cursor = Cursor<Int>()

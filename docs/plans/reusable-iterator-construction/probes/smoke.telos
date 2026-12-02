@@ -1,0 +1,56 @@
+//! Artifact-backed staged constructor smoke test.
+import .iteration as iter
+from .iteration.cursors.unfold import UnfoldIter
+from .iteration.sources.sequential import SequentialSource
+from .iteration.cursors.sequential import SequentialIter
+from universe.iteration import Iterate
+
+class SampleSource {
+  elementAt(_ index: Int) -> Option<Int> {
+    if index < 0 or index >= 2 { return None }
+    Option::Some(index + 10)
+  }
+}
+
+impl SequentialSource for SampleSource {
+  type Element = Int
+}
+
+impl Iterate for SampleSource {
+  type Item = Int
+  type Cursor = SequentialIter<SampleSource>
+
+  iter -> SequentialIter<SampleSource> = self.sequentialCursor
+}
+
+let missing: Option<Int> = None
+let nested = iter.once<Option<Int>>(missing)
+let item: Option<Option<Int>> = nested.next
+System.print(item.isSome)
+System.print(item.unwrap.isNone)
+System.print(nested.next.isNone)
+
+let mut calls = 0
+let pull = iter.fromNext<Int>(|| {
+  calls = calls + 1
+  if calls == 2 { return None }
+  Option::Some(calls)
+})
+System.print(calls)
+System.print(pull.next.unwrap)
+System.print(pull.next.isNone)
+System.print(pull.next.isNone)
+System.print(calls)
+
+let source = iter.iterable<UnfoldIter<Int, Int>>(|| {
+  iter.unfold<Int, Int>(0, |state| Option::Some((value: state, state: state + 1)))
+})
+let left = source.iter
+let right = source.iter
+System.print(left.next.unwrap)
+System.print(left.next.unwrap)
+System.print(right.next.unwrap)
+
+for value in SampleSource() {
+  System.print(value)
+}
