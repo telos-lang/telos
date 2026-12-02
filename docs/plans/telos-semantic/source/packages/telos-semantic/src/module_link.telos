@@ -17,8 +17,11 @@ from .diagnostic import (
 from .symbol import (
   SymbolNamespace,
   SymbolTarget,
+  BindingOrigin,
   ScopeBinding,
   Scope,
+  Resolution,
+  resolveLocal(_, _, _),
   ModuleDependencyTarget,
   ModuleIndex,
 )
@@ -223,6 +226,7 @@ fn appendSelectionFromSurface(
         publishedName,
         exported.namespace,
         exported.target,
+        BindingOrigin::Imported,
       ))
       matched = true
     }
@@ -373,6 +377,7 @@ fn linkOne(
               localName,
               SymbolNamespace::Module,
               SymbolTarget::Module(target.moduleId),
+              BindingOrigin::Imported,
             ))
           }
           None => {}
@@ -502,6 +507,7 @@ fn deriveSurface(
               defaultModuleAlias(target),
               SymbolNamespace::Module,
               SymbolTarget::Module(target.moduleId),
+              BindingOrigin::Imported,
             ))
           }
           None => {}
