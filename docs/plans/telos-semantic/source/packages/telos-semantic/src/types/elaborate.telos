@@ -510,21 +510,82 @@ class TypeElaborator {
     Analysis::Ready(result)
   }
 
+  requiredCoreNominal(
+    _ role: CoreDeclarationRole,
+    _ requirement: String,
+  ) -> Analysis<SemanticTypeId> {
+    match _authority.core.declaration(role) {
+      Some(declaration) =>
+        Analysis::Ready(_store.nominal(declaration, []))
+      None =>
+        Analysis::Blocked(AnalysisBlock::MissingAuthority(requirement))
+    }
+  }
+
+  defaultFieldKey -> Analysis<SemanticTypeId> {
+    const roles = [
+      CoreDeclarationRole::Symbol,
+      CoreDeclarationRole::String,
+      CoreDeclarationRole::Int,
+      CoreDeclarationRole::Bool,
+    ]
+    let keyType = _store.never
+    let mut index = 0
+
+    while index < roles.size {
+      match self.requiredCoreNominal(
+        roles.at(index),
+        "canonical FieldKey component",
+      ) {
+        Analysis::Ready(component) => {
+          keyType = _store.union(keyType, component)
+        }
+        Analysis::Blocked(reason) => {
+          return Analysis::Blocked(reason)
+        }
+        Analysis::Invalid(diagnostics) => {
+          return Analysis::Invalid(diagnostics)
+        }
+      }
+      index = index + 1
+    }
+
+    Analysis::Ready(keyType)
+  }
+
   elaborateRecordTail(
     _ remainder: Option<RecordTypeRemainder>,
   ) -> Analysis<RecordRowTail> {
     match remainder {
       None => Analysis::Ready(RecordRowTail::Closed)
 
-      Some(RecordTypeRemainder::Open) =>
-        Analysis::Blocked(
-          AnalysisBlock::Unsupported("default FieldKey record remainder"),
-        )
+      Some(RecordTypeRemainder::Open) => {
+        match self.defaultFieldKey {
+          Analysis::Ready(keyType) =>
+            Analysis::Ready(RecordRowTail::Anonymous(
+              AnonymousRecordRemainder::Unconstrained(keyType),
+            ))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
 
-      Some(RecordTypeRemainder::TypedValue(_)) =>
-        Analysis::Blocked(
-          AnalysisBlock::Unsupported("default FieldKey typed-value record remainder"),
-        )
+      Some(RecordTypeRemainder::TypedValue(value)) => {
+        match self.defaultFieldKey {
+          Analysis::Ready(keyType) => {
+            match self.elaborate(value) {
+              Analysis::Ready(valueType) =>
+                Analysis::Ready(RecordRowTail::Anonymous(
+                  AnonymousRecordRemainder::Typed(keyType, valueType),
+                ))
+              Analysis::Blocked(reason) => Analysis::Blocked(reason)
+              Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+            }
+          }
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
 
       Some(RecordTypeRemainder::Captured(_)) =>
         Analysis::Blocked(
@@ -665,12 +726,8 @@ class TypeElaborator {
   elaborateTuple(
     _ elements: List<TypeId>,
   ) -> Analysis<SemanticTypeId> {
-    if elements.size == 0 {
-      return Analysis::Blocked(
-        AnalysisBlock::Unsupported("Unit/zero-tuple core identity"),
-      )
-    }
-
+    // Unit is the source alias Tuple<>. Empty tuple syntax therefore forms the
+    // structural empty tuple directly; no nominal Unit node is introduced.
     match self.elaborateTupleElements(elements) {
       Analysis::Ready(semanticElements) => {
         Analysis::Ready(_store.tupleShape(TupleType(
