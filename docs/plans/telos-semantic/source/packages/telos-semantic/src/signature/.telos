@@ -6,8 +6,16 @@ from .constraint import (
 from .function import (
   FunctionSignature,
   FunctionSignatureEntry,
+  FunctionSignatureMetrics,
   FunctionSignatureAuthority,
   buildFunctionSignatureAuthority(_, _, _),
+)
+from .member import (
+  MemberSignature,
+  MemberSignatureEntry,
+  MemberSignatureMetrics,
+  MemberSignatureAuthority,
+  buildMemberSignatureAuthority(_, _, _),
 )
 
 export (
@@ -16,6 +24,12 @@ export (
   constraintSources(_),
   FunctionSignature,
   FunctionSignatureEntry,
+  FunctionSignatureMetrics,
   FunctionSignatureAuthority,
   buildFunctionSignatureAuthority(_, _, _),
+  MemberSignature,
+  MemberSignatureEntry,
+  MemberSignatureMetrics,
+  MemberSignatureAuthority,
+  buildMemberSignatureAuthority(_, _, _),
 )
