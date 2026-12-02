@@ -124,7 +124,12 @@ from .types import (
 from .query import RelationKind, QueryKey, AnalysisBlock, Analysis
 from .module_link import ModuleSurface
 from .index import PackageDependencyEdge, PackageIndexMetrics, PackageIndex, indexPackageWithAllocator(_, _), indexPackage(_)
-from .analysis import PackageAnalysis
+from .analysis import (
+  PackageAnalysis,
+  WorkspaceAnalysisMetrics,
+  WorkspaceAnalysis,
+  analyzeWorkspace(_, _, _),
+)
 from .workspace import SemanticConfig, SemanticWorkspace
 from .conformance import (
   ImplementationConformance,
@@ -296,6 +301,9 @@ export (
   indexPackageWithAllocator(_, _),
   indexPackage(_),
   PackageAnalysis,
+  WorkspaceAnalysisMetrics,
+  WorkspaceAnalysis,
+  analyzeWorkspace(_, _, _),
   SemanticConfig,
   SemanticWorkspace,
   ImplementationConformance,
