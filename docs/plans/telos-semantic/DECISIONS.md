@@ -109,3 +109,32 @@ Canonical type elaboration is orchestrated from immutable WorkspaceIndex + Works
 ## D030 — Dense semantic IDs are not persistence keys
 
 Dense PackageId/ModuleId/DeclarationId values are efficient generation-local identities. C6 persistent/incremental fingerprints must use stable source-derived keys rather than raw dense IDs.
+
+
+## D031 — Semantic substitution is one shared canonical traversal
+
+Alias specialization, generic superclass instantiation and later inference consume one bounded substitution mechanism over canonical semantic types. Parser syntax is never rewritten per specialization.
+
+## D032 — Alias source identity is separate from alias templates
+
+Type-alias indexing publishes source-backed definitions without expansion. A bounded monotone template query elaborates acyclic bodies into canonical semantic types; recursive components remain Blocked.
+
+## D033 — Unit is the structural empty tuple
+
+Source `Unit` is an alias policy over `Tuple<>`; empty tuple syntax forms the structural empty tuple directly. No nominal Unit semantic node is created.
+
+## D034 — Owned members are semantic declarations, not module bindings
+
+Trait/class/implementation members receive real DeclarationId values and owner links in child scopes. They are not flattened into module scope, and same-name members are not diagnosed as duplicate module declarations.
+
+## D035 — Callable signature formation is shared
+
+Module functions and behavior members use one callable-signature former for parameter labels, rest modes, annotation elaboration, result formation and source diagnostics.
+
+## D036 — Constraint source formation does not imply proof
+
+Declaration `where` clauses are retained as owner/source-backed obligation products when callable signatures are formed. Conformance/subtype proof is a separate semantic authority.
+
+## D037 — Corpus stress is layered
+
+The first `packages/telos-parser` stress gate is whole-package indexing, followed by declaration-signature formation. Body checking and proof completion are later gates; they must not block C1/C2 corpus evidence.
