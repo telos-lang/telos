@@ -517,4 +517,77 @@ fn runWorkspaceIdentity() -> Unit {
 
 suite.case("shares semantic identity allocation across packages") || { runWorkspaceIdentity() }
 
+fn runOwnedMembers() -> Unit {
+  const result = indexPackage(PackageInput(
+    PackageId(30),
+    "owned-members",
+    [moduleInput(
+      ModuleId(300),
+      ["members"],
+      "trait Context {\n" +
+      "  current(_ session: Int) -> Int\n" +
+      "}\n" +
+      "class Parser\n" +
+      "impl Context for Parser {\n" +
+      "  current(_ session: Int) -> Int = session\n" +
+      "}",
+    )],
+  ))
+
+  if result.declarations.size != 5 {
+    throw Error("owned member declaration inventory")
+  }
+
+  const traitHead = result.declarations.at(0)
+  const traitMember = result.declarations.at(1)
+  const implementation = result.declarations.at(3)
+  const implementationMember = result.declarations.at(4)
+
+  if not (traitMember.declarationKind === DeclarationKind::Member) or
+    declarationName(traitMember.declarationName) != "current" {
+    throw Error("trait member declaration head")
+  }
+  match traitMember.owner {
+    Some(owner) => {
+      if owner.raw != traitHead.id.raw {
+        throw Error("trait member owner identity")
+      }
+    }
+    None => { throw Error("trait member owner") }
+  }
+
+  match implementationMember.owner {
+    Some(owner) => {
+      if owner.raw != implementation.id.raw {
+        throw Error("implementation member owner identity")
+      }
+    }
+    None => { throw Error("implementation member owner") }
+  }
+
+  const moduleIndex = result.modules.at(0)
+  if moduleIndex.scopes.size != 3 or
+    traitMember.scope.raw == moduleIndex.rootScope.raw or
+    implementationMember.scope.raw == moduleIndex.rootScope.raw {
+    throw Error("owned member child scopes")
+  }
+
+  match resolveLocal(
+    moduleIndex.scopes.at(1),
+    "current",
+    SymbolNamespace::Member,
+  ) {
+    Resolution::Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != traitMember.id.raw {
+        throw Error("trait member scope binding")
+      }
+    }
+    _ => { throw Error("trait member scope resolution") }
+  }
+}
+
+suite.case("indexes trait and implementation members as owned declarations") || {
+  runOwnedMembers()
+}
+
 export suite
