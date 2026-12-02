@@ -11,6 +11,11 @@ from .workspace_graph import (
   WorkspaceIndex,
   indexWorkspace(_),
 )
+from .workspace_authority import (
+  WorkspaceAuthorityInput,
+  WorkspaceAuthority,
+  buildWorkspaceAuthority(_, _),
+)
 
 export data SemanticConfig(
   _ relationBudget: Int,
@@ -40,5 +45,12 @@ export class SemanticWorkspace {
 
   indexGraph(_ inputs: List<WorkspacePackageInput>) -> WorkspaceIndex {
     indexWorkspace(inputs)
+  }
+
+  authority(
+    _ workspace: WorkspaceIndex,
+    _ input: WorkspaceAuthorityInput,
+  ) -> WorkspaceAuthority {
+    buildWorkspaceAuthority(workspace, input)
   }
 }
