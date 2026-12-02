@@ -68,6 +68,14 @@ export data ExternalModuleBindings(
   _ bindings: List<ScopeBinding>,
 )
 
+export data WorkspaceIndexMetrics(
+  _ packageCount: Int,
+  _ moduleCount: Int,
+  _ declarationCount: Int,
+  _ externalBindingCount: Int,
+  _ diagnosticCount: Int,
+)
+
 export data WorkspaceIndex(
   _ packages: List<WorkspacePackageIndex>,
   _ externalBindings: List<ExternalModuleBindings>,
@@ -75,6 +83,35 @@ export data WorkspaceIndex(
 )
 
 impl WorkspaceIndex {
+  metrics -> WorkspaceIndexMetrics {
+    let mut moduleCount = 0
+    let mut declarationCount = 0
+    let mut packageIndex = 0
+    while packageIndex < self.packages.size {
+      const index = self.packages.at(packageIndex).index
+      moduleCount = moduleCount + index.modules.size
+      declarationCount = declarationCount + index.declarations.size
+      packageIndex = packageIndex + 1
+    }
+
+    let mut externalBindingCount = 0
+    let mut bindingIndex = 0
+    while bindingIndex < self.externalBindings.size {
+      externalBindingCount =
+        externalBindingCount +
+        self.externalBindings.at(bindingIndex).bindings.size
+      bindingIndex = bindingIndex + 1
+    }
+
+    WorkspaceIndexMetrics(
+      self.packages.size,
+      moduleCount,
+      declarationCount,
+      externalBindingCount,
+      self.diagnostics.size,
+    )
+  }
+
   allDeclarations -> List<DeclarationHead> {
     const result = List<DeclarationHead>()
     let mut packageIndex = 0
