@@ -14,7 +14,7 @@ from .constraint import (
   SemanticConstraintAuthority,
   buildSemanticConstraintAuthority(_, _, _, _),
 )
-from ..conformance import TraitRequirementRef
+from ..conformance.trait_ref import TraitRequirementRef
 from .constraint_semantic import (
   SemanticConstraint,
   SemanticConstraintEntry,
