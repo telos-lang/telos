@@ -22,6 +22,7 @@ from .hierarchy import (
   HierarchyBlock,
   HierarchyIndex,
   buildHierarchy(_, _, _),
+  buildWorkspaceHierarchy(_, _, _),
 )
 from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority, isSubtype(_, _, _, _), isSubtypeWithAuthority(_, _, _, _, _), equivalent(_, _, _, _)
 from .store import TypeStoreMetrics, TypeStore
@@ -70,6 +71,7 @@ export (
   HierarchyBlock,
   HierarchyIndex,
   buildHierarchy(_, _, _),
+  buildWorkspaceHierarchy(_, _, _),
   RelationBlock,
   Relation,
   RelationBudget,
