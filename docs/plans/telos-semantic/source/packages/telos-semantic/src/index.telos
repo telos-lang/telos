@@ -31,6 +31,17 @@ export data PackageDependencyEdge(
   _ dependencyKind: ModuleDependencyKind,
 )
 
+export data PackageIndexMetrics(
+  _ moduleCount: Int,
+  _ declarationCount: Int,
+  _ scopeCount: Int,
+  _ bindingCount: Int,
+  _ surfaceBindingCount: Int,
+  _ localDependencyCount: Int,
+  _ semanticDiagnosticCount: Int,
+  _ syntaxDiagnosticCount: Int,
+)
+
 export data PackageIndex(
   _ packageId: PackageId,
   _ name: String,
@@ -40,6 +51,50 @@ export data PackageIndex(
   _ localDependencies: List<PackageDependencyEdge>,
   _ diagnostics: List<SemanticDiagnostic>,
 )
+
+impl PackageIndex {
+  metrics -> PackageIndexMetrics {
+    let mut scopeCount = 0
+    let mut bindingCount = 0
+    let mut syntaxDiagnosticCount = 0
+    let mut moduleIndex = 0
+
+    while moduleIndex < self.modules.size {
+      const module = self.modules.at(moduleIndex)
+      scopeCount = scopeCount + module.scopes.size
+      syntaxDiagnosticCount =
+        syntaxDiagnosticCount + module.syntaxDiagnostics
+
+      let mut scopeIndex = 0
+      while scopeIndex < module.scopes.size {
+        bindingCount =
+          bindingCount + module.scopes.at(scopeIndex).bindings.size
+        scopeIndex = scopeIndex + 1
+      }
+
+      moduleIndex = moduleIndex + 1
+    }
+
+    let mut surfaceBindingCount = 0
+    let mut surfaceIndex = 0
+    while surfaceIndex < self.surfaces.size {
+      surfaceBindingCount =
+        surfaceBindingCount + self.surfaces.at(surfaceIndex).bindings.size
+      surfaceIndex = surfaceIndex + 1
+    }
+
+    PackageIndexMetrics(
+      self.modules.size,
+      self.declarations.size,
+      scopeCount,
+      bindingCount,
+      surfaceBindingCount,
+      self.localDependencies.size,
+      self.diagnostics.size,
+      syntaxDiagnosticCount,
+    )
+  }
+}
 
 fn pathLess(_ left: String, _ right: String) -> Bool {
   const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
