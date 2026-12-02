@@ -32,6 +32,11 @@ from .parameter_domain import (
   TypeParameterDomainAuthority,
   buildTypeParameterDomainAuthority(_, _),
 )
+from .context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+)
 from .substitution import (
   TypeSubstitutionEntry,
   TypeSubstitution,
@@ -49,7 +54,7 @@ from .alias import (
 )
 from .alias_template import buildTypeAliasTemplateAuthority(_, _, _)
 from .workspace_query import elaborateWorkspaceType(_, _, _, _, _, _, _)
-from .elaborate import TypeElaborationAuthority, emptyTypeElaborationAuthority(), workspaceTypeElaborationAuthority(_, _, _, _), elaborateType(_, _, _, _, _, _, _)
+from .elaborate import TypeElaborationAuthority, emptyTypeElaborationAuthority(), elaborateType(_, _, _, _, _, _, _)
 
 export (
   TupleRemainder,
@@ -85,6 +90,9 @@ export (
   TypeParameterDomainEntry,
   TypeParameterDomainAuthority,
   buildTypeParameterDomainAuthority(_, _),
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
   TypeSubstitutionEntry,
   TypeSubstitution,
   substituteType(_, _, _, _),
@@ -99,7 +107,6 @@ export (
   buildTypeAliasTemplateAuthority(_, _, _),
   TypeElaborationAuthority,
   emptyTypeElaborationAuthority(),
-  workspaceTypeElaborationAuthority(_, _, _, _),
   elaborateWorkspaceType(_, _, _, _, _, _, _),
   elaborateType(_, _, _, _, _, _, _),
 )
