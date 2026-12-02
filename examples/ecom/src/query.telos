@@ -697,10 +697,10 @@ fn equalityPredicateCarriesCaseLocalEqEvidence() -> Unit {
     )
 
   let paid =
-    OrderField<OrderState>::State.eq(Paid)
+    OrderField<OrderState>::State.eq(OrderState::Paid)
 
   let cancelled =
-    OrderField<OrderState>::State.eq(Cancelled)
+    OrderField<OrderState>::State.eq(OrderState::Cancelled)
 
   expect(
     matchesOrder(paid, on: order),
@@ -1241,6 +1241,6 @@ fn absentLimitReturnsEveryMatchedRow() -> Unit {
 fn constrainedFieldMethodDispatch() -> Unit {
   let predicate = OrderField<CustomerId>::Customer.eq(CustomerId(7))
   let order = makeOrder(1, customer: 7, total: 100, createdAt: 100,
-    shippedAt: Option<OrderTime>::None, state: Paid)
+    shippedAt: Option<OrderTime>::None, state: OrderState::Paid)
   expect(matchesOrder(predicate, on: order))
 }

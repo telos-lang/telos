@@ -1,10 +1,10 @@
 from http import Endpoint, Responder, Response, Rejection, Status
 from http.endpoint import Extractor
-from http.endpoint.extract import bodyLimited, headers, path, queries, requiredQuery
+from http.endpoint.extract import bodyLimited(_), headers(_), path(_), queries(_), requiredQuery(_)
 from http.testing import RequestBuilder
 from http.model import RequestContext, PathParams
 
-private fn context(_ target: String, _ params: PathParams) -> RequestContext {
+fn context(_ target: String, _ params: PathParams) -> RequestContext {
   RequestContext(request: RequestBuilder.get(target).build, params: params)
 }
 
@@ -44,7 +44,7 @@ export fn endpointSmoke() -> Unit {
 
   let missing = Endpoint.syncResult(
     Extractor<String>.pure("missing"),
-    |value| Result::Error(Rejection::NotFound("user not found")),
+    |value| Result<String, Rejection>::Error(Rejection::NotFound("user not found")),
     respondingWith: Responder.okText,
   )
   if missing.handler.call(context("/", PathParams())).await.status != Status.notFound {

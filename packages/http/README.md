@@ -49,7 +49,7 @@ http
 
 ```telos
 from http import Application, HttpMethod, PathParams, Router, Endpoint, Responder, Status
-from http.endpoint.extract import path, query
+from http.endpoint.extract import path(_), query(_)
 from http.testing import TestClient
 
 let show = Endpoint.sync(

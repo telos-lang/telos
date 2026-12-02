@@ -8,6 +8,23 @@ namespace = "ecom"
 version = "0.1.0"
 
 [[package]]
+name = "hypothesis"
+namespace = "hypothesis"
+version = "0.1.0"
+source = "path+../../packages/hypothesis"
+resolution-digest = "blake3:ddca46ae2388812b21fad099b480994185463e48811b232d168cae6c09574ab1"
+dependencies = [
+    "testkit 0.1.0",
+]
+
+[[package]]
+name = "measure"
+namespace = "measure"
+version = "0.1.0"
+source = "path+../../packages/measure"
+resolution-digest = "blake3:72f306030610bc8e0a12d19fba07d3cef2fa89ecf7f6be77a27300262c5be2bb"
+
+[[package]]
 name = "testkit"
 namespace = "testkit"
 version = "0.1.0"

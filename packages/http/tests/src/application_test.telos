@@ -16,12 +16,11 @@ export fn applicationSmoke() -> Unit {
   }
 
   let events = recorder.events
-  if events.size != 4
-      or events[0] != "first.before"
-      or events[1] != "second.before"
-      or events[2] != "second.after"
-      or events[3] != "first.after"
-  {
+  if events.size != 4 or
+      events[0] != "first.before" or
+      events[1] != "second.before" or
+      events[2] != "second.after" or
+      events[3] != "first.after" {
     throw Error("middleware ordering failed")
   }
 

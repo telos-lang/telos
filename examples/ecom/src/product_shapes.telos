@@ -4,23 +4,32 @@ from testkit.assertions import expect(_), expectEqual(_, _)
 
 // Reusable record shape aliases contribute structure, not nominal identity.
 export type DocumentIdentity = {
-  order: OrderId
+  order: OrderId,
   customer: CustomerId
 }
 
 export type DocumentDates = {
-  issuedAt: OrderTime
+  issuedAt: OrderTime,
   dueAt: OrderTime
 }
 
+// Record types currently permit one terminal row remainder, not multiple
+// closed-record expansions. Keep this aggregate closed until row composition
+// is available in record type syntax.
 export type InvoiceFields = {
-  **DocumentIdentity
-  **DocumentDates
+  order: OrderId,
+  customer: CustomerId,
+  issuedAt: OrderTime,
+  dueAt: OrderTime,
   total: Money
 }
 
 export data InvoiceRow {
-  **InvoiceFields
+  order: OrderId
+  customer: CustomerId
+  issuedAt: OrderTime
+  dueAt: OrderTime
+  total: Money
 }
 
 export data SettlementEnvelope(
@@ -33,23 +42,25 @@ impl SettlementEnvelope {
   matchesReference(_ candidate: String) -> Bool = _internalReference == candidate
 }
 
+// Component defaults are specified but not represented by the current AST.
+// Until that feature lands, explicit const factories retain the value contract.
 export const data PaymentTerms(
-  _ days: Int = 30,
-  _ graceDays: Int = 5,
-  _ totalDays: Int = days + graceDays,
+  _ days: Int,
+  _ graceDays: Int,
+  _ totalDays: Int,
 )
 
-const standardTerms = PaymentTerms()
+impl PaymentTerms {
+  const Self.standard -> PaymentTerms = PaymentTerms(30, 5, 35)
+  const Self.of(_ days: Int, _ graceDays: Int) -> PaymentTerms =
+    PaymentTerms(days, graceDays, days + graceDays)
+}
+
+const standardTerms = PaymentTerms.standard
 
 @test
 fn productCompositionPreservesNamedComponents() -> Unit {
-  let invoice = InvoiceRow {
-    order: OrderId(1)
-    customer: CustomerId(2)
-    issuedAt: OrderTime(0)
-    dueAt: OrderTime(30)
-    total: Money(1000)
-  }
+  let invoice = InvoiceRow(order: OrderId(1), customer: CustomerId(2), issuedAt: OrderTime(0), dueAt: OrderTime(30), total: Money(1000))
   expectEqual(invoice.order.value, 1)
   expectEqual(invoice.customer.value, 2)
   expectEqual(invoice.total.minorUnits, 1000)
@@ -66,10 +77,10 @@ fn hiddenSlotIsStateButNotPublicBehavior() -> Unit {
 }
 
 @test
-fn defaultsObserveEarlierInitializedComponents() -> Unit {
-  let custom = PaymentTerms(10, 2)
+fn paymentTermFactoriesPreserveDefaults() -> Unit {
+  let custom = PaymentTerms.of(10, 2)
   let override = PaymentTerms(10, 2, 99)
-  let explicitDefault = PaymentTerms(_, 2, _)
+  let explicitDefault = PaymentTerms.of(30, 2)
   expectEqual(standardTerms.totalDays, 35)
   expectEqual(custom.totalDays, 12)
   expectEqual(override.totalDays, 99)

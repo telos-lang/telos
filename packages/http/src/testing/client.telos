@@ -15,18 +15,18 @@ export class TestClient {
   }
 
   sendAsync(_ request: Request) -> Future<Response> = _application.handle(request)
-  send(_ request: Request) -> Response = sendAsync(request).await
+  send(request: Request) -> Response = sendAsync(request).await
 
-  get(_ target: String) -> Response = send(RequestBuilder.get(target).build)
-  head(_ target: String) -> Response = send(RequestBuilder.head(target).build)
-  delete(_ target: String) -> Response = send(RequestBuilder.delete(target).build)
-  options(_ target: String) -> Response = send(RequestBuilder.options(target).build)
+  get(_ target: String) -> Response = send(request: RequestBuilder.get(target).build)
+  head(_ target: String) -> Response = send(request: RequestBuilder.head(target).build)
+  delete(_ target: String) -> Response = send(request: RequestBuilder.delete(target).build)
+  options(_ target: String) -> Response = send(request: RequestBuilder.options(target).build)
 
-  post(_ target: String, _ body: Body) -> Response = send(RequestBuilder.post(target).withBody(body).build)
-  put(_ target: String, _ body: Body) -> Response = send(RequestBuilder.put(target).withBody(body).build)
-  patch(_ target: String, _ body: Body) -> Response = send(RequestBuilder.patch(target).withBody(body).build)
+  post(_ target: String, _ body: Body) -> Response = send(request: RequestBuilder.post(target).withBody(body).build)
+  put(_ target: String, _ body: Body) -> Response = send(request: RequestBuilder.put(target).withBody(body).build)
+  patch(_ target: String, _ body: Body) -> Response = send(request: RequestBuilder.patch(target).withBody(body).build)
 
-  postText(_ target: String, _ text: String) -> Response = send(RequestBuilder.post(target).withTextBody(text).build)
-  putText(_ target: String, _ text: String) -> Response = send(RequestBuilder.put(target).withTextBody(text).build)
-  patchText(_ target: String, _ text: String) -> Response = send(RequestBuilder.patch(target).withTextBody(text).build)
+  postText(_ target: String, _ text: String) -> Response = send(request: RequestBuilder.post(target).withTextBody(text).build)
+  putText(_ target: String, _ text: String) -> Response = send(request: RequestBuilder.put(target).withTextBody(text).build)
+  patchText(_ target: String, _ text: String) -> Response = send(request: RequestBuilder.patch(target).withTextBody(text).build)
 }

@@ -64,7 +64,7 @@ export class RoutePattern {
   internal Self.pathSegments(_ path: String) -> List<String> {
     let result = List<String>()
     for segment in path.split("/") {
-      if segment.size > 0 { result.append(segment) }
+      if segment.size > 0 { result.append(segment.toString) }
     }
     result
   }
@@ -109,7 +109,7 @@ export class RoutePattern {
           }
           if value.size > 0 {
             let encoded = List<String>()
-            for piece in value.split("/") { encoded.append(encodePathComponent(piece)) }
+            for piece in value.split("/") { encoded.append(encodePathComponent(piece.toString)) }
             pieces.append(encoded.join("/"))
           }
         }

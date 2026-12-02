@@ -128,6 +128,7 @@ export fn validateShipping<R: Type>(_ request: ShippingRequest<R>) -> Validation
           if serviceCountry.code == destinationCountry.code { return Valid }
           Invalid("carrier destination does not match shipping address")
         }
+        _ => Invalid("international carrier requires an international destination")
       }
     }
   }

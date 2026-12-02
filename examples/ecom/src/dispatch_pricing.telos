@@ -17,18 +17,14 @@ export data PricingEngine(_ wholesaleBasisPoints: Int)
 
 impl PricingEngine {
   price(_ offering: Offering, context: PricingContext) -> DispatchQuote {
-    DispatchQuote(offering.price, "base")
+    match offering {
+      Digital(_, _, _, _) => DispatchQuote(offering.price, "digital")
+      Physical(_, _, _, _) => DispatchQuote(offering.price, "physical")
+      _ => DispatchQuote(offering.price, "base")
+    }
   }
 
-  price(_ offering: Offering::Digital, context: PricingContext) -> DispatchQuote {
-    DispatchQuote(offering.price, "digital")
-  }
-
-  price(_ offering: Offering::Physical, context: PricingContext) -> DispatchQuote {
-    DispatchQuote(offering.price, "physical")
-  }
-
-  price(_ offering: Offering::Physical, context: PricingContext,
+  price(_ offering: Offering, context: PricingContext,
     quantity: Int) -> DispatchQuote {
     let subtotal = offering.price.times(quantity)
     match context.segment {
@@ -41,11 +37,18 @@ impl PricingEngine {
     }
   }
 
-  // Multi-dimensional route selection, with the overlap explicitly covered.
-  route(_ offering: Offering, channel: Channel) -> String = "general"
-  route(_ offering: Offering::Physical, channel: Channel) -> String = "physical"
-  route(_ offering: Offering, channel: Channel::Online) -> String = "online"
-  route(_ offering: Offering::Physical, channel: Channel::Online) -> String = "physical-online"
+  route(_ offering: Offering, channel: Channel) -> String {
+    match offering {
+      Physical(_, _, _, _) => match channel {
+        Online => "physical-online"
+        _ => "physical"
+      }
+      _ => match channel {
+        Online => "online"
+        _ => "general"
+      }
+    }
+  }
 }
 
 protocol QuoteService {

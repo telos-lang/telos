@@ -3724,6 +3724,20 @@ fn is_canonical_universe_manifest(root_manifest: &Path) -> bool {
     telos_modules::manifest_authority_for(root_manifest) == telos_modules::ManifestAuthority::CompilerBuiltin
 }
 
+/// Returns the selected workspace member only when selection names exactly the
+/// compiler-owned canonical Universe package. A package merely named
+/// `universe` never acquires this authority.
+fn selected_canonical_universe_member<'a>(
+    workspace: &'a crate::workspace::Workspace,
+    selected: &[crate::workspace::WorkspaceMemberId],
+) -> Option<&'a crate::workspace::WorkspaceMember> {
+    let [member_id] = selected else {
+        return None;
+    };
+    let member = workspace.get_member(*member_id);
+    is_canonical_universe_manifest(&member.manifest_path).then_some(member)
+}
+
 fn should_include_toolchain_universe(root_manifest: &Path, no_universe: bool, bundles: &[serde_json::Value]) -> bool {
     if no_universe || is_canonical_universe_manifest(root_manifest) {
         return false;
@@ -3735,14 +3749,19 @@ fn should_include_toolchain_universe(root_manifest: &Path, no_universe: bool, bu
         .any(|bundle| bundle["package"]["name"] == "universe" && bundle["package"]["version"] == universe_version)
 }
 
-fn build_canonical_universe_artifact(session: &Session) -> Result<PathBuf, ArchonError> {
-    let root = &session.graph.nodes[session.graph.root()];
-    let artifact = session
-        .output_dir
-        .join(format!("{}-{}.telosc", root.manifest.package.name, root.manifest.package.version));
-    telos_core::modules::universe_artifact_store::build_universe_artifact(&root.root_dir.join(".telos"), &artifact, false, false)
+fn build_canonical_universe_artifact_at(package_root: &Path, output_dir: &Path, package_name: &str, package_version: &str) -> Result<PathBuf, ArchonError> {
+    std::fs::create_dir_all(output_dir).map_err(|error| ArchonError::Run(error.to_string()))?;
+    let artifact = output_dir.join(format!("{package_name}-{package_version}.telosc"));
+    telos_core::modules::universe_artifact_store::build_universe_artifact(&package_root.join(".telos"), &artifact, false, false)
         .map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
     Ok(artifact)
+}
+
+fn build_canonical_universe_artifact(session: &Session) -> Result<PathBuf, ArchonError> {
+    let root = &session.graph.nodes[session.graph.root()];
+    let package_name = root.manifest.package.name.to_string();
+    let package_version = root.manifest.package.version.to_string();
+    build_canonical_universe_artifact_at(&root.root_dir, &session.output_dir, &package_name, &package_version)
 }
 
 fn canonical_universe_documentation(session: &Session) -> Result<PackageDocumentation, ArchonError> {
@@ -5211,6 +5230,40 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
             let selected_member_ids = crate::discovery::resolve_selection(&context, common.package.as_deref(), common.workspace, &common.exclude, is_single)?;
             if selected_member_ids.is_empty() {
                 return Ok(());
+            }
+
+            // An explicit canonical Universe member selected from this
+            // repository's workspace must take the same compiler-owned path as
+            // a standalone Universe checkout. Treating it as an ordinary
+            // workspace package would load the toolchain Universe as an
+            // external dependency and then analyze the same canonical source a
+            // second time, producing self-override and Universe-authority
+            // diagnostics.
+            if let Some(member) = selected_canonical_universe_member(workspace, &selected_member_ids) {
+                match action {
+                    BuildAction::Check => {
+                        telos_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
+                        println!("checked {} {}: no errors", member.manifest.package.name, member.manifest.package.version);
+                        return Ok(());
+                    }
+                    BuildAction::Build => {
+                        let output_dir = common
+                            .target_dir
+                            .clone()
+                            .unwrap_or_else(|| member.canonical_root.join(".telos").join("build").join("debug"));
+                        let package_name = member.manifest.package.name.to_string();
+                        let package_version = member.manifest.package.version.to_string();
+                        let artifact = build_canonical_universe_artifact_at(&member.canonical_root, &output_dir, &package_name, &package_version)?;
+                        println!(
+                            "built {} {} -> {}",
+                            member.manifest.package.name,
+                            member.manifest.package.version,
+                            artifact.display()
+                        );
+                        return Ok(());
+                    }
+                    BuildAction::Run | BuildAction::Test | BuildAction::Bench => {}
+                }
             }
 
             let reg_manager = build_registry_manager(common.registry.as_deref())?;
@@ -6747,7 +6800,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
 
 #[cfg(test)]
 mod documentation_server_tests {
-    use super::{is_canonical_universe_manifest, read_request, resolve_site_file, should_include_toolchain_universe};
+    use super::{is_canonical_universe_manifest, read_request, resolve_site_file, selected_canonical_universe_member, should_include_toolchain_universe};
 
     #[test]
     fn universe_documentation_composition_uses_authority_and_renderer_key() {
@@ -6774,6 +6827,32 @@ mod documentation_server_tests {
         let builtin_manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/universe/Archon.toml");
         assert!(is_canonical_universe_manifest(&builtin_manifest));
         assert!(!should_include_toolchain_universe(&builtin_manifest, false, &[]));
+    }
+
+    #[test]
+    fn workspace_selection_recognizes_only_the_exact_canonical_universe_member() {
+        let workspace_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("archon crate lives under workspace root")
+            .to_path_buf();
+        let workspace = crate::workspace::WorkspaceLoader::load_from_root(&workspace_root).expect("repository workspace loads");
+        let universe = workspace
+            .members
+            .iter()
+            .find(|member| is_canonical_universe_manifest(&member.manifest_path))
+            .expect("workspace contains canonical Universe member");
+
+        assert_eq!(
+            selected_canonical_universe_member(&workspace, &[universe.id]).map(|member| member.id),
+            Some(universe.id)
+        );
+        assert!(selected_canonical_universe_member(&workspace, &[]).is_none());
+        let other = workspace
+            .members
+            .iter()
+            .find(|member| member.id != universe.id)
+            .expect("workspace has another member");
+        assert!(selected_canonical_universe_member(&workspace, &[universe.id, other.id]).is_none());
     }
 
     #[test]

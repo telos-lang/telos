@@ -11,12 +11,12 @@ export fn body() -> Extractor<Bytes> {
 export fn bodyLimited(_ maximumBytes: Int) -> Extractor<Bytes> {
   Extractor<Bytes>(|context| {
     if maximumBytes < 0 {
-      return Result::Error(Rejection::BadRequest("body extractor limit cannot be negative"))
+      Result<Bytes, Rejection>::Error(Rejection::BadRequest("body extractor limit cannot be negative"))
+    } else if context.request.body.size > maximumBytes {
+      Result<Bytes, Rejection>::Error(Rejection::PayloadTooLarge)
+    } else {
+      Result<Bytes, Rejection>::Ok(context.request.body.bytes)
     }
-    if context.request.body.size > maximumBytes {
-      return Result::Error(Rejection::PayloadTooLarge)
-    }
-    Result::Ok(context.request.body.bytes)
   })
 }
 

@@ -1,5 +1,4 @@
 from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
-from universe.pack import CompletePack
 from .foundation import Money
 from testkit import test
 from testkit.assertions import expectEqual(_, _)
@@ -13,7 +12,7 @@ impl Attribute for audited {}
 
 const data AuditTransform(_ operation: String)
 
-impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for AuditTransform {
+impl<R, A: Type, Out> ImplementationTransform<R, A, Out> for AuditTransform {
   invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
     auditEvents.append("enter:" + operation)
     let result = invocation.proceed()
@@ -22,7 +21,7 @@ impl<R, A: CompletePack<Type>, Out> ImplementationTransform<R, A, Out> for Audit
   }
 }
 
-impl<R, A: CompletePack<Type>, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for audited {
+impl<R, A: Type, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for audited {
   deriveImplementation(_ target: CallableTarget<R, A, Out>,
     _ context: ImplementationContext<R, CallableTarget<R, A, Out>>) -> Unit {
     context.transform(target, using: AuditTransform(operation))

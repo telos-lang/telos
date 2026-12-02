@@ -11,7 +11,7 @@ export trait WorkflowStep {
 }
 
 export data ValidateAmount()
-export data ValidatedAmount private(_ amount: Money)
+export data ValidatedAmount module(_ amount: Money)
 export data AmountFailure(_ reason: String)
 
 impl WorkflowStep for ValidateAmount {

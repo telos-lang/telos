@@ -24,10 +24,6 @@ export data Supplier(
 
 // The variants own their concrete structural state.
 export data Offering {
-  id: EntityId<ProductKey>
-  name: String
-  price: Money
-
   Physical(_ id: EntityId<ProductKey>, _ name: String, _ price: Money, _ weightGrams: Int)
   Digital(_ id: EntityId<ProductKey>, _ name: String, _ price: Money, _ license: String)
   Service(_ id: EntityId<ProductKey>, _ name: String, _ price: Money, _ durationMinutes: Int)
@@ -35,6 +31,12 @@ export data Offering {
 }
 
 impl Offering {
+  // Root structural requirements. Each exact case satisfies these through its
+  // generated payload projection of the same selector.
+  id -> EntityId<ProductKey>
+  name -> String
+  price -> Money
+
   identifier -> EntityId<ProductKey> = id
 
   listPrice -> Money = price

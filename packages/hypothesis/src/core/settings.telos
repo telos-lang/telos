@@ -1,5 +1,5 @@
 /// Example, discard, attempt, and shrink limits for one property search.
-data Settings(
+const data Settings(
   maxExamples: Int,
   maxDiscards: Int,
   maxAttempts: Int,

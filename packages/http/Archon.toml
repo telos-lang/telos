@@ -6,6 +6,9 @@ version = "0.1.0"
 
 [lib]
 
+[dev-dependencies]
+testkit = { path = "../testkit" }
+
 [tests]
 namespace = "http_tests"
 path = "tests/src"

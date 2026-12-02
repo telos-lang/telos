@@ -124,8 +124,8 @@ fn mixedUnitAndCurrencySuffixesComposeInBothDirections() -> Unit {
   expectEqual(reflectedTariffProduct(mass, rate).minorUnits.numerator, reflected.minorUnits.numerator)
   expectEqual(referenceCharge.minorUnits.denominator, 1)
   let euroCharge: ExactCharge<Currency::EUR> = mass * 10eurPerKg
-  expectEqual(euroCharge.settled(rounding: HalfEven).minorUnits, 50000)
-  expectEqual(referenceLabor.settled(rounding: HalfEven).minorUnits, 9000)
+  expectEqual(euroCharge.settled(rounding: Rounding::HalfEven).minorUnits, 50000)
+  expectEqual(referenceLabor.settled(rounding: Rounding::HalfEven).minorUnits, 9000)
 }
 
 @test
@@ -134,8 +134,8 @@ fn exactChargesRoundOnceAfterAggregation() -> Unit {
   let total = halfCent + halfCent
   expectEqual(halfCent.minorUnits.numerator, 1)
   expectEqual(halfCent.minorUnits.denominator, 2)
-  expectEqual(halfCent.settled(rounding: HalfEven).minorUnits, 0)
-  expectEqual(total.settled(rounding: HalfEven).minorUnits, 1)
+  expectEqual(halfCent.settled(rounding: Rounding::HalfEven).minorUnits, 0)
+  expectEqual(total.settled(rounding: Rounding::HalfEven).minorUnits, 1)
 }
 
 @test

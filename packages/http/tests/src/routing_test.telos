@@ -1,7 +1,7 @@
 from http import HttpMethod, PathParams, Router, Handler, Response, Status, Application, Body
 from http.testing import TestClient, RequestBuilder
 
-private fn text(_ value: String) -> Handler {
+fn text(_ value: String) -> Handler {
   Handler.sync(|context| Response.text(Status.ok, value))
 }
 
@@ -26,7 +26,7 @@ export fn routingSmoke() -> Unit {
   if client.get("/assets/css/site.css").body.utf8 != Option::Some("rest:css/site.css") { throw Error("rest route failed") }
   if client.get("/missing/deep").status != Status.notFound { throw Error("404 failed") }
 
-  let wrongMethod = client.send(RequestBuilder.put("/users/42").withBody(Body.empty).build)
+  let wrongMethod = client.send(request: RequestBuilder.put("/users/42").withBody(Body.empty).build)
   if wrongMethod.status != Status.methodNotAllowed { throw Error("405 failed") }
   let allow = wrongMethod.headers.first("allow").unwrapOr("")
   if not allow.contains("GET") or not allow.contains("HEAD") or not allow.contains("POST") {

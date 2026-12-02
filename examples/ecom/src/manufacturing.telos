@@ -36,8 +36,8 @@ fn expandNode(_ node: BomNode, multiplier: Int, into result: List<MaterialRequir
 fn expandChildren(_ children: BomChildren, multiplier: Int, into result: List<MaterialRequirement>) -> Bool {
   match children {
     Empty => true
-    Child(node, rest) => expandNode(node, multiplier: multiplier, into: result)
-      and expandChildren(rest, multiplier: multiplier, into: result)
+    Child(node, rest) => expandNode(node, multiplier: multiplier, into: result) and
+      expandChildren(rest, multiplier: multiplier, into: result)
   }
 }
 

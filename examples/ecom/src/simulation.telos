@@ -43,14 +43,14 @@ export data SubmissionOutcome {
 }
 
 fn sameRequest(_ left: CheckoutRequest, _ right: CheckoutRequest) -> Bool {
-  left.order.value == right.order.value
-    and left.customer.id.value == right.customer.id.value
-    and left.customer.segment === right.customer.segment
-    and left.customer.active == right.customer.active
-    and left.offering.identifier.value == right.offering.identifier.value
-    and left.offering.listPrice.minorUnits == right.offering.listPrice.minorUnits
-    and left.quantity.units == right.quantity.units
-    and left.placedAt.epochNanos == right.placedAt.epochNanos
+  left.order.value == right.order.value and
+    left.customer.id.value == right.customer.id.value and
+    left.customer.segment === right.customer.segment and
+    left.customer.active == right.customer.active and
+    left.offering.identifier.value == right.offering.identifier.value and
+    left.offering.listPrice.minorUnits == right.offering.listPrice.minorUnits and
+    left.quantity.units == right.quantity.units and
+    left.placedAt.epochNanos == right.placedAt.epochNanos
 }
 
 fn checkoutEvents(_ previous: EventLog, receipt: CheckoutReceipt) -> EventLog {

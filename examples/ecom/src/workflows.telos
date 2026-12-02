@@ -166,7 +166,7 @@ fn checkoutProducesQueryableOrderAndBalancedJournal() -> Unit {
           expectEqual(Journal.balance(receipt.settlement.postings), 0)
           expectEqual(receipt.invoice.total.minorUnits, receipt.payment.amount.minorUnits)
           expect(matchesOrder(OrderField<CustomerId>::Customer.eq(CustomerId(7)), on: receipt.order))
-          expect(matchesOrder(OrderField<OrderState>::State.eq(Fulfilled), on: receipt.order))
+          expect(matchesOrder(OrderField<OrderState>::State.eq(OrderState::Fulfilled), on: receipt.order))
         }
       }
     }

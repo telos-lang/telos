@@ -41,7 +41,7 @@ export class Extractor<T> {
     _ predicate: (T) -> Bool,
     rejectingWith rejection: (T) -> Rejection,
   ) -> Extractor<T> {
-    flatMap<T>(|value| {
+    self.flatMap<T>(|value| {
       if predicate.call(value) {
         Result::Ok(value)
       } else {
@@ -51,16 +51,20 @@ export class Extractor<T> {
   }
 
   zip<U>(_ other: Extractor<U>) -> Extractor<(T, U)> {
-    Extractor<(T, U)>(|context| {
-      match self.extract(context) {
-        Result::Error(error) => Result::Error(error)
-        Result::Ok(left) => {
-          match other.extract(context) {
-            Result::Error(error) => Result::Error(error)
-            Result::Ok(right) => Result::Ok((left, right))
-          }
+    zipExtractors(self, other)
+  }
+}
+
+fn zipExtractors<A, B>(_ first: Extractor<A>, _ second: Extractor<B>) -> Extractor<(A, B)> {
+  Extractor<(A, B)>(|context| {
+    match first.extract(context) {
+      Result::Error(error) => Result<(A, B), Rejection>::Error(error)
+      Result::Ok(left) => {
+        match second.extract(context) {
+          Result::Error(error) => Result<(A, B), Rejection>::Error(error)
+          Result::Ok(right) => Result<(A, B), Rejection>::Ok((left, right))
         }
       }
-    })
-  }
+    }
+  })
 }

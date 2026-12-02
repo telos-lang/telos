@@ -51,5 +51,5 @@ fn crossPackageStaticDimensionalArithmetic() -> Unit {
   expectEqual(hours.denominator, referenceHours.denominator)
   expectEqual(freightCharge(runtime, perKilogram: Money(100)).minorUnits, 250)
   expectEqual(referenceCharge.minorUnits, 250)
-  expectEqual(exactFreight(runtime, tariff: 100centsPerKg).settled(rounding: HalfEven).minorUnits, referenceCharge.minorUnits)
+  expectEqual(exactFreight(runtime, tariff: 100centsPerKg).settled(rounding: Rounding::HalfEven).minorUnits, referenceCharge.minorUnits)
 }

@@ -35,10 +35,44 @@ class LegacyRenderer {
         }
         FailureDetail::Raised(_, msg) => msg
         FailureDetail::Property(p) => match p {
-          PropertyFailureDetail::PropertyFalsified(counterexample, _, _, _, _, _, _, _, _) => "falsified: " + counterexample
-          PropertyFailureDetail::PropertyFlaky(_, _, _, _, _, _) => "flaky property"
-          PropertyFailureDetail::PropertyGaveUp(_, detail, _, _, _, _, _, _) => detail
-          PropertyFailureDetail::PropertyErrored(reason, _, _, _, _, _, _) => reason
+          PropertyFailureDetail::PropertyFalsified(
+            counterexample: counterexample,
+            originKind: _,
+            originProperty: _,
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => "falsified: " + counterexample
+          PropertyFailureDetail::PropertyFlaky(
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => "flaky property"
+          PropertyFailureDetail::PropertyGaveUp(
+            healthKind: _,
+            detail: detail,
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => detail
+          PropertyFailureDetail::PropertyErrored(
+            reason: reason,
+            attemptedExamples: _,
+            validExamples: _,
+            discardedExamples: _,
+            shrinkEvaluations: _,
+            acceptedShrinks: _,
+            verificationReplays: _,
+          ) => reason
         }
         FailureDetail::Timeout(phase) => "timed out in " + phase.label
         FailureDetail::Crash(kind) => "crashed: " + kind.label

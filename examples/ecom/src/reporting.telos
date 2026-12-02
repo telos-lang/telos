@@ -53,7 +53,7 @@ export fn report<R: Type>(_ metric: ReportMetric<R>, on state: SimulationState) 
     ReturnedOrders => summary.returned
     AvailableStock => state.stock.available
     AverageOrderValue => {
-      if summary.completed == 0 { return None }
+      if summary.completed == 0 { return Option<Money>::None }
       Some(Money(summary.gross.minorUnits ~/ summary.completed))
     }
   }

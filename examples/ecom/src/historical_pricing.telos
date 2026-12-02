@@ -38,15 +38,12 @@ fn exactLiveUnboundAndFrozenPricingAgreeInOneWorld() -> Unit {
   expectEqual(frozen.bind(policy)(Money(8000)).minorUnits, direct.minorUnits)
   expectEqual(historical.replay.minorUnits, direct.minorUnits)
   // Exact implementation acquisition is separate from an unbound Family.
-  match frozen.methodFor<Pack<Money>, #apply(_)>(#apply(_)) {
-    Ok(method) => {
-      match Message<Selector, Pack<Money>, Money>(for: #apply(_), with: Pack(Money(8000))) {
-        Ok(message) => expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)
-        Error(_) => expect(false)
-      }
-    }
-    Error(_) => expect(false)
-  }
+  // The selector literal is a static selector classifier; runtime Message
+  // construction consumes the reified Selector value.
+  let selector = Selector.parse("apply(_)").unwrap
+  let method = frozen.methodFor<Pack<Money>, #apply(_)>(selector).unwrap
+  let message = Message<Selector, Pack<Money>, Money>(for: selector, with: Pack(Money(8000))).unwrap
+  expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)
 }
 
 @test
@@ -55,13 +52,10 @@ fn associatedVariantConstructionPreservesType() -> Unit {
   let none = &Option<Money>::None
   let value: Option<Money> = some(Money(1250))
   match value {
-    Some(amount) => expectEqual(amount.minorUnits, 1250)
-    None => expect(false)
+    Option::Some(amount) => expectEqual(amount.minorUnits, 1250)
+    Option::None => expect(false)
   }
-  match none.value {
-    Some(_) => expect(false)
-    None => expect(true)
-  }
+  expect(none.value === Option<Money>::None)
 }
 
 @test

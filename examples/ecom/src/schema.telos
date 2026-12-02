@@ -10,8 +10,10 @@ from testkit.assertions import expect(_), expectEqual(_, _)
 // A schema carries semantic type identity, not a runtime class name.
 export data EntitySchema(_ name: String, _ descriptor: TypeDescriptor)
 
-export fn schemaFor<T>(name: String) -> EntitySchema {
-  EntitySchema(name, TypeDescriptor.reflect<T>())
+impl EntitySchema {
+  Self.forType<T>(name: String) -> EntitySchema {
+    EntitySchema(name, TypeDescriptor.reflect<T>())
+  }
 }
 
 export fn schemaOf(_ value: Any, name: String) -> EntitySchema {
@@ -24,8 +26,8 @@ export fn observe(_ schema: EntitySchema, viewedFrom viewer: Module) -> Structur
 
 @test
 fn appliedEntityTypesDoNotCollapseToRawClass() -> Unit {
-  let usd = schemaFor<Amount<USD>>(name: "USD balance")
-  let eur = schemaFor<Amount<EUR>>(name: "EUR balance")
+  let usd = EntitySchema.forType<Amount<USD>>(name: "USD balance")
+  let eur = EntitySchema.forType<Amount<EUR>>(name: "EUR balance")
   let observed = schemaOf(Amount<USD>(12), name: "USD value")
   expect(usd.descriptor != eur.descriptor)
   expect(usd.descriptor == observed.descriptor)
@@ -44,7 +46,7 @@ fn staticValueArgumentsSurviveRuntimeReification() -> Unit {
 fn exactVariantAndSumHaveDifferentStructuralClassification() -> Unit {
   let offering: Offering = Physical(EntityId<ProductKey>(9), "Kit", Money(200), 500)
   let variant = schemaOf(offering, name: "physical")
-  let root = schemaFor<Offering>(name: "offerings")
+  let root = EntitySchema.forType<Offering>(name: "offerings")
   expect(variant.descriptor != root.descriptor)
   match observe(variant, viewedFrom: __module__) {
     Product(_, _) => expect(true)

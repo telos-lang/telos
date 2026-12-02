@@ -125,9 +125,10 @@ export class Router {
   _trie: RouteTrie
 
   init Self(_ source: List<Route>) {
-    _routes = List<Route>()
-    for route in source { _routes.append(route) }
-    _trie = RouteTrie(_routes)
+    let copy = List<Route>()
+    for route in source { copy.append(route) }
+    _routes = copy
+    _trie = RouteTrie(copy)
   }
 
   Self.builder -> RouterBuilder = RouterBuilder()

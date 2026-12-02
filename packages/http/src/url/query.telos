@@ -21,8 +21,8 @@ export class QueryParams {
 
     for pair in raw.split("&") {
       let separator = pair.indexOf("=")
-      let mut rawName = pair
-      let mut rawValue = Option<String>::None
+      let mut rawName: String = pair.toString
+      let mut rawValue: Option<String> = Option<String>::None
 
       if separator >= 0 {
         rawName = pair.slice(0, separator).toString

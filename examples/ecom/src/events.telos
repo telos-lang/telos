@@ -16,12 +16,21 @@ export data EventTopic<T: Type> {
 
 // Common root component contract, supplied independently by each variant.
 export data DomainEvent {
-  occurredAt: OrderTime
-
   OrderEvent(_ payload: OrderCompleted, _ occurredAt: OrderTime)
   PaymentEvent(_ payload: PaymentCaptured, _ occurredAt: OrderTime)
   InventoryEvent(_ payload: InventoryChanged, _ occurredAt: OrderTime)
   RefundEvent(_ payload: CustomerRefunded, _ occurredAt: OrderTime)
+}
+
+impl DomainEvent {
+  occurredAt -> OrderTime {
+    match self {
+      OrderEvent(_, time) => time
+      PaymentEvent(_, time) => time
+      InventoryEvent(_, time) => time
+      RefundEvent(_, time) => time
+    }
+  }
 }
 
 export fn publish<T: Type>(_ topic: EventTopic<T>, _ payload: T, at time: OrderTime) -> DomainEvent {

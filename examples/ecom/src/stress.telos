@@ -40,7 +40,7 @@ fn signedFiscalRoundingBatch() -> Unit {
   let mut i = 0
   let mut total = 0
   while i < 10000 {
-    total = total + rate.apply(i, rounding: HalfEven)
+    total = total + rate.apply(i, rounding: Rounding::HalfEven)
     i = i + 1
   }
 }

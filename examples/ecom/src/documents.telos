@@ -50,35 +50,41 @@ export data DocumentArchive(
   _ creditNotes: List<CreditNote>,
 )
 
+fn findCustomerInvoice(_ id: EntityId<InvoiceKey>, in archive: DocumentArchive) -> Option<Invoice> {
+  let mut i = 0
+  while i < archive.invoices.size {
+    let invoice = archive.invoices.at(i)
+    if invoice.id.value == id.value { return Some(invoice) }
+    i = i + 1
+  }
+  None
+}
+
+fn findSupplierBill(_ id: EntityId<SupplierInvoiceKey>, in archive: DocumentArchive) -> Option<SupplierInvoice> {
+  let mut i = 0
+  while i < archive.supplierBills.size {
+    let invoice = archive.supplierBills.at(i)
+    if invoice.id.value == id.value { return Some(invoice) }
+    i = i + 1
+  }
+  None
+}
+
+fn findCustomerCredit(_ id: EntityId<CreditNoteKey>, in archive: DocumentArchive) -> Option<CreditNote> {
+  let mut i = 0
+  while i < archive.creditNotes.size {
+    let note = archive.creditNotes.at(i)
+    if note.id.value == id.value { return Some(note) }
+    i = i + 1
+  }
+  None
+}
+
 export fn findDocument<D: Type>(_ key: DocumentKey<D>, in archive: DocumentArchive) -> Option<D> {
   match key {
-    CustomerInvoice(id) => {
-      let mut i = 0
-      while i < archive.invoices.size {
-        let invoice = archive.invoices.at(i)
-        if invoice.id.value == id.value { return Some(invoice) }
-        i = i + 1
-      }
-      None
-    }
-    SupplierBill(id) => {
-      let mut i = 0
-      while i < archive.supplierBills.size {
-        let invoice = archive.supplierBills.at(i)
-        if invoice.id.value == id.value { return Some(invoice) }
-        i = i + 1
-      }
-      None
-    }
-    CustomerCredit(id) => {
-      let mut i = 0
-      while i < archive.creditNotes.size {
-        let note = archive.creditNotes.at(i)
-        if note.id.value == id.value { return Some(note) }
-        i = i + 1
-      }
-      None
-    }
+    CustomerInvoice(id) => findCustomerInvoice(id, in: archive)
+    SupplierBill(id) => findSupplierBill(id, in: archive)
+    CustomerCredit(id) => findCustomerCredit(id, in: archive)
   }
 }
 

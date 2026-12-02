@@ -66,31 +66,31 @@ impl RequestTarget {
 
     let queryOffset = source.indexOf("?")
     if queryOffset < 0 {
-      return Result::Ok(RequestTarget::Origin(source, source, Option<String>::None))
+      return Result::Ok(RequestTarget::Origin(raw: source, path: source, query: Option<String>::None))
     }
 
     let path = source.slice(0, queryOffset).toString
     let query = source.slice(queryOffset + 1, source.size).toString
-    Result::Ok(RequestTarget::Origin(source, path, Option::Some(query)))
+    Result::Ok(RequestTarget::Origin(raw: source, path: path, query: Option::Some(query)))
   }
 
   raw -> String {
     match self {
-      RequestTarget::Origin(raw, _, _) => raw
+      RequestTarget::Origin(raw: raw, path: _, query: _) => raw
       RequestTarget::Asterisk => "*"
     }
   }
 
   path -> String {
     match self {
-      RequestTarget::Origin(_, path, _) => path
+      RequestTarget::Origin(raw: _, path: path, query: _) => path
       RequestTarget::Asterisk => "*"
     }
   }
 
   query -> Option<String> {
     match self {
-      RequestTarget::Origin(_, _, query) => query
+      RequestTarget::Origin(raw: _, path: _, query: query) => query
       RequestTarget::Asterisk => Option<String>::None
     }
   }

@@ -128,6 +128,19 @@ export class Shrinker<T, S>
       verificationReplays: initialStatistics.verificationReplays + 2
     )
 
+    self.verifyResult(verifyA, verifyB, currentValue, currentFailure, currentExample, statistics)
+  }
+
+  // Verification is a separate typed operation; it does not share the
+  // search loop's mutable flow state or checker budget.
+  private verifyResult(
+    _ verifyA: ExampleStatus<T>,
+    _ verifyB: ExampleStatus<T>,
+    _ currentValue: T,
+    _ currentFailure: Failure,
+    _ currentExample: Example,
+    _ statistics: Statistics,
+  ) -> PropertyResult<T> {
     match verifyA {
       ExampleStatus::Falsified(_, failureA, _) => {
         match verifyB {

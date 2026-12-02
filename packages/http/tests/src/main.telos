@@ -1,18 +1,22 @@
 //! Runtime smoke entry for the transport-independent http package.
 
-from .model_test import modelSmoke
-from .url_test import urlSmoke
-from .routing_test import routingSmoke
-from .endpoint_test import endpointSmoke
-from .application_test import applicationSmoke
-from .testing_test import testingSmoke
+from .model_test import modelSmoke()
+from .url_test import urlSmoke()
+from .routing_test import routingSmoke()
+from .endpoint_test import endpointSmoke()
+from .application_test import applicationSmoke()
+from .testing_test import testingSmoke()
 
-export fn main() -> Unit {
-  modelSmoke()
-  urlSmoke()
-  routingSmoke()
-  endpointSmoke()
-  applicationSmoke()
-  testingSmoke()
-  ()
-}
+from testkit import Harness, Suite
+
+let suite = Suite("http.runtime")
+suite.case("model") || { modelSmoke() }
+suite.case("url") || { urlSmoke() }
+suite.case("routing") || { routingSmoke() }
+suite.case("endpoint") || { endpointSmoke() }
+suite.case("application") || { applicationSmoke() }
+suite.case("testing") || { testingSmoke() }
+
+let harness = Harness()
+harness.register(suite)
+harness.run

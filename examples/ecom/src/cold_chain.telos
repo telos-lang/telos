@@ -28,7 +28,7 @@ export data ColdChainDecision {
 impl ColdChainPolicy {
   assess(_ reading: TemperatureReading) -> ColdChainDecision {
     if reading.exposure.magnitude.sign < 0 { return InvalidReading }
-    if reading.exposure.compare(maximumExcursion) !== Ordering::Greater { return Accepted }
+    if not (reading.exposure.compare(maximumExcursion) === Ordering::Greater) { return Accepted }
     if reading.temperature < minimum {
       return Excursion(minimum - reading.temperature)
     }

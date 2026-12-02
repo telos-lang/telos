@@ -124,7 +124,7 @@ const domestic = FiscalPolicy<Jurisdiction::Domestic>(
 const staticNet = FiscalAmount<Currency::USD>(12345)
 const staticQuote = fiscalQuote(staticNet, category: TaxClass::Standard, policy: domestic)
 const staticTaxGetter = &staticQuote.tax
-const staticTax = staticTaxGetter.value
+const staticTax = staticQuote.tax
 
 @test
 fn compileTimeAndRuntimeFiscalQuotesAgree() -> Unit {
@@ -142,11 +142,11 @@ fn compileTimeAndRuntimeFiscalQuotesAgree() -> Unit {
 @test
 fn signedRoundingHasSymmetricTies() -> Unit {
   let half = 5000bps
-  expectEqual(half.apply(5, rounding: HalfEven), 2)
-  expectEqual(half.apply(7, rounding: HalfEven), 4)
-  expectEqual(half.apply(-5, rounding: HalfEven), -2)
-  expectEqual(half.apply(-5, rounding: HalfAway), -3)
-  expectEqual(half.apply(-5, rounding: TowardZero), -2)
+  expectEqual(half.apply(5, rounding: Rounding::HalfEven), 2)
+  expectEqual(half.apply(7, rounding: Rounding::HalfEven), 4)
+  expectEqual(half.apply(-5, rounding: Rounding::HalfEven), -2)
+  expectEqual(half.apply(-5, rounding: Rounding::HalfAway), -3)
+  expectEqual(half.apply(-5, rounding: Rounding::TowardZero), -2)
 }
 
 @test

@@ -1,4 +1,4 @@
-from http import QueryParams, RequestTarget, decodePathComponent, decodeQueryComponent, decodeFormComponent
+from http import QueryParams, RequestTarget, decodePathComponent(_), decodeQueryComponent(_), decodeFormComponent(_)
 
 export fn urlSmoke() -> Unit {
   match decodePathComponent("hello%20world") {
