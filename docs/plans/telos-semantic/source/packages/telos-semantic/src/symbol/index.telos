@@ -2,7 +2,9 @@
 
 from telos_parser import (
   ItemId,
+  MemberId,
   Item,
+  Member,
   TokenIndex,
   NominalKind,
   GenericParameter,
@@ -165,6 +167,7 @@ class ModuleIndexer {
   _allocator: SemanticIdAllocator
   _rootScope: ScopeId
   _declarations: List<DeclarationHead>
+  _nestedScopes: List<Scope>
   _bindings: List<ScopeBinding>
   _exports: List<ScopeBinding>
   _directives: List<ModuleDirectiveUse>
@@ -176,6 +179,7 @@ class ModuleIndexer {
     _allocator = allocator
     _rootScope = allocator.nextScope()
     _declarations = List<DeclarationHead>()
+    _nestedScopes = List<Scope>()
     _bindings = List<ScopeBinding>()
     _exports = List<ScopeBinding>()
     _directives = List<ModuleDirectiveUse>()
@@ -400,6 +404,7 @@ class ModuleIndexer {
       self.publication(modifiers),
       _input.id,
       _rootScope,
+      None,
       typeParameters,
       DeclarationSource::Item(declarationItem, sourceItem),
       span,
