@@ -49,6 +49,10 @@ fn fixtureAuthorityWithDomains(
   const any = DeclarationId(900001)
   const never = DeclarationId(900002)
   const dynamic = DeclarationId(900003)
+  const symbol = DeclarationId(900004)
+  const string = DeclarationId(900005)
+  const int = DeclarationId(900006)
+  const bool = DeclarationId(900007)
 
   TypeElaborationAuthority(
     [],
@@ -76,6 +80,10 @@ fn fixtureAuthorityWithDomains(
       CoreDeclarationEntry(CoreDeclarationRole::Any, any),
       CoreDeclarationEntry(CoreDeclarationRole::Never, never),
       CoreDeclarationEntry(CoreDeclarationRole::Dynamic, dynamic),
+      CoreDeclarationEntry(CoreDeclarationRole::Symbol, symbol),
+      CoreDeclarationEntry(CoreDeclarationRole::String, string),
+      CoreDeclarationEntry(CoreDeclarationRole::Int, int),
+      CoreDeclarationEntry(CoreDeclarationRole::Bool, bool),
     ]),
     parameterDomains,
   )
@@ -400,6 +408,45 @@ fn runTupleLabels() -> Unit {
 
 suite.case("preserves tuple element labels") || { runTupleLabels() }
 
+fn runEmptyTuple() -> Unit {
+  const input = moduleInput("type Zero = ()")
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(60),
+    "empty-tuple",
+    [input],
+  ))
+  const store = TypeStore()
+
+  match elaborateFixture(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    typeDefinitionBody(input, 0),
+  ) {
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Tuple(shape) => {
+          if shape.elements.size != 0 {
+            throw Error("empty tuple element count")
+          }
+        }
+        _ => { throw Error("Unit syntax must form structural empty tuple") }
+      }
+
+      if value.raw != store.tuple([]).raw {
+        throw Error("empty tuple must have one canonical structural identity")
+      }
+    }
+    _ => { throw Error("empty tuple elaboration") }
+  }
+}
+
+suite.case("forms Unit syntax as the canonical empty structural tuple") || {
+  runEmptyTuple()
+}
+
 fn runCallableShape() -> Unit {
   const input = moduleInput(
     "class A\n" +
@@ -553,7 +600,7 @@ fn runTypedRecordTail() -> Unit {
 
 suite.case("elaborates explicit typed-key record remainders") || { runTypedRecordTail() }
 
-fn runDefaultOpenRecordBlock() -> Unit {
+fn runDefaultOpenRecord() -> Unit {
   const input = moduleInput("type Row = { ... }")
   const packageIndex = indexPackage(PackageInput(
     PackageId(11),
@@ -570,12 +617,68 @@ fn runDefaultOpenRecordBlock() -> Unit {
     [],
     typeDefinitionBody(input, 0),
   ) {
-    Analysis::Blocked(_) => {}
-    _ => { throw Error("default FieldKey remainder must remain blocked") }
+    Analysis::Ready(value) => {
+      match store.get(value) {
+        SemanticType::Record(rowId) => {
+          match store.getRow(rowId).tail {
+            RecordRowTail::Anonymous(
+              AnonymousRecordRemainder::Unconstrained(keyType),
+            ) => {
+              match store.get(keyType) {
+                SemanticType::Union(members) => {
+                  if members.size != 4 {
+                    throw Error("canonical FieldKey component count")
+                  }
+                }
+                _ => { throw Error("FieldKey must be a canonical union") }
+              }
+            }
+            _ => { throw Error("expected open record remainder") }
+          }
+        }
+        _ => { throw Error("expected open record type") }
+      }
+    }
+    _ => { throw Error("default FieldKey record elaboration") }
   }
 }
 
-suite.case("blocks open rows until core FieldKey authority exists") || { runDefaultOpenRecordBlock() }
+suite.case("derives open-row FieldKey from canonical core roles") || {
+  runDefaultOpenRecord()
+}
+
+fn runMissingFieldKeyAuthority() -> Unit {
+  const input = moduleInput("type Row = { ... }")
+  const packageIndex = indexPackage(PackageInput(
+    PackageId(111),
+    "missing-field-key",
+    [input],
+  ))
+  const store = TypeStore()
+  const authority = TypeElaborationAuthority(
+    [],
+    [],
+    CoreDeclarationAuthority([]),
+    TypeParameterDomainAuthority([]),
+  )
+
+  match elaborateType(
+    input,
+    packageIndex.modules.at(0),
+    packageIndex.declarations,
+    store,
+    [],
+    authority,
+    typeDefinitionBody(input, 0),
+  ) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("missing FieldKey authority must block") }
+  }
+}
+
+suite.case("blocks open rows when canonical FieldKey authority is missing") || {
+  runMissingFieldKeyAuthority()
+}
 
 fn runImportedType() -> Unit {
   const provider = parseModuleInput(
