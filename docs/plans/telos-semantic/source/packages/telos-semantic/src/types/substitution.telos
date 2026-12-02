@@ -71,6 +71,8 @@ class TypeSubstituter {
   _store: TypeStore
   _substitution: TypeSubstitution
   _budget: SubstitutionBudget
+  _sourceCache: List<SemanticTypeId>
+  _resultCache: List<SemanticTypeId>
 
   init Self(
     _ store: TypeStore,
@@ -80,6 +82,27 @@ class TypeSubstituter {
     _store = store
     _substitution = substitution
     _budget = budget
+    _sourceCache = List<SemanticTypeId>()
+    _resultCache = List<SemanticTypeId>()
+  }
+
+  cached(_ source: SemanticTypeId) -> Option<SemanticTypeId> {
+    let mut index = 0
+    while index < _sourceCache.size {
+      if _sourceCache.at(index).raw == source.raw {
+        return Some(_resultCache.at(index))
+      }
+      index = index + 1
+    }
+    None
+  }
+
+  remember(
+    _ source: SemanticTypeId,
+    _ result: SemanticTypeId,
+  ) -> Unit {
+    _sourceCache.append(source)
+    _resultCache.append(result)
   }
 
   blocked(_ feature: String) -> Analysis<SemanticTypeId> {
@@ -314,10 +337,26 @@ class TypeSubstituter {
   }
 
   substitute(_ value: SemanticTypeId) -> Analysis<SemanticTypeId> {
+    match self.cached(value) {
+      Some(result) => return Analysis::Ready(result)
+      None => {}
+    }
+
     if not _budget.consume {
       return Analysis::Blocked(AnalysisBlock::BudgetExhausted)
     }
 
+    const result = self.substituteUncached(value)
+    match result {
+      Analysis::Ready(replacement) => {
+        self.remember(value, replacement)
+      }
+      _ => {}
+    }
+    result
+  }
+
+  substituteUncached(_ value: SemanticTypeId) -> Analysis<SemanticTypeId> {
     match _store.get(value) {
       SemanticType::Any |
       SemanticType::Never |
@@ -384,4 +423,21 @@ export fn substituteType(
     substitution,
     SubstitutionBudget(steps),
   ).substitute(value)
+}
+
+/// Complete substitution for an already-canonical acyclic store graph.
+///
+/// Memoization guarantees each source type node consumes budget at most once,
+/// so the current store size is a structural upper bound.
+export fn substituteTypeComplete(
+  _ store: TypeStore,
+  _ value: SemanticTypeId,
+  _ substitution: TypeSubstitution,
+) -> Analysis<SemanticTypeId> {
+  substituteType(
+    store,
+    value,
+    substitution,
+    store.size,
+  )
 }
