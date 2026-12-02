@@ -1,0 +1,29 @@
+# OPT-026: Consume discarded parser tokens without cloning
+
+Priority: P2 | State: OPEN / MEASURE FIRST | Parent: [OPT-015](OPT-015-frontend-tokenization-and-parser-locality.md)
+
+Dependencies: OPT-010 for clone attribution; profile before implementation.
+
+## Problem and source evidence
+
+Parser consumers clone the current token even when they only need to move the cursor.
+
+`telos-ast/src/parser.rs`: `Parser::advance` clones; `eat` calls it and discards the result.
+
+This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+
+## Implementation direction
+
+Add a cursor-only consume operation for discard sites and retain owned `advance` where callers need the token. Centralize cursor/span advancement so both operations follow the same rules.
+
+## Invariants
+
+Preserve EOF, source spans, error recovery, checkpoint/restore and lookahead behavior.
+
+## Acceptance criteria
+
+Compare ASTs and diagnostics on valid and malformed input, exercise nested checkpoints and EOF, and count payload clones on identifier/string-heavy input.
+
+## Non-goals
+
+No token representation, lexer, grammar or guest parser redesign.

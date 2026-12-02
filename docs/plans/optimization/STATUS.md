@@ -39,3 +39,7 @@ Remaining umbrella verification: OPT-008 PARTIALLY CONFIRMED, OPT-010 CONFIRMED 
 
 
 Correctness reconciliation complete for this audit pass: OPT-009 is PARTIALLY CONFIRMED. Fresh current regressions: open proof resolver 0/1 failed and portable static definition descriptor 0/1 failed. Fresh inherited generic reflection and specialized static getter each pass 1/1. Full Ecom remains unqualified after the latest getter correction. All original OPT-001–019 now have a current verdict; OPT-020 is the focused new algorithmic ticket.
+
+## Focused tickets OPT-021 through OPT-033
+
+The [ticket register](tickets/README.md#focused-tickets-opt-021-through-opt-033) now records 13 open child tickets derived from the architecture audit. The [verification matrix](audits/2026-12-03-architecture-verification/ticket-verification-matrix.md#focused-tickets-opt-021-through-opt-033) maps each child to its audited finding; the parent verdicts are unchanged. The [focused implementation queue](audits/2026-12-03-architecture-verification/prioritized-findings.md#focused-tickets-opt-021-through-opt-033) starts with correctness and instrumentation. The open-proof resolver and portable static descriptor failures remain under [OPT-009](tickets/OPT-009-package-semantic-correctness-blockers.md). This split is planning work, not implementation or qualification.

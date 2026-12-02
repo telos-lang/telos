@@ -99,3 +99,23 @@ OPT-006 is PARTIALLY CONFIRMED because one independent algorithmic defect is pro
 OPT-008 is PARTIALLY CONFIRMED, OPT-010 CONFIRMED as a measurement gap, OPT-014 CONFIRMED, OPT-015 PARTIALLY CONFIRMED, OPT-018 CONFIRMED and OPT-019 PARTIALLY CONFIRMED.
 
 The ticket scopes are narrower than the original audit where necessary. Full semantic snapshot retention is not counted as duplicate bytes without ownership measurement; native parser token clones are concrete but guest lookahead scaling is not yet measured; BigInt operand cloning is concrete while VM argument copies may be required by reentry/rooting. The audit separates those facts instead of assigning one blanket performance claim to each subsystem.
+
+## Focused tickets OPT-021 through OPT-033
+
+These open child tickets isolate work from the existing umbrella tickets. They inherit the cited findings, not independent verification verdicts. The parent tickets retain subsystem ownership. [OPT-009](OPT-009-package-semantic-correctness-blockers.md) remains undivided pending independent root-cause evidence.
+
+| Focused ticket | Umbrella | Work | Priority | State | Dependencies |
+|---|---|---|---|---|---|
+| [OPT-021](OPT-021-runtime-proof-authority-composition.md) | [OPT-001](OPT-001-runtime-typing-authority.md) | Compose admitted runtime proof authority | P0 | Open | OPT-010 for measurement; coordinate OPT-002 and OPT-004 |
+| [OPT-022](OPT-022-dispatch-world-batched-publication.md) | [OPT-008](OPT-008-artifact-installation-and-runtime-projection.md) | Batch dispatch-world publication | P1 | Open | OPT-010 for install/copy counters |
+| [OPT-023](OPT-023-package-dag-bounded-parallel-scheduler.md) | [OPT-016](OPT-016-package-build-scheduling-and-incrementality.md) | Schedule the package DAG with bounded parallelism | P0 | Open | OPT-010 for stage counters; independent of OPT-024 |
+| [OPT-024](OPT-024-package-owned-semantic-incremental-reconstruction.md) | [OPT-016](OPT-016-package-build-scheduling-and-incrementality.md) | Reconstruct package-owned incremental semantic state | P0 | Open | OPT-005 query locality; OPT-010 instrumentation; no hard dependency on OPT-023 |
+| [OPT-025](OPT-025-borrowed-string-primitive-access.md) | [OPT-014](OPT-014-collections-text-and-iterator-allocation.md) | Borrow string and join operands | P1 | Open | OPT-010 for allocation measurement |
+| [OPT-026](OPT-026-parser-cursor-consume-without-token-clone.md) | [OPT-015](OPT-015-frontend-tokenization-and-parser-locality.md) | Consume discarded parser tokens without cloning | P2 | Open / measure first | OPT-010 for clone attribution; profile before implementation |
+| [OPT-027](OPT-027-compact-bytecode-cache-site-storage.md) | [OPT-018](OPT-018-bytecode-lowering-and-executable-footprint.md) | Store caches only for eligible bytecode sites | P1–P2 | Open / measure first | OPT-010 for opcode density and memory measurement |
+| [OPT-028](OPT-028-lexical-scope-symbol-index.md) | [OPT-018](OPT-018-bytecode-lowering-and-executable-footprint.md) | Index active lexical bindings by symbol | P1–P2 | Open | OPT-010 for lookup-work measurement |
+| [OPT-029](OPT-029-guest-heap-mutation-byte-ledger.md) | [OPT-013](OPT-013-guest-heap-allocation-and-collection.md) | Account for retained guest bytes on mutation | P0–P1 | Open | OPT-010 for counters; removes an accounting prerequisite for OPT-012 |
+| [OPT-030](OPT-030-runtime-metadata-arena-resource-policy.md) | [OPT-003](OPT-003-runtime-metadata-memory-and-resource-lifetime.md) | Bound runtime metadata arena growth | P0–P1 | Open | OPT-010 for counters; coordinate OPT-002 and OPT-021 |
+| [OPT-031](OPT-031-borrowed-artifact-admission-receipt.md) | [OPT-017](OPT-017-artifact-io-and-validation-reuse.md) | Borrow artifact bytes and reuse validated admission | P0–P1 | Open | OPT-010 for copy/decode counters; coordinate OPT-008 |
+| [OPT-032](OPT-032-route-plan-publication-prevalidation.md) | [OPT-011](OPT-011-dispatch-route-and-family-execution.md) | Prevalidate immutable route plans at publication | P1 | Open | OPT-010 for per-call work counters; coordinate OPT-022 |
+| [OPT-033](OPT-033-borrowed-bigint-native-operands.md) | [OPT-019](OPT-019-numeric-native-boundaries-and-value-operations.md) | Borrow heap-backed BigInt operands | P2 | Open / measure first | OPT-010 for limb-copy attribution; profile before implementation |

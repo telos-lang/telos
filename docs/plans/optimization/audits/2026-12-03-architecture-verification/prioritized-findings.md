@@ -90,3 +90,26 @@ This order supersedes the initial umbrella ordering where later source work chan
 | 10 | OPT-005 / OPT-007 / OPT-008 / OPT-015 / OPT-019 measurement-gated work | Do not widen caches or representations until retained-session, evaluator-root, snapshot-retention, parser-revisit or numeric-copy attribution shows material cost. |
 
 OPT-012 follows OPT-013 for heap accounting but its reactor-ingress cadence can be profiled independently. No JIT, type erasure, moving metadata GC or broad bytecode redesign is justified by this audit.
+
+## Focused tickets OPT-021 through OPT-033
+
+The sequence below refines the parent priorities without changing their verdicts. Reorder independent work when a dependency or measurement warrants it.
+
+1. [OPT-009](../../tickets/OPT-009-package-semantic-correctness-blockers.md): Keep source-denied correctness failures together until their root causes are known.
+2. [OPT-010](../../tickets/OPT-010-observability-and-performance-qualification.md): Establish counters and qualification baselines.
+3. [OPT-030](../../tickets/OPT-030-runtime-metadata-arena-resource-policy.md): Bound runtime metadata arena growth.
+4. [OPT-029](../../tickets/OPT-029-guest-heap-mutation-byte-ledger.md): Account for retained guest bytes on mutation.
+5. [OPT-023](../../tickets/OPT-023-package-dag-bounded-parallel-scheduler.md): Schedule the package DAG with bounded parallelism.
+6. [OPT-024](../../tickets/OPT-024-package-owned-semantic-incremental-reconstruction.md): Reconstruct package-owned incremental semantic state.
+7. [OPT-031](../../tickets/OPT-031-borrowed-artifact-admission-receipt.md): Borrow artifact bytes and reuse validated admission.
+8. [OPT-020](../../tickets/OPT-020-constructor-position-uniqueness.md): Replace constructor-position enumeration.
+9. [OPT-004](../../tickets/OPT-004-runtime-type-relations-and-membership.md): Avoid whole-world setup for local runtime relations.
+10. [OPT-032](../../tickets/OPT-032-route-plan-publication-prevalidation.md): Prevalidate immutable route plans at publication.
+11. [OPT-021](../../tickets/OPT-021-runtime-proof-authority-composition.md): Compose admitted runtime proof authority.
+12. [OPT-002](../../tickets/OPT-002-call-preparation-and-conformance-reuse.md): Measure and reuse call preparation.
+13. [OPT-022](../../tickets/OPT-022-dispatch-world-batched-publication.md): Batch dispatch-world publication.
+14. [OPT-025](../../tickets/OPT-025-borrowed-string-primitive-access.md): Borrow string and join operands.
+15. [OPT-027](../../tickets/OPT-027-compact-bytecode-cache-site-storage.md): Store caches only for eligible bytecode sites.
+16. [OPT-028](../../tickets/OPT-028-lexical-scope-symbol-index.md): Index active lexical bindings by symbol.
+17. [OPT-026](../../tickets/OPT-026-parser-cursor-consume-without-token-clone.md): Consume discarded parser tokens without cloning.
+18. [OPT-033](../../tickets/OPT-033-borrowed-bigint-native-operands.md): Borrow heap-backed BigInt operands.
