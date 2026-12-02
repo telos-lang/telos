@@ -93,7 +93,9 @@ from .types import (
   equivalent(_, _, _, _),
   TypeStoreMetrics,
   TypeStore,
-  elaborateType(_, _, _, _, _, _),
+  TypeElaborationAuthority,
+  emptyTypeElaborationAuthority(),
+  elaborateType(_, _, _, _, _, _, _),
 )
 from .query import RelationKind, QueryKey, AnalysisBlock, Analysis
 from .module_link import ModuleSurface
@@ -201,7 +203,9 @@ export (
   equivalent(_, _, _, _),
   TypeStoreMetrics,
   TypeStore,
-  elaborateType(_, _, _, _, _, _),
+  TypeElaborationAuthority,
+  emptyTypeElaborationAuthority(),
+  elaborateType(_, _, _, _, _, _, _),
   RelationKind,
   QueryKey,
   AnalysisBlock,
