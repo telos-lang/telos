@@ -6,6 +6,7 @@ import telos_semantic_tests.relation_test as RelationTest
 import telos_semantic_tests.workspace_test as WorkspaceTest
 import telos_semantic_tests.authority_test as AuthorityTest
 import telos_semantic_tests.substitution_test as SubstitutionTest
+import telos_semantic_tests.alias_test as AliasTest
 
 let harness = Harness()
 harness.register(IndexTest.suite)
@@ -15,4 +16,5 @@ harness.register(RelationTest.suite)
 harness.register(WorkspaceTest.suite)
 harness.register(AuthorityTest.suite)
 harness.register(SubstitutionTest.suite)
+harness.register(AliasTest.suite)
 harness.run
