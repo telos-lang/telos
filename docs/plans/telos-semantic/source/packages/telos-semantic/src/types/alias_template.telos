@@ -4,13 +4,14 @@
 //! under a monotone fixpoint. Alias cycles never recurse through parser syntax.
 
 from ..identity import DeclarationId
-from ..query import Analysis
+from ..query import AnalysisBlock, Analysis
 from ..symbol import DeclarationHead
 from ..workspace_graph import WorkspaceIndex
 from ..workspace_authority import WorkspaceAuthority
 from .store import TypeStore
 from .alias import (
   TypeAliasDefinition,
+  TypeAliasEntry,
   TypeAliasAuthority,
   TypeAliasTemplate,
   TypeAliasTemplateEntry,
@@ -84,7 +85,7 @@ fn formTemplate(
     Some(value) => value
     None => {
       return Analysis::Blocked(
-        super::super::query::AnalysisBlock::MissingAuthority(
+        AnalysisBlock::MissingAuthority(
           "type alias declaration head",
         ),
       )
@@ -98,7 +99,7 @@ fn formTemplate(
     Some(value) => value
     None => {
       return Analysis::Blocked(
-        super::super::query::AnalysisBlock::MissingAuthority(
+        AnalysisBlock::MissingAuthority(
           "type alias module input",
         ),
       )
@@ -112,7 +113,7 @@ fn formTemplate(
     Some(value) => value
     None => {
       return Analysis::Blocked(
-        super::super::query::AnalysisBlock::MissingAuthority(
+        AnalysisBlock::MissingAuthority(
           "type alias module index",
         ),
       )
@@ -169,7 +170,7 @@ fn finalEntry(
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
   _ ready: List<TypeAliasTemplateEntry>,
-  _ sourceEntry: super::alias::TypeAliasEntry,
+  _ sourceEntry: TypeAliasEntry,
 ) -> TypeAliasTemplateEntry {
   match readyTemplate(ready, sourceEntry.declaration) {
     Some(template) => {
