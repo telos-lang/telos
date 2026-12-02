@@ -1,7 +1,7 @@
 //! Bounded semantic relation kernel for the currently certified C3 subset.
 
 from ..identity import DeclarationId, SemanticTypeId
-from ..query import AnalysisBlock
+from ..query import AnalysisBlock, Analysis
 from ..symbol import (
   DeclarationHead,
   TypeParameterVariance,
@@ -18,8 +18,21 @@ from .hierarchy import HierarchyIndex
 export data RelationBlock {
   BudgetExhausted
   Cancelled
+  DependencyCycle
   Unsupported(_ feature: String)
   MissingAuthority(_ requirement: String)
+}
+
+fn relationBlock(_ reason: AnalysisBlock) -> RelationBlock {
+  match reason {
+    AnalysisBlock::BudgetExhausted => RelationBlock::BudgetExhausted
+    AnalysisBlock::Cancelled => RelationBlock::Cancelled
+    AnalysisBlock::DependencyCycle => RelationBlock::DependencyCycle
+    AnalysisBlock::Unsupported(feature) =>
+      RelationBlock::Unsupported(feature)
+    AnalysisBlock::MissingAuthority(requirement) =>
+      RelationBlock::MissingAuthority(requirement)
+  }
 }
 
 export data Relation {
@@ -81,10 +94,15 @@ export class RelationAuthority {
     None
   }
 
-  directSupertype(_ declaration: DeclarationId) -> Option<SemanticTypeId> {
+  directSupertype(
+    _ store: TypeStore,
+    _ declaration: DeclarationId,
+    _ arguments: List<SemanticTypeId>,
+  ) -> Analysis<Option<SemanticTypeId>> {
     match _hierarchy {
-      Some(hierarchy) => hierarchy.directSupertype(declaration)
-      None => None
+      Some(hierarchy) =>
+        hierarchy.directSupertype(store, declaration, arguments)
+      None => Analysis::Ready(None)
     }
   }
 
@@ -374,11 +392,28 @@ class RelationEngine {
     if subDeclaration.raw != supDeclaration.raw {
       const target = _store.nominal(supDeclaration, supArguments)
 
-      match _authority.directSupertype(subDeclaration) {
-        Some(parent) => {
+      match _authority.directSupertype(
+        _store,
+        subDeclaration,
+        subArguments,
+      ) {
+        Analysis::Ready(Some(parent)) => {
           return self.subtype(parent, target)
         }
-        None => {}
+
+        Analysis::Ready(None) => {}
+
+        Analysis::Blocked(reason) => {
+          return Relation::Blocked(relationBlock(reason))
+        }
+
+        Analysis::Invalid(_) => {
+          return Relation::Blocked(
+            RelationBlock::MissingAuthority(
+              "valid instantiated superclass",
+            ),
+          )
+        }
       }
 
       match _authority.hierarchyBlock(subDeclaration) {
