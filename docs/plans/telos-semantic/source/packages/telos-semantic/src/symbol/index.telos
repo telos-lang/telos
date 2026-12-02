@@ -30,6 +30,7 @@ from ..diagnostic import (
 from .declaration import (
   DeclarationKind,
   DeclarationPublication,
+  DeclarationRequirement,
   DeclarationName,
   DeclarationSource,
   DeclarationHead,
@@ -405,6 +406,7 @@ class ModuleIndexer {
       _input.id,
       _rootScope,
       None,
+      DeclarationRequirement::None,
       typeParameters,
       DeclarationSource::Item(declarationItem, sourceItem),
       span,
@@ -437,6 +439,7 @@ class ModuleIndexer {
     _ generics: List<GenericParameter>,
     _ owner: DeclarationId,
     _ scope: ScopeId,
+    _ requirement: DeclarationRequirement,
     _ declarationMember: MemberId,
     _ sourceMember: MemberId,
   ) -> DeclarationHead {
@@ -450,6 +453,7 @@ class ModuleIndexer {
       _input.id,
       scope,
       Some(owner),
+      requirement,
       self.formTypeParameters(declarationId, generics),
       DeclarationSource::Member(
         declarationMember,
@@ -482,6 +486,7 @@ class ModuleIndexer {
     _ member: MemberId,
     _ owner: DeclarationId,
     _ scope: ScopeId,
+    _ requirement: DeclarationRequirement,
     _ sourceMember: MemberId,
     _ bindings: List<ScopeBinding>,
   ) -> Unit {
@@ -498,6 +503,7 @@ class ModuleIndexer {
             declaration.header.generics,
             owner,
             scope,
+            requirement,
             member,
             sourceMember,
           ),
@@ -518,6 +524,7 @@ class ModuleIndexer {
             declaration.header.generics,
             owner,
             scope,
+            requirement,
             member,
             sourceMember,
           ),
@@ -534,6 +541,7 @@ class ModuleIndexer {
             declaration.header.generics,
             owner,
             scope,
+            requirement,
             member,
             sourceMember,
           ),
@@ -545,6 +553,7 @@ class ModuleIndexer {
           inner,
           owner,
           scope,
+          DeclarationRequirement::Optional,
           sourceMember,
           bindings,
         )
@@ -568,6 +577,10 @@ class ModuleIndexer {
 
     const scope = _allocator.nextScope()
     const bindings = List<ScopeBinding>()
+    const requirement =
+      if owner.declarationKind === DeclarationKind::Trait
+        then DeclarationRequirement::Required
+        else DeclarationRequirement::None
 
     let mut index = 0
     while index < members.size {
@@ -576,6 +589,7 @@ class ModuleIndexer {
         member,
         owner.id,
         scope,
+        requirement,
         member,
         bindings,
       )
