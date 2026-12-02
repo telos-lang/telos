@@ -458,20 +458,16 @@ fn formWorkspaceModuleHierarchy(
 /// Generic subclasses are represented as supertype templates and imported or
 /// aliased base types resolve through the same workspace authority as ordinary
 /// type annotations.
-export fn buildWorkspaceHierarchy(
+export fn buildWorkspaceHierarchyWithTypes(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
+  _ typeAuthority: WorkspaceTypeAuthority,
 ) -> HierarchyIndex {
   const edges = List<NominalSupertypeEdge>()
   const complete = List<DeclarationId>()
   const blocked = List<HierarchyBlock>()
   const diagnostics = List<SemanticDiagnostic>()
-  const typeAuthority = buildWorkspaceTypeAuthority(
-    workspace,
-    workspaceAuthority,
-    store,
-  )
 
   let mut packageIndex = 0
   while packageIndex < workspace.packages.size {
@@ -498,4 +494,22 @@ export fn buildWorkspaceHierarchy(
   }
 
   HierarchyIndex(edges, complete, blocked, diagnostics)
+}
+
+/// Convenience builder for hierarchy-only callers.
+export fn buildWorkspaceHierarchy(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> HierarchyIndex {
+  buildWorkspaceHierarchyWithTypes(
+    workspace,
+    workspaceAuthority,
+    store,
+    buildWorkspaceTypeAuthority(
+      workspace,
+      workspaceAuthority,
+      store,
+    ),
+  )
 }
