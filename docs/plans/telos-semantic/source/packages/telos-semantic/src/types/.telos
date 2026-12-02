@@ -20,8 +20,10 @@ from .row import (
 from .hierarchy import (
   NominalSupertypeEdge,
   HierarchyBlock,
+  HierarchyMetrics,
   HierarchyIndex,
   buildHierarchy(_, _, _),
+  buildWorkspaceHierarchyWithTypes(_, _, _, _),
   buildWorkspaceHierarchy(_, _, _),
 )
 from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority, isSubtype(_, _, _, _), isSubtypeWithAuthority(_, _, _, _, _), equivalent(_, _, _, _)
@@ -74,8 +76,10 @@ export (
   RecordRowFormation,
   NominalSupertypeEdge,
   HierarchyBlock,
+  HierarchyMetrics,
   HierarchyIndex,
   buildHierarchy(_, _, _),
+  buildWorkspaceHierarchyWithTypes(_, _, _, _),
   buildWorkspaceHierarchy(_, _, _),
   RelationBlock,
   Relation,
