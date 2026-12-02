@@ -1,7 +1,135 @@
-//! Package-level semantic analysis products.
+//! Aggregate semantic analysis products and stress metrics.
 
 from .index import PackageIndex
+from .workspace_graph import (
+  WorkspaceIndexMetrics,
+  WorkspaceIndex,
+)
+from .workspace_authority import WorkspaceAuthority
+from .types.store import (
+  TypeStoreMetrics,
+  TypeStore,
+)
+from .types.context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+)
+from .types.hierarchy import (
+  HierarchyMetrics,
+  HierarchyIndex,
+  buildWorkspaceHierarchyWithTypes(_, _, _, _),
+)
+from .signature.authority import (
+  SignatureMetrics,
+  SignatureAuthority,
+  buildSignatureAuthorityWithTypes(_, _, _, _),
+)
+from .signature.constraint_semantic import (
+  SemanticConstraintMetrics,
+  SemanticConstraintAuthority,
+  buildSemanticConstraintAuthority(_, _, _, _),
+)
+from .conformance.implementation import (
+  ImplementationConformanceMetrics,
+  ImplementationConformanceAuthority,
+  buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
+)
+from .conformance.witness import (
+  ImplementationWitnessMetrics,
+  ImplementationWitnessAuthority,
+  buildImplementationWitnessAuthority(_, _, _, _),
+)
 
-/// Future checkpoints extend this product with type/body/query products without
-/// changing the C1 package index.
+/// Legacy single-package envelope retained while workspace analysis becomes the
+/// primary compiler/stress product.
 export data PackageAnalysis(_ index: PackageIndex)
+
+/// Deterministic snapshot used by corpus stress runs.
+export data WorkspaceAnalysisMetrics(
+  _ workspace: WorkspaceIndexMetrics,
+  _ typeStore: TypeStoreMetrics,
+  _ hierarchy: HierarchyMetrics,
+  _ signatures: SignatureMetrics,
+  _ constraints: SemanticConstraintMetrics,
+  _ implementations: ImplementationConformanceMetrics,
+  _ witnesses: ImplementationWitnessMetrics,
+)
+
+/// Material semantic products formed in one workspace analysis pass.
+///
+/// The caller owns the mutable TypeStore. Every product here references types
+/// in that store and shares one WorkspaceTypeAuthority.
+export data WorkspaceAnalysis(
+  _ typeAuthority: WorkspaceTypeAuthority,
+  _ hierarchy: HierarchyIndex,
+  _ signatures: SignatureAuthority,
+  _ constraints: SemanticConstraintAuthority,
+  _ implementations: ImplementationConformanceAuthority,
+  _ witnesses: ImplementationWitnessAuthority,
+  _ metrics: WorkspaceAnalysisMetrics,
+)
+
+/// Builds the currently supported semantic frontend products once.
+///
+/// This is the first corpus-facing orchestration boundary. Future C4/C6
+/// products should extend this pipeline without rebuilding upstream authority.
+export fn analyzeWorkspace(
+  _ workspace: WorkspaceIndex,
+  _ authority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> WorkspaceAnalysis {
+  const typeAuthority = buildWorkspaceTypeAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const hierarchy = buildWorkspaceHierarchyWithTypes(
+    workspace,
+    authority,
+    store,
+    typeAuthority,
+  )
+  const signatures = buildSignatureAuthorityWithTypes(
+    workspace,
+    authority,
+    store,
+    typeAuthority,
+  )
+  const constraints = buildSemanticConstraintAuthority(
+    workspace,
+    authority,
+    store,
+    signatures,
+  )
+  const implementations =
+    buildImplementationConformanceAuthorityWithTypes(
+      workspace,
+      authority,
+      store,
+      typeAuthority,
+    )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+
+  WorkspaceAnalysis(
+    typeAuthority,
+    hierarchy,
+    signatures,
+    constraints,
+    implementations,
+    witnesses,
+    WorkspaceAnalysisMetrics(
+      workspace.metrics,
+      store.metrics,
+      hierarchy.metrics,
+      signatures.metrics,
+      constraints.metrics,
+      implementations.metrics,
+      witnesses.metrics,
+    ),
+  )
+}
