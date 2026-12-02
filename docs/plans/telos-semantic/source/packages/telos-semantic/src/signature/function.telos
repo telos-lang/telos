@@ -1,0 +1,425 @@
+//! Canonical top-level function signature formation.
+
+from telos_parser import (
+  Item,
+  Parameter,
+  TokenIndex,
+  TokenKind,
+)
+from ..identity import (
+  DeclarationId,
+  ModuleId,
+  SemanticTypeId,
+)
+from ..diagnostic import (
+  DiagnosticSeverity,
+  DiagnosticCode,
+  DiagnosticLocation,
+  SemanticDiagnostic,
+)
+from ..query import Analysis
+from ..symbol import (
+  DeclarationKind,
+  DeclarationSource,
+  DeclarationHead,
+  ModuleIndex,
+)
+from ..workspace_graph import (
+  WorkspacePackageIndex,
+  WorkspaceIndex,
+)
+from ..workspace_authority import WorkspaceAuthority
+from ..types.type import (
+  CallableRest,
+  CallableParameter,
+  CallableType,
+)
+from ..types.store import TypeStore
+from ..types.parameter_domain import buildTypeParameterDomainAuthority(_, _)
+from ..types.alias_template import buildTypeAliasTemplateAuthority(_, _, _)
+from ..types.elaborate import (
+  TypeElaborationAuthority,
+  elaborateType(_, _, _, _, _, _, _),
+)
+from .constraint import (
+  ConstraintObligationSource,
+  constraintSources(_),
+)
+
+export data FunctionSignature(
+  _ declaration: DeclarationId,
+  _ callable: SemanticTypeId,
+  _ constraints: List<ConstraintObligationSource>,
+)
+
+export data FunctionSignatureEntry(
+  _ declaration: DeclarationId,
+  _ result: Analysis<FunctionSignature>,
+)
+
+export data FunctionSignatureAuthority(
+  _ entries: List<FunctionSignatureEntry>,
+)
+
+impl FunctionSignatureAuthority {
+  signature(_ declaration: DeclarationId) -> Analysis<FunctionSignature> {
+    let mut index = 0
+    while index < self.entries.size {
+      const entry = self.entries.at(index)
+      if entry.declaration.raw == declaration.raw {
+        return entry.result
+      }
+      index = index + 1
+    }
+
+    Analysis::Blocked(
+      super::super::query::AnalysisBlock::MissingAuthority(
+        "function signature",
+      ),
+    )
+  }
+
+  readyCount -> Int {
+    let mut count = 0
+    let mut index = 0
+    while index < self.entries.size {
+      match self.entries.at(index).result {
+        Analysis::Ready(_) => count = count + 1
+        _ => {}
+      }
+      index = index + 1
+    }
+    count
+  }
+}
+
+fn tokenText(
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleId: ModuleId,
+  _ token: TokenIndex,
+) -> String {
+  let mut index = 0
+  while index < workspacePackage.input.source.modules.size {
+    const input = workspacePackage.input.source.modules.at(index)
+    if input.id.raw == moduleId.raw {
+      const span = input.parsed.tokens.at(token).span
+      return span.text(input.parsed.source.text).unwrapOr("")
+    }
+    index = index + 1
+  }
+  ""
+}
+
+fn invalid(
+  _ declaration: DeclarationHead,
+  _ code: String,
+  _ message: String,
+  _ span: telos_parser.Span,
+) -> SemanticDiagnostic {
+  SemanticDiagnostic(
+    DiagnosticCode(code),
+    DiagnosticSeverity::Error,
+    message,
+    DiagnosticLocation::Source(
+      declaration.moduleId,
+      span,
+    ),
+  )
+}
+
+fn parameterRest(
+  _ mode: Option<TokenKind>,
+) -> Analysis<CallableRest> {
+  match mode {
+    None => Analysis::Ready(CallableRest::None)
+    Some(TokenKind::Asterisk) =>
+      Analysis::Ready(CallableRest::Positional)
+    Some(TokenKind::DoubleAsterisk) =>
+      Analysis::Ready(CallableRest::Labeled)
+    Some(TokenKind::TripleAsterisk) =>
+      Analysis::Ready(CallableRest::Complete)
+    Some(_) => Analysis::Blocked(
+      super::super::query::AnalysisBlock::Unsupported(
+        "callable parameter rest mode",
+      ),
+    )
+  }
+}
+
+fn elaborateParameter(
+  _ workspace: WorkspaceIndex,
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ store: TypeStore,
+  _ authority: TypeElaborationAuthority,
+  _ parameter: Parameter,
+) -> Analysis<CallableParameter> {
+  const annotation = match parameter.annotation {
+    Some(value) => value
+    None => {
+      return Analysis::Invalid([
+        invalid(
+          declaration,
+          "semantic.signature.missing_parameter_type",
+          "function parameter requires an explicit type annotation",
+          parameter.span,
+        ),
+      ])
+    }
+  }
+
+  const rest = match parameterRest(parameter.rest) {
+    Analysis::Ready(value) => value
+    Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+    Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+  }
+
+  const parameterType = match elaborateType(
+    workspacePackage.input.source.modules.at(
+      moduleIndex.moduleId.raw - moduleIndex.moduleId.raw,
+    ),
+    moduleIndex,
+    workspace.allDeclarations,
+    store,
+    declaration.typeParameters,
+    authority,
+    annotation,
+  ) {
+    Analysis::Ready(value) => value
+    Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+    Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+  }
+
+  const label = match parameter.external {
+    Some(token) => Some(tokenText(
+      workspacePackage,
+      declaration.moduleId,
+      token,
+    ))
+    None => None
+  }
+
+  Analysis::Ready(CallableParameter(
+    label,
+    parameterType,
+    rest,
+  ))
+}
+
+fn moduleInput(
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleId: ModuleId,
+) -> Option<super::super::source::ModuleInput> {
+  let mut index = 0
+  while index < workspacePackage.input.source.modules.size {
+    const candidate = workspacePackage.input.source.modules.at(index)
+    if candidate.id.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn formFunctionSignature(
+  _ workspace: WorkspaceIndex,
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ store: TypeStore,
+  _ authority: TypeElaborationAuthority,
+) -> Analysis<FunctionSignature> {
+  const input = match moduleInput(
+    workspacePackage,
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(
+        super::super::query::AnalysisBlock::MissingAuthority(
+          "function signature module input",
+        ),
+      )
+    }
+  }
+
+  const declarationItem = match declaration.source {
+    DeclarationSource::Item(item, _) => item
+    _ => {
+      return Analysis::Blocked(
+        super::super::query::AnalysisBlock::MissingAuthority(
+          "function declaration item source",
+        ),
+      )
+    }
+  }
+
+  const syntax = match input.parsed.arena.get(declarationItem).value {
+    Item::Function(value) => value
+    _ => {
+      return Analysis::Blocked(
+        super::super::query::AnalysisBlock::MissingAuthority(
+          "function declaration syntax",
+        ),
+      )
+    }
+  }
+
+  const parameters = List<CallableParameter>()
+  let mut index = 0
+  while index < syntax.parameters.size {
+    const parameter = syntax.parameters.at(index)
+    const annotation = match parameter.annotation {
+      Some(value) => value
+      None => {
+        return Analysis::Invalid([
+          invalid(
+            declaration,
+            "semantic.signature.missing_parameter_type",
+            "function parameter requires an explicit type annotation",
+            parameter.span,
+          ),
+        ])
+      }
+    }
+
+    const rest = match parameterRest(parameter.rest) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    const parameterType = match elaborateType(
+      input,
+      moduleIndex,
+      workspace.allDeclarations,
+      store,
+      declaration.typeParameters,
+      authority,
+      annotation,
+    ) {
+      Analysis::Ready(value) => value
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+
+    const label = match parameter.external {
+      Some(token) => Some(tokenText(
+        workspacePackage,
+        declaration.moduleId,
+        token,
+      ))
+      None => None
+    }
+
+    parameters.append(CallableParameter(
+      label,
+      parameterType,
+      rest,
+    ))
+    index = index + 1
+  }
+
+  const resultSyntax = match syntax.result {
+    Some(value) => value
+    None => {
+      return Analysis::Invalid([
+        invalid(
+          declaration,
+          "semantic.signature.missing_result_type",
+          "module function requires an explicit result type",
+          declaration.span,
+        ),
+      ])
+    }
+  }
+
+  const resultType = match elaborateType(
+    input,
+    moduleIndex,
+    workspace.allDeclarations,
+    store,
+    declaration.typeParameters,
+    authority,
+    resultSyntax,
+  ) {
+    Analysis::Ready(value) => value
+    Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+    Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+  }
+
+  Analysis::Ready(FunctionSignature(
+    declaration.id,
+    store.callableShape(CallableType(
+      parameters,
+      resultType,
+    )),
+    constraintSources(syntax.header.constraints),
+  ))
+}
+
+/// Forms top-level function callables while retaining where-clause obligations.
+///
+/// Conformance/subtype proof is deliberately not performed here.
+export fn buildFunctionSignatureAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> FunctionSignatureAuthority {
+  const parameterDomains = buildTypeParameterDomainAuthority(
+    workspace,
+    workspaceAuthority,
+  )
+  const aliases = buildTypeAliasTemplateAuthority(
+    workspace,
+    workspaceAuthority,
+    store,
+  )
+  const entries = List<FunctionSignatureEntry>()
+
+  let mut packageIndex = 0
+  while packageIndex < workspace.packages.size {
+    const workspacePackage = workspace.packages.at(packageIndex)
+
+    let mut modulePosition = 0
+    while modulePosition < workspacePackage.index.modules.size {
+      const moduleIndex = workspacePackage.index.modules.at(modulePosition)
+      const authority = TypeElaborationAuthority(
+        workspace.bindingsFor(
+          workspacePackage.index.packageId,
+          moduleIndex.moduleId,
+        ),
+        workspaceAuthority.preludeBindings,
+        workspaceAuthority.core,
+        parameterDomains,
+        aliases,
+      )
+
+      let mut declarationIndex = 0
+      while declarationIndex < moduleIndex.declarations.size {
+        const declaration = moduleIndex.declarations.at(declarationIndex)
+        if declaration.declarationKind === DeclarationKind::Function {
+          entries.append(FunctionSignatureEntry(
+            declaration.id,
+            formFunctionSignature(
+              workspace,
+              workspacePackage,
+              moduleIndex,
+              declaration,
+              store,
+              authority,
+            ),
+          ))
+        }
+        declarationIndex = declarationIndex + 1
+      }
+
+      modulePosition = modulePosition + 1
+    }
+
+    packageIndex = packageIndex + 1
+  }
+
+  FunctionSignatureAuthority(entries)
+}
