@@ -29,12 +29,13 @@ from .substitution import (
   TypeSubstitution,
   substituteTypeComplete(_, _, _),
 )
-from .alias import TypeAliasTemplateAuthority
-from .alias_template import buildTypeAliasTemplateAuthority(_, _, _)
+from .context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+)
 from .elaborate import (
-  TypeElaborationAuthority,
   emptyTypeElaborationAuthority(),
-  workspaceTypeElaborationAuthority(_, _, _, _),
   elaborateType(_, _, _, _, _, _, _),
 )
 
@@ -351,25 +352,12 @@ export fn buildHierarchy(
   HierarchyIndex(edges, complete, blocked, diagnostics)
 }
 
-fn authorityWithAliases(
-  _ base: TypeElaborationAuthority,
-  _ aliases: TypeAliasTemplateAuthority,
-) -> TypeElaborationAuthority {
-  TypeElaborationAuthority(
-    base.externalBindings,
-    base.preludeBindings,
-    base.core,
-    base.parameterDomains,
-    aliases,
-  )
-}
-
 fn formWorkspaceModuleHierarchy(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleIndex: ModuleIndex,
-  _ aliases: TypeAliasTemplateAuthority,
+  _ typeAuthority: WorkspaceTypeAuthority,
   _ store: TypeStore,
   _ edges: List<NominalSupertypeEdge>,
   _ complete: List<DeclarationId>,
@@ -397,15 +385,12 @@ fn formWorkspaceModuleHierarchy(
     }
   }
 
-  const baseAuthority = workspaceTypeElaborationAuthority(
+  const elaborationAuthority = typeElaborationAuthorityFor(
     workspace,
     workspaceAuthority,
+    typeAuthority,
     workspacePackage.index.packageId,
     moduleIndex.moduleId,
-  )
-  const typeAuthority = authorityWithAliases(
-    baseAuthority,
-    aliases,
   )
 
   let mut index = 0
@@ -430,7 +415,7 @@ fn formWorkspaceModuleHierarchy(
                       workspace.allDeclarations,
                       store,
                       declaration.typeParameters,
-                      typeAuthority,
+                      elaborationAuthority,
                       superclass,
                     ),
                     edges,
@@ -482,7 +467,7 @@ export fn buildWorkspaceHierarchy(
   const complete = List<DeclarationId>()
   const blocked = List<HierarchyBlock>()
   const diagnostics = List<SemanticDiagnostic>()
-  const aliases = buildTypeAliasTemplateAuthority(
+  const typeAuthority = buildWorkspaceTypeAuthority(
     workspace,
     workspaceAuthority,
     store,
@@ -499,7 +484,7 @@ export fn buildWorkspaceHierarchy(
         workspaceAuthority,
         workspacePackage,
         workspacePackage.index.modules.at(moduleIndex),
-        aliases,
+        typeAuthority,
         store,
         edges,
         complete,
