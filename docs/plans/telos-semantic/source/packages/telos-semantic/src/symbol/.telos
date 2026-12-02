@@ -7,6 +7,7 @@ from .generic import (
 from .declaration import (
   DeclarationKind,
   DeclarationPublication,
+  DeclarationRequirement,
   DeclarationName,
   DeclarationSource,
   DeclarationHead,
@@ -38,6 +39,7 @@ export (
   TypeParameterHead,
   DeclarationKind,
   DeclarationPublication,
+  DeclarationRequirement,
   DeclarationName,
   DeclarationSource,
   DeclarationHead,
