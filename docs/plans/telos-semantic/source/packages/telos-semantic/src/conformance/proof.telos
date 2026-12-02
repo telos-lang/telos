@@ -19,6 +19,10 @@ from .implementation import (
   ImplementationConformance,
   ImplementationConformanceAuthority,
 )
+from .witness import (
+  ImplementationWitnessValidation,
+  ImplementationWitnessAuthority,
+)
 
 export data ConformanceEvidence {
   Assumed(
@@ -128,6 +132,7 @@ fn candidateCouldTargetTrait(
 fn exactImplementationEvidence(
   _ store: TypeStore,
   _ implementations: ImplementationConformanceAuthority,
+  _ witnesses: ImplementationWitnessAuthority,
   _ subject: SemanticTypeId,
   _ requirement: TraitRequirementRef,
 ) -> ConformanceProof {
@@ -165,12 +170,42 @@ fn exactImplementationEvidence(
                   incomplete = Some(candidate.declaration)
                 }
               } else {
-                exact.append(
-                  ConformanceEvidence::Implementation(
-                    candidate.declaration,
-                  ),
-                )
-                exactImpls.append(candidate.declaration)
+                match witnesses.validation(candidate.declaration) {
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::Validated(_),
+                  ) => {
+                    exact.append(
+                      ConformanceEvidence::Implementation(
+                        candidate.declaration,
+                      ),
+                    )
+                    exactImpls.append(candidate.declaration)
+                  }
+
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::MissingRequired(_),
+                  ) |
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::Incompatible(_),
+                  ) |
+                  Analysis::Ready(
+                    ImplementationWitnessValidation::Ambiguous(_),
+                  ) => {
+                    if incomplete.isNone {
+                      incomplete = Some(candidate.declaration)
+                    }
+                  }
+
+                  Analysis::Blocked(reason) => {
+                    return ConformanceProof::Blocked(reason)
+                  }
+
+                  Analysis::Invalid(_) => {
+                    if incomplete.isNone {
+                      incomplete = Some(candidate.declaration)
+                    }
+                  }
+                }
               }
             }
           }
@@ -223,6 +258,7 @@ export fn proveConformance(
   _ store: TypeStore,
   _ constraints: SemanticConstraintAuthority,
   _ implementations: ImplementationConformanceAuthority,
+  _ witnesses: ImplementationWitnessAuthority,
   _ origin: DeclarationId,
   _ subject: SemanticTypeId,
   _ requirement: TraitRequirementRef,
@@ -245,6 +281,7 @@ export fn proveConformance(
   exactImplementationEvidence(
     store,
     implementations,
+    witnesses,
     subject,
     requirement,
   )
