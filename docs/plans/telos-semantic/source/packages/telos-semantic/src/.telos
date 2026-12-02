@@ -95,6 +95,7 @@ from .types import (
   TypeElaborationAuthority,
   emptyTypeElaborationAuthority(),
   workspaceTypeElaborationAuthority(_, _, _, _),
+  elaborateWorkspaceType(_, _, _, _, _, _, _),
   elaborateType(_, _, _, _, _, _, _),
 )
 from .query import RelationKind, QueryKey, AnalysisBlock, Analysis
@@ -198,6 +199,7 @@ export (
   TypeElaborationAuthority,
   emptyTypeElaborationAuthority(),
   workspaceTypeElaborationAuthority(_, _, _, _),
+  elaborateWorkspaceType(_, _, _, _, _, _, _),
   elaborateType(_, _, _, _, _, _, _),
   RelationKind,
   QueryKey,
