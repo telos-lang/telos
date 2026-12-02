@@ -1,0 +1,276 @@
+//! Bounded transparent alias-template formation.
+//!
+//! Source alias definitions are elaborated into canonical semantic templates
+//! under a monotone fixpoint. Alias cycles never recurse through parser syntax.
+
+from ..identity import DeclarationId
+from ..query import Analysis
+from ..symbol import DeclarationHead
+from ..workspace_graph import WorkspaceIndex
+from ..workspace_authority import WorkspaceAuthority
+from .store import TypeStore
+from .alias import (
+  TypeAliasDefinition,
+  TypeAliasAuthority,
+  TypeAliasTemplate,
+  TypeAliasTemplateEntry,
+  TypeAliasTemplateAuthority,
+  buildTypeAliasAuthority(_),
+)
+from .elaborate import (
+  TypeElaborationAuthority,
+  workspaceTypeElaborationAuthority(_, _, _, _),
+  elaborateType(_, _, _, _, _, _, _),
+)
+
+fn declarationFor(
+  _ workspace: WorkspaceIndex,
+  _ declarationId: DeclarationId,
+) -> Option<DeclarationHead> {
+  const declarations = workspace.allDeclarations
+  let mut index = 0
+  while index < declarations.size {
+    const declaration = declarations.at(index)
+    if declaration.id.raw == declarationId.raw {
+      return Some(declaration)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn readyTemplate(
+  _ entries: List<TypeAliasTemplateEntry>,
+  _ declaration: DeclarationId,
+) -> Option<TypeAliasTemplate> {
+  let mut index = 0
+  while index < entries.size {
+    const entry = entries.at(index)
+    if entry.declaration.raw == declaration.raw {
+      match entry.result {
+        Analysis::Ready(template) => return Some(template)
+        _ => return None
+      }
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn authorityWithAliases(
+  _ base: TypeElaborationAuthority,
+  _ aliases: TypeAliasTemplateAuthority,
+) -> TypeElaborationAuthority {
+  TypeElaborationAuthority(
+    base.externalBindings,
+    base.preludeBindings,
+    base.core,
+    base.parameterDomains,
+    aliases,
+  )
+}
+
+fn formTemplate(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+  _ aliases: TypeAliasTemplateAuthority,
+  _ definition: TypeAliasDefinition,
+) -> Analysis<TypeAliasTemplate> {
+  const declaration = match declarationFor(
+    workspace,
+    definition.declaration,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(
+        super::super::query::AnalysisBlock::MissingAuthority(
+          "type alias declaration head",
+        ),
+      )
+    }
+  }
+
+  const input = match workspace.moduleInput(
+    definition.packageId,
+    definition.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(
+        super::super::query::AnalysisBlock::MissingAuthority(
+          "type alias module input",
+        ),
+      )
+    }
+  }
+
+  const moduleIndex = match workspace.moduleIndex(
+    definition.packageId,
+    definition.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(
+        super::super::query::AnalysisBlock::MissingAuthority(
+          "type alias module index",
+        ),
+      )
+    }
+  }
+
+  const baseAuthority = workspaceTypeElaborationAuthority(
+    workspace,
+    workspaceAuthority,
+    definition.packageId,
+    definition.moduleId,
+  )
+
+  match elaborateType(
+    input,
+    moduleIndex,
+    workspace.allDeclarations,
+    store,
+    declaration.typeParameters,
+    authorityWithAliases(baseAuthority, aliases),
+    definition.body,
+  ) {
+    Analysis::Ready(body) => {
+      Analysis::Ready(TypeAliasTemplate(
+        definition.declaration,
+        definition.parameters,
+        body,
+      ))
+    }
+    Analysis::Blocked(reason) => Analysis::Blocked(reason)
+    Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+  }
+}
+
+fn appendReady(
+  _ destination: List<TypeAliasTemplateEntry>,
+  _ declaration: DeclarationId,
+  _ result: Analysis<TypeAliasTemplate>,
+) -> Bool {
+  match result {
+    Analysis::Ready(template) => {
+      destination.append(TypeAliasTemplateEntry(
+        declaration,
+        Analysis::Ready(template),
+      ))
+      true
+    }
+    _ => false
+  }
+}
+
+fn finalEntry(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+  _ ready: List<TypeAliasTemplateEntry>,
+  _ sourceEntry: super::alias::TypeAliasEntry,
+) -> TypeAliasTemplateEntry {
+  match readyTemplate(ready, sourceEntry.declaration) {
+    Some(template) => {
+      TypeAliasTemplateEntry(
+        sourceEntry.declaration,
+        Analysis::Ready(template),
+      )
+    }
+
+    None => {
+      match sourceEntry.result {
+        Analysis::Blocked(reason) =>
+          TypeAliasTemplateEntry(
+            sourceEntry.declaration,
+            Analysis::Blocked(reason),
+          )
+
+        Analysis::Invalid(diagnostics) =>
+          TypeAliasTemplateEntry(
+            sourceEntry.declaration,
+            Analysis::Invalid(diagnostics),
+          )
+
+        Analysis::Ready(definition) =>
+          TypeAliasTemplateEntry(
+            sourceEntry.declaration,
+            formTemplate(
+              workspace,
+              workspaceAuthority,
+              store,
+              TypeAliasTemplateAuthority(ready),
+              definition,
+            ),
+          )
+      }
+    }
+  }
+}
+
+/// Elaborates transparent alias bodies into canonical semantic templates.
+///
+/// At most one additional dependency layer can become ready per round, so
+/// alias-count + 1 rounds are sufficient for every acyclic alias graph. Any
+/// unresolved strongly connected component remains Blocked.
+export fn buildTypeAliasTemplateAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> TypeAliasTemplateAuthority {
+  const source = buildTypeAliasAuthority(workspace)
+  const ready = List<TypeAliasTemplateEntry>()
+
+  let mut round = 0
+  let mut progress = true
+  while round <= source.entries.size and progress {
+    progress = false
+
+    let mut index = 0
+    while index < source.entries.size {
+      const sourceEntry = source.entries.at(index)
+
+      if readyTemplate(ready, sourceEntry.declaration).isNone {
+        match sourceEntry.result {
+          Analysis::Ready(definition) => {
+            const formed = formTemplate(
+              workspace,
+              workspaceAuthority,
+              store,
+              TypeAliasTemplateAuthority(ready),
+              definition,
+            )
+            if appendReady(
+              ready,
+              sourceEntry.declaration,
+              formed,
+            ) {
+              progress = true
+            }
+          }
+          _ => {}
+        }
+      }
+
+      index = index + 1
+    }
+
+    round = round + 1
+  }
+
+  const entries = List<TypeAliasTemplateEntry>()
+  let mut index = 0
+  while index < source.entries.size {
+    entries.append(finalEntry(
+      workspace,
+      workspaceAuthority,
+      store,
+      ready,
+      source.entries.at(index),
+    ))
+    index = index + 1
+  }
+
+  TypeAliasTemplateAuthority(entries)
+}
