@@ -38,7 +38,7 @@ export class SemanticWorkspace {
     result
   }
 
-  indexWorkspace(_ inputs: List<WorkspacePackageInput>) -> WorkspaceIndex {
+  indexGraph(_ inputs: List<WorkspacePackageInput>) -> WorkspaceIndex {
     indexWorkspace(inputs)
   }
 }
