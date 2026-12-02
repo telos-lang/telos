@@ -21,7 +21,8 @@ from telos_semantic import (
   buildSignatureAuthority(_, _, _),
   buildSemanticConstraintAuthority(_, _, _, _),
   buildImplementationConformanceAuthority(_, _, _),
-  proveConformance(_, _, _, _, _, _),
+  buildImplementationWitnessAuthority(_, _, _, _),
+  proveConformance(_, _, _, _, _, _, _),
 )
 
 let suite = Suite("telos-semantic.conformance-proof")
@@ -81,6 +82,12 @@ fn runAssumedEvidence() -> Unit {
     authority,
     store,
   )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
   const functionDeclaration = workspace.allDeclarations.at(1)
 
   match constraints.entries.at(0).result {
@@ -91,6 +98,7 @@ fn runAssumedEvidence() -> Unit {
         store,
         constraints,
         implementations,
+        witnesses,
         functionDeclaration.id,
         subject,
         requirement,
@@ -123,10 +131,21 @@ fn runImplementationEvidence() -> Unit {
   )
   const store = TypeStore()
   const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
   const implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
   )
   const candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
@@ -137,6 +156,7 @@ fn runImplementationEvidence() -> Unit {
     store,
     SemanticConstraintAuthority([]),
     implementations,
+    witnesses,
     candidate.declaration,
     candidate.target,
     candidate.requirements.at(0),
@@ -167,10 +187,21 @@ fn runCoherenceConflict() -> Unit {
   )
   const store = TypeStore()
   const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
   const implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
   )
   const candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
@@ -181,6 +212,7 @@ fn runCoherenceConflict() -> Unit {
     store,
     SemanticConstraintAuthority([]),
     implementations,
+    witnesses,
     candidate.declaration,
     candidate.target,
     candidate.requirements.at(0),
@@ -209,10 +241,21 @@ fn runGenericImplementationBlock() -> Unit {
   )
   const store = TypeStore()
   const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
   const implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
   )
   const declarations = workspace.allDeclarations
   const candidate = match implementations.entries.at(0).result {
@@ -226,6 +269,7 @@ fn runGenericImplementationBlock() -> Unit {
     store,
     SemanticConstraintAuthority([]),
     implementations,
+    witnesses,
     candidate.declaration,
     subject,
     candidate.requirements.at(0),
