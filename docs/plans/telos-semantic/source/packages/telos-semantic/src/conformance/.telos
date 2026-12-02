@@ -7,9 +7,15 @@ from .trait_ref import (
   ImplementationConformanceAuthority,
   buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
   buildImplementationConformanceAuthority(_, _, _),
+  MemberWitness,
+  ImplementationWitnessValidation,
+  ImplementationWitnessEntry,
+  ImplementationWitnessMetrics,
+  ImplementationWitnessAuthority,
+  buildImplementationWitnessAuthority(_, _, _, _),
   ConformanceEvidence,
   ConformanceProof,
-  proveConformance(_, _, _, _, _, _),
+  proveConformance(_, _, _, _, _, _, _),
 )
 from .implementation import (
   ImplementationConformance,
@@ -18,6 +24,14 @@ from .implementation import (
   ImplementationConformanceAuthority,
   buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
   buildImplementationConformanceAuthority(_, _, _),
+)
+from .witness import (
+  MemberWitness,
+  ImplementationWitnessValidation,
+  ImplementationWitnessEntry,
+  ImplementationWitnessMetrics,
+  ImplementationWitnessAuthority,
+  buildImplementationWitnessAuthority(_, _, _, _),
 )
 from .proof import (
   ConformanceEvidence,
