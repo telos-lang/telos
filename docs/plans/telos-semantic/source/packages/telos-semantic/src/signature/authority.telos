@@ -4,8 +4,8 @@ from ..workspace_graph import WorkspaceIndex
 from ..workspace_authority import WorkspaceAuthority
 from ..types.store import TypeStore
 from .context import (
-  SignatureTypeAuthority,
-  buildSignatureTypeAuthority(_, _, _),
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
 )
 from .function import (
   FunctionSignatureMetrics,
@@ -25,7 +25,7 @@ export data SignatureMetrics(
 )
 
 export data SignatureAuthority(
-  _ types: SignatureTypeAuthority,
+  _ types: WorkspaceTypeAuthority,
   _ functions: FunctionSignatureAuthority,
   _ members: MemberSignatureAuthority,
 )
@@ -49,7 +49,7 @@ export fn buildSignatureAuthority(
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
 ) -> SignatureAuthority {
-  const types = buildSignatureTypeAuthority(
+  const types = buildWorkspaceTypeAuthority(
     workspace,
     workspaceAuthority,
     store,
