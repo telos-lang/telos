@@ -1,7 +1,12 @@
 //! Explicit nominal superclass authority derived from declaration syntax.
 
 from telos_parser import Item
-from ..identity import DeclarationId, ModuleId, SemanticTypeId
+from ..identity import (
+  DeclarationId,
+  ModuleId,
+  SemanticTypeId,
+  TypeParameterId,
+)
 from ..source import PackageInput, ModuleInput
 from ..diagnostic import SemanticDiagnostic
 from ..query import AnalysisBlock, Analysis
@@ -9,14 +14,39 @@ from ..index import PackageIndex
 from ..symbol import (
   DeclarationKind,
   DeclarationSource,
+  DeclarationHead,
   ModuleIndex,
 )
+from ..workspace_graph import (
+  WorkspacePackageIndex,
+  WorkspaceIndex,
+)
+from ..workspace_authority import WorkspaceAuthority
 from .type import SemanticType
 from .store import TypeStore
-from .elaborate import elaborateType(_, _, _, _, _, _, _), emptyTypeElaborationAuthority()
+from .substitution import (
+  TypeSubstitutionEntry,
+  TypeSubstitution,
+  substituteTypeComplete(_, _, _),
+)
+from .alias import TypeAliasTemplateAuthority
+from .alias_template import buildTypeAliasTemplateAuthority(_, _, _)
+from .elaborate import (
+  TypeElaborationAuthority,
+  emptyTypeElaborationAuthority(),
+  workspaceTypeElaborationAuthority(_, _, _, _),
+  elaborateType(_, _, _, _, _, _, _),
+)
 
+/// Direct superclass template owned by one nominal declaration.
+///
+/// Non-generic classes have an empty parameter list. Generic declarations keep
+/// their declaration-owned binder IDs and a canonical supertype containing
+/// SemanticType::Parameter nodes. Relation queries instantiate this template
+/// from the actual subclass arguments.
 export data NominalSupertypeEdge(
   _ declaration: DeclarationId,
+  _ parameters: List<TypeParameterId>,
   _ supertype: SemanticTypeId,
 )
 
@@ -33,16 +63,63 @@ export data HierarchyIndex(
 )
 
 impl HierarchyIndex {
-  directSupertype(_ declaration: DeclarationId) -> Option<SemanticTypeId> {
+  directSupertypeTemplate(
+    _ declaration: DeclarationId,
+  ) -> Option<NominalSupertypeEdge> {
     let mut index = 0
     while index < self.edges.size {
       const edge = self.edges.at(index)
       if edge.declaration.raw == declaration.raw {
-        return Some(edge.supertype)
+        return Some(edge)
       }
       index = index + 1
     }
     None
+  }
+
+  /// Instantiates one direct superclass template from the actual subclass
+  /// arguments. Absence of an edge is a successful None; completeness and
+  /// blocked authority are tracked separately.
+  directSupertype(
+    _ store: TypeStore,
+    _ declaration: DeclarationId,
+    _ arguments: List<SemanticTypeId>,
+  ) -> Analysis<Option<SemanticTypeId>> {
+    match self.directSupertypeTemplate(declaration) {
+      None => Analysis::Ready(None)
+
+      Some(edge) => {
+        if edge.parameters.size != arguments.size {
+          return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+            "superclass template argument arity",
+          ))
+        }
+
+        if edge.parameters.size == 0 {
+          return Analysis::Ready(Some(edge.supertype))
+        }
+
+        const entries = List<TypeSubstitutionEntry>()
+        let mut index = 0
+        while index < edge.parameters.size {
+          entries.append(TypeSubstitutionEntry(
+            edge.parameters.at(index),
+            arguments.at(index),
+          ))
+          index = index + 1
+        }
+
+        match substituteTypeComplete(
+          store,
+          edge.supertype,
+          TypeSubstitution(entries),
+        ) {
+          Analysis::Ready(value) => Analysis::Ready(Some(value))
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
+    }
   }
 
   isComplete(_ declaration: DeclarationId) -> Bool {
@@ -69,6 +146,76 @@ impl HierarchyIndex {
   }
 }
 
+fn parameterIds(
+  _ declaration: DeclarationHead,
+) -> List<TypeParameterId> {
+  const result = List<TypeParameterId>()
+  let mut index = 0
+  while index < declaration.typeParameters.size {
+    result.append(declaration.typeParameters.at(index).id)
+    index = index + 1
+  }
+  result
+}
+
+fn appendDiagnostics(
+  _ destination: List<SemanticDiagnostic>,
+  _ source: List<SemanticDiagnostic>,
+) -> Unit {
+  let mut index = 0
+  while index < source.size {
+    destination.append(source.at(index))
+    index = index + 1
+  }
+}
+
+fn publishSuperclass(
+  _ declaration: DeclarationHead,
+  _ store: TypeStore,
+  _ result: Analysis<SemanticTypeId>,
+  _ edges: List<NominalSupertypeEdge>,
+  _ complete: List<DeclarationId>,
+  _ blocked: List<HierarchyBlock>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> Unit {
+  match result {
+    Analysis::Ready(supertype) => {
+      match store.get(supertype) {
+        SemanticType::Nominal(_, _) => {
+          edges.append(NominalSupertypeEdge(
+            declaration.id,
+            parameterIds(declaration),
+            supertype,
+          ))
+          complete.append(declaration.id)
+        }
+
+        _ => {
+          blocked.append(HierarchyBlock(
+            declaration.id,
+            AnalysisBlock::Unsupported("non-nominal superclass"),
+          ))
+        }
+      }
+    }
+
+    Analysis::Blocked(reason) => {
+      blocked.append(HierarchyBlock(
+        declaration.id,
+        reason,
+      ))
+    }
+
+    Analysis::Invalid(values) => {
+      appendDiagnostics(diagnostics, values)
+      blocked.append(HierarchyBlock(
+        declaration.id,
+        AnalysisBlock::MissingAuthority("valid superclass type"),
+      ))
+    }
+  }
+}
+
 fn moduleInput(
   _ input: PackageInput,
   _ moduleId: ModuleId,
@@ -82,17 +229,6 @@ fn moduleInput(
     index = index + 1
   }
   None
-}
-
-fn appendDiagnostics(
-  _ destination: List<SemanticDiagnostic>,
-  _ source: List<SemanticDiagnostic>,
-) -> Unit {
-  let mut index = 0
-  while index < source.size {
-    destination.append(source.at(index))
-    index = index + 1
-  }
 }
 
 fn formModuleHierarchy(
@@ -115,59 +251,38 @@ fn formModuleHierarchy(
           match input.parsed.arena.get(declarationItem).value {
             Item::Nominal(nominal) => {
               match nominal.superclass {
-                None => {
-                  complete.append(declaration.id)
-                }
+                None => complete.append(declaration.id)
 
                 Some(superclass) => {
+                  // The package-local compatibility builder intentionally lacks
+                  // workspace parameter-domain/import authority. Generic
+                  // templates therefore remain blocked here; the workspace
+                  // builder below is authoritative for real analysis.
                   if declaration.typeParameters.size != 0 {
                     blocked.append(HierarchyBlock(
                       declaration.id,
-                      AnalysisBlock::Unsupported(
-                        "generic superclass template substitution",
+                      AnalysisBlock::MissingAuthority(
+                        "workspace generic superclass authority",
                       ),
                     ))
                   } else {
-                    match elaborateType(
-                      input,
-                      moduleIndex,
-                      packageIndex.declarations,
+                    publishSuperclass(
+                      declaration,
                       store,
-                      [],
-                      emptyTypeElaborationAuthority(),
-                      superclass,
-                    ) {
-                      Analysis::Ready(supertype) => {
-                        match store.get(supertype) {
-                          SemanticType::Nominal(_, _) => {
-                            edges.append(NominalSupertypeEdge(
-                              declaration.id,
-                              supertype,
-                            ))
-                            complete.append(declaration.id)
-                          }
-                          _ => {
-                            blocked.append(HierarchyBlock(
-                              declaration.id,
-                              AnalysisBlock::Unsupported(
-                                "non-nominal superclass",
-                              ),
-                            ))
-                          }
-                        }
-                      }
-
-                      Analysis::Blocked(reason) => {
-                        blocked.append(HierarchyBlock(
-                          declaration.id,
-                          reason,
-                        ))
-                      }
-
-                      Analysis::Invalid(values) => {
-                        appendDiagnostics(diagnostics, values)
-                      }
-                    }
+                      elaborateType(
+                        input,
+                        moduleIndex,
+                        packageIndex.declarations,
+                        store,
+                        [],
+                        emptyTypeElaborationAuthority(),
+                        superclass,
+                      ),
+                      edges,
+                      complete,
+                      blocked,
+                      diagnostics,
+                    )
                   }
                 }
               }
@@ -176,8 +291,8 @@ fn formModuleHierarchy(
             _ => {
               blocked.append(HierarchyBlock(
                 declaration.id,
-                AnalysisBlock::Unsupported(
-                  "declaration source is not nominal syntax",
+                AnalysisBlock::MissingAuthority(
+                  "nominal declaration syntax",
                 ),
               ))
             }
@@ -187,8 +302,8 @@ fn formModuleHierarchy(
         _ => {
           blocked.append(HierarchyBlock(
             declaration.id,
-            AnalysisBlock::Unsupported(
-              "class declaration has no item source",
+            AnalysisBlock::MissingAuthority(
+              "class declaration item source",
             ),
           ))
         }
@@ -199,10 +314,9 @@ fn formModuleHierarchy(
   }
 }
 
-/// Builds local explicit superclass authority.
+/// Compatibility builder for one already-indexed package.
 ///
-/// Imported/external superclasses remain blocked until cross-module name
-/// resolution is part of C1/C2 semantic scope authority.
+/// Use buildWorkspaceHierarchy for generic/imported/alias superclass semantics.
 export fn buildHierarchy(
   _ input: PackageInput,
   _ packageIndex: PackageIndex,
@@ -229,13 +343,173 @@ export fn buildHierarchy(
           diagnostics,
         )
       }
-      None => {
-        // PackageIndex is expected to derive from PackageInput. A mismatch is
-        // a caller/workspace invariant violation and is represented as blocked
-        // hierarchy authority here rather than fabricating an edge.
-      }
+      None => {}
     }
     index = index + 1
+  }
+
+  HierarchyIndex(edges, complete, blocked, diagnostics)
+}
+
+fn authorityWithAliases(
+  _ base: TypeElaborationAuthority,
+  _ aliases: TypeAliasTemplateAuthority,
+) -> TypeElaborationAuthority {
+  TypeElaborationAuthority(
+    base.externalBindings,
+    base.preludeBindings,
+    base.core,
+    base.parameterDomains,
+    aliases,
+  )
+}
+
+fn formWorkspaceModuleHierarchy(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ aliases: TypeAliasTemplateAuthority,
+  _ store: TypeStore,
+  _ edges: List<NominalSupertypeEdge>,
+  _ complete: List<DeclarationId>,
+  _ blocked: List<HierarchyBlock>,
+  _ diagnostics: List<SemanticDiagnostic>,
+) -> Unit {
+  const input = match workspace.moduleInput(
+    workspacePackage.index.packageId,
+    moduleIndex.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      let mut index = 0
+      while index < moduleIndex.declarations.size {
+        const declaration = moduleIndex.declarations.at(index)
+        if declaration.declarationKind === DeclarationKind::Class {
+          blocked.append(HierarchyBlock(
+            declaration.id,
+            AnalysisBlock::MissingAuthority("workspace module input"),
+          ))
+        }
+        index = index + 1
+      }
+      return
+    }
+  }
+
+  const baseAuthority = workspaceTypeElaborationAuthority(
+    workspace,
+    workspaceAuthority,
+    workspacePackage.index.packageId,
+    moduleIndex.moduleId,
+  )
+  const typeAuthority = authorityWithAliases(
+    baseAuthority,
+    aliases,
+  )
+
+  let mut index = 0
+  while index < moduleIndex.declarations.size {
+    const declaration = moduleIndex.declarations.at(index)
+
+    if declaration.declarationKind === DeclarationKind::Class {
+      match declaration.source {
+        DeclarationSource::Item(declarationItem, _) => {
+          match input.parsed.arena.get(declarationItem).value {
+            Item::Nominal(nominal) => {
+              match nominal.superclass {
+                None => complete.append(declaration.id)
+
+                Some(superclass) => {
+                  publishSuperclass(
+                    declaration,
+                    store,
+                    elaborateType(
+                      input,
+                      moduleIndex,
+                      workspace.allDeclarations,
+                      store,
+                      declaration.typeParameters,
+                      typeAuthority,
+                      superclass,
+                    ),
+                    edges,
+                    complete,
+                    blocked,
+                    diagnostics,
+                  )
+                }
+              }
+            }
+
+            _ => {
+              blocked.append(HierarchyBlock(
+                declaration.id,
+                AnalysisBlock::MissingAuthority(
+                  "nominal declaration syntax",
+                ),
+              ))
+            }
+          }
+        }
+
+        _ => {
+          blocked.append(HierarchyBlock(
+            declaration.id,
+            AnalysisBlock::MissingAuthority(
+              "class declaration item source",
+            ),
+          ))
+        }
+      }
+    }
+
+    index = index + 1
+  }
+}
+
+/// Workspace-authoritative explicit superclass formation.
+///
+/// Generic subclasses are represented as supertype templates and imported or
+/// aliased base types resolve through the same workspace authority as ordinary
+/// type annotations.
+export fn buildWorkspaceHierarchy(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> HierarchyIndex {
+  const edges = List<NominalSupertypeEdge>()
+  const complete = List<DeclarationId>()
+  const blocked = List<HierarchyBlock>()
+  const diagnostics = List<SemanticDiagnostic>()
+  const aliases = buildTypeAliasTemplateAuthority(
+    workspace,
+    workspaceAuthority,
+    store,
+  )
+
+  let mut packageIndex = 0
+  while packageIndex < workspace.packages.size {
+    const workspacePackage = workspace.packages.at(packageIndex)
+
+    let mut moduleIndex = 0
+    while moduleIndex < workspacePackage.index.modules.size {
+      formWorkspaceModuleHierarchy(
+        workspace,
+        workspaceAuthority,
+        workspacePackage,
+        workspacePackage.index.modules.at(moduleIndex),
+        aliases,
+        store,
+        edges,
+        complete,
+        blocked,
+        diagnostics,
+      )
+      moduleIndex = moduleIndex + 1
+    }
+
+    packageIndex = packageIndex + 1
   }
 
   HierarchyIndex(edges, complete, blocked, diagnostics)
