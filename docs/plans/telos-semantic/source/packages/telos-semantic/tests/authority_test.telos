@@ -280,4 +280,113 @@ suite.case("elaborates prelude special types through canonical identity") || {
   runCanonicalPreludeElaboration()
 }
 
+fn runCanonicalParameterDomains() -> Unit {
+  const universe = WorkspacePackageInput(
+    universeSource(
+      "export class Type\n" +
+      "export class Int",
+    ),
+    "universe",
+    WorkspacePackageKind::Universe,
+    [],
+  )
+  const clientModule = parseModuleInput(
+    ModuleId(3000),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "class Plain<T>\n" +
+      "class Box<T: Type>\n" +
+      "class Vector<N: Int>",
+    ),
+  )
+  const client = WorkspacePackageInput(
+    PackageInput(
+      PackageId(300),
+      "client",
+      [clientModule],
+    ),
+    "client",
+    WorkspacePackageKind::Package,
+    [],
+  )
+
+  const workspace = indexWorkspace([client, universe])
+  const typeLocator = CanonicalDeclarationLocator(
+    SemanticModulePath([]),
+    "Type",
+  )
+  const intLocator = CanonicalDeclarationLocator(
+    SemanticModulePath([]),
+    "Int",
+  )
+  const authority = buildWorkspaceAuthority(
+    workspace,
+    WorkspaceAuthorityInput(
+      [
+        PreludeBindingInput(
+          "Type",
+          SymbolNamespace::Type,
+          typeLocator,
+        ),
+        PreludeBindingInput(
+          "Int",
+          SymbolNamespace::Type,
+          intLocator,
+        ),
+      ],
+      [
+        CoreDeclarationInput(
+          CoreDeclarationRole::TypeClassifier,
+          typeLocator,
+        ),
+        CoreDeclarationInput(
+          CoreDeclarationRole::Int,
+          intLocator,
+        ),
+      ],
+    ),
+  )
+  const domains = buildTypeParameterDomainAuthority(
+    workspace,
+    authority,
+  )
+
+  const clientIndex = match workspace.packageIndex(PackageId(300)) {
+    Some(value) => value.index
+    None => { throw Error("client workspace package") }
+  }
+
+  const plainParameter = clientIndex.declarations.at(0).typeParameters.at(0)
+  match domains.domain(plainParameter.id) {
+    Analysis::Ready(TypeParameterDomain::ProperType) => {}
+    _ => { throw Error("unclassified single binder defaults to Type") }
+  }
+
+  const boxParameter = clientIndex.declarations.at(1).typeParameters.at(0)
+  match domains.domain(boxParameter.id) {
+    Analysis::Ready(TypeParameterDomain::ProperType) => {}
+    _ => { throw Error("canonical Type classifier domain") }
+  }
+
+  const vectorParameter = clientIndex.declarations.at(2).typeParameters.at(0)
+  match domains.domain(vectorParameter.id) {
+    Analysis::Ready(TypeParameterDomain::StaticValue(classifier)) => {
+      match authority.core.declaration(CoreDeclarationRole::Int) {
+        Some(expected) => {
+          if classifier.raw != expected.raw {
+            throw Error("static classifier identity")
+          }
+        }
+        None => { throw Error("canonical Int role") }
+      }
+    }
+    _ => { throw Error("canonical Int static-value domain") }
+  }
+}
+
+suite.case("derives generic domains from canonical classifier identity") || {
+  runCanonicalParameterDomains()
+}
+
 export suite
