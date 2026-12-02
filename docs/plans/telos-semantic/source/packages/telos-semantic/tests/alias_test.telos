@@ -1,0 +1,86 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  Analysis,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildTypeAliasAuthority(_),
+)
+
+let suite = Suite("telos-semantic.alias")
+
+fn workspaceFor(_ source: String) -> telos_semantic.WorkspaceIndex {
+  const moduleInput = parseModuleInput(
+    ModuleId(4000),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(source),
+  )
+  indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(400),
+        "aliases",
+        [moduleInput],
+      ),
+      "aliases",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+}
+
+fn runAliasDefinition() -> Unit {
+  const workspace = workspaceFor("type Identity<T: Type> = T")
+  const declaration = workspace.packages.at(0).index.declarations.at(0)
+  const aliases = buildTypeAliasAuthority(workspace)
+
+  match aliases.definition(declaration.id) {
+    Analysis::Ready(definition) => {
+      if definition.declaration.raw != declaration.id.raw or
+        definition.packageId.raw != 400 or
+        definition.moduleId.raw != 4000 or
+        definition.parameters.size != 1 or
+        definition.parameters.at(0).raw !=
+          declaration.typeParameters.at(0).id.raw {
+        throw Error("alias source authority identity")
+      }
+    }
+    _ => { throw Error("type-form alias definition") }
+  }
+}
+
+suite.case("indexes alias source identity without expansion") || {
+  runAliasDefinition()
+}
+
+fn runAliasCycleIndexing() -> Unit {
+  const workspace = workspaceFor(
+    "type A = B\n" +
+    "type B = A",
+  )
+  const aliases = buildTypeAliasAuthority(workspace)
+  const declarations = workspace.packages.at(0).index.declarations
+
+  match aliases.definition(declarations.at(0).id) {
+    Analysis::Ready(_) => {}
+    _ => { throw Error("first cycle alias source product") }
+  }
+  match aliases.definition(declarations.at(1).id) {
+    Analysis::Ready(_) => {}
+    _ => { throw Error("second cycle alias source product") }
+  }
+}
+
+suite.case("indexes alias cycles without eager expansion") || {
+  runAliasCycleIndexing()
+}
+
+export suite
