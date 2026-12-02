@@ -18,6 +18,7 @@ from ..symbol import TypeParameterHead
 from ..workspace_graph import WorkspaceIndex
 from ..workspace_authority import WorkspaceAuthority
 from .store import TypeStore
+from .alias import TypeAliasTemplateAuthority
 from .alias_template import buildTypeAliasTemplateAuthority(_, _, _)
 from .elaborate import (
   TypeElaborationAuthority,
@@ -27,7 +28,7 @@ from .elaborate import (
 
 fn authorityWithAliases(
   _ base: TypeElaborationAuthority,
-  _ aliases: super::alias::TypeAliasTemplateAuthority,
+  _ aliases: TypeAliasTemplateAuthority,
 ) -> TypeElaborationAuthority {
   TypeElaborationAuthority(
     base.externalBindings,
