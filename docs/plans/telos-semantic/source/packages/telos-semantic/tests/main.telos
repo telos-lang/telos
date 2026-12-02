@@ -13,6 +13,7 @@ import telos_semantic_tests.semantic_constraint_test as SemanticConstraintTest
 import telos_semantic_tests.conformance_test as ConformanceTest
 import telos_semantic_tests.conformance_proof_test as ConformanceProofTest
 import telos_semantic_tests.witness_test as WitnessTest
+import telos_semantic_tests.analysis_test as AnalysisTest
 
 let harness = Harness()
 harness.register(IndexTest.suite)
@@ -29,4 +30,5 @@ harness.register(SemanticConstraintTest.suite)
 harness.register(ConformanceTest.suite)
 harness.register(ConformanceProofTest.suite)
 harness.register(WitnessTest.suite)
+harness.register(AnalysisTest.suite)
 harness.run
