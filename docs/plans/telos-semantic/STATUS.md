@@ -2,118 +2,114 @@
 
 ## Phase
 
-**C1 substantially implemented; C2 substantially implemented; first C3 relation slice implemented in staged source.**
+**C1 package/workspace indexing is substantially implemented; C2 canonical type authority is in progress; the first C3 relation/hierarchy slice remains implemented in staged source.**
 
-Baseline planning checkout: `feat/const-data` at `b57dc17db6347a6f4e38e36ee6316f52ebc7a471`, shared dirty worktree.
+All candidate source remains under docs/plans/telos-semantic/source/packages/telos-semantic. Production packages/telos-semantic has not been created.
 
-Production `packages/telos-semantic` has still not been created. All candidate source remains under `source/packages/telos-semantic/`.
+## Current staged inventory
 
-## Verified state
+The GitHub branch now contains **34 Telos source/test files** in the staged package.
 
-The complete staged source currently passes the repository parser-level source audit:
+The latest executed parser audit was the earlier local checkpoint:
 
-```text
-30 files, 0 syntax diagnostics
-```
+    30 files, 0 syntax diagnostics
 
-This is a source-syntax result, not a semantic compilation result.
+That audit predates the new workspace graph/authority files and binding-precedence refactor. The current 34-file GitHub state has received structural source review but has **not** been executed through the parser/compiler from this connector.
 
-A staged `archon check` reaches the toolchain bootstrap but is blocked before checking this package because the checkout's `artifacts/universe.telosc` has:
+The previous local semantic-check blocker also remains relevant until reverified: the checkout Universe artifact reported semantic_model_version 1 while the compiler expected 2. No shared artifact was regenerated during that checkpoint.
 
-```text
-semantic_model_version: found 1, expected 2
-```
+## C1 — package/workspace semantic indexing
 
-No shared Universe artifact has been regenerated in this dirty worktree. Runtime tests therefore remain unexecuted.
+Implemented:
 
-## C1 — semantic indexing
+- parsed ModuleInput/PackageInput boundary;
+- deterministic module ordering and workspace package ordering;
+- workspace-generation semantic ID allocation;
+- global ModuleId uniqueness validation;
+- declaration heads and generic binder identities;
+- declaration/attribute provenance;
+- package-local relative import semantics matching telos-modules;
+- declaration/module symbol targets;
+- direct exports, local selective imports and whole-module aliases;
+- export/reexport/expose package-local surface fixpoint;
+- external dependency alias -> PackageId authority;
+- distinguished Universe absolute import root;
+- external selective/whole import overlays;
+- binding provenance and declared > import > prelude precedence;
+- canonical import-target deduplication;
+- workspace-wide declaration and module-product lookup.
 
-Implemented in staged source:
+Still open:
 
-- parsed-module input boundary using `ParseOutput<List<ItemId>>`;
-- project-relative semantic module paths and package/module source roles;
-- canonical relative-import rule matching current `telos-modules`;
-- deterministic module processing order;
-- generation-wide declaration/scope/type-parameter identity allocation;
-- declaration heads before bodies;
-- anonymous implementation declarations without fabricated names;
-- declaration source provenance retaining both inner declaration and outer attributed item;
-- declaration-owned generic parameter identities, variance, pack mode and classifier category;
-- root lexical scopes with distinct Value / Type / Member / Module namespaces;
-- module dependency edges;
-- directly exported declarations;
-- local selective imports;
-- whole-module aliases as module-valued bindings;
-- `export (...)`, reexport and expose propagation through a bounded monotone module-surface fixpoint;
-- package-wide declaration table separate from module-local lexical visibility;
-- workspace-wide shared allocator across multiple package indexes.
-
-Still open in C1:
-
-- external dependency-package resolution;
+- external reexport/expose;
 - selector-qualified module selections;
-- exported top-level bindings and full callable-family publication;
-- visibility/access-control policy beyond direct export publication;
-- stable cross-generation declaration keys.
+- production package-loader/compiler adapter;
+- stable cross-generation source keys;
+- final module-ID allocation policy.
 
-## C2 — canonical type model and elaboration
+## C2 — canonical type model and authority
 
-Implemented in staged source:
+Implemented:
 
-- canonical `TypeStore` plus canonical record-row storage;
-- allocation-independent structural keys;
-- interning instrumentation;
-- structural union/intersection flattening, ordering, idempotence and top/bottom identities;
-- declaration-owned type parameters;
-- proper-Type generic applications with exact arity;
-- explicit blocking of static-domain, pack and higher-kinded applications;
-- labeled closed tuples;
-- labeled closed callables;
-- closed identifier-keyed records;
-- explicit typed-key record tails;
-- duplicate-field rejection;
-- local and selectively imported nominal type lookup;
-- explicit blocked/invalid outcomes rather than fallthrough.
+- canonical TypeStore and record-row store;
+- allocation-independent in-generation structural keys;
+- union/intersection structural normalization;
+- tuples, callables and closed/explicit-tail records;
+- package-wide nominal declaration lookup;
+- generic binder metadata and initial generic applications;
+- WorkspaceAuthorityInput;
+- canonical PreludeBindingInput -> actual Universe DeclarationId resolution;
+- CoreDeclarationRole -> actual Universe DeclarationId resolution;
+- explicit local/external/prelude type environment;
+- Any/Never/Dynamic special formation by resolved declaration identity;
+- elaborateWorkspaceType query-shaped orchestration;
+- MissingAuthority query blocking.
 
-Intentionally blocked until authority exists:
+Critical correctness gate:
 
-- zero-tuple / canonical `Unit`;
-- default open-row `FieldKey`;
+- generic T: Type classification is still recognized by token spelling in declaration indexing. This is provisional and must move to a post-resolution parameter-domain authority before C2 is considered correct.
+
+Intentionally blocked or incomplete:
+
+- canonical Unit/zero tuple;
+- default FieldKey open rows;
 - computed/static record keys;
-- tuple/callable pack remainders;
-- type aliases as recursive semantic definitions;
+- pack semantics;
+- type aliases;
 - trait/protocol existentials and conformance;
-- associated/type-member projections;
-- static type arguments and higher-kinded applications.
+- projections;
+- static/higher-kinded arguments.
 
 ## C3 — first relation kernel
 
-Implemented in staged source:
+Implemented:
 
-- bounded relation budget;
-- `Proven / Refuted / Blocked`;
-- canonical identity;
-- `Never` bottom and `Any` top rules;
-- sound partial union/intersection proof rules;
-- closed tuple covariance;
-- closed callable parameter contravariance and result covariance;
-- declaration-site generic variance for same-origin applications;
-- explicit local superclass hierarchy derivation;
+- bounded Proven / Refuted / Blocked relation results;
+- Any/Never lattice laws;
+- partial union/intersection proof rules;
+- fixed tuple covariance;
+- fixed callable contra/co-variance;
+- same-origin declaration-site generic variance;
+- explicit local superclass hierarchy;
 - transitive local class subtyping;
-- refutation of unrelated classes only when local hierarchy authority is complete;
-- generic superclass templates explicitly blocked pending substitution;
+- blocked generic superclass templates;
 - missing hierarchy/conformance/bounds remain blocked rather than refuted.
 
 ## Current next boundary
 
-The next major requirement is **workspace dependency and core-surface authority**.
+Highest priority is **semantic generic-parameter domain authority**:
 
-Real packages cannot be analyzed correctly by inventing semantic identities from spellings such as `Int`, `String`, `List` or `Option`. The workspace must index dependency packages in the same identity generation and inject canonical prelude/core bindings from actual declarations.
+1. preserve generic constraint syntax/provenance without classifying Type by spelling;
+2. resolve the constraint classifier in the owner module's visible workspace environment;
+3. compare it with CoreDeclarationRole::TypeClassifier;
+4. publish a reusable parameter-domain product;
+5. make generic application consume that product.
 
-After that boundary is designed and implemented, continue with:
+Then continue with:
 
-1. external dependency-module linking and prelude/core bindings;
-2. type-alias elaboration and substitution;
-3. generic superclass templates;
-4. record/pack relation completion;
-5. C4 solver-local inference.
+- Unit and FieldKey core-role consumption;
+- external reexport/selector completion required by corpus packages;
+- type-alias expansion and reusable substitution;
+- generic superclass templates;
+- first parser package indexing/stress metrics;
+- C4 solver-local inference.
