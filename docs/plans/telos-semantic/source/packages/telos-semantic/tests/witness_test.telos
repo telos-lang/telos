@@ -1,0 +1,249 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  Analysis,
+  SemanticConstraintAuthority,
+  ImplementationWitnessValidation,
+  ConformanceEvidence,
+  ConformanceProof,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildSignatureAuthority(_, _, _),
+  buildImplementationConformanceAuthority(_, _, _),
+  buildImplementationWitnessAuthority(_, _, _, _),
+  proveConformance(_, _, _, _, _, _, _),
+)
+
+let suite = Suite("telos-semantic.witness")
+
+fn workspaceFor(
+  _ packageId: PackageId,
+  _ moduleId: ModuleId,
+  _ source: String,
+) -> telos_semantic.WorkspaceIndex {
+  const moduleInput = parseModuleInput(
+    moduleId,
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(source),
+  )
+  indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        packageId,
+        "witness-fixture",
+        [moduleInput],
+      ),
+      "witness_fixture",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+}
+
+fn emptyAuthority() -> WorkspaceAuthority {
+  WorkspaceAuthority([], CoreDeclarationAuthority([]), [])
+}
+
+fn runMissingRequired() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(700),
+    ModuleId(7000),
+    "class State\n" +
+    "trait Context {\n" +
+    "  current(_ value: State) -> State\n" +
+    "}\n" +
+    "class Parser\n" +
+    "impl Context for Parser {}",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+  const candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("missing-member implementation candidate") }
+  }
+
+  match witnesses.validation(candidate.declaration) {
+    Analysis::Ready(
+      ImplementationWitnessValidation::MissingRequired(requirements),
+    ) => {
+      if requirements.size != 1 {
+        throw Error("missing required witness count")
+      }
+    }
+    _ => { throw Error("missing required member validation") }
+  }
+
+  match proveConformance(
+    store,
+    SemanticConstraintAuthority([]),
+    implementations,
+    witnesses,
+    candidate.declaration,
+    candidate.target,
+    candidate.requirements.at(0),
+  ) {
+    ConformanceProof::Incomplete(implementation) => {
+      if implementation.raw != candidate.declaration.raw {
+        throw Error("incomplete implementation identity")
+      }
+    }
+    _ => { throw Error("missing witnesses must not prove conformance") }
+  }
+}
+
+suite.case("marks missing required trait members incomplete") || {
+  runMissingRequired()
+}
+
+fn runValidatedWitness() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(701),
+    ModuleId(7010),
+    "class State\n" +
+    "trait Context {\n" +
+    "  current(_ value: State) -> State\n" +
+    "}\n" +
+    "class Parser\n" +
+    "impl Context for Parser {\n" +
+    "  current(_ value: State) -> State = value\n" +
+    "}",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+  const candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("validated implementation candidate") }
+  }
+
+  match witnesses.validation(candidate.declaration) {
+    Analysis::Ready(
+      ImplementationWitnessValidation::Validated(values),
+    ) => {
+      if values.size != 1 {
+        throw Error("validated witness count")
+      }
+    }
+    _ => { throw Error("implementation witness validation") }
+  }
+
+  match proveConformance(
+    store,
+    SemanticConstraintAuthority([]),
+    implementations,
+    witnesses,
+    candidate.declaration,
+    candidate.target,
+    candidate.requirements.at(0),
+  ) {
+    ConformanceProof::Proven(
+      ConformanceEvidence::Implementation(implementation),
+    ) => {
+      if implementation.raw != candidate.declaration.raw {
+        throw Error("validated conformance implementation identity")
+      }
+    }
+    _ => { throw Error("validated witnesses should prove conformance") }
+  }
+}
+
+suite.case("proves concrete implementations only after witness validation") || {
+  runValidatedWitness()
+}
+
+fn runIncompatibleWitness() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(702),
+    ModuleId(7020),
+    "class State\n" +
+    "class Other\n" +
+    "trait Context {\n" +
+    "  current(_ value: State) -> State\n" +
+    "}\n" +
+    "class Parser\n" +
+    "impl Context for Parser {\n" +
+    "  current(_ value: State) -> Other = Other()\n" +
+    "}",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+  const candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("incompatible implementation candidate") }
+  }
+
+  match witnesses.validation(candidate.declaration) {
+    Analysis::Ready(
+      ImplementationWitnessValidation::Incompatible(requirements),
+    ) => {
+      if requirements.size != 1 {
+        throw Error("incompatible witness count")
+      }
+    }
+    _ => { throw Error("incompatible member signature validation") }
+  }
+}
+
+suite.case("distinguishes incompatible member signatures from missing members") || {
+  runIncompatibleWitness()
+}
+
+export suite
