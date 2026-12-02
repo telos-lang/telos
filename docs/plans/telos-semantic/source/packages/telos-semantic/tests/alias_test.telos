@@ -1,5 +1,10 @@
 from testkit import Suite
-from telos_parser import SourceDocument
+from telos_parser import (
+  SourceDocument,
+  Item,
+  StaticDefinitionBody,
+  TypeId,
+)
 from telos_semantic import (
   PackageId,
   ModuleId,
@@ -20,9 +25,26 @@ from telos_semantic import (
   buildTypeAliasAuthority(_),
   buildTypeAliasTemplateAuthority(_, _, _),
   substituteType(_, _, _, _),
+  elaborateWorkspaceType(_, _, _, _, _, _, _),
 )
 
 let suite = Suite("telos-semantic.alias")
+
+fn typeDefinitionBody(
+  _ input: telos_semantic.ModuleInput,
+  _ rootIndex: Int,
+) -> TypeId {
+  const item = input.parsed.root.at(rootIndex)
+  match input.parsed.arena.get(item).value {
+    Item::TypeDefinition(declaration) => {
+      match declaration.body {
+        StaticDefinitionBody::TypeForm(value) => value
+        _ => { throw Error("expected type-form alias body") }
+      }
+    }
+    _ => { throw Error("expected type definition") }
+  }
+}
 
 fn workspaceFor(_ source: String) -> telos_semantic.WorkspaceIndex {
   const moduleInput = parseModuleInput(
@@ -197,6 +219,56 @@ fn runGenericAliasTemplate() -> Unit {
 
 suite.case("specializes generic alias templates through semantic substitution") || {
   runGenericAliasTemplate()
+}
+
+fn runGenericAliasApplication() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(4100),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "class A\n" +
+      "type Pair<T> = (T, T)\n" +
+      "type Applied = Pair<A>",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(410),
+        "generic-alias-application",
+        [moduleInput],
+      ),
+      "generic_alias_application",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const store = TypeStore()
+  const declarations = workspace.packages.at(0).index.declarations
+  const elementType = store.nominal(declarations.at(0).id, [])
+
+  match elaborateWorkspaceType(
+    workspace,
+    emptyAuthority(),
+    PackageId(410),
+    ModuleId(4100),
+    store,
+    [],
+    typeDefinitionBody(moduleInput, 2),
+  ) {
+    Analysis::Ready(value) => {
+      const expected = store.tuple([elementType, elementType])
+      if value.raw != expected.raw {
+        throw Error("generic alias application specialization")
+      }
+    }
+    _ => { throw Error("generic alias application") }
+  }
+}
+
+suite.case("elaborates generic alias applications through canonical substitution") || {
+  runGenericAliasApplication()
 }
 
 export suite
