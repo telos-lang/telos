@@ -1,3 +1,8 @@
+from .context import (
+  SignatureTypeAuthority,
+  buildSignatureTypeAuthority(_, _, _),
+  signatureTypeElaborationAuthority(_, _, _, _, _),
+)
 from .constraint import (
   ConstraintRelationKind,
   ConstraintObligationSource,
@@ -8,6 +13,7 @@ from .function import (
   FunctionSignatureEntry,
   FunctionSignatureMetrics,
   FunctionSignatureAuthority,
+  buildFunctionSignatureAuthorityWithTypes(_, _, _, _),
   buildFunctionSignatureAuthority(_, _, _),
 )
 from .member import (
@@ -15,10 +21,20 @@ from .member import (
   MemberSignatureEntry,
   MemberSignatureMetrics,
   MemberSignatureAuthority,
+  buildMemberSignatureAuthorityWithTypes(_, _, _, _),
   buildMemberSignatureAuthority(_, _, _),
 )
 
+from .authority import (
+  SignatureMetrics,
+  SignatureAuthority,
+  buildSignatureAuthority(_, _, _),
+)
+
 export (
+  SignatureTypeAuthority,
+  buildSignatureTypeAuthority(_, _, _),
+  signatureTypeElaborationAuthority(_, _, _, _, _),
   ConstraintRelationKind,
   ConstraintObligationSource,
   constraintSources(_),
@@ -26,10 +42,15 @@ export (
   FunctionSignatureEntry,
   FunctionSignatureMetrics,
   FunctionSignatureAuthority,
+  buildFunctionSignatureAuthorityWithTypes(_, _, _, _),
   buildFunctionSignatureAuthority(_, _, _),
   MemberSignature,
   MemberSignatureEntry,
   MemberSignatureMetrics,
   MemberSignatureAuthority,
+  buildMemberSignatureAuthorityWithTypes(_, _, _, _),
   buildMemberSignatureAuthority(_, _, _),
+  SignatureMetrics,
+  SignatureAuthority,
+  buildSignatureAuthority(_, _, _),
 )
