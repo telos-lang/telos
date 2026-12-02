@@ -25,6 +25,12 @@ from .hierarchy import (
 )
 from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority, isSubtype(_, _, _, _), isSubtypeWithAuthority(_, _, _, _, _), equivalent(_, _, _, _)
 from .store import TypeStoreMetrics, TypeStore
+from .parameter_domain import (
+  TypeParameterDomain,
+  TypeParameterDomainEntry,
+  TypeParameterDomainAuthority,
+  buildTypeParameterDomainAuthority(_, _),
+)
 from .elaborate import TypeElaborationAuthority, emptyTypeElaborationAuthority(), workspaceTypeElaborationAuthority(_, _, _, _), elaborateWorkspaceType(_, _, _, _, _, _, _), elaborateType(_, _, _, _, _, _, _)
 
 export (
@@ -56,6 +62,10 @@ export (
   equivalent(_, _, _, _),
   TypeStoreMetrics,
   TypeStore,
+  TypeParameterDomain,
+  TypeParameterDomainEntry,
+  TypeParameterDomainAuthority,
+  buildTypeParameterDomainAuthority(_, _),
   TypeElaborationAuthority,
   emptyTypeElaborationAuthority(),
   workspaceTypeElaborationAuthority(_, _, _, _),
