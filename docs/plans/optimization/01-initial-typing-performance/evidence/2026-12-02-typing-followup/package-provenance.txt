@@ -1,0 +1,8 @@
+Package executable and isolated Universe hashes at evidence collection:
+0b0953b83e7242de08c95e5d70e9c4522b6261b55e441a87075c6916d43d1f42  target/debug/archon
+f8dce9c873370929128c313824d6366173531dfeebeb559334bbda915627ee03  /tmp/telos-stabilization.QfPE0Y/universe-fixed.telosc
+Package source manifests:
+a6a663592f5a070f07dd806d609de7edc9375b2f3a13ca7ec3dde00f36ce627a  packages/telos-parser/Archon.toml
+a55d03584b0e6d85696a23eca4de1ee5ae813462fb2d01a1d071f2461eb8dd78  packages/http/Archon.toml
+542c65d52f2630a53904706a24e535356fda2e62cdd056b40a755703b45a2ca2  /tmp/telos-stabilization.QfPE0Y/ecom-isolated9/examples/ecom/Archon.toml
+Ecom isolated-source differences from current worktree:

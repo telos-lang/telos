@@ -1,0 +1,29 @@
+# Telos optimization
+
+A long-lived engineering workspace for making Telos efficient by construction, then optimizing individual systems against verified workloads.
+
+Baseline: 2026-12-02; worktree `const-data`, branch `feat/const-data`, HEAD `d7cde8d1c` (dirty shared tree). HEAD alone does not identify the working implementation. Record source/build fingerprints for every measured run.
+
+## Objectives and sequence
+
+1. Establish tolerable compilation, installation, execution and memory behavior of substantial Telos packages. Remove global work from local typing operations.
+2. Consolidate runtime metadata ownership, resource lifetimes and executable specialization; preserve the semantic laws of the language.
+3. Qualify a reproducible release baseline; only then pursue narrower algorithm, representation, interpreter, collections and GC improvements.
+4. Publish competitive benchmarks only after correctness and architecture qualification. Internal measurement starts immediately.
+
+| Subplan | Scope | State |
+|---|---|---|
+| [01 — Initial typing performance](01-initial-typing-performance/README.md) | Compiler queries, runtime typing, specialization, metadata installation and memory; heavy-package usability | PLANNED |
+| Future subplans | VM/representation, collection and iterator throughput, GC, advanced compiler optimizations | Deferred; define from measured evidence |
+
+## Workspace conventions
+
+Each subplan has its own numbered directory containing its mission, current findings, design decisions, ordered tasks, gates, and evidence. Avoid overlapping implementation ownership. The umbrella [status](STATUS.md) is the entry point for progress; detailed state belongs to the subplan.
+
+[logs/](logs/README.md) records **achieved improvements only**: one descriptive system-specific document for each independently verified optimization. Never mix planning, speculative findings or failed experiments into an achieved-improvement entry. Record them in the subplan evidence or journal. Log a structural improvement even when timing is unavailable if its structural claim is verified; distinguish that from measured throughput or memory improvements.
+
+## Authority and working-tree discipline
+
+Language semantics remain owned by `docs/spec/`. Follow [planning workspace conventions](../README.md): link or promote accepted execution work to `docs/implementation/` when implementation is authorized; do not create a rival numbered implementation lifecycle. Coordinate with [type-system stabilization](../type-system-stabilization/README.md), matching, callable/dispatch/reflection and collections programs. Optimization is not authority to weaken a type rule, erase observable reification, skip package tests, raise budgets to hide repeated work, or publish an incompatible artifact.
+
+Preserve concurrent changes. Never reset, stash, clean, mass-format, or overwrite unrelated work. Use isolated Universe artifacts, build targets and evidence paths as needed. Do not update the canonical Universe just to obtain green results. No production source changes are authorized by workspace preparation alone.

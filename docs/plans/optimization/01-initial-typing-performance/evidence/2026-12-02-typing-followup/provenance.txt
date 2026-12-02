@@ -1,0 +1,16 @@
+HEAD=d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+feat/const-data
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+Darwin arm64
+17179869184
+8
+     473
+9d50047021549ff2fdee1b4a58c140540745f4ffc49c5049ea4b2bd221292581  telos-core/src/typing/runtime_conformance.rs
+2f644ac93a063e621ff29296689870ef692cb2ee31c4cd9cf3630ef6cbfb12a8  telos-core/src/typing/registry.rs
+11f5324f6131690b9282906000f3a547403bb949304b421f17fc90d8234225c8  telos-core/src/typing/environment.rs
+c57af930fa668472a45d85c35b6b26cfc75dd208c2bbdc1114cdc78d9e30a4a8  telos-core/src/typing/descriptor_materialize.rs
+7d0ce5c93ea2cae2530afd835c4ab4a64ec184901b30ad29cc3737455a880e6b  telos-core/src/typing/relation.rs
+7ecb87b98d9933a88a3a271f626f6a5757f6a461c573b7a7af34d9863527a142  telos-core/src/typing/overlay.rs
+aa886a02b876b4e0c8be76c6708d1cd2044c31d2eb137e5f3aef7d5fe13dd126  telos-observability/src/metric.rs
+67dcac48caaa9a90c7d9d4169659d45d0d13f8f9b50c2bc700664a26c7abdcd3  /tmp/telos-stabilization.QfPE0Y/universe-fixed.telosc
+4219452fe6b41a02552ec1ed51f049cc5d31d5bca52b101779c4d2a406b8bab6  target/debug/deps/telos_core-f63584aeba9cdf3c

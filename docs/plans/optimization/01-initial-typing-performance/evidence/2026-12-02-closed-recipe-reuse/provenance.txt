@@ -1,0 +1,28 @@
+checkout: /Users/altunhasanli/telos-lang/.worktrees/const-data
+feat/const-data
+d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+Darwin arm64
+configuration: debug test, perf-observability, RUSTFLAGS empty, RUST_MIN_STACK=33554432
+command: cargo test -p telos-core --lib --features perf-observability call_entry_closed_recipes_reuse_environments_and_validate_parents -- --nocapture
+9f98450968e52586f4fef5b243c9945268661442963f7a406caa38a14fe2c897  telos-core/src/typing/environment.rs
+9ac9b984c116184b003d04e4cd31766432d8249bd6af44a2b707c6a13e1a96be  telos-core/src/typing/registry.rs
+51157820bec4d7cd7e17922edd30107304496d2314fe3b818195bd469babdb8e  telos-core/src/vm/dispatch.rs
+8c855af6d1fde51ae21e48140f32a2cacc9ed4a2e6882ead79262fe67bcd31a2  telos-observability/src/metric.rs
+6d228ad6476d64057b638becb8a89b548efad0ed6765fdad648e1a638c4dc8cc  target/debug/deps/telos_core-456618154d1012b7
+f8dce9c873370929128c313824d6366173531dfeebeb559334bbda915627ee03  /tmp/telos-stabilization.QfPE0Y/universe-fixed.telosc
+
+Post-follow-up focused core and semantic source hashes:
+cc65cb10835660ba7eb7a3cfaa32797799d5019b7447c66255462ae0a76f934d  telos-core/src/vm/dispatch.rs
+34c544cf0fc57802e03e9c7a827bba8defa6f0025273e02d5caa4f9abb6bc170  target/debug/deps/telos_core-456618154d1012b7
+3d42eb2495c1ec3d539b32c94511e7b0aaf4f2a14b0425975f11899974ce663b  telos-semantic/src/static_eval/machine.rs
+89fb120803271babc73256f0ee25ea72442e731c7f86eeb2b6302a9d0603c658  telos-semantic/src/static_value/store.rs
+739be1d860594f65a40dba8af0bda001ddbaa105e5a8350238db5d3c62b7ef09  telos-semantic/src/static_callable.rs
+bec37955a575b531c5bdd97985fc15c6079c7adc557bf15871c79f950817c19c  telos-semantic/tests/semantic/integration/static_callable_execution.rs
+
+Final hierarchy-focused source and binary hashes:
+26ebee34e63bc5533153391b3472a70bc0161d523e4b4a42137c50db61538af3  telos-core/src/typing/relation.rs
+4fe92d1e5b53a36cc6d7433a221e9ebe48115db3bb52165868df2f59b1943b27  telos-core/src/typing/registry.rs
+0ad71dd7065068526fd219710de72153252d2800c8d0a286062097c1c8aa334d  telos-core/src/typing/runtime_conformance.rs
+5cd63ed489fa0774d710838af6572d5ad31e082915880e1aac40efde59271411  target/debug/deps/telos_core-456618154d1012b7
+f8dce9c873370929128c313824d6366173531dfeebeb559334bbda915627ee03  /tmp/telos-typing-opt.GY7wPt/universe.telosc
