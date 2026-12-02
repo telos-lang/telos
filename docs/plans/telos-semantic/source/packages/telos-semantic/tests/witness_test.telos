@@ -231,18 +231,16 @@ fn runIncompatibleWitness() -> Unit {
   }
 
   match witnesses.validation(candidate.declaration) {
-    Analysis::Ready(
-      ImplementationWitnessValidation::Incompatible(requirements),
-    ) => {
-      if requirements.size != 1 {
-        throw Error("incompatible witness count")
-      }
+    Analysis::Blocked(_) => {}
+    _ => {
+      throw Error(
+        "non-identical member signatures must remain blocked until compatibility is modeled",
+      )
     }
-    _ => { throw Error("incompatible member signature validation") }
   }
 }
 
-suite.case("distinguishes incompatible member signatures from missing members") || {
+suite.case("blocks non-identical member signatures until compatibility is modeled") || {
   runIncompatibleWitness()
 }
 
