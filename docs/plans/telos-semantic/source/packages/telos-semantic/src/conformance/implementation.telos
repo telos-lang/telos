@@ -1,0 +1,297 @@
+//! Semantic implementation candidate formation.
+//!
+//! Implementation declarations publish target/contract templates and source
+//! obligations. Candidate formation is not conformance proof.
+
+from telos_parser import Item
+from ..identity import (
+  DeclarationId,
+  ModuleId,
+  SemanticTypeId,
+  TypeParameterId,
+)
+from ..source import ModuleInput
+from ..query import AnalysisBlock, Analysis
+from ..symbol import (
+  DeclarationKind,
+  DeclarationSource,
+  DeclarationHead,
+  ModuleIndex,
+)
+from ..constraint import (
+  ConstraintObligationSource,
+  constraintSources(_),
+)
+from ..workspace_graph import (
+  WorkspacePackageIndex,
+  WorkspaceIndex,
+)
+from ..workspace_authority import WorkspaceAuthority
+from ..types.store import TypeStore
+from ..types.context import (
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
+)
+from ..types.elaborate import elaborateType(_, _, _, _, _, _, _)
+from .trait_ref import (
+  TraitRequirementRef,
+  formTraitRequirement(_, _, _, _, _, _, _, _, _),
+)
+
+export data ImplementationConformance(
+  _ declaration: DeclarationId,
+  _ parameters: List<TypeParameterId>,
+  _ target: SemanticTypeId,
+  _ requirements: List<TraitRequirementRef>,
+  _ constraints: List<ConstraintObligationSource>,
+)
+
+export data ImplementationConformanceEntry(
+  _ declaration: DeclarationId,
+  _ result: Analysis<ImplementationConformance>,
+)
+
+export data ImplementationConformanceMetrics(
+  _ totalCount: Int,
+  _ readyCount: Int,
+  _ blockedCount: Int,
+  _ invalidCount: Int,
+  _ requirementCount: Int,
+  _ constraintCount: Int,
+)
+
+export data ImplementationConformanceAuthority(
+  _ entries: List<ImplementationConformanceEntry>,
+)
+
+impl ImplementationConformanceAuthority {
+  candidate(
+    _ declaration: DeclarationId,
+  ) -> Analysis<ImplementationConformance> {
+    let mut index = 0
+    while index < self.entries.size {
+      const entry = self.entries.at(index)
+      if entry.declaration.raw == declaration.raw {
+        return entry.result
+      }
+      index = index + 1
+    }
+
+    Analysis::Blocked(AnalysisBlock::MissingAuthority(
+      "implementation conformance candidate",
+    ))
+  }
+
+  metrics -> ImplementationConformanceMetrics {
+    let mut ready = 0
+    let mut blocked = 0
+    let mut invalid = 0
+    let mut requirements = 0
+    let mut constraints = 0
+    let mut index = 0
+
+    while index < self.entries.size {
+      match self.entries.at(index).result {
+        Analysis::Ready(candidate) => {
+          ready = ready + 1
+          requirements = requirements + candidate.requirements.size
+          constraints = constraints + candidate.constraints.size
+        }
+        Analysis::Blocked(_) => blocked = blocked + 1
+        Analysis::Invalid(_) => invalid = invalid + 1
+      }
+      index = index + 1
+    }
+
+    ImplementationConformanceMetrics(
+      self.entries.size,
+      ready,
+      blocked,
+      invalid,
+      requirements,
+      constraints,
+    )
+  }
+}
+
+fn parameterIds(
+  _ declaration: DeclarationHead,
+) -> List<TypeParameterId> {
+  const result = List<TypeParameterId>()
+  let mut index = 0
+  while index < declaration.typeParameters.size {
+    result.append(declaration.typeParameters.at(index).id)
+    index = index + 1
+  }
+  result
+}
+
+fn moduleInput(
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleId: ModuleId,
+) -> Option<ModuleInput> {
+  let mut index = 0
+  while index < workspacePackage.input.source.modules.size {
+    const candidate = workspacePackage.input.source.modules.at(index)
+    if candidate.id.raw == moduleId.raw {
+      return Some(candidate)
+    }
+    index = index + 1
+  }
+  None
+}
+
+fn formCandidate(
+  _ workspace: WorkspaceIndex,
+  _ workspacePackage: WorkspacePackageIndex,
+  _ moduleIndex: ModuleIndex,
+  _ declaration: DeclarationHead,
+  _ store: TypeStore,
+  _ typeAuthority: WorkspaceTypeAuthority,
+  _ workspaceAuthority: WorkspaceAuthority,
+) -> Analysis<ImplementationConformance> {
+  const input = match moduleInput(
+    workspacePackage,
+    declaration.moduleId,
+  ) {
+    Some(value) => value
+    None => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "implementation module input",
+      ))
+    }
+  }
+
+  const declarationItem = match declaration.source {
+    DeclarationSource::Item(item, _) => item
+    _ => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "implementation declaration source",
+      ))
+    }
+  }
+
+  const syntax = match input.parsed.arena.get(declarationItem).value {
+    Item::Implementation(value) => value
+    _ => {
+      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "implementation declaration syntax",
+      ))
+    }
+  }
+
+  const authority = typeElaborationAuthorityFor(
+    workspace,
+    workspaceAuthority,
+    typeAuthority,
+    workspacePackage.index.packageId,
+    declaration.moduleId,
+  )
+
+  const target = match elaborateType(
+    input,
+    moduleIndex,
+    workspace.allDeclarations,
+    store,
+    declaration.typeParameters,
+    authority,
+    syntax.target,
+  ) {
+    Analysis::Ready(value) => value
+    Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+    Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+  }
+
+  const requirements = List<TraitRequirementRef>()
+  let mut index = 0
+  while index < syntax.requirements.size {
+    match formTraitRequirement(
+      workspace,
+      input,
+      moduleIndex,
+      declaration,
+      declaration.span,
+      store,
+      declaration.typeParameters,
+      authority,
+      syntax.requirements.at(index),
+    ) {
+      Analysis::Ready(value) => requirements.append(value)
+      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    }
+    index = index + 1
+  }
+
+  Analysis::Ready(ImplementationConformance(
+    declaration.id,
+    parameterIds(declaration),
+    target,
+    requirements,
+    constraintSources(syntax.header.constraints),
+  ))
+}
+
+export fn buildImplementationConformanceAuthorityWithTypes(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+  _ typeAuthority: WorkspaceTypeAuthority,
+) -> ImplementationConformanceAuthority {
+  const entries = List<ImplementationConformanceEntry>()
+
+  let mut packageIndex = 0
+  while packageIndex < workspace.packages.size {
+    const workspacePackage = workspace.packages.at(packageIndex)
+
+    let mut modulePosition = 0
+    while modulePosition < workspacePackage.index.modules.size {
+      const moduleIndex = workspacePackage.index.modules.at(modulePosition)
+
+      let mut declarationIndex = 0
+      while declarationIndex < moduleIndex.declarations.size {
+        const declaration = moduleIndex.declarations.at(declarationIndex)
+        if declaration.declarationKind === DeclarationKind::Implementation {
+          entries.append(ImplementationConformanceEntry(
+            declaration.id,
+            formCandidate(
+              workspace,
+              workspacePackage,
+              moduleIndex,
+              declaration,
+              store,
+              typeAuthority,
+              workspaceAuthority,
+            ),
+          ))
+        }
+        declarationIndex = declarationIndex + 1
+      }
+
+      modulePosition = modulePosition + 1
+    }
+
+    packageIndex = packageIndex + 1
+  }
+
+  ImplementationConformanceAuthority(entries)
+}
+
+/// Convenience builder for implementation-only callers.
+export fn buildImplementationConformanceAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> ImplementationConformanceAuthority {
+  buildImplementationConformanceAuthorityWithTypes(
+    workspace,
+    workspaceAuthority,
+    store,
+    buildWorkspaceTypeAuthority(
+      workspace,
+      workspaceAuthority,
+      store,
+    ),
+  )
+}
