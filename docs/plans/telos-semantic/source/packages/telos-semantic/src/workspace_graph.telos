@@ -23,6 +23,7 @@ from .symbol import (
   SymbolTarget,
   BindingOrigin,
   ScopeBinding,
+  DeclarationHead,
   ModuleDependencyTarget,
   ModuleIndex,
   SemanticIdAllocator,
@@ -72,6 +73,39 @@ export data WorkspaceIndex(
   _ externalBindings: List<ExternalModuleBindings>,
   _ diagnostics: List<SemanticDiagnostic>,
 )
+
+impl WorkspaceIndex {
+  allDeclarations -> List<DeclarationHead> {
+    const result = List<DeclarationHead>()
+    let mut packageIndex = 0
+    while packageIndex < self.packages.size {
+      const declarations = self.packages.at(packageIndex).index.declarations
+      let mut declarationIndex = 0
+      while declarationIndex < declarations.size {
+        result.append(declarations.at(declarationIndex))
+        declarationIndex = declarationIndex + 1
+      }
+      packageIndex = packageIndex + 1
+    }
+    result
+  }
+
+  bindingsFor(
+    _ packageId: PackageId,
+    _ moduleId: ModuleId,
+  ) -> List<ScopeBinding> {
+    let mut index = 0
+    while index < self.externalBindings.size {
+      const candidate = self.externalBindings.at(index)
+      if candidate.packageId.raw == packageId.raw and
+        candidate.moduleId.raw == moduleId.raw {
+        return candidate.bindings
+      }
+      index = index + 1
+    }
+    []
+  }
+}
 
 fn stringLess(_ left: String, _ right: String) -> Bool {
   const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
@@ -493,6 +527,41 @@ fn validateWorkspacePackages(
     }
 
     index = index + 1
+  }
+
+  let mut packageIndex = 0
+  while packageIndex < inputs.size {
+    const leftModules = inputs.at(packageIndex).source.modules
+    let mut leftIndex = 0
+    while leftIndex < leftModules.size {
+      const left = leftModules.at(leftIndex)
+
+      let mut otherPackageIndex = packageIndex
+      while otherPackageIndex < inputs.size {
+        const rightModules = inputs.at(otherPackageIndex).source.modules
+        let mut rightIndex = if otherPackageIndex == packageIndex
+          then leftIndex + 1
+          else 0
+
+        while rightIndex < rightModules.size {
+          const right = rightModules.at(rightIndex)
+          if left.id.raw == right.id.raw {
+            diagnostics.append(SemanticDiagnostic(
+              DiagnosticCode("semantic.workspace.duplicate_module_id"),
+              DiagnosticSeverity::Error,
+              "module identity is not unique across the workspace generation",
+              DiagnosticLocation::Module(right.id),
+            ))
+          }
+          rightIndex = rightIndex + 1
+        }
+
+        otherPackageIndex = otherPackageIndex + 1
+      }
+
+      leftIndex = leftIndex + 1
+    }
+    packageIndex = packageIndex + 1
   }
 
   if universeCount > 1 {
