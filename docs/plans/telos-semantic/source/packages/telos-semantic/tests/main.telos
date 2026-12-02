@@ -8,6 +8,7 @@ import telos_semantic_tests.authority_test as AuthorityTest
 import telos_semantic_tests.substitution_test as SubstitutionTest
 import telos_semantic_tests.alias_test as AliasTest
 import telos_semantic_tests.signature_test as SignatureTest
+import telos_semantic_tests.member_signature_test as MemberSignatureTest
 
 let harness = Harness()
 harness.register(IndexTest.suite)
@@ -19,4 +20,5 @@ harness.register(AuthorityTest.suite)
 harness.register(SubstitutionTest.suite)
 harness.register(AliasTest.suite)
 harness.register(SignatureTest.suite)
+harness.register(MemberSignatureTest.suite)
 harness.run
