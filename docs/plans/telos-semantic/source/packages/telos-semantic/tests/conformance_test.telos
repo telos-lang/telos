@@ -1,0 +1,101 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  Analysis,
+  SemanticType,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildImplementationConformanceAuthority(_, _, _),
+)
+
+let suite = Suite("telos-semantic.conformance")
+
+fn runImplementationCandidate() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(5300),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "trait GrammarContext {}\n" +
+      "class Parser\n" +
+      "impl GrammarContext for Parser {}",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(530),
+        "conformance-fixture",
+        [moduleInput],
+      ),
+      "conformance_fixture",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const store = TypeStore()
+  const candidates = buildImplementationConformanceAuthority(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+  )
+
+  const metrics = candidates.metrics
+  if metrics.totalCount != 1 or
+    metrics.readyCount != 1 or
+    metrics.blockedCount != 0 or
+    metrics.invalidCount != 0 or
+    metrics.requirementCount != 1 or
+    metrics.constraintCount != 0 {
+    throw Error("implementation candidate metrics")
+  }
+
+  const declarations = workspace.allDeclarations
+  const traitDeclaration = declarations.at(0)
+  const parserDeclaration = declarations.at(1)
+  const implementation = declarations.at(2)
+
+  match candidates.candidate(implementation.id) {
+    Analysis::Ready(candidate) => {
+      if candidate.declaration.raw != implementation.id.raw or
+        candidate.parameters.size != 0 or
+        candidate.requirements.size != 1 {
+        throw Error("implementation candidate identity")
+      }
+
+      match store.get(candidate.target) {
+        SemanticType::Nominal(target, arguments) => {
+          if target.raw != parserDeclaration.id.raw or
+            arguments.size != 0 {
+            throw Error("implementation target identity")
+          }
+        }
+        _ => { throw Error("implementation target must be nominal") }
+      }
+
+      const requirement = candidate.requirements.at(0)
+      if requirement.declaration.raw != traitDeclaration.id.raw or
+        requirement.arguments.size != 0 {
+        throw Error("implementation trait contract identity")
+      }
+    }
+
+    _ => { throw Error("implementation conformance candidate") }
+  }
+}
+
+suite.case("forms implementation targets and trait contract candidates") || {
+  runImplementationCandidate()
+}
+
+export suite
