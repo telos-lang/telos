@@ -583,3 +583,81 @@
  .source-diagram-browser .doc-workspace-toolbar{padding-right:68px}
  .source-diagram-browser .doc-workspace-content>.doc-diagram-scroll{min-height:430px;padding:18px 14px}
 }
+
+/* Source declaration maps: signatures and selector families are the information architecture. */
+.source-diagram-browser .doc-declaration-map{gap:8px}
+.source-diagram-browser .doc-declaration-toolbar{margin-bottom:2px}
+.source-diagram-browser .doc-declaration>.doc-diagram-node{
+ padding:13px 15px;border-bottom:1px solid var(--border);
+ background:color-mix(in srgb,var(--diagram-accent) 7%,var(--card));
+}
+.source-diagram-browser .doc-declaration>.doc-diagram-node .doc-diagram-kind{margin-bottom:2px}
+.source-diagram-browser .doc-declaration>.doc-diagram-node .doc-diagram-node-label{
+ font:600 13px/1.55 var(--font-mono);white-space:normal;overflow-wrap:anywhere;
+}
+.source-diagram-browser .doc-declaration-section{padding:6px 8px;border-top:0}
+.source-diagram-browser .doc-declaration-section[data-selector-family=true]{
+ margin:6px 8px;padding:5px 7px 7px;border:1px solid color-mix(in srgb,var(--tok-selector) 24%,var(--border));
+ border-left:2px solid color-mix(in srgb,var(--tok-selector) 62%,var(--border));border-radius:8px;
+ background:color-mix(in srgb,var(--tok-selector) 3%,var(--card));
+}
+.source-diagram-browser .doc-declaration-section[data-singletons=true]{
+ margin:8px 8px 6px;padding:6px 7px 8px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--panel) 42%,var(--card));
+}
+.source-diagram-browser .doc-declaration-section-toggle{padding:5px 4px;font:550 10px/1.3 var(--font-mono)}
+.source-diagram-browser .doc-declaration-section[data-selector-family=true] .doc-declaration-section-toggle>span{color:var(--tok-selector)}
+.source-diagram-browser .doc-declaration-section-toggle>small{font-size:9px}
+.source-diagram-browser .doc-declaration-section[data-selector-family=true] .doc-declaration-members{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:4px;
+}
+.source-diagram-browser .doc-declaration-section[data-singletons=true] .doc-declaration-members{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:2px 8px;
+}
+.source-diagram-browser .doc-declaration-member{
+ min-height:33px;padding:6px 8px!important;border:1px solid transparent;border-radius:6px;
+ font:500 10.5px/1.5 var(--font-mono);color:var(--foreground);background:transparent;
+}
+.source-diagram-browser .doc-declaration-section[data-selector-family=true] .doc-declaration-member{
+ border-color:color-mix(in srgb,var(--tok-selector) 13%,var(--border));background:color-mix(in srgb,var(--surface) 72%,transparent);
+}
+.source-diagram-browser .doc-declaration-member:hover{border-color:var(--border);background:var(--accent)}
+.source-diagram-browser .doc-declaration-member>span{white-space:normal;overflow-wrap:anywhere}
+.source-diagram-browser .doc-declaration-member small{margin-top:2px;color:var(--faint);font:9px/1.35 var(--font-mono)}
+
+/* Source declaration hierarchy: declaration -> selector families -> typed routes. */
+.source-diagram-browser .doc-declaration{overflow:hidden;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+.source-diagram-browser .doc-declaration-head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"kind summary" "signature signature";align-items:center;gap:5px 16px;width:100%;padding:12px 14px 13px;text-align:left;border:0;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--diagram-accent) 6%,var(--card))}
+.source-diagram-browser .doc-declaration-head:hover{background:color-mix(in srgb,var(--diagram-accent) 9%,var(--card))}
+.source-diagram-browser .doc-declaration-head[aria-pressed=true]{box-shadow:inset 2px 0 var(--diagram-accent)}
+.source-diagram-browser .doc-declaration-head-kind{grid-area:kind;display:inline-flex;align-items:center;gap:6px;color:var(--diagram-accent);font:600 9px/1.2 var(--font-mono);text-transform:uppercase;letter-spacing:.045em}
+.source-diagram-browser .doc-declaration-head-kind .declaration-icon{width:13px;height:13px}
+.source-diagram-browser .doc-declaration-summary{grid-area:summary;display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;color:var(--muted-foreground);font:9px/1.2 var(--font-mono)}
+.source-diagram-browser .doc-declaration-summary>span{padding:3px 6px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--panel) 72%,transparent)}
+.source-diagram-browser .doc-declaration-head>.doc-signature-block{grid-area:signature}
+.doc-signature-block{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;width:100%}
+.doc-signature-main{display:block;min-width:0;max-width:100%;font:550 10.5px/1.5 var(--font-mono);color:var(--foreground);white-space:normal;overflow-wrap:anywhere}
+.source-diagram-browser .doc-declaration-head .doc-signature-main{font-size:13px;font-weight:600;line-height:1.55}
+.doc-signature-bounds{display:flex;align-items:flex-start;gap:7px;min-width:0;color:var(--muted-foreground);font:10px/1.45 var(--font-mono);white-space:normal;overflow-wrap:anywhere}
+.doc-signature-bounds>em{flex:none;padding:1px 4px;border-radius:4px;background:color-mix(in srgb,var(--tok-relation) 9%,transparent);color:var(--tok-relation);font-style:normal;font-size:8.5px;line-height:1.45}
+.source-diagram-browser .doc-declaration-head .doc-signature-bounds{font-size:10.5px}
+.source-diagram-browser .doc-declaration-section-title{display:flex;align-items:center;gap:7px;flex:1;min-width:0}
+.source-diagram-browser .doc-declaration-section-title>span{min-width:0}
+.source-diagram-browser .doc-declaration-section-title>small{margin-left:auto;color:var(--faint);font:9px/1 var(--font-mono)}
+.source-diagram-browser .doc-family-selector{flex:none;padding:2px 6px;border-radius:5px;background:color-mix(in srgb,var(--tok-selector) 10%,transparent);color:var(--tok-selector);font:650 11px/1.2 var(--font-mono)}
+.source-diagram-browser .doc-family-kind{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground);font:500 9.5px/1.2 var(--font-sans)}
+.source-diagram-browser .doc-declaration-section-title>.doc-family-kind+small{margin-left:auto;white-space:nowrap}
+.source-diagram-browser .doc-declaration-section[data-selector-family=true] .doc-declaration-member{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:8px 9px!important}
+.source-diagram-browser .doc-declaration-route{order:-1;display:block;max-width:100%;color:var(--tok-selector)!important;font:600 8.5px/1.35 var(--font-mono)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.source-diagram-browser .doc-declaration-section[data-selector-family=true] .doc-signature-main{font-size:10.5px;line-height:1.5}
+.source-diagram-browser .doc-declaration-section[data-selector-family=true] .doc-signature-bounds{margin-top:1px;padding-top:3px;border-top:1px dashed color-mix(in srgb,var(--border) 76%,transparent);font-size:9.5px}
+.source-diagram-browser .doc-declaration-section[data-singletons=true] .doc-declaration-member{min-height:31px;padding-block:5px!important}
+.source-diagram-browser .doc-declaration-section[data-singletons=true] .doc-signature-main{font-size:10px;color:color-mix(in srgb,var(--foreground) 90%,var(--muted-foreground))}
+
+@media(max-width:760px){
+ .source-diagram-browser .doc-declaration-head{grid-template-columns:1fr;grid-template-areas:"kind" "signature" "summary";gap:5px;padding:10px 11px}
+ .source-diagram-browser .doc-declaration-summary{justify-content:flex-start}
+ .source-diagram-browser .doc-declaration-section[data-selector-family=true] .doc-declaration-members,.source-diagram-browser .doc-declaration-section[data-singletons=true] .doc-declaration-members{grid-template-columns:1fr}
+}
+@media(min-width:1180px){
+ .source-diagram-browser .doc-declaration-section[data-singletons=true] .doc-declaration-members{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:2px 7px}
+}

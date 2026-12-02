@@ -3,6 +3,7 @@ import {ArrowRight,ArrowDown,ChevronDown,ChevronRight,Search,Check,X,ShieldCheck
 import type {DiagramModel,IdentifiedCard,Coordinate} from "@/lib/diagram-model";
 import {SemanticCard} from "../primitives";
 import {TypeExpression} from "../primitives/semantic";
+import {DeclarationIcon} from "@/components/declaration-icon";
 import {routeGraph,routePath} from "../layout/obstacle-router";
 import {useDiagramSelection} from "../core/selection";
 
@@ -30,13 +31,21 @@ export function CoordinateMap({body}:{body:Body<"coordinate-map">}){
   </div></div><div className="doc-coordinate-summary"><span>{body.mappings.length} mapped coordinates</span><span>{body.source.filter(c=>!body.mappings.some(m=>m.from===c.id)).length} unmapped source coordinates</span></div><span className="doc-diagram-note">Select a coordinate to trace its authored correspondence; this is not a type-checker.</span>
  </div>;
 }
+function SignatureBlock({value}:{value:string}){
+ const at=value.indexOf(" where "),head=at>=0?value.slice(0,at):value,bounds=at>=0?value.slice(at+7):"";
+ return <span className="doc-signature-block"><span className="doc-signature-main"><TypeExpression value={head}/></span>{bounds&&<span className="doc-signature-bounds"><em>where</em><TypeExpression value={bounds}/></span>}</span>;
+}
+function familyHeading(label:string,count:number){
+ const [selector,kind]=label.split(" · ");
+ return <><span className="doc-family-selector">{selector}</span><span className="doc-family-kind">{kind||"selector family"}</span><small>{count} {count===1?"route":"routes"}</small></>;
+}
 export function DeclarationMap({body}:{body:Body<"declaration-map">}){
  const {active,select}=useDiagramSelection();
  const [query,setQuery]=useState("");
  const [compact,setCompact]=useState(true);
  const sections=body.declarations.flatMap(d=>d.sections.map(s=>({key:d.id+":"+s.label,...s})));
  const total=sections.reduce((n,s)=>n+s.members.length,0);
- const [closed,setClosed]=useState<Set<string>>(()=>new Set(total>24?sections.filter(s=>s.members.length>8).map(s=>s.key):[]));
+ const [closed,setClosed]=useState<Set<string>>(()=>new Set(total>24?sections.filter(s=>s.members.length>8&&s.label!=="Other methods").map(s=>s.key):[]));
  const match=(m:IdentifiedCard)=>[m.label,m.detail??"",m.kind??""].join(" ").toLowerCase().includes(query.trim().toLowerCase());
  const visible=sections.reduce((n,s)=>n+s.members.filter(match).length,0);
  const toggle=(key:string,members:IdentifiedCard[],open:boolean)=>{
@@ -45,16 +54,17 @@ export function DeclarationMap({body}:{body:Body<"declaration-map">}){
  };
  return <div className="doc-declaration-map" data-density={compact?"compact":"detailed"}>
   <div className="doc-declaration-toolbar"><label className="doc-declaration-search"><Search size={13}/><input aria-label="Filter declaration members" placeholder="Find a member…" value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="doc-declaration-tools"><button type="button" aria-pressed={compact} onClick={()=>setCompact(v=>!v)}>{compact?"Compact":"Detailed"}</button><button type="button" onClick={()=>setClosed(new Set())}>Expand all</button><button type="button" onClick={()=>{select(null);setClosed(new Set(sections.map(s=>s.key)))}}>Collapse all</button><span>{visible}/{total}</span></div></div>
-  <div className="doc-declarations">{body.declarations.map(decl=><section className="doc-declaration" key={decl.id} data-tone={decl.kind??"neutral"}>
-   <SemanticCard card={decl} element={decl.id}/>
+  <div className="doc-declarations">{body.declarations.map(decl=>{const familySections=decl.sections.filter(s=>s.label.includes("family")),singletons=decl.sections.find(s=>s.label==="Other methods")?.members.length??0;return <section className="doc-declaration" key={decl.id} data-tone={decl.kind??"neutral"}>
+   <button type="button" className="doc-declaration-head" aria-pressed={active===decl.id} onClick={()=>select(active===decl.id?null:decl.id)}><span className="doc-declaration-head-kind"><DeclarationIcon kind={decl.kind??"type"}/><span>{decl.kind??"declaration"} declaration</span></span><SignatureBlock value={decl.label}/><span className="doc-declaration-summary"><span>{familySections.length} selector {familySections.length===1?"family":"families"}</span><span>{singletons} independent {singletons===1?"method":"methods"}</span></span></button>
    {decl.sections.map(section=>{
     const key=decl.id+":"+section.label,members=section.members.filter(match);
     const focused=section.members.some(m=>m.id===active);
     const open=focused||!closed.has(key)||!!query.trim();
     if(query.trim()&&!members.length&&!focused)return null;
-    return <div className="doc-declaration-section" key={key}><button type="button" className="doc-declaration-section-toggle" aria-expanded={open} onClick={()=>{if(query.trim())setQuery("");toggle(key,section.members,open)}}>{open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}<span>{section.label}</span><small>{members.length}/{section.members.length}</small></button>{open&&<div className="doc-declaration-members">{section.members.filter(m=>match(m)||m.id===active).map(member=><button key={member.id} type="button" aria-pressed={active===member.id} className="doc-declaration-member" onClick={()=>select(active===member.id?null:member.id)}><TypeExpression value={member.label}/>{member.detail&&(!compact||active===member.id)&&<small><TypeExpression value={member.detail}/></small>}</button>)}</div>}</div>;
+    const family=section.label.includes("family"),singletons=section.label==="Other methods";
+    return <div className="doc-declaration-section" key={key} data-selector-family={family||undefined} data-singletons={singletons||undefined}><button type="button" className="doc-declaration-section-toggle" aria-expanded={open} onClick={()=>{if(query.trim())setQuery("");toggle(key,section.members,open)}}>{open?<ChevronDown size={13}/>:<ChevronRight size={13}/>}<span className="doc-declaration-section-title">{family?familyHeading(section.label,section.members.length):<><span>{section.label}</span><small>{section.members.length} methods</small></>}</span>{!family&&<small>{members.length}/{section.members.length}</small>}</button>{open&&<div className="doc-declaration-members">{section.members.filter(m=>match(m)||m.id===active).map(member=><button key={member.id} type="button" aria-pressed={active===member.id} className="doc-declaration-member" onClick={()=>select(active===member.id?null:member.id)}>{family&&member.detail&&<small className="doc-declaration-route"><TypeExpression value={member.detail}/></small>}<SignatureBlock value={member.label}/>{!family&&member.detail&&(!compact||active===member.id)&&<small className="doc-declaration-route"><TypeExpression value={member.detail}/></small>}</button>)}</div>}</div>;
    })}
-  </section>)}</div>{!visible&&<span className="doc-diagram-note">No members match this filter.</span>}
+  </section>})}</div>{!visible&&<span className="doc-diagram-note">No members match this filter.</span>}
  </div>;
 }
 const dispatchState={selected:Check,applicable:Check,excluded:X,ambiguous:GitBranch};

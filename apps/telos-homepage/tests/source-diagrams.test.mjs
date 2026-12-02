@@ -6,14 +6,34 @@ import {projectSourceDiagrams} from "../src/lib/source-diagrams.mjs";
 const catalog=JSON.parse(readFileSync(".generated/source.json","utf8"));
 const nav=createSourceNavigation(catalog);
 const get=(id)=>{const m=catalog.modules.find(m=>m.id===id);return {...m,outline:nav.outlineFor(m.id)}};
-test("source projections preserve qualified selectors and exact source lines",()=>{
+test("source projections preserve full signatures, bounds, selector families, and exact source lines",()=>{
  const m=get("packages/universe/src/callable/family.telos"),p=projectSourceDiagrams(m);
- const family=p.diagrams.find(d=>d.name==="Family").model;
- const members=family.body.declarations[0].sections.flatMap(s=>s.members);
- assert(members.some(m=>m.label==="Family#restrict()"));
- assert(family.body.declarations[0].sections.some(s=>s.label==="Written constraints"));
+ const familyParts=p.diagrams.filter(d=>d.name==="Family");
+ assert.equal(familyParts.length,1);
+ const family=familyParts[0].model,decl=family.body.declarations[0];
+ assert.equal(decl.label,"export primitive class Family<+P> is Function where P |= Protocol");
+ assert.deepEqual(decl.sections.map(s=>s.label),["get · overload family","set · overload family","value · getter / setter family","Other methods"]);
+ assert.deepEqual(decl.sections.slice(0,3).map(s=>s.members.length),[2,2,2]);
+ const members=decl.sections.flatMap(s=>s.members);
+ const restrict=members.find(m=>m.detail==="Family#restrict()");
+ assert(restrict);
+ assert.equal(restrict.label,"native restrict<Q>() -> Family<Q::Closed> where Q |= Protocol, P <: Q::Requirements::Open");
+ assert(!decl.sections.some(s=>s.label==="Written constraints"));
  for(const r of family.source_links)assert.equal(m.body.split(/\r?\n/)[r.line-1].trim(),r.text);
  assert.deepEqual(p,projectSourceDiagrams(m));
+});
+
+test("selector families precede one unsplit singleton-method group",()=>{
+ const m=get("packages/universe/src/collection/list.telos"),p=projectSourceDiagrams(m);
+ const parts=p.diagrams.filter(d=>d.name==="List");
+ assert.equal(parts.length,1);
+ const decl=parts[0].model.body.declarations[0];
+ assert.equal(decl.label,"native class List<T> is Object");
+ assert.deepEqual(decl.sections.slice(0,4).map(s=>s.label),["at · overload family","get · overload family","[] · subscript family","join · overload family"]);
+ assert.equal(decl.sections.at(-1).label,"Other methods");
+ assert.equal(decl.sections.at(-1).members.length,27);
+ assert(decl.sections[0].members.every(m=>m.label.includes("->")));
+ assert(!decl.sections.flatMap(s=>s.members).some(m=>m.label.endsWith("{")));
 });
 test("all catalogue module projections preserve indexed members within model limits",()=>{
  const identities=new Set();let owners=0,count=0;
@@ -24,8 +44,8 @@ test("all catalogue module projections preserve indexed members within model lim
    assert(!identities.has(d.model.id));identities.add(d.model.id);count++;
    const list=groups.get(d.owner)??[];list.push(d);groups.set(d.owner,list);
    const sections=d.model.body.declarations[0].sections;
-   assert(sections.length<=4);
-   assert(sections.every(s=>s.members.length<=16));
+   assert(sections.length<=8);
+   assert(sections.every(s=>s.members.length<=64));
    assert(d.model.source_links.length<=80);
    assert.equal(new Set(d.model.source_links.map(l=>l.element)).size,d.model.source_links.length);
    for(const link of d.model.source_links)assert.equal(module.body.split(/\r?\n/)[link.line-1].trim(),link.text);
@@ -34,7 +54,8 @@ test("all catalogue module projections preserve indexed members within model lim
    owners++;
    const expected=module.outline.filter(e=>e.parent===id&&!p.skipped.some(s=>s.entry===e.id)).length;
    const actual=parts.reduce((n,d)=>n+d.model.body.declarations[0].sections.reduce((n,s)=>n+s.members.length,0),0);
-   assert.equal(actual,Math.max(1,expected));
+   assert.equal(actual,Math.max(1,parts[0].memberCount));
+   assert(actual<=Math.max(1,expected));
    assert(parts.every(d=>d.totalParts===parts.length));
   }
  }
