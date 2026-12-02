@@ -1,7 +1,7 @@
 from .context import (
-  SignatureTypeAuthority,
-  buildSignatureTypeAuthority(_, _, _),
-  signatureTypeElaborationAuthority(_, _, _, _, _),
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
 )
 from .constraint import (
   ConstraintRelationKind,
@@ -46,9 +46,9 @@ from .authority import (
 )
 
 export (
-  SignatureTypeAuthority,
-  buildSignatureTypeAuthority(_, _, _),
-  signatureTypeElaborationAuthority(_, _, _, _, _),
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
   ConstraintRelationKind,
   ConstraintObligationSource,
   constraintSources(_),
