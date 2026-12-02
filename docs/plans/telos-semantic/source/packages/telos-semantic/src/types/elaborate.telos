@@ -9,7 +9,7 @@ from telos_parser import (
   TokenKind,
   TokenIndex,
 )
-from ..identity import PackageId, ModuleId, DeclarationId, SemanticTypeId, TypeParameterId
+from ..identity import DeclarationId, SemanticTypeId, TypeParameterId
 from ..source import ModuleInput
 from ..diagnostic import (
   DiagnosticSeverity,
@@ -18,11 +18,9 @@ from ..diagnostic import (
   SemanticDiagnostic,
 )
 from ..query import AnalysisBlock, Analysis
-from ..workspace_graph import WorkspaceIndex
 from ..workspace_authority import (
   CoreDeclarationRole,
   CoreDeclarationAuthority,
-  WorkspaceAuthority,
 )
 from ..symbol import (
   DeclarationKind,
@@ -59,7 +57,6 @@ from .store import TypeStore
 from .parameter_domain import (
   TypeParameterDomain,
   TypeParameterDomainAuthority,
-  buildTypeParameterDomainAuthority(_, _),
 )
 from .alias import TypeAliasTemplate, TypeAliasTemplateAuthority
 from .substitution import (
@@ -87,23 +84,6 @@ export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
     [],
     CoreDeclarationAuthority([]),
     TypeParameterDomainAuthority([]),
-    TypeAliasTemplateAuthority([]),
-  )
-}
-
-/// Builds the visible-name/core environment for one module from immutable
-/// workspace products.
-export fn workspaceTypeElaborationAuthority(
-  _ workspace: WorkspaceIndex,
-  _ authority: WorkspaceAuthority,
-  _ packageId: PackageId,
-  _ moduleId: ModuleId,
-) -> TypeElaborationAuthority {
-  TypeElaborationAuthority(
-    workspace.bindingsFor(packageId, moduleId),
-    authority.preludeBindings,
-    authority.core,
-    buildTypeParameterDomainAuthority(workspace, authority),
     TypeAliasTemplateAuthority([]),
   )
 }
