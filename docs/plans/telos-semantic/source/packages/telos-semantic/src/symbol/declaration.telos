@@ -36,7 +36,8 @@ export data DeclarationName {
 export data DeclarationSource {
   /// Exact declaration node plus the outer source item carrying attributes.
   Item(_ declaration: ItemId, _ source: ItemId)
-  Member(_ member: MemberId)
+  /// Exact member declaration plus an optional-requirement/source wrapper.
+  Member(_ declaration: MemberId, _ source: MemberId)
   DataVariant(_ owner: ItemId, _ ordinal: Int)
 }
 
@@ -47,6 +48,7 @@ export data DeclarationHead(
   _ publication: DeclarationPublication,
   _ moduleId: ModuleId,
   _ scope: ScopeId,
+  _ owner: Option<DeclarationId>,
   _ typeParameters: List<TypeParameterHead>,
   _ source: DeclarationSource,
   _ span: Span,
