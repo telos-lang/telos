@@ -12,3 +12,4 @@ expose .semantic_constraint_test
 expose .conformance_test
 expose .conformance_proof_test
 expose .witness_test
+expose .analysis_test
