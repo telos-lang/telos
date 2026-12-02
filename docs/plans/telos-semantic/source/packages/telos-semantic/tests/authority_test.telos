@@ -1,0 +1,192 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  DeclarationId,
+  ScopeId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  CanonicalDeclarationLocator,
+  PreludeBindingInput,
+  CoreDeclarationRole,
+  CoreDeclarationInput,
+  WorkspaceAuthorityInput,
+  SymbolNamespace,
+  SymbolTarget,
+  BindingOrigin,
+  ScopeBinding,
+  Scope,
+  Resolution,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildWorkspaceAuthority(_, _),
+  resolveVisible(_, _, _, _, _),
+)
+
+let suite = Suite("telos-semantic.authority")
+
+fn universeSource(_ source: String) -> PackageInput {
+  PackageInput(
+    PackageId(100),
+    "universe",
+    [parseModuleInput(
+      ModuleId(1000),
+      SemanticModuleKind::Package,
+      SemanticModulePath([]),
+      SourceDocument(source),
+    )],
+  )
+}
+
+fn runCanonicalAuthority() -> Unit {
+  const universe = WorkspacePackageInput(
+    universeSource("export class Any"),
+    "universe",
+    WorkspacePackageKind::Universe,
+    [],
+  )
+  const workspace = indexWorkspace([universe])
+  const locator = CanonicalDeclarationLocator(
+    SemanticModulePath([]),
+    "Any",
+  )
+  const authority = buildWorkspaceAuthority(
+    workspace,
+    WorkspaceAuthorityInput(
+      [PreludeBindingInput(
+        "Any",
+        SymbolNamespace::Type,
+        locator,
+      )],
+      [CoreDeclarationInput(
+        CoreDeclarationRole::Any,
+        locator,
+      )],
+    ),
+  )
+
+  if authority.diagnostics.size != 0 or
+    authority.preludeBindings.size != 1 {
+    throw Error("canonical workspace authority formation")
+  }
+
+  const prelude = authority.preludeBindings.at(0)
+  if not (prelude.origin === BindingOrigin::Prelude) {
+    throw Error("prelude binding provenance")
+  }
+
+  const core = authority.core.declaration(CoreDeclarationRole::Any)
+  match (prelude.target, core) {
+    (SymbolTarget::Declaration(preludeId), Some(coreId)) => {
+      if preludeId.raw != coreId.raw {
+        throw Error("prelude and core roles must reuse one declaration identity")
+      }
+    }
+    _ => { throw Error("canonical Any authority identity") }
+  }
+}
+
+suite.case("resolves prelude and core roles to one Universe declaration") || {
+  runCanonicalAuthority()
+}
+
+fn runDeclaredShadowing() -> Unit {
+  const scope = Scope(
+    ScopeId(0),
+    None,
+    [
+      ScopeBinding(
+        "Value",
+        SymbolNamespace::Type,
+        SymbolTarget::Declaration(DeclarationId(1)),
+        BindingOrigin::Imported,
+      ),
+      ScopeBinding(
+        "Value",
+        SymbolNamespace::Type,
+        SymbolTarget::Declaration(DeclarationId(2)),
+        BindingOrigin::Declared,
+      ),
+    ],
+  )
+  const external = [
+    ScopeBinding(
+      "Value",
+      SymbolNamespace::Type,
+      SymbolTarget::Declaration(DeclarationId(3)),
+      BindingOrigin::Imported,
+    ),
+  ]
+  const prelude = [
+    ScopeBinding(
+      "Value",
+      SymbolNamespace::Type,
+      SymbolTarget::Declaration(DeclarationId(4)),
+      BindingOrigin::Prelude,
+    ),
+  ]
+
+  match resolveVisible(
+    scope,
+    external,
+    prelude,
+    "Value",
+    SymbolNamespace::Type,
+  ) {
+    Resolution::Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != 2 {
+        throw Error("declared binding must shadow imports and prelude")
+      }
+    }
+    _ => { throw Error("declared binding resolution") }
+  }
+}
+
+suite.case("applies declared-import-prelude shadowing precedence") || {
+  runDeclaredShadowing()
+}
+
+fn runCanonicalImportDeduplication() -> Unit {
+  const target = SymbolTarget::Declaration(DeclarationId(7))
+  const scope = Scope(
+    ScopeId(1),
+    None,
+    [ScopeBinding(
+      "Shared",
+      SymbolNamespace::Type,
+      target,
+      BindingOrigin::Imported,
+    )],
+  )
+  const external = [ScopeBinding(
+    "Shared",
+    SymbolNamespace::Type,
+    target,
+    BindingOrigin::Imported,
+  )]
+
+  match resolveVisible(
+    scope,
+    external,
+    [],
+    "Shared",
+    SymbolNamespace::Type,
+  ) {
+    Resolution::Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != 7 {
+        throw Error("canonical import target")
+      }
+    }
+    _ => { throw Error("duplicate imports of one target must deduplicate") }
+  }
+}
+
+suite.case("deduplicates identical canonical import targets") || {
+  runCanonicalImportDeduplication()
+}
+
+export suite
