@@ -1,0 +1,116 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  Analysis,
+  SemanticType,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildMemberSignatureAuthority(_, _, _),
+)
+
+let suite = Suite("telos-semantic.member-signature")
+
+fn runTraitAndImplementationMembers() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(5100),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "class State\n" +
+      "trait Context<S> {\n" +
+      "  current(_ session: S) -> S\n" +
+      "}\n" +
+      "class Parser\n" +
+      "impl Context<State> for Parser {\n" +
+      "  current(_ session: State) -> State = session\n" +
+      "}",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(510),
+        "member-signature-fixture",
+        [moduleInput],
+      ),
+      "member_signature_fixture",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const store = TypeStore()
+  const signatures = buildMemberSignatureAuthority(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+  )
+
+  const metrics = signatures.metrics
+  if metrics.totalCount != 2 or
+    metrics.readyCount != 2 or
+    metrics.blockedCount != 0 or
+    metrics.invalidCount != 0 {
+    throw Error("member signature metrics")
+  }
+
+  const declarations = workspace.allDeclarations
+  const traitMember = declarations.at(2)
+  const implementationMember = declarations.at(5)
+
+  match signatures.signature(traitMember.id) {
+    Analysis::Ready(signature) => {
+      match store.get(signature.callable) {
+        SemanticType::Callable(shape) => {
+          if shape.parameters.size != 1 or
+            shape.parameters.at(0).label.isSome or
+            shape.parameters.at(0).parameterType.raw != shape.resultType.raw {
+            throw Error("trait member generic callable")
+          }
+
+          match store.get(shape.resultType) {
+            SemanticType::Parameter(parameter) => {
+              if parameter.raw !=
+                declarations.at(1).typeParameters.at(0).id.raw {
+                throw Error("trait owner generic parameter identity")
+              }
+            }
+            _ => { throw Error("trait member should reference owner parameter") }
+          }
+        }
+        _ => { throw Error("expected trait member callable") }
+      }
+    }
+    _ => { throw Error("trait member signature") }
+  }
+
+  match signatures.signature(implementationMember.id) {
+    Analysis::Ready(signature) => {
+      match store.get(signature.callable) {
+        SemanticType::Callable(shape) => {
+          if shape.parameters.size != 1 or
+            shape.parameters.at(0).parameterType.raw != shape.resultType.raw {
+            throw Error("implementation member callable")
+          }
+        }
+        _ => { throw Error("expected implementation member callable") }
+      }
+    }
+    _ => { throw Error("implementation member signature") }
+  }
+}
+
+suite.case("forms owned trait and implementation behavior signatures") || {
+  runTraitAndImplementationMembers()
+}
+
+export suite
