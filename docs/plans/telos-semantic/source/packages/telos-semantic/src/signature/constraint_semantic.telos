@@ -37,7 +37,7 @@ from ..workspace_graph import (
   WorkspaceIndex,
 )
 from ..workspace_authority import WorkspaceAuthority
-from ..conformance import (
+from ..conformance.trait_ref import (
   TraitRequirementRef,
   formTraitRequirement(_, _, _, _, _, _, _, _, _),
 )
