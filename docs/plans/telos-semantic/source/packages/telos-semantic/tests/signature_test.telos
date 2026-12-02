@@ -1,0 +1,90 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  Analysis,
+  SemanticType,
+  ConstraintRelationKind,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildFunctionSignatureAuthority(_, _, _),
+)
+
+let suite = Suite("telos-semantic.signature")
+
+fn runConstrainedGenericFunction() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(5000),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "trait GrammarContext {}\n" +
+      "fn parse<C>(_ session: C) -> C where C |= GrammarContext = session",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(500),
+        "signature-fixture",
+        [moduleInput],
+      ),
+      "signature_fixture",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const store = TypeStore()
+  const signatures = buildFunctionSignatureAuthority(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+  )
+  const declarations = workspace.packages.at(0).index.declarations
+  const functionDeclaration = declarations.at(1)
+
+  if signatures.entries.size != 1 or signatures.readyCount != 1 {
+    throw Error("function signature inventory")
+  }
+
+  match signatures.signature(functionDeclaration.id) {
+    Analysis::Ready(signature) => {
+      match store.get(signature.callable) {
+        SemanticType::Callable(shape) => {
+          if shape.parameters.size != 1 or
+            shape.parameters.at(0).label.isSome or
+            shape.parameters.at(0).parameterType.raw != shape.resultType.raw {
+            throw Error("generic callable signature")
+          }
+        }
+        _ => { throw Error("expected canonical callable signature") }
+      }
+
+      if signature.constraints.size != 1 or
+        not (
+          signature.constraints.at(0).relation ===
+            ConstraintRelationKind::Conformance
+        ) or
+        signature.constraints.at(0).terms.size != 1 {
+        throw Error("where-clause obligation source")
+      }
+    }
+
+    _ => { throw Error("constrained function signature formation") }
+  }
+}
+
+suite.case("forms callables while retaining conformance obligations") || {
+  runConstrainedGenericFunction()
+}
+
+export suite
