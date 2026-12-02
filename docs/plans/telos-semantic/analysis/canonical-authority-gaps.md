@@ -1,43 +1,57 @@
-# Canonical authority correctness gaps
+# Current implementation gaps
 
-This file records design defects or deliberately blocked behavior that must be resolved before the staged package is semantically complete.
+This file records deliberate incompleteness after the canonical-authority, alias, hierarchy, member-index and declaration-signature slices.
 
-## G001 — Generic Type classification is still spelling-based
+## G001 — Current 48-file state lacks executed verification
 
-Current declaration indexing classifies T: Type as ProperType by reading token text and comparing it with Type. This is inconsistent with canonical authority.
+The last executed parser audit covered an earlier 30-file state. Current GitHub changes have only structural source review and no CI/workflow result.
 
-Required correction: declaration indexing preserves constraint syntax/provenance only. A later parameter-domain query locates the owner module, resolves the classifier through normal visible-name authority, compares the target with CoreDeclarationRole::TypeClassifier, and publishes a semantic parameter-domain product. Only that product may authorize ordinary proper-type application.
+Required when command execution is available:
 
-Until then, generic application support based on ProperType is provisional.
+1. parser syntax audit over every staged Telos file;
+2. semantic `archon check` after reconciling the stale Universe artifact/schema;
+3. staged runtime tests;
+4. deterministic repeated workspace/index/signature fixtures;
+5. real parser-corpus stress metrics.
 
-## G002 — Unit and default FieldKey authority are not consumed
+## G002 — Production workspace adapter is missing
 
-Core roles for Unit, Symbol, String, Int and Bool can be resolved, but type formation does not yet use them. Next steps are zero tuple -> canonical Unit and open-record default key domain -> canonical Symbol | String | Int | Bool, with no spelling fallback.
+Pure semantic inputs now model package source, dependency aliases, Universe designation and canonical authority. The adapter from the actual Archon/telos-modules project graph is still required.
 
-## G003 — External public-surface propagation is incomplete
+It must provide deterministic package/module identity, parsed modules, dependency alias mapping, canonical Universe selection, prelude locators and core-role locators without leaking filesystem spelling into semantic identity.
 
-External selective and whole imports are represented. External reexport/expose and selector-qualified selections remain unsupported. These must be implemented as required by parser/http/ecom corpus sources.
+## G003 — Constraint targets are source anchors only
 
-## G004 — Workspace module IDs are adapter-supplied
+`ConstraintObligationSource` preserves subject/relation/term `TypeId` values, but there is no semantic target product yet.
 
-The workspace validates global ModuleId uniqueness but does not allocate IDs itself. The production adapter must allocate deterministic workspace-generation IDs or the model must move to composite/stable module identity.
+Required next:
 
-## G005 — Dense IDs are not cross-generation fingerprints
+- canonical subject type;
+- trait/protocol requirement identity distinct from proper types;
+- classifier/static targets;
+- subtype/equivalence type targets;
+- blocked/invalid target formation separate from proof.
 
-Canonical type structural keys currently contain dense declaration IDs. That is valid inside one deterministic generation but not as a persistent incremental fingerprint. C6 needs stable source-derived keys while retaining dense IDs for efficient in-generation storage.
+## G004 — Trait conformance is not proved
 
-## G006 — Prelude/core adapter is not wired to compiler metadata
+`where C |= GrammarContext` can be retained but not discharged. Implementation declarations are indexed, including owned methods, but no conformance candidate selection/coherence/witness authority exists.
 
-WorkspaceAuthorityInput is policy-neutral. The adapter from the current compiler's Universe source catalog, curated prelude policy and typing builtins still needs implementation.
+## G005 — Nested data members are not indexed
 
-## G007 — Type aliases remain blocked
+`Member::NestedData` is deliberately skipped by the owned-member index. It needs nominal ownership and specialization semantics, not a generic Member head.
 
-A resolved DeclarationKind::Type currently blocks type elaboration. Large-package analysis requires guarded alias expansion, recursive-cycle policy, source identity retention and non-duplicating representation.
+## G006 — Storage and type-member signatures are blocked
 
-## G008 — Generic superclass templates remain blocked
+Member signature formation currently handles behavior members. Storage declarations, type members and nested data need dedicated products.
 
-Child<T> is Base<T> is intentionally blocked because substitution/template authority is not implemented. Substitution must be reusable by aliases, hierarchy, conformance and inference rather than embedded ad hoc in the relation engine.
+## G007 — External publication is incomplete
 
-## G009 — Current 34-file GitHub state has no executed verification
+External selective/whole imports work. External reexport/expose and selector-qualified selections remain unsupported and must be implemented according to actual corpus demand.
 
-The last executed parser audit predates workspace authority. GitHub-side work has received structural review only, and the latest commits have no CI status. When command execution is available, rerun the full parser audit, reconcile the stale Universe artifact before archon check, run staged tests, repeat determinism fixtures, and collect package-corpus indexing metrics.
+## G008 — Stable cross-generation identity is unresolved
+
+Dense semantic IDs are generation-local. C6 persistent fingerprints/artifacts need source-derived stable keys while retaining dense IDs for efficient in-generation storage.
+
+## G009 — Pack/static-domain completion remains open
+
+Pack binders, static-value generic application, projections, computed row keys and pack-aware callable relations remain blocked. These should be driven by parser/http/ecom stress evidence rather than implemented speculatively.
