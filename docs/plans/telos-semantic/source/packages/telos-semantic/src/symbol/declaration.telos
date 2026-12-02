@@ -26,6 +26,12 @@ export data DeclarationPublication {
   Exported
 }
 
+export data DeclarationRequirement {
+  None
+  Required
+  Optional
+}
+
 /// Anonymous declarations are first-class and never receive fabricated names.
 export data DeclarationName {
   Named(_ value: String)
@@ -49,6 +55,7 @@ export data DeclarationHead(
   _ moduleId: ModuleId,
   _ scope: ScopeId,
   _ owner: Option<DeclarationId>,
+  _ requirement: DeclarationRequirement,
   _ typeParameters: List<TypeParameterHead>,
   _ source: DeclarationSource,
   _ span: Span,
