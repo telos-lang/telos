@@ -809,6 +809,23 @@ class Probe<T, S> {
                 panic!("expected symbol");
             };
             assert_eq!(projector.values.get_symbol(*sym).unwrap(), expected_names[i]);
+
+            // Variant shapes retain the constructor's positional/labeled
+            // coordinate distinction rather than flattening both into positions.
+            let telos_semantic::static_value::StaticValueData::Variant(shape_id) = *projector.values.get(data.components[1].1).unwrap() else {
+                panic!("expected ProductShape variant");
+            };
+            let shape = projector.values.get_variant(shape_id).unwrap();
+            let telos_semantic::static_value::StaticValueData::Data(ordered_id) = *projector.values.get(shape.fields[0].1).unwrap() else {
+                panic!("expected OrderedShape data");
+            };
+            let ordered = projector.values.get_data(ordered_id).unwrap();
+            let telos_semantic::static_value::StaticValueData::Pack(entries_id) = *projector.values.get(ordered.components[0].1).unwrap() else {
+                panic!("expected entries pack");
+            };
+            let (_, entries) = projector.values.get_pack(entries_id).unwrap();
+            assert_eq!(entries.positionals.len(), usize::from(i == 1));
+            assert_eq!(entries.labeled_values.len(), usize::from(i == 2));
         }
     }
 

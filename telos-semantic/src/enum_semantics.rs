@@ -53,6 +53,13 @@ pub struct VariantFieldSemantic {
     pub source: Option<SemanticSourceSpan>,
 }
 
+impl VariantFieldSemantic {
+    /// A slot-only field participates in storage but never decomposition.
+    pub fn is_projectable(&self) -> bool {
+        !self.local_name.starts_with('_')
+    }
+}
+
 /// Formal constructor parameter corresponding to a variant payload field.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VariantConstructorParameter {
@@ -93,6 +100,31 @@ pub struct VariantInfo {
 }
 
 impl VariantInfo {
+    /// Observable payload coordinates, retaining the physical declaration index.
+    /// This is the structural slot-only filter, not a viewer authorization check.
+    pub fn projected_fields(&self) -> impl Iterator<Item = (usize, &VariantFieldSemantic)> {
+        self.fields.iter().enumerate().filter(|(_, field)| field.is_projectable())
+    }
+
+    /// Selector of the observable payload, independent of construction arity.
+    /// Callers must separately establish name and payload visibility.
+    pub fn projected_selector(&self) -> Result<telos_common::selector::Selector, telos_common::selector::SelectorError> {
+        use telos_common::selector::{Selector, SelectorSlot};
+        if self.is_singleton() {
+            return Ok(self.id.selector.clone());
+        }
+        Selector::new(
+            self.id.selector.base.clone(),
+            self.id.selector.kind,
+            self.projected_fields()
+                .map(|(_, field)| match &field.external_label {
+                    Some(label) => SelectorSlot::Label(label.to_string()),
+                    None => SelectorSlot::Positional,
+                })
+                .collect(),
+        )
+    }
+
     pub(crate) fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
         let mut fields = allocations.vector(self.fields.len())?;
         for field in self.fields.iter() {

@@ -1312,14 +1312,26 @@ fn structural_conformance_observes_declared_contract_not_body_certification() {
         let original_signature = *initial_signature.get_or_insert(signature_fingerprint);
         if validation == ReturnContractValidation::Refuted {
             assert_ne!(original_signature, signature_fingerprint);
-            assert!(output.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch));
+            assert!(
+                output
+                    .snapshot
+                    .all_diagnostics()
+                    .any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch)
+            );
         } else {
             assert_eq!(original_signature, signature_fingerprint);
         }
         let edges = session.db().index().dependencies_of(&plan_key).expect("plan observations");
-        assert!(edges.iter().any(|edge| edge.dependency == contract_key
-            && edge.observed_fingerprint == contract_fingerprint), "candidate contract must be observed");
-        assert!(!edges.iter().any(|edge| matches!(&edge.dependency, QueryKey::CallableSignature(_))), "structural plan must not observe effective signatures");
+        assert!(
+            edges
+                .iter()
+                .any(|edge| edge.dependency == contract_key && edge.observed_fingerprint == contract_fingerprint),
+            "candidate contract must be observed"
+        );
+        assert!(
+            !edges.iter().any(|edge| matches!(&edge.dependency, QueryKey::CallableSignature(_))),
+            "structural plan must not observe effective signatures"
+        );
 
         // Even established body evidence cannot fill an absent declared result.
         let required = plan.requirement_views.values().next().expect("requirement");
@@ -2041,7 +2053,10 @@ fn incremental_conformance_body_and_unrelated_edits_preserve_evidence_fingerprin
         .iter()
         .find_map(|(callable, analysis)| (callable.conformance_owner() == Some(&first_impl)).then_some(analysis.clone()))
         .expect("v1 witness body");
-    let witness = first.snapshot.callable_signatures.iter()
+    let witness = first
+        .snapshot
+        .callable_signatures
+        .iter()
         .find_map(|(callable, _)| (callable.conformance_owner() == Some(&first_impl)).then_some(callable.clone()))
         .expect("explicit witness callable");
     let plan_key = QueryKey::ConformanceDispatch(first_head.clone());
@@ -2575,18 +2590,21 @@ impl User {
     let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
     let definition_key = QueryKey::CallableDefinition(callable);
     let signature_dependencies = session.db().index().dependencies_of(&signature_key);
-    assert!(signature_dependencies.is_some_and(|edges| {
-        edges.len() == 1 && edges[0].dependency == contract_key
-            && Some(edges[0].observed_fingerprint) == session.db().ready_product_fingerprint(&contract_key)
-    }), "the effective signature must observe the canonical declaration contract: {signature_dependencies:?}");
+    assert!(
+        signature_dependencies.is_some_and(|edges| {
+            edges.len() == 1
+                && edges[0].dependency == contract_key
+                && Some(edges[0].observed_fingerprint) == session.db().ready_product_fingerprint(&contract_key)
+        }),
+        "the effective signature must observe the canonical declaration contract: {signature_dependencies:?}"
+    );
 
     let dependencies = session.db().index().dependencies_of(&contract_key);
     assert!(
         dependencies.is_some_and(|dependencies| {
-            dependencies.iter().any(|edge| {
-                edge.dependency == definition_key
-                    && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&definition_key)
-            })
+            dependencies
+                .iter()
+                .any(|edge| edge.dependency == definition_key && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&definition_key))
                 && dependencies.iter().any(|edge| {
                     edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "AcceptedKey"))
                         && Some(edge.observed_fingerprint) == session.db().ready_product_fingerprint(&edge.dependency)
@@ -2642,7 +2660,11 @@ fn impl_body_only_edit_preserves_surface_and_reuses_unaffected_callable() {
     let first_surface = surface_fingerprint(&first, &owner("User"));
     let first_signature = first.snapshot.callable_signatures.get(&callable).expect("impl signature").clone();
     let signature_key = QueryKey::CallableSignature(callable.clone());
-    let signature_revision = session.db().query_state(&signature_key).and_then(|state| state.revision()).expect("initial signature computation");
+    let signature_revision = session
+        .db()
+        .query_state(&signature_key)
+        .and_then(|state| state.revision())
+        .expect("initial signature computation");
     let first_analysis = first.snapshot.callable_analyses.get(&callable).cloned().expect("impl body");
 
     let second = session
@@ -2677,9 +2699,19 @@ fn impl_body_only_edit_preserves_surface_and_reuses_unaffected_callable() {
         second.snapshot.callable_analyses.get(&callable).expect("refreshed impl body")
     ));
     assert!(session.db().is_current(&signature_key), "current signature authority");
-    assert_eq!(session.db().query_state(&signature_key).and_then(|state| state.revision()), Some(signature_revision));
-    assert!(!second.recomputed_queries.contains(&signature_key), "source-only signature refresh must not execute signature semantics");
-    let db_signature = session.db().product(&signature_key).and_then(|product| product.as_callable_signature()).expect("current DB signature");
+    assert_eq!(
+        session.db().query_state(&signature_key).and_then(|state| state.revision()),
+        Some(signature_revision)
+    );
+    assert!(
+        !second.recomputed_queries.contains(&signature_key),
+        "source-only signature refresh must not execute signature semantics"
+    );
+    let db_signature = session
+        .db()
+        .product(&signature_key)
+        .and_then(|product| product.as_callable_signature())
+        .expect("current DB signature");
     assert_eq!(db_signature.as_ref(), second_signature, "the canonical query must own refreshed provenance");
     assert!(second.stats.callable_signatures_reused > 0, "signature product should remain reusable");
 }

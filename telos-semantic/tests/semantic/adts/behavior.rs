@@ -133,7 +133,8 @@ impl Shape::Circle { describe() -> String { "second" } }
     let second_impl = case.source.rfind("impl Shape::Circle").unwrap();
     assert!(definition.contract.source.as_ref().expect("source provenance").range.start < second_impl);
 
-    let members = snapshot.dispatch
+    let members = snapshot
+        .dispatch
         .get_conditional_members(&InherentImplTarget::ExactEnumCase(variant))
         .expect("admitted case dispatch members");
     assert_eq!(members.members.len(), 1);

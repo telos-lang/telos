@@ -310,6 +310,30 @@ impl Heap {
         }
     }
 
+    /// Returns the internal bounded builder payload only for its nominal kind.
+    pub(crate) fn as_bounded_storage(&self, id: ObjRef) -> Option<&super::BufferObject> {
+        match self.objects.get(id) {
+            Some(Object::BoundedStorage(storage)) => Some(storage),
+            _ => None,
+        }
+    }
+
+    /// Borrows the validated private bounded builder for a mechanical edit.
+    pub(crate) fn bounded_storage_mut(&mut self, id: ObjRef) -> &mut super::BufferObject {
+        match self.get_mut(id) {
+            Object::BoundedStorage(storage) => storage,
+            _ => panic!("ObjRef {id:?} is not BoundedStorage"),
+        }
+    }
+
+    /// Returns the immutable payload only for the FrozenStorage nominal kind.
+    pub(crate) fn as_frozen_storage(&self, id: ObjRef) -> Option<&super::VectorObject> {
+        match self.objects.get(id) {
+            Some(Object::FrozenStorage(storage)) => Some(storage),
+            _ => None,
+        }
+    }
+
     /// Borrows immutable Vector storage. Panics only for an invalid internal handle.
     pub fn vector(&self, id: ObjRef) -> &super::VectorObject {
         match self.get(id) {

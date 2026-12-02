@@ -87,10 +87,16 @@ trait Display {
     let surface_key = telos_semantic::db::QueryKey::TraitSurface(declaration.clone());
     let body_key = telos_semantic::db::QueryKey::CallableBody(fallback.clone());
     let unrelated_key = telos_semantic::db::QueryKey::CallableBody(unrelated.clone());
-    let unrelated_revision = session.db().query_state(&unrelated_key).and_then(|state| state.revision()).expect("initial default computation revision");
+    let unrelated_revision = session
+        .db()
+        .query_state(&unrelated_key)
+        .and_then(|state| state.revision())
+        .expect("initial default computation revision");
     let unrelated_fingerprint = session.db().ready_product_fingerprint(&unrelated_key).expect("initial unrelated fingerprint");
     let unrelated_before = first.snapshot.callable_analyses.get(&unrelated).expect("initial unrelated default");
-    let unrelated_expression = unrelated_before.expressions.values()
+    let unrelated_expression = unrelated_before
+        .expressions
+        .values()
         .find(|expression| source_a.get(expression.range.start..expression.range.end) == Some("1"))
         .expect("initial unrelated expression");
     let old_range = unrelated_expression.range;
@@ -122,19 +128,21 @@ trait Display {
         "body-only edit must preserve the complete trait contract fingerprint",
     );
     assert!(
-        second
-            .recomputed
-            .contains(&telos_semantic::db::QueryKey::CallableBody(fallback.clone())),
+        second.recomputed.contains(&telos_semantic::db::QueryKey::CallableBody(fallback.clone())),
         "changed default body must execute its semantic provider"
     );
     assert!(
-        !second
-            .recomputed
-            .contains(&telos_semantic::db::QueryKey::CallableBody(unrelated.clone())),
+        !second.recomputed.contains(&telos_semantic::db::QueryKey::CallableBody(unrelated.clone())),
         "unrelated default must remain semantically reusable"
     );
-    assert!(!second.recomputed_queries.contains(&unrelated_key), "no body provider execution for a source-only relocation");
-    assert_eq!(session.db().query_state(&unrelated_key).and_then(|state| state.revision()), Some(unrelated_revision));
+    assert!(
+        !second.recomputed_queries.contains(&unrelated_key),
+        "no body provider execution for a source-only relocation"
+    );
+    assert_eq!(
+        session.db().query_state(&unrelated_key).and_then(|state| state.revision()),
+        Some(unrelated_revision)
+    );
     assert_eq!(session.db().ready_product_fingerprint(&unrelated_key), Some(unrelated_fingerprint));
     assert!(session.db().is_current(&unrelated_key));
     let unrelated_after = second.snapshot.callable_analyses.get(&unrelated).expect("current unrelated default");
@@ -142,13 +150,20 @@ trait Display {
     assert_eq!(current_expression.range.start + 4, old_range.start);
     assert_eq!(current_expression.range.end + 4, old_range.end);
     assert_eq!(source_b.get(current_expression.range.start..current_expression.range.end), Some("1"));
-    assert_eq!(unrelated_before.expressions.get(&unrelated_expression.id).unwrap().range, old_range, "old snapshot must remain immutable");
+    assert_eq!(
+        unrelated_before.expressions.get(&unrelated_expression.id).unwrap().range,
+        old_range,
+        "old snapshot must remain immutable"
+    );
 
     let third = session.update(input(module, source_a, 3)).expect("reverse source relocation");
     assert!(!third.recomputed_queries.contains(&unrelated_key));
     let restored = third.snapshot.callable_analyses.get(&unrelated).expect("restored default");
     assert_eq!(restored.expressions.get(&unrelated_expression.id).unwrap().range, old_range);
-    assert_eq!(session.db().query_state(&unrelated_key).and_then(|state| state.revision()), Some(unrelated_revision));
+    assert_eq!(
+        session.db().query_state(&unrelated_key).and_then(|state| state.revision()),
+        Some(unrelated_revision)
+    );
 }
 
 #[test]
@@ -181,7 +196,11 @@ fn trait_default_return_validation_tracks_body_and_preserves_trait_contract() {
             .expect("trait default validation update");
         let analysis = update.snapshot.callable_analyses.get(&fallback).expect("default body");
         let signature = update.snapshot.callable_signatures.get(&fallback).expect("default signature");
-        let published = session.db().product(&signature_key).and_then(|product| product.as_callable_signature()).expect("DB signature");
+        let published = session
+            .db()
+            .product(&signature_key)
+            .and_then(|product| product.as_callable_signature())
+            .expect("DB signature");
         let surface = update.snapshot.trait_surfaces.get(&declaration).expect("trait surface");
         let member = surface.get_by_selector(&fallback.selector, fallback.side).expect("trait default contract");
         assert_eq!(analysis.return_validation, expected);
@@ -197,7 +216,10 @@ fn trait_default_return_validation_tracks_body_and_preserves_trait_contract() {
         assert_eq!(*stable_fingerprints.get_or_insert(fingerprints), fingerprints);
         assert!(session.db().is_current(&signature_key));
         assert_eq!(
-            update.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+            update
+                .snapshot
+                .all_diagnostics()
+                .any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
             expected == ReturnContractValidation::Refuted
         );
     }
@@ -233,18 +255,30 @@ impl Contract for Subject { foo() -> Int { self.value } }
             .iter()
             .any(|edge| edge.dependency == surface_key && edge.observed_fingerprint == first_surface_fingerprint)
     }));
-    let witness = first.snapshot.callable_definitions.values()
-        .find(|definition| matches!(
-            &definition.origin,
-            telos_semantic::impls::CallableDefinitionOrigin::ConformanceWitness(owner) if owner == &impl_id.source_impl
-        ))
+    let witness = first
+        .snapshot
+        .callable_definitions
+        .values()
+        .find(|definition| {
+            matches!(
+                &definition.origin,
+                telos_semantic::impls::CallableDefinitionOrigin::ConformanceWitness(owner) if owner == &impl_id.source_impl
+            )
+        })
         .expect("initial admitted witness");
     let witness_definition_key = QueryKey::CallableDefinition(witness.callable.clone());
-    let witness_fingerprint = session.db().ready_product_fingerprint(&witness_definition_key)
+    let witness_fingerprint = session
+        .db()
+        .ready_product_fingerprint(&witness_definition_key)
         .expect("canonical admitted witness definition");
-    assert!(session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
-        edges.iter().any(|edge| edge.dependency == witness_definition_key && edge.observed_fingerprint == witness_fingerprint)
-    }), "plan must observe its admitted witness definition");
+    assert!(
+        session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
+            edges
+                .iter()
+                .any(|edge| edge.dependency == witness_definition_key && edge.observed_fingerprint == witness_fingerprint)
+        }),
+        "plan must observe its admitted witness definition"
+    );
 
     let second = session
         .update_with_budget_and_cancel(
@@ -323,13 +357,19 @@ impl Contract for Subject { foo() -> Int { self.value } }
     assert!(session.db().product(&QueryKey::CallableSignature(stale_witness.clone())).is_none());
     assert!(session.db().product(&QueryKey::CallableBody(stale_witness.clone())).is_none());
     assert!(
-        session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
-            edges.iter().all(|edge| edge.dependency != witness_definition_key)
-        }),
+        session
+            .db()
+            .index()
+            .dependencies_of(&dispatch_key)
+            .is_some_and(|edges| { edges.iter().all(|edge| edge.dependency != witness_definition_key) }),
         "replacement plan must not retain the retired witness definition edge"
     );
     assert_eq!(
-        second.snapshot.all_diagnostics().filter(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete).count(),
+        second
+            .snapshot
+            .all_diagnostics()
+            .filter(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete)
+            .count(),
         1,
         "only the settled incomplete conformance diagnostic may be published"
     );
@@ -346,26 +386,26 @@ impl Contract for Subject { foo() -> Int { self.value } }
     let diagnostic_owners = session.db().current_query_diagnostics();
     assert!(
         diagnostic_owners.get(&dispatch_key).is_some_and(|diagnostics| {
-            diagnostics.iter().any(|diagnostic| {
-                diagnostic.code
-                    == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete
-            })
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete)
         }),
         "ConformanceDispatch must own the incomplete-conformance diagnostic"
     );
     assert!(
         diagnostic_owners.iter().all(|(key, diagnostics)| {
             key == &dispatch_key
-                || diagnostics.iter().all(|diagnostic| {
-                    diagnostic.code
-                        != telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete
-                })
+                || diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.code != telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete)
         }),
         "no aggregate or sibling query may become a second owner of this diagnostic"
     );
 
     let mut cold = SemanticWorkspaceSession::new();
-    let cold_result = cold.update(input(module.clone(), &source_class, 1)).expect("semantic test update should succeed");
+    let cold_result = cold
+        .update(input(module.clone(), &source_class, 1))
+        .expect("semantic test update should succeed");
     let cold_plan = cold_result.snapshot.conformance_witness_plans.get(impl_id).expect("cold conformance plan");
     assert_eq!(
         second_plan.fingerprint, cold_plan.fingerprint,
@@ -383,8 +423,7 @@ impl Contract for Subject { foo() -> Int { self.value } }
         !recovered
             .snapshot
             .all_diagnostics()
-            .any(|diagnostic| diagnostic.code
-                == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete),
+            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete),
         "restoring the matching requirement must retire the incomplete diagnostic"
     );
     let recovered_product = session
@@ -393,10 +432,10 @@ impl Contract for Subject { foo() -> Int { self.value } }
         .and_then(|product| product.as_conformance_dispatch())
         .expect("recovered conformance dispatch product");
     assert!(
-        recovered_product.diagnostics.iter().all(|diagnostic| {
-            diagnostic.code
-                != telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete
-        }),
+        recovered_product
+            .diagnostics
+            .iter()
+            .all(|diagnostic| { diagnostic.code != telos_semantic::diagnostic::DiagnosticCode::ImplConformanceIncomplete }),
         "the exact semantic owner must retire its obsolete diagnostic"
     );
 }
@@ -493,9 +532,7 @@ fn class_side_requirement_edit_rebuilds_reused_conformance_module() {
     assert!(second.snapshot.callable_signatures.get(&stale_witness).is_none());
     assert!(!second.snapshot.callable_analyses.contains_key(&stale_witness));
     assert!(
-        second
-            .recomputed
-            .contains(&telos_semantic::db::QueryKey::CallableBody(caller.clone())),
+        second.recomputed.contains(&telos_semantic::db::QueryKey::CallableBody(caller.clone())),
         "witness retirement must execute dependent client analysis"
     );
 
@@ -582,14 +619,8 @@ impl Contract for Bad {}
 class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
 "#;
     let source_int = source_string
-        .replace(
-            "value() -> String { \"text\" }",
-            "value() -> Int { 1 }",
-        )
-        .replace(
-            "value() -> String { \"witness\" }",
-            "value() -> Int { 1 }",
-        );
+        .replace("value() -> String { \"text\" }", "value() -> Int { 1 }")
+        .replace("value() -> String { \"witness\" }", "value() -> Int { 1 }");
     assert_ne!(source_string, source_int);
 
     let source_same_result = source_string.replace("\"text\"", "\"other text\"");
@@ -739,10 +770,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
         "conformance projection must consume the canonical requirement result"
     );
     assert_eq!(
-        first_good_plan.requirement_views[&value_requirement]
-            .signature
-            .declared_return
-            .canonical_type(),
+        first_good_plan.requirement_views[&value_requirement].signature.declared_return.canonical_type(),
         Some(string_type),
         "the witness plan must preserve the requirement's declared contract",
     );
@@ -789,7 +817,10 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
     let first_plan = first.snapshot.conformance_witness_plans.get(&good_impl).expect("initial Good plan");
     let first_plan_state = session.db().query_state(&dispatch_key).expect("published plan query");
     assert_eq!(first_plan_state.product_fingerprint(), Some(first_plan.fingerprint));
-    let contract_fingerprint = session.db().ready_product_fingerprint(&contract_key).expect("published requirement declaration contract");
+    let contract_fingerprint = session
+        .db()
+        .ready_product_fingerprint(&contract_key)
+        .expect("published requirement declaration contract");
     assert!(session.db().index().dependencies_of(&dispatch_key).is_some_and(|edges| {
         edges
             .iter()
@@ -855,10 +886,7 @@ class Caller { invoke(_ value: Good) -> Dynamic { value.value() } }
     let third_text_plan = third.snapshot.conformance_witness_plans.get(&text_impl).expect("updated Text plan");
     let third_bad_plan = third.snapshot.conformance_witness_plans.get(&bad_impl).expect("updated Bad plan");
     let third_stable_plan = third.snapshot.conformance_witness_plans.get(&stable_impl).expect("unaffected Stable plan");
-    assert!(
-        !Arc::ptr_eq(second_good_plan, third_good_plan),
-        "changed requirement result replaces the plan"
-    );
+    assert!(!Arc::ptr_eq(second_good_plan, third_good_plan), "changed requirement result replaces the plan");
     assert_ne!(second_good_plan.fingerprint, third_good_plan.fingerprint);
     assert!(matches!(third_good_plan.completeness, ConformanceCompleteness::Complete));
     assert!(matches!(third_text_plan.completeness, ConformanceCompleteness::Complete));

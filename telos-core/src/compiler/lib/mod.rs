@@ -325,30 +325,39 @@ impl<'vm> Compiler<'vm> {
         let Some(lowering) = self.lowering() else {
             return false;
         };
-        lowering.trait_requirement_invocations.iter().any(|(site, spec)| {
-            site.range == range
-                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
-                && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
-        }) || lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
-            site.range == range
-                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
-                && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
-        }) || lowering.trait_invocations.iter().any(|(site, spec)| {
-            site.range == range
-                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
-                && spec.selection.requirement.side == telos_semantic::identity::DispatchSide::Class
-        }) || lowering.conditional_invocations.iter().any(|(site, spec)| {
-            site.range == range
-                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
-                && spec.side == telos_semantic::identity::DispatchSide::Class
-        }) || lowering.associated.iter().any(|(site, spec)| {
-            site.range == range
-                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
-                && matches!(spec, crate::modules::semantic_lowering::AssociatedLoweringSpec::InvokeResolvedAssociated {
+        let site = interpolation_site.map_or_else(
+            || crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range),
+            crate::modules::semantic_lowering::CallEnvironmentSite::interpolation,
+        );
+        lowering.class_side_type_form_calls.contains(&site)
+            || lowering.trait_requirement_invocations.iter().any(|(site, spec)| {
+                site.range == range
+                    && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                    && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
+            })
+            || lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
+                site.range == range
+                    && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                    && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
+            })
+            || lowering.trait_invocations.iter().any(|(site, spec)| {
+                site.range == range
+                    && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                    && spec.selection.requirement.side == telos_semantic::identity::DispatchSide::Class
+            })
+            || lowering.conditional_invocations.iter().any(|(site, spec)| {
+                site.range == range
+                    && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                    && spec.side == telos_semantic::identity::DispatchSide::Class
+            })
+            || lowering.associated.iter().any(|(site, spec)| {
+                site.range == range
+                    && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                    && matches!(spec, crate::modules::semantic_lowering::AssociatedLoweringSpec::InvokeResolvedAssociated {
                     target: crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. },
                     ..
                 } if callable.side == telos_semantic::identity::DispatchSide::Class)
-        })
+            })
     }
 
     /// Bootstrap-owned Universe modules may spell implementation
@@ -457,6 +466,22 @@ impl<'vm> Compiler<'vm> {
         let own_key = self.class_key(name);
         if self.vm.field_layouts.contains_key(&own_key) || self.vm.classes.contains_key(&own_key) {
             return Some(own_key);
+        }
+        // Resolve selected imports by their finalized binding, including aliases.
+        // A declaration in another module must never be looked up by leaf name.
+        if let Some(index) = self.linked_binding(name) {
+            if let Some(crate::modules::RuntimeLinkedRead::Binding(binding)) = self.vm.heap.module(self.module).linked_reads.get(index.0 as usize) {
+                let owner = self.vm.heap.module(binding.module);
+                let target_name = owner
+                    .name_to_slot
+                    .iter()
+                    .find_map(|(symbol, slot)| (*slot == usize::from(binding.slot)).then_some(*symbol))?;
+                let key = ClassKey {
+                    module: binding.module,
+                    name: target_name,
+                };
+                return (self.vm.field_layouts.contains_key(&key) || self.vm.classes.contains_key(&key)).then_some(key);
+            }
         }
         if let Some(binding) = self
             .vm
@@ -907,7 +932,7 @@ impl<'vm> Compiler<'vm> {
 
         fn collect_pattern(pattern: &telos_ast::ast::Pattern, out: &mut Vec<String>) {
             match pattern {
-                telos_ast::ast::Pattern::Name { name, .. } => out.push(name.clone()),
+                telos_ast::ast::Pattern::Name { name, .. } | telos_ast::ast::Pattern::TypeTest { name, .. } => out.push(name.clone()),
                 telos_ast::ast::Pattern::Tuple { entries, .. } => {
                     for entry in entries {
                         match entry {
@@ -925,6 +950,7 @@ impl<'vm> Compiler<'vm> {
                         collect_pattern(rest, out);
                     }
                 }
+                telos_ast::ast::Pattern::QualifiedProduct { shape, .. } => collect_pattern(shape, out),
                 telos_ast::ast::Pattern::Variant(variant_pat) => match &variant_pat.mode {
                     telos_ast::ast::VariantPatternMode::ExactCall { arguments } => {
                         for arg in arguments {

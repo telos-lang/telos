@@ -195,6 +195,7 @@ fn fingerprint_test_static_family_application(target: InvocationTargetId) -> Fam
     FamilyApplicationResolution {
         family_type: TypeId(1),
         kind: FamilyApplicationKind::Associated,
+        selector: None,
         selection: FamilyApplicationSelection::Static {
             operation: FamilyOperationShape::getter(),
             target: Some(target),
@@ -208,6 +209,7 @@ fn fingerprint_test_dynamic_family_application(target: InvocationTargetId) -> Fa
     FamilyApplicationResolution {
         family_type: TypeId(1),
         kind: FamilyApplicationKind::Associated,
+        selector: None,
         selection: FamilyApplicationSelection::Dynamic {
             candidates: vec![FamilyApplicationCandidate {
                 operation: FamilyOperationShape::getter(),
@@ -885,6 +887,32 @@ fn callable_body_product_includes_family_application_target() {
         panic!("fixture is static");
     };
     *target = Some(fingerprint_test_target("TargetB"));
+
+    assert_ne!(
+        callable_body_product_fingerprint(&left, &telos_semantic::types::store::TypeStore::new()),
+        callable_body_product_fingerprint(&right, &telos_semantic::types::store::TypeStore::new())
+    );
+}
+
+#[test]
+fn callable_body_product_includes_family_application_exact_selector() {
+    let expression_id = fingerprint_test_expression();
+    let mut left = callable_analysis();
+    Arc::make_mut(&mut left.family_applications)
+        .insert_source(expression_id, fingerprint_test_static_family_application(fingerprint_test_target("Target")))
+        .expect("source analysis map");
+    Arc::make_mut(&mut left.family_applications)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("family application")
+        .selector = Some(Selector::getter("first").unwrap());
+
+    let mut right = left.clone();
+    Arc::make_mut(&mut right.family_applications)
+        .get_source_mut(&expression_id)
+        .expect("source analysis map")
+        .expect("family application")
+        .selector = Some(Selector::getter("second").unwrap());
 
     assert_ne!(
         callable_body_product_fingerprint(&left, &telos_semantic::types::store::TypeStore::new()),
@@ -1958,6 +1986,7 @@ fn typed_body(types: &ShiftedTypes, flip: Option<usize>) -> CallableAnalysis {
             FamilyApplicationResolution {
                 family_type: pick(5, int, string),
                 kind: FamilyApplicationKind::Associated,
+                selector: None,
                 selection: FamilyApplicationSelection::Static {
                     operation: FamilyOperationShape::getter(),
                     target: None,
@@ -2012,7 +2041,7 @@ fn callable_body_product_covers_every_typed_site() {
 }
 
 /// Number of independent `TypeId` sites populated by [`typed_static_body`].
-const TYPED_STATIC_BODY_SITES: usize = 10;
+const TYPED_STATIC_BODY_SITES: usize = 13;
 
 /// Checked static body with one `TypeId`-bearing entry per walked index.
 ///
@@ -2126,6 +2155,7 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
     ));
 
     telos_semantic::CheckedStaticBody {
+        unreachable_statements: Default::default(),
         local_proof_graph: Arc::new(Default::default()),
         owner,
         root: StaticDefinitionBodyRepr::Block(telos_ast::ast::LexicalBlock { body: Vec::new(), range }),
@@ -2140,6 +2170,21 @@ fn typed_static_body(types: &ShiftedTypes, flip: Option<usize>) -> telos_semanti
         callable_reference_resolutions: Arc::new(BTreeMap::new().into()),
         family_applications: Arc::new(BTreeMap::new().into()),
         sequence_literals: Arc::new(BTreeMap::new().into()),
+        type_tests: Arc::new(
+            [(
+                expression_id,
+                telos_semantic::checker::type_test::TypeTestAnalysis {
+                    expression: expression_id,
+                    source_range: range,
+                    subject_type: Some(pick(10, int, string)),
+                    target: telos_semantic::checker::type_test::CheckedMembershipTarget::StaticType(pick(11, int, string)),
+                    negated: flip == Some(12),
+                    classification: telos_semantic::checker::type_test::TypeTestClassification::ProvenTrue,
+                },
+            )]
+            .into_iter()
+            .collect(),
+        ),
         match_resolutions: Arc::new(BTreeMap::new().into()),
         pattern_site_resolutions: Arc::new(Default::default()),
         static_iteration_lanes: Arc::new(lanes),
@@ -2168,6 +2213,17 @@ fn checked_static_body_product_survives_type_allocation_shift() {
         checked_static_body_product_fingerprint(&typed_static_body(&shifted, None), &shifted.store, &Default::default(), &Default::default()).unwrap(),
         "equal checked bodies must fingerprint equally regardless of TypeId allocation"
     );
+}
+
+#[test]
+fn checked_static_body_product_covers_unreachable_statement_authority() {
+    let types = shifted_types(false);
+    let mut body = typed_static_body(&types, None);
+    let before = checked_static_body_product_fingerprint(&body, &types.store, &Default::default(), &Default::default()).unwrap();
+    let range = body.expressions.values().next().expect("fixture expression").range;
+    Arc::make_mut(&mut body.unreachable_statements).insert(range);
+    let after = checked_static_body_product_fingerprint(&body, &types.store, &Default::default(), &Default::default()).unwrap();
+    assert_ne!(before, after);
 }
 
 #[test]

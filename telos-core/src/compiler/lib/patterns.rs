@@ -11,13 +11,14 @@ use super::error::CompilerError;
 pub(crate) struct PatternExecutionFrame {
     pub(crate) scope_start: u16,
     pub(crate) visible_slots: Vec<u16>,
+    pub(crate) deferred_visible_names: Vec<crate::interner::Symbol>,
     pub(crate) staging_slots: Vec<u16>,
     pub(crate) temp_slots: Vec<u16>,
 }
 
 pub(crate) fn count_pattern_temp_depth(pattern: &ExecutablePattern) -> usize {
     match pattern {
-        ExecutablePattern::Wildcard | ExecutablePattern::Char(_) | ExecutablePattern::Binding { .. } => 0,
+        ExecutablePattern::Wildcard | ExecutablePattern::Char(_) | ExecutablePattern::Binding { .. } | ExecutablePattern::TypeTest { .. } => 0,
         ExecutablePattern::Variant { candidates } => candidates
             .iter()
             .map(|c| {
@@ -35,6 +36,7 @@ pub(crate) fn count_pattern_temp_depth(pattern: &ExecutablePattern) -> usize {
             })
             .max()
             .unwrap_or(0),
+        ExecutablePattern::Product { fields, .. } => fields.iter().map(|(_, child)| 1 + count_pattern_temp_depth(child)).max().unwrap_or(0),
         ExecutablePattern::Tuple { entries } => entries
             .iter()
             .map(|entry| {
@@ -85,14 +87,42 @@ impl<'vm> Compiler<'vm> {
     ) -> Result<PatternExecutionFrame, CompilerError> {
         let scope_start = self.functions.last().unwrap().num_locals as u16;
         let mut visible_slots = Vec::with_capacity(bindings.len());
+        let mut deferred_visible_names = Vec::with_capacity(bindings.len());
         let mut staging_slots = Vec::with_capacity(bindings.len());
 
         for binding in bindings {
             let symbol = self.vm.interner.intern(&binding.name);
-            self.add_local(symbol, false)?;
+            let source_name = self.vm.resolve_symbol(symbol);
+            if telos_modules::DunderPolicy::default()
+                .validate_user_declaration(source_name, telos_modules::DunderRole::Binding)
+                .is_err()
+            {
+                return Err(CompilerError::Message(format!("dunder name '{source_name}' is language-reserved")));
+            }
+            if source_name != "_" {
+                let func = self.functions.last().unwrap();
+                let depth = func.scope_depth;
+                if func
+                    .locals
+                    .iter()
+                    .rev()
+                    .take_while(|local| local.depth == depth)
+                    .any(|local| local.name == symbol)
+                    || self.static_const_scopes.last().is_some_and(|s| s.contains(&symbol))
+                    || deferred_visible_names.contains(&symbol)
+                {
+                    return Err(CompilerError::BindingRedeclared(source_name.to_string()));
+                }
+            }
+            // Reserve visible pattern slots under a synthetic scratch name until
+            // `commit_pattern_frame` so a binding like `target is target` never
+            // shadows the outer runtime carrier while matching the pattern.
+            let scratch_name = self.fresh_scratch_symbol("$pattern_visible");
+            self.add_local(scratch_name, false)?;
             let visible_slot = (self.functions.last().unwrap().num_locals - 1) as u16;
             self.emit(Bytecode::ReserveScratchLocal(visible_slot), binding.range);
             visible_slots.push(visible_slot);
+            deferred_visible_names.push(symbol);
 
             let staging_slot = self.reserve_pack_scratch("$pattern_stage", binding.range)?;
             staging_slots.push(staging_slot);
@@ -108,6 +138,7 @@ impl<'vm> Compiler<'vm> {
         Ok(PatternExecutionFrame {
             scope_start,
             visible_slots,
+            deferred_visible_names,
             staging_slots,
             temp_slots,
         })
@@ -115,10 +146,61 @@ impl<'vm> Compiler<'vm> {
 
     /// Commits staged binding values into visible locals upon complete pattern success.
     pub(crate) fn commit_pattern_frame(&mut self, frame: &PatternExecutionFrame, range: SourceRange) -> Result<(), CompilerError> {
+        if !frame.deferred_visible_names.is_empty() {
+            let func = self.functions.last_mut().unwrap();
+            for (&visible_slot, &symbol) in frame.visible_slots.iter().zip(frame.deferred_visible_names.iter()) {
+                let index = visible_slot as usize;
+                func.locals[index].name = symbol;
+                func.local_names[index] = symbol;
+            }
+        }
         for (visible_slot, staging_slot) in frame.visible_slots.iter().zip(frame.staging_slots.iter()) {
             self.emit(Bytecode::GetLocal(*staging_slot), range);
             self.emit(Bytecode::SetLocal(*visible_slot), range);
             self.emit(Bytecode::Pop, range);
+        }
+        Ok(())
+    }
+
+    /// Emits one checker-certified semantic membership operation. Expression
+    /// `is` and pattern `name is T` both call this path, so the runtime
+    /// membership kernel and metadata-pool handling cannot diverge.
+    pub(crate) fn emit_type_test_operation_on_stack(
+        &mut self,
+        operation: &crate::modules::semantic_lowering::TypeTestLoweringOperation,
+        negated: bool,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        match operation {
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Constant(result) => {
+                self.emit(Bytecode::Pop, range);
+                let observed = *result ^ negated;
+                self.emit(if observed { Bytecode::True } else { Bytecode::False }, range);
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::NominalAncestry { classes } => {
+                let count = u16::try_from(classes.len()).map_err(|_| CompilerError::MissingTypeTestLowering(range))?;
+                for class in classes.iter() {
+                    self.emit_declaration_class_reference(class, range)?;
+                }
+                self.emit(Bytecode::TypeTestClasses { count, negated }, range);
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(target) => {
+                let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
+                let index = u16::try_from(pool.type_tests.len()).map_err(|_| CompilerError::MissingTypeTestLowering(range))?;
+                pool.type_tests.push(target.clone());
+                self.emit(Bytecode::TypeTestReified { index, negated }, range);
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Surface(surface_spec) => {
+                let index = self
+                    .functions
+                    .last_mut()
+                    .and_then(|function| function.chunk.add_type_test_surface(surface_spec.clone()))
+                    .ok_or(CompilerError::MissingTypeTestLowering(range))?;
+                self.emit(Bytecode::TypeTestSurface { index, negated }, range);
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::RuntimeCarrier(_) => {
+                return Err(CompilerError::MissingTypeTestLowering(range));
+            }
         }
         Ok(())
     }
@@ -155,6 +237,32 @@ impl<'vm> Compiler<'vm> {
                 Ok(())
             }
             ExecutablePattern::Binding { binding_index, .. } => {
+                if let Some(&stage_slot) = frame.staging_slots.get(*binding_index as usize) {
+                    self.emit(Bytecode::GetLocal(value_slot), range);
+                    self.emit(Bytecode::SetLocal(stage_slot), range);
+                    self.emit(Bytecode::Pop, range);
+                }
+                Ok(())
+            }
+            ExecutablePattern::TypeTest {
+                binding_index,
+                target_binding,
+                operation,
+            } => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                if let crate::modules::semantic_lowering::TypeTestLoweringOperation::RuntimeCarrier(carrier_spec) = operation {
+                    let Some((target_name, target_range)) = target_binding else {
+                        return Err(CompilerError::MissingTypeTestLowering(range));
+                    };
+                    self.emit_runtime_carrier_binding_load(target_name, *target_range)?;
+                    let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
+                    let index = u16::try_from(pool.runtime_test_carriers.len()).map_err(|_| CompilerError::MissingTypeTestLowering(range))?;
+                    pool.runtime_test_carriers.push(carrier_spec.clone());
+                    self.emit(Bytecode::TypeTestRuntime { index, negated: false }, range);
+                } else {
+                    self.emit_type_test_operation_on_stack(operation, false, range)?;
+                }
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
                 if let Some(&stage_slot) = frame.staging_slots.get(*binding_index as usize) {
                     self.emit(Bytecode::GetLocal(value_slot), range);
                     self.emit(Bytecode::SetLocal(stage_slot), range);
@@ -263,6 +371,29 @@ impl<'vm> Compiler<'vm> {
                     self.patch_forward_jump_to(j, success_label);
                 }
 
+                Ok(())
+            }
+            ExecutablePattern::Product { owner, membership, fields } => {
+                self.emit(Bytecode::GetLocal(value_slot), range);
+                if let Some(spec) = membership {
+                    let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
+                    let index = u16::try_from(pool.type_tests.len()).map_err(|_| CompilerError::MissingTypeTestLowering(range))?;
+                    pool.type_tests.push(spec.clone());
+                    self.emit(Bytecode::TypeTestReified { index, negated: false }, range);
+                } else {
+                    self.emit_route_predicate_class(owner, range)?;
+                    self.emit(Bytecode::TypeTestClasses { count: 1, negated: false }, range);
+                }
+                failures.push(self.emit_forward_jump(Bytecode::JumpIfFalse, range));
+                for (slot, child) in fields.iter() {
+                    if matches!(child, ExecutablePattern::Wildcard) {
+                        continue;
+                    }
+                    self.emit(Bytecode::GetLocal(value_slot), range);
+                    self.emit(Bytecode::GetDataComponent(*slot), range);
+                    let temp = self.claim_pattern_temp_at_depth(frame, depth, "$product_child", range)?;
+                    self.emit_executable_pattern_at_depth(child, temp, frame, failures, depth + 1, range)?;
+                }
                 Ok(())
             }
             ExecutablePattern::Tuple { entries } => {
@@ -656,6 +787,9 @@ impl<'vm> Compiler<'vm> {
     /// declared in the same scope (L-3/L-5); otherwise propagates any error
     /// from a nested pattern.
     pub(super) fn compile_pattern_bind_top_of_stack(&mut self, pattern: &Pattern, mutable: bool, as_global: bool) -> Result<(), CompilerError> {
+        if let Ok(spec) = self.pattern_site_spec(crate::modules::semantic_lowering::LoweringSiteKind::DeclarationPattern, pattern.range()) {
+            return self.compile_certified_product_binding(&spec, mutable, as_global, pattern.range());
+        }
         if contains_char_literal(pattern) {
             return Err(CompilerError::InvalidExecutablePattern(pattern.range()));
         }
@@ -686,6 +820,7 @@ impl<'vm> Compiler<'vm> {
                 self.emit(Bytecode::SetLocal(slot), *range);
                 self.compile_pattern_bind_from_slot(pattern, slot, mutable, as_global)
             }
+            Pattern::QualifiedProduct { range, .. } | Pattern::TypeTest { range, .. } => Err(CompilerError::InvalidExecutablePattern(*range)),
             Pattern::Variant(variant_pat) => {
                 let slot = self.reserve_pack_scratch("$destructure", variant_pat.range)?;
                 self.emit(Bytecode::SetLocal(slot), variant_pat.range);
@@ -694,6 +829,77 @@ impl<'vm> Compiler<'vm> {
             Pattern::Or { .. } | Pattern::Wildcard { .. } => Ok(()),
             Pattern::Char { .. } => Err(CompilerError::InvalidExecutablePattern(pattern.range())),
         }
+    }
+
+    /// Execute an irrefutability-certified nominal declaration observation.
+    /// Unlike refutable sites, the resulting bindings belong to the enclosing
+    /// declaration scope and preserve the declaration's mutability.
+    fn compile_certified_product_binding(
+        &mut self,
+        spec: &crate::modules::semantic_lowering::PatternSiteLoweringSpec,
+        mutable: bool,
+        as_global: bool,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        if !matches!(&spec.pattern, ExecutablePattern::Product { .. }) {
+            return Err(CompilerError::InvalidExecutablePattern(range));
+        }
+        let scope_start = self.functions.last().unwrap().num_locals as u16;
+        let mut visible_slots = Vec::new();
+        if !as_global {
+            for binding in &spec.bindings {
+                let symbol = self.vm.interner.intern(&binding.name);
+                self.add_local(symbol, mutable)?;
+                let slot = (self.functions.last().unwrap().num_locals - 1) as u16;
+                self.emit(Bytecode::ReserveScratchLocal(slot), binding.range);
+                visible_slots.push(slot);
+            }
+        }
+        let scratch_start = self.functions.last().unwrap().num_locals as u16;
+        let value_slot = self.reserve_pack_scratch("$product_subject", range)?;
+        self.emit(Bytecode::SetLocal(value_slot), range);
+        let staging_slots = spec
+            .bindings
+            .iter()
+            .map(|_| self.reserve_pack_scratch("$product_stage", range))
+            .collect::<Result<Vec<_>, _>>()?;
+        let temp_slots = (0..count_pattern_temp_depth(&spec.pattern))
+            .map(|_| self.reserve_pack_scratch("$product_temp", range))
+            .collect::<Result<Vec<_>, _>>()?;
+        let frame = PatternExecutionFrame {
+            scope_start,
+            visible_slots,
+            deferred_visible_names: Vec::new(),
+            staging_slots,
+            temp_slots,
+        };
+        let mut failures = Vec::new();
+        self.emit_executable_pattern(&spec.pattern, value_slot, &frame, &mut failures, range)?;
+        let success = self.emit_forward_jump(Bytecode::Jump, range);
+        let failure = self.chunk_len();
+        for jump in failures {
+            self.patch_forward_jump_to(jump, failure);
+        }
+        self.emit_pattern_mismatch_raise("certified nominal product declaration did not match".into(), range)?;
+        let commit = self.chunk_len();
+        self.patch_forward_jump_to(success, commit);
+        if as_global {
+            for (binding, slot) in spec.bindings.iter().zip(&frame.staging_slots) {
+                let symbol = self.vm.interner.intern(&binding.name);
+                self.declare_global(symbol, mutable)?;
+                let name = self.add_constant(Value::symbol(symbol), binding.range)?;
+                self.emit(Bytecode::GetLocal(*slot), binding.range);
+                self.emit(Bytecode::DefineGlobal(name), binding.range);
+            }
+        } else {
+            self.commit_pattern_frame(&frame, range)?;
+        }
+        let scratch_count = self.functions.last().unwrap().num_locals - scratch_start as usize;
+        self.release_pack_scratch_from(scratch_start, scratch_count, range);
+        if as_global {
+            self.emit(Bytecode::Pop, range);
+        }
+        Ok(())
     }
 
     /// Binds `pattern` against the value already resident in local `value_slot`
@@ -720,7 +926,7 @@ impl<'vm> Compiler<'vm> {
                 self.compile_pattern_bind_top_of_stack(pattern, mutable, as_global)
             }
             Pattern::Wildcard { .. } => Ok(()),
-            Pattern::Char { .. } => Err(CompilerError::InvalidExecutablePattern(pattern.range())),
+            Pattern::QualifiedProduct { .. } | Pattern::Char { .. } | Pattern::TypeTest { .. } => Err(CompilerError::InvalidExecutablePattern(pattern.range())),
             Pattern::Or { alternatives, .. } => {
                 for p in alternatives {
                     self.compile_pattern_bind_from_slot(p, value_slot, mutable, as_global)?;
@@ -1038,6 +1244,7 @@ fn contains_char_literal(pattern: &Pattern) -> bool {
             }
         }),
         Pattern::List { elements, rest, .. } => elements.iter().any(contains_char_literal) || rest.as_deref().is_some_and(contains_char_literal),
+        Pattern::QualifiedProduct { shape, .. } => contains_char_literal(shape),
         Pattern::Variant(variant) => match &variant.mode {
             telos_ast::ast::VariantPatternMode::ExactCall { arguments } => arguments.iter().any(|argument| contains_char_literal(&argument.pattern)),
             telos_ast::ast::VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
@@ -1050,7 +1257,7 @@ fn contains_char_literal(pattern: &Pattern) -> bool {
             entries.iter().any(|entry| contains_char_literal(&entry.pattern)) || rest.as_deref().is_some_and(contains_char_literal)
         }
         Pattern::Map { entries, .. } => entries.iter().any(|entry| contains_char_literal(&entry.pattern)),
-        Pattern::Name { .. } | Pattern::Wildcard { .. } => false,
+        Pattern::Name { .. } | Pattern::TypeTest { .. } | Pattern::Wildcard { .. } => false,
     }
 }
 

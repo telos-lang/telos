@@ -1,6 +1,6 @@
 # Sums and exact-variant products
 
-Status: **authoritative for the data/product boundary**, consolidated 2026-11-29; amended 2026-11-30.
+Status: **authoritative for the data/product boundary**, consolidated 2026-11-29; amended 2026-11-30 and 2026-12-01.
 
 This chapter owns the product/sum classification boundary, common structural
 contracts of a closed sum, exact-variant payload structure, and the relationship
@@ -394,7 +394,36 @@ Root structural requirements themselves add no separately stored state and are n
 compared a second time.
 
 Variant construction and pattern syntax continue to operate on the variant's own
-payload shape.
+payload shape. Construction uses complete constructor addressing; decomposition
+uses only the viewer's observable payload coordinates.
+
+A constructor-shaped variant pattern selects every reachable, viewer-admitted
+exact variant of the resolved family whose projected shape satisfies the pattern.
+An exact-call pattern is rest-free relative to the projected surface, not the
+complete constructor selector. Positional and labeled lanes remain distinct;
+hidden selector slots cannot be used to disambiguate decomposition.
+
+```telos
+data Event {
+  Created(_ id: Int, _secret: String)
+  Created(_ id: Int, _timestamp: Int)
+}
+```
+
+`Event::Created(id)` matches both reachable cases. Their canonical VariantIds
+remain distinct for dispatch, coverage, identity and construction. Each candidate
+resolves its own visible child coordinates to canonical VariantFieldIds and
+specialized types. All reachable candidates must supply compatible common
+bindings and proof facts under the ordinary candidate-joining rules; an
+incompatible join is diagnosed without revealing hidden selector details.
+A missing required field proof blocks resolution rather than relaxing a pattern.
+
+Whole-family and selector-gap patterns retain their existing semantics, matching
+observable selectors for decomposition; singleton patterns remain distinct
+from explicit empty-call patterns. Projection does not merge exact variant
+identities or permit hidden state extraction. See
+[product decomposition](decomposition-and-reflection.md) for the shared rules
+and [behavior](behavior.md) for case-owned slot authority.
 
 ## 6. Sum-root and exact-case behavior
 
@@ -538,6 +567,7 @@ structural observation is not proof that inaccessible structure does not exist.
 | `SUM-STRUCTURAL-WITNESS-IDENTITY` | Root structural requirement identity is distinct from every case-local DataComponentId that witnesses it. |
 | `SUM-STRUCTURAL-VISIBILITY` | A witness projection is at least as accessible as the root structural requirement it satisfies. |
 | `SUM-VARIANT-OWNS-STATE` | Exact variants own all concrete structural state and constructor policy. |
+| `SUM-PATTERN-PROJECTED-CANDIDATES` | Variant patterns select all reachable admitted cases satisfying observable coordinates, retaining distinct canonical case identities. |
 | `SUM-NO-SYNTHETIC-ROOT-ARGS` | Root structural requirements do not synthesize or merge constructor arguments into variants. |
 | `SUM-ROOT-BEHAVIOR-INLINE` | Root behavior may be declared after variants and shares ownership/coherence with root inherent impl behavior. |
 | `SUM-CASE-BODY-BEHAVIOR-ONLY` | Attached variant bodies may declare behavior but cannot add state. |

@@ -458,7 +458,8 @@ fn aggregate_where_kind_edit_reselects_historical_parameter_and_nominal_identity
         (3, source_a, KindId::LABELED_TYPE_PACK),
         (4, source_explicit, KindId::LABELED_TYPE_PACK),
     ] {
-        let update = session.update(single_module_input(module.clone(), source, revision))
+        let update = session
+            .update(single_module_input(module.clone(), source, revision))
             .expect("aggregate kind edit must complete");
         assert!(!update.snapshot.has_errors(), "revision {revision}: {:?}", update.snapshot.diagnostics);
         let signature = update.snapshot.declarations.generic_signature(&declaration).expect("generic signature");
@@ -485,8 +486,14 @@ fn aggregate_where_kind_edit_reselects_historical_parameter_and_nominal_identity
     assert_ne!(observations[0].0, observations[1].0, "kind change must version the binder");
     assert_ne!(observations[0].1, observations[1].1, "kind change must version the constructor");
     assert_ne!(observations[0].2, observations[1].2, "kind change must invalidate the shell contract");
-    assert_eq!(observations[0], observations[2], "restored kind must recover historical identity and shell semantics");
-    assert_eq!(observations[0], observations[3], "explicit default kind must preserve binder, constructor and shell semantics");
+    assert_eq!(
+        observations[0], observations[2],
+        "restored kind must recover historical identity and shell semantics"
+    );
+    assert_eq!(
+        observations[0], observations[3],
+        "explicit default kind must preserve binder, constructor and shell semantics"
+    );
     assert_eq!(retained[0].store.type_parameter(observations[0].0).kind, KindId::LABELED_TYPE_PACK);
     assert_eq!(retained[1].store.type_parameter(observations[1].0).kind, KindId::RECORD_ROW);
     assert_eq!(retained[2].store.type_parameter(observations[0].0).kind, KindId::LABELED_TYPE_PACK);
@@ -869,11 +876,17 @@ fn generic_constraint_edit_rechecks_contract_without_recomputing_unchanged_signa
     // Annotation reads belong to the declaration contract, not to the
     // effective signature which composes that already-resolved contract.
     assert!(session.db().index().dependencies_of(&contract_key).is_some_and(|edges| {
-        edges.iter().any(|edge| edge.dependency == holder_key && edge.observed_fingerprint == holder_fp1)
+        edges
+            .iter()
+            .any(|edge| edge.dependency == holder_key && edge.observed_fingerprint == holder_fp1)
     }));
-    assert!(session.db().index().dependencies_of(&signature_key).is_some_and(|edges| {
-        edges.len() == 1 && edges[0].dependency == contract_key
-    }));
+    assert!(
+        session
+            .db()
+            .index()
+            .dependencies_of(&signature_key)
+            .is_some_and(|edges| { edges.len() == 1 && edges[0].dependency == contract_key })
+    );
 
     let second = session
         .update(single_module_input(module.clone(), source2, 2))
@@ -884,13 +897,24 @@ fn generic_constraint_edit_rechecks_contract_without_recomputing_unchanged_signa
     let signature_revision2 = session.db().query_state(&signature_key).expect("updated consumer signature").revision();
 
     assert_ne!(holder_fp1, holder_fp2, "generic constraint edit must change declaration-shell product");
-    assert_ne!(contract_revision1, contract_revision2, "constraint-dependent declaration contract must recompute");
+    assert_ne!(
+        contract_revision1, contract_revision2,
+        "constraint-dependent declaration contract must recompute"
+    );
     assert!(second.recomputed_queries.contains(&contract_key));
-    assert!(session.db().index().dependencies_of(&contract_key).is_some_and(|edges| {
-        edges.iter().any(|edge| edge.dependency == holder_key && edge.observed_fingerprint == holder_fp2)
-    }), "recomputed declaration contract must observe the new constraint authority");
-    assert_eq!(session.db().ready_product_fingerprint(&contract_key), Some(contract_fp1),
-        "unchanged resolved parameter and return types preserve declaration contract semantics");
+    assert!(
+        session.db().index().dependencies_of(&contract_key).is_some_and(|edges| {
+            edges
+                .iter()
+                .any(|edge| edge.dependency == holder_key && edge.observed_fingerprint == holder_fp2)
+        }),
+        "recomputed declaration contract must observe the new constraint authority"
+    );
+    assert_eq!(
+        session.db().ready_product_fingerprint(&contract_key),
+        Some(contract_fp1),
+        "unchanged resolved parameter and return types preserve declaration contract semantics"
+    );
     assert_eq!(session.db().ready_product_fingerprint(&signature_key), Some(signature_fp1));
     assert_eq!(signature_revision1, signature_revision2, "equal contract publication must stop propagation");
     assert!(!second.recomputed_queries.contains(&signature_key));
@@ -904,8 +928,11 @@ fn generic_constraint_edit_rechecks_contract_without_recomputing_unchanged_signa
     let cold_update = cold.update(single_module_input(module, source2, 1)).expect("cold constraint edit");
     assert!(!cold_update.snapshot.has_errors(), "cold diagnostics: {:?}", cold_update.snapshot.diagnostics);
     for key in [&holder_key, &contract_key, &signature_key, &body_key] {
-        assert_eq!(session.db().ready_product_fingerprint(key), cold.db().ready_product_fingerprint(key),
-            "incremental and cold semantic product must agree for {key:?}");
+        assert_eq!(
+            session.db().ready_product_fingerprint(key),
+            cold.db().ready_product_fingerprint(key),
+            "incremental and cold semantic product must agree for {key:?}"
+        );
     }
 }
 
@@ -1246,7 +1273,11 @@ fn generated_data_getters_follow_incremental_component_edits() {
             let index = expected.iter().position(|candidate| *candidate == name);
             for (label, snapshot) in [("incremental", &warm.snapshot), ("cold", &cold.snapshot)] {
                 let surface = snapshot.dispatch.get_surface(&owner).expect("data surface");
-                assert_eq!(surface.get_callable_id(DispatchSide::Instance, &callable.selector), index.map(|_| &callable), "{label}: {name}");
+                assert_eq!(
+                    surface.get_callable_id(DispatchSide::Instance, &callable.selector),
+                    index.map(|_| &callable),
+                    "{label}: {name}"
+                );
                 assert_eq!(snapshot.callable_signatures.get(&callable).is_some(), index.is_some(), "{label}: {name}");
                 match (index, snapshot.callable_definitions.get(&callable)) {
                     (Some(index), Some(definition)) => assert_eq!(
@@ -1259,6 +1290,74 @@ fn generated_data_getters_follow_incremental_component_edits() {
                     (None, None) => {}
                     _ => panic!("{label}: unexpected definition for {name}"),
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn generated_variant_getters_follow_incremental_payload_edits() {
+    use telos_common::selector::SelectorSlot;
+    use telos_semantic::db::fingerprint::callable_declaration_contract_product_fingerprint;
+    use telos_semantic::identity::{CallableId, DispatchSide, VariantId};
+
+    let module = ModuleId::resolved(
+        ResolvedProjectId::from_raw(1742),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier("variant_getter_edits").unwrap()]),
+    );
+    let owner = DeclarationId::new(module.clone(), "Envelope".into());
+    let variant = VariantId::new(owner.clone(), Selector::method("Entry", [SelectorSlot::Positional]).unwrap());
+    let getter = |name: &str| CallableId::new(variant.clone(), Selector::getter(name).unwrap(), DispatchSide::Instance);
+    let mut session = SemanticWorkspaceSession::new();
+    let revisions = [
+        ("data Envelope { Entry(_ value: Int) }", Some("value")),
+        ("data Envelope { Entry(_ value: String) }", Some("value")),
+        ("data Envelope { Entry(_ replacement: String) }", Some("replacement")),
+        ("data Envelope { Entry(_ _hidden: String) }", None),
+        ("data Envelope { Entry(_ value: Int) }", Some("value")),
+        ("class Marker {}", None),
+    ];
+    let mut previous_fingerprint = None;
+    for (revision, (source, expected)) in revisions.into_iter().enumerate() {
+        let warm = session
+            .update(single_module_input(module.clone(), source, revision as u64 + 1))
+            .expect("warm analysis");
+        let cold = SemanticWorkspaceSession::new()
+            .update(single_module_input(module.clone(), source, 1))
+            .expect("cold analysis");
+        assert!(!warm.snapshot.has_errors(), "{:?}", warm.snapshot.diagnostics);
+        assert!(!cold.snapshot.has_errors(), "{:?}", cold.snapshot.diagnostics);
+        for name in ["value", "replacement", "_hidden"] {
+            let id = getter(name);
+            let key = QueryKey::CallableDeclarationContract(id.clone());
+            let expected_present = expected == Some(name);
+            for snapshot in [&warm.snapshot, &cold.snapshot] {
+                let signature = snapshot.callable_signatures.get(&id);
+                let contract = snapshot.callable_declaration_contracts.get(&id);
+                assert_eq!(signature.is_some(), expected_present, "{revision}: {name} signature");
+                assert_eq!(contract.is_some(), expected_present, "{revision}: {name} contract");
+                if let (Some(signature), Some(contract)) = (signature, contract) {
+                    assert_eq!(signature.declaration_contract(), *contract);
+                }
+            }
+            if expected_present {
+                let signature = warm.snapshot.callable_signatures.get(&id).unwrap();
+                let fingerprint = callable_declaration_contract_product_fingerprint(&signature.declaration_contract(), &warm.snapshot.store);
+                assert_eq!(session.db().ready_product_fingerprint(&key), Some(fingerprint));
+                assert!(
+                    session
+                        .db()
+                        .index()
+                        .dependencies_of(&key)
+                        .is_some_and(|edges| { edges.iter().any(|edge| edge.dependency == QueryKey::EnumDeclaration(owner.clone())) })
+                );
+                if revision == 0 {
+                    previous_fingerprint = Some(fingerprint);
+                } else if revision == 1 {
+                    assert_ne!(Some(fingerprint), previous_fingerprint, "payload type edit must change the contract");
+                }
+            } else {
+                assert!(session.db().product(&key).is_none(), "{revision}: stale getter query {name}");
             }
         }
     }

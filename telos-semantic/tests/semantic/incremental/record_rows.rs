@@ -140,9 +140,16 @@ fn row_body_edit_preserves_signature(edited_body: &str, structural_edit: bool) {
         assert_eq!(state.revision(), Some(expected_revision));
         assert_eq!(state.validated_revision(), Some(rev_b));
     }
-    let attachment = update_b.snapshot.source_index().formal_attachment(&consumer).expect("reused consumer source attachment");
+    let attachment = update_b
+        .snapshot
+        .source_index()
+        .formal_attachment(&consumer)
+        .expect("reused consumer source attachment");
     assert!(
-        attachment.expression_sites.iter().any(|site| source_b.get(site.range.start..site.range.end) == Some("Api.preserve({name: \"n\", age: 1})")),
+        attachment
+            .expression_sites
+            .iter()
+            .any(|site| source_b.get(site.range.start..site.range.end) == Some("Api.preserve({name: \"n\", age: 1})")),
         "reused consumer must project current call range"
     );
     super::support::assert_relocated_body(
@@ -152,7 +159,8 @@ fn row_body_edit_preserves_signature(edited_body: &str, structural_edit: bool) {
             .callable_analyses
             .get(&consumer_callable(&module))
             .expect("reused dependent analysis"),
-        &update_a.snapshot, &update_b.snapshot,
+        &update_a.snapshot,
+        &update_b.snapshot,
     );
     assert_eq!(
         record_tail(&session, &module),
@@ -243,18 +251,18 @@ fn explicit_default_row_classifier_preserves_semantics() {
         .expect("semantic test update should succeed");
     assert!(!update_a.snapshot.has_errors(), "initial diagnostics: {:?}", update_a.snapshot.diagnostics);
     let tail_a = record_tail(&session, &module).expect("initial record tail");
-    let sig_a = update_a
-        .snapshot
-        .callable_signatures
-        .get(&api_callable(&module))
-        .expect("initial signature");
+    let sig_a = update_a.snapshot.callable_signatures.get(&api_callable(&module)).expect("initial signature");
     let fp_a = callable_signature_product_fingerprint(sig_a, &update_a.snapshot.store);
 
     let source_b = row_api_source("value", "String", "**R: Type");
     let update_b = session
         .update(single_module_input(module.clone(), &source_b, 2))
         .expect("semantic test update should succeed");
-    assert!(!update_b.snapshot.has_errors(), "explicit default diagnostics: {:?}", update_b.snapshot.diagnostics);
+    assert!(
+        !update_b.snapshot.has_errors(),
+        "explicit default diagnostics: {:?}",
+        update_b.snapshot.diagnostics
+    );
     let tail_b = record_tail(&session, &module).expect("explicit default record tail");
     let sig_b = update_b
         .snapshot
@@ -304,7 +312,11 @@ fn incompatible_row_binder_edit_retires_previous_signature() {
     let update_recovered = session
         .update(single_module_input(module.clone(), &source_a, 3))
         .expect("semantic test update should succeed");
-    assert!(!update_recovered.snapshot.has_errors(), "recovery diagnostics: {:?}", update_recovered.snapshot.diagnostics);
+    assert!(
+        !update_recovered.snapshot.has_errors(),
+        "recovery diagnostics: {:?}",
+        update_recovered.snapshot.diagnostics
+    );
     assert_eq!(record_tail(&session, &module), Some(old_tail));
 }
 

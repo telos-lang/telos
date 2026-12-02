@@ -27,6 +27,14 @@ pub struct DataComponentSemantic {
     pub source: Option<SemanticSourceSpan>,
 }
 
+impl DataComponentSemantic {
+    /// Slot-only declarations have storage identity but no getter or
+    /// decomposition projection, even for the declaring owner.
+    pub fn is_projectable(&self) -> bool {
+        !self.local_name.starts_with('_')
+    }
+}
+
 /// Formal constructor parameter corresponding to a data component.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DataConstructorParameter {
@@ -217,6 +225,133 @@ pub fn materialize_data_product_shape(
     info: &DataInfo,
     specialized_type: TypeId,
 ) -> Result<DataProductShapeMaterialization, DataProductShapeMaterializationError> {
+    materialize_data_shape(store, info, specialized_type, None)
+}
+
+/// Materialize only projectable components. Slot-only state is excluded
+/// before type substitution, so hidden types cannot make the public shape
+/// symbolic or contribute a projection-time diagnostic.
+pub fn materialize_data_projection_shape(
+    store: &mut TypeStore,
+    info: &DataInfo,
+    specialized_type: TypeId,
+) -> Result<DataProductShapeMaterialization, DataProductShapeMaterializationError> {
+    materialize_data_projection_shape_for(store, info, specialized_type, |_| true)
+}
+
+/// Materializes the observable shape under a caller-established visibility
+/// relation. Slot-only state is excluded regardless of that relation.
+/// Ordered observations stop at the first denied projectable component.
+pub fn materialize_data_projection_shape_for(
+    store: &mut TypeStore,
+    info: &DataInfo,
+    specialized_type: TypeId,
+    mut is_visible: impl FnMut(&DataComponentSemantic) -> bool,
+) -> Result<DataProductShapeMaterialization, DataProductShapeMaterializationError> {
+    materialize_data_shape(store, info, specialized_type, Some(&mut is_visible))
+}
+
+/// Semantic coordinates of a projected nominal product. These are not physical
+/// storage indices, constructor invocations, or getter selectors.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum DataProjectionCoordinate {
+    Positional(usize),
+    Labeled(Box<str>),
+    Key(crate::field_key::FieldKey),
+}
+
+/// Viewer-filtered nominal product shape and its exact type identity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NominalProductProjection {
+    pub owner: DeclarationId,
+    pub ty: TypeId,
+    pub shape: DataShape,
+    pub materialized: DataProductShapeMaterialization,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Error)]
+pub enum DataProjectionSelectionError {
+    #[error("observable product shape is not yet concrete")]
+    Symbolic,
+    #[error("coordinate is not in the observable product shape")]
+    Unavailable,
+    #[error("observable product coordinate is selected more than once")]
+    Duplicate,
+    #[error("pattern does not cover the observable product shape")]
+    Incomplete,
+}
+
+impl NominalProductProjection {
+    /// Forms a projection only for the exact nominal owner. An unrelated
+    /// same-shaped value, including an anonymous product, is not admitted.
+    pub fn form(
+        store: &mut TypeStore,
+        info: &DataInfo,
+        ty: TypeId,
+        is_visible: impl FnMut(&DataComponentSemantic) -> bool,
+    ) -> Result<Self, DataProductShapeMaterializationError> {
+        if store.applied_nominal_static_parts(ty).is_none_or(|(owner, _)| owner != info.owner) {
+            return Err(DataProductShapeMaterializationError::WrongOwner);
+        }
+        let materialized = materialize_data_projection_shape_for(store, info, ty, is_visible)?;
+        Ok(Self {
+            owner: info.owner.clone(),
+            ty,
+            shape: info.shape,
+            materialized,
+        })
+    }
+
+    /// Resolves exact coordinates against only the admitted shape. The returned
+    /// component retains its canonical declaration identity and specialized type;
+    /// expansion contributions retain their existing expansion provenance.
+    /// Errors never enumerate inaccessible coordinates.
+    pub fn select(
+        &self,
+        coordinates: &[DataProjectionCoordinate],
+        complete: bool,
+    ) -> Result<Vec<&DataProductMaterializedComponent>, DataProjectionSelectionError> {
+        use DataProjectionCoordinate::*;
+        use DataProjectionSelectionError::*;
+        if self.materialized.state != DataProductShapeState::Concrete {
+            return Err(Symbolic);
+        }
+        let components = &self.materialized.components;
+        let mut used = std::collections::BTreeSet::new();
+        let mut result = Vec::with_capacity(coordinates.len());
+        for coordinate in coordinates {
+            let index = match (self.shape, coordinate) {
+                (DataShape::Tuple, Positional(ordinal)) => components
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, component)| component.label.is_none())
+                    .nth(*ordinal)
+                    .map(|(index, _)| index),
+                (DataShape::Tuple, Labeled(label)) => components.iter().position(|component| component.label.as_deref() == Some(label.as_ref())),
+                (DataShape::Record, Key(key)) => key
+                    .as_symbol()
+                    .and_then(|label| components.iter().position(|component| component.label.as_deref() == Some(label))),
+                _ => None,
+            }
+            .ok_or(Unavailable)?;
+            if !used.insert(index) {
+                return Err(Duplicate);
+            }
+            result.push(&components[index]);
+        }
+        if complete && used.len() != components.len() {
+            return Err(Incomplete);
+        }
+        Ok(result)
+    }
+}
+
+fn materialize_data_shape(
+    store: &mut TypeStore,
+    info: &DataInfo,
+    specialized_type: TypeId,
+    mut projection: Option<&mut dyn FnMut(&DataComponentSemantic) -> bool>,
+) -> Result<DataProductShapeMaterialization, DataProductShapeMaterializationError> {
     let instantiation = data_specialization_instantiation(store, info, specialized_type)?;
     let mut components = Vec::new();
     let mut state = DataProductShapeState::Concrete;
@@ -224,6 +359,14 @@ pub fn materialize_data_product_shape(
     for contribution in info.shape_template.contributions.iter() {
         match contribution {
             DataProductContribution::Component(component) => {
+                if let Some(is_visible) = projection.as_mut() {
+                    if !component.is_projectable() || !is_visible(component) {
+                        if info.shape == DataShape::Tuple {
+                            break;
+                        }
+                        continue;
+                    }
+                }
                 let ty = match component.declared_type.canonical_type() {
                     Some(ty) => Some(crate::types::instantiation::materialize_type(
                         store,

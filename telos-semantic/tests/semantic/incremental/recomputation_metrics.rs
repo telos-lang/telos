@@ -627,11 +627,7 @@ fn child_module(node: &SemanticNodeId) -> telos_modules::identity::ModuleId {
 
 // Mirror the session's dependent counter, but retain the query kind and
 // distinguish actual fingerprint transitions from provider executions.
-fn report_fanout_query_work(
-    session: &SemanticWorkspaceSession,
-    label: &str,
-    expected_dependents: usize,
-) -> BTreeMap<QueryKind, (usize, usize, usize)> {
+fn report_fanout_query_work(session: &SemanticWorkspaceSession, label: &str, expected_dependents: usize) -> BTreeMap<QueryKind, (usize, usize, usize)> {
     let db = session.db();
     let mut counts = BTreeMap::<QueryKind, (usize, usize, usize)>::new();
     for key in db.revision_recomputed_keys() {
@@ -641,7 +637,11 @@ fn report_fanout_query_work(
             entry.1 += 1;
         }
     }
-    let changed = db.revision_product_changes().iter().map(|change| &change.key).collect::<std::collections::BTreeSet<_>>();
+    let changed = db
+        .revision_product_changes()
+        .iter()
+        .map(|change| &change.key)
+        .collect::<std::collections::BTreeSet<_>>();
     for key in changed {
         counts.entry(key.kind()).or_default().2 += 1;
     }
@@ -662,11 +662,7 @@ fn report_fanout_query_work(
 /// contracts. Advisory publication also scales with those affected callables
 /// and modules. Bound these families individually, then budget only fixed
 /// non-fanout work separately.
-fn assert_fanout_contract_edit_work(
-    session: &SemanticWorkspaceSession,
-    exact_consumers: usize,
-    counts: &BTreeMap<QueryKind, (usize, usize, usize)>,
-) {
+fn assert_fanout_contract_edit_work(session: &SemanticWorkspaceSession, exact_consumers: usize, counts: &BTreeMap<QueryKind, (usize, usize, usize)>) {
     let provider = CallableId::new(
         DeclarationId::new(module("fanout_provider"), "Provider".into()),
         Selector::method("value", []).unwrap(),
@@ -675,10 +671,7 @@ fn assert_fanout_contract_edit_work(
     let affected = std::iter::once(provider.clone())
         .chain((0..exact_consumers).map(|index| {
             CallableId::new(
-                DeclarationId::new(
-                    module(&format!("fanout_consumer{index:04}")),
-                    format!("Consumer{index:04}").into(),
-                ),
+                DeclarationId::new(module(&format!("fanout_consumer{index:04}")), format!("Consumer{index:04}").into()),
                 Selector::method("read", []).unwrap(),
                 DispatchSide::Class,
             )
@@ -730,10 +723,7 @@ fn assert_fanout_contract_edit_work(
     // (interface, surface, contract, two source attachments, linked name).
     // Twelve permits bounded publication variation without allowing another
     // consumer-scaled product family to hide in the fixed allowance.
-    assert!(
-        fixed_dependents <= 12,
-        "non-fanout dependent work must remain fixed: {counts:?}"
-    );
+    assert!(fixed_dependents <= 12, "non-fanout dependent work must remain fixed: {counts:?}");
 }
 
 #[test]
@@ -1036,25 +1026,32 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
             ))
         })
         .collect::<Vec<_>>();
-    let revision = |session: &SemanticWorkspaceSession, key: &QueryKey| {
-        session.db().query_state(key).and_then(|state| state.revision()).expect("published product")
-    };
+    let revision =
+        |session: &SemanticWorkspaceSession, key: &QueryKey| session.db().query_state(key).and_then(|state| state.revision()).expect("published product");
 
     let initial_provider_body = revision(&session, &provider_body);
     let initial_signature = revision(&session, &provider_signature);
     let initial_stable = revision(&session, &stable_body);
     let initial_readers = exact_bodies.iter().map(|key| revision(&session, key)).collect::<Vec<_>>();
-    let reader_contracts = exact_bodies.iter().map(|key| {
-        let QueryKey::CallableBody(callable) = key else { unreachable!("reader body key") };
-        QueryKey::CallableDeclarationContract(callable.clone())
-    }).collect::<Vec<_>>();
-    let reader_signatures = exact_bodies.iter().map(|key| {
-        let QueryKey::CallableBody(callable) = key else { unreachable!("reader body key") };
-        QueryKey::CallableSignature(callable.clone())
-    }).collect::<Vec<_>>();
-    let fingerprint = |session: &SemanticWorkspaceSession, key: &QueryKey| {
-        session.db().ready_product_fingerprint(key).expect("published fingerprint")
-    };
+    let reader_contracts = exact_bodies
+        .iter()
+        .map(|key| {
+            let QueryKey::CallableBody(callable) = key else {
+                unreachable!("reader body key")
+            };
+            QueryKey::CallableDeclarationContract(callable.clone())
+        })
+        .collect::<Vec<_>>();
+    let reader_signatures = exact_bodies
+        .iter()
+        .map(|key| {
+            let QueryKey::CallableBody(callable) = key else {
+                unreachable!("reader body key")
+            };
+            QueryKey::CallableSignature(callable.clone())
+        })
+        .collect::<Vec<_>>();
+    let fingerprint = |session: &SemanticWorkspaceSession, key: &QueryKey| session.db().ready_product_fingerprint(key).expect("published fingerprint");
     let initial_contracts = reader_contracts.iter().map(|key| fingerprint(&session, key)).collect::<Vec<_>>();
     let initial_signatures = reader_signatures.iter().map(|key| fingerprint(&session, key)).collect::<Vec<_>>();
 
@@ -1081,7 +1078,11 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
         assert_eq!(fingerprint(&session, key), *original, "consumer declaration contract must not change: {key:?}");
     }
     for (key, original) in reader_signatures.iter().zip(&initial_signatures) {
-        assert_ne!(fingerprint(&session, key), *original, "consumer effective signature must reflect failed return validation: {key:?}");
+        assert_ne!(
+            fingerprint(&session, key),
+            *original,
+            "consumer effective signature must reflect failed return validation: {key:?}"
+        );
     }
     for (key, (original, invalid)) in exact_bodies.iter().zip(initial_readers.iter().zip(&invalid_readers)) {
         assert_ne!(original, invalid, "contract edit must recompute {key:?}");
@@ -1093,7 +1094,11 @@ fn a6_small_fanout_callable_contract_edits_isolate_exact_consumers() {
     assert!(!repaired.snapshot.has_errors(), "repair must retire the exact consumer diagnostics");
     assert_eq!(repaired.stats.callable_bodies_recomputed, EXACT_CONSUMERS + 1);
     for (key, original) in reader_contracts.iter().zip(&initial_contracts) {
-        assert_eq!(fingerprint(&session, key), *original, "consumer declaration contract must remain stable after repair: {key:?}");
+        assert_eq!(
+            fingerprint(&session, key),
+            *original,
+            "consumer declaration contract must remain stable after repair: {key:?}"
+        );
     }
     for (key, original) in reader_signatures.iter().zip(&initial_signatures) {
         assert_eq!(fingerprint(&session, key), *original, "consumer effective signature must recover: {key:?}");

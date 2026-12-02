@@ -130,10 +130,23 @@ pub fn build_algebraic_semantics_with_static_products(
         let mut shape_contributions = Vec::new();
         let mut constructor_param_contributions = Vec::new();
         let mut next_comp_idx = 0u32;
+        let mut seen_slot_only = false;
 
         for contrib in product_shape.contributions() {
             match contrib {
                 DataProductContributionSyntax::Component(comp) => {
+                    if shape == DataShape::Tuple {
+                        let slot_only = comp.local_name.starts_with('_');
+                        if seen_slot_only && !slot_only {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                module_id.clone(),
+                                DiagnosticCode::DataProjectionOrder,
+                                "ordered projected components must precede slot-only components",
+                                comp.range,
+                            ));
+                        }
+                        seen_slot_only |= slot_only;
+                    }
                     let comp_id = DataComponentId::new(owner.clone(), next_comp_idx);
                     next_comp_idx += 1;
                     let local_name: Box<str> = comp.local_name.clone().into_boxed_str();
@@ -224,6 +237,14 @@ pub fn build_algebraic_semantics_with_static_products(
                     constructor_param_contributions.push(DataConstructorParameterContribution::Parameter(param));
                 }
                 DataProductContributionSyntax::Expansion(exp) => {
+                    if shape == DataShape::Tuple && seen_slot_only {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            module_id.clone(),
+                            DiagnosticCode::DataProjectionOrder,
+                            "ordered product expansions must precede slot-only components",
+                            exp.range,
+                        ));
+                    }
                     let operand_name = match &exp.operand.expr {
                         telos_ast::ast::TypeAnnotationExpr::Reference(sym) if sym.is_bare() => Some(sym.root.as_str()),
                         _ => None,
@@ -554,7 +575,18 @@ pub fn build_algebraic_semantics_with_static_products(
                 CasePayloadSyntax::Tuple { parameters, .. } => {
                     let case_subst = case_env.to_substitution();
 
+                    let mut seen_slot_only = false;
                     for (idx, param) in parameters.iter().enumerate() {
+                        let slot_only = param.name.starts_with('_');
+                        if seen_slot_only && !slot_only {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                module_id.clone(),
+                                DiagnosticCode::DataProjectionOrder,
+                                "ordered projected components must precede slot-only components",
+                                param.range,
+                            ));
+                        }
+                        seen_slot_only |= slot_only;
                         let field_id = VariantFieldId::new(variant_id.clone(), idx as u32);
                         let local_name: Box<str> = param.name.clone().into_boxed_str();
                         let external_label: Option<Box<str>> = param.label.clone().map(String::into_boxed_str);

@@ -110,6 +110,18 @@ impl<'vm> Compiler<'vm> {
         debug_assert_eq!(function.locals.len(), function.num_locals);
     }
 
+    fn emit_reified_type_form(&mut self, recipe: crate::typing::RuntimeTypeRecipe, range: SourceRange) -> Result<(), CompilerError> {
+        let index = self
+            .functions
+            .last_mut()
+            .expect("active compiler function")
+            .chunk
+            .executable_semantics
+            .add_exact_value_type(recipe, range)?;
+        self.emit(Bytecode::ReifyTypeForm(index), range);
+        Ok(())
+    }
+
     fn emit_retain_runtime_type(&mut self, recipe: crate::typing::RuntimeTypeRecipe, range: SourceRange) -> Result<(), CompilerError> {
         let index = self
             .functions
@@ -293,6 +305,14 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    fn compile_invocation_receiver(&mut self, receiver: Expr, class_side: bool) -> Result<(), CompilerError> {
+        let previous = self.is_class_side_receiver;
+        self.is_class_side_receiver = class_side && matches!(&receiver, Expr::TypeForm(_) | Expr::Var { .. });
+        let result = self.compile_expr(receiver);
+        self.is_class_side_receiver = previous;
+        result
+    }
+
     fn compile_dynamic_method_send(
         &mut self,
         receiver: Expr,
@@ -303,7 +323,7 @@ impl<'vm> Compiler<'vm> {
         range: SourceRange,
     ) -> Result<(), CompilerError> {
         let receiver_slot = self.reserve_pack_scratch("$pack_receiver", range)?;
-        self.compile_expr(receiver)?;
+        self.compile_invocation_receiver(receiver, self.is_class_side_invocation(range, None))?;
         self.emit(Bytecode::SetLocal(receiver_slot), range);
         self.emit(Bytecode::Pop, range);
         let builder_slot = self.reserve_pack_scratch("$pack_builder", range)?;
@@ -397,7 +417,7 @@ impl<'vm> Compiler<'vm> {
         self.emit_declaration_class_reference(declaration, range)
     }
 
-    fn emit_declaration_class_reference(&mut self, declaration: &telos_modules::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
+    pub(crate) fn emit_declaration_class_reference(&mut self, declaration: &telos_modules::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
         let current_module = self.vm.heap.module(self.module).id.clone();
         if declaration.module == current_module {
             let symbol = self.vm.interner.intern(&declaration.name);
@@ -749,6 +769,21 @@ impl<'vm> Compiler<'vm> {
         // handed to the same guarded-jump emitter `a.and { b }`
         // uses (`inliner.rs`), not a plain send.
         let range = binary_expr.range;
+        let type_form_equal = matches!(binary_expr.op, BinaryOp::Equal)
+            && self
+                .lowering()
+                .and_then(|lowering| {
+                    lowering
+                        .runtime_type_form_operations
+                        .get(&crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range))
+                })
+                .is_some_and(|operation| matches!(operation, crate::modules::semantic_lowering::RuntimeTypeFormOperation::Equal));
+        if type_form_equal {
+            self.compile_expr(binary_expr.left)?;
+            self.compile_expr(binary_expr.right)?;
+            self.emit(Bytecode::RuntimeTypeOp(crate::bytecode::RuntimeTypeOperation::Equal), range);
+            return Ok(());
+        }
         match binary_expr.op.clone() {
             BinaryOp::And => {
                 // The left operand is a branch condition (control-flow
@@ -1106,6 +1141,61 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::MethodCall(method_call) => {
                 self.check_bounded_method_call(&method_call)?;
+                // The compiler-owned type relation is selected only through
+                // the exact checked conditional invocation, never its spelling.
+                let relation_op = self.lowering().and_then(|lowering| {
+                    let mut selected = lowering
+                        .conditional_invocations
+                        .iter()
+                        .filter(|(site, _)| site.range == method_call.range && site.kind == LoweringSiteKind::ConditionalInvoke);
+                    let (_, spec) = selected.next()?;
+                    if selected.next().is_some() {
+                        return None;
+                    }
+                    use telos_semantic::const_native::{ConstNativeOperation, ConstNativeRegistry};
+                    match ConstNativeRegistry::canonical().operation(&spec.callable) {
+                        Some(ConstNativeOperation::TypeSubtype) => Some(crate::bytecode::RuntimeTypeOperation::Subtype),
+                        Some(ConstNativeOperation::TypeEquivalent) => Some(crate::bytecode::RuntimeTypeOperation::Equivalent),
+                        _ => None,
+                    }
+                });
+                if let Some(operation) = relation_op
+                    && !Self::needs_dynamic_pack(&method_call.args)
+                    && method_call.args.len() == 1
+                {
+                    let method_call = *method_call;
+                    self.compile_expr(method_call.object)?;
+                    self.compile_pack_item(method_call.args.into_iter().next().expect("checked single argument"))?;
+                    self.emit(Bytecode::RuntimeTypeOp(operation), method_call.range);
+                    return Ok(());
+                }
+                if let Some(carrier_op) = self
+                    .lowering()
+                    .and_then(|l| {
+                        l.runtime_test_carrier_ops
+                            .get(&crate::modules::semantic_lowering::CallEnvironmentSite::source_range(method_call.range))
+                    })
+                    .cloned()
+                    && !Self::needs_dynamic_pack(&method_call.args)
+                    && method_call.args.len() == 1
+                {
+                    let method_call = *method_call;
+                    self.compile_expr(method_call.object)?;
+                    let arg = method_call.args.into_iter().next().expect("checked single argument");
+                    self.compile_pack_item(arg)?;
+                    let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
+                    let index = u16::try_from(pool.runtime_test_carriers.len()).map_err(|_| CompilerError::MissingTypeTestLowering(method_call.range))?;
+                    pool.runtime_test_carriers.push(carrier_op.spec);
+                    let opcode = match carrier_op.operation {
+                        telos_semantic::core_surface::RuntimeTestCarrierOperation::Admits => Bytecode::RuntimeTestAdmits { index },
+                        telos_semantic::core_surface::RuntimeTestCarrierOperation::Narrow => Bytecode::RuntimeTestNarrow { index },
+                        telos_semantic::core_surface::RuntimeTestCarrierOperation::AsTest => {
+                            return Err(CompilerError::MissingTypeTestLowering(method_call.range));
+                        }
+                    };
+                    self.emit(opcode, method_call.range);
+                    return Ok(());
+                }
                 if let Some(spec) = self.resolved_invocation_spec(method_call.range, None) {
                     for arg in &method_call.args {
                         self.compile_pack_item(arg.clone())?;
@@ -1202,7 +1292,10 @@ impl<'vm> Compiler<'vm> {
                     if self.lowering().is_some_and(|l| {
                         matches!(
                             l.type_form_values.get(&receiver_range),
-                            Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { .. })
+                            Some(
+                                crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { .. }
+                                    | crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ReifiedApplication { .. }
+                            )
                         )
                     }) {
                         let receiver = Expr::GetProperty(Box::new(telos_ast::ast::GetPropertyExpr {
@@ -1238,12 +1331,7 @@ impl<'vm> Compiler<'vm> {
                 }
                 if Self::needs_dynamic_pack(&method_call.args) && !matches!(&method_call.object, Expr::SuperVar { .. }) {
                     let method_call = *method_call;
-                    let is_class_side = self.is_class_side_invocation(method_call.range, None);
-                    let prev_class_side = self.is_class_side_receiver;
-                    if is_class_side {
-                        self.is_class_side_receiver = true;
-                    }
-                    let res = self.compile_dynamic_method_send(
+                    return self.compile_dynamic_method_send(
                         method_call.object,
                         method_call.method,
                         method_call.args,
@@ -1251,8 +1339,6 @@ impl<'vm> Compiler<'vm> {
                         PackAccess::Ordinary,
                         method_call.range,
                     );
-                    self.is_class_side_receiver = prev_class_side;
-                    return res;
                 }
                 // A `super.sel(args)` send lowers to `SuperSend`, never an
                 // ordinary `Invoke` — and must be intercepted *before* the
@@ -1350,13 +1436,7 @@ impl<'vm> Compiler<'vm> {
                         let selector_sym = self.vm.interner.intern(&selector);
 
                         let is_class_side = self.is_class_side_invocation(method_call.range, None);
-                        let prev_class_side = self.is_class_side_receiver;
-                        if is_class_side {
-                            self.is_class_side_receiver = true;
-                        }
-                        let res = self.compile_expr(method_call.object);
-                        self.is_class_side_receiver = prev_class_side;
-                        res?;
+                        self.compile_invocation_receiver(method_call.object, is_class_side)?;
                         for arg in method_call.args {
                             self.compile_pack_item(arg)?;
                         }
@@ -1424,6 +1504,31 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::GetProperty(get_prop) => {
                 let interpolation_site = get_prop.interpolation_site;
+                let carrier_site = interpolation_site.map_or_else(
+                    || crate::modules::semantic_lowering::CallEnvironmentSite::source_range(get_prop.range),
+                    crate::modules::semantic_lowering::CallEnvironmentSite::interpolation,
+                );
+                if self
+                    .lowering()
+                    .and_then(|lowering| lowering.runtime_type_form_operations.get(&carrier_site))
+                    .is_some_and(|operation| matches!(operation, crate::modules::semantic_lowering::RuntimeTypeFormOperation::Hash))
+                {
+                    let get_prop = *get_prop;
+                    self.compile_expr(get_prop.object)?;
+                    self.emit(Bytecode::RuntimeTypeOp(crate::bytecode::RuntimeTypeOperation::Hash), get_prop.range);
+                    return Ok(());
+                }
+                if let Some(carrier_op) = self.lowering().and_then(|l| l.runtime_test_carrier_ops.get(&carrier_site)).cloned()
+                    && carrier_op.operation == telos_semantic::core_surface::RuntimeTestCarrierOperation::AsTest
+                {
+                    let get_prop = *get_prop;
+                    self.compile_expr(get_prop.object)?;
+                    let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
+                    let index = u16::try_from(pool.runtime_test_carriers.len()).map_err(|_| CompilerError::MissingTypeTestLowering(get_prop.range))?;
+                    pool.runtime_test_carriers.push(carrier_op.spec);
+                    self.emit(Bytecode::RuntimeTestAsTest { index }, get_prop.range);
+                    return Ok(());
+                }
                 if let Some(spec) = self.resolved_invocation_spec(get_prop.range, interpolation_site) {
                     return self.emit_resolved_invocation(spec, get_prop.range);
                 }
@@ -1514,13 +1619,7 @@ impl<'vm> Compiler<'vm> {
                     return self.compile_super_send(selector_sym, Vec::new(), 0, get_prop.range);
                 }
                 let is_class_side = self.is_class_side_invocation(get_prop.range, interpolation_site);
-                let prev_class_side = self.is_class_side_receiver;
-                if is_class_side {
-                    self.is_class_side_receiver = true;
-                }
-                let res = self.compile_expr(get_prop.object);
-                self.is_class_side_receiver = prev_class_side;
-                res?;
+                self.compile_invocation_receiver(get_prop.object, is_class_side)?;
                 let selector_sym = self.vm.interner.intern(&get_prop.property);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), get_prop.range)?;
                 if !self.emit_proven_invoke_at_site(0, selector_idx, get_prop.range, interpolation_site)? {
@@ -2208,15 +2307,31 @@ impl<'vm> Compiler<'vm> {
                             self.emit_declaration_class_reference(&declaration, range)?;
                             return Ok(());
                         }
-                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter } => {
-                            let index = self
-                                .functions
-                                .last_mut()
-                                .expect("compiler always has an active function")
-                                .chunk
-                                .executable_semantics
-                                .add_type_parameter_class_receiver(parameter, range)?;
-                            self.emit(Bytecode::LoadTypeParameterClass(index), range);
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ReifiedApplication { declaration, recipe } => {
+                            if self.is_class_side_receiver {
+                                self.emit_declaration_class_reference(&declaration, range)?;
+                            } else {
+                                self.emit_reified_type_form(recipe.ok_or(CompilerError::StaticTypeFormHasNoRuntimeValue { range })?, range)?;
+                            }
+                            return Ok(());
+                        }
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter, recipe } => {
+                            if self.is_class_side_receiver || recipe.is_none() {
+                                let index = self
+                                    .functions
+                                    .last_mut()
+                                    .expect("compiler always has an active function")
+                                    .chunk
+                                    .executable_semantics
+                                    .add_type_parameter_class_receiver(parameter, range)?;
+                                self.emit(Bytecode::LoadTypeParameterClass(index), range);
+                            } else if let Some(recipe) = recipe {
+                                self.emit_reified_type_form(recipe, range)?;
+                            }
+                            return Ok(());
+                        }
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ReifiedTypeForm { recipe } => {
+                            self.emit_reified_type_form(recipe.ok_or(CompilerError::StaticTypeFormHasNoRuntimeValue { range })?, range)?;
                             return Ok(());
                         }
                         crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticOnlyProjection { .. } => {
@@ -2376,6 +2491,22 @@ impl<'vm> Compiler<'vm> {
                 }
             }
             Expr::Field { value, kind, range } => {
+                let case_slot = self.lowering().and_then(|lowering| {
+                    lowering.associated.iter().find_map(|(site, spec)| {
+                        if site.range == range
+                            && site.kind == LoweringSiteKind::AssociatedLookup
+                            && let AssociatedLoweringSpec::GetVariantSlot { slot, .. } = spec
+                        {
+                            return Some(*slot);
+                        }
+                        None
+                    })
+                });
+                if let Some(slot) = case_slot {
+                    self.emit_self(range);
+                    self.emit(Bytecode::GetVariantPayload(slot), range);
+                    return Ok(());
+                }
                 // Data backing slots are logical product projections, not
                 // entries in the enclosing class's physical field layout.
                 let component_index = self.lowering().and_then(|lowering| {
@@ -2588,34 +2719,25 @@ impl<'vm> Compiler<'vm> {
                     .and_then(|lowering| lowering.type_tests.get(&test.range))
                     .cloned()
                     .ok_or(CompilerError::MissingTypeTestLowering(test.range))?;
-                // The target is a type form, never a value; only the subject is evaluated.
-                self.compile_expr(test.subject)?;
-                match spec.operation {
-                    crate::modules::semantic_lowering::TypeTestLoweringOperation::Constant(result) => {
-                        self.emit(Bytecode::Pop, test.range);
-                        self.emit(if result { Bytecode::True } else { Bytecode::False }, test.range);
-                    }
-                    crate::modules::semantic_lowering::TypeTestLoweringOperation::NominalAncestry { classes } => {
-                        let count = u16::try_from(classes.len()).map_err(|_| CompilerError::MissingTypeTestLowering(test.range))?;
-                        for class in classes.iter() {
-                            self.emit_declaration_class_reference(class, test.range)?;
-                        }
-                        self.emit(Bytecode::TypeTestClasses { count, negated: spec.negated }, test.range);
-                    }
-                    crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(target) => {
-                        let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
-                        let index = u16::try_from(pool.type_tests.len()).map_err(|_| CompilerError::MissingTypeTestLowering(test.range))?;
-                        pool.type_tests.push(target);
-                        self.emit(Bytecode::TypeTestReified { index, negated: spec.negated }, test.range);
-                    }
-                    crate::modules::semantic_lowering::TypeTestLoweringOperation::Surface(surface_spec) => {
-                        let index = self
-                            .functions
-                            .last_mut()
-                            .and_then(|f| f.chunk.add_type_test_surface(surface_spec))
-                            .ok_or(CompilerError::MissingTypeTestLowering(test.range))?;
-                        self.emit(Bytecode::TypeTestSurface { index, negated: spec.negated }, test.range);
-                    }
+                if let crate::modules::semantic_lowering::TypeTestLoweringOperation::RuntimeCarrier(carrier_spec) = spec.operation {
+                    let target_name = match &test.target.expr {
+                        telos_ast::ast::TypeAnnotationExpr::Reference(reference) if reference.is_bare() => reference.root.clone(),
+                        _ => return Err(CompilerError::MissingTypeTestLowering(test.range)),
+                    };
+                    // Spec §4.4: evaluate subject once, then runtime carrier once, then execute canonical membership.
+                    self.compile_expr(test.subject)?;
+                    self.compile_expr(Expr::Var {
+                        value: target_name,
+                        range: test.target.range,
+                    })?;
+                    let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
+                    let index = u16::try_from(pool.runtime_test_carriers.len()).map_err(|_| CompilerError::MissingTypeTestLowering(test.range))?;
+                    pool.runtime_test_carriers.push(carrier_spec);
+                    self.emit(Bytecode::TypeTestRuntime { index, negated: spec.negated }, test.range);
+                } else {
+                    // The target is a type form, never a value; only the subject is evaluated.
+                    self.compile_expr(test.subject)?;
+                    self.emit_type_test_operation_on_stack(&spec.operation, spec.negated, test.range)?;
                 }
             }
             Expr::IsMembership(m) => {
@@ -2784,15 +2906,35 @@ impl<'vm> Compiler<'vm> {
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { declaration }) => {
                         self.emit_declaration_class_reference(&declaration, type_annotation.range)?;
                     }
-                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter }) => {
-                        let index = self
-                            .functions
-                            .last_mut()
-                            .expect("compiler always has an active function")
-                            .chunk
-                            .executable_semantics
-                            .add_type_parameter_class_receiver(parameter, type_annotation.range)?;
-                        self.emit(Bytecode::LoadTypeParameterClass(index), type_annotation.range);
+                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ReifiedApplication { declaration, recipe }) => {
+                        if self.is_class_side_receiver {
+                            self.emit_declaration_class_reference(&declaration, type_annotation.range)?;
+                        } else {
+                            self.emit_reified_type_form(
+                                recipe.ok_or(CompilerError::StaticTypeFormHasNoRuntimeValue { range: type_annotation.range })?,
+                                type_annotation.range,
+                            )?;
+                        }
+                    }
+                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter, recipe }) => {
+                        if self.is_class_side_receiver || recipe.is_none() {
+                            let index = self
+                                .functions
+                                .last_mut()
+                                .expect("compiler always has an active function")
+                                .chunk
+                                .executable_semantics
+                                .add_type_parameter_class_receiver(parameter, type_annotation.range)?;
+                            self.emit(Bytecode::LoadTypeParameterClass(index), type_annotation.range);
+                        } else if let Some(recipe) = recipe {
+                            self.emit_reified_type_form(recipe, type_annotation.range)?;
+                        }
+                    }
+                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ReifiedTypeForm { recipe }) => {
+                        self.emit_reified_type_form(
+                            recipe.ok_or(CompilerError::StaticTypeFormHasNoRuntimeValue { range: type_annotation.range })?,
+                            type_annotation.range,
+                        )?;
                     }
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticOnlyProjection { .. }) => {
                         if self.is_class_side_receiver {
@@ -3098,6 +3240,48 @@ impl<'vm> Compiler<'vm> {
         range: SourceRange,
         orientation: crate::modules::semantic_lowering::BilateralOrientation,
     ) -> Result<Option<usize>, CompilerError> {
+        // TypeForm's compiler-owned union/intersection operations have no
+        // installable class method. Consume the exact checked bilateral and
+        // conditional selection, never operator spelling alone. Ordinary and
+        // reflected sends stay intact.
+        let canonical_type_algebra = if orientation == crate::modules::semantic_lowering::BilateralOrientation::Direct {
+            self.lowering().and_then(|lowering| {
+                let operation = lowering.bilateral_plans.get(&range).and_then(|plan| match &plan.direct {
+                    telos_semantic::bilateral::OrientationPlan::Admitted {
+                        binding,
+                        entry: telos_semantic::bilateral::EntryEvidence::Proven,
+                        ..
+                    } => telos_semantic::const_native::ConstNativeRegistry::canonical().operation(binding.callable()),
+                    _ => None,
+                })?;
+                if !matches!(
+                    operation,
+                    telos_semantic::const_native::ConstNativeOperation::TypeUnion | telos_semantic::const_native::ConstNativeOperation::TypeIntersection
+                ) {
+                    return None;
+                }
+                lowering
+                    .conditional_invocations
+                    .iter()
+                    .any(|(site, spec)| {
+                        site.range == range && telos_semantic::const_native::ConstNativeRegistry::canonical().operation(&spec.callable) == Some(operation)
+                    })
+                    .then_some(operation)
+            })
+        } else {
+            None
+        };
+        match canonical_type_algebra {
+            Some(telos_semantic::const_native::ConstNativeOperation::TypeUnion) => {
+                self.emit(Bytecode::RuntimeTypeUnion, range);
+                return Ok(None);
+            }
+            Some(telos_semantic::const_native::ConstNativeOperation::TypeIntersection) => {
+                self.emit(Bytecode::RuntimeTypeIntersection, range);
+                return Ok(None);
+            }
+            _ => {}
+        }
         // Candidates reached through trait, conditional, existential or
         // call-environment evidence cannot use the exact-lookup probe opcode.
         // They are armed so the frame the invocation enters still owns a
@@ -3464,6 +3648,24 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::GetUpvalueChecked(upvalue as u16, name_idx), range);
         Ok(())
     }
+
+    pub(super) fn emit_runtime_carrier_binding_load(&mut self, name: &str, range: SourceRange) -> Result<(), CompilerError> {
+        let name_sym = self.vm.interner.intern(name);
+        match self.resolve_bare_name(name_sym) {
+            BareNameResolution::Local(slot) => self.emit_bare_local_read(slot, name_sym, range),
+            BareNameResolution::Upvalue(upvalue) => self.emit_bare_upvalue_read(upvalue, name_sym, range),
+            BareNameResolution::Linked(binding) => {
+                self.emit(Bytecode::GetLinked(binding.0 as u16), range);
+                Ok(())
+            }
+            BareNameResolution::Global => {
+                let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
+                self.emit(Bytecode::GetGlobal(name_idx), range);
+                Ok(())
+            }
+            BareNameResolution::ImplicitSelf | BareNameResolution::Unresolved => Err(CompilerError::MissingTypeTestLowering(range)),
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -3610,6 +3812,47 @@ mod finalized_runtime_read_tests {
         assert!(
             vm.heap.module(module).linked_reads.is_empty(),
             "failed declaration lookup must not append a late read"
+        );
+    }
+
+    #[test]
+    fn applied_type_value_without_runtime_recipe_fails_closed() {
+        use crate::compiler::lib::CompilerError;
+        use crate::modules::semantic_lowering::{ModuleLoweringSemantics, RuntimeTypeFormValueSpec};
+        use telos_ast::ast::{Expr, Statement};
+
+        let id = ModuleId::resolved(
+            ResolvedProjectId::from_raw(24),
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("test").unwrap()]),
+        );
+        let program = parse("let value = Box<Int>\n", 0).program;
+        let Statement::Let(binding) = &program.statements[0] else {
+            panic!("expected binding");
+        };
+        let expr = binding.value.clone().expect("initializer");
+        let Expr::TypeForm(annotation) = &expr else {
+            panic!("expected applied type form");
+        };
+        let range = annotation.range;
+        let mut lowering = ModuleLoweringSemantics::new(id.clone());
+        lowering.type_form_values.insert(
+            range,
+            RuntimeTypeFormValueSpec::ReifiedApplication {
+                declaration: telos_modules::DeclarationId::new(id.clone(), "Box".into()),
+                recipe: None,
+            },
+        );
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module_with_id(id, ModuleKind::Module, "test", "<test>");
+        vm.heap.module_mut(module).lowering = Some(Arc::new(lowering));
+        let mut compiler = Compiler::new_with_bindings_and_mode(&mut vm, module, 0, UnitKind::File, None, ProductOptimizationMode::Enabled);
+        assert!(matches!(
+            compiler.compile_expr(expr),
+            Err(CompilerError::StaticTypeFormHasNoRuntimeValue { range: actual }) if actual == range
+        ));
+        assert!(
+            compiler.functions.last().unwrap().chunk.code.is_empty(),
+            "missing denotation must not emit an origin-class load"
         );
     }
 

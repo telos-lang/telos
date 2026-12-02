@@ -134,6 +134,14 @@ impl Compiler<'_> {
                 let index = self.add_constant(value, range)?;
                 Bytecode::Constant(index)
             }
+            D::TypeValue { recipe, certify_test } => {
+                let value = self
+                    .vm
+                    .materialize_type_value_descriptor(*recipe, *certify_test)
+                    .map_err(|error| CompilerError::Message(format!("unable to materialize static type value: {error}")))?;
+                let index = self.add_constant(value, range)?;
+                Bytecode::Constant(index)
+            }
         };
         self.emit(instruction, range);
         Ok(())

@@ -1,0 +1,59 @@
+Matching completion planning baseline
+====================================
+
+Date: 2026-11-30
+Worktree: /Users/altunhasanli/telos-lang/.worktrees/const-data
+Branch: feat/const-data
+HEAD: d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8
+
+Tree condition before plan creation:
+- Dirty.
+- Existing unrelated edits included callable/dispatch/capability work, Universe source changes,
+  semantic/runtime changes, and docs/plans/universe-collections work.
+- This plan must not revert, stage, reformat, or absorb those edits.
+
+Authoritative/read inputs included:
+- docs/spec/lang/product/sums-and-variants.md
+- docs/spec/lang/product/decomposition-and-reflection.md
+- docs/spec/lang/product/components.md
+- docs/spec/lang/product/recognized-products.md
+- docs/spec/lang/objects/enums.md
+- docs/spec/lang/objects/characters.md
+- docs/spec/lang/typing/type-tests.md
+- docs/spec/lang/typing/type/type.reflection-pattern.md
+- docs/spec/lang/typing/type/type.boolean.md
+- docs/spec/lang/typing/tuple-and-record-typing.md
+- docs/decisions/accepted/0039-destructuring-bindings.md
+- docs/decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md
+- docs/plans/README.md
+
+Implementation/read inputs included:
+- telos-ast/src/ast.rs
+- telos-ast/src/parser.rs
+- telos-ast/tests/parser.rs
+- telos-ast/tests/match_patterns.rs
+- telos-semantic/src/match_semantics.rs
+- telos-semantic/src/checker/pattern.rs
+- telos-semantic/src/checker/coverage/pattern.rs
+- telos-semantic/src/checker/coverage/usefulness.rs
+- telos-semantic/src/checker/expression.rs
+- telos-semantic/src/checker/statement.rs
+- telos-semantic/src/static_eval/pattern.rs
+- telos-core/src/modules/semantic_lowering.rs
+- telos-core/src/compiler/lib/patterns.rs
+- telos-semantic/src/tooling/patterns.rs
+- artifact/fingerprint/proof consumers discovered by repository search
+
+Key evidence:
+- Pattern AST has Wildcard, Char, Name, Tuple, List, Variant, Or, Record, Map.
+- Type pattern "name is T" is specified but absent from Pattern/parser.
+- Match arms have no guard field.
+- Static evaluator returns NoMatch for Map.
+- Static evaluator accepts only wildcard List rest child.
+- Static evaluator's Variant arm currently accepts StaticValueData::Data.
+- Coverage patterns have no TypeTest or nominal Product constructor.
+- Record/Map coverage is opaque.
+- Match lowering requires proven exhaustiveness.
+- Variant semantic lowering is declaration-backed and must not be reconstructed later.
+
+No builds or tests were run by this planning pass.

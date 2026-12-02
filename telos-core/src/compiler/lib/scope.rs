@@ -103,6 +103,18 @@ impl<'vm> Compiler<'vm> {
                     }),
                 );
             }
+            if let Some(spec) = self.lowering().and_then(|lowering| lowering.family_restriction_sites.get(&site)).cloned() {
+                let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+                let ip = chunk.code.len() - 1;
+                chunk.register_family_restriction_site_at(
+                    ip,
+                    std::sync::Arc::new(crate::chunk::ExecutableFamilyRestrictionSpec {
+                        scope: spec.scope.clone(),
+                        scope_type: spec.scope_type,
+                        result_type: spec.result_type,
+                    }),
+                );
+            }
         }
         Ok(())
     }

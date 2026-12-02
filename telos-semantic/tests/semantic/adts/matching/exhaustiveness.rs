@@ -750,3 +750,29 @@ class Test {
     handle.arm(0).assert_usefulness(PatternUsefulness::Impossible);
     assert_eq!(case.diagnostics_for(DiagnosticCode::MatchPatternImpossible).len(), 1);
 }
+
+#[test]
+fn nonexhaustive_diagnostic_does_not_publish_complete_state_witness_inventory() {
+    let case = analyze_adt(
+        r#"
+data State {
+    Ready
+    Hidden(_secret: Int)
+    Hidden(_timestamp: Int)
+}
+class Test {
+    run(_ state: State) -> Int {
+        match state { State::Ready => 1 }
+    }
+}
+"#,
+    );
+    let handle = case.only_match();
+    let ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
+        panic!("complete internal proof must retain uncovered cases");
+    };
+    assert!(!witnesses.is_empty());
+    let diagnostics = case.diagnostics_for(DiagnosticCode::MatchNonExhaustive);
+    assert_eq!(diagnostics.len(), 1);
+    assert!(diagnostics[0].notes.is_empty());
+}

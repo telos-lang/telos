@@ -442,8 +442,7 @@ fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
     let source: Arc<str> = Arc::from("data CanonicalPhase { Scalar; Vector(_ size: Int) }\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
-    let analysis =
-        analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic analysis succeeds");
+    let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic analysis succeeds");
     assert!(!analysis.snapshot.has_errors(), "{:?}", analysis.snapshot.diagnostics);
 
     let declaration = DeclarationId::new(module, "CanonicalPhase".into());
@@ -462,10 +461,7 @@ fn algebraic_phase_uses_semantic_declaration_authority_not_superficial_kind() {
     // come from the declaration semantic product rather than reinterpreting
     // this divergent representation detail.
     let mut divergent_declarations = (*analysis.snapshot.declarations).clone();
-    let mut declaration_info = divergent_declarations
-        .get(&declaration)
-        .expect("declaration metadata row")
-        .clone();
+    let mut declaration_info = divergent_declarations.get(&declaration).expect("declaration metadata row").clone();
     declaration_info.kind = KindId::COMPLETE_TYPE_PACK;
     divergent_declarations.replace_authoritative(declaration_info);
 
@@ -518,7 +514,10 @@ fn snapshot_metadata_round_trip_preserves_static_variant_identity() {
     assert!(!analysis.snapshot.has_errors(), "semantic diagnostics: {:?}", analysis.snapshot.diagnostics);
 
     for name in ["ExplicitEmpty", "SingletonEmpty"] {
-        let product = analysis.snapshot.static_constant(&StaticConstantId::new(module.clone(), name)).expect("static constant product");
+        let product = analysis
+            .snapshot
+            .static_constant(&StaticConstantId::new(module.clone(), name))
+            .expect("static constant product");
         assert!(product.is_successful(), "{name} must reduce: {:?}", product.outcome);
     }
 
@@ -539,19 +538,30 @@ fn snapshot_metadata_round_trip_preserves_static_variant_identity() {
     .expect("snapshot-backed static value metadata");
 
     for name in ["Shape", "ShapeSingleton"] {
-        let declaration = bundle.declarations.iter().find(|record| record.declaration.path.last().is_some_and(|part| part.as_ref() == name))
+        let declaration = bundle
+            .declarations
+            .iter()
+            .find(|record| record.declaration.path.last().is_some_and(|part| part.as_ref() == name))
             .expect("ordinary data declaration metadata");
-        assert_eq!(declaration.algebraic, Some(telos_type_meta::declaration::AlgebraicDeclarationRecord {
-            phase: AlgebraicPhaseRef::Runtime,
-            shape: AlgebraicShapeRef::Sum,
-        }));
-        assert!(!bundle.static_domains.iter().any(|record| matches!(&record.declaration,
+        assert_eq!(
+            declaration.algebraic,
+            Some(telos_type_meta::declaration::AlgebraicDeclarationRecord {
+                phase: AlgebraicPhaseRef::Runtime,
+                shape: AlgebraicShapeRef::Sum,
+            })
+        );
+        assert!(
+            !bundle.static_domains.iter().any(|record| matches!(&record.declaration,
             StableStaticDomainDeclarationRef::Nominal(owner) if owner == &declaration.declaration)),
-            "ordinary data must not publish a legacy static-domain catalog");
+            "ordinary data must not publish a legacy static-domain catalog"
+        );
     }
 
     let variant = |name: &str| {
-        let constant = bundle.static_constants.iter().find(|record| record.id.name.as_ref() == name)
+        let constant = bundle
+            .static_constants
+            .iter()
+            .find(|record| record.id.name.as_ref() == name)
             .unwrap_or_else(|| panic!("missing static constant metadata for {name}"));
         let StaticValueNode::Variant { variant, result_type, fields } = &bundle.static_values[constant.value.0 as usize].node else {
             panic!("expected canonical static variant for {name}");
@@ -569,7 +579,10 @@ fn snapshot_metadata_round_trip_preserves_static_variant_identity() {
     assert_eq!(singleton.owner.path.last().map(AsRef::as_ref), Some("ShapeSingleton"));
     assert_eq!(explicit.selector.as_ref(), Selector::method("Empty", []).unwrap().encode());
     assert_eq!(singleton.selector.as_ref(), Selector::getter("Empty").unwrap().encode());
-    assert_ne!(explicit_value, singleton_value, "distinct constructor identities must survive static value export");
+    assert_ne!(
+        explicit_value, singleton_value,
+        "distinct constructor identities must survive static value export"
+    );
 
     validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("snapshot metadata validates");
     let json = encode_metadata_json(&bundle).expect("encode snapshot metadata");
@@ -827,9 +840,7 @@ fn compiler_inferred_callable_result_round_trips_when_declaration_is_unknown() {
         selector,
         generics: None,
         parameters: Box::new([]),
-        declared_return: telos_semantic::declaration_type::DeclaredTypeFact::unknown(
-            telos_semantic::types::evidence::UnknownReason::UnannotatedDeclaration,
-        ),
+        declared_return: telos_semantic::declaration_type::DeclaredTypeFact::unknown(telos_semantic::types::evidence::UnknownReason::UnannotatedDeclaration),
         return_validation: ReturnContractValidation::NotApplicable,
         inferred_return: Some(telos_semantic::types::evidence::TypeKnowledge::established(
             inferred,
@@ -860,16 +871,11 @@ fn compiler_inferred_callable_result_round_trips_when_declaration_is_unknown() {
         TypeNode::Nominal { declaration }
             if declaration.path.last().is_some_and(|name| name.as_ref() == "InferredResult")
     ));
-    assert!(matches!(
-        &record.declared_return_type,
-        Some(PublishedTypeSlot::Unknown { .. })
-    ));
+    assert!(matches!(&record.declared_return_type, Some(PublishedTypeSlot::Unknown { .. })));
 
-    validate_metadata_bundle(&bundle, &ValidationLimits::default())
-        .expect("compiler-inferred callable metadata validates");
+    validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("compiler-inferred callable metadata validates");
     let json = encode_metadata_json(&bundle).expect("encode inferred callable metadata");
-    let decoded = decode_metadata_json(&json, &ValidationLimits::default())
-        .expect("decode inferred callable metadata");
+    let decoded = decode_metadata_json(&json, &ValidationLimits::default()).expect("decode inferred callable metadata");
     assert_eq!(decoded, bundle, "CompilerInferred result survives metadata round-trip");
 }
 #[test]
@@ -1431,8 +1437,7 @@ fn scoped_record_row_lambda_keeps_kind_and_mode_separate_through_fingerprinting(
         );
     }
     assert_ne!(
-        labeled.types[labeled_id].structural_fingerprint,
-        single.types[single_id].structural_fingerprint,
+        labeled.types[labeled_id].structural_fingerprint, single.types[single_id].structural_fingerprint,
         "scoped lambda fingerprints must include mode independently of the shared row kind"
     );
 }
@@ -1548,7 +1553,7 @@ fn schema_v10_exports_open_tuple_and_anonymous_record_with_presence_and_remainde
         AnonymousTupleRemainder::None,
     );
 
-    // The v10 name-only Record remainder is valid only for a Symbol key domain.
+    // Retain a Symbol-only key domain explicitly; an implicit remainder admits all FieldKeys.
     let symbol_key_ty = store.nominal(telos_semantic::core_surface::CoreDeclarationIds::default().symbol);
 
     // 2. Anonymous record with unconstrained remainder: { a: Int, b?: String, **... }
@@ -1563,6 +1568,7 @@ fn schema_v10_exports_open_tuple_and_anonymous_record_with_presence_and_remainde
     let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
     let tuple_node_id = exporter.export_type_form(open_tuple_ty).unwrap();
     let record_node_id = exporter.export_type_form(anon_record_ty).unwrap();
+    let symbol_node_id = exporter.export_type_form(symbol_key_ty).unwrap();
     let bundle = exporter.build_bundle(&[]).unwrap();
 
     assert_eq!(bundle.header.schema_version, telos_type_meta::header::TYPE_METADATA_SCHEMA_VERSION);
@@ -1589,7 +1595,7 @@ fn schema_v10_exports_open_tuple_and_anonymous_record_with_presence_and_remainde
     assert_eq!(anon_r.fields.len(), 2);
     assert_eq!(anon_r.fields[0].presence, StructuralMemberPresenceRef::Required);
     assert_eq!(anon_r.fields[1].presence, StructuralMemberPresenceRef::Optional);
-    assert_eq!(anon_r.remainder, AnonymousRecordRemainderRef::Unconstrained);
+    assert_eq!(anon_r.remainder, AnonymousRecordRemainderRef::KeyedUnconstrained { key_type: symbol_node_id });
 }
 
 #[test]
@@ -1648,7 +1654,9 @@ fn record_metadata_preserves_non_symbol_keys_and_remainder_domains() {
         let bundle = exporter.build_bundle(&[]).unwrap();
         let bytes = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
         let decoded = telos_type_meta::encode::decode_metadata_json(&bytes, &ValidationLimits::default()).unwrap();
-        let TypeNode::AnonymousRecord(record) = &decoded.types[record_id.0 as usize].form else { panic!("expected anonymous record") };
+        let TypeNode::AnonymousRecord(record) = &decoded.types[record_id.0 as usize].form else {
+            panic!("expected anonymous record")
+        };
         assert_eq!(record.remainder, expected);
         let mut old_schema = decoded;
         old_schema.header.schema_version = 19;
@@ -1667,7 +1675,8 @@ fn record_metadata_preserves_non_symbol_keys_and_remainder_domains() {
         .expect("Symbol key and typed value domains");
     let typed_symbol_record = store.intern_with_kind(TypeData::Record(typed_symbol_row), KindId::TYPE);
     let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
-    let record_id = exporter.export_type_form(typed_symbol_record).expect("legacy typed Symbol remainder");
+    let record_id = exporter.export_type_form(typed_symbol_record).expect("typed Symbol remainder");
+    let key_id = exporter.export_type_form(symbol_key_type).expect("Symbol key type");
     let value_id = exporter.export_type_form(value_type).expect("typed remainder value type");
     let bundle = exporter.build_bundle(&[]).expect("metadata bundle");
     let TypeNode::AnonymousRecord(record) = &bundle.types[record_id.0 as usize].form else {
@@ -1675,8 +1684,11 @@ fn record_metadata_preserves_non_symbol_keys_and_remainder_domains() {
     };
     assert_eq!(
         record.remainder,
-        telos_type_meta::type_node::AnonymousRecordRemainderRef::Typed(value_id),
-        "legacy export must preserve the typed remainder value type"
+        telos_type_meta::type_node::AnonymousRecordRemainderRef::KeyedTyped {
+            key_type: key_id,
+            value_type: value_id
+        },
+        "export must preserve both the restricted key domain and the value type"
     );
 }
 
@@ -1690,10 +1702,12 @@ fn scoped_record_remainder_key_domains_survive_metadata_and_query_fingerprints()
     let core = telos_semantic::core_surface::CoreDeclarationIds::default();
     let int = store.nominal(core.int);
     let string = store.nominal(core.string);
+    let symbol = store.nominal(core.symbol);
+    let symbol_key = store.arena_mut().intern_scoped(ScopedTypeData::Free(symbol));
     let int_key = store.arena_mut().intern_scoped(ScopedTypeData::Free(int));
     let string_key = store.arena_mut().intern_scoped(ScopedTypeData::Free(string));
     let bound = store.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
-    let forms = [int_key, string_key, bound].map(|key_type| {
+    let forms = [int_key, string_key, bound, symbol_key].map(|key_type| {
         let body = store.arena_mut().intern_scoped(ScopedTypeData::OpenRecord(ScopedOpenRecord {
             fields: Box::new([]),
             tail: ScopedRecordTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type: bound }),
@@ -1706,6 +1720,10 @@ fn scoped_record_remainder_key_domains_survive_metadata_and_query_fingerprints()
     assert_ne!(fingerprints[0], fingerprints[2]);
     assert_ne!(fingerprints[1], fingerprints[2]);
 
+    assert_ne!(fingerprints[0], fingerprints[3]);
+    assert_ne!(fingerprints[1], fingerprints[3]);
+    assert_ne!(fingerprints[2], fingerprints[3]);
+
     let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
     let ids = forms.map(|form| exporter.export_type_form(form).unwrap());
     assert_ne!(ids[0], ids[1]);
@@ -1713,14 +1731,18 @@ fn scoped_record_remainder_key_domains_survive_metadata_and_query_fingerprints()
     let bundle = exporter.build_bundle(&[]).unwrap();
     let bytes = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
     let decoded = telos_type_meta::encode::decode_metadata_json(&bytes, &ValidationLimits::default()).unwrap();
-    let tails = decoded.scoped_types.iter().filter_map(|entry| match &entry.form {
-        ScopedTypeNode::OpenRecord(record) => match &record.tail {
-            ScopedRecordTailRef::Anonymous(ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type }) => Some((*key_type, *value_type)),
+    let tails = decoded
+        .scoped_types
+        .iter()
+        .filter_map(|entry| match &entry.form {
+            ScopedTypeNode::OpenRecord(record) => match &record.tail {
+                ScopedRecordTailRef::Anonymous(ScopedAnonymousRecordRemainderRef::KeyedTyped { key_type, value_type }) => Some((*key_type, *value_type)),
+                _ => None,
+            },
             _ => None,
-        },
-        _ => None,
-    }).collect::<Vec<_>>();
-    assert_eq!(tails.len(), 3);
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(tails.len(), 4);
     assert!(tails.iter().any(|(key, value)| key == value), "bound key identity must survive");
     let mut older = decoded;
     older.header.schema_version = 19;
@@ -1795,17 +1817,29 @@ fn generalized_record_metadata_capability_is_independent_of_query_fingerprint_mo
     // 2. Durable v20 key domains are independent of query mode; the
     //    query-only GeneralRecord projection remains nonserializable.
     let mut non_gen_fp_on = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).with_query_fingerprints(true);
-    non_gen_fp_on.export_type_form(rec_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
-    non_gen_fp_on.export_type_form(rec_field_key_domain).expect("schema v20 retains explicit key domains without query-only nodes");
-    non_gen_fp_on.export_type_form(applied_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_on
+        .export_type_form(rec_int_domain)
+        .expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_on
+        .export_type_form(rec_field_key_domain)
+        .expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_on
+        .export_type_form(applied_int_domain)
+        .expect("schema v20 retains explicit key domains without query-only nodes");
     let sym_node = non_gen_fp_on.export_type_form(rec_symbol).unwrap();
     let fp_non_gen_on = non_gen_fp_on.type_fingerprint(rec_symbol).unwrap();
     assert_eq!(non_gen_fp_on.build_bundle(&[]), Err(MetadataExportError::QueryOnlyTypeProjection));
 
     let mut non_gen_fp_off = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic).with_query_fingerprints(false);
-    non_gen_fp_off.export_type_form(rec_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
-    non_gen_fp_off.export_type_form(rec_field_key_domain).expect("schema v20 retains explicit key domains without query-only nodes");
-    non_gen_fp_off.export_type_form(applied_int_domain).expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_off
+        .export_type_form(rec_int_domain)
+        .expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_off
+        .export_type_form(rec_field_key_domain)
+        .expect("schema v20 retains explicit key domains without query-only nodes");
+    non_gen_fp_off
+        .export_type_form(applied_int_domain)
+        .expect("schema v20 retains explicit key domains without query-only nodes");
     let sym_node_off = non_gen_fp_off.export_type_form(rec_symbol).unwrap();
     assert_eq!(sym_node, sym_node_off);
     let bundle = non_gen_fp_off.build_bundle(&[]).unwrap();

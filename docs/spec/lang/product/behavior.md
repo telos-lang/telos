@@ -1,6 +1,6 @@
 # Product declaration bodies and behavior
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-29.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-29; amended 2026-12-01.
 
 ## 1. Structure and behavior remain distinct
 
@@ -62,6 +62,39 @@ Ordinary member syntax such as `self.name` uses the synthesized final getter whe
 one exists. Exact and bound method references to that getter use the ordinary
 callable-reference model.
 
+### Exact-case logical slots
+
+The same rule applies to each exact variant's own payload. For example:
+
+```telos
+data Expression {
+  Literal(_ value: Int, _ _metadata: Int) {
+    evaluate -> Int = value
+    metadata -> Int = _metadata
+    internalValue -> Int = _value
+  }
+  Add(_ left: Expression, _ right: Expression) {
+    evaluate -> Int = left.evaluate + right.evaluate
+  }
+  evaluate -> Int
+}
+```
+
+Instance-side attached case behavior and authorized inherent implementations
+of that same exact case may directly read its immutable logical slots, including
+slot-only payload. Sum-root behavior, sibling variants, unrelated same-module
+code and external code refined to the exact case do not acquire this authority.
+Type refinement is not authority elevation. Class-side behavior has no
+implicit instance slot receiver. An explicit authored getter may intentionally
+expose state; no synthetic callable is introduced for a slot-only read.
+
+The checker establishes exact behavioral ownership and specialized component
+type evidence and retains the canonical VariantFieldId (DataComponentId for
+ordinary products). Lowering consumes that checked identity and selects a
+representation-aware logical read. Neither runtime name lookup nor getter
+synthesis may establish storage authority. Static values, heap-backed values
+and immediate/optimized representations obey the same observation semantics.
+
 ## 5. Getter coherence
 
 A synthesized component getter is final and faithfully returns its component.
@@ -99,6 +132,8 @@ on partial self.
 | `DATA-BODY-ORDERED-STRUCTURE` | Ordered body structural components follow header coordinates and are intrinsic-initialized. |
 | `DATA-BODY-ROW-SCHEMA` | Record component declarations form the keyed structural constructor schema. |
 | `DATA-SLOT-DIRECT` | Owner-authorized `_name` is direct logical-slot access, not dispatch. |
+| `DATA-CASE-SLOT-AUTH` | Exact-case instance behavior alone has its case's direct payload-slot authority; refinement does not grant it. |
+| `DATA-SLOT-CANONICAL` | Checked logical reads retain canonical component identity and specialized type, independent of representation. |
 | `DATA-GETTER-COHERENCE` | Synthesized final getters cannot be redefined. |
 | `DATA-IMPL-NO-STATE` | Inherent impl cannot add structural or nonstructural instance state. |
 | `DATA-BODY-IMPL-EQUIV` | Equivalent inherent behavior has the same semantics in body or impl. |

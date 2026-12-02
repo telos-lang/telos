@@ -3,7 +3,9 @@
 use crate::enum_semantics::{EnumInfo, VariantInfo, VariantShape};
 use crate::identity::{VariantFamilyId, VariantId};
 use crate::match_semantics::{CoverageWitness, PatternSpaceSummary};
+use crate::surface::MemberVisibility;
 use crate::types::evidence::TypeKnowledge;
+use std::collections::BTreeSet;
 use telos_common::selector::Selector;
 
 /// Candidate item for pattern position completion.
@@ -41,37 +43,38 @@ pub struct MissingCaseEditPlan {
     pub missing_arms: Box<[MissingCaseArmPlan]>,
 }
 
-fn format_variant_pattern(variant: &VariantInfo) -> String {
-    let base_name = match &variant.id.selector.base {
-        telos_common::selector::SelectorBase::Named(n) => n.as_str(),
-        telos_common::selector::SelectorBase::Subscript => "[]",
-    };
-    match variant.shape {
-        VariantShape::Singleton => variant.id.selector.to_string(),
-        VariantShape::Constructor => {
-            if variant.fields.is_empty() {
-                format!("{}()", base_name)
-            } else {
-                let params: Vec<String> = variant
-                    .fields
-                    .iter()
-                    .map(|f| {
-                        if let Some(ref l) = f.external_label {
-                            format!("{}: {}", l, f.local_name)
-                        } else {
-                            f.local_name.to_string()
-                        }
-                    })
-                    .collect();
-                format!("{}({})", base_name, params.join(", "))
-            }
-        }
+/// Public-safe pattern spelling. A tooling caller without explicit viewer
+/// authority may not recover private declaration or payload metadata.
+fn format_variant_pattern(variant: &VariantInfo) -> Option<(Selector, String)> {
+    if variant.visibility.name != MemberVisibility::Public {
+        return None;
     }
+    let selector = variant.projected_selector().ok()?;
+    let telos_common::selector::SelectorBase::Named(base_name) = &selector.base else {
+        return None;
+    };
+    if variant.is_singleton() {
+        return Some((selector.clone(), base_name.clone()));
+    }
+    if variant.visibility.payload != MemberVisibility::Public {
+        return None;
+    }
+    let params: Vec<String> = variant
+        .projected_fields()
+        .map(|(_, field)| match &field.external_label {
+            Some(label) => format!("{label}: {}", field.local_name),
+            None => field.local_name.to_string(),
+        })
+        .collect();
+    let syntax = format!("{base_name}({})", params.join(", "));
+    Some((selector, syntax))
 }
 
 impl MissingCaseEditPlan {
     pub fn from_witnesses(witnesses: &[CoverageWitness], variants: &[&VariantInfo]) -> Self {
         let mut arms = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut fallback = false;
         for witness in witnesses {
             match witness {
                 CoverageWitness::Char(value) => {
@@ -82,36 +85,32 @@ impl MissingCaseEditPlan {
                     });
                 }
                 CoverageWitness::Variant { variant, .. } => {
-                    let vinfo = variants.iter().find(|v| v.id == *variant);
-                    let syntax = if let Some(v) = vinfo {
-                        format_variant_pattern(v)
-                    } else {
-                        variant.selector.to_string()
+                    let Some((selector, syntax)) = variants.iter().find(|v| v.id == *variant).and_then(|v| format_variant_pattern(v)) else {
+                        // A raw canonical selector can reveal hidden labels and
+                        // arity. Without safe metadata suggest only a wildcard.
+                        fallback = true;
+                        continue;
                     };
-                    arms.push(MissingCaseArmPlan {
-                        pattern_syntax: syntax.into_boxed_str(),
-                        variant: Some(variant.clone()),
-                    });
+                    if seen.insert((variant.owner.clone(), selector.clone())) {
+                        // Never publish an exact selector containing hidden
+                        // constructor coordinates in a presentation product.
+                        let observable_id = (selector == variant.selector).then(|| variant.clone());
+                        arms.push(MissingCaseArmPlan {
+                            pattern_syntax: syntax.into_boxed_str(),
+                            variant: observable_id,
+                        });
+                    }
                 }
-                CoverageWitness::Wildcard | CoverageWitness::Opaque(_) => {
-                    arms.push(MissingCaseArmPlan {
-                        pattern_syntax: "_".into(),
-                        variant: None,
-                    });
-                }
-                CoverageWitness::Tuple(_) => {
-                    arms.push(MissingCaseArmPlan {
-                        pattern_syntax: "(_, _)".into(),
-                        variant: None,
-                    });
-                }
-                CoverageWitness::List(_) => {
-                    arms.push(MissingCaseArmPlan {
-                        pattern_syntax: "[...]".into(),
-                        variant: None,
-                    });
+                CoverageWitness::Wildcard | CoverageWitness::Opaque(_) | CoverageWitness::Tuple(_) | CoverageWitness::List(_) => {
+                    fallback = true;
                 }
             }
+        }
+        if fallback {
+            arms.push(MissingCaseArmPlan {
+                pattern_syntax: "_".into(),
+                variant: None,
+            });
         }
         Self {
             missing_arms: arms.into_boxed_slice(),
@@ -137,10 +136,23 @@ impl GeneratedMatchPlan {
     /// Generates a match skeleton for all variants in an enum.
     pub fn from_enum_info(_enum_info: &EnumInfo, variants: &[&VariantInfo], expr_syntax: &str) -> Self {
         let mut arms = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut fallback = false;
         for variant in variants {
-            let pat_str = format_variant_pattern(variant);
+            let Some((selector, syntax)) = format_variant_pattern(variant) else {
+                fallback = true;
+                continue;
+            };
+            if seen.insert(selector) {
+                arms.push(GeneratedMatchArmPlan {
+                    pattern_syntax: syntax.into_boxed_str(),
+                    body_template: "".into(),
+                });
+            }
+        }
+        if fallback {
             arms.push(GeneratedMatchArmPlan {
-                pattern_syntax: pat_str.into_boxed_str(),
+                pattern_syntax: "_".into(),
                 body_template: "".into(),
             });
         }

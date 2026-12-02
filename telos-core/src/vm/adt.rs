@@ -2,7 +2,7 @@
 
 use crate::adt::{CaseDiscriminant, RuntimeSumSpecializationId, RuntimeVariantId, RuntimeVariantShape};
 use crate::error::RuntimeError;
-use crate::heap::{ClassId, Object};
+use crate::heap::{ClassId, ObjRef, Object};
 use crate::modules::semantic_lowering::EnumLoweringSpec;
 use crate::value::Value;
 use crate::vm::VM;
@@ -504,6 +504,47 @@ impl VM {
         }
     }
 
+    /// Bind an exact-case Method at its creation/installation site, using the
+    /// semantic variant owner rather than a hidden behavior-class display name.
+    pub(crate) fn bind_variant_callable_metadata(&mut self, variant: &VariantId, method: ObjRef) -> Result<(), RuntimeError> {
+        use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide, StableVariantRef};
+
+        let Some(owner) = self
+            .typing_registry
+            .declaration_identity(&variant.owner.module, &variant.owner.name)
+            .cloned()
+            .or_else(|| {
+                let id = self.adt_registry.enum_by_declaration(&variant.owner)?;
+                let root = self.adt_registry.enum_descriptor(id)?.root_class;
+                self.typing_registry.declaration_for_nominal(root).cloned()
+            })
+        else {
+            // Native bootstrap can register cases before a metadata pool exists.
+            return Ok(());
+        };
+        let stable = StableCallableRef {
+            owner: StableCallableOwnerRef::Variant(StableVariantRef {
+                owner,
+                selector: variant.selector.encode().into(),
+            }),
+            side: StableDispatchSide::Instance,
+            selector: self.resolve_symbol(self.heap.method(method).signature.selector).into(),
+        };
+        let Some(reference) = self.typing_registry.lookup_callable_metadata(&stable) else {
+            // Older Universe artifacts may not publish synthesized case getters.
+            // Do not fabricate a contract; checked invocation still requires one.
+            return Ok(());
+        };
+        let record = crate::typing::side_table::RuntimeCallableRef {
+            pool: reference.pool,
+            record: reference.record,
+        };
+        self.typing_registry
+            .method_semantics
+            .insert_if_consistent(method, record)
+            .map_err(|_| RuntimeError::Internal(format!("conflicting exact-case callable metadata for {stable:?}")))
+    }
+
     /// Materializes and registers an enum declaration and its hidden case behavior classes.
     pub fn register_enum_from_spec(&mut self, spec: &EnumLoweringSpec) -> Result<ClassId, RuntimeError> {
         if let Some(enum_id) = self.adt_registry.enum_by_declaration(&spec.owner) {
@@ -592,6 +633,10 @@ impl VM {
 
             if let Some(module) = self.entry_module().or_else(|| self.universe_module()) {
                 for field in var_spec.payload_fields.iter() {
+                    // Slot-only payload state is not a behavioral projection.
+                    if field.local_name.starts_with('_') {
+                        continue;
+                    }
                     let slot = field.slot;
                     let getter_name = &field.local_name;
                     let sig_str = crate::method::make_signature(getter_name, crate::method::SignatureKind::Getter);
@@ -630,6 +675,7 @@ impl VM {
                         Some(case_class_id),
                     );
                     let method_ref = self.heap.alloc(Object::Method(Box::new(method)));
+                    self.bind_variant_callable_metadata(&var_spec.id, method_ref)?;
                     self.heap.class_mut(case_class_id).methods.insert(selector_sym, method_ref);
                 }
                 if !var_spec.payload_fields.is_empty() {
@@ -848,7 +894,7 @@ impl VM {
                     let [value] = payload.as_slice() else {
                         return Err(RuntimeError::Message(format!("variant Some takes 1 argument, got {}", payload.len())));
                     };
-                    return specialization.map_or_else(|| value.wrap_some(), |s| value.wrap_some_with_specialization(s));
+                    return self.wrap_some_value(*value, specialization);
                 }
 
                 Err(RuntimeError::Internal("non-Option variant registered under NativeOption representation".into()))
@@ -900,6 +946,75 @@ impl VM {
         }
     }
 
+    /// Returns whether `value` represents a surface `Option` (`None`, immediate
+    /// `Some`, or heap-boxed specialized `OptionSome`).
+    #[inline]
+    pub fn is_option_value(&self, value: Value) -> bool {
+        value.is_option() || self.is_boxed_some_value(value)
+    }
+
+    /// Returns whether `value` is a heap-boxed `Object::OptionSome`.
+    #[inline]
+    pub fn is_boxed_some_value(&self, value: Value) -> bool {
+        value.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::OptionSome(_)))
+    }
+
+    /// Returns whether `value` represents `Option::Some` (immediate or boxed).
+    #[inline]
+    pub fn is_some_value(&self, value: Value) -> bool {
+        value.is_some() || self.is_boxed_some_value(value)
+    }
+
+    /// Unwraps exactly one `Option::Some` layer (immediate or boxed), preserving
+    /// any inner specialization intact.
+    #[inline]
+    pub fn unwrap_some_value(&self, value: Value) -> Option<Value> {
+        if let Some(inner) = value.unwrap_some() {
+            return Some(inner);
+        }
+        if let Some(id) = value.as_obj()
+            && let Object::OptionSome(opt) = self.heap.get(id)
+        {
+            return Some(opt.payload);
+        }
+        None
+    }
+
+    /// Peels exactly one `Option` layer (immediate or boxed) for `Option.match`.
+    pub(crate) fn option_case_value(&self, value: Value) -> crate::value::OptionCase {
+        if value.is_none() {
+            crate::value::OptionCase::None
+        } else if let Some(inner) = self.unwrap_some_value(value) {
+            crate::value::OptionCase::Some(inner)
+        } else {
+            crate::value::OptionCase::NotOption
+        }
+    }
+
+    /// Wraps `value` in one `Option::Some` layer with an optional exact
+    /// specialization. Uses zero-allocation immediate compression whenever no
+    /// inner specialization can be overwritten; allocates [`Object::OptionSome`]
+    /// when nesting a specialized `Some` inside another `Some`.
+    pub fn wrap_some_value(&mut self, value: Value, specialization: Option<RuntimeSumSpecializationId>) -> Result<Value, RuntimeError> {
+        if value.is_nil() {
+            return Err(RuntimeError::Internal("private Nil cannot be wrapped in Some".into()));
+        }
+        if value.is_uninitialized_binding() {
+            return Err(RuntimeError::Internal("uninitialized binding cannot be wrapped in Some".into()));
+        }
+        if !self.is_some_value(value) {
+            return match specialization {
+                Some(spec) => value.wrap_some_with_specialization(spec),
+                None => value.wrap_some(),
+            };
+        }
+        if specialization.is_none() && value.is_some() && value.some_specialization().is_none() {
+            return value.wrap_some();
+        }
+        let obj_ref = self.heap.alloc_option_some(value, specialization);
+        Ok(Value::obj(obj_ref))
+    }
+
     /// Part-5 runtime primitive: returns the RuntimeSumSpecializationId of a sum value if any.
     pub fn runtime_sum_specialization_of(&self, value: Value) -> Option<RuntimeSumSpecializationId> {
         if value.is_none() {
@@ -909,10 +1024,10 @@ impl VM {
         } else if value.is_adt_singleton() {
             value.adt_singleton_specialization()
         } else if let Some(obj_ref) = value.as_obj() {
-            if let Object::AdtCase(case) = self.heap.get(obj_ref) {
-                case.specialization
-            } else {
-                None
+            match self.heap.get(obj_ref) {
+                Object::AdtCase(case) => case.specialization,
+                Object::OptionSome(opt) => opt.specialization,
+                _ => None,
             }
         } else {
             None
@@ -925,8 +1040,12 @@ impl VM {
             return Some(rid);
         }
         if let Some(obj_ref) = value.as_obj() {
-            if let Object::AdtCase(case) = self.heap.get(obj_ref) {
-                return Some(case.variant);
+            match self.heap.get(obj_ref) {
+                Object::AdtCase(case) => return Some(case.variant),
+                Object::OptionSome(_) => {
+                    return self.adt_registry.native_option_variants().map(|variants| variants.some);
+                }
+                _ => {}
             }
         }
         if value.is_option() {
@@ -953,8 +1072,12 @@ impl VM {
             return Some(0);
         }
         if let Some(obj_ref) = value.as_obj() {
-            if let Object::AdtCase(case) = self.heap.get(obj_ref) {
-                return self.heap.product_layouts.get(case.storage.layout_id()).map(|layout| layout.components.len());
+            match self.heap.get(obj_ref) {
+                Object::AdtCase(case) => {
+                    return self.heap.product_layouts.get(case.storage.layout_id()).map(|layout| layout.components.len());
+                }
+                Object::OptionSome(_) => return Some(1),
+                _ => {}
             }
         }
         if value.is_option() {
@@ -972,18 +1095,28 @@ impl VM {
             return Err(RuntimeError::InvalidVariantPayloadSlot { slot: index, len: 0 });
         }
         if let Some(obj_ref) = value.as_obj() {
-            if let Object::AdtCase(case) = self.heap.get(obj_ref) {
-                let layout = self
-                    .heap
-                    .product_layouts
-                    .get(case.storage.layout_id())
-                    .ok_or_else(|| RuntimeError::Internal("unknown variant layout".into()))?;
-                let invalid = || RuntimeError::InvalidVariantPayloadSlot {
-                    slot: index,
-                    len: layout.components.len(),
-                };
-                let index = u32::try_from(index).map_err(|_| invalid())?;
-                return case.storage.load_component(layout, index).map_err(|_| invalid());
+            match self.heap.get(obj_ref) {
+                Object::AdtCase(case) => {
+                    let layout = self
+                        .heap
+                        .product_layouts
+                        .get(case.storage.layout_id())
+                        .ok_or_else(|| RuntimeError::Internal("unknown variant layout".into()))?;
+                    let invalid = || RuntimeError::InvalidVariantPayloadSlot {
+                        slot: index,
+                        len: layout.components.len(),
+                    };
+                    let index = u32::try_from(index).map_err(|_| invalid())?;
+                    return case.storage.load_component(layout, index).map_err(|_| invalid());
+                }
+                Object::OptionSome(opt) => {
+                    return if index == 0 {
+                        Ok(opt.payload)
+                    } else {
+                        Err(RuntimeError::InvalidVariantPayloadSlot { slot: index, len: 1 })
+                    };
+                }
+                _ => {}
             }
         }
         if value.is_option() {

@@ -1,0 +1,21 @@
+{
+  "id": "TASK-0456",
+  "area": "verification",
+  "title": "Attribute canonical-source diagnostics blocking checked storage fixture",
+  "kind": "investigation",
+  "status": "done",
+  "severity": "unrated",
+  "priority": "unranked",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-12-01",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [],
+  "acceptance": "Classify the 31 semantic diagnostics by module and source owner, establish a clean live-Universe source baseline, and execute dense_storage_checked_generic_retention without disabling semantic checks.",
+  "resolution": "Cleared the canonical live-Universe source diagnostics at their owning semantic/source layers, fixed source-bootstrap callable metadata publication, and passed dense_storage_checked_generic_retention with semantic checks enabled.",
+  "verification": "focused-tested",
+  "blocked_reason": null,
+  "path": "tickets/verification/TASK-0456-attribute-canonical-source-diagnostics-blocking-checked-storage-fixture"
+}

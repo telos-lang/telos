@@ -71,3 +71,48 @@ class Evaluator {
     assert_eq!(gen_plan.arms[0].pattern_syntax.as_ref(), "Int(value)");
     assert_eq!(gen_plan.arms[1].pattern_syntax.as_ref(), "Bool(value)");
 }
+
+#[test]
+fn generated_match_coalesces_projected_overloads_without_leaking_hidden_labels() {
+    use telos_semantic::match_semantics::CoverageWitness;
+    use telos_semantic::tooling::MissingCaseEditPlan;
+
+    let case = analyze_adt(
+        r#"
+data Event {
+    Created(_ id: Int, _secret: String)
+    Created(_ id: Int, _timestamp: Int)
+    Empty(_ _hidden: Int)
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let info = case.enum_info("Event");
+    let variants = info
+        .variants
+        .iter()
+        .map(|id| case.analysis.snapshot.enum_semantics.variant_info(id).unwrap())
+        .collect::<Vec<_>>();
+    let plan = GeneratedMatchPlan::from_enum_info(info, &variants, "event");
+    let spellings = plan.arms.iter().map(|arm| arm.pattern_syntax.as_ref()).collect::<Vec<_>>();
+    assert_eq!(spellings, ["Created(id)", "Empty()"]);
+
+    let witnesses = variants
+        .iter()
+        .map(|variant| CoverageWitness::Variant {
+            variant: variant.id.clone(),
+            exact_case: variant.exact_case_template,
+            fields: Box::new([]),
+        })
+        .collect::<Vec<_>>();
+    let plan = MissingCaseEditPlan::from_witnesses(&witnesses, &variants);
+    assert_eq!(plan.missing_arms.len(), 2);
+    assert!(plan.missing_arms.iter().all(|arm| arm.variant.is_none()));
+    assert_eq!(plan.missing_arms[0].pattern_syntax.as_ref(), "Created(id)");
+    assert_eq!(plan.missing_arms[1].pattern_syntax.as_ref(), "Empty()");
+
+    let no_metadata = MissingCaseEditPlan::from_witnesses(&witnesses, &[]);
+    assert_eq!(no_metadata.missing_arms.len(), 1);
+    assert_eq!(no_metadata.missing_arms[0].pattern_syntax.as_ref(), "_");
+    assert!(no_metadata.missing_arms[0].variant.is_none());
+}

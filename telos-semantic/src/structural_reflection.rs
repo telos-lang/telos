@@ -213,7 +213,9 @@ impl<'a> StructuralReflectionProjector<'a> {
         ty: TypeId,
         fields: Vec<(crate::identity::VariantFieldId, StaticValueRef)>,
     ) -> Result<StaticValueRef, StructuralReflectionError> {
-        let capability = self.enums.enum_info(&info.id.owner)
+        let capability = self
+            .enums
+            .enum_info(&info.id.owner)
             .map(|owner| owner.static_capability)
             .ok_or_else(|| StructuralReflectionError::TypeFormation("static reflection variant owner has no static capability authority".into()))?;
         let bytes = crate::static_eval::value_cost::variant_shallow_bytes(fields.len())
@@ -430,23 +432,73 @@ impl<'a> StructuralReflectionProjector<'a> {
         }
     }
 
+    /// Retains the original projection when its descriptor cannot yet express
+    /// the scoped payload type. In particular a constructor-local binder must
+    /// not escape as an unbound Type value.
+    fn stuck_sum_variants(&self, subject: TypeId) -> StaticMemberProjectionOutcome {
+        StaticMemberProjectionOutcome::Stuck(MemberProjection {
+            subject: MemberProjectionSubject::Type(subject),
+            member: MemberDeclarationIdentity::TraitAssociated {
+                trait_ref: crate::traits::TraitRef::new(self.ids.sum.clone(), Vec::new()),
+                requirement: crate::traits::AssociatedTypeRequirementId::new(self.ids.sum.clone(), 0),
+            },
+            arguments: Box::new([]),
+            evidence: None,
+            result_domain: StaticValueDomain::ValueType(self.declarations.form(&self.ids.variant).unwrap_or(subject)),
+        })
+    }
+
     /// Evaluates `Sum::Variants` for `subject`.
     pub fn project_sum_variants(&mut self, subject: TypeId) -> Result<StaticMemberProjectionOutcome, StructuralReflectionError> {
         let Some(structure) = self.classifier.sum(self.types, subject)? else {
             if self.is_abstract(subject) {
-                return Ok(StaticMemberProjectionOutcome::Stuck(MemberProjection {
-                    subject: MemberProjectionSubject::Type(subject),
-                    member: MemberDeclarationIdentity::TraitAssociated {
-                        trait_ref: crate::traits::TraitRef::new(self.ids.sum.clone(), Vec::new()),
-                        requirement: crate::traits::AssociatedTypeRequirementId::new(self.ids.sum.clone(), 0),
-                    },
-                    arguments: Box::new([]),
-                    evidence: None,
-                    result_domain: StaticValueDomain::ValueType(self.declarations.form(&self.ids.variant).unwrap_or(subject)),
-                }));
+                return Ok(self.stuck_sum_variants(subject));
             }
             return Ok(StaticMemberProjectionOutcome::Invalid("subject does not conform to Sum".into()));
         };
+
+        // This legacy static entry point has no viewer authority parameter.
+        // Do not materialize private descriptors or free constructor binders.
+        // Preflight visible evidence before allocating descriptor values.
+        for specialized in structure.variants.iter() {
+            let info = self
+                .enums
+                .variant_info(&specialized.declaration.variant)
+                .ok_or_else(|| StructuralReflectionError::MissingVariant(specialized.declaration.variant.clone()))?;
+            if info.visibility.name != crate::surface::MemberVisibility::Public || info.visibility.payload != crate::surface::MemberVisibility::Public {
+                return Ok(StaticMemberProjectionOutcome::Blocked(crate::types::outcome::BlockReason::ReflectionBoundary));
+            }
+            for (index, field) in info.projected_fields() {
+                self.check_step()?;
+                let reflected = specialized
+                    .exact_case
+                    .fields
+                    .get(index)
+                    .filter(|reflected| reflected.id == field.id)
+                    .ok_or_else(|| StructuralReflectionError::TypeFormation("projected variant field identity is absent".into()))?;
+                let Some(ty) = reflected.specialized_type else {
+                    return Ok(match field.declared_type.to_knowledge() {
+                        crate::types::evidence::TypeKnowledge::Unknown(reason) => StaticMemberProjectionOutcome::Unknown(reason),
+                        crate::types::evidence::TypeKnowledge::Dynamic(_) => {
+                            StaticMemberProjectionOutcome::Dynamic(crate::types::outcome::DynamicBoundaryObligation {
+                                reason: "projected variant field has dynamic type evidence".into(),
+                            })
+                        }
+                        crate::types::evidence::TypeKnowledge::Known(_) => {
+                            StaticMemberProjectionOutcome::InternalFailure("canonical projected field type was lost".into())
+                        }
+                    });
+                };
+                let constructor_local = info
+                    .constructor
+                    .as_ref()
+                    .and_then(|constructor| constructor.generic_signature.as_ref())
+                    .is_some_and(|signature| signature.parameters.iter().any(|parameter| self.types.contains_type_parameter(ty, *parameter)));
+                if constructor_local {
+                    return Ok(self.stuck_sum_variants(subject));
+                }
+            }
+        }
 
         let mut variant_values = Vec::with_capacity(structure.variants.len());
         for specialized in structure.variants.iter() {
@@ -832,13 +884,21 @@ impl<'a> StructuralReflectionProjector<'a> {
             }
             AlgebraicCasePayloadKind::Tuple => {
                 let mut positionals = Vec::with_capacity(specialized.exact_case.fields.len());
-                for f in specialized.exact_case.fields.iter() {
+                let mut labeled = Vec::new();
+                for f in specialized.exact_case.fields.iter().filter(|field| !field.local_name.starts_with('_')) {
                     self.check_step()?;
-                    let ty = f.specialized_type.unwrap_or_else(|| self.types.unit());
+                    let ty = f
+                        .specialized_type
+                        .ok_or_else(|| StructuralReflectionError::TypeFormation("projected variant field type is absent".into()))?;
                     let ty_val = self.intern_type_charged(ty)?;
-                    positionals.push(ty_val);
+                    if let Some(label) = &f.external_label {
+                        let label_sym = self.intern_symbol_id_charged(label)?;
+                        labeled.push((label_sym, ty_val));
+                    } else {
+                        positionals.push(ty_val);
+                    }
                 }
-                let entries_pack = self.intern_pack_charged(positionals, Vec::new())?;
+                let entries_pack = self.intern_pack_charged(positionals, labeled)?;
                 let closed_pos = self.construct_ordered_tail(AnonymousTupleRemainder::None, true)?;
                 let closed_lab = self.construct_ordered_tail(AnonymousTupleRemainder::None, false)?;
                 let ordered_shape = self.construct_ordered_shape(entries_pack, closed_pos, closed_lab)?;
@@ -846,11 +906,13 @@ impl<'a> StructuralReflectionProjector<'a> {
             }
             AlgebraicCasePayloadKind::Record => {
                 let mut record_fields = Vec::with_capacity(specialized.exact_case.fields.len());
-                for f in specialized.exact_case.fields.iter() {
+                for f in specialized.exact_case.fields.iter().filter(|field| !field.local_name.starts_with('_')) {
                     self.check_step()?;
                     let label = f.external_label.as_deref().unwrap_or(f.local_name.as_ref());
                     let key = FieldKey::symbol(label);
-                    let ty = f.specialized_type.unwrap_or_else(|| self.types.unit());
+                    let ty = f
+                        .specialized_type
+                        .ok_or_else(|| StructuralReflectionError::TypeFormation("projected variant field type is absent".into()))?;
                     let ty_val = self.intern_type_charged(ty)?;
                     let presence = self.construct_presence(StructuralMemberPresence::Required)?;
                     let fi = self.construct_field_info(ty_val, presence)?;

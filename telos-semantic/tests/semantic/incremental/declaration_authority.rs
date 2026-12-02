@@ -149,10 +149,7 @@ class Probe {
   }
 }
 "#;
-    let edited = source.replace(
-        "self._value = value",
-        "let copied = value\n    self._value = copied",
-    );
+    let edited = source.replace("self._value = value", "let copied = value\n    self._value = copied");
     assert_ne!(source, edited);
     let mut session = SemanticWorkspaceSession::new();
     for (revision, src) in [(1, source), (2, edited.as_str())] {
@@ -178,11 +175,7 @@ class Probe {
             .expect("published initializer signature");
         assert_eq!(init_signature.declared_return.basis, DeclaredTypeBasis::ConstructorSemantics);
 
-        let factory_signature = update
-            .snapshot
-            .callable_signatures
-            .get(&factory)
-            .expect("published factory signature");
+        let factory_signature = update.snapshot.callable_signatures.get(&factory).expect("published factory signature");
         assert!(factory_signature.source.is_some(), "source provenance must survive replay");
         assert_eq!(factory_signature.declared_return.basis, DeclaredTypeBasis::ConstructorSemantics);
         assert_eq!(
@@ -190,10 +183,7 @@ class Probe {
             init_signature.parameters.first().and_then(|param| param.declared_type.canonical_type()),
             "factory parameter contract must agree with initializer parameter contract"
         );
-        let factory_result = factory_signature
-            .published_return_knowledge()
-            .ty()
-            .expect("canonical factory result");
+        let factory_result = factory_signature.published_return_knowledge().ty().expect("canonical factory result");
         let projected = update
             .snapshot
             .dispatch
@@ -204,11 +194,7 @@ class Probe {
         assert_eq!(projected.kind, CallableSemanticKind::Constructor);
         assert_eq!(projected.return_type.ty(), Some(factory_result));
 
-        let probe_analysis = update
-            .snapshot
-            .callable_analyses
-            .get(&probe_make)
-            .expect("Probe.make analysis");
+        let probe_analysis = update.snapshot.callable_analyses.get(&probe_make).expect("Probe.make analysis");
         let call_expr = probe_analysis
             .expressions
             .values()

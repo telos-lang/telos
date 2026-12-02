@@ -22,9 +22,9 @@ pub(crate) fn multi_module_input(modules: Vec<(ModuleId, String)>, generation: u
     let mut linked_modules = BTreeMap::new();
     let mut sources = BTreeMap::new();
     for (module, source) in modules {
-        let program = Arc::new(telos_ast::parse_source(&source, 0).unwrap_or_else(|error| {
-            panic!("incremental semantic fixture for {module:?} must parse cleanly: {error}")
-        }));
+        let program = Arc::new(
+            telos_ast::parse_source(&source, 0).unwrap_or_else(|error| panic!("incremental semantic fixture for {module:?} must parse cleanly: {error}")),
+        );
         let local_globals = InterfaceBuilder::build(module.clone(), ModuleKind::Module, &program)
             .map(|interface| {
                 interface
@@ -100,7 +100,9 @@ pub(crate) fn assert_relocated_body(
             relocated.range.end.checked_sub(after.body_range.start),
         );
         assert_eq!(
-            old_source.get(expression.range.start..expression.range.end).expect("previous expression source"),
+            old_source
+                .get(expression.range.start..expression.range.end)
+                .expect("previous expression source"),
             new_source.get(relocated.range.start..relocated.range.end).expect("current expression source"),
         );
     }

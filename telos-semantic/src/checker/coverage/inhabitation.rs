@@ -42,6 +42,7 @@ pub(crate) fn check_inhabitation(
     hierarchy: &dyn TypeHierarchy,
     rigids: &mut RigidArena,
     enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
     subject: &CoverageSubject,
     control: &CheckerControl,
     metrics: &mut CoverageMetrics,
@@ -62,7 +63,7 @@ pub(crate) fn check_inhabitation(
         }
         let current = CoverageSubject::canonical(ty);
         metrics.constructor_decompositions += 1;
-        let domain = match decompose_domain(declarations, store, hierarchy, rigids, enum_table, &current, control) {
+        let domain = match decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, &current, control) {
             DomainDecomposition::Blocked(reason) => return Inhabitation::Blocked(reason),
             DomainDecomposition::Empty => DomainNode::default(),
             DomainDecomposition::Open => DomainNode {

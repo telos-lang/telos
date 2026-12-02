@@ -583,7 +583,10 @@ export Consumer
     // The effective signature composes that contract and must not duplicate
     // its source-shell observations.
     assert_eq!(signature_dependencies, vec![contract_key.clone()]);
-    assert!(contract_dependents.contains(&signature_key), "contract must retain the effective signature consumer");
+    assert!(
+        contract_dependents.contains(&signature_key),
+        "contract must retain the effective signature consumer"
+    );
     assert!(
         contract_dependencies.contains(&alias_shell_key),
         "Consumer declaration contract must depend on Zero's source declaration shell"
@@ -619,13 +622,17 @@ fn t12_6_forwarded_record_capture_preserves_identity_across_prefix_edits() {
     let mut warm = SemanticWorkspaceSession::new();
     let mut previous = None;
     for (index, prefix) in ["id: Int", "id: Int, tag: String", "id: Int"].into_iter().enumerate() {
-        let source = format!(r#"
+        let source = format!(
+            r#"
 type Fields<**Fs> where Fs: RecordFields = {{ {prefix}, **Fs }}
 type Forwarded<**Fs> where Fs: RecordFields = Fields<**Fs>
 type Direct = Fields<**{{ z: Int, a: String }}>
 type ForwardedPayload = Forwarded<**{{ a: String, z: Int }}>
-"#);
-        let update = warm.update(single_module_input(module.clone(), &source, index as u64 + 1)).expect("warm row forwarding");
+"#
+        );
+        let update = warm
+            .update(single_module_input(module.clone(), &source, index as u64 + 1))
+            .expect("warm row forwarding");
         let cold = SemanticWorkspaceSession::new()
             .update(single_module_input(module.clone(), &source, 1))
             .expect("cold row forwarding");
@@ -703,17 +710,20 @@ export Consumer, Unrelated
             warm.apply_module_mutations([overlay(&provider, source, 1), overlay(&consumer, consumer_source, 1)])
         } else {
             warm.apply_module_mutations([overlay(&provider, source, index as u64 + 1)])
-        }.expect("incremental aggregate provider publication");
+        }
+        .expect("incremental aggregate provider publication");
         let snapshot = &update.snapshot;
         assert!(!snapshot.has_errors(), "revision {index}: {:?}", diagnostic_summary(snapshot));
         let provider_module = snapshot.module_for_display_path(&provider_path).expect("provider identity").clone();
         let consumer_module = snapshot.module_for_display_path(&consumer_path).expect("consumer identity").clone();
         let shape = DeclarationId::new(provider_module, "Shape".into());
-        let callable = |owner: &str, selector: &str| CallableId::new(
-            DeclarationId::new(consumer_module.clone(), owner.into()),
-            Selector::method(selector, [telos_common::selector::SelectorSlot::Positional]).unwrap(),
-            DispatchSide::Class,
-        );
+        let callable = |owner: &str, selector: &str| {
+            CallableId::new(
+                DeclarationId::new(consumer_module.clone(), owner.into()),
+                Selector::method(selector, [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+                DispatchSide::Class,
+            )
+        };
         let identity = callable("Consumer", "identity");
         let unrelated = callable("Unrelated", "keep");
         let identity_key = QueryKey::CallableSignature(identity.clone());
@@ -722,11 +732,17 @@ export Consumer, Unrelated
         let parameter = signature.parameters[0].declared_type.canonical_type().expect("consumer parameter");
         assert_eq!(signature.declared_return.canonical_type(), Some(parameter));
         if index == 2 {
-            assert!(matches!(snapshot.store.get(parameter), TypeData::Record(_)), "explicit row capture must form a record");
+            assert!(
+                matches!(snapshot.store.get(parameter), TypeData::Record(_)),
+                "explicit row capture must form a record"
+            );
         } else {
             assert!(matches!(snapshot.store.get(parameter), TypeData::Tuple(_)), "labeled capture must form a tuple");
         }
-        let shape_fp = warm.db().ready_product_fingerprint(&QueryKey::DeclarationShell(shape.clone())).expect("Shape shell fingerprint");
+        let shape_fp = warm
+            .db()
+            .ready_product_fingerprint(&QueryKey::DeclarationShell(shape.clone()))
+            .expect("Shape shell fingerprint");
         let identity_fp = warm.db().ready_product_fingerprint(&identity_key).expect("consumer signature fingerprint");
         let unrelated_fp = warm.db().ready_product_fingerprint(&unrelated_key).expect("unrelated signature fingerprint");
         if let Some((first_shape, first_identity, first_unrelated)) = initial_fingerprints {
@@ -741,17 +757,19 @@ export Consumer, Unrelated
             if index >= 2 {
                 assert_ne!(Some(identity_fp), previous_consumer);
                 assert!(warm.db().revision_recomputed_keys().any(|key| key == &identity_key));
-                assert!(!warm.db().revision_recomputed_keys().any(|key| key == &unrelated_key),
-                    "unrelated consumer signature must not be recomputed by the aggregate edit");
+                assert!(
+                    !warm.db().revision_recomputed_keys().any(|key| key == &unrelated_key),
+                    "unrelated consumer signature must not be recomputed by the aggregate edit"
+                );
             }
         } else {
             initial_fingerprints = Some((shape_fp, identity_fp, unrelated_fp));
         }
         previous_consumer = Some(identity_fp);
 
-        let cold = new_session().apply_module_mutations([
-            overlay(&provider, source, 1), overlay(&consumer, consumer_source, 1),
-        ]).expect("cold aggregate provider publication");
+        let cold = new_session()
+            .apply_module_mutations([overlay(&provider, source, 1), overlay(&consumer, consumer_source, 1)])
+            .expect("cold aggregate provider publication");
         assert_eq!(diagnostic_summary(snapshot), diagnostic_summary(&cold.snapshot));
         assert_eq!(alias_summary(snapshot, &shape), alias_summary(&cold.snapshot, &shape));
         let cold_signature = cold.snapshot.callable_signatures.get(&identity).expect("cold consumer signature");

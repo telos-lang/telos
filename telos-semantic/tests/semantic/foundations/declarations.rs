@@ -362,10 +362,7 @@ fn register_same_owner_different_declaration_is_rejected() {
         }
     );
     assert_eq!(table.intrinsic_type_owner(&obsolete), None);
-    assert_eq!(
-        table.intrinsic_type_owner_declaration(IntrinsicTypeOwner::CompleteTypePack),
-        Some(canonical)
-    );
+    assert_eq!(table.intrinsic_type_owner_declaration(IntrinsicTypeOwner::CompleteTypePack), Some(canonical));
 }
 
 #[test]
@@ -374,9 +371,7 @@ fn register_same_declaration_different_owner_is_rejected() {
 
     let mut table = DeclarationTypeTable::new();
     let decl = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().type_pack.clone();
-    let canonical_labeled = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical()
-        .labeled_type_pack
-        .clone();
+    let canonical_labeled = telos_semantic::core_surface::StructuralDomainUniverseIds::canonical().labeled_type_pack.clone();
     table
         .try_register_intrinsic_type_owner(decl.clone(), IntrinsicTypeOwner::TypePack)
         .expect("initial registration succeeds");

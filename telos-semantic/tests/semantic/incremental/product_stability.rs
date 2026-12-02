@@ -36,9 +36,9 @@ fn layered_input(a_source: &str, b_source: &str, c_source: &str, generation: u64
     let sources = [(a.clone(), a_source), (b.clone(), b_source), (c.clone(), c_source)]
         .into_iter()
         .map(|(module, source)| {
-            let program = Arc::new(telos_ast::parse_source(source, 0).unwrap_or_else(|error| {
-                panic!("layered semantic fixture for {module:?} must parse cleanly: {error}")
-            }));
+            let program = Arc::new(
+                telos_ast::parse_source(source, 0).unwrap_or_else(|error| panic!("layered semantic fixture for {module:?} must parse cleanly: {error}")),
+            );
             (
                 module.clone(),
                 Arc::new(ParsedModuleUnit::new(module, ModuleKind::Module, None, Arc::from(source), program)),
@@ -304,10 +304,14 @@ class Consumer {
         assert!(!Arc::ptr_eq(old_analysis, current_analysis), "moved source requires a refreshed attachment");
         assert_eq!(old_analysis.dependency_fingerprint, current_analysis.dependency_fingerprint);
         assert!(!update2.recomputed_queries.contains(&QueryKey::CallableBody(callable.clone())));
-        let old_expression = old_analysis.expressions.values()
+        let old_expression = old_analysis
+            .expressions
+            .values()
             .find(|site| source1.get(site.range.start..site.range.end) == Some(expression))
             .expect("original semantic expression");
-        let current_expression = current_analysis.expressions.get(&old_expression.id)
+        let current_expression = current_analysis
+            .expressions
+            .get(&old_expression.id)
             .expect("same semantic expression after whitespace edit");
         assert_eq!(source2.get(current_expression.range.start..current_expression.range.end), Some(expression));
         assert_ne!(old_expression.range, current_expression.range);
@@ -825,8 +829,10 @@ class Unrelated {
     assert_eq!(unrelated_state.revision(), Some(rev1));
     assert_eq!(unrelated_state.validated_revision(), Some(rev2));
     super::support::assert_relocated_body(
-        &unrelated_v1, update2.snapshot.callable_analyses.get(&unrelated_stable).unwrap(),
-        &update1.snapshot, &update2.snapshot,
+        &unrelated_v1,
+        update2.snapshot.callable_analyses.get(&unrelated_stable).unwrap(),
+        &update1.snapshot,
+        &update2.snapshot,
     );
 }
 
@@ -925,8 +931,10 @@ class Unrelated {
     assert_eq!(session.db().query_state(&stable_key).unwrap().revision(), Some(rev1));
     assert_eq!(session.db().query_state(&stable_key).unwrap().validated_revision(), Some(rev2));
     super::support::assert_relocated_body(
-        &stable_v1, update2.snapshot.callable_analyses.get(&stable).unwrap(),
-        &update1.snapshot, &update2.snapshot,
+        &stable_v1,
+        update2.snapshot.callable_analyses.get(&stable).unwrap(),
+        &update1.snapshot,
+        &update2.snapshot,
     );
 }
 
@@ -976,8 +984,10 @@ fn field_mutability_edit_invalidates_field_and_write_products() {
     assert_eq!(session.db().query_state(&stable_key).unwrap().revision(), Some(rev1));
     assert_eq!(session.db().query_state(&stable_key).unwrap().validated_revision(), Some(rev2));
     super::support::assert_relocated_body(
-        &stable_v1, update2.snapshot.callable_analyses.get(&stable).unwrap(),
-        &update1.snapshot, &update2.snapshot,
+        &stable_v1,
+        update2.snapshot.callable_analyses.get(&stable).unwrap(),
+        &update1.snapshot,
+        &update2.snapshot,
     );
 
     let source_v3 = source(false);
@@ -1123,11 +1133,21 @@ fn pa8_intermediate_product_case(widen_parameter: bool) {
     assert_eq!(middle_state.validated_revision(), Some(second.snapshot.id.revision()));
     let middle_product_v2 = session.db().ready_product_fingerprint(&middle_key).expect("Middle product v2");
     if widen_parameter {
-        assert_ne!(middle_product_v2, middle_product_v1, "the widened formal argument pack changes the body call boundary");
+        assert_ne!(
+            middle_product_v2, middle_product_v1,
+            "the widened formal argument pack changes the body call boundary"
+        );
     } else {
-        assert_eq!(middle_product_v2, middle_product_v1, "a parameter rename must preserve the intermediate body product");
+        assert_eq!(
+            middle_product_v2, middle_product_v1,
+            "a parameter rename must preserve the intermediate body product"
+        );
     }
-    assert_eq!(session.db().ready_product_fingerprint(&middle_signature_key), Some(middle_signature_v1), "B publishes the same caller contract");
+    assert_eq!(
+        session.db().ready_product_fingerprint(&middle_signature_key),
+        Some(middle_signature_v1),
+        "B publishes the same caller contract"
+    );
 
     let top_state = session.db().query_state(&top_key).expect("Top state v2");
     assert_eq!(top_state.revision(), Some(top_revision_v1), "C computation must remain at v1");

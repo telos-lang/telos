@@ -132,6 +132,46 @@ class Probe {
 }
 
 #[test]
+fn protocol_coverage_projections_preserve_required_contracts() {
+    let f = fixture(
+        r#"
+protocol Requested {
+    balance -> Int
+    optional flush() -> Unit
+}
+class Probe {
+    Self.open(_ x: Account) -> OnlyBalance::Open { x }
+    Self.cover(_ x: Account) -> Requested::Requirements::Open { x }
+    Self.required(_ x: OnlyBalance) -> Requested::Requirements { x }
+    Self.noPromotion(_ x: Requested::Requirements) -> OnlyBalance { x }
+    Self.closed(_ x: Account) -> Requested::Requirements::Closed { x }
+    Self.optional(_ x: HasBalance) -> Requested::Open { x }
+    Self.missing(_ x: protocol {}) -> Requested::Requirements::Open { x }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 3);
+}
+
+#[test]
+fn protocol_coverage_projection_normalization_laws() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.a(_ x: MaybeFlush::Open::Open) -> MaybeFlush::Open { x }
+    Self.b(_ x: MaybeFlush::Closed::Closed) -> MaybeFlush::Closed { x }
+    Self.c(_ x: MaybeFlush::Open::Closed) -> MaybeFlush::Closed { x }
+    Self.d(_ x: MaybeFlush::Closed::Open) -> MaybeFlush::Open { x }
+    Self.e(_ x: MaybeFlush::Requirements::Requirements) -> MaybeFlush::Requirements { x }
+    Self.f(_ x: MaybeFlush::Requirements::Open) -> MaybeFlush::Open::Requirements { x }
+    Self.g(_ x: MaybeFlush::Requirements::Closed) -> MaybeFlush::Closed::Requirements { x }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
 fn optional_entries_need_an_entry_or_a_closed_subtype() {
     let f = fixture(
         r#"
@@ -230,7 +270,13 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
         &image.snapshot().callable_signatures,
     ));
     assert!(signatures.iter_local().all(|(callable, _)| !callable.module().project.is_universe()));
-    assert!(publication.snapshot.trait_surfaces.iter_local().all(|(declaration, _)| !declaration.module.project.is_universe()));
+    assert!(
+        publication
+            .snapshot
+            .trait_surfaces
+            .iter_local()
+            .all(|(declaration, _)| !declaration.module.project.is_universe())
+    );
     let reader = image.reader().expect("validated canonical query reader");
     assert!(
         session.db().query_keys().all(|key| reader.product(key).is_none()),
@@ -317,4 +363,207 @@ class Probe {
     );
     f.assert_diagnostic(DiagnosticCode::TypeTestAlwaysTrue, 1);
     f.assert_diagnostic(DiagnosticCode::TypeTestMissingTypeWitness, 1);
+}
+
+#[test]
+fn nominal_bound_family_contract_survives_parameter_boundary() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+from universe.callable.family import Family
+protocol Read {
+    read(_ value: Int) -> Int
+}
+protocol Balance {
+    balance -> Int
+}
+class Meter {
+    init Self() {}
+    read(_ value: Int) -> Int { value }
+    balance -> Int { 42 }
+}
+class Probe {
+    Self.invoke(_ family: Family<Read>) -> Int { family(7) }
+    Self.get(_ family: Family<Balance>) -> Int { family.get() }
+    Self.run() -> Int {
+        let meter = Meter()
+        let read: Family<Read> = &meter.read(_)
+        let balance: Family<Balance> = &meter.balance
+        Probe.invoke(read) + Probe.get(balance)
+    }
+}
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        "{diagnostics:#?}"
+    );
+    let store = &analysis.snapshot.store;
+    let references = analysis
+        .snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(callable, _)| callable.owner.module() == &module)
+        .flat_map(|(_, body)| body.callable_reference_resolutions.values())
+        .collect::<Vec<_>>();
+    assert_eq!(references.len(), 2);
+    for reference in references {
+        let telos_semantic::checker::CallableReferenceResolutionKind::BoundFamily { family_type, .. } = &reference.kind else {
+            panic!("expected bound Family");
+        };
+        assert!(
+            telos_semantic::types::family::bound_family_fragment(store, *family_type).is_some(),
+            "bound acquisition must retain selector-keyed nominal type"
+        );
+    }
+}
+
+#[test]
+fn exact_rest_backed_acquisition_publishes_exact_nominal_family_fragment() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+class Counter {
+    init Self() {}
+    count(*items: Int) -> Int { items.size }
+}
+let counter = Counter()
+let family = &counter.count(_, _)
+let result: Int = family(1, 2)
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        "{diagnostics:#?}"
+    );
+
+    let store = &analysis.snapshot.store;
+    let references = analysis
+        .snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(callable, _)| callable.owner.module() == &module)
+        .flat_map(|(_, body)| body.callable_reference_resolutions.values())
+        .collect::<Vec<_>>();
+    let reference = references.last().expect("exact rest-backed Family reference must resolve");
+    let telos_semantic::checker::CallableReferenceResolutionKind::BoundFamily { family_type, .. } = &reference.kind else {
+        panic!("expected bound Family");
+    };
+    assert!(
+        telos_semantic::types::family::bound_family_fragment(store, *family_type).is_some(),
+        "exact rest-backed acquisition must publish nominal Family<P>"
+    );
+}
+
+#[test]
+fn nominal_family_exact_activation_ignores_unrelated_symbolic_rest_entries() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+from universe.callable.family import Family
+protocol Mixed {
+    read(_ value: Int) -> Int
+    audit(*rest: Any) -> Any
+}
+class Probe {
+    Self.invoke(_ family: Family<Mixed>) -> Int { family(7) }
+}
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn nominal_bound_family_rejects_wrong_selector_and_unproven_activation() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+from universe.callable.family import Family
+protocol Read { read(_ value: Int) -> Int }
+protocol Delete { delete(_ value: Int) -> Int }
+protocol Maybe { optional read(_ value: Int) -> Int }
+class Meter {
+    init Self() {}
+    read(_ value: Int) -> Int { value }
+}
+class Probe {
+    Self.wrongBase(_ meter: Meter) -> Family<Delete> { &meter.read(_) }
+    Self.missing(_ family: Family<Read>) -> Dynamic { family.get() }
+    Self.optionalCall(_ family: Family<Maybe>) -> Dynamic { family(1) }
+    Self.badArgument(_ family: Family<Read>) -> Dynamic { family("bad") }
+}
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    for (code, minimum) in [
+        (DiagnosticCode::ReturnMismatch, 1),
+        (DiagnosticCode::CallShapeMismatch, 2),
+        (DiagnosticCode::ArgumentMismatch, 1),
+    ] {
+        assert!(
+            diagnostics.iter().filter(|diagnostic| diagnostic.code == code).count() >= minimum,
+            "missing {code:?}: {diagnostics:#?}"
+        );
+    }
+}
+
+#[test]
+fn nominal_bound_family_does_not_flatten_multi_arm_routes() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+base class Input {
+    init Self() {}
+}
+class Narrow is Input {
+    init Self() { super() }
+}
+class Router {
+    init Self() {}
+    route(_ value: Input) -> Int = 1
+    route(_ value: Narrow) -> Int = 2
+}
+let router = Router()
+let family = &router.route(_)
+let general: Int = family(Input())
+let narrow: Int = family(Narrow())
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        "{diagnostics:#?}"
+    );
+    let store = &analysis.snapshot.store;
+    let references = analysis
+        .snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(callable, _)| callable.owner.module() == &module)
+        .flat_map(|(_, body)| body.callable_reference_resolutions.values())
+        .collect::<Vec<_>>();
+    assert_eq!(references.len(), 1);
+    let telos_semantic::checker::CallableReferenceResolutionKind::BoundFamily { family_type, .. } = &references[0].kind else {
+        panic!("expected bound Family");
+    };
+    let fragment = telos_semantic::types::family::bound_family_fragment(store, *family_type).expect("multi-arm acquisition must publish nominal Family<P>");
+    let telos_semantic::types::store::TypeData::Surface(row_id) = store.get(fragment) else {
+        panic!("Family<P> fragment must be a surface");
+    };
+    let row = store.surface_row(*row_id);
+    assert_eq!(row.entries.len(), 1);
+    assert_eq!(
+        row.entries[0].arms.len(),
+        2,
+        "multi-arm route must preserve correlated arms instead of flattening them"
+    );
 }

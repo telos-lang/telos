@@ -49,6 +49,40 @@ class Test {
 }
 
 #[test]
+fn exhaustive_dependent_match_restores_unspecialized_contextual_result() {
+    let case = analyze_adt(
+        r#"
+data A(_ value: Int)
+data B(_ value: String)
+
+data Topic<T: Type> {
+    As -> Topic<A>
+    Bs -> Topic<B>
+}
+
+data Event {
+    AEvent(_ payload: A)
+    BEvent(_ payload: B)
+}
+
+fn select<T: Type>(_ topic: Topic<T>, _ event: Event) -> Option<T> {
+    match topic {
+        Topic::As => match event {
+            Event::AEvent(payload) => Some(payload)
+            _ => None
+        }
+        Topic::Bs => match event {
+            Event::BEvent(payload) => Some(payload)
+            _ => None
+        }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+}
+
+#[test]
 fn match_gadt_01_generic_evaluator_keeps_both_candidates_and_branch_proofs() {
     let case = analyze_adt(
         r#"

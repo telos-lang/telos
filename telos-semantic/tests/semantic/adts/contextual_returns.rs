@@ -42,8 +42,9 @@ class Probe {
 fn bare_variant_without_an_independent_owner_remains_unresolved() {
     let case = analyze_adt(
         r#"
+data Status { Absent }
 class Probe {
-  value -> Unit { let missing = None }
+  value -> Unit { let missing = Absent }
 }
 "#,
     );
@@ -51,5 +52,19 @@ class Probe {
     let diagnostics = case.diagnostics().collect::<Vec<_>>();
     assert_eq!(diagnostics.len(), 1, "unexpected diagnostics: {diagnostics:#?}");
     assert_eq!(diagnostics[0].code, DiagnosticCode::NameUnresolved);
-    assert_eq!(diagnostics[0].message, "unresolved name `None`");
+    assert_eq!(diagnostics[0].message, "unresolved name `Absent`");
+}
+
+#[test]
+fn unannotated_prelude_none_has_owner_but_unsolved_generic_argument() {
+    let case = analyze_adt(
+        r#"
+class Probe {
+  value -> Unit { let missing = None }
+}
+"#,
+    );
+    let diagnostics = case.diagnostics().collect::<Vec<_>>();
+    assert_eq!(diagnostics.len(), 1, "unexpected diagnostics: {diagnostics:#?}");
+    assert_eq!(diagnostics[0].code, DiagnosticCode::AssociatedGenericUnderconstrained);
 }

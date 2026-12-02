@@ -589,7 +589,11 @@ fn module_function_body_validation_preserves_declared_contract() {
             .expect("module function validation update");
         let analysis = callable_analysis(&update.snapshot, &callable);
         let signature = update.snapshot.callable_signatures.get(&callable).expect("module signature");
-        let published = session.db().product(&signature_key).and_then(|product| product.as_callable_signature()).expect("DB signature");
+        let published = session
+            .db()
+            .product(&signature_key)
+            .and_then(|product| product.as_callable_signature())
+            .expect("DB signature");
         assert_eq!(analysis.return_validation, expected);
         assert_eq!(signature.return_validation, expected);
         assert_eq!(published.return_validation, expected);
@@ -600,7 +604,10 @@ fn module_function_body_validation_preserves_declared_contract() {
         let fingerprint = session.db().ready_product_fingerprint(&contract_key).expect("module declaration contract");
         assert_eq!(*contract_fingerprint.get_or_insert(fingerprint), fingerprint);
         assert_eq!(
-            update.snapshot.all_diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
+            update
+                .snapshot
+                .all_diagnostics()
+                .any(|diagnostic| diagnostic.code == DiagnosticCode::ReturnMismatch),
             expected == ReturnContractValidation::Refuted
         );
     }
@@ -712,7 +719,8 @@ fn f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes()
     super::support::assert_relocated_body(
         &internal_v1,
         rev2.snapshot.callable_analyses.get(&internal).expect("internal body after body edit"),
-        &rev1.snapshot, &rev2.snapshot,
+        &rev1.snapshot,
+        &rev2.snapshot,
     );
     assert!(Arc::ptr_eq(
         &stable_v1,
@@ -853,7 +861,8 @@ fn f3_public_export_deltas_are_selector_exact_and_keep_internal_routes() {
     super::support::assert_relocated_body(
         &internal_v1,
         rev2.snapshot.callable_analyses.get(&internal).expect("internal body after export removal"),
-        &rev1.snapshot, &rev2.snapshot,
+        &rev1.snapshot,
+        &rev2.snapshot,
     );
     assert!(Arc::ptr_eq(
         &stable_v1,

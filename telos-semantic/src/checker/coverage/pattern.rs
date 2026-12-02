@@ -9,7 +9,18 @@ pub(crate) struct CoveragePatternId(pub(crate) u32);
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum CoveragePattern {
     Wildcard,
+    Impossible,
+    Blocked(crate::types::outcome::BlockReason),
     Char(char),
+    TypePredicate {
+        target: TypeId,
+    },
+    /// Runtime-selected membership predicate (`name is target` where `target: TestOf<B>`).
+    /// Upper-bounded by `bound` for impossibility (`Subject & B == Never`) and prior-coverage
+    /// redundancy, but never treated as covering `bound` or making a match exhaustive.
+    BoundedTypePredicate {
+        bound: TypeId,
+    },
 
     Variant {
         candidates: Box<[VariantId]>,
@@ -20,6 +31,10 @@ pub(crate) enum CoveragePattern {
     Or(Box<[CoveragePatternId]>),
 
     Tuple(Box<[(usize, CoveragePatternId)]>),
+    Product {
+        ty: TypeId,
+        fields: Box<[(usize, CoveragePatternId)]>,
+    },
 
     List {
         prefix: Box<[CoveragePatternId]>,

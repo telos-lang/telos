@@ -160,7 +160,7 @@ class Probe {
     for analysis in f.analysis.snapshot.callable_analyses.values() {
         for test in analysis.type_tests.values() {
             assert!(
-                matches!(&test.classification, TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, .. }) if *target == test.target_type)
+                matches!(&test.classification, TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, .. }) if test.static_target_type() == Some(*target))
             );
             count += 1;
         }

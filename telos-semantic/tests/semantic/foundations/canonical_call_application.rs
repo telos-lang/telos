@@ -226,6 +226,46 @@ class Probe {
 }
 
 #[test]
+fn bilateral_operator_uses_reflected_target_when_generic_direct_outer_nominal_refutes_rhs() {
+    let fixture = Fixture::new(
+        r#"
+class DirectResult {}
+class ReflectedResult {}
+data Box<T>(_ value: T)
+
+class Left {
+  init Self() {}
+  +<T>(_ other: Box<T>) -> DirectResult { DirectResult() }
+}
+
+class Right {
+  init Self() {}
+  +(from other: Left) -> ReflectedResult { ReflectedResult() }
+}
+
+class Probe {
+  run(left: Left, right: Right) -> ReflectedResult {
+    left + right
+  }
+}
+"#,
+    );
+    let run = fixture.callable("Probe", "run", DispatchSide::Instance);
+    let expression = fixture.expression(run, "left + right");
+    let reflected = CallableId::new(
+        fixture.decl("Right"),
+        Selector::method("+", vec![SelectorSlot::Label("from".to_string())]).unwrap(),
+        DispatchSide::Instance,
+    );
+
+    assert_eq!(expression.knowledge.ty(), Some(fixture.ty("ReflectedResult")), "{expression:#?}");
+    assert_eq!(expression.callable.as_ref(), Some(&reflected), "{expression:#?}");
+    assert!(matches!(expression.status, AnalysisStatus::Ready), "{expression:#?}");
+    fixture.assert_diagnostic(DiagnosticCode::GenericInferenceUnderconstrained, 0);
+    fixture.assert_diagnostic(DiagnosticCode::GenericInferenceConflict, 0);
+}
+
+#[test]
 fn bilateral_operator_prefers_rhs_strict_subtype_reflected_override() {
     let fixture = Fixture::new(
         r#"

@@ -134,3 +134,169 @@ data Expr<T> {
     );
     assert_eq!(types.kind_of(expr_type), KindId::TYPE);
 }
+
+#[test]
+fn slot_only_data_projection_excludes_hidden_state_without_erasing_layout() {
+    use telos_semantic::data_semantics::materialize_data_product_shape;
+
+    let case = super::support::analyze_adt(
+        r#"
+data Ordered<T>(_ first: Int, last: String, _hidden: T)
+data Unordered<T> { _secret: T, visible: Int }
+data Hidden<T>(_ _state: T)
+"#,
+    );
+    case.assert_no_diagnostics();
+    let snapshot = &case.analysis.snapshot;
+    let mut types = (*snapshot.store).clone();
+    let int = types.nominal_type(universe_declaration(UniverseKey::Int));
+    let classifier = StructuralClassifier::new(&snapshot.data_semantics, &snapshot.enum_semantics);
+    for (name, physical_len) in [("Ordered", 3), ("Unordered", 2), ("Hidden", 1)] {
+        let owner = DeclarationId::new(case.module.clone(), name.into());
+        let info = snapshot.data_semantics.data_info(&owner).unwrap();
+        let ty = types.apply_type_form(info.root_form, &[int]).unwrap();
+        let full = materialize_data_product_shape(&mut types, info, ty).unwrap();
+        assert_eq!(full.components.len(), physical_len);
+        assert_eq!(info.constructor.parameters.len(), physical_len);
+        if name == "Unordered" {
+            let shape = classifier.unordered_product(&mut types, ty).unwrap().unwrap();
+            assert_eq!(shape.fields.len(), 1);
+            assert_eq!(shape.fields[0].component, Some(info.components[1].id.clone()));
+        } else {
+            let shape = classifier.ordered_product(&mut types, ty).unwrap().unwrap();
+            if name == "Hidden" {
+                assert!(shape.positional_entries.is_empty());
+                assert!(shape.labeled_entries.is_empty());
+            } else {
+                assert_eq!(shape.positional_entries.len(), 1);
+                assert_eq!(shape.labeled_entries.len(), 1);
+                assert_eq!(shape.labeled_entries[0].component, Some(info.components[1].id.clone()));
+            }
+        }
+    }
+}
+
+#[test]
+fn slot_only_ordered_components_cannot_create_projection_holes() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+
+    let case = super::support::analyze_adt("data Invalid(_ _hidden: Int, _ visible: Int)\ndata Valid { _hidden: Int, visible: Int }");
+    assert_eq!(
+        case.diagnostics()
+            .filter(|diagnostic| diagnostic.code == DiagnosticCode::DataProjectionOrder)
+            .count(),
+        1,
+        "only ordered products forbid projection holes"
+    );
+}
+
+#[test]
+fn sum_reflection_does_not_publish_free_constructor_local_binders() {
+    use telos_semantic::member_projection::StaticMemberProjectionOutcome;
+    use telos_semantic::structural_reflection::StructuralReflectionProjector;
+
+    let case = super::support::analyze_adt(
+        r#"
+data Visible {
+    Wrap<U>(_ value: U) -> Visible
+}
+data Hidden {
+    Wrap<U>(_ value: Int, _ _hidden: U) -> Hidden
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let snapshot = &case.analysis.snapshot;
+    let visible = snapshot.declarations.form(&DeclarationId::new(case.module.clone(), "Visible".into())).unwrap();
+    let hidden = snapshot.declarations.form(&DeclarationId::new(case.module.clone(), "Hidden".into())).unwrap();
+    let mut types = (*snapshot.store).clone();
+    let mut values = telos_semantic::static_value::StaticValueStore::new();
+    let ids = telos_semantic::core_surface::identity::StructuralUniverseIds::new();
+    let classifier = StructuralClassifier::new(&snapshot.data_semantics, &snapshot.enum_semantics);
+    let mut projector = StructuralReflectionProjector::new(
+        classifier,
+        &ids,
+        &mut types,
+        &mut values,
+        &snapshot.declarations,
+        &snapshot.data_semantics,
+        &snapshot.enum_semantics,
+    );
+    assert!(matches!(
+        projector.project_sum_variants(visible).unwrap(),
+        StaticMemberProjectionOutcome::Stuck(_)
+    ));
+    assert!(matches!(
+        projector.project_sum_variants(hidden).unwrap(),
+        StaticMemberProjectionOutcome::ReducedValue(_)
+    ));
+}
+
+#[test]
+fn nominal_product_projection_resolves_only_authorized_coordinates() {
+    use telos_semantic::data_semantics::{
+        DataProductShapeMaterializationError, DataProjectionCoordinate as Coordinate, DataProjectionSelectionError as SelectionError, NominalProductProjection,
+    };
+    use telos_semantic::field_key::FieldKey;
+
+    let case = super::support::analyze_adt(
+        r#"
+data Ordered<T>(_ first: T, second: Int, _hidden: String)
+data Unordered<T> { _hidden: String, first: T, second: Int }
+data Empty(_ _hidden: Int)
+data Other(_ value: Int)
+"#,
+    );
+    case.assert_no_diagnostics();
+    let snapshot = &case.analysis.snapshot;
+    let mut types = (*snapshot.store).clone();
+    let int = types.nominal_type(universe_declaration(UniverseKey::Int));
+    let info = |name: &str| {
+        snapshot
+            .data_semantics
+            .data_info(&DeclarationId::new(case.module.clone(), name.into()))
+            .unwrap()
+    };
+
+    let ordered = info("Ordered");
+    let ty = types.apply_type_form(ordered.root_form, &[int]).unwrap();
+    let projection = NominalProductProjection::form(&mut types, ordered, ty, |_| true).unwrap();
+    let first = Coordinate::Positional(0);
+    let second = Coordinate::Labeled("second".into());
+    let selected = projection.select(&[second.clone(), first.clone()], true).unwrap();
+    assert_eq!(selected[0].component.as_ref(), Some(&ordered.components[1].id));
+    assert_eq!(selected[1].component.as_ref(), Some(&ordered.components[0].id));
+    assert_eq!(selected[1].ty, Some(int));
+    assert_eq!(projection.select(&[first.clone()], true), Err(SelectionError::Incomplete));
+    assert_eq!(projection.select(&[first.clone(), first.clone()], true), Err(SelectionError::Duplicate));
+    assert_eq!(
+        projection.select(&[Coordinate::Labeled("first".into())], false),
+        Err(SelectionError::Unavailable)
+    );
+    assert_eq!(
+        projection.select(&[Coordinate::Labeled("hidden".into())], false),
+        Err(SelectionError::Unavailable)
+    );
+
+    let prefix = NominalProductProjection::form(&mut types, ordered, ty, |component| component.local_name.as_ref() != "second").unwrap();
+    assert!(prefix.select(&[first], true).is_ok());
+    assert_eq!(prefix.select(&[second], false), Err(SelectionError::Unavailable));
+    assert!(matches!(
+        NominalProductProjection::form(&mut types, ordered, info("Other").root_form, |_| true),
+        Err(DataProductShapeMaterializationError::WrongOwner)
+    ));
+
+    let unordered = info("Unordered");
+    let ty = types.apply_type_form(unordered.root_form, &[int]).unwrap();
+    let subset = NominalProductProjection::form(&mut types, unordered, ty, |component| component.local_name.as_ref() != "first").unwrap();
+    let selected = subset.select(&[Coordinate::Key(FieldKey::symbol("second"))], true).unwrap();
+    assert_eq!(selected[0].component.as_ref(), Some(&unordered.components[2].id));
+    assert_eq!(
+        subset.select(&[Coordinate::Key(FieldKey::symbol("hidden"))], false),
+        Err(SelectionError::Unavailable)
+    );
+
+    let empty = info("Empty");
+    let empty_projection = NominalProductProjection::form(&mut types, empty, empty.root_form, |_| true).unwrap();
+    assert!(empty_projection.select(&[], true).unwrap().is_empty());
+}

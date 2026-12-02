@@ -184,6 +184,7 @@ pub(crate) fn apply_branch_proof_to_local(store: &mut TypeStore, proof: &BranchP
             enum_type: Box::new(apply_branch_proof_to_local(store, proof, enum_type)),
         },
         LocalType::Union(members) => LocalType::Union(members.iter().map(|m| apply_branch_proof_to_local(store, proof, m)).collect()),
+        LocalType::Intersection(members) => LocalType::Intersection(members.iter().map(|m| apply_branch_proof_to_local(store, proof, m)).collect()),
         LocalType::Tuple(elements) => LocalType::Tuple(
             elements
                 .iter()
@@ -423,7 +424,7 @@ fn local_contains_parameter(store: &TypeStore, term: &LocalType, parameter: Type
             local_contains_parameter(store, origin, parameter) || arguments.iter().any(|term| local_contains_parameter(store, term, parameter))
         }
         LocalType::ExactCase { enum_type, .. } => local_contains_parameter(store, enum_type, parameter),
-        LocalType::Union(terms) => terms.iter().any(|term| local_contains_parameter(store, term, parameter)),
+        LocalType::Union(terms) | LocalType::Intersection(terms) => terms.iter().any(|term| local_contains_parameter(store, term, parameter)),
         LocalType::Tuple(elements) => elements.iter().any(|element| local_contains_parameter(store, &element.ty, parameter)),
         LocalType::Record(fields) => fields.iter().any(|field| local_contains_parameter(store, &field.ty, parameter)),
         LocalType::Callable { parameters, return_type } => {
@@ -671,7 +672,14 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| normalize(store, substitution, argument, states))
+                    .map(|argument| match argument {
+                        crate::types::store::StaticArgument::Term(argument) => {
+                            crate::types::store::StaticArgument::Term(normalize(store, substitution, *argument, states))
+                        }
+                        crate::types::store::StaticArgument::RecordRow(row) => crate::types::store::StaticArgument::RecordRow(*row),
+                        crate::types::store::StaticArgument::DynamicType => crate::types::store::StaticArgument::DynamicType,
+                        crate::types::store::StaticArgument::Value(value) => crate::types::store::StaticArgument::Value(*value),
+                    })
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
                 store.intern_with_kind(
@@ -737,6 +745,10 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
             TypeData::Union(members) => {
                 let members = members.iter().map(|&member| normalize(store, substitution, member, states)).collect::<Vec<_>>();
                 store.union(&members)
+            }
+            TypeData::Intersection(members) => {
+                let members = members.iter().map(|&member| normalize(store, substitution, member, states)).collect::<Vec<_>>();
+                store.intersection(&members)
             }
             TypeData::Tuple(tuple) => {
                 let elements = tuple
@@ -948,7 +960,7 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
             }
         }
         TypeData::StaticApplication { arguments, .. } => {
-            for &argument in arguments.iter() {
+            for argument in arguments.iter().filter_map(|argument| argument.as_type_id()) {
                 collect_type_parameters(store, argument, output);
             }
         }
@@ -969,7 +981,7 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
                 }
             }
         }
-        TypeData::Union(members) => {
+        TypeData::Union(members) | TypeData::Intersection(members) => {
             for &member in members.iter() {
                 collect_type_parameters(store, member, output);
             }
@@ -1130,12 +1142,13 @@ fn unify_equality(store: &mut TypeStore, substitution: &mut TypeSubstitution, le
             }
             unify_equality(store, substitution, left_enum, right_enum)
         }
-        (TypeData::Union(left_members), TypeData::Union(right_members)) => {
+        (TypeData::Union(left_members), TypeData::Union(right_members)) | (TypeData::Intersection(left_members), TypeData::Intersection(right_members)) => {
             if left_members.len() != right_members.len() {
                 return Err(local_proof_blocked());
             }
             for (left, right) in left_members.iter().zip(right_members.iter()) {
-                // An unmatched positional pairing does not refute set equivalence.
+                // An unmatched positional pairing does not refute commutative
+                // algebra equivalence.
                 if unify_equality(store, substitution, *left, *right).is_err() {
                     return Err(local_proof_blocked());
                 }

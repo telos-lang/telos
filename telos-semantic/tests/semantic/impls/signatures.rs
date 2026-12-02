@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use telos_common::selector::SelectorBase;
 use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
 use telos_semantic::CheckingContext;
@@ -5,7 +7,8 @@ use telos_semantic::declaration_type::DeclaredTypeState;
 use telos_semantic::declarations::{DeclarationTypeTable, NominalDeclarationHeader};
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::{DeclarationId, DispatchSide, ImplId, ImplLocalId};
-use telos_semantic::impls::build_inherent_impl_contribution;
+use telos_semantic::impls::{build_effective_surface, build_inherent_impl_contribution};
+use telos_semantic::surface::DeclarationSurface;
 use telos_semantic::types::annotation::SimpleTypeResolver;
 use telos_semantic::types::id::KindId;
 use telos_semantic::types::parameter::{GenericSignature, TypeParameterData, TypeParameterOwner, TypeTerm};
@@ -134,6 +137,59 @@ fn test_class_side_inherent_member_contribution() {
     assert_eq!(contribution.members.len(), 1);
     assert_eq!(contribution.members[0].callable.side, DispatchSide::Class);
     assert_eq!(contribution.members[0].callable.declaration_owner().name.as_ref(), "Math");
+}
+
+#[test]
+fn universe_classless_intrinsic_type_admits_bodyless_const_native_surface_without_source_body() {
+    let module = universe_module();
+    let mut store = TypeStore::new();
+    let hierarchy = MapTypeHierarchy::new();
+    let mut declarations = DeclarationTypeTable::new();
+
+    let form_decl = DeclarationId::new(module.clone(), "CompilerForm".into());
+    declarations.insert(telos_semantic::declarations::NominalDeclarationHeader::classless_intrinsic_type(
+        &mut store,
+        form_decl.clone(),
+        None,
+        KindId::TYPE,
+    ));
+
+    let mut resolver = setup_resolver();
+    resolver.insert("CompilerForm", form_decl.clone());
+    let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module.clone());
+
+    let parsed = telos_ast::parse("impl CompilerForm {\n  const native kind -> Int\n}\n", 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let impl_stmt = match &parsed.program.statements[0] {
+        telos_ast::ast::Statement::Impl(def) => def,
+        _ => panic!("expected impl"),
+    };
+
+    let impl_id = ImplId::new(module, ImplLocalId(0));
+    let contribution = build_inherent_impl_contribution(&mut ctx, &impl_id, impl_stmt);
+    assert!(
+        !contribution.diagnostics.iter().any(|d| d.code == DiagnosticCode::ImplBodylessMemberUnsupported),
+        "canonical intrinsic facade should be admitted: {:?}",
+        contribution.diagnostics
+    );
+    assert_eq!(contribution.members.len(), 1, "contribution: {contribution:#?}");
+    assert!(!contribution.members[0].is_requirement);
+    assert!(!contribution.members[0].has_executable_body_authority);
+
+    let primary = DeclarationSurface::new(Some(form_decl.clone()));
+    let effective = build_effective_surface(&form_decl, &primary, &HashMap::new(), &[contribution], None, None);
+    let callable = effective
+        .surface
+        .get_callable_id(DispatchSide::Instance, &telos_common::selector::Selector::getter("kind").unwrap())
+        .expect("facade callable is published on the effective surface");
+    assert!(
+        effective.surface_only_signatures.contains_key(callable),
+        "surface-only facade callable must retain a canonical semantic signature"
+    );
+    assert!(
+        !effective.definitions.contains_key(callable),
+        "surface-only facade must not invent executable source-body authority"
+    );
 }
 
 #[test]

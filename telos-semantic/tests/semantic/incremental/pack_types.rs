@@ -299,10 +299,18 @@ class Unrelated {
         let mut store = snapshot.store.as_ref().clone();
         let int = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
         let string = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
-        let expected = store.pack(vec![
-            PackTypeElement { label: None, ty: int },
-            PackTypeElement { label: Some("y".into()), ty: string },
-        ].into_boxed_slice()).expect("concrete mixed-lane Pack");
+        let expected = store
+            .pack(
+                vec![
+                    PackTypeElement { label: None, ty: int },
+                    PackTypeElement {
+                        label: Some("y".into()),
+                        ty: string,
+                    },
+                ]
+                .into_boxed_slice(),
+            )
+            .expect("concrete mixed-lane Pack");
         assert_eq!(form, expected, "complete capture preserves both positional and labeled entries");
         snapshot.store.format_type(form)
     };
@@ -333,9 +341,8 @@ class Unrelated {
         assert_eq!(definition.definition.signature.parameters[0].mode, GenericParameterMode::LabeledPack);
         assert!(definition.alias_info.is_some(), "labeled capture must lower as a transparent alias");
 
-        let definition_fp = static_definition_product_fingerprint(
-            definition, &snapshot.store, snapshot.static_values(), &snapshot.module_products.universe,
-        ).unwrap();
+        let definition_fp =
+            static_definition_product_fingerprint(definition, &snapshot.store, snapshot.static_values(), &snapshot.module_products.universe).unwrap();
         assert_ne!(def_fp_b, definition_fp, "complete and labeled capture have different definition contracts");
 
         let signature = snapshot.callable_signatures.get(&consumer_id).expect("labeled consumer signature");
@@ -354,8 +361,14 @@ class Unrelated {
             let int = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
             let string = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
             let mut entries = vec![
-                PackTypeElement { label: Some("z".into()), ty: int },
-                PackTypeElement { label: Some("y".into()), ty: string },
+                PackTypeElement {
+                    label: Some("z".into()),
+                    ty: int,
+                },
+                PackTypeElement {
+                    label: Some("y".into()),
+                    ty: string,
+                },
             ];
             if reversed {
                 entries.reverse();
@@ -371,10 +384,16 @@ class Unrelated {
         assert_eq!(check_payload(snapshot), check_payload(&cold.snapshot));
     }
 
-    assert_eq!(def_a.definition.signature.parameters[0].mode, GenericParameterMode::PositionalPack,
-        "retained snapshot must preserve the previous capture mode");
-    assert_eq!(def_b.definition.signature.parameters[0].mode, GenericParameterMode::CompletePack,
-        "retained snapshot must preserve complete capture after the labeled revisions");
+    assert_eq!(
+        def_a.definition.signature.parameters[0].mode,
+        GenericParameterMode::PositionalPack,
+        "retained snapshot must preserve the previous capture mode"
+    );
+    assert_eq!(
+        def_b.definition.signature.parameters[0].mode,
+        GenericParameterMode::CompletePack,
+        "retained snapshot must preserve complete capture after the labeled revisions"
+    );
 }
 
 #[test]

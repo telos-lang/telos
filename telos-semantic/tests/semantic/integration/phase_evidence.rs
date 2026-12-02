@@ -332,6 +332,7 @@ fn associated_and_family_selections_emit_external_callable_owner_requirements() 
             telos_semantic::checker::associated::FamilyApplicationResolution {
                 family_type: telos_semantic::types::id::TypeId(0),
                 kind: telos_semantic::checker::associated::FamilyApplicationKind::Associated,
+                selector: None,
                 selection: telos_semantic::checker::associated::FamilyApplicationSelection::Static {
                     operation: telos_semantic::types::family::FamilyOperationShape::getter(),
                     target: Some(invocation_target),

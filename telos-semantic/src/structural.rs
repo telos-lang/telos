@@ -5,7 +5,7 @@
 //! products; it does not inspect runtime objects, source names, or conformance
 //! evidence.
 
-use crate::data_semantics::{DataProductShapeMaterializationError, DataProductShapeState, DataSemanticTable, DataShape, materialize_data_product_shape};
+use crate::data_semantics::{DataProductShapeMaterializationError, DataProductShapeState, DataSemanticTable, DataShape, NominalProductProjection};
 use crate::enum_semantics::{AlgebraicCasePayloadKind, EnumSemanticTable};
 use crate::field_key::FieldKey;
 use crate::identity::{DataComponentId, DeclarationId, VariantId};
@@ -277,7 +277,7 @@ impl<'a> StructuralClassifier<'a> {
                 let Some(info) = self.data.data_info(&owner) else {
                     return Ok(None);
                 };
-                let materialized = materialize_data_product_shape(types, info, ty)?;
+                let materialized = NominalProductProjection::form(types, info, ty, |_| true)?.materialized;
                 let mut structure = OrderedProductStructureBuilder::new(ty, OrderedProductOrigin::Data { owner });
                 structure.structure.state = materialized.state;
                 for component in materialized.components.iter() {
@@ -357,7 +357,7 @@ impl<'a> StructuralClassifier<'a> {
                 let Some(info) = self.data.data_info(&owner) else {
                     return Ok(None);
                 };
-                let materialized = materialize_data_product_shape(types, info, ty)?;
+                let materialized = NominalProductProjection::form(types, info, ty, |_| true)?.materialized;
                 let fields = materialized
                     .components
                     .iter()

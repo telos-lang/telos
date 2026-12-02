@@ -1246,10 +1246,7 @@ class Probe {
     let generics = signature.generics.as_ref().expect("retain generic signature");
     assert_eq!(generics.parameters.len(), 3);
     let store = &snapshot.store;
-    for (index, expected_labeled) in [
-        (0, AnonymousTupleRemainder::None),
-        (1, AnonymousTupleRemainder::Typed(store.type_classifier())),
-    ] {
+    for (index, expected_labeled) in [(0, AnonymousTupleRemainder::None), (1, AnonymousTupleRemainder::Typed(store.type_classifier()))] {
         let parameter = store.type_parameter(generics.parameters[index]);
         assert_eq!(parameter.kind, KindId::TYPE);
         assert_eq!(parameter.mode, GenericParameterMode::Single);

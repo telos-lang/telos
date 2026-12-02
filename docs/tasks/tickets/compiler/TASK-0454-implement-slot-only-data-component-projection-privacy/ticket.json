@@ -1,0 +1,21 @@
+{
+  "id": "TASK-0454",
+  "area": "compiler",
+  "title": "Implement slot-only data component projection privacy",
+  "kind": "feature",
+  "status": "needs-triage",
+  "severity": "unrated",
+  "priority": "unranked",
+  "owner": null,
+  "created": "2026-11-30",
+  "updated": "2026-11-30",
+  "legacy_ids": [],
+  "depends_on": [],
+  "related": [],
+  "observations": [],
+  "acceptance": "Implement authoritative slot-only component constructor addressing, owner access, complete-state exactness, and exclusion from getter/decomposition/reflection surfaces; verify PersistentVector private representation.",
+  "resolution": null,
+  "verification": "unverified",
+  "blocked_reason": null,
+  "path": "tickets/compiler/TASK-0454-implement-slot-only-data-component-projection-privacy"
+}

@@ -11,7 +11,7 @@ use crate::types::rigid::RigidArena;
 use crate::types::store::{TypeData, TypeStore};
 use std::collections::BTreeSet;
 
-use super::domain::{ConstructorCase, ConstructorHead, DomainDecomposition, decompose_domain};
+use super::domain::{ConstructorCase, ConstructorHead, DomainDecomposition, decompose_domain, decompose_variant_domain};
 use super::inhabitation::{Inhabitation, check_inhabitation};
 use super::pattern::{CoveragePattern, CoveragePatternArena, CoveragePatternId};
 use super::subject::CoverageSubject;
@@ -44,8 +44,89 @@ pub(crate) struct CoverageEngine {
     prior_matrix: Vec<Vec<CoveragePatternId>>,
     blocked: Option<BlockReason>,
     inhabitation_cache: Option<Inhabitation>,
+    // Plain payload-free sums have no branch-local proof or payload space.
+    // Keep an incremental residual instead of reopening the entire enum
+    // after every arm.
+    plain_enum: Option<PlainEnumResidual>,
+    plain_enum_checked: bool,
     control: CheckerControl,
     metrics: CoverageMetrics,
+}
+
+#[derive(Clone)]
+struct PlainEnumResidual {
+    // Index preserves declaration order for deterministic witnesses.
+    indices: std::collections::BTreeMap<crate::identity::VariantId, usize>,
+    remaining: std::collections::BTreeMap<usize, (crate::identity::VariantId, crate::types::id::TypeId)>,
+}
+
+impl PlainEnumResidual {
+    fn new(root: &CoverageSubject, store: &TypeStore, table: Option<&EnumSemanticTable>, control: &CheckerControl) -> Result<Option<Self>, BlockReason> {
+        let TypeData::Nominal { declaration } = store.get(root.canonical) else {
+            return Ok(None);
+        };
+        if !matches!(&root.local, crate::types::rigid::LocalType::Canonical(ty) if *ty == root.canonical) {
+            return Ok(None);
+        }
+        let Some(table) = table else { return Ok(None) };
+        let Some(info) = table.enums.get(declaration) else { return Ok(None) };
+        if info.generic_signature.is_some() || info.static_data.is_some() || info.variants.is_empty() {
+            return Ok(None);
+        }
+        let mut indices = std::collections::BTreeMap::new();
+        let mut remaining = std::collections::BTreeMap::new();
+        for (index, id) in info.variants.iter().enumerate() {
+            charge_search_work(control)?;
+            let Some(variant) = table.variants.get(id) else { return Ok(None) };
+            if !variant.is_singleton() || !variant.fields.is_empty() || !variant.case_environment.is_empty() || variant.result_type_template != root.canonical {
+                return Ok(None);
+            }
+            indices.insert(id.clone(), index);
+            remaining.insert(index, (id.clone(), variant.exact_case_template));
+        }
+        Ok(Some(Self { indices, remaining }))
+    }
+
+    // None means the full matrix engine is required. A wildcard covers the
+    // complete domain; all other accepted patterns are finite case sets.
+    fn selection(
+        &self,
+        arena: &CoveragePatternArena,
+        pattern: CoveragePatternId,
+        control: &CheckerControl,
+    ) -> Result<Option<(bool, BTreeSet<usize>)>, BlockReason> {
+        let mut pending = vec![pattern];
+        let mut selected = BTreeSet::new();
+        let mut wildcard = false;
+        while let Some(pattern) = pending.pop() {
+            charge_search_work(control)?;
+            match arena.get(pattern) {
+                CoveragePattern::Wildcard => wildcard = true,
+                CoveragePattern::Impossible => {}
+                CoveragePattern::Variant { candidates, fields, .. } if fields.is_empty() => {
+                    for candidate in candidates {
+                        charge_search_work(control)?;
+                        if let Some(index) = self.indices.get(candidate) {
+                            selected.insert(*index);
+                        } else {
+                            return Ok(None);
+                        }
+                    }
+                }
+                CoveragePattern::Or(alternatives) => pending.extend(alternatives.iter().copied()),
+                _ => return Ok(None),
+            }
+        }
+        Ok(Some((wildcard, selected)))
+    }
+
+    fn witness(&self) -> Option<CoverageWitness> {
+        self.remaining.first_key_value().map(|(_, (variant, exact_case))| CoverageWitness::Variant {
+            variant: variant.clone(),
+            exact_case: *exact_case,
+            fields: Box::new([]),
+        })
+    }
 }
 
 impl CoverageEngine {
@@ -56,6 +137,8 @@ impl CoverageEngine {
             prior_matrix: Vec::new(),
             blocked: None,
             inhabitation_cache: None,
+            plain_enum: None,
+            plain_enum_checked: false,
             control,
             metrics: CoverageMetrics::default(),
         }
@@ -95,11 +178,22 @@ impl CoverageEngine {
         hierarchy: &dyn TypeHierarchy,
         rigids: &mut RigidArena,
         enum_table: Option<&EnumSemanticTable>,
+        data_table: Option<&crate::data_semantics::DataSemanticTable>,
     ) -> Inhabitation {
         if let Some(result) = &self.inhabitation_cache {
             return result.clone();
         }
-        let result = check_inhabitation(declarations, store, hierarchy, rigids, enum_table, &self.root, &self.control, &mut self.metrics);
+        let result = check_inhabitation(
+            declarations,
+            store,
+            hierarchy,
+            rigids,
+            enum_table,
+            data_table,
+            &self.root,
+            &self.control,
+            &mut self.metrics,
+        );
         self.inhabitation_cache = Some(result.clone());
         result
     }
@@ -127,12 +221,41 @@ impl CoverageEngine {
         hierarchy: &dyn TypeHierarchy,
         rigids: &mut RigidArena,
         enum_table: Option<&EnumSemanticTable>,
+        data_table: Option<&crate::data_semantics::DataSemanticTable>,
         pattern: CoveragePatternId,
     ) -> PatternUsefulness {
         if self.blocked.is_some() {
             return PatternUsefulness::Useful;
         }
-        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table) {
+        if !self.plain_enum_checked {
+            self.plain_enum_checked = true;
+            match PlainEnumResidual::new(&self.root, store, enum_table, &self.control) {
+                Ok(residual) => self.plain_enum = residual,
+                Err(reason) => {
+                    self.retain_blocked(reason);
+                    return PatternUsefulness::Useful;
+                }
+            }
+        }
+        if let Some(residual) = &self.plain_enum {
+            match residual.selection(&self.arena, pattern, &self.control) {
+                Ok(Some((wildcard, selected))) => {
+                    return if !wildcard && selected.is_empty() {
+                        PatternUsefulness::Impossible
+                    } else if (wildcard && !residual.remaining.is_empty()) || selected.iter().any(|index| residual.remaining.contains_key(index)) {
+                        PatternUsefulness::Useful
+                    } else {
+                        PatternUsefulness::Redundant
+                    };
+                }
+                Ok(None) => self.plain_enum = None,
+                Err(reason) => {
+                    self.retain_blocked(reason);
+                    return PatternUsefulness::Useful;
+                }
+            }
+        }
+        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table, data_table) {
             Inhabitation::Uninhabited => return PatternUsefulness::Impossible,
             Inhabitation::Blocked(reason) => {
                 self.retain_blocked(reason);
@@ -148,6 +271,7 @@ impl CoverageEngine {
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             &mut self.arena,
             &self.control,
             &mut self.metrics,
@@ -167,6 +291,7 @@ impl CoverageEngine {
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             &mut self.arena,
             &self.control,
             &mut self.metrics,
@@ -187,6 +312,21 @@ impl CoverageEngine {
 
     pub(crate) fn commit_arm(&mut self, pattern: CoveragePatternId) {
         self.prior_matrix.push(vec![pattern]);
+        if let Some(residual) = &mut self.plain_enum {
+            match residual.selection(&self.arena, pattern, &self.control) {
+                Ok(Some((true, _))) => residual.remaining.clear(),
+                Ok(Some((false, selected))) => {
+                    for index in selected {
+                        residual.remaining.remove(&index);
+                    }
+                }
+                Ok(None) => self.plain_enum = None,
+                Err(reason) => {
+                    self.plain_enum = None;
+                    self.retain_blocked(reason);
+                }
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -197,13 +337,14 @@ impl CoverageEngine {
         hierarchy: &dyn TypeHierarchy,
         rigids: &mut RigidArena,
         enum_table: Option<&EnumSemanticTable>,
+        data_table: Option<&crate::data_semantics::DataSemanticTable>,
         prior_alternatives: &[CoveragePatternId],
         candidate: CoveragePatternId,
     ) -> PatternUsefulness {
         if self.blocked.is_some() {
             return PatternUsefulness::Useful;
         }
-        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table) {
+        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table, data_table) {
             Inhabitation::Uninhabited => return PatternUsefulness::Impossible,
             Inhabitation::Blocked(reason) => {
                 self.retain_blocked(reason);
@@ -219,6 +360,7 @@ impl CoverageEngine {
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             &mut self.arena,
             &self.control,
             &mut self.metrics,
@@ -239,6 +381,7 @@ impl CoverageEngine {
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             &mut self.arena,
             &self.control,
             &mut self.metrics,
@@ -264,6 +407,7 @@ impl CoverageEngine {
         hierarchy: &dyn TypeHierarchy,
         rigids: &mut RigidArena,
         enum_table: Option<&EnumSemanticTable>,
+        data_table: Option<&crate::data_semantics::DataSemanticTable>,
     ) -> ExhaustivenessResult {
         let has_wildcard = self
             .prior_matrix
@@ -274,14 +418,25 @@ impl CoverageEngine {
                 return ExhaustivenessResult::Blocked(reason);
             }
         }
-        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table) {
+        if self.blocked.is_none()
+            && let Some(residual) = &self.plain_enum
+        {
+            return match charge_search_work(&self.control) {
+                Err(reason) => ExhaustivenessResult::Blocked(reason),
+                Ok(()) => match residual.witness() {
+                    Some(witness) => ExhaustivenessResult::Missing(Box::new([witness])),
+                    None => ExhaustivenessResult::Proven,
+                },
+            };
+        }
+        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table, data_table) {
             Inhabitation::Uninhabited => return ExhaustivenessResult::Proven,
             Inhabitation::Blocked(reason) => return ExhaustivenessResult::Blocked(reason),
             Inhabitation::Inhabited | Inhabitation::Unknown => {}
         }
 
         if self.prior_matrix.is_empty() {
-            match decompose_domain(declarations, store, hierarchy, rigids, enum_table, &self.root, &self.control) {
+            match decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, &self.root, &self.control) {
                 DomainDecomposition::Empty => return ExhaustivenessResult::Proven,
                 DomainDecomposition::Blocked(b) => return ExhaustivenessResult::Blocked(b),
                 DomainDecomposition::Closed(cases) => {
@@ -318,6 +473,7 @@ impl CoverageEngine {
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             &mut self.arena,
             &self.control,
             &mut self.metrics,
@@ -343,11 +499,18 @@ impl CoverageEngine {
         hierarchy: &dyn TypeHierarchy,
         rigids: &mut RigidArena,
         enum_table: Option<&EnumSemanticTable>,
+        data_table: Option<&crate::data_semantics::DataSemanticTable>,
     ) -> PatternSpaceSummary {
         if let Some(reason) = self.blocked.clone() {
             return PatternSpaceSummary::Blocked(reason);
         }
-        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table) {
+        if let Some(residual) = &self.plain_enum {
+            return match charge_search_work(&self.control) {
+                Err(reason) => PatternSpaceSummary::Blocked(reason),
+                Ok(()) => residual.witness().as_ref().map(witness_to_summary).unwrap_or(PatternSpaceSummary::Empty),
+            };
+        }
+        match self.root_inhabitation(declarations, store, hierarchy, rigids, enum_table, data_table) {
             Inhabitation::Uninhabited => return PatternSpaceSummary::Empty,
             Inhabitation::Blocked(reason) => return PatternSpaceSummary::Blocked(reason),
             Inhabitation::Inhabited | Inhabitation::Unknown => {}
@@ -359,6 +522,7 @@ impl CoverageEngine {
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             &mut self.arena,
             &self.control,
             &mut self.metrics,
@@ -409,6 +573,7 @@ pub(crate) fn summarize_pattern(
     hierarchy: &dyn TypeHierarchy,
     rigids: &mut RigidArena,
     enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
     arena: &CoveragePatternArena,
     pattern: CoveragePatternId,
     subject: &CoverageSubject,
@@ -416,9 +581,13 @@ pub(crate) fn summarize_pattern(
 ) -> PatternSpaceSummary {
     match arena.get(pattern) {
         CoveragePattern::Wildcard => PatternSpaceSummary::Opaque(subject.canonical),
+        CoveragePattern::Impossible => PatternSpaceSummary::Empty,
+        CoveragePattern::Blocked(reason) => PatternSpaceSummary::Blocked(reason.clone()),
+        CoveragePattern::TypePredicate { target } => PatternSpaceSummary::Opaque(*target),
+        CoveragePattern::BoundedTypePredicate { bound } => PatternSpaceSummary::Opaque(*bound),
         CoveragePattern::Char(value) => PatternSpaceSummary::Char(*value),
         CoveragePattern::Variant { candidates, fields, .. } => {
-            let cases = match decompose_domain(declarations, store, hierarchy, rigids, enum_table, subject, control) {
+            let cases = match decompose_variant_domain(declarations, store, hierarchy, rigids, enum_table, data_table, subject, control, candidates) {
                 DomainDecomposition::Closed(cases) | DomainDecomposition::ClosedWithChar(cases) => cases,
                 DomainDecomposition::Char => return PatternSpaceSummary::Empty,
                 DomainDecomposition::Empty => return PatternSpaceSummary::Empty,
@@ -440,7 +609,20 @@ pub(crate) fn summarize_pattern(
                     .map(|(index, child_subject)| {
                         fields
                             .get(index)
-                            .map(|child| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, arena, *child, child_subject, control))
+                            .map(|child| {
+                                summarize_pattern(
+                                    declarations,
+                                    store,
+                                    hierarchy,
+                                    rigids,
+                                    enum_table,
+                                    data_table,
+                                    arena,
+                                    *child,
+                                    child_subject,
+                                    control,
+                                )
+                            })
                             .unwrap_or(PatternSpaceSummary::Opaque(child_subject.canonical))
                     })
                     .collect::<Vec<_>>()
@@ -457,8 +639,10 @@ pub(crate) fn summarize_pattern(
                 _ => PatternSpaceSummary::Union(summaries.into_boxed_slice()),
             }
         }
+        // Do not publish a complete-state product witness as observable structure.
+        CoveragePattern::Product { ty, .. } => PatternSpaceSummary::Opaque(*ty),
         CoveragePattern::Tuple(fields) => {
-            let cases = match decompose_domain(declarations, store, hierarchy, rigids, enum_table, subject, control) {
+            let cases = match decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, subject, control) {
                 DomainDecomposition::Closed(cases) | DomainDecomposition::ClosedWithChar(cases) => cases,
                 DomainDecomposition::Char => return PatternSpaceSummary::Empty,
                 DomainDecomposition::Empty => return PatternSpaceSummary::Empty,
@@ -476,7 +660,20 @@ pub(crate) fn summarize_pattern(
                     fields
                         .iter()
                         .find(|(component_index, _)| *component_index == index)
-                        .map(|(_, child)| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, arena, *child, child_subject, control))
+                        .map(|(_, child)| {
+                            summarize_pattern(
+                                declarations,
+                                store,
+                                hierarchy,
+                                rigids,
+                                enum_table,
+                                data_table,
+                                arena,
+                                *child,
+                                child_subject,
+                                control,
+                            )
+                        })
                         .unwrap_or(PatternSpaceSummary::Opaque(child_subject.canonical))
                 })
                 .collect();
@@ -486,7 +683,7 @@ pub(crate) fn summarize_pattern(
         CoveragePattern::Or(alts) => {
             let summaries = alts
                 .iter()
-                .map(|&alt| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, arena, alt, subject, control))
+                .map(|&alt| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, data_table, arena, alt, subject, control))
                 .collect();
             PatternSpaceSummary::Union(summaries)
         }
@@ -501,6 +698,7 @@ fn useful_internal(
     hierarchy: &dyn TypeHierarchy,
     rigids: &mut RigidArena,
     enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
     arena: &mut CoveragePatternArena,
     control: &CheckerControl,
     metrics: &mut CoverageMetrics,
@@ -529,6 +727,161 @@ fn useful_internal(
     let head_subject = &subjects[0];
     let head_pat = arena.get(head_pat_id).clone();
 
+    if let CoveragePattern::Blocked(reason) = &head_pat {
+        return UsefulnessSearch::Blocked(reason.clone());
+    }
+    if matches!(head_pat, CoveragePattern::Impossible) {
+        return UsefulnessSearch::NotUseful;
+    }
+
+    if let CoveragePattern::BoundedTypePredicate { bound } = head_pat {
+        if crate::checker::type_test::prove_disjoint(store, hierarchy, head_subject.canonical, bound) {
+            return UsefulnessSearch::NotUseful;
+        }
+        let mut covering_prior = Vec::new();
+        for row in matrix.iter().filter(|row| !row.is_empty()) {
+            let covers = match arena.get(row[0]) {
+                CoveragePattern::Wildcard => true,
+                CoveragePattern::TypePredicate { target: prior } => {
+                    matches!(
+                        control.relation(|budget, cancellation| check_subtype_bounded(store, hierarchy, bound, *prior, budget, cancellation)),
+                        RelationOutcome::Proven { .. }
+                    )
+                }
+                CoveragePattern::Or(alternatives) => alternatives.iter().any(|alternative| match arena.get(*alternative) {
+                    CoveragePattern::Wildcard => true,
+                    CoveragePattern::TypePredicate { target: prior } => matches!(
+                        control.relation(|budget, cancellation| check_subtype_bounded(store, hierarchy, bound, *prior, budget, cancellation)),
+                        RelationOutcome::Proven { .. }
+                    ),
+                    _ => false,
+                }),
+                _ => false,
+            };
+            if covers {
+                covering_prior.push(row[1..].to_vec());
+            }
+        }
+        return useful_internal(
+            declarations,
+            store,
+            hierarchy,
+            rigids,
+            enum_table,
+            data_table,
+            arena,
+            control,
+            metrics,
+            &covering_prior,
+            &candidate[1..],
+            &subjects[1..],
+            proof,
+        );
+    }
+
+    if let CoveragePattern::TypePredicate { target } = head_pat.clone() {
+        let relation = control.relation(|budget, cancellation| check_subtype_bounded(store, hierarchy, head_subject.canonical, target, budget, cancellation));
+        if matches!(relation, RelationOutcome::Proven { .. }) {
+            let mut wildcard_candidate = candidate.to_vec();
+            wildcard_candidate[0] = arena.wildcard();
+            return useful_internal(
+                declarations,
+                store,
+                hierarchy,
+                rigids,
+                enum_table,
+                data_table,
+                arena,
+                control,
+                metrics,
+                matrix,
+                &wildcard_candidate,
+                subjects,
+                proof,
+            );
+        }
+        if crate::checker::type_test::prove_disjoint(store, hierarchy, head_subject.canonical, target) {
+            return UsefulnessSearch::NotUseful;
+        }
+        // Membership in a union is the disjunction of membership in its
+        // members. Different earlier rows may cover different target members.
+        // Keep the original subject and all tail columns for each alternative.
+        if let TypeData::Union(members) = store.get(target).clone() {
+            let mut blocked = None;
+            for member in members.iter().copied() {
+                if let Err(reason) = charge_search_work(control) {
+                    return UsefulnessSearch::Blocked(reason);
+                }
+                let mut member_candidate = candidate.to_vec();
+                member_candidate[0] = arena.alloc(CoveragePattern::TypePredicate { target: member });
+                match useful_internal(
+                    declarations,
+                    store,
+                    hierarchy,
+                    rigids,
+                    enum_table,
+                    data_table,
+                    arena,
+                    control,
+                    metrics,
+                    matrix,
+                    &member_candidate,
+                    subjects,
+                    proof,
+                ) {
+                    UsefulnessSearch::NotUseful => {}
+                    UsefulnessSearch::Useful(witness) => return UsefulnessSearch::Useful(witness),
+                    UsefulnessSearch::Blocked(reason) => {
+                        blocked.get_or_insert(reason);
+                    }
+                }
+            }
+            return match blocked {
+                Some(reason) => UsefulnessSearch::Blocked(reason),
+                None => UsefulnessSearch::NotUseful,
+            };
+        }
+        let mut covering_prior = Vec::new();
+        for row in matrix.iter().filter(|row| !row.is_empty()) {
+            let covers = match arena.get(row[0]) {
+                CoveragePattern::Wildcard => true,
+                CoveragePattern::TypePredicate { target: prior } => {
+                    matches!(
+                        control.relation(|budget, cancellation| check_subtype_bounded(store, hierarchy, target, *prior, budget, cancellation)),
+                        RelationOutcome::Proven { .. }
+                    )
+                }
+                CoveragePattern::Or(alternatives) => alternatives.iter().any(|alternative| match arena.get(*alternative) {
+                    CoveragePattern::Wildcard => true,
+                    CoveragePattern::TypePredicate { target: prior } => matches!(
+                        control.relation(|budget, cancellation| check_subtype_bounded(store, hierarchy, target, *prior, budget, cancellation)),
+                        RelationOutcome::Proven { .. }
+                    ),
+                    _ => false,
+                }),
+                _ => false,
+            };
+            if covers {
+                covering_prior.push(row[1..].to_vec());
+            }
+        }
+        return useful_internal(
+            declarations,
+            store,
+            hierarchy,
+            rigids,
+            enum_table,
+            data_table,
+            arena,
+            control,
+            metrics,
+            &covering_prior,
+            &candidate[1..],
+            &subjects[1..],
+            proof,
+        );
+    }
+
     // Or-pattern in candidate: useful iff any alternative is useful.
     if let CoveragePattern::Or(alts) = &head_pat {
         for alt in alts.iter() {
@@ -540,6 +893,7 @@ fn useful_internal(
                 hierarchy,
                 rigids,
                 enum_table,
+                data_table,
                 arena,
                 control,
                 metrics,
@@ -570,6 +924,7 @@ fn useful_internal(
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             arena,
             control,
             metrics,
@@ -597,6 +952,7 @@ fn useful_internal(
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             arena,
             control,
             metrics,
@@ -605,6 +961,58 @@ fn useful_internal(
             &subjects[1..],
             proof,
         );
+    }
+
+    // A canonical union is the union of its member domains, even when an
+    // individual member is open. A type predicate covers a member only
+    // when the ordinary subtype relation proves membership for all of it.
+    // Preserve the remaining matrix columns and branch proof environment.
+    if matches!(head_pat, CoveragePattern::Wildcard)
+        && matches!(&head_subject.local, crate::types::rigid::LocalType::Canonical(ty) if *ty == head_subject.canonical)
+        && matrix.iter().any(|row| row.first().is_some_and(|head| contains_type_predicate(arena, *head)))
+        && let TypeData::Union(members) = store.get(head_subject.canonical).clone()
+    {
+        for member in members.iter().copied() {
+            if let Err(reason) = charge_search_work(control) {
+                return UsefulnessSearch::Blocked(reason);
+            }
+            let mut member_subjects = subjects.to_vec();
+            member_subjects[0] = CoverageSubject::canonical(member);
+            let mut member_matrix = matrix.to_vec();
+            for row in &mut member_matrix {
+                if let Some(head) = row.first_mut()
+                    && type_predicate_covers_subject(arena, *head, member, store, hierarchy, control)
+                {
+                    *head = arena.wildcard();
+                }
+            }
+            match useful_internal(
+                declarations,
+                store,
+                hierarchy,
+                rigids,
+                enum_table,
+                data_table,
+                arena,
+                control,
+                metrics,
+                &member_matrix,
+                candidate,
+                &member_subjects,
+                proof,
+            ) {
+                UsefulnessSearch::NotUseful => {}
+                UsefulnessSearch::Blocked(reason) => return UsefulnessSearch::Blocked(reason),
+                UsefulnessSearch::Useful(witness) => {
+                    let witness = match witness {
+                        None | Some(CoverageWitness::Wildcard) => CoverageWitness::Opaque(member),
+                        Some(witness) => witness,
+                    };
+                    return UsefulnessSearch::Useful(Some(witness));
+                }
+            }
+        }
+        return UsefulnessSearch::NotUseful;
     }
 
     // Candidate head is Wildcard:
@@ -619,6 +1027,7 @@ fn useful_internal(
                 hierarchy,
                 rigids,
                 enum_table,
+                data_table,
                 arena,
                 control,
                 metrics,
@@ -631,13 +1040,13 @@ fn useful_internal(
 
         // At least one prior row inspected this column. Decompose domain:
         metrics.constructor_decompositions += 1;
-        match decompose_domain(declarations, store, hierarchy, rigids, enum_table, head_subject, control) {
+        match decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, head_subject, control) {
             DomainDecomposition::Empty => UsefulnessSearch::NotUseful,
             DomainDecomposition::Blocked(b) => UsefulnessSearch::Blocked(b),
             DomainDecomposition::Open => {
                 let wildcard_matrix: Vec<Vec<CoveragePatternId>> = matrix
                     .iter()
-                    .filter(|r| !r.is_empty() && matches!(arena.get(r[0]), CoveragePattern::Wildcard))
+                    .filter(|r| !r.is_empty() && pattern_has_wildcard(arena, r[0]))
                     .map(|r| r[1..].to_vec())
                     .collect();
                 useful_internal(
@@ -646,6 +1055,7 @@ fn useful_internal(
                     hierarchy,
                     rigids,
                     enum_table,
+                    data_table,
                     arena,
                     control,
                     metrics,
@@ -661,6 +1071,7 @@ fn useful_internal(
                 hierarchy,
                 rigids,
                 enum_table,
+                data_table,
                 arena,
                 control,
                 metrics,
@@ -675,6 +1086,7 @@ fn useful_internal(
                 hierarchy,
                 rigids,
                 enum_table,
+                data_table,
                 arena,
                 control,
                 metrics,
@@ -692,6 +1104,7 @@ fn useful_internal(
                     hierarchy,
                     rigids,
                     enum_table,
+                    data_table,
                     arena,
                     control,
                     metrics,
@@ -710,6 +1123,7 @@ fn useful_internal(
                         hierarchy,
                         rigids,
                         enum_table,
+                        data_table,
                         arena,
                         control,
                         metrics,
@@ -724,7 +1138,21 @@ fn useful_internal(
     } else {
         // Candidate head is a constructor (Variant, Tuple, List):
         metrics.constructor_decompositions += 1;
-        match decompose_domain(declarations, store, hierarchy, rigids, enum_table, head_subject, control) {
+        let domain = match &head_pat {
+            CoveragePattern::Variant { candidates, .. } => decompose_variant_domain(
+                declarations,
+                store,
+                hierarchy,
+                rigids,
+                enum_table,
+                data_table,
+                head_subject,
+                control,
+                candidates,
+            ),
+            _ => decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, head_subject, control),
+        };
+        match domain {
             DomainDecomposition::Empty => UsefulnessSearch::NotUseful,
             DomainDecomposition::Char => UsefulnessSearch::NotUseful,
             DomainDecomposition::Blocked(b) => UsefulnessSearch::Blocked(b),
@@ -761,6 +1189,7 @@ fn useful_internal(
                         hierarchy,
                         rigids,
                         enum_table,
+                        data_table,
                         arena,
                         control,
                         metrics,
@@ -783,6 +1212,34 @@ fn useful_internal(
                 UsefulnessSearch::NotUseful
             }
         }
+    }
+}
+
+fn contains_type_predicate(arena: &CoveragePatternArena, pattern: CoveragePatternId) -> bool {
+    match arena.get(pattern) {
+        CoveragePattern::TypePredicate { .. } => true,
+        CoveragePattern::Or(alternatives) => alternatives.iter().any(|alt| contains_type_predicate(arena, *alt)),
+        _ => false,
+    }
+}
+
+fn type_predicate_covers_subject(
+    arena: &CoveragePatternArena,
+    pattern: CoveragePatternId,
+    subject: crate::types::id::TypeId,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    control: &CheckerControl,
+) -> bool {
+    match arena.get(pattern) {
+        CoveragePattern::TypePredicate { target } => matches!(
+            control.relation(|budget, cancellation| check_subtype_bounded(store, hierarchy, subject, *target, budget, cancellation)),
+            RelationOutcome::Proven { .. }
+        ),
+        CoveragePattern::Or(alternatives) => alternatives
+            .iter()
+            .any(|alt| type_predicate_covers_subject(arena, *alt, subject, store, hierarchy, control)),
+        _ => false,
     }
 }
 
@@ -830,6 +1287,7 @@ fn useful_char_domain(
     hierarchy: &dyn TypeHierarchy,
     rigids: &mut RigidArena,
     enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
     arena: &mut CoveragePatternArena,
     control: &CheckerControl,
     metrics: &mut CoverageMetrics,
@@ -863,6 +1321,7 @@ fn useful_char_domain(
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             arena,
             control,
             metrics,
@@ -891,6 +1350,7 @@ fn useful_char_domain(
         hierarchy,
         rigids,
         enum_table,
+        data_table,
         arena,
         control,
         metrics,
@@ -912,6 +1372,7 @@ fn useful_closed_constructors(
     hierarchy: &dyn TypeHierarchy,
     rigids: &mut RigidArena,
     enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
     arena: &mut CoveragePatternArena,
     control: &CheckerControl,
     metrics: &mut CoverageMetrics,
@@ -947,6 +1408,7 @@ fn useful_closed_constructors(
             hierarchy,
             rigids,
             enum_table,
+            data_table,
             arena,
             control,
             metrics,
@@ -1068,8 +1530,10 @@ fn charge_search_work(control: &CheckerControl) -> Result<(), BlockReason> {
 fn case_matches_pattern(arena: &CoveragePatternArena, case: &ConstructorCase, pat: &CoveragePattern) -> bool {
     match (pat, &case.head) {
         (CoveragePattern::Wildcard, _) => true,
+        (CoveragePattern::Impossible, _) => false,
         (CoveragePattern::Variant { candidates, .. }, ConstructorHead::Variant(vid)) => candidates.contains(vid),
         (CoveragePattern::Tuple(fields), ConstructorHead::Tuple { arity }) => fields.len() == *arity,
+        (CoveragePattern::Product { ty, .. }, ConstructorHead::Product { ty: domain }) => ty == domain,
         (CoveragePattern::List { prefix, rest }, ConstructorHead::ListNil) => prefix.is_empty() && rest.is_none(),
         (CoveragePattern::List { prefix, rest }, ConstructorHead::ListCons) => !prefix.is_empty() || rest.is_some(),
         (CoveragePattern::Or(alts), _) => alts.iter().any(|alt| case_matches_pattern(arena, case, arena.get(*alt))),
@@ -1088,7 +1552,7 @@ fn extract_constructor_fields(arena: &mut CoveragePatternArena, pat: &CoveragePa
             }
             f
         }
-        CoveragePattern::Tuple(fields) => {
+        CoveragePattern::Tuple(fields) | CoveragePattern::Product { fields, .. } => {
             let mut positional = vec![arena.wildcard(); case.fields.len()];
             for (index, pattern) in fields {
                 if let Some(slot) = positional.get_mut(index) {
@@ -1199,6 +1663,7 @@ fn construct_case_witness(case: &ConstructorCase, subject: &CoverageSubject, chi
             }
             CoverageWitness::Tuple(fields.into_boxed_slice())
         }
+        ConstructorHead::Product { ty } => CoverageWitness::Opaque(*ty),
         ConstructorHead::ListNil => CoverageWitness::List(Box::new([])),
         ConstructorHead::ListCons => CoverageWitness::List(Box::new([CoverageWitness::Wildcard])),
     }
@@ -1231,11 +1696,11 @@ mod tests {
         let hierarchy = MapTypeHierarchy::new();
         let mut rigids = RigidArena::new();
         assert_eq!(
-            engine.summarize_residual(&declarations, &mut store, &hierarchy, &mut rigids, None),
+            engine.summarize_residual(&declarations, &mut store, &hierarchy, &mut rigids, None, None),
             PatternSpaceSummary::Blocked(reason.clone())
         );
         assert_eq!(
-            engine.finalize_exhaustiveness(&declarations, &mut store, &hierarchy, &mut rigids, None),
+            engine.finalize_exhaustiveness(&declarations, &mut store, &hierarchy, &mut rigids, None, None),
             ExhaustivenessResult::Blocked(reason)
         );
     }
@@ -1252,13 +1717,13 @@ mod tests {
         let wildcard = engine.arena_mut().wildcard();
 
         assert_eq!(
-            engine.classify_arm(&declarations, &mut store, &hierarchy, &mut rigids, None, wildcard),
+            engine.classify_arm(&declarations, &mut store, &hierarchy, &mut rigids, None, None, wildcard),
             PatternUsefulness::Useful
         );
         assert!(engine.metrics().witness_states > 0);
         assert!(engine.metrics().inhabitation_iterations > 0);
         assert!(matches!(
-            engine.finalize_exhaustiveness(&declarations, &mut store, &hierarchy, &mut rigids, None),
+            engine.finalize_exhaustiveness(&declarations, &mut store, &hierarchy, &mut rigids, None, None),
             ExhaustivenessResult::Blocked(BlockReason::BudgetExceeded(_))
         ));
 
@@ -1268,11 +1733,11 @@ mod tests {
         let mut engine = CoverageEngine::new(CoverageSubject::canonical(store.unit()), control);
         let wildcard = engine.arena_mut().wildcard();
         assert_eq!(
-            engine.classify_arm(&declarations, &mut store, &hierarchy, &mut rigids, None, wildcard),
+            engine.classify_arm(&declarations, &mut store, &hierarchy, &mut rigids, None, None, wildcard),
             PatternUsefulness::Useful
         );
         assert!(matches!(
-            engine.finalize_exhaustiveness(&declarations, &mut store, &hierarchy, &mut rigids, None),
+            engine.finalize_exhaustiveness(&declarations, &mut store, &hierarchy, &mut rigids, None, None),
             ExhaustivenessResult::Blocked(BlockReason::UnknownType(UnknownReason::InferenceCancelled))
         ));
     }

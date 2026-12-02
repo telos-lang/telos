@@ -141,6 +141,20 @@ class Lift is Base {
 }
 
 #[test]
+fn ordinary_object_equality_can_override_native_any_const_instance_contract() {
+    let fixture = Fixture::new(
+        r#"
+class Key {
+    ==(_ other: Any) -> Bool { self === other }
+}
+"#,
+    );
+    fixture.assert_no_diagnostic(DiagnosticCode::ConstOverrideNotConst);
+    fixture.assert_no_diagnostic(DiagnosticCode::ConstNoStaticReceiver);
+    assert_eq!(contract_of(&fixture, "Key", "==", DispatchSide::Instance), StaticCallContract::RuntimeOrdinary);
+}
+
+#[test]
 fn contract_changes_product_fingerprint_while_source_position_does_not() {
     let fingerprint = |fixture: &Fixture| {
         let id = fixture.callable_id("Probe", "build", DispatchSide::Class);

@@ -97,7 +97,9 @@ fn intrinsic_static_facade_source_site_targets_authored_declaration() {
     assert_eq!(source.kind, telos_semantic::source_index::SourceDeclarationKind::TypeData);
     assert_eq!(
         index.targets.get(&source.declaration_site),
-        Some(&SemanticTargetId::StaticDomain(telos_semantic::identity::StaticDomainDeclarationId::Nominal(declaration)))
+        Some(&SemanticTargetId::StaticDomain(telos_semantic::identity::StaticDomainDeclarationId::Nominal(
+            declaration
+        )))
     );
 }
 
@@ -941,7 +943,11 @@ fn plain_initializer_generic_parameters_have_source_targets() {
 
 #[test]
 fn product_expansion_parameters_and_record_remainders_have_source_targets() {
-    let source = concat!("type Envelope<**Fs> where Fs: RecordFields = Record<**Fs>\n", "let { name, **rest } = source\n", "rest\n",);
+    let source = concat!(
+        "type Envelope<**Fs> where Fs: RecordFields = Record<**Fs>\n",
+        "let { name, **rest } = source\n",
+        "rest\n",
+    );
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -1723,7 +1729,11 @@ fn universe_numbers_runtime_binding_attaches_to_its_module_source_site() {
         Selector::getter("<main>").unwrap(),
         DispatchSide::Instance,
     );
-    let main = result.snapshot.callable_analyses.get(&module_main).expect("published numbers module-body analysis");
+    let main = result
+        .snapshot
+        .callable_analyses
+        .get(&module_main)
+        .expect("published numbers module-body analysis");
     let binding = main.bindings.values().find(|binding| binding.name == "i").expect("numbers i binding");
     assert!(matches!(main.binding_origins.get(&binding.binding), Some(CallableBindingOrigin::BodyLocal)));
     let source_index = &result.snapshot.source_index;

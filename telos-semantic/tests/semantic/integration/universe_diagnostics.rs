@@ -419,3 +419,24 @@ class ProbeStatics {
     );
     assert!(!snapshot.has_errors(), "diagnostics: {:#?}", snapshot.diagnostics);
 }
+
+#[test]
+fn dense_storage_checked_probe_has_no_unsaturated_generic_constructor() {
+    let source = format!(
+        "{}\n{}",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/collection/dense_storage.telos")),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../telos-cli/tests/fixtures/collection_storage_probe.telos"
+        )),
+    );
+    let snapshot = analyze(&source);
+    let diagnostics = snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsaturatedConstructor)
+        .collect::<Vec<_>>();
+    assert!(
+        diagnostics.is_empty(),
+        "dense storage must keep every generic constructor saturated: {diagnostics:#?}"
+    );
+}

@@ -255,7 +255,7 @@ fn type_test_refinements_require_supported_proper_targets_and_respect_exactness(
                     expression: id,
                     source_range: test.range,
                     subject_type: None,
-                    target_type: string_ty,
+                    target: telos_semantic::checker::type_test::CheckedMembershipTarget::StaticType(string_ty),
                     negated: test.negated,
                     classification: telos_semantic::checker::type_test::TypeTestClassification::Runtime(
                         telos_semantic::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {

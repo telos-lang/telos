@@ -166,7 +166,27 @@ type Variants = PositionalPack<Variant>
 /// Pack of variant symbol names.
 type VariantNames = PositionalPack<Symbol>
 
+/// One viewer-observable structural requirement shared by every exact case of a sum.
+const intrinsic data StructuralRequirement(
+    _ name: Symbol,
+    _ valueType: Type,
+)
+
+/// Root structural requirements preserve declaration order and stay distinct
+/// from the immediate payload components that witness them.
+type StructuralRequirements = PositionalPack<StructuralRequirement>
+
+/// Viewer-scoped one-level structural projection of a reified type.
+const intrinsic data StructuralObservation {
+    /// The represented type has no structural product/sum projection.
+    NonStructural
+    /// Ordered or unordered product projection.
+    Product(_ kind: ProductKind, _ shape: ProductShape)
+    /// Algebraic sum projection: root requirements and immediate variants.
+    Sum(_ requirements: StructuralRequirements, _ variants: Variants)
+}
+
 export Product, OrderedProduct, UnorderedProduct, Sum
 export ProductKind, ProductShape, OrderedTail, PositionalTail, LabeledTail, OrderedShape
 export Presence, FieldInfo, ProductField, FixedFields, UnorderedTail, UnorderedShape, FieldLookup, UnorderedShapeView
-export Variant, Variants, VariantNames
+export Variant, Variants, VariantNames, StructuralRequirement, StructuralRequirements, StructuralObservation

@@ -189,14 +189,12 @@ class Table {
 #[test]
 fn match_bind_02_labeled_payload_binding_uses_field_mapping() {
     let case = analyze_adt(
-        "data Pair { Pair(_ left: Int, right: String) }\nclass Test { inspect(_ value: Pair) -> Int { match value { Pair::Pair(left: x, right: y) => x _ => 0 } } }\n",
+        "data Pair { Pair(_ left: Int, right: String) }\nclass Test { inspect(_ value: Pair) -> Int { match value { Pair::Pair(x, right: y) => x _ => 0 } } }\n",
     );
     let handle = case.only_match();
     handle.arm(0).assert_binding_names(&["x", "y"]);
-    assert_eq!(
-        handle.arm(0).resolution().bindings[0].source.start,
-        handle.arm(0).resolution().bindings[0].source.start
-    );
+    handle.arm(0).assert_binding_type("x", case.declaration("Int").form);
+    handle.arm(0).assert_binding_type("y", case.declaration("String").form);
 }
 
 #[test]

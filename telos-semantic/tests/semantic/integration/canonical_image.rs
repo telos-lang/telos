@@ -219,7 +219,10 @@ fn canonical_trait_default_bootstrap_observes_exact_effective_signature_without_
 
     let image = canonical_universe_formal_image().expect("canonical Universe");
     let module = ModuleId::universe(ModulePath::from_components(
-        ["iteration", "iter"].into_iter().map(|name| ModuleComponent::from_identifier(name).unwrap()).collect::<Vec<_>>(),
+        ["iteration", "iter"]
+            .into_iter()
+            .map(|name| ModuleComponent::from_identifier(name).unwrap())
+            .collect::<Vec<_>>(),
     ));
     let callable = CallableId::new(
         DeclarationId::new(module, "Iter".into()),
@@ -231,9 +234,15 @@ fn canonical_trait_default_bootstrap_observes_exact_effective_signature_without_
     let snapshot = image.snapshot();
     let signature = Arc::new(snapshot.callable_signatures.get(&callable).expect("Iter.chain effective signature").clone());
     let mut db = SemanticDb::with_canonical_image(WorkspaceId::from_raw(739), image.clone());
-    let original = db.product(&key).and_then(|product| product.as_callable_signature()).expect("frozen signature").clone();
+    let original = db
+        .product(&key)
+        .and_then(|product| product.as_callable_signature())
+        .expect("frozen signature")
+        .clone();
     let result = telos_semantic::db::query::query_bootstrap_callable_signature(&mut db, &snapshot.store, signature.clone());
-    let QueryOutcome::Ready(observed) = result else { panic!("matching frozen trait default must be observable"); };
+    let QueryOutcome::Ready(observed) = result else {
+        panic!("matching frozen trait default must be observable");
+    };
     assert!(Arc::ptr_eq(&observed, &original));
 
     let mut changed = signature.as_ref().clone();

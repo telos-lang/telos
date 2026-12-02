@@ -604,9 +604,15 @@ match expression {
 }
 ```
 
-The exact pattern syntax is governed by the pattern-matching specification.
+Product-shaped payload decomposition, nominal product syntax, projected
+candidate selection and witness privacy are governed by the authoritative
+[product decomposition](../product/decomposition-and-reflection.md) and
+[sum payload](../product/sums-and-variants.md) specifications.
 
-The semantic rule is that successful matching against a variant pattern refines the matched value to the corresponding exact case within the branch.
+A successful single-candidate variant pattern refines the matched value to
+the corresponding exact case within the branch. A projected pattern admitting
+multiple reachable exact cases establishes their common valid facts, not an
+arbitrary single exact-case identity.
 
 ## Case refinement
 

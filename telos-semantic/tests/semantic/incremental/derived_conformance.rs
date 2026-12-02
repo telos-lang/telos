@@ -426,17 +426,27 @@ export Consumer
     assert!(!out_a.snapshot.has_errors(), "initial positive proof: {:?}", out_a.snapshot.diagnostics);
     let provider_module = out_a.snapshot.module_for_display_path(&provider_path).expect("provider module");
     let consumer_module = out_a.snapshot.module_for_display_path(&consumer_path).expect("consumer module");
-    let run = out_a.snapshot.callable_analyses.keys()
+    let run = out_a
+        .snapshot
+        .callable_analyses
+        .keys()
         .find(|callable| callable.module() == consumer_module && callable.selector.encode() == "run(_)")
-        .expect("Consumer.run callable").clone();
+        .expect("Consumer.run callable")
+        .clone();
     let run_key = telos_semantic::db::QueryKey::CallableBody(run.clone());
     let initial_body = out_a.snapshot.callable_analyses.get(&run).expect("initial Consumer.run").clone();
-    let retired_heads = session.db().query_keys().filter_map(|key| {
-        let telos_semantic::db::QueryKey::ConformanceDispatch(head) = key else { return None };
-        let contribution = out_a.snapshot.conformance_index.get(head)?;
-        (contribution.trait_ref.declaration.module == *provider_module
-            && contribution.trait_ref.declaration.name.as_ref() == "Stepper").then(|| key.clone())
-    }).collect::<Vec<_>>();
+    let retired_heads = session
+        .db()
+        .query_keys()
+        .filter_map(|key| {
+            let telos_semantic::db::QueryKey::ConformanceDispatch(head) = key else {
+                return None;
+            };
+            let contribution = out_a.snapshot.conformance_index.get(head)?;
+            (contribution.trait_ref.declaration.module == *provider_module && contribution.trait_ref.declaration.name.as_ref() == "Stepper")
+                .then(|| key.clone())
+        })
+        .collect::<Vec<_>>();
     assert!(!retired_heads.is_empty(), "initial explicit Stepper dispatch must be published");
 
     // Remove `impl Stepper for Counter`
@@ -479,7 +489,10 @@ export Counter
     let edges = session.db().index().dependencies_of(&run_key).expect("current body dependencies");
     for retired in &retired_heads {
         assert!(session.db().query_state(retired).is_none(), "removed dispatch must retire: {retired:?}");
-        assert!(!edges.iter().any(|edge| &edge.dependency == retired), "body must not retain a retired positive observation");
+        assert!(
+            !edges.iter().any(|edge| &edge.dependency == retired),
+            "body must not retain a retired positive observation"
+        );
     }
 
     // The same session must recover from the negative result when the exact
@@ -492,9 +505,16 @@ export Counter
             recovered_program: None,
         }])
         .expect("session 3: re-add antecedent");
-    assert!(!out_c.snapshot.has_errors(), "readdition must restore positive proof: {:?}", out_c.snapshot.diagnostics);
+    assert!(
+        !out_c.snapshot.has_errors(),
+        "readdition must restore positive proof: {:?}",
+        out_c.snapshot.diagnostics
+    );
     assert!(session.db().is_current(&run_key));
-    assert!(!Arc::ptr_eq(negative_body, out_c.snapshot.callable_analyses.get(&run).expect("restored Consumer.run")));
+    assert!(!Arc::ptr_eq(
+        negative_body,
+        out_c.snapshot.callable_analyses.get(&run).expect("restored Consumer.run")
+    ));
 }
 
 #[test]
@@ -993,7 +1013,6 @@ export Consumer
     assert_eq!(inc_rules.len(), cold_rules.len());
     assert_eq!(inc_rules[0].fingerprint, cold_rules[0].fingerprint);
 }
-
 
 #[test]
 fn consumer_body_edit_reuses_generic_conformance_before_provider_execution() {

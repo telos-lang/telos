@@ -10,6 +10,168 @@ fn test_module() -> ModuleId {
 }
 
 #[test]
+fn type_pattern_runtime_membership_binds_narrowed_target_type() {
+    use telos_semantic::checker::type_test::TypeTestClassification;
+    let case = analyze_adt("class Test { run(_ value: Any) -> Int { match value { n is Int => n _ => 0 } } }\n");
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    let arm = handle.arm(0);
+    let PatternResolution::TypeTest(pattern) = &arm.resolution().pattern else {
+        panic!("expected checked type pattern: {:#?}", arm.resolution().pattern);
+    };
+    assert!(matches!(pattern.classification, Ok(TypeTestClassification::Runtime(_))));
+    arm.assert_binding_type("n", case.declaration("Int").form);
+    handle.assert_exhaustive();
+}
+
+#[test]
+fn type_pattern_proven_true_is_irrefutable_for_coverage() {
+    use telos_semantic::checker::type_test::TypeTestClassification;
+    let case = analyze_adt("class Test { run(_ value: Int) -> Int { match value { n is Int => n } } }\n");
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    let arm = handle.arm(0);
+    let PatternResolution::TypeTest(pattern) = &arm.resolution().pattern else {
+        panic!("expected checked type pattern");
+    };
+    assert!(matches!(pattern.classification, Ok(TypeTestClassification::ProvenTrue)));
+    arm.assert_binding_type("n", case.declaration("Int").form);
+    handle.assert_exhaustive();
+}
+
+#[test]
+fn type_pattern_proven_false_is_impossible_for_coverage() {
+    use telos_semantic::checker::type_test::TypeTestClassification;
+    let case = analyze_adt("class Test { run(_ value: String) -> Int { match value { n is Int => n _ => 0 } } }\n");
+    let handle = case.only_match();
+    let arm = handle.arm(0);
+    let PatternResolution::TypeTest(pattern) = &arm.resolution().pattern else {
+        panic!("expected checked type pattern");
+    };
+    assert!(matches!(pattern.classification, Ok(TypeTestClassification::ProvenFalse)));
+    arm.assert_usefulness(telos_semantic::match_semantics::PatternUsefulness::Impossible);
+    handle.assert_exhaustive();
+}
+
+#[test]
+fn type_patterns_cover_closed_union_domain_without_wildcard() {
+    let case = analyze_adt("class Test { run(_ value: Int | String) -> Int { match value { n is Int => 1 s is String => 2 } } }\n");
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    assert_eq!(handle.resolution().arms.len(), 2);
+    handle.assert_exhaustive();
+    for index in 0..2 {
+        handle.arm(index).assert_usefulness(telos_semantic::match_semantics::PatternUsefulness::Useful);
+    }
+}
+
+#[test]
+fn type_pattern_blocked_membership_is_not_refutation() {
+    use telos_semantic::match_semantics::PatternUsefulness;
+    use telos_semantic::types::evidence::TypeKnowledge;
+    let case = analyze_adt(
+        "class Test { run(_ value: Any) -> Int { match value { n is MissingType => 1 _ => 0 } } }
+",
+    );
+    assert!(case.diagnostics().next().is_some());
+    let handle = case.only_match();
+    let arm = handle.arm(0);
+    let PatternResolution::TypeTest(pattern) = &arm.resolution().pattern else {
+        panic!("expected blocked type pattern");
+    };
+    assert!(pattern.classification.is_err());
+    assert!(matches!(pattern.knowledge, TypeKnowledge::Unknown(_)));
+    assert_ne!(arm.resolution().usefulness, PatternUsefulness::Impossible);
+}
+
+#[test]
+fn type_pattern_open_domain_is_not_exhausted_by_unrelated_nominal_targets() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    let case = analyze_adt(
+        "class Test { run(_ value: Any) -> Int { match value { n is Int => 1 s is String => 2 } } }
+",
+    );
+    assert!(case.diagnostics().any(|diagnostic| diagnostic.code == DiagnosticCode::MatchNonExhaustive));
+}
+
+#[test]
+fn type_pattern_missing_union_member_has_a_nonempty_witness() {
+    use telos_semantic::match_semantics::{CoverageWitness, ExhaustivenessResult};
+    let case = analyze_adt("class Test { run(_ value: Int | String) -> Int { match value { n is Int => 1 } } }");
+    let handle = case.only_match();
+    let ExhaustivenessResult::Missing(witnesses) = &handle.resolution().exhaustiveness else {
+        panic!("expected an uncovered union member");
+    };
+    assert_eq!(witnesses.as_ref(), &[CoverageWitness::Opaque(case.declaration("String").form)]);
+}
+
+#[test]
+fn type_pattern_prior_total_membership_makes_later_pattern_redundant() {
+    use telos_semantic::match_semantics::PatternUsefulness;
+    let case = analyze_adt(
+        "class Test { run(_ value: Any) -> Int { match value { n is Any => 1 s is Int => 2 } } }
+",
+    );
+    let handle = case.only_match();
+    handle.assert_exhaustive();
+    handle.arm(1).assert_usefulness(PatternUsefulness::Redundant);
+}
+
+#[test]
+fn type_pattern_duplicate_binding_is_rejected_in_the_same_alternative() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    for pattern in ["(x, x is Int)", "(x is Int, x is Int)", "(x is Int, x)"] {
+        let source = format!("class Test {{ run(_ value: (Any, Any)) -> Int {{ match value {{ {pattern} => 1 _ => 0 }} }} }}");
+        let case = analyze_adt(&source);
+        assert_eq!(
+            case.diagnostics()
+                .filter(|diagnostic| diagnostic.code == DiagnosticCode::MatchPatternDuplicateBinding)
+                .count(),
+            1,
+            "{pattern}",
+        );
+    }
+}
+
+#[test]
+fn type_pattern_or_alternatives_join_shared_binding_and_cover_union() {
+    let case = analyze_adt("class Test { run(_ value: Int | String) -> Int | String { match value { n is Int | n is String => n } } }");
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    handle.assert_exhaustive();
+    let arm = handle.arm(0);
+    arm.assert_unique_binding_ids();
+    arm.assert_binding_union_members("n", &[case.declaration("Int").form, case.declaration("String").form]);
+}
+
+#[test]
+fn type_pattern_union_target_is_redundant_when_earlier_rows_cover_every_member() {
+    use telos_semantic::match_semantics::PatternUsefulness;
+    let case = analyze_adt("class Test { run(_ value: Any) -> Int { match value { i is Int => 1 s is String => 2 n is (Int | String) => 3 _ => 0 } } }");
+    let handle = case.only_match();
+    handle.arm(2).assert_usefulness(PatternUsefulness::Redundant);
+    handle.assert_exhaustive();
+}
+
+#[test]
+fn type_pattern_nested_union_members_cover_tuple_column() {
+    let case = analyze_adt(
+        r#"
+class Test {
+    run(_ value: (Int | String, Int)) -> Int {
+        match value {
+            (n is Int, _) => 1
+            (s is String, _) => 2
+        }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    case.only_match().assert_exhaustive();
+}
+
+#[test]
 fn resolve_exact_and_labeled_variant_patterns() {
     let source = r#"
 data Result<T, E> {
@@ -240,4 +402,434 @@ fn review_c4_05_resolver_has_no_catch_all_wildcard_fallback() {
         case.only_match().arm(0).resolution().pattern,
         telos_semantic::match_semantics::PatternResolution::Wildcard
     ));
+}
+
+#[test]
+fn slot_only_variant_patterns_project_only_visible_fields() {
+    use telos_common::selector::{Selector, SelectorSlot};
+    let case = analyze_adt(
+        r#"
+data Secret {
+    Item(_ value: Int, _ _secret: Int)
+}
+class Test {
+    run(_ value: Secret) -> Int {
+        match value { Secret::Item(x) => x }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    let arm = handle.arm(0);
+    let PatternResolution::Variant(pattern) = &arm.resolution().pattern else {
+        panic!("variant pattern");
+    };
+    assert_eq!(pattern.candidates.len(), 1);
+    let candidate = &pattern.candidates[0];
+    assert_eq!(
+        candidate.variant.selector,
+        Selector::method("Item", vec![SelectorSlot::Positional, SelectorSlot::Positional]).unwrap()
+    );
+    assert_eq!(candidate.fields.len(), 1);
+    assert_eq!(candidate.fields[0].field.index, 0);
+    assert_eq!(arm.resolution().bindings.len(), 1);
+}
+
+#[test]
+fn slot_only_variant_patterns_reject_hidden_binding() {
+    use telos_semantic::diagnostic::DiagnosticCode;
+    let case = analyze_adt(
+        r#"
+data Secret { Item(_ value: Int, _secret: Int) }
+class Test {
+    run(_ value: Secret) -> Int {
+        match value { Secret::Item(x, secret: hidden) => hidden _ => 0 }
+    }
+}
+"#,
+    );
+    assert!(case.diagnostics().any(|diagnostic| matches!(
+        diagnostic.code,
+        DiagnosticCode::MatchPatternArityMismatch | DiagnosticCode::MatchPatternFieldMismatch | DiagnosticCode::MatchPatternUnresolved
+    )));
+}
+
+#[test]
+fn projected_overloads_keep_distinct_constructor_identities() {
+    let case = analyze_adt(
+        r#"
+data Event {
+    Created(_ id: Int, _secret: String)
+    Created(_ id: Int, _timestamp: Int)
+}
+class Test {
+    run(_ value: Event) -> Int {
+        match value { Event::Created(id) => id }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    let arm = handle.arm(0);
+    let PatternResolution::Variant(pattern) = &arm.resolution().pattern else {
+        panic!("variant pattern");
+    };
+    assert_eq!(pattern.candidates.len(), 2);
+    assert_ne!(pattern.candidates[0].variant, pattern.candidates[1].variant);
+    assert!(
+        pattern
+            .candidates
+            .iter()
+            .all(|candidate| candidate.fields.len() == 1 && candidate.fields[0].field.index == 0)
+    );
+    assert_eq!(arm.resolution().bindings.len(), 1);
+}
+
+#[test]
+fn variant_projection_requires_declared_label_lane() {
+    for pattern in ["Item(x)", "Item(value: x)"] {
+        let case = analyze_adt(&format!(
+            r#"
+data Secret {{ Item(label value: Int, _secret: Int) }}
+class Test {{
+    run(_ value: Secret) -> Int {{
+        match value {{ Secret::{pattern} => x _ => 0 }}
+    }}
+}}
+"#
+        ));
+        assert!(case.diagnostics().any(|diagnostic| matches!(
+            diagnostic.code,
+            telos_semantic::diagnostic::DiagnosticCode::MatchPatternFieldMismatch | telos_semantic::diagnostic::DiagnosticCode::MatchPatternUnresolved
+        )));
+    }
+}
+
+#[test]
+fn all_hidden_variant_constructor_has_empty_projection() {
+    let case = analyze_adt(
+        r#"
+data Secret {
+    Item(_ _secret: Int)
+    Empty
+}
+class Test {
+    run(_ value: Secret) -> Int {
+        match value { Secret::Item() => 1 Secret::Empty => 0 }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    let arm = handle.arm(0);
+    let PatternResolution::Variant(pattern) = &arm.resolution().pattern else {
+        panic!("variant pattern");
+    };
+    assert_eq!(pattern.candidates.len(), 1);
+    assert_eq!(pattern.candidates[0].variant.selector.parameter_count(), 1);
+    assert!(pattern.candidates[0].fields.is_empty());
+}
+
+#[test]
+fn exact_case_slot_reads_retain_canonical_field_identity() {
+    use telos_semantic::checker::associated::AssociatedResolutionKind;
+    let case = analyze_adt(
+        r#"
+data Secret {
+    Item(_ value: Int, _secret: Int)
+}
+impl Secret::Item(_, secret: _) {
+    reveal -> Int = _secret
+    visible -> Int = _value
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let reads = case
+        .analysis
+        .snapshot
+        .callable_analyses
+        .values()
+        .flat_map(|analysis| analysis.associated_resolutions.values())
+        .filter_map(|resolution| match &resolution.kind {
+            AssociatedResolutionKind::VariantSlotRead { field, .. } => Some(field),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(reads.len(), 2);
+    assert_eq!(reads[0].variant, reads[1].variant);
+    assert_ne!(reads[0].index, reads[1].index);
+}
+
+#[test]
+fn sibling_variant_cannot_read_another_cases_slot() {
+    let case = analyze_adt(
+        r#"
+data Secret {
+    Item(_secret: Int)
+    Empty
+}
+impl Secret::Empty {
+    reveal -> Int = _secret
+}
+"#,
+    );
+    assert!(
+        case.diagnostics()
+            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::FieldNotDeclared)
+    );
+}
+
+#[test]
+fn unconditional_exact_case_calls_do_not_request_detached_conditional_methods() {
+    let case = analyze_adt(
+        r#"
+data Secret {
+    Item(_ value: Int, _secret: Int)
+}
+impl Secret::Item(_, secret: _) {
+    reveal -> Int = _secret
+}
+class Test {
+    run() -> Int {
+        let item = Secret::Item(7, secret: 1000)
+        item.reveal
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let calls = case
+        .analysis
+        .snapshot
+        .callable_analyses
+        .values()
+        .flat_map(|analysis| analysis.expressions.values())
+        .filter(|expression| {
+            expression.callable.as_ref().is_some_and(|callable| {
+                matches!(&callable.owner, telos_semantic::identity::CallableOwnerId::Variant(_)) && callable.selector.encode() == "reveal"
+            })
+        })
+        .collect::<Vec<_>>();
+    assert!(!calls.is_empty());
+    assert!(
+        calls
+            .iter()
+            .all(|call| call.conditional_dispatch.is_none() && call.conditional_capability.is_none())
+    );
+}
+
+#[test]
+fn contextual_nominal_product_patterns_keep_component_identity_and_coverage() {
+    use telos_semantic::match_semantics::PatternResolution;
+    let case = analyze_adt(
+        r#"
+data Pair<T>(_ first: T, second: Int, _secret: String)
+class Test {
+    run(_ value: Pair<Char>) -> Int {
+        match value {
+            ('x', second: n) => n
+            (_, second: n) => n
+        }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    handle.assert_exhaustive();
+    let arm = handle.arm(0);
+    let PatternResolution::Product(product) = &arm.resolution().pattern else {
+        panic!("nominal product must retain its own pattern identity");
+    };
+    assert_eq!(product.owner.name.as_ref(), "Pair");
+    assert_eq!(product.fields.len(), 2);
+    assert_eq!(product.fields[0].component.index, 0);
+    assert_eq!(product.fields[1].component.index, 1);
+    assert_eq!(
+        case.analysis.snapshot.store.nominal_origin_declaration(product.fields[0].ty),
+        Some(&telos_semantic::core_surface::CoreDeclarationIds::default().char_)
+    );
+    assert_eq!(product.fields[1].ty, case.declaration("Int").form);
+    assert!(product.blocked.is_none());
+}
+
+#[test]
+fn contextual_nominal_record_pattern_preserves_noncontiguous_component_identity() {
+    use telos_semantic::match_semantics::PatternResolution;
+    let case = analyze_adt(
+        r#"
+data Account { _credential: String, id: Int, name: String }
+class Test {
+    run(_ value: Account) -> Int {
+        match value { {name, id} => id }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    handle.assert_exhaustive();
+    let arm = handle.arm(0);
+    let PatternResolution::Product(product) = &arm.resolution().pattern else {
+        panic!("nominal record must retain Product resolution");
+    };
+    assert_eq!(product.fields[0].component.index, 2);
+    assert_eq!(product.fields[1].component.index, 1);
+}
+
+#[test]
+fn nominal_product_pattern_rejects_hidden_coordinate() {
+    let case = analyze_adt(
+        r#"
+data Account { _credential: String, id: Int }
+class Test {
+    run(_ value: Account) -> Int {
+        match value { {credential: secret, id} => id _ => 0 }
+    }
+}
+"#,
+    );
+    assert!(
+        !case
+            .diagnostics_for(telos_semantic::diagnostic::DiagnosticCode::MatchPatternFieldMismatch)
+            .is_empty()
+    );
+}
+
+#[test]
+fn qualified_nominal_product_and_all_hidden_product_are_distinct_from_cases() {
+    use telos_semantic::match_semantics::PatternResolution;
+    let case = analyze_adt(
+        r#"
+data Point(_ x: Int, _ y: Int)
+data State(_ _hidden: Int)
+class Test {
+    read(_ value: Point | State) -> Int {
+        match value {
+            Point(x, y) => x + y
+            State() => 0
+        }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    handle.assert_exhaustive();
+    let arm = handle.arm(1);
+    let PatternResolution::Product(product) = &arm.resolution().pattern else {
+        panic!("all-hidden product is not a variant");
+    };
+    assert!(product.fields.is_empty());
+}
+
+#[test]
+fn explicit_applied_and_braced_products_retain_exact_targets() {
+    let case = analyze_adt(
+        r#"
+data Pair<T>(_ first: T, second: Int)
+data Account { _credential: Int, id: Int }
+data Hidden { _secret: Int }
+class Test {
+    run(_ value: Pair<Int> | Pair<Char> | Account | Hidden) -> Int {
+        match value {
+            Pair<Int>(x, second: y) => x + y
+            Pair<Char>(_, second: n) => n
+            Account {id} => id
+            Hidden {} => 0
+        }
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let handle = case.only_match();
+    handle.assert_exhaustive();
+    let a = handle.arm(0);
+    let b = handle.arm(1);
+    let (PatternResolution::Product(a), PatternResolution::Product(b)) = (&a.resolution().pattern, &b.resolution().pattern) else {
+        panic!("distinct Product evidence");
+    };
+    assert_eq!(a.owner, b.owner);
+    assert_ne!(a.ty, b.ty);
+    assert_ne!(a.fields[0].ty, b.fields[0].ty);
+    let record = handle.arm(2);
+    let PatternResolution::Product(record) = &record.resolution().pattern else {
+        panic!("record Product");
+    };
+    assert_eq!(record.fields[0].component.index, 1);
+    let hidden = handle.arm(3);
+    let PatternResolution::Product(hidden) = &hidden.resolution().pattern else {
+        panic!("empty Product");
+    };
+    assert!(hidden.fields.is_empty());
+}
+
+#[test]
+fn nominal_product_declaration_requires_irrefutability_and_preserves_binding_types() {
+    use telos_semantic::match_semantics::PatternSiteKind;
+    let case = analyze_adt(
+        r#"
+data Point(_ x: Int, _ y: Int, _ _hidden: String)
+data Account { _credential: Int, id: Int }
+class Test {
+    read(_ point: Point, account: Account) -> Int {
+        let (x, y) = point
+        let Account {id} = account
+        let mut Point(a, b) = point
+        a = a + b
+        x + y + id + a
+    }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let sites = case
+        .analysis
+        .snapshot
+        .executable_analyses()
+        .flat_map(|(_, analysis)| analysis.pattern_site_resolutions.values())
+        .filter(|site| site.kind == PatternSiteKind::Declaration)
+        .collect::<Vec<_>>();
+    assert_eq!(sites.len(), 3);
+    assert!(
+        sites
+            .iter()
+            .all(|site| matches!(&site.pattern, PatternResolution::Product(product) if product.blocked.is_none()))
+    );
+    assert_eq!(sites.iter().map(|site| site.bindings.len()).sum::<usize>(), 5);
+    assert!(
+        sites
+            .iter()
+            .flat_map(|site| &site.bindings)
+            .all(|binding| binding.knowledge.ty() == Some(case.declaration("Int").form))
+    );
+}
+
+#[test]
+fn nominal_product_declaration_rejects_refutable_target_and_child() {
+    let case = analyze_adt(
+        r#"
+data Pair<T>(_ first: T, _ second: Int)
+class Test {
+    badTarget(_ value: Pair<Int> | Pair<Char>) -> Int {
+        let Pair<Int>(x, y) = value
+        0
+    }
+    badChild(_ value: Pair<Char>) -> Int {
+        let ('x', n) = value
+        0
+    }
+}
+"#,
+    );
+    assert_eq!(
+        case.diagnostics_for(telos_semantic::diagnostic::DiagnosticCode::DeclarationPatternRefutable)
+            .len(),
+        2
+    );
 }

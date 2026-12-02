@@ -32,6 +32,7 @@ pub(crate) enum DomainDecomposition {
 pub(crate) enum ConstructorHead {
     Variant(VariantId),
     Tuple { arity: usize },
+    Product { ty: TypeId },
     ListNil,
     ListCons,
 }
@@ -189,7 +190,7 @@ fn check_local_representation(store: &TypeStore, ty: TypeId, control: &crate::ch
                 }
             }
             TypeData::ExactCase { enum_type, .. } => pending.push(*enum_type),
-            TypeData::Union(members) => pending.extend(members.iter().copied()),
+            TypeData::Union(members) | TypeData::Intersection(members) => pending.extend(members.iter().copied()),
             TypeData::Callable(callable) => {
                 pending.extend(callable.parameters.iter().map(|parameter| parameter.ty));
                 pending.push(callable.return_type);
@@ -217,6 +218,55 @@ fn local_subject_replacements(
     signature.parameters.iter().copied().zip(arguments.iter().cloned()).collect()
 }
 
+/// Inspect only the constructors named by a resolved variant pattern when
+/// the subject is a plain, non-generic nominal sum. Other cases cannot match
+/// that pattern, and opening every sibling on each or-pattern alternative
+/// needlessly multiplies proof work by the size of the enum.
+pub(crate) fn decompose_variant_domain(
+    declarations: &DeclarationTypeTable,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    rigids: &mut RigidArena,
+    enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
+    subject: &CoverageSubject,
+    control: &crate::checker::context::CheckerControl,
+    candidates: &[VariantId],
+) -> DomainDecomposition {
+    if let TypeData::Nominal { declaration } = store.get(subject.canonical)
+        && matches!(&subject.local, LocalType::Canonical(ty) if *ty == subject.canonical)
+        && let Some(table) = enum_table
+        && let Some(info) = table.enums.get(declaration)
+        && info.generic_signature.is_none()
+        && info.static_data.is_none()
+        && candidates.iter().all(|candidate| candidate.owner == *declaration)
+    {
+        let mut cases = Vec::with_capacity(candidates.len());
+        for candidate in candidates {
+            let Some(variant) = table.variants.get(candidate) else {
+                return DomainDecomposition::Blocked(BlockReason::ReflectionBoundary);
+            };
+            match open_variant_case(declarations, store, hierarchy, rigids, subject, variant, control) {
+                VariantOpenOutcome::Refuted => {}
+                VariantOpenOutcome::Blocked(reason) => return DomainDecomposition::Blocked(reason),
+                VariantOpenOutcome::Reachable(opened) => cases.push(ConstructorCase {
+                    head: ConstructorHead::Variant(opened.variant),
+                    fields: opened.fields,
+                    proof: opened.proof,
+                    exact_case: Some(opened.exact_case),
+                    case_instantiation: Some(opened.case_instantiation),
+                }),
+            }
+        }
+        return if cases.is_empty() {
+            DomainDecomposition::Empty
+        } else {
+            DomainDecomposition::Closed(cases.into_boxed_slice())
+        };
+    }
+    decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, subject, control)
+}
+
 /// Decomposes a coverage subject into its top-level constructors one layer deep.
 ///
 /// Closed enums/GADTs, tuples, lists, and closed exact cases return a finite set of ConstructorCases.
@@ -229,6 +279,7 @@ pub(crate) fn decompose_domain(
     hierarchy: &dyn TypeHierarchy,
     rigids: &mut RigidArena,
     enum_table: Option<&EnumSemanticTable>,
+    data_table: Option<&crate::data_semantics::DataSemanticTable>,
     subject: &CoverageSubject,
     control: &crate::checker::context::CheckerControl,
 ) -> DomainDecomposition {
@@ -312,6 +363,34 @@ pub(crate) fn decompose_domain(
 
     let owner = store.nominal_origin_declaration(subject.canonical).cloned();
     if let Some(owner) = owner {
+        if let Some(info) = data_table
+            .and_then(|table| table.data_info(&owner))
+            .filter(|info| info.static_data.is_none() && !info.shape_template.has_expansions())
+        {
+            // Complete-state domains retain hidden components for inhabitation;
+            // source product constraints select only observable logical fields.
+            if let Ok(shape) = crate::data_semantics::materialize_data_product_shape(store, info, subject.canonical)
+                && shape.state == crate::data_semantics::DataProductShapeState::Concrete
+                && shape
+                    .components
+                    .iter()
+                    .enumerate()
+                    .all(|(index, component)| component.ty.is_some() && component.component.as_ref().is_some_and(|id| id.index as usize == index))
+            {
+                let fields = shape
+                    .components
+                    .iter()
+                    .map(|component| CoverageSubject::canonical(component.ty.unwrap()))
+                    .collect();
+                return DomainDecomposition::Closed(Box::new([ConstructorCase {
+                    head: ConstructorHead::Product { ty: subject.canonical },
+                    fields,
+                    proof: BranchProofEnvironment::default(),
+                    exact_case: None,
+                    case_instantiation: None,
+                }]));
+            }
+        }
         if let Some(enum_info) = enum_table.and_then(|table| table.enums.get(&owner)).cloned() {
             let mut cases = Vec::with_capacity(enum_info.variants.len());
             for variant_id in &enum_info.variants {
@@ -347,7 +426,7 @@ pub(crate) fn decompose_domain(
                 LocalType::Canonical(_) => CoverageSubject::canonical(member),
                 _ => return DomainDecomposition::Blocked(BlockReason::ReflectionBoundary),
             };
-            match decompose_domain(declarations, store, hierarchy, rigids, enum_table, &member_sub, control) {
+            match decompose_domain(declarations, store, hierarchy, rigids, enum_table, data_table, &member_sub, control) {
                 DomainDecomposition::Closed(member_cases) => {
                     all_cases.extend(member_cases.into_vec());
                 }
@@ -394,6 +473,28 @@ mod tests {
     use telos_common::selector::Selector;
 
     #[test]
+    fn local_representation_check_descends_into_intersection_members() {
+        let mut store = TypeStore::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "RowOwner".into());
+        let parameter = store.intern_type_parameter(crate::types::parameter::TypeParameterData::new(
+            crate::types::parameter::TypeParameterOwner::Declaration(owner),
+            0,
+            "R",
+            KindId::RECORD_ROW,
+        ));
+        let open_record = store
+            .record_row_type_checked(Vec::new(), crate::types::row::RecordRowTail::Parameter(parameter))
+            .expect("open record should form");
+        let nominal = store.nominal(DeclarationId::new(ModuleId::universe_root(), "Nominal".into()));
+        let intersection = store.intersection(&[open_record, nominal]);
+
+        assert_eq!(
+            check_local_representation(&store, intersection, &CheckerControl::default()),
+            Err(BlockReason::ReflectionBoundary)
+        );
+    }
+
+    #[test]
     fn mixed_reachable_and_blocked_constructors_do_not_form_an_empty_or_closed_domain() {
         let module = ModuleId::universe_root();
         let source: Arc<str> = Arc::from("data Case<T> { Any(_ value: T) -> Case<T> Int(_ value: Int) -> Case<Int> }\n");
@@ -436,6 +537,7 @@ mod tests {
                 &hierarchy,
                 &mut rigids,
                 Some(table),
+                None,
                 &subject,
                 &control
             ),
@@ -466,6 +568,7 @@ mod tests {
                 &hierarchy,
                 &mut rigids,
                 Some(table),
+                None,
                 &exact_subject,
                 &control
             ),
@@ -494,6 +597,7 @@ mod tests {
                 &hierarchy,
                 &mut rigids,
                 Some(table),
+                None,
                 &union_subject,
                 &control
             ),

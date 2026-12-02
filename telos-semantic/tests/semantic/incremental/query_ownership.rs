@@ -527,13 +527,19 @@ class Api {
         .and_then(|product| product.as_callable_declaration_contract())
         .expect("declaration must publish a canonical callable contract");
     assert_eq!(contract.parameters.len(), 1);
-    assert_eq!(contract.parameters[0].declared_type.canonical_type(), signature.parameters[0].declared_type.canonical_type());
+    assert_eq!(
+        contract.parameters[0].declared_type.canonical_type(),
+        signature.parameters[0].declared_type.canonical_type()
+    );
     assert_eq!(contract.declared_return.canonical_type(), signature.declared_return.canonical_type());
     assert!(dependency_keys(&session, &signature_key).contains(&contract_key));
 
     let body_dependencies = dependency_keys(&session, &body_key);
     assert!(body_dependencies.contains(&contract_key));
-    assert!(!body_dependencies.contains(&signature_key), "nonrecursive body must not depend on its own effective signature");
+    assert!(
+        !body_dependencies.contains(&signature_key),
+        "nonrecursive body must not depend on its own effective signature"
+    );
     assert!(
         !body_dependencies.contains(&QueryKey::DeclarationSurface(owner)),
         "body declaration constraints come from CallableDeclarationContract, not dispatch surface"

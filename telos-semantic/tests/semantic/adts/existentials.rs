@@ -114,7 +114,7 @@ fn exact_case_elimination_reopens_hidden_locals_without_changing_canonical_case(
     let fixture = Fixture::new(
         r#"
 data Expr<T> {
-  Pack<U>(_ value: U) -> Expr<U> where U <: Object
+  Pack<U>(_ value: U) -> Expr<U> where U <: Value
 }
 
 class Eval {
@@ -127,10 +127,15 @@ class Eval {
 }
 "#,
     );
-    fixture.assert_no_diagnostic(DiagnosticCode::ExistentialEscape);
+    fixture.assert_no_error_diagnostics();
     let eval = fixture.callable("Eval", "eval", DispatchSide::Class);
     let value = fixture.expression(eval, "Expr::Pack(1)");
-    let exact_case = value.knowledge.ty().expect("constructor exact case");
+    let exact_case = value.knowledge.ty().unwrap_or_else(|| {
+        panic!(
+            "constructor exact case missing: {:#?}; diagnostics: {:#?}",
+            value.knowledge, fixture.analysis.snapshot.diagnostics
+        )
+    });
     assert!(matches!(fixture.analysis.snapshot.store.get(exact_case), TypeData::ExactCase { .. }));
     let value_binding = fixture.binding(eval, "value");
     assert!(
@@ -166,4 +171,21 @@ class Eval {
     assert_eq!(first.local_rigids.len(), 1);
     assert_ne!(first.scope, second.scope);
     assert!(matches!(fixture.analysis.snapshot.store.get(exact_case), TypeData::ExactCase { .. }));
+}
+
+#[test]
+fn value_stratum_cannot_satisfy_object_bounded_case_constructor() {
+    let fixture = Fixture::new(
+        r#"
+data Expr<T> {
+  Pack<U>(_ value: U) -> Expr<U> where U <: Object
+}
+class Eval {
+  Self.eval() -> Unit {
+    let value = Expr::Pack(1)
+  }
+}
+"#,
+    );
+    fixture.assert_diagnostic(DiagnosticCode::GenericConstraintUnsatisfied, 1);
 }

@@ -1399,10 +1399,7 @@ fn locally_shadowed_call_head_keeps_local_binding_target() {
             telos_semantic::identity::SourceOwner::Callable(c) => c.module() == &consumer,
         })
         .count();
-    assert_eq!(
-        consumer_foo_refs, 1,
-        "only the import site should reference Foo when Bar() is locally shadowed"
-    );
+    assert_eq!(consumer_foo_refs, 1, "only the import site should reference Foo when Bar() is locally shadowed");
 }
 
 #[test]
@@ -1424,19 +1421,13 @@ fn nested_associated_variant_calls_keep_distinct_targets() {
         DeclarationId::new(mod_id.clone(), "A".into()),
         Selector::method("Case", [SelectorSlot::Positional]).unwrap(),
     ));
-    let b_case = SemanticTargetId::Variant(VariantId::new(
-        DeclarationId::new(mod_id, "B".into()),
-        Selector::getter("Case").unwrap(),
-    ));
+    let b_case = SemanticTargetId::Variant(VariantId::new(DeclarationId::new(mod_id, "B".into()), Selector::getter("Case").unwrap()));
 
     let case_targets = shard
         .occurrences
         .all()
         .iter()
-        .filter(|occ| {
-            occ.kind == OccurrenceKind::Member
-                && matches!(&occ.hint, Some(OccurrenceHint::Name(name)) if name.as_ref() == "Case")
-        })
+        .filter(|occ| occ.kind == OccurrenceKind::Member && matches!(&occ.hint, Some(OccurrenceHint::Name(name)) if name.as_ref() == "Case"))
         .filter_map(|occ| shard.occurrences.target_for(&occ.site))
         .collect::<Vec<_>>();
 

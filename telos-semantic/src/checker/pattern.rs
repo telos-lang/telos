@@ -8,12 +8,12 @@ use crate::checker::context::CheckingContext;
 use crate::enum_semantics::VariantShape;
 use crate::identity::{BindingId, DeclarationId, VariantFamilyId};
 use crate::match_semantics::{
-    PatternBindingResolution, PatternResolution, ResolvedFieldPattern, ResolvedListPattern, ResolvedOrPattern, ResolvedVariantCandidate,
-    ResolvedVariantPattern, VariantSelectorConstraint,
+    PatternBindingResolution, PatternResolution, ResolvedFieldPattern, ResolvedListPattern, ResolvedOrPattern, ResolvedTypeTestPattern,
+    ResolvedVariantCandidate, ResolvedVariantPattern, VariantSelectorConstraint,
 };
 use crate::types::annotation::TypeResolver;
 use crate::types::denotation::ValueSemanticFact;
-use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
+use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
 use crate::types::id::{KindId, TypeId};
 use crate::types::rigid::LocalType;
 use crate::types::store::TypeData;
@@ -38,6 +38,73 @@ pub(crate) fn resolve_pattern(
     bindings: &mut Vec<PatternBindingResolution>,
 ) -> PatternResolution {
     resolve_pattern_with_mode(ctx, pattern, subject, bindings, BindingMode::Live)
+}
+
+/// Check whether this declaration uses nominal product observation rather than
+/// the legacy anonymous destructuring path. Detached bindings are committed
+/// only after the complete pattern is proven irrefutable.
+pub(crate) fn resolve_declaration_product(
+    ctx: &mut CheckingContext<'_>,
+    pattern: &Pattern,
+    knowledge: &TypeKnowledge,
+    local_type: Option<LocalType>,
+) -> Option<(PatternResolution, Vec<PatternBindingResolution>)> {
+    let nominal = match pattern {
+        Pattern::QualifiedProduct { .. } => true,
+        Pattern::Tuple { .. } | Pattern::Record { .. } => knowledge
+            .ty()
+            .and_then(|ty| ctx.store.nominal_origin_declaration(ty).cloned())
+            .and_then(|owner| ctx.data_info(&owner))
+            .is_some_and(|info| info.static_data.is_none()),
+        Pattern::Variant(pattern) if pattern.owner.is_none() => ctx
+            .resolve_type_name(&pattern.base)
+            .and_then(|owner| ctx.data_info(&owner))
+            .is_some_and(|info| info.static_data.is_none()),
+        _ => false,
+    };
+    if !nominal {
+        return None;
+    }
+    let invalid = |ctx: &mut CheckingContext<'_>| {
+        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            crate::diagnostic::DiagnosticCode::DeclarationPatternRefutable,
+            "nominal declaration destructuring must be statically irrefutable",
+            pattern.range(),
+        ));
+    };
+    let Some(ty) = knowledge.ty() else {
+        invalid(ctx);
+        return Some((PatternResolution::Wildcard, Vec::new()));
+    };
+    let subject = CoverageSubject::from_parts(ty, local_type.unwrap_or(LocalType::Canonical(ty)));
+    let mut bindings = Vec::new();
+    let resolution = resolve_pattern_with_mode(ctx, pattern, &subject, &mut bindings, BindingMode::Detached);
+    // The existing declaration rules do not admit variant, literal, or
+    // disjunctive subpatterns. This initial lane also requires every nested
+    // observation to be certified nominal product structure.
+    fn declaration_shape(pattern: &PatternResolution) -> bool {
+        match pattern {
+            PatternResolution::Wildcard | PatternResolution::Binding { .. } => true,
+            PatternResolution::Product(product) => product.blocked.is_none() && product.fields.iter().all(|field| declaration_shape(&field.child)),
+            _ => false,
+        }
+    }
+    if !matches!(resolution, PatternResolution::Product(_)) || !declaration_shape(&resolution) {
+        invalid(ctx);
+        return Some((PatternResolution::Wildcard, Vec::new()));
+    }
+    let mut engine = crate::checker::coverage::CoverageEngine::new(subject, ctx.control.clone());
+    let coverage = coverage_pattern_for_resolution(engine.arena_mut(), &resolution);
+    engine.commit_arm(coverage);
+    if !matches!(
+        engine.finalize_exhaustiveness(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, ctx.data_table),
+        crate::match_semantics::ExhaustivenessResult::Proven
+    ) {
+        invalid(ctx);
+        return Some((PatternResolution::Wildcard, Vec::new()));
+    }
+    Some((resolution, bindings))
 }
 
 /// Resolves a pattern against a subject whose knowledge may be unavailable.
@@ -122,7 +189,21 @@ fn resolve_pattern_with_mode(
                 bind_name_pattern(ctx, name, *range, subject, bindings, binding_mode)
             }
         }
-        Pattern::Variant(variant_pat) => PatternResolution::Variant(resolve_variant_pattern(ctx, variant_pat, subject, bindings, binding_mode)),
+        Pattern::TypeTest {
+            name,
+            name_range,
+            target,
+            range,
+            ..
+        } => bind_type_test_pattern(ctx, name, *name_range, target, *range, subject, bindings, binding_mode),
+        Pattern::Variant(variant_pat) => {
+            if let Some(product) = resolve_named_product(ctx, variant_pat, subject, bindings, binding_mode) {
+                product
+            } else {
+                PatternResolution::Variant(resolve_variant_pattern(ctx, variant_pat, subject, bindings, binding_mode))
+            }
+        }
+        Pattern::QualifiedProduct { target, shape, range } => resolve_explicit_product(ctx, target, shape, *range, subject, bindings, binding_mode),
         Pattern::Or { alternatives, range } => {
             let mut resolved_alternatives = Vec::with_capacity(alternatives.len());
             let mut alternative_bindings = Vec::with_capacity(alternatives.len());
@@ -143,6 +224,7 @@ fn resolve_pattern_with_mode(
                     &ctx.hierarchy,
                     &mut ctx.rigids,
                     ctx.enum_table,
+                    ctx.data_table,
                     &prior_coverage_alts,
                     cov_alt,
                 );
@@ -193,7 +275,32 @@ fn resolve_pattern_with_mode(
                 alternatives: resolved_alternatives.into_boxed_slice(),
             })
         }
-        Pattern::Tuple { entries, .. } => {
+        Pattern::Tuple { entries, range } => {
+            use crate::data_semantics::DataProjectionCoordinate;
+            let mut ordinal = 0;
+            let coordinates = entries
+                .iter()
+                .map(|entry| match entry {
+                    TuplePatternEntry::Positional { pattern, .. } => {
+                        let coordinate = DataProjectionCoordinate::Positional(ordinal);
+                        ordinal += 1;
+                        (coordinate, pattern)
+                    }
+                    TuplePatternEntry::Labeled { label, pattern, .. } => (DataProjectionCoordinate::Labeled(label.clone().into_boxed_str()), pattern),
+                })
+                .collect::<Vec<_>>();
+            if let Some(product) = resolve_contextual_product(
+                ctx,
+                subject,
+                &coordinates,
+                *range,
+                crate::data_semantics::DataShape::Tuple,
+                true,
+                bindings,
+                binding_mode,
+            ) {
+                return product;
+            }
             let mut tuple_res = Vec::with_capacity(entries.len());
             let mut positional_index = 0usize;
             for entry in entries {
@@ -260,6 +367,28 @@ fn resolve_pattern_with_mode(
             })
         }
         Pattern::Record { entries, rest, range } => {
+            use crate::data_semantics::DataProjectionCoordinate;
+            let coordinates = entries
+                .iter()
+                .map(|entry| {
+                    (
+                        DataProjectionCoordinate::Key(crate::field_key::FieldKey::symbol(entry.label().unwrap_or(""))),
+                        &entry.pattern,
+                    )
+                })
+                .collect::<Vec<_>>();
+            if let Some(product) = resolve_contextual_product(
+                ctx,
+                subject,
+                &coordinates,
+                *range,
+                crate::data_semantics::DataShape::Record,
+                rest.is_none(),
+                bindings,
+                binding_mode,
+            ) {
+                return product;
+            }
             let record_res = resolve_record_pattern(ctx, entries, *range, subject, bindings, binding_mode);
             if let Some(rest_pat) = rest {
                 let remainder_ty = match ctx.store.get(subject.canonical).clone() {
@@ -328,6 +457,252 @@ pub(crate) fn tuple_component_index(
             tuple.elements.iter().position(|element| element.label.as_deref() == Some(label.as_ref()))
         }
     }
+}
+
+/// Resolve a qualified product target as a type, independently of construction.
+fn resolve_explicit_product(
+    ctx: &mut CheckingContext<'_>,
+    target: &telos_ast::ast::TypeAnnotation,
+    shape: &Pattern,
+    range: SourceRange,
+    subject: &CoverageSubject,
+    bindings: &mut Vec<PatternBindingResolution>,
+    binding_mode: BindingMode,
+) -> PatternResolution {
+    use crate::data_semantics::{DataProjectionCoordinate as C, DataShape};
+    use crate::types::outcome::RelationOutcome;
+    let owner = target
+        .origin_symbol_ref()
+        .and_then(|symbol| ctx.resolve_type_name_with_path(&symbol.root, &symbol.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>()));
+    let ty = if matches!(target.expr, telos_ast::ast::TypeAnnotationExpr::Reference(_))
+        && owner
+            .as_ref()
+            .is_some_and(|owner| ctx.store.nominal_origin_declaration(subject.canonical) == Some(owner))
+    {
+        Some(subject.canonical)
+    } else {
+        let resolver = ctx.resolver.clone();
+        ctx.resolve_type_annotation(&resolver, target).0.ty()
+    };
+    let result = ty.and_then(|ty| {
+        let relation = ctx.control.relation(|budget, cancellation| {
+            crate::types::relation::check_subtype_bounded(ctx.store, &ctx.hierarchy, ty, subject.canonical, budget, cancellation)
+        });
+        if !matches!(relation, RelationOutcome::Proven { .. }) {
+            return None;
+        }
+        let target_subject = CoverageSubject::canonical(ty);
+        let (topology, entries, complete) = match shape {
+            Pattern::Tuple { entries, .. } => {
+                let mut ordinal = 0;
+                let entries = entries
+                    .iter()
+                    .map(|entry| match entry {
+                        TuplePatternEntry::Positional { pattern, .. } => {
+                            let coordinate = C::Positional(ordinal);
+                            ordinal += 1;
+                            (coordinate, pattern)
+                        }
+                        TuplePatternEntry::Labeled { label, pattern, .. } => (C::Labeled(label.clone().into_boxed_str()), pattern),
+                    })
+                    .collect::<Vec<_>>();
+                (DataShape::Tuple, entries, true)
+            }
+            Pattern::Record { entries, rest, .. } => {
+                if rest.as_deref().is_some_and(|rest| !matches!(rest, Pattern::Wildcard { .. })) {
+                    return None;
+                }
+                let entries = entries
+                    .iter()
+                    .map(|entry| (C::Key(crate::field_key::FieldKey::symbol(entry.label().unwrap_or(""))), &entry.pattern))
+                    .collect();
+                (DataShape::Record, entries, rest.is_none())
+            }
+            _ => return None,
+        };
+        resolve_contextual_product(ctx, &target_subject, &entries, range, topology, complete, bindings, binding_mode)
+    });
+    if let Some(result) = result {
+        return result;
+    }
+    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+        ctx.current_module.clone(),
+        crate::diagnostic::DiagnosticCode::MatchPatternUnresolved,
+        "qualified pattern requires an established nominal product target and observable shape",
+        range,
+    ));
+    // Invalid source does not authorize a structural observation.
+    PatternResolution::Wildcard
+}
+
+/// Constructor-shaped source is ambiguous until declaration-backed name resolution.
+fn resolve_named_product(
+    ctx: &mut CheckingContext<'_>,
+    pattern: &VariantPattern,
+    subject: &CoverageSubject,
+    bindings: &mut Vec<PatternBindingResolution>,
+    binding_mode: BindingMode,
+) -> Option<PatternResolution> {
+    use crate::data_semantics::DataProjectionCoordinate;
+    use crate::match_semantics::ResolvedProductPattern;
+    use crate::types::outcome::{BlockReason, RelationOutcome};
+    if pattern.owner.is_some() {
+        return None;
+    }
+    let VariantPatternMode::ExactCall { arguments } = &pattern.mode else {
+        return None;
+    };
+    let owner = ctx.resolve_type_name(&pattern.base)?;
+    let info = ctx.data_info(&owner)?.clone();
+    if info.static_data.is_some() {
+        return None;
+    }
+    let invalid = |ctx: &mut CheckingContext<'_>, message: &str| {
+        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            crate::diagnostic::DiagnosticCode::MatchPatternUnresolved,
+            message,
+            pattern.range,
+        ));
+        PatternResolution::Product(ResolvedProductPattern {
+            owner: owner.clone(),
+            ty: info.root_form,
+            fields: Box::new([]),
+            blocked: Some(BlockReason::ReflectionBoundary),
+        })
+    };
+    let constraint = variant_selector_constraint(pattern);
+    let contextual = super::contextual_variant::expected_owners(ctx, &super::expected::ExpectedType::proper(subject.canonical));
+    let (variants, _) = super::contextual_variant::discover(ctx, &contextual, |info| matches_variant_info(info, &pattern.base, &constraint, pattern));
+    if variants.iter().any(|candidate| {
+        ctx.enum_table.and_then(|table| table.variant_info(&candidate.variant)).is_some_and(|info| {
+            ctx.declaration_member_is_accessible(&info.id.owner, info.visibility.name)
+                && ctx.declaration_member_is_accessible(&info.id.owner, info.visibility.payload)
+        })
+    }) {
+        return Some(invalid(ctx, "constructor-shaped pattern is ambiguous between a product and a contextual case"));
+    }
+    // Omitted generic arguments are admitted only when the established
+    // subject supplies the exact owner application. No guessed specialization.
+    let target = if ctx.store.applied_nominal_static_parts(subject.canonical).is_some_and(|(decl, _)| decl == owner) {
+        subject.clone()
+    } else if info.generic_signature.as_ref().is_none_or(|signature| signature.parameters.is_empty()) {
+        let ty = info.root_form;
+        let relation = ctx.control.relation(|budget, cancellation| {
+            crate::types::relation::check_subtype_bounded(ctx.store, &ctx.hierarchy, ty, subject.canonical, budget, cancellation)
+        });
+        if !matches!(relation, RelationOutcome::Proven { .. }) {
+            return Some(invalid(ctx, "nominal product target is not established in the scrutinee domain"));
+        }
+        CoverageSubject::canonical(ty)
+    } else {
+        return Some(invalid(ctx, "nominal product specialization is not established by the scrutinee"));
+    };
+    let mut ordinal = 0;
+    let entries = arguments
+        .iter()
+        .map(|argument| {
+            let coordinate = match &argument.label {
+                Some(label) => DataProjectionCoordinate::Labeled(label.clone().into_boxed_str()),
+                None => {
+                    let coordinate = DataProjectionCoordinate::Positional(ordinal);
+                    ordinal += 1;
+                    coordinate
+                }
+            };
+            (coordinate, &argument.pattern)
+        })
+        .collect::<Vec<_>>();
+    if info.shape != crate::data_semantics::DataShape::Tuple {
+        return Some(invalid(ctx, "unordered nominal product requires a braced pattern"));
+    }
+    resolve_contextual_product(
+        ctx,
+        &target,
+        &entries,
+        pattern.range,
+        crate::data_semantics::DataShape::Tuple,
+        true,
+        bindings,
+        binding_mode,
+    )
+}
+
+/// Resolve only fixed declared components in this first executable product lane.
+fn resolve_contextual_product(
+    ctx: &mut CheckingContext<'_>,
+    subject: &CoverageSubject,
+    entries: &[(crate::data_semantics::DataProjectionCoordinate, &Pattern)],
+    range: SourceRange,
+    shape: crate::data_semantics::DataShape,
+    complete: bool,
+    bindings: &mut Vec<PatternBindingResolution>,
+    binding_mode: BindingMode,
+) -> Option<PatternResolution> {
+    use crate::data_semantics::NominalProductProjection;
+    use crate::match_semantics::{ResolvedProductField, ResolvedProductPattern};
+    use crate::types::outcome::BlockReason;
+
+    let (owner, _) = ctx.store.applied_nominal_static_parts(subject.canonical)?;
+    let info = ctx.data_info(&owner)?.clone();
+    // Anonymous facade and type-only declarations have their own observation rules.
+    if info.static_data.is_some() || ctx.enum_info(&owner).is_some() {
+        return None;
+    }
+    let invalid = |ctx: &mut CheckingContext<'_>| {
+        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            crate::diagnostic::DiagnosticCode::MatchPatternFieldMismatch,
+            "pattern does not match the observable nominal product shape",
+            range,
+        ));
+        PatternResolution::Product(ResolvedProductPattern {
+            owner: owner.clone(),
+            ty: subject.canonical,
+            fields: Box::new([]),
+            blocked: Some(BlockReason::ReflectionBoundary),
+        })
+    };
+    // A rest binding and expansion coordinates require distinct schema evidence.
+    // Do not fall through to anonymous Tuple/Record operations for nominal data.
+    if !complete
+        || info.shape != shape
+        || info.shape_template.has_expansions()
+        || subject.contains_local_rigids()
+        || ctx.store.contains_any_type_parameter(subject.canonical)
+    {
+        return Some(invalid(ctx));
+    }
+    let Ok(projection) = NominalProductProjection::form(ctx.store, &info, subject.canonical, |_| true) else {
+        return Some(invalid(ctx));
+    };
+    let coordinates = entries.iter().map(|(coordinate, _)| coordinate.clone()).collect::<Vec<_>>();
+    let Ok(selected) = projection.select(&coordinates, true) else {
+        return Some(invalid(ctx));
+    };
+    if selected.iter().any(|component| component.component.is_none() || component.ty.is_none()) {
+        return Some(invalid(ctx));
+    }
+    let fields = selected
+        .into_iter()
+        .zip(entries)
+        .map(|(component, (coordinate, child))| {
+            let ty = component.ty.expect("preflighted canonical component type");
+            ResolvedProductField {
+                component: component.component.clone().expect("preflighted declared component identity"),
+                coordinate: coordinate.clone(),
+                ty,
+                child: Box::new(resolve_pattern_with_mode(ctx, child, &CoverageSubject::canonical(ty), bindings, binding_mode)),
+            }
+        })
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    Some(PatternResolution::Product(ResolvedProductPattern {
+        owner,
+        ty: subject.canonical,
+        fields,
+        blocked: None,
+    }))
 }
 
 fn resolve_record_pattern(
@@ -422,6 +797,99 @@ fn record_field_subject(subject: &CoverageSubject, key: &crate::field_key::Field
         _ => None,
     };
     CoverageSubject::from_parts(canonical, local.unwrap_or(LocalType::Canonical(canonical)))
+}
+
+fn bind_type_test_pattern(
+    ctx: &mut CheckingContext<'_>,
+    name: &str,
+    name_range: SourceRange,
+    target: &telos_ast::ast::TypeAnnotation,
+    range: SourceRange,
+    subject: &CoverageSubject,
+    bindings: &mut Vec<PatternBindingResolution>,
+    binding_mode: BindingMode,
+) -> PatternResolution {
+    use crate::checker::type_test::{TypeTestClassification, classify_pattern_type_test};
+    use crate::types::outcome::BlockReason;
+    use crate::types::relation;
+
+    // Every binding form shares the same per-alternative name uniqueness rule.
+    // In particular, a typed binding must not silently replace an earlier
+    // detached binding when an or-pattern later joins its alternatives.
+    if let Some(existing) = bindings.iter().find(|binding| binding.name.as_ref() == name).cloned() {
+        ctx.emit_diagnostic(
+            crate::diagnostic::SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::MatchPatternDuplicateBinding,
+                format!("pattern binds `{name}` more than once in the same alternative"),
+                name_range,
+            )
+            .with_label(existing.source, "first binding in this pattern alternative"),
+        );
+        return PatternResolution::TypeTest(ResolvedTypeTestPattern {
+            binding: existing.binding,
+            name: name.into(),
+            knowledge: TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::SuppressedByInvalidCause),
+            subject_type: subject.canonical,
+            target_type: subject.canonical,
+            classification: Err(BlockReason::SuppressedDependency),
+        });
+    }
+
+    let analysis = classify_pattern_type_test(ctx, subject.canonical, target, range);
+    let (target_type, classification) = match analysis {
+        Some(analysis) => (analysis.target_type, Ok(analysis.classification)),
+        None => (subject.canonical, Err(BlockReason::SuppressedDependency)),
+    };
+    let refined_type = match &classification {
+        Err(_) | Ok(TypeTestClassification::ProvenFalse) => target_type,
+        Ok(TypeTestClassification::ProvenTrue) => subject.canonical,
+        Ok(TypeTestClassification::Runtime(_)) => {
+            if relation::is_subtype(ctx.store, &ctx.hierarchy, subject.canonical, target_type) {
+                subject.canonical
+            } else if relation::is_subtype(ctx.store, &ctx.hierarchy, target_type, subject.canonical) {
+                target_type
+            } else if let TypeData::Union(members) = ctx.store.get(subject.canonical).clone() {
+                let mut overlaps = Vec::new();
+                for member in members.iter().copied() {
+                    let overlap = if relation::is_subtype(ctx.store, &ctx.hierarchy, member, target_type) {
+                        member
+                    } else if crate::checker::type_test::prove_disjoint(ctx.store, &ctx.hierarchy, member, target_type) {
+                        continue;
+                    } else {
+                        target_type
+                    };
+                    if !overlaps.contains(&overlap) {
+                        overlaps.push(overlap);
+                    }
+                }
+                if overlaps.is_empty() { target_type } else { ctx.store.union(&overlaps) }
+            } else {
+                target_type
+            }
+        }
+    };
+    let knowledge = if classification.is_ok() {
+        TypeKnowledge::established(refined_type, EvidenceOrigin::PatternDecomposition)
+    } else {
+        TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::SuppressedByInvalidCause)
+    };
+    let binding = declare_pattern_binding(ctx, name, name_range, &knowledge, binding_mode);
+    bindings.push(PatternBindingResolution {
+        binding,
+        name: name.into(),
+        knowledge: knowledge.clone(),
+        local_type: None,
+        source: name_range,
+    });
+    PatternResolution::TypeTest(ResolvedTypeTestPattern {
+        binding,
+        name: name.into(),
+        knowledge,
+        subject_type: subject.canonical,
+        target_type,
+        classification,
+    })
 }
 
 fn bind_name_pattern(
@@ -570,13 +1038,19 @@ fn joined_local_type(matching: &[&PatternBindingResolution]) -> Option<crate::ty
     joined
 }
 
-fn remap_pattern_bindings(resolution: &mut PatternResolution, replacements: &BTreeMap<String, (BindingId, TypeKnowledge)>) {
+pub(crate) fn remap_pattern_bindings(resolution: &mut PatternResolution, replacements: &BTreeMap<String, (BindingId, TypeKnowledge)>) {
     match resolution {
         PatternResolution::Wildcard | PatternResolution::Char(_) => {}
         PatternResolution::Binding { binding, name, knowledge } => {
             if let Some((replacement, joined)) = replacements.get(name.as_ref()) {
                 *binding = *replacement;
                 *knowledge = joined.clone();
+            }
+        }
+        PatternResolution::TypeTest(pattern) => {
+            if let Some((replacement, joined)) = replacements.get(pattern.name.as_ref()) {
+                pattern.binding = *replacement;
+                pattern.knowledge = joined.clone();
             }
         }
         PatternResolution::Variant(variant) => {
@@ -589,6 +1063,11 @@ fn remap_pattern_bindings(resolution: &mut PatternResolution, replacements: &BTr
         PatternResolution::Or(or_pattern) => {
             for alternative in or_pattern.alternatives.iter_mut() {
                 remap_pattern_bindings(alternative, replacements);
+            }
+        }
+        PatternResolution::Product(product) => {
+            for field in product.fields.iter_mut() {
+                remap_pattern_bindings(&mut field.child, replacements);
             }
         }
         PatternResolution::Tuple(elements) => {
@@ -643,6 +1122,9 @@ fn try_resolve_contextual_singleton(
         let Some(variant_info) = enum_table.variants.get(&variant_id).cloned() else {
             continue;
         };
+        if !ctx.declaration_member_is_accessible(&owner, variant_info.visibility.name) {
+            continue;
+        }
         let owner_subject = contextual_owner_subject(ctx.store, subject, &owner, owner_ty);
         let opened = match crate::checker::coverage::open_variant_case(
             ctx.declarations,
@@ -889,7 +1371,17 @@ fn resolve_variant_pattern(
     } else if let Some(decl) = {
         let owners = super::contextual_variant::expected_owners(ctx, &super::expected::ExpectedType::proper(subject.canonical));
         let (discovered, _) = super::contextual_variant::discover(ctx, &owners, |info| matches_variant_info(info, &variant_pat.base, &constraint, variant_pat));
-        let candidates = discovered.into_iter().map(|candidate| candidate.owner.owner).collect::<BTreeSet<_>>();
+        let candidates = discovered
+            .into_iter()
+            .filter(|candidate| {
+                ctx.enum_table.and_then(|table| table.variant_info(&candidate.variant)).is_some_and(|info| {
+                    ctx.declaration_member_is_accessible(&info.id.owner, info.visibility.name)
+                        && (matches!(&variant_pat.mode, VariantPatternMode::Singleton | VariantPatternMode::WholeFamily { .. })
+                            || ctx.declaration_member_is_accessible(&info.id.owner, info.visibility.payload))
+                })
+            })
+            .map(|candidate| candidate.owner.owner)
+            .collect::<BTreeSet<_>>();
         if candidates.len() > 1 {
             ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
@@ -974,9 +1466,11 @@ fn resolve_variant_pattern(
         let matching_base_variants = info
             .variants
             .iter()
-            .filter(|variant| match &variant.selector.base {
-                SelectorBase::Named(name) => name == &variant_pat.base,
-                _ => false,
+            .filter(|variant| {
+                matches!(&variant.selector.base, SelectorBase::Named(name) if name == &variant_pat.base)
+                    && table
+                        .variant_info(variant)
+                        .is_some_and(|info| ctx.declaration_member_is_accessible(&info.id.owner, info.visibility.name))
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -990,12 +1484,18 @@ fn resolve_variant_pattern(
             let Some(v_info) = table.variants.get(variant_id) else {
                 continue;
             };
+            if !ctx.declaration_member_is_accessible(&v_info.id.owner, v_info.visibility.name)
+                || (!matches!(&variant_pat.mode, VariantPatternMode::Singleton | VariantPatternMode::WholeFamily { .. })
+                    && !ctx.declaration_member_is_accessible(&v_info.id.owner, v_info.visibility.payload))
+            {
+                continue;
+            }
             if !matches_variant_info(v_info, &variant_pat.base, &constraint, variant_pat) {
                 // Detect *why* it didn't match to set precise diagnostic flags.
                 if let VariantPatternMode::ExactCall { arguments } = &variant_pat.mode {
                     // Base name matched; selector kind must both be method to proceed.
                     if matches!(v_info.id.selector.kind, SelectorKind::Method) {
-                        if arguments.len() != v_info.fields.len() {
+                        if arguments.len() != v_info.fields.iter().filter(|field| field.is_projectable()).count() {
                             had_arity_mismatch = true;
                         } else {
                             // Arity matches but labels/selector doesn't — field mismatch.
@@ -1044,143 +1544,30 @@ fn resolve_variant_pattern(
                 let mut resolved_fields = Vec::new();
                 let mut local_bindings = Vec::new();
 
-                match &variant_pat.mode {
-                    VariantPatternMode::ExactCall { arguments } => {
-                        for (i, argument) in arguments.iter().enumerate() {
-                            let field_semantic = if let Some(ref label) = argument.label {
-                                v_info
-                                    .fields
-                                    .iter()
-                                    .enumerate()
-                                    .find(|(_, field)| field.external_label.as_deref() == Some(label) || field.local_name.as_ref() == label.as_str())
-                            } else {
-                                v_info.fields.get(i).map(|field| (i, field))
-                            };
-
-                            let (field_id, field_type, local_type) = match field_semantic {
-                                Some((field_index, field)) => match opened.fields.get(field_index) {
-                                    Some(field_subject) => (
-                                        field.id.clone(),
-                                        TypeKnowledge::established(field_subject.canonical, EvidenceOrigin::PatternDecomposition),
-                                        Some(field_subject.local.clone()),
-                                    ),
-                                    None => (field.id.clone(), TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence), None),
-                                },
-                                None => (
-                                    crate::identity::VariantFieldId::new(variant_id.clone(), i as u32),
-                                    TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
-                                    None,
-                                ),
-                            };
-
-                            let field_subject = field_semantic.and_then(|(field_index, _)| opened.fields.get(field_index).cloned());
-                            let child = if let Some(field_subject) = field_subject.as_ref() {
-                                resolve_pattern_with_mode(ctx, &argument.pattern, field_subject, &mut local_bindings, BindingMode::Detached)
-                            } else {
-                                // Invalid opened-field metadata must not invent a canonical
-                                // child subject. Retain unknown field evidence and leave child
-                                // resolution opaque until the opening invariant is repaired.
-                                PatternResolution::Wildcard
-                            };
-                            resolved_fields.push(ResolvedFieldPattern {
-                                field: field_id,
-                                field_type,
-                                local_type,
-                                child: Box::new(child),
-                            });
-                        }
-                    }
-                    VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
-                        for (i, argument) in prefix.iter().enumerate() {
-                            let (field_index, field_semantic) = if let Some(ref label) = argument.label {
-                                v_info
-                                    .fields
-                                    .iter()
-                                    .enumerate()
-                                    .find(|(_, field)| field.external_label.as_deref() == Some(label) || field.local_name.as_ref() == label.as_str())
-                                    .map(|(index, field)| (index, Some(field)))
-                                    .unwrap_or((i, None))
-                            } else {
-                                (i, v_info.fields.get(i))
-                            };
-                            let (field_id, field_type, local_type) = match field_semantic {
-                                Some(field) => match opened.fields.get(field_index) {
-                                    Some(field_subject) => (
-                                        field.id.clone(),
-                                        TypeKnowledge::established(field_subject.canonical, EvidenceOrigin::PatternDecomposition),
-                                        Some(field_subject.local.clone()),
-                                    ),
-                                    None => (field.id.clone(), TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence), None),
-                                },
-                                None => (
-                                    crate::identity::VariantFieldId::new(variant_id.clone(), field_index as u32),
-                                    TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
-                                    None,
-                                ),
-                            };
-                            let field_subject = opened.fields.get(field_index).cloned();
-                            let child = if let Some(field_subject) = field_subject.as_ref() {
-                                resolve_pattern_with_mode(ctx, &argument.pattern, field_subject, &mut local_bindings, BindingMode::Detached)
-                            } else {
-                                // Invalid opened-field metadata must not invent a canonical
-                                // child subject. Retain unknown field evidence and leave child
-                                // resolution opaque until the opening invariant is repaired.
-                                PatternResolution::Wildcard
-                            };
-                            resolved_fields.push(ResolvedFieldPattern {
-                                field: field_id,
-                                field_type,
-                                local_type,
-                                child: Box::new(child),
-                            });
-                        }
-
-                        for (suffix_index, argument) in suffix.iter().enumerate() {
-                            let (field_index, field_semantic) = if let Some(ref label) = argument.label {
-                                v_info
-                                    .fields
-                                    .iter()
-                                    .enumerate()
-                                    .find(|(_, field)| field.external_label.as_deref() == Some(label) || field.local_name.as_ref() == label.as_str())
-                                    .map(|(index, field)| (index, Some(field)))
-                                    .unwrap_or((v_info.fields.len().saturating_sub(suffix.len() - suffix_index), None))
-                            } else {
-                                let index = v_info.fields.len().saturating_sub(suffix.len() - suffix_index);
-                                (index, v_info.fields.get(index))
-                            };
-                            let (field_id, field_type, local_type) = match field_semantic {
-                                Some(field) => match opened.fields.get(field_index) {
-                                    Some(field_subject) => (
-                                        field.id.clone(),
-                                        TypeKnowledge::established(field_subject.canonical, EvidenceOrigin::PatternDecomposition),
-                                        Some(field_subject.local.clone()),
-                                    ),
-                                    None => (field.id.clone(), TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence), None),
-                                },
-                                None => (
-                                    crate::identity::VariantFieldId::new(variant_id.clone(), field_index as u32),
-                                    TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
-                                    None,
-                                ),
-                            };
-                            let field_subject = opened.fields.get(field_index).cloned();
-                            let child = if let Some(field_subject) = field_subject.as_ref() {
-                                resolve_pattern_with_mode(ctx, &argument.pattern, field_subject, &mut local_bindings, BindingMode::Detached)
-                            } else {
-                                // Invalid opened-field metadata must not invent a canonical
-                                // child subject. Retain unknown field evidence and leave child
-                                // resolution opaque until the opening invariant is repaired.
-                                PatternResolution::Wildcard
-                            };
-                            resolved_fields.push(ResolvedFieldPattern {
-                                field: field_id,
-                                field_type,
-                                local_type,
-                                child: Box::new(child),
-                            });
-                        }
-                    }
-                    VariantPatternMode::Singleton | VariantPatternMode::WholeFamily { .. } => {}
+                // Selection and decomposition use the same projection mapping.
+                // In particular a projected ordinal is not a physical payload index.
+                let Some(projected) = variant_projection_bindings(v_info, &constraint, variant_pat) else {
+                    continue;
+                };
+                // Never publish a partially resolved candidate: omitting a
+                // missing field would turn its child constraint into a wildcard
+                // during coverage and executable lowering.
+                if projected.iter().any(|(index, _)| opened.fields.get(*index).is_none()) {
+                    blocked.get_or_insert(crate::types::outcome::BlockReason::UnknownType(
+                        crate::types::evidence::UnknownReason::NoTypeEvidence,
+                    ));
+                    continue;
+                }
+                for (field_index, argument) in projected {
+                    let field = &v_info.fields[field_index];
+                    let field_subject = &opened.fields[field_index];
+                    let child = resolve_pattern_with_mode(ctx, &argument.pattern, field_subject, &mut local_bindings, BindingMode::Detached);
+                    resolved_fields.push(ResolvedFieldPattern {
+                        field: field.id.clone(),
+                        field_type: TypeKnowledge::established(field_subject.canonical, EvidenceOrigin::PatternDecomposition),
+                        local_type: Some(field_subject.local.clone()),
+                        child: Box::new(child),
+                    });
                 }
 
                 if !candidate_resolutions
@@ -1295,46 +1682,76 @@ fn matches_variant_info(
     if !matches_base {
         return false;
     }
-    match constraint {
-        VariantSelectorConstraint::WholeFamily => true,
-        VariantSelectorConstraint::Exact(exact) => {
-            if &v_info.id.selector == exact {
-                return true;
-            }
+    variant_projection_bindings(v_info, constraint, variant_pat).is_some()
+}
 
-            // Exact calls may use local field names for binding selection, while
-            // canonical constructor selectors retain only external labels. Keep
-            // that compatibility for method-shaped variants, but never allow it
-            // to bridge getter and constructor shapes.
-            if exact.kind != SelectorKind::Method || v_info.id.selector.kind != SelectorKind::Method {
-                return false;
-            }
-
-            let VariantPatternMode::ExactCall { arguments } = &variant_pat.mode else {
-                return false;
-            };
-            if arguments.len() != v_info.fields.len() {
-                return false;
-            }
-
-            arguments.iter().enumerate().all(|(i, arg)| {
-                if let Some(ref label) = arg.label {
-                    v_info
-                        .fields
-                        .iter()
-                        .any(|field| field.external_label.as_deref() == Some(label) || field.local_name.as_ref() == label.as_str())
-                } else {
-                    i < v_info.fields.len()
-                }
-            })
+/// Match constructor-shaped patterns against the observable payload, while
+/// retaining exact constructor identity and original field IDs for lowering.
+/// A whole-family observation binds no payload, including hidden state.
+fn variant_projection_bindings<'a>(
+    info: &crate::enum_semantics::VariantInfo,
+    constraint: &VariantSelectorConstraint,
+    pattern: &'a VariantPattern,
+) -> Option<Vec<(usize, &'a telos_ast::ast::VariantPatternArgument)>> {
+    match &pattern.mode {
+        VariantPatternMode::Singleton => {
+            return (info.id.selector.kind == SelectorKind::Getter).then(Vec::new);
         }
-        VariantSelectorConstraint::Pattern(pattern) => pattern.matches(&v_info.id.selector),
+        VariantPatternMode::WholeFamily { .. } => return Some(Vec::new()),
+        _ if info.id.selector.kind != SelectorKind::Method => return None,
+        _ => {}
     }
+    let visible = info.projected_fields().collect::<Vec<_>>();
+    let projected_selector = info.projected_selector().ok()?;
+    let mut used = BTreeSet::new();
+    let mut bindings = Vec::new();
+    let mut add = |argument: &'a telos_ast::ast::VariantPatternArgument, ordinal: usize| -> Option<()> {
+        // A selector coordinate is not a getter or backing-slot name.
+        let (index, field) = visible.get(ordinal)?;
+        if field.external_label.as_deref() != argument.label.as_deref() {
+            return None;
+        }
+        if !used.insert(*index) {
+            return None;
+        }
+        bindings.push((*index, argument));
+        Some(())
+    };
+    match &pattern.mode {
+        VariantPatternMode::ExactCall { arguments } => {
+            let VariantSelectorConstraint::Exact(selector) = constraint else {
+                return None;
+            };
+            if selector != &projected_selector || arguments.len() != visible.len() {
+                return None;
+            }
+            for (ordinal, argument) in arguments.iter().enumerate() {
+                add(argument, ordinal)?;
+            }
+        }
+        VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
+            let VariantSelectorConstraint::Pattern(selector) = constraint else {
+                return None;
+            };
+            if !selector.matches(&projected_selector) || prefix.len() + suffix.len() > visible.len() {
+                return None;
+            }
+            for (ordinal, argument) in prefix.iter().enumerate() {
+                add(argument, ordinal)?;
+            }
+            for (offset, argument) in suffix.iter().enumerate() {
+                add(argument, visible.len() - suffix.len() + offset)?;
+            }
+        }
+        _ => return None,
+    }
+    Some(bindings)
 }
 
 /// Carries uncertainty from nested pattern observations into their owning match.
 pub(crate) fn blocked_reason_for_resolution(resolution: &PatternResolution) -> Option<&crate::types::outcome::BlockReason> {
     match resolution {
+        PatternResolution::TypeTest(pattern) => pattern.classification.as_ref().err(),
         PatternResolution::Variant(variant) => variant.blocked.as_ref().or_else(|| {
             variant
                 .candidates
@@ -1343,6 +1760,10 @@ pub(crate) fn blocked_reason_for_resolution(resolution: &PatternResolution) -> O
                 .find_map(|field| blocked_reason_for_resolution(&field.child))
         }),
         PatternResolution::Or(pattern) => pattern.alternatives.iter().find_map(blocked_reason_for_resolution),
+        PatternResolution::Product(product) => product
+            .blocked
+            .as_ref()
+            .or_else(|| product.fields.iter().find_map(|field| blocked_reason_for_resolution(&field.child))),
         PatternResolution::Tuple(elements) => elements.iter().find_map(|entry| blocked_reason_for_resolution(&entry.child)),
         PatternResolution::List(pattern) => pattern
             .prefix
@@ -1362,6 +1783,18 @@ pub(crate) fn coverage_pattern_for_resolution(
 ) -> crate::checker::coverage::CoveragePatternId {
     match resolution {
         PatternResolution::Wildcard | PatternResolution::Binding { .. } => arena.wildcard(),
+        PatternResolution::TypeTest(pattern) => match &pattern.classification {
+            Ok(crate::checker::type_test::TypeTestClassification::ProvenTrue) => arena.wildcard(),
+            Ok(crate::checker::type_test::TypeTestClassification::ProvenFalse) => arena.alloc(crate::checker::coverage::CoveragePattern::Impossible),
+            Ok(crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::RuntimeCarrier {
+                bound,
+                ..
+            })) => arena.alloc(crate::checker::coverage::CoveragePattern::BoundedTypePredicate { bound: *bound }),
+            Ok(crate::checker::type_test::TypeTestClassification::Runtime(_)) => {
+                arena.alloc(crate::checker::coverage::CoveragePattern::TypePredicate { target: pattern.target_type })
+            }
+            Err(reason) => arena.alloc(crate::checker::coverage::CoveragePattern::Blocked(reason.clone())),
+        },
         PatternResolution::Char(value) => arena.alloc(crate::checker::coverage::CoveragePattern::Char(*value)),
         PatternResolution::Variant(variant) => {
             if variant.candidates.len() <= 1 {
@@ -1409,6 +1842,14 @@ pub(crate) fn coverage_pattern_for_resolution(
                     .collect();
                 arena.alloc(crate::checker::coverage::CoveragePattern::Or(alts))
             }
+        }
+        PatternResolution::Product(product) => {
+            let fields = product
+                .fields
+                .iter()
+                .map(|field| (field.component.index as usize, coverage_pattern_for_resolution(arena, &field.child)))
+                .collect();
+            arena.alloc(crate::checker::coverage::CoveragePattern::Product { ty: product.ty, fields })
         }
         PatternResolution::Tuple(elements) => {
             let fields = elements

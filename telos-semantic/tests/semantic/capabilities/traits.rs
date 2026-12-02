@@ -376,20 +376,24 @@ fn generic_trait_bounds_preserve_and_validate_literal_arguments() {
     use telos_semantic::types::store::TypeData;
 
     let fixture = WorkspaceFixture::new()
-        .module("main", r#"
+        .module(
+            "main",
+            r#"
 trait Flag<On: Bool> {}
 trait Good<T> where T |= Flag<true> {}
 trait Early<T |= Flag<true>> {}
 trait Bad<T> where T |= Flag<3> {}
 trait BadTerm<T> where T |= Flag<Int> {}
 trait Symbolic<T, On: Bool> where T |= Flag<On> {}
-"#)
+"#,
+        )
         .analyze();
     let snapshot = &fixture.analysis.snapshot;
     for name in ["Good", "Early"] {
-        let header = snapshot.trait_headers.get(&fixture.decl("main", name)).unwrap_or_else(|| {
-            panic!("valid bound on {name} should publish a trait header: {:#?}", snapshot.diagnostics)
-        });
+        let header = snapshot
+            .trait_headers
+            .get(&fixture.decl("main", name))
+            .unwrap_or_else(|| panic!("valid bound on {name} should publish a trait header: {:#?}", snapshot.diagnostics));
         let constraints = &header.generic_signature.as_ref().unwrap().constraints;
         let [GenericConstraint::Conforms { trait_ref, .. }] = constraints.as_ref() else {
             panic!("expected a single conformance constraint, got {constraints:?}");
@@ -400,12 +404,19 @@ trait Symbolic<T, On: Bool> where T |= Flag<On> {}
         let TypeData::Exact(value) = snapshot.store.get(*argument) else {
             panic!("expected an exact Boolean argument");
         };
-        assert_eq!(snapshot.store.value_data(*value), Some(&telos_semantic::static_value::StaticValueData::Bool(true)));
+        assert_eq!(
+            snapshot.store.value_data(*value),
+            Some(&telos_semantic::static_value::StaticValueData::Bool(true))
+        );
     }
     assert!(!snapshot.trait_headers.contains(&fixture.decl("main", "Bad")));
     assert!(!snapshot.trait_headers.contains(&fixture.decl("main", "BadTerm")));
     assert!(snapshot.trait_headers.contains(&fixture.decl("main", "Symbolic")));
-    assert!(snapshot.all_diagnostics().any(|diagnostic| diagnostic.message.contains("does not inhabit classifier")));
+    assert!(
+        snapshot
+            .all_diagnostics()
+            .any(|diagnostic| diagnostic.message.contains("does not inhabit classifier"))
+    );
 }
 
 #[test]
@@ -545,9 +556,7 @@ const vector = Shape::Vector
         panic!("expected reduced vector value, got {:?}", vector_const.outcome);
     };
 
-    let expected_scalar_arg = store
-        .value_argument(snapshot.static_values(), scalar_value)
-        .expect("scalar value arg");
+    let expected_scalar_arg = store.value_argument(snapshot.static_values(), scalar_value).expect("scalar value arg");
     let StaticArgument::Value(scalar_id) = expected_scalar_arg else {
         panic!("expected a value argument")
     };
@@ -561,10 +570,7 @@ const vector = Shape::Vector
         .form;
     assert_eq!(alias_ty, expected_scalar_carrier);
 
-    let StaticArgument::Value(vector_id) = store
-        .value_argument(snapshot.static_values(), vector_value)
-        .expect("vector value arg")
-    else {
+    let StaticArgument::Value(vector_id) = store.value_argument(snapshot.static_values(), vector_value).expect("vector value arg") else {
         panic!("expected a vector value argument")
     };
     let scalar_exact = store.intern_with_kind(TypeData::Exact(scalar_id), KindId::TYPE);

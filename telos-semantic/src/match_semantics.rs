@@ -22,6 +22,7 @@ pub enum PatternSiteKind {
     IfLet,
     WhileLet,
     ForLane,
+    Declaration,
 }
 
 /// Disambiguated key for a pattern execution site within a callable body.
@@ -92,12 +93,43 @@ pub enum PatternResolution<R = RigidTypeVariableId, S = RigidScopeId, K = FieldK
         name: Box<str>,
         knowledge: TypeKnowledge,
     },
+    TypeTest(ResolvedTypeTestPattern),
     Variant(ResolvedVariantPattern<R, S, K>),
+    Product(ResolvedProductPattern<R, S, K>),
     Or(ResolvedOrPattern<R, S, K>),
     Tuple(Box<[ResolvedTuplePatternEntry<R, S, K>]>),
     List(ResolvedListPattern<R, S, K>),
     Record(Box<[ResolvedRecordFieldPattern<R, S, K>]>),
     Map(Box<[ResolvedMapEntryPattern<R, S, K>]>),
+}
+
+/// Checked positive semantic membership pattern `name is T`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedTypeTestPattern {
+    pub binding: BindingId,
+    pub name: Box<str>,
+    pub knowledge: TypeKnowledge,
+    pub subject_type: TypeId,
+    pub target_type: TypeId,
+    pub classification: Result<crate::checker::type_test::TypeTestClassification, BlockReason>,
+}
+
+/// An observation of a nominal product, independent of its constructor or getters.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedProductPattern<R = RigidTypeVariableId, S = RigidScopeId, K = FieldKey> {
+    pub owner: DeclarationId,
+    pub ty: TypeId,
+    pub fields: Box<[ResolvedProductField<R, S, K>]>,
+    pub blocked: Option<BlockReason>,
+}
+
+/// A checked logical component, retaining declaration identity across phases.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedProductField<R = RigidTypeVariableId, S = RigidScopeId, K = FieldKey> {
+    pub component: crate::identity::DataComponentId,
+    pub coordinate: crate::data_semantics::DataProjectionCoordinate,
+    pub ty: TypeId,
+    pub child: Box<PatternResolution<R, S, K>>,
 }
 
 /// Variant pattern resolution containing declaration-backed owner evidence,
