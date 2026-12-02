@@ -118,6 +118,23 @@ impl WorkspaceIndex {
     None
   }
 
+  packageForModule(_ moduleId: ModuleId) -> Option<WorkspacePackageIndex> {
+    let mut packageIndex = 0
+    while packageIndex < self.packages.size {
+      const workspacePackage = self.packages.at(packageIndex)
+      let mut moduleIndex = 0
+      while moduleIndex < workspacePackage.index.modules.size {
+        if workspacePackage.index.modules.at(moduleIndex).moduleId.raw ==
+          moduleId.raw {
+          return Some(workspacePackage)
+        }
+        moduleIndex = moduleIndex + 1
+      }
+      packageIndex = packageIndex + 1
+    }
+    None
+  }
+
   moduleIndex(
     _ packageId: PackageId,
     _ moduleId: ModuleId,
