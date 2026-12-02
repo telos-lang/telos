@@ -27,9 +27,9 @@ from ..types.elaborate import (
 from .constraint import ConstraintObligationSource
 from .callable import formCallableSignatureBody(_, _, _, _, _, _, _, _, _, _)
 from .context import (
-  SignatureTypeAuthority,
-  buildSignatureTypeAuthority(_, _, _),
-  signatureTypeElaborationAuthority(_, _, _, _, _),
+  WorkspaceTypeAuthority,
+  buildWorkspaceTypeAuthority(_, _, _),
+  typeElaborationAuthorityFor(_, _, _, _, _),
 )
 
 export data FunctionSignature(
@@ -203,7 +203,7 @@ export fn buildFunctionSignatureAuthorityWithTypes(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
-  _ signatureTypes: SignatureTypeAuthority,
+  _ signatureTypes: WorkspaceTypeAuthority,
 ) -> FunctionSignatureAuthority {
   const entries = List<FunctionSignatureEntry>()
 
@@ -214,7 +214,7 @@ export fn buildFunctionSignatureAuthorityWithTypes(
     let mut modulePosition = 0
     while modulePosition < workspacePackage.index.modules.size {
       const moduleIndex = workspacePackage.index.modules.at(modulePosition)
-      const authority = signatureTypeElaborationAuthority(
+      const authority = typeElaborationAuthorityFor(
         workspace,
         workspaceAuthority,
         signatureTypes,
@@ -252,7 +252,7 @@ export fn buildFunctionSignatureAuthorityWithTypes(
 
 /// Convenience builder for callers that only need function signatures.
 ///
-/// Corpus analysis should prefer a shared SignatureTypeAuthority when function
+/// Corpus analysis should prefer a shared WorkspaceTypeAuthority when function
 /// and member inventories are both required.
 export fn buildFunctionSignatureAuthority(
   _ workspace: WorkspaceIndex,
@@ -263,7 +263,7 @@ export fn buildFunctionSignatureAuthority(
     workspace,
     workspaceAuthority,
     store,
-    buildSignatureTypeAuthority(
+    buildWorkspaceTypeAuthority(
       workspace,
       workspaceAuthority,
       store,
