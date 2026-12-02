@@ -1,0 +1,95 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  analyzeWorkspace(_, _, _),
+)
+
+let suite = Suite("telos-semantic.analysis")
+
+fn runAggregateMetrics() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(8000),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "class State\n" +
+      "trait Context {\n" +
+      "  current(_ value: State) -> State\n" +
+      "}\n" +
+      "class Parser\n" +
+      "impl Context for Parser {\n" +
+      "  current(_ value: State) -> State = value\n" +
+      "}\n" +
+      "fn parse<C>(_ value: C) -> C where C |= Context = value",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(800),
+        "analysis-fixture",
+        [moduleInput],
+      ),
+      "analysis_fixture",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const store = TypeStore()
+  const analysis = analyzeWorkspace(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+  )
+  const metrics = analysis.metrics
+
+  if metrics.workspace.packageCount != 1 or
+    metrics.workspace.moduleCount != 1 or
+    metrics.workspace.declarationCount != 7 {
+    throw Error("workspace analysis inventory metrics")
+  }
+
+  if metrics.signatures.functions.totalCount != 1 or
+    metrics.signatures.functions.readyCount != 1 or
+    metrics.signatures.members.totalCount != 2 or
+    metrics.signatures.members.readyCount != 2 or
+    metrics.signatures.totalConstraintCount != 1 {
+    throw Error("workspace signature metrics")
+  }
+
+  if metrics.constraints.totalCount != 1 or
+    metrics.constraints.readyCount != 1 or
+    metrics.constraints.conformanceCount != 1 {
+    throw Error("workspace semantic constraint metrics")
+  }
+
+  if metrics.implementations.totalCount != 1 or
+    metrics.implementations.readyCount != 1 or
+    metrics.witnesses.totalCount != 1 or
+    metrics.witnesses.validatedCount != 1 or
+    metrics.witnesses.witnessCount != 1 {
+    throw Error("workspace conformance metrics")
+  }
+
+  if metrics.typeStore.nodeCount == 0 {
+    throw Error("workspace type-store metrics")
+  }
+}
+
+suite.case("publishes deterministic aggregate semantic metrics") || {
+  runAggregateMetrics()
+}
+
+export suite
