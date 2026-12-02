@@ -20,14 +20,17 @@ from ..workspace_graph import (
 )
 from ..workspace_authority import WorkspaceAuthority
 from ..types.store import TypeStore
-from ..types.parameter_domain import buildTypeParameterDomainAuthority(_, _)
-from ..types.alias_template import buildTypeAliasTemplateAuthority(_, _, _)
 from ..types.elaborate import (
   TypeElaborationAuthority,
   elaborateType(_, _, _, _, _, _, _),
 )
 from .constraint import ConstraintObligationSource
 from .callable import formCallableSignatureBody(_, _, _, _, _, _, _, _, _, _)
+from .context import (
+  SignatureTypeAuthority,
+  buildSignatureTypeAuthority(_, _, _),
+  signatureTypeElaborationAuthority(_, _, _, _, _),
+)
 
 export data FunctionSignature(
   _ declaration: DeclarationId,
@@ -195,23 +198,13 @@ fn formFunctionSignature(
   }
 }
 
-/// Forms top-level function callables while retaining where-clause obligations.
-///
-/// Conformance/subtype proof is deliberately not performed here.
-export fn buildFunctionSignatureAuthority(
+/// Forms top-level function callables using already-shared type authority.
+export fn buildFunctionSignatureAuthorityWithTypes(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
+  _ signatureTypes: SignatureTypeAuthority,
 ) -> FunctionSignatureAuthority {
-  const parameterDomains = buildTypeParameterDomainAuthority(
-    workspace,
-    workspaceAuthority,
-  )
-  const aliases = buildTypeAliasTemplateAuthority(
-    workspace,
-    workspaceAuthority,
-    store,
-  )
   const entries = List<FunctionSignatureEntry>()
 
   let mut packageIndex = 0
@@ -221,15 +214,12 @@ export fn buildFunctionSignatureAuthority(
     let mut modulePosition = 0
     while modulePosition < workspacePackage.index.modules.size {
       const moduleIndex = workspacePackage.index.modules.at(modulePosition)
-      const authority = TypeElaborationAuthority(
-        workspace.bindingsFor(
-          workspacePackage.index.packageId,
-          moduleIndex.moduleId,
-        ),
-        workspaceAuthority.preludeBindings,
-        workspaceAuthority.core,
-        parameterDomains,
-        aliases,
+      const authority = signatureTypeElaborationAuthority(
+        workspace,
+        workspaceAuthority,
+        signatureTypes,
+        workspacePackage.index.packageId,
+        moduleIndex.moduleId,
       )
 
       let mut declarationIndex = 0
@@ -258,4 +248,25 @@ export fn buildFunctionSignatureAuthority(
   }
 
   FunctionSignatureAuthority(entries)
+}
+
+/// Convenience builder for callers that only need function signatures.
+///
+/// Corpus analysis should prefer a shared SignatureTypeAuthority when function
+/// and member inventories are both required.
+export fn buildFunctionSignatureAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> FunctionSignatureAuthority {
+  buildFunctionSignatureAuthorityWithTypes(
+    workspace,
+    workspaceAuthority,
+    store,
+    buildSignatureTypeAuthority(
+      workspace,
+      workspaceAuthority,
+      store,
+    ),
+  )
 }
