@@ -105,6 +105,58 @@ impl WorkspaceIndex {
     }
     []
   }
+
+  packageIndex(_ packageId: PackageId) -> Option<WorkspacePackageIndex> {
+    let mut index = 0
+    while index < self.packages.size {
+      const candidate = self.packages.at(index)
+      if candidate.index.packageId.raw == packageId.raw {
+        return Some(candidate)
+      }
+      index = index + 1
+    }
+    None
+  }
+
+  moduleIndex(
+    _ packageId: PackageId,
+    _ moduleId: ModuleId,
+  ) -> Option<ModuleIndex> {
+    match self.packageIndex(packageId) {
+      None => None
+      Some(workspacePackage) => {
+        let mut index = 0
+        while index < workspacePackage.index.modules.size {
+          const candidate = workspacePackage.index.modules.at(index)
+          if candidate.moduleId.raw == moduleId.raw {
+            return Some(candidate)
+          }
+          index = index + 1
+        }
+        None
+      }
+    }
+  }
+
+  moduleInput(
+    _ packageId: PackageId,
+    _ moduleId: ModuleId,
+  ) -> Option<ModuleInput> {
+    match self.packageIndex(packageId) {
+      None => None
+      Some(workspacePackage) => {
+        let mut index = 0
+        while index < workspacePackage.input.source.modules.size {
+          const candidate = workspacePackage.input.source.modules.at(index)
+          if candidate.id.raw == moduleId.raw {
+            return Some(candidate)
+          }
+          index = index + 1
+        }
+        None
+      }
+    }
+  }
 }
 
 fn stringLess(_ left: String, _ right: String) -> Bool {
