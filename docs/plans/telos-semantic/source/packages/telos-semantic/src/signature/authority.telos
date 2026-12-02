@@ -44,17 +44,12 @@ impl SignatureAuthority {
 
 /// Builds all currently supported declaration signatures while sharing
 /// workspace-wide type authority exactly once.
-export fn buildSignatureAuthority(
+export fn buildSignatureAuthorityWithTypes(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
+  _ types: WorkspaceTypeAuthority,
 ) -> SignatureAuthority {
-  const types = buildWorkspaceTypeAuthority(
-    workspace,
-    workspaceAuthority,
-    store,
-  )
-
   SignatureAuthority(
     types,
     buildFunctionSignatureAuthorityWithTypes(
@@ -68,6 +63,24 @@ export fn buildSignatureAuthority(
       workspaceAuthority,
       store,
       types,
+    ),
+  )
+}
+
+/// Convenience builder for signature-only callers.
+export fn buildSignatureAuthority(
+  _ workspace: WorkspaceIndex,
+  _ workspaceAuthority: WorkspaceAuthority,
+  _ store: TypeStore,
+) -> SignatureAuthority {
+  buildSignatureAuthorityWithTypes(
+    workspace,
+    workspaceAuthority,
+    store,
+    buildWorkspaceTypeAuthority(
+      workspace,
+      workspaceAuthority,
+      store,
     ),
   )
 }
