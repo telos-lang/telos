@@ -655,7 +655,7 @@ class ModuleIndexer {
       }
 
       Item::Data(declaration) => {
-        self.addNamed(
+        const head = self.addNamed(
           DeclarationKind::Data,
           declaration.name,
           declaration.header.generics,
@@ -663,6 +663,45 @@ class ModuleIndexer {
           item,
           sourceItem,
         )
+
+        if declaration.variants.size != 0 {
+          const scope = _allocator.nextScope()
+          const bindings = List<ScopeBinding>()
+          let mut ordinal = 0
+
+          while ordinal < declaration.variants.size {
+            const variant = declaration.variants.at(ordinal)
+            const name = self.tokenText(variant.name)
+            const variantId = _allocator.nextDeclaration()
+            const variantHead = DeclarationHead(
+              variantId,
+              DeclarationKind::Variant,
+              DeclarationName::Named(name),
+              DeclarationPublication::Local,
+              _input.id,
+              scope,
+              Some(head.id),
+              DeclarationRequirement::None,
+              [],
+              DeclarationSource::DataVariant(item, ordinal),
+              variant.span,
+            )
+            _declarations.append(variantHead)
+            bindings.append(ScopeBinding(
+              name,
+              SymbolNamespace::Value,
+              SymbolTarget::Declaration(variantId),
+              BindingOrigin::Declared,
+            ))
+            ordinal = ordinal + 1
+          }
+
+          _nestedScopes.append(Scope(
+            scope,
+            Some(head.scope),
+            bindings,
+          ))
+        }
       }
 
       Item::Function(declaration) => {
