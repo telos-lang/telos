@@ -1,0 +1,30 @@
+//! Planning draft: explicit-S direct transformations.
+//! Not compiled; verify against the active toolchain before production use.
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import Protocol, TransformedSurface
+from weave.intercept import Same, Attempted, Deferred, Catching, Postponing
+
+/// Converts each routable result to Result<R, Error>.
+export fn catching<S, T>(_ target: T) -> TransformedSurface<S, Same, Attempted>
+  where S |= Protocol,
+        T <: S,
+        TransformedSurface<S, Same, Attempted> |= Protocol
+{
+  Proxy.transforming<S, T, Same, Attempted, Catching>(
+    of: target,
+    via: Catching(),
+  )
+}
+
+/// Produces repeatable deferred deliveries.
+export fn deferring<S, T>(_ target: T) -> TransformedSurface<S, Same, Deferred>
+  where S |= Protocol,
+        T <: S,
+        TransformedSurface<S, Same, Deferred> |= Protocol
+{
+  Proxy.transforming<S, T, Same, Deferred, Postponing>(
+    of: target,
+    via: Postponing(),
+  )
+}

@@ -1,0 +1,18 @@
+//! Candidate evidence representation, not a certified implementation.
+//! Trait parameter S rather than unsupported type Output<S>.
+
+from universe.callable.dispatch import Protocol
+
+export trait Decorator<S> {
+  type Output
+
+  apply(_ target: S) -> Self::Output
+}
+
+// Implementation probe:
+// - conform a stateless concrete policy to Decorator<S> generically;
+// - bind Output to a mapped surface with canonical recipe;
+// - project Output through exact Decorator<S> evidence;
+// - compose two concrete policies without erased intermediate values;
+// - reject Dynamic target, wrong surface and unavailable map evidence.
+// Add callable invocation only after supported callable semantics are proven.

@@ -1,0 +1,35 @@
+//! Target API example. Future names and quantity syntax are intentional.
+//! This sketch is not a runnable fixture.
+
+from weave import (
+  weave, compose, tracing, retrying, circuitBreaking,
+  memoizing, catching, deferring, Tracer, Spy,
+  lru, cached, rate_limit,
+)
+
+class Catalog {
+  @lru(128)
+  find(_ id: Int) -> String {
+    "product-\(id)"
+  }
+
+  @cached
+  schema -> String {
+    "catalog"
+  }
+}
+
+let tracer = Tracer()
+let resilient = compose(
+  circuitBreaking(threshold: 5, cooldown: 10s),
+  retrying(attempts: 3, matching: #find(_)),
+)
+let catalog = weave(
+  Catalog(),
+  tracing(into: tracer),
+  resilient,
+)
+let safe = catching(catalog)
+let lazy = deferring(catalog)
+let spy = Spy(on: catalog)
+spy.target.find(42)
