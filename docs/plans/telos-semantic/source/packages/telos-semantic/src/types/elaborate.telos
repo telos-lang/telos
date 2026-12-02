@@ -943,50 +943,6 @@ class TypeElaborator {
   }
 }
 
-/// Workspace-query entry point for canonical type elaboration.
-export fn elaborateWorkspaceType(
-  _ workspace: WorkspaceIndex,
-  _ authority: WorkspaceAuthority,
-  _ packageId: PackageId,
-  _ moduleId: ModuleId,
-  _ store: TypeStore,
-  _ parameters: List<TypeParameterHead>,
-  _ syntax: TypeId,
-) -> Analysis<SemanticTypeId> {
-  const input = match workspace.moduleInput(packageId, moduleId) {
-    Some(value) => value
-    None => {
-      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
-        "workspace module input",
-      ))
-    }
-  }
-
-  const moduleIndex = match workspace.moduleIndex(packageId, moduleId) {
-    Some(value) => value
-    None => {
-      return Analysis::Blocked(AnalysisBlock::MissingAuthority(
-        "workspace module semantic index",
-      ))
-    }
-  }
-
-  elaborateType(
-    input,
-    moduleIndex,
-    workspace.allDeclarations,
-    store,
-    parameters,
-    workspaceTypeElaborationAuthority(
-      workspace,
-      authority,
-      packageId,
-      moduleId,
-    ),
-    syntax,
-  )
-}
-
 export fn elaborateType(
   _ input: ModuleInput,
   _ moduleIndex: ModuleIndex,
