@@ -9,7 +9,7 @@ from telos_parser import (
   TokenKind,
   TokenIndex,
 )
-from ..identity import DeclarationId, SemanticTypeId, TypeParameterId
+from ..identity import PackageId, ModuleId, DeclarationId, SemanticTypeId, TypeParameterId
 from ..source import ModuleInput
 from ..diagnostic import (
   DiagnosticSeverity,
@@ -18,9 +18,11 @@ from ..diagnostic import (
   SemanticDiagnostic,
 )
 from ..query import AnalysisBlock, Analysis
+from ..workspace_graph import WorkspaceIndex
 from ..workspace_authority import (
   CoreDeclarationRole,
   CoreDeclarationAuthority,
+  WorkspaceAuthority,
 )
 from ..symbol import (
   DeclarationKind,
@@ -67,6 +69,21 @@ export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
     [],
     [],
     CoreDeclarationAuthority([]),
+  )
+}
+
+/// Builds the visible-name/core environment for one module from immutable
+/// workspace products.
+export fn workspaceTypeElaborationAuthority(
+  _ workspace: WorkspaceIndex,
+  _ authority: WorkspaceAuthority,
+  _ packageId: PackageId,
+  _ moduleId: ModuleId,
+) -> TypeElaborationAuthority {
+  TypeElaborationAuthority(
+    workspace.bindingsFor(packageId, moduleId),
+    authority.preludeBindings,
+    authority.core,
   )
 }
 
