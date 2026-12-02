@@ -76,3 +76,36 @@ C2 handles representation-safe laws such as flattening, idempotence, determinist
 ## D022 — Missing core authority blocks rather than fabricates identities
 
 The self-hosted package does not create special declaration IDs from names such as `Int`, `String`, `List`, `Option`, `Unit` or `FieldKey`. Operations requiring those canonical declarations stay blocked until dependency/core authority supplies them.
+
+
+## D023 — Binding provenance defines visibility precedence
+
+Every scope binding records whether it is declared, imported or prelude-provided. Resolution precedence is declared binding > explicit local/external import > prelude fallback. Equal canonical targets at one tier deduplicate; distinct targets are ambiguous.
+
+## D024 — External imports remain workspace overlays
+
+Package-local scopes and module surfaces remain independently reusable. Dependency-package imports are stored as workspace overlays rather than mutating package-local semantic products.
+
+## D025 — Prelude policy is adapter-fed and source-resolved
+
+The pure-Telos semantic package does not own native prelude policy. The compiler/package adapter supplies canonical Universe source locators and visible names; telos-semantic resolves those locators to actual indexed DeclarationId values.
+
+## D026 — Core roles annotate real declarations
+
+Any, Never, Dynamic, TypeClassifier, Unit and other core roles are capability metadata over canonical Universe declarations. A role never creates a second semantic identity.
+
+## D027 — Special-type classification follows name resolution
+
+Any/Never/Dynamic become special TypeStore nodes only after visible-name resolution yields the declaration assigned to the corresponding core role. Spelling alone is insufficient.
+
+## D028 — ModuleId is workspace-generation unique
+
+Because SymbolTarget::Module carries ModuleId without a package wrapper, ModuleId values must be globally unique within one workspace generation. Workspace indexing validates this until a stronger stable/composite module identity model is chosen.
+
+## D029 — Workspace type elaboration is query-shaped
+
+Canonical type elaboration is orchestrated from immutable WorkspaceIndex + WorkspaceAuthority products. Missing package/module products block with MissingAuthority rather than causing synthetic fallback or invariant crashes.
+
+## D030 — Dense semantic IDs are not persistence keys
+
+Dense PackageId/ModuleId/DeclarationId values are efficient generation-local identities. C6 persistent/incremental fingerprints must use stable source-derived keys rather than raw dense IDs.
