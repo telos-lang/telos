@@ -2,22 +2,23 @@
 
 from telos_parser import (
   Item,
-  Parameter,
   TokenIndex,
   TokenKind,
+  Span,
 )
 from ..identity import (
   DeclarationId,
   ModuleId,
   SemanticTypeId,
 )
+from ..source import ModuleInput
 from ..diagnostic import (
   DiagnosticSeverity,
   DiagnosticCode,
   DiagnosticLocation,
   SemanticDiagnostic,
 )
-from ..query import Analysis
+from ..query import AnalysisBlock, Analysis
 from ..symbol import (
   DeclarationKind,
   DeclarationSource,
@@ -73,7 +74,7 @@ impl FunctionSignatureAuthority {
     }
 
     Analysis::Blocked(
-      super::super::query::AnalysisBlock::MissingAuthority(
+      AnalysisBlock::MissingAuthority(
         "function signature",
       ),
     )
@@ -139,78 +140,17 @@ fn parameterRest(
     Some(TokenKind::TripleAsterisk) =>
       Analysis::Ready(CallableRest::Complete)
     Some(_) => Analysis::Blocked(
-      super::super::query::AnalysisBlock::Unsupported(
+      AnalysisBlock::Unsupported(
         "callable parameter rest mode",
       ),
     )
   }
 }
 
-fn elaborateParameter(
-  _ workspace: WorkspaceIndex,
-  _ workspacePackage: WorkspacePackageIndex,
-  _ moduleIndex: ModuleIndex,
-  _ declaration: DeclarationHead,
-  _ store: TypeStore,
-  _ authority: TypeElaborationAuthority,
-  _ parameter: Parameter,
-) -> Analysis<CallableParameter> {
-  const annotation = match parameter.annotation {
-    Some(value) => value
-    None => {
-      return Analysis::Invalid([
-        invalid(
-          declaration,
-          "semantic.signature.missing_parameter_type",
-          "function parameter requires an explicit type annotation",
-          parameter.span,
-        ),
-      ])
-    }
-  }
-
-  const rest = match parameterRest(parameter.rest) {
-    Analysis::Ready(value) => value
-    Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-    Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
-  }
-
-  const parameterType = match elaborateType(
-    workspacePackage.input.source.modules.at(
-      moduleIndex.moduleId.raw - moduleIndex.moduleId.raw,
-    ),
-    moduleIndex,
-    workspace.allDeclarations,
-    store,
-    declaration.typeParameters,
-    authority,
-    annotation,
-  ) {
-    Analysis::Ready(value) => value
-    Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-    Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
-  }
-
-  const label = match parameter.external {
-    Some(token) => Some(tokenText(
-      workspacePackage,
-      declaration.moduleId,
-      token,
-    ))
-    None => None
-  }
-
-  Analysis::Ready(CallableParameter(
-    label,
-    parameterType,
-    rest,
-  ))
-}
-
 fn moduleInput(
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
-) -> Option<super::super::source::ModuleInput> {
+) -> Option<ModuleInput> {
   let mut index = 0
   while index < workspacePackage.input.source.modules.size {
     const candidate = workspacePackage.input.source.modules.at(index)
@@ -237,7 +177,7 @@ fn formFunctionSignature(
     Some(value) => value
     None => {
       return Analysis::Blocked(
-        super::super::query::AnalysisBlock::MissingAuthority(
+        AnalysisBlock::MissingAuthority(
           "function signature module input",
         ),
       )
@@ -248,7 +188,7 @@ fn formFunctionSignature(
     DeclarationSource::Item(item, _) => item
     _ => {
       return Analysis::Blocked(
-        super::super::query::AnalysisBlock::MissingAuthority(
+        AnalysisBlock::MissingAuthority(
           "function declaration item source",
         ),
       )
@@ -259,7 +199,7 @@ fn formFunctionSignature(
     Item::Function(value) => value
     _ => {
       return Analysis::Blocked(
-        super::super::query::AnalysisBlock::MissingAuthority(
+        AnalysisBlock::MissingAuthority(
           "function declaration syntax",
         ),
       )
