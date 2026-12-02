@@ -1,0 +1,242 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  Analysis,
+  SemanticConstraint,
+  SemanticConstraintAuthority,
+  ConformanceEvidence,
+  ConformanceProof,
+  TypeStore,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  buildSignatureAuthority(_, _, _),
+  buildSemanticConstraintAuthority(_, _, _, _),
+  buildImplementationConformanceAuthority(_, _, _),
+  proveConformance(_, _, _, _, _, _),
+)
+
+let suite = Suite("telos-semantic.conformance-proof")
+
+fn workspaceFor(
+  _ packageId: PackageId,
+  _ moduleId: ModuleId,
+  _ source: String,
+) -> telos_semantic.WorkspaceIndex {
+  const moduleInput = parseModuleInput(
+    moduleId,
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(source),
+  )
+  indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        packageId,
+        "conformance-proof",
+        [moduleInput],
+      ),
+      "conformance_proof",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+}
+
+fn emptyAuthority() -> WorkspaceAuthority {
+  WorkspaceAuthority([], CoreDeclarationAuthority([]), [])
+}
+
+fn runAssumedEvidence() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(600),
+    ModuleId(6000),
+    "trait GrammarContext {}\n" +
+    "fn parse<C>(_ session: C) -> C " +
+    "where C |= GrammarContext = session",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const constraints = buildSemanticConstraintAuthority(
+    workspace,
+    authority,
+    store,
+    signatures,
+  )
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const functionDeclaration = workspace.allDeclarations.at(1)
+
+  match constraints.entries.at(0).result {
+    Analysis::Ready(
+      SemanticConstraint::Conformance(subject, requirement),
+    ) => {
+      match proveConformance(
+        store,
+        constraints,
+        implementations,
+        functionDeclaration.id,
+        subject,
+        requirement,
+      ) {
+        ConformanceProof::Proven(
+          ConformanceEvidence::Assumed(owner, ordinal),
+        ) => {
+          if owner.raw != functionDeclaration.id.raw or ordinal != 0 {
+            throw Error("assumed conformance evidence identity")
+          }
+        }
+        _ => { throw Error("where assumption should prove conformance") }
+      }
+    }
+    _ => { throw Error("semantic conformance assumption") }
+  }
+}
+
+suite.case("uses lexical conformance assumptions before implementation lookup") || {
+  runAssumedEvidence()
+}
+
+fn runImplementationEvidence() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(601),
+    ModuleId(6010),
+    "trait GrammarContext {}\n" +
+    "class Parser\n" +
+    "impl GrammarContext for Parser {}",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("implementation candidate") }
+  }
+
+  match proveConformance(
+    store,
+    SemanticConstraintAuthority([]),
+    implementations,
+    candidate.declaration,
+    candidate.target,
+    candidate.requirements.at(0),
+  ) {
+    ConformanceProof::Proven(
+      ConformanceEvidence::Implementation(declaration),
+    ) => {
+      if declaration.raw != candidate.declaration.raw {
+        throw Error("implementation evidence identity")
+      }
+    }
+    _ => { throw Error("concrete implementation should prove conformance") }
+  }
+}
+
+suite.case("proves exact concrete implementations") || {
+  runImplementationEvidence()
+}
+
+fn runCoherenceConflict() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(602),
+    ModuleId(6020),
+    "trait GrammarContext {}\n" +
+    "class Parser\n" +
+    "impl GrammarContext for Parser {}\n" +
+    "impl GrammarContext for Parser {}",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("first duplicate implementation candidate") }
+  }
+
+  match proveConformance(
+    store,
+    SemanticConstraintAuthority([]),
+    implementations,
+    candidate.declaration,
+    candidate.target,
+    candidate.requirements.at(0),
+  ) {
+    ConformanceProof::CoherenceConflict(declarations) => {
+      if declarations.size != 2 {
+        throw Error("coherence conflict candidate count")
+      }
+    }
+    _ => { throw Error("duplicate exact implementations must conflict") }
+  }
+}
+
+suite.case("reports exact duplicate implementations as coherence conflicts") || {
+  runCoherenceConflict()
+}
+
+fn runGenericImplementationBlock() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(603),
+    ModuleId(6030),
+    "class Box<T>\n" +
+    "class A\n" +
+    "trait GrammarContext {}\n" +
+    "impl<T> GrammarContext for Box<T> {}",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const declarations = workspace.allDeclarations
+  const candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("generic implementation candidate") }
+  }
+  const a = store.nominal(declarations.at(1).id, [])
+  const subject = store.nominal(declarations.at(0).id, [a])
+
+  match proveConformance(
+    store,
+    SemanticConstraintAuthority([]),
+    implementations,
+    candidate.declaration,
+    subject,
+    candidate.requirements.at(0),
+  ) {
+    ConformanceProof::Blocked(_) => {}
+    _ => { throw Error("generic implementation matching must remain blocked") }
+  }
+}
+
+suite.case("blocks generic implementation matching until unification exists") || {
+  runGenericImplementationBlock()
+}
+
+export suite
