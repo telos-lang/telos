@@ -96,6 +96,35 @@ let result = Left() + Opaque.pass(Right())
     assert_eq!(result.as_int(), Some(42));
 }
 
+const GENERIC_PRODUCT_OPERATOR_PROBE: &str = r#"
+trait Payload {}
+data Token(_ value: Int)
+impl Payload for Token {}
+data Quantity<T>(_ value: T)
+impl<T> Quantity<T> {
+  *<R>(_ other: Quantity<R>) -> Int where R |= Payload { 17 }
+}
+data Tariff(_ rate: Int)
+impl Tariff {
+  *(from quantity: Quantity<Token>) -> Int { quantity.value.value * self.rate }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+"#;
+
+#[test]
+fn generic_product_operand_explicit_send_does_not_reflect() {
+    let source = format!("{GENERIC_PRODUCT_OPERATOR_PROBE}\nlet result = Opaque.pass(Quantity(Token(6))).*(Tariff(7))");
+    let error = eval_project_source(&source, "result").err().expect("explicit send must fail");
+    assert!(error.contains("expected Quantity<Dynamic>, got Tariff"), "unexpected error: {error}");
+}
+
+#[test]
+fn generic_product_operand_match_keeps_direct_candidate() {
+    let source = format!("{GENERIC_PRODUCT_OPERATOR_PROBE}\nlet result = Quantity(Token(6)) * Quantity(Token(7))");
+    let (_, result) = eval_project_source(&source, "result").expect("the applicable direct candidate must still run");
+    assert_eq!(result.as_int(), Some(17));
+}
+
 #[test]
 fn typed_route_admission_miss_on_explicit_send_does_not_reflect() {
     let error = eval_source(

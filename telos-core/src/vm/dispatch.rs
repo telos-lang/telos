@@ -4721,8 +4721,18 @@ impl VM {
                                 let send_site = callable.chunk.dispatch_send_site_at(ip);
                                 let layout = self.invocation_layout_for_selector(selector, arity)?;
                                 let caller_authority = self.current_caller_authority();
-                                let (type_environment, conformance_environment) = if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned()
+                                let recipe = callable.chunk.resolved_call_environment_at(ip).cloned();
+                                if recipe.is_none()
+                                    && arity == 1
+                                    && crate::typing::arm_contract::rejects_generic_product_operand(self, method, self.stack[receiver_idx + 1])
                                 {
+                                    self.native_candidate_boundary = None;
+                                    self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
+                                    self.stack.truncate(receiver_idx);
+                                    self.apply_jump_offset(missing_offset);
+                                    continue;
+                                }
+                                let (type_environment, conformance_environment) = if let Some(recipe) = recipe {
                                     self.validate_specialized_call(&recipe, method)?;
                                     (
                                         self.materialize_call_environment(&recipe)?,

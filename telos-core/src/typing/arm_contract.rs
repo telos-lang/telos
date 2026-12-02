@@ -10,6 +10,41 @@ use crate::value::Value;
 use crate::vm::VM;
 use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
 
+/// Proves an operand cannot satisfy a generic member's rigid product head,
+/// without solving its generic arguments. Anything other than two known,
+/// distinct nominal products is left to ordinary entry checking.
+pub(crate) fn rejects_generic_product_operand(vm: &VM, method: ObjRef, actual: Value) -> bool {
+    use telos_type_meta::declaration::{AlgebraicPhaseRef, AlgebraicShapeRef, CallableParameterRoleRef, PublishedTypeAuthority, PublishedTypeSlot};
+    use telos_type_meta::type_node::TypeNode;
+
+    (|| {
+        if !matches!(vm.heap.method(method).kind, crate::method::MethodKind::Closure(_))
+            || !(actual.as_data_singleton().is_some() || actual.as_obj().is_some_and(|obj| vm.heap.as_data(obj).is_some()))
+        {
+            return None;
+        }
+        let handle = vm.typing_registry.method_semantics.get(method)?;
+        let bundle = &vm.typing_registry.get_pool(handle.pool)?.bundle;
+        let callable = bundle.callables.get(handle.record.0 as usize)?;
+        callable.generic_signature?;
+        let [parameter] = callable.parameters.as_ref() else { return None };
+        if !matches!(parameter.role, Some(CallableParameterRoleRef::Positional | CallableParameterRoleRef::Labeled)) {
+            return None;
+        }
+        let PublishedTypeSlot::Known { form, authority: PublishedTypeAuthority::DeclaredAnnotation } = &parameter.ty else { return None };
+        let TypeNode::Applied { origin, .. } = &bundle.types.get(form.0 as usize)?.form else { return None };
+        let TypeNode::Nominal { declaration } = &bundle.types.get(origin.0 as usize)?.form else { return None };
+        let expected = vm.typing_registry.resolve_nominal(declaration)?;
+        let metadata = vm.typing_registry.lookup_declaration_metadata(declaration)?;
+        let algebraic = vm.typing_registry.get_pool(metadata.pool)?.bundle.declarations.get(metadata.record.0 as usize)?.algebraic.as_ref()?;
+        if algebraic.phase != AlgebraicPhaseRef::Runtime || algebraic.shape != AlgebraicShapeRef::Product {
+            return None;
+        }
+        let actual = actual.class(vm);
+        Some(actual != expected && !crate::heap::is_strict_subclass(&vm.heap, actual, expected))
+    })().unwrap_or(false)
+}
+
 /// An instantiated physical argument contract. Lane constraints are kept as
 /// lane constraints rather than incorrectly distributed over their elements.
 pub(crate) struct ArgumentContract {
