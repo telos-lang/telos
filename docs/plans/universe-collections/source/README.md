@@ -21,6 +21,8 @@ source/universe/collection/
   btree_set.telos
   binary_heap.telos
   deque.telos
+  ring_buffer.telos
+  disjoint_set.telos
   bitset.telos
   array.telos                // D031 direct/optional index migration
   bytes.telos                // D031 direct/optional index migration
@@ -60,6 +62,14 @@ Pure Telos max-heap over List, retaining stable ordered evidence. It isolates co
 ### `deque.telos`
 
 Pure Telos two-stack deque. This is deliberately the control baseline before any generic circular-buffer substrate is considered.
+
+### `ring_buffer.telos`
+
+Pure Telos bounded circular sequence over preinitialized `Buffer<Option<T>>`. It provides O(1) endpoint operations and a fail-fast logical-order iterator without adding a circular native storage type. This is the benchmark/control implementation before any lower-level ring substrate is considered.
+
+### `disjoint_set.telos`
+
+Pure Telos union-find over `MutMap<T, Int>` plus dense Lists. Union-by-size and path compression make it a focused consumer of hash lookup, mutation and proven-index compiler optimization rather than a new runtime primitive.
 
 ### `bitset.telos`
 
@@ -153,6 +163,7 @@ source/tests/
   btree_structure_test.telos
   essential_collections_test.telos
   indexed_access_migration_test.telos
+  list_map_utility_test.telos
   mutable_bag_version_test.telos
   mutable_iterator_exhaustion_test.telos
   positional_collections_test.telos
@@ -170,13 +181,20 @@ source/telos-core/
   compiler/collection_opt.rs
   heap/dense_storage.rs
   heap/indexed_dict.rs
+  heap/keyed_iter.rs
   heap/list.rs
   heap/mutable_bag.rs
   heap/ordered_set.rs
   heap/position_index.rs
   primitive/dense_storage.rs
   primitive/list.rs
+  primitive/map.rs
   primitive/mutable_bag.rs
+  primitive/ordered_hash.rs
+  primitive/persistent_hash.rs
+  primitive/persistent_keyed.rs
+  primitive/persistent_order.rs
+  primitive/set.rs
   primitive/string_join.rs
   vm/frozen_bilateral.rs
 ```
@@ -200,6 +218,10 @@ source/telos-core/
 ### List splice fast paths
 
 `heap/list.rs` and `primitive/list.rs` are drop-in runtime replacement drafts preserving the single `rawReplaceSlice` semantic seam. Empty/singleton replacement Lists avoid a temporary replacement Vec and use no-op/truncate/remove/insert/set/splice-one mechanics; general multi-element/self-splice retains snapshot-before-mutation behavior. The heap draft also exposes a VM/compiler-private best-effort advisory reserve helper that silently falls back rather than introducing `List.withCapacity`'s public resource-failure boundary.
+
+### Hash keyed collection fast paths
+
+`primitive/ordered_hash.rs`, `persistent_hash.rs`, `persistent_keyed.rs`, `persistent_order.rs`, `map.rs`, `set.rs`, plus `heap/keyed_iter.rs`, are drop-in architecture drafts for the mechanical Map/Set performance work. They remove per-lookup bucket/collision snapshots, preserve exact-bit Map no-op updates, scan digests without a live-entry Vec, and cache persistent-order leaves during Map/Set iteration. They deliberately do **not** solve R006 by changing which Hash/KeyEq behavior is used.
 
 ### MutableBag versioning
 
@@ -226,6 +248,7 @@ Do not copy drafts wholesale into production before their semantic/runtime owner
 - C05: measured specialization;
 - Rope/Text capability migration: R004 specification ratification before Text conformance;
 - PersistentVector: C02 closure plus canonical concurrent-mutation error bridge/API review;
+- hash keyed devirtualization/digest caching/static prehash: R006 stable key-evidence closure first;
 - MutableBag fail-fast versioning: R005 ratification; otherwise use the live sticky-exhaustion path;
 - proven indexed access: D031 public indexed-access source/test migration must land first.
 

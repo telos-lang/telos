@@ -13,6 +13,10 @@ pub struct KeyedIterObject {
     source: ObjRef,
     /// Next encounter ordinal to examine.
     cursor: usize,
+    /// Start ordinal of the cached 32-slot order leaf.
+    cached_leaf_start: usize,
+    /// Current immutable order-index leaf, traced alongside the source.
+    cached_leaf: Option<ObjRef>,
     /// Set once exhaustion has been observed; never cleared.
     done: bool,
 }
@@ -23,6 +27,8 @@ impl KeyedIterObject {
         Self {
             source,
             cursor: 0,
+            cached_leaf_start: 0,
+            cached_leaf: None,
             done: false,
         }
     }
@@ -42,6 +48,17 @@ impl KeyedIterObject {
         self.done
     }
 
+    /// Returns the cached encounter-order leaf and its block start.
+    pub fn cached_leaf(&self) -> (usize, Option<ObjRef>) {
+        (self.cached_leaf_start, self.cached_leaf)
+    }
+
+    /// Installs the immutable order leaf covering `start..start+32`.
+    pub fn cache_leaf(&mut self, start: usize, leaf: Option<ObjRef>) {
+        self.cached_leaf_start = start;
+        self.cached_leaf = leaf;
+    }
+
     /// Records progress to `cursor`.
     pub fn advance_to(&mut self, cursor: usize) {
         self.cursor = cursor;
@@ -50,5 +67,6 @@ impl KeyedIterObject {
     /// Marks the cursor exhausted; later reads return `None` without rescanning.
     pub fn finish(&mut self) {
         self.done = true;
+        self.cached_leaf = None;
     }
 }

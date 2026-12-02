@@ -58,7 +58,9 @@ export class RingBuffer<T> is Object {
   private physicalIndex(_ logical: Int) -> Int {
     let cap = capacity
     if cap == 0 { return 0 }
-    return (_head + logical) % cap
+    let untilWrap = cap - _head
+    if logical >= untilWrap { return logical - untilWrap }
+    return _head + logical
   }
 
   /// Returns the front element without removing it.
@@ -101,8 +103,9 @@ export class RingBuffer<T> is Object {
       return Result::Error(Error("RingBuffer is full"))
     }
 
-    _head = (_head + cap - 1) % cap
-    _storage.set(_head, Option::Some(value))
+    let slot = if _head == 0 { cap - 1 } else { _head - 1 }
+    _storage.set(slot, Option::Some(value))
+    _head = slot
     _count = _count + 1
     _mutationVersion = _mutationVersion + 1
     return Result::Ok(())

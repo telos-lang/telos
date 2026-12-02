@@ -180,7 +180,7 @@ pub fn mut_set_clone(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
 pub fn mut_set_to_set(vm: &mut VM, receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     let id = expect_mut_set(vm, receiver)?;
     let entries: Vec<(Value, i64, Value)> = vm.heap.mut_set(id).hashed_entries().map(|(key, _, hash)| (key, hash, Value::nil())).collect();
-    let keyed = persistent_keyed::from_hashed_entries(vm, entries)?;
+    let keyed = persistent_keyed::from_hashed_entries(&mut vm.heap, entries);
     Ok(Value::obj(vm.heap.alloc_set_with(keyed)))
 }
 

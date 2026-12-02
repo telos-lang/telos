@@ -276,3 +276,53 @@ fn manifest_only_expose_edit_matches_cold_build() {
     let exposed = step(&root, work, "expose");
     assert!(exposed.disposition().starts_with("universe: Incremental"), "{}", exposed.disposition());
 }
+
+// The storage surface is Universe-internal. Exercise it from a private copy of
+// the real source tree rather than publishing test hooks or bypassing access.
+#[test]
+#[ignore = "requires live Universe source and full source bootstrap"]
+fn dense_storage_checked_generic_retention() {
+    assert!(binary_reads_live_universe(), "rebuild telos with live Universe source");
+    let scratch = tempfile::tempdir().expect("scratch");
+    let root = scratch.path().join("src");
+    copy_tree(&checkout_universe_root(), &root);
+    edit(&root, "collection/.telos", |mut text| {
+        text.push_str("\nexpose .dense_storage\n");
+        text
+    });
+    edit(&root, "collection/dense_storage.telos", |mut text| {
+        text.push_str(include_str!("fixtures/collection_storage_probe.telos"));
+        text
+    });
+    let project = scratch.path().join("probe");
+    let source = project.join("src");
+    std::fs::create_dir_all(&source).expect("create probe project");
+    std::fs::write(
+        project.join("Archon.toml"),
+        "[package]\nname = \"storage_probe\"\nnamespace = \"storage_probe\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"storage_probe\"\nentry = \"storage_probe.main\"\n",
+    )
+    .expect("probe manifest");
+    std::fs::write(source.join(".telos"), "expose .main\n").expect("probe package");
+    std::fs::write(
+        source.join("main.telos"),
+        r#"
+from universe.collection.dense_storage import verifyStorage()
+let result = verifyStorage()
+if result != 0 { Error("storage generic retention failed: " + result.toString).raise() }
+"#,
+    )
+    .expect("probe source");
+    let result = Command::new(env!("CARGO_BIN_EXE_telos"))
+        .args(["dev", "run"])
+        .arg(&project)
+        .env(LIVE_ROOT_ENV, &root)
+        .env_remove("TELOS_UNIVERSE_ARTIFACT")
+        .output()
+        .expect("run checked storage fixture");
+    assert!(
+        result.status.success(),
+        "storage probe failed:\n{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+}

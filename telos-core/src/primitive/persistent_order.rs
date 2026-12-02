@@ -14,7 +14,7 @@ use crate::value::Value;
 /// Bits of ordinal consumed per trie level.
 const BITS: u32 = 5;
 /// Children per node.
-const WIDTH: usize = 1 << BITS;
+pub(crate) const WIDTH: usize = 1 << BITS;
 /// Mask extracting one level's slot index from an ordinal.
 const MASK: usize = WIDTH - 1;
 
@@ -26,22 +26,44 @@ pub(crate) fn capacity(depth: u32) -> usize {
     WIDTH.checked_pow(depth + 1).unwrap_or(usize::MAX)
 }
 
-/// Reads the slot for `index`.
+/// Returns the immutable leaf array containing `index`.
 ///
-/// Returns `None` when `index` is outside the trie's capacity or the path is
-/// absent. A present slot may hold `nil`, which marks a tombstone.
-pub(crate) fn get(heap: &Heap, root: Option<ObjRef>, depth: u32, index: usize) -> Option<Value> {
-    let mut node = root?;
+/// One leaf covers 32 consecutive ordinals. Callers that traverse several
+/// adjacent slots can retain this handle and avoid repeating the root-to-leaf
+/// descent for every ordinal.
+#[cfg(test)]
+pub(crate) fn leaf_for_index(heap: &Heap, root: Option<ObjRef>, depth: u32, index: usize) -> Option<ObjRef> {
+    leaf_or_next(heap, root, depth, index).ok()
+}
+
+/// Returns the leaf containing index, or the first ordinal beyond an absent
+/// subtree. A missing branch can cover far more than one 32-slot leaf.
+pub(crate) fn leaf_or_next(heap: &Heap, root: Option<ObjRef>, depth: u32, index: usize) -> Result<ObjRef, usize> {
+    let Some(mut node) = root else { return Err(usize::MAX) };
     if index >= capacity(depth) {
-        return None;
+        return Err(usize::MAX);
     }
     let mut level = depth;
     while level > 0 {
         let slot = (index >> (BITS * level)) & MASK;
-        node = heap.array(node).get(slot)?.as_obj()?;
+        let Some(child) = heap.array(node).get(slot).and_then(|value| value.as_obj()) else {
+            let span = capacity(level - 1);
+            return Err((index / span).saturating_add(1).saturating_mul(span));
+        };
+        node = child;
         level -= 1;
     }
-    heap.array(node).get(index & MASK)
+    Ok(node)
+}
+
+/// Reads the slot for `index`.
+///
+/// Returns `None` when `index` is outside the trie's capacity or the path is
+/// absent. A present slot may hold `nil`, which marks a tombstone.
+#[cfg(test)]
+pub(crate) fn get(heap: &Heap, root: Option<ObjRef>, depth: u32, index: usize) -> Option<Value> {
+    let leaf = leaf_for_index(heap, root, depth, index)?;
+    heap.array(leaf).get(index & MASK)
 }
 
 /// Returns a new trie root with the slot for `index` set to `value`.
@@ -50,6 +72,52 @@ pub(crate) fn get(heap: &Heap, root: Option<ObjRef>, depth: u32, index: usize) -
 /// empty index, in which case the new path is built from nil nodes.
 pub(crate) fn set(heap: &mut Heap, root: Option<ObjRef>, depth: u32, index: usize, value: Value) -> ObjRef {
     set_at(heap, root, depth, index, value)
+}
+
+/// Removes an issued live slot and prunes newly empty nodes, preserving the
+/// original ordinal space and all historical roots.
+pub(crate) fn remove(heap: &mut Heap, root: Option<ObjRef>, depth: u32, index: usize) -> Option<ObjRef> {
+    let node = root?;
+    let mut elements = heap.array(node).elements().to_vec();
+    let slot = (index >> (BITS * depth)) & MASK;
+    if depth == 0 {
+        elements[slot] = Value::nil();
+    } else {
+        elements[slot] = remove(heap, elements[slot].as_obj(), depth - 1, index)
+            .map(Value::obj)
+            .unwrap_or_else(Value::nil);
+    }
+    if elements.iter().all(|value| value.same_bits(Value::nil())) {
+        None
+    } else {
+        Some(heap.alloc_frozen_array(elements))
+    }
+}
+
+/// Builds a dense order trie bottom-up, allocating each leaf and branch only
+/// once. All values are existing live entry handles in encounter order.
+pub(crate) fn from_dense_entries(heap: &mut Heap, entries: Vec<Value>) -> (Option<ObjRef>, u32) {
+    if entries.is_empty() {
+        return (None, 0);
+    }
+    let mut nodes = entries;
+    let mut depth = 0;
+    loop {
+        let parents: Vec<_> = nodes
+            .chunks(WIDTH)
+            .map(|chunk| {
+                let mut slots = Vec::with_capacity(WIDTH);
+                slots.extend_from_slice(chunk);
+                slots.resize(WIDTH, Value::nil());
+                Value::obj(heap.alloc_frozen_array(slots))
+            })
+            .collect();
+        if parents.len() == 1 {
+            return (parents[0].as_obj(), depth);
+        }
+        nodes = parents;
+        depth += 1;
+    }
 }
 
 /// Appends `value` at ordinal `len`, growing the trie when it is full.
@@ -61,11 +129,11 @@ pub(crate) fn push(heap: &mut Heap, root: Option<ObjRef>, depth: u32, len: usize
         Some(old) if len >= capacity(depth) => {
             let mut elements = vec![Value::nil(); WIDTH];
             elements[0] = Value::obj(old);
-            (heap.alloc_array(elements), depth + 1)
+            (Some(heap.alloc_frozen_array(elements)), depth + 1)
         }
-        other => (other.unwrap_or_else(|| heap.alloc_array(vec![Value::nil(); WIDTH])), depth),
+        other => (other, depth),
     };
-    (set_at(heap, Some(root), depth, len, value), depth)
+    (set_at(heap, root, depth, len, value), depth)
 }
 
 /// Path-copies `node` at `level`, setting the leaf slot for `index` to `value`.
@@ -81,5 +149,5 @@ fn set_at(heap: &mut Heap, node: Option<ObjRef>, level: u32, index: usize, value
         let child = elements[slot].as_obj();
         elements[slot] = Value::obj(set_at(heap, child, level - 1, index, value));
     }
-    heap.alloc_array(elements)
+    heap.alloc_frozen_array(elements)
 }

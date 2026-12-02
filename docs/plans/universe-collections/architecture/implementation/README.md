@@ -19,6 +19,7 @@ Read it when implementing, reviewing, benchmarking, or materially changing the s
 - [ordered-evidence.md](ordered-evidence.md) — semantic contract for stable ordered-key evidence.
 - [ordered-evidence-runtime.md](ordered-evidence-runtime.md) — exact conformance/evidence path into retained ordering.
 - [frozen-bilateral.md](frozen-bilateral.md) — generalized retained bilateral-dispatch capability.
+- [hash-evidence-runtime.md](hash-evidence-runtime.md) — R006 retained Hash/KeyEq evidence and cached-hash compatibility across DispatchWorld publication.
 - [runtime-storage.md](runtime-storage.md) — Buffer/Vector reuse strategy and dense-storage integration.
 - [compiler-lowering.md](compiler-lowering.md) — B-tree-specific application of general compiler mechanisms.
 - [compiler-collection-plan.md](compiler-collection-plan.md) — exact integration into the current AST→bytecode compiler, FunctionState planning, List virtualization, proven indexes and guarded cardinality.
@@ -37,6 +38,7 @@ Read it when implementing, reviewing, benchmarking, or materially changing the s
 ## Existing collection improvements
 
 - [existing-collection-performance.md](existing-collection-performance.md) — consolidated List/IndexedDict/OrderedSet/RangeMap/StringBuilder/iteration plan.
+- [hash-map-performance.md](hash-map-performance.md) — Map/Set/MutMap/MutSet allocation, cursor, bulk-build and tombstone/churn optimization plan.
 - [list-splice-lowering.md](list-splice-lowering.md) — compiler-private Empty/One replacement scalarization while preserving rawReplaceSlice.
 - [position-index.md](position-index.md) — allocation-safe incremental position repair for IndexedDict/OrderedSet.
 - [proven-indexed-access.md](proven-indexed-access.md) — alias-sensitive compiler proof for removing duplicate index normalization/bounds work.
@@ -47,6 +49,7 @@ Read it when implementing, reviewing, benchmarking, or materially changing the s
 - [collection-rendering.md](collection-rendering.md) — snapshot/display semantics and allocation-lean List/Array rendering path.
 - [range-map.md](range-map.md) — stable-order/evidence-aware interval migration for the existing AVL RangeMap.
 - [iteration-cardinality.md](iteration-cardinality.md) — compiler-private exact/upper-bound iteration facts feeding builders/fusion.
+- [collection-utilities.md](collection-utilities.md) — ordering/sequence/keyed algorithms, views and missing iterator adapters with evidence/callback/compiler rules.
 - [performance-assistance-matrix.md](performance-assistance-matrix.md) — cross-cutting compiler/VM/runtime mechanism matrix and proof gates.
 
 ## Text structures

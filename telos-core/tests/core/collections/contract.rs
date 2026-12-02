@@ -20,7 +20,7 @@ use telos_semantic::identity::VariantId;
 
 #[derive(Clone, Copy)]
 enum IndexedReadContract {
-    /// Historical List/Set contract: an in-range `at(_)` returns the value.
+    /// Strict List contract: an in-range `at(_)` returns the value; a miss fails.
     BareValue,
     /// Tuple's typed contract: an in-range `at(_)` returns `Some(value)`.
     Option,
@@ -146,11 +146,24 @@ fn assert_sequence_contract(vm: &mut VM, spec: &ContractSpec, build: impl Fn(&mu
             );
         }
 
-        // L4: at(n) (and beyond) is immediate `None` — total, never a
-        // panic, never the raw `nil` sentinel (Invariant 4).
-        let out_of_range = send1(vm, collection, "at(_)", Value::int(n as i64));
-        assert!(out_of_range.is_none(), "{}: at(size) must surface immediate None", spec.class_name);
-        assert!(!out_of_range.is_nil(), "{}: at(size) must never leak the raw sentinel", spec.class_name);
+        // L4: direct List access is strict; tuple access remains optional.
+        match spec.indexed_read {
+            IndexedReadContract::BareValue => {
+                let selector = vm.get_or_intern("at(_)");
+                for index in [-1, n as i64] {
+                    assert!(
+                        vm.send_dynamic(collection, selector, &[Value::int(index)]).is_err(),
+                        "{}: at({index}) must reject a noncanonical index",
+                        spec.class_name
+                    );
+                }
+            }
+            IndexedReadContract::Option => {
+                let out_of_range = send1(vm, collection, "at(_)", Value::int(n as i64));
+                assert!(out_of_range.is_none(), "{}: at(size) must surface immediate None", spec.class_name);
+                assert!(!out_of_range.is_nil(), "{}: at(size) must never leak the raw sentinel", spec.class_name);
+            }
+        }
     }
 
     // L5: a collection's documented growth selector grows size by one and
@@ -969,4 +982,64 @@ fn p7_numeric_same_value_zero_hash_law_strict_ideal() {
     let pow53_plus_2_int = Value::int(9_007_199_254_740_994i64);
     let pow53_plus_2_float = Value::float(9_007_199_254_740_994.0f64);
     assert_eq!(hash_of(&mut vm, pow53_plus_2_int), hash_of(&mut vm, pow53_plus_2_float));
+}
+
+#[test]
+fn persistent_map_exact_bit_replacement_reuses_receiver_and_preserves_order() {
+    let source = r#"
+let original = Map<Int, Int>().setting(10, for: 1).setting(20, for: 2)
+let unchanged = original.setting(10, for: 1)
+let changed = original.setting(11, for: 1)
+let oldValue = original.get(1).unwrap
+let newValue = changed.get(1).unwrap
+let cursor = changed.iter
+let first = cursor.next.unwrap.key
+let second = cursor.next.unwrap.key
+"#;
+    let (vm, module) = super::vm_support::run_inline(source).expect("persistent exact replacement");
+    let get = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert!(get("original").same_as(&get("unchanged")));
+    assert!(!get("original").same_as(&get("changed")));
+    assert_eq!(get("oldValue"), Value::int(10));
+    assert_eq!(get("newValue"), Value::int(11));
+    assert_eq!(get("first"), Value::int(1));
+    assert_eq!(get("second"), Value::int(2));
+}
+
+#[test]
+fn persistent_bulk_freeze_preserves_order_and_snapshots() {
+    let source = r#"
+let map = MutMap<Int, Int>()
+let set = MutSet<Int>()
+let mut i = 0
+while i < 33 {
+  map.insert(i * 2, for: i)
+  set.insert(i)
+  i = i + 1
+}
+let frozenMap = map.freeze
+let frozenSet = set.freeze
+map.remove(0)
+map.insert(99, for: 33)
+set.remove(0)
+set.insert(33)
+let mapCursor = frozenMap.iter
+let setCursor = frozenSet.iter
+let firstMapKey = mapCursor.next.unwrap.key
+let firstSetValue = setCursor.next.unwrap
+let lastMapValue = frozenMap.get(32).unwrap
+let mapSize = frozenMap.size
+let setSize = frozenSet.size
+let mapUnchanged = frozenMap.containsKey(0) and not frozenMap.containsKey(33)
+let setUnchanged = frozenSet.contains(0) and not frozenSet.contains(33)
+"#;
+    let (vm, module) = super::vm_support::run_inline(source).expect("bulk freeze source compiles and runs");
+    let get = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert_eq!(get("firstMapKey"), Value::int(0));
+    assert_eq!(get("firstSetValue"), Value::int(0));
+    assert_eq!(get("lastMapValue"), Value::int(64));
+    assert_eq!(get("mapSize"), Value::int(33));
+    assert_eq!(get("setSize"), Value::int(33));
+    assert_eq!(get("mapUnchanged"), Value::bool(true));
+    assert_eq!(get("setUnchanged"), Value::bool(true));
 }

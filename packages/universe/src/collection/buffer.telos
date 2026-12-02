@@ -87,19 +87,27 @@ native class Buffer<T> is Object {
 class BufferIter<T> {
   _values: Buffer<T>
   mut _index: Int
+  mut _done: Bool
 
   init Self(_ values: Buffer<T>) {
     _values = values
     _index = 0
+    _done = false
   }
 
   next -> Option<T> {
+    if _done { return None }
+
+    // Buffer is explicitly live before exhaustion: each next sees the current
+    // initialized prefix.
     if _index < _values.size {
       let value = _values.rawAt(_index)
       _index = _index + 1
       return Some(value)
     }
-    None
+
+    _done = true
+    return None
   }
 }
 

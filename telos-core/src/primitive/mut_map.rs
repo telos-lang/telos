@@ -180,12 +180,12 @@ pub fn mut_map_clone(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
 ///
 /// # Errors
 ///
-/// Propagates an internal invariant failure from the persistent trie.
+/// Returns a type error if the receiver is not a `MutMap`.
 #[telos_native_macros::primitive(MutMap, "freeze")]
 pub fn mut_map_to_map(vm: &mut VM, receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     let id = expect_mut_map(vm, receiver)?;
     let entries: Vec<(Value, i64, Value)> = vm.heap.mut_map(id).hashed_entries().map(|(key, value, hash)| (key, hash, value)).collect();
-    let keyed = persistent_keyed::from_hashed_entries(vm, entries)?;
+    let keyed = persistent_keyed::from_hashed_entries(&mut vm.heap, entries);
     Ok(Value::obj(vm.heap.alloc_map_with(keyed)))
 }
 

@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:6e919153d50267ebd6f53a17ae6671b3b0cd9e15863b518753c8229d3ce6ed61"
+resolution-digest = "blake3:4d7358b6cd1046716694df23a81ec338b73e3e1d33ef8a8c4125ceecc061ec55"
 
 [[member]]
 name = "attribute-ergonomics-demo"
@@ -38,7 +38,7 @@ name = "http"
 namespace = "http"
 version = "0.1.0"
 path = "packages/http"
-resolution-digest = "blake3:d81987af08cea1208c7fa68e562bd1a4b2471a839f08410ad06bd64374bbadd6"
+resolution-digest = "blake3:d735d3c8b89a6ca391cedbfa3d50ba4bbf61bfcd11cf0bb77087917536681d8a"
 
 [[member]]
 name = "hypothesis"

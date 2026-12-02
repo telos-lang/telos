@@ -120,10 +120,7 @@ pub fn plan_collection_program(
             continue;
         };
         if is_canonical_list_constructor(initializer, lowering, canonical) {
-            plan.reject_short_list(
-                binding.range,
-                ShortListRejection::NotLocalBinding,
-            );
+            plan.reject_short_list(binding.range, ShortListRejection::NotLocalBinding);
         }
     }
     plan

@@ -18,6 +18,7 @@
 | [COLL003](coll/COLL003-indexed-ranges/PROGRAM.md) | COLL | Indexed access and ranges | PROPOSED |
 | [COLL004](coll/COLL004-collection-traversal/PROGRAM.md) | COLL | Collection traversal | PROPOSED |
 | [COLL005](coll/COLL005-argument-expansion/PROGRAM.md) | COLL | Argument expansion | PROPOSED |
+| [COLL007](COLL007-universe-collections/PROGRAM.md) | COLL | Source-first Universe collections | IN_PROGRESS |
 | [COMP001](comp/COMP001-compiler-structure/PROGRAM.md) | COMP | Compiler structural refactors | PROPOSED |
 | [COMP002](comp/COMP002-compiler-runtime/PROGRAM.md) | COMP | Compiler/runtime integration | PROPOSED |
 | [CONC001](conc/CONC001-fiber-scheduling/PROGRAM.md) | CONC | Fiber and concurrency runtime | IN_PROGRESS |

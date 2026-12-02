@@ -120,14 +120,25 @@ pub fn lookup(vm: &mut VM, root: Option<ObjRef>, key: Value) -> crate::error::Vm
                 }
                 PersistentHashNode::Collision { hash: col_hash, entries } => {
                     let col_hash = *col_hash;
+                    let entry_count = entries.len();
                     if col_hash != hash {
                         return Ok(None);
                     }
-                    let entries_vec: Vec<(Value, Value)> = entries.to_vec();
-                    for (cand_k, cand_v) in entries_vec {
+
+                    // Collision nodes are immutable. Copy one key/payload pair
+                    // out of the heap at a time, release the borrow, then run
+                    // user key-equivalence code. This avoids allocating a full
+                    // collision snapshot merely for callback safety.
+                    let mut index = 0usize;
+                    while index < entry_count {
+                        let (cand_k, cand_v) = match vm.heap.persistent_hash_node(curr) {
+                            PersistentHashNode::Collision { entries, .. } => entries[index],
+                            _ => unreachable!("collision node changed shape"),
+                        };
                         if keys_equal(vm, cand_k, key)? {
                             return Ok(Some(cand_v));
                         }
+                        index += 1;
                     }
                     return Ok(None);
                 }
@@ -280,10 +291,16 @@ fn prepare_insert_impl(
                 }
                 PersistentHashNode::Collision { hash: col_hash, entries } => {
                     let col_hash = *col_hash;
+                    let entry_count = entries.len();
                     if col_hash == hash {
-                        let entries_vec = entries.to_vec();
-                        for (i, &(cand_k, cand_v)) in entries_vec.iter().enumerate() {
-                            if !distinct && keys_equal(vm, cand_k, key)? {
+                        // Cached-hash rebuilds already prove the key class absent.
+                        let mut i = 0usize;
+                        while !distinct && i < entry_count {
+                            let (cand_k, cand_v) = match vm.heap.persistent_hash_node(curr) {
+                                PersistentHashNode::Collision { entries, .. } => entries[i],
+                                _ => unreachable!("collision node changed shape"),
+                            };
+                            if keys_equal(vm, cand_k, key)? {
                                 return Ok(InsertPlan {
                                     root,
                                     key,
@@ -294,6 +311,7 @@ fn prepare_insert_impl(
                                     old_payload: Some(cand_v),
                                 });
                             }
+                            i += 1;
                         }
                         return Ok(InsertPlan {
                             root,
@@ -328,6 +346,45 @@ fn prepare_insert_impl(
     res
 }
 
+/// Builds a persistent hash trie from already distinct, cached-hash entries.
+///
+/// No user callback runs, and every final heap node is allocated once. Stable
+/// partitioning preserves encounter order within full-hash collision buckets.
+/// The caller must establish key-class distinctness and the cached hashes.
+pub(crate) fn build_distinct(heap: &mut Heap, entries: Vec<(Value, i64, Value)>) -> Option<ObjRef> {
+    if entries.is_empty() {
+        None
+    } else {
+        Some(build_distinct_at(heap, entries, 0))
+    }
+}
+
+fn build_distinct_at(heap: &mut Heap, entries: Vec<(Value, i64, Value)>, shift: u32) -> ObjRef {
+    let (key, hash, payload) = entries[0];
+    if entries.len() == 1 {
+        return heap.alloc_persistent_hash_node(PersistentHashNode::new_leaf(hash, key, payload));
+    }
+    if entries.iter().all(|entry| entry.1 == hash) {
+        let pairs = entries.into_iter().map(|(key, _, payload)| (key, payload)).collect::<Vec<_>>();
+        return heap.alloc_persistent_hash_node(PersistentHashNode::new_collision(hash, pairs.into_boxed_slice()));
+    }
+
+    debug_assert!(shift <= MAX_SHIFT, "distinct hashes must diverge within 64 bits");
+    let mut buckets: [Vec<(Value, i64, Value)>; 32] = std::array::from_fn(|_| Vec::new());
+    let mut bitmap = 0;
+    for entry in entries {
+        let slot = fragment(entry.1, shift);
+        bitmap |= child_bit(slot);
+        buckets[slot as usize].push(entry);
+    }
+    let children = buckets
+        .into_iter()
+        .filter(|bucket| !bucket.is_empty())
+        .map(|bucket| build_distinct_at(heap, bucket, shift + 5))
+        .collect::<Vec<_>>();
+    heap.alloc_persistent_hash_node(PersistentHashNode::new_branch(bitmap, children.into_boxed_slice()))
+}
+
 /// Recursively builds branch nodes separating two associations whose hashes differ (Appendix A.1).
 fn build_divergent_branches(heap: &mut Heap, existing_ref: ObjRef, existing_hash: i64, new_leaf_ref: ObjRef, new_hash: i64, shift: u32) -> ObjRef {
     debug_assert!(shift <= MAX_SHIFT, "divergent hashes must differ within 64 bits");
@@ -352,12 +409,10 @@ fn build_divergent_branches(heap: &mut Heap, existing_ref: ObjRef, existing_hash
 
 /// Commits an insertion plan without invoking user code (Phase B: Build / Commit).
 pub fn commit_insert(heap: &mut Heap, plan: InsertPlan) -> (ObjRef, Option<Value>) {
-    let leaf = PersistentHashNode::new_leaf(plan.hash, plan.key, plan.payload);
-    let new_leaf_ref = heap.alloc_persistent_hash_node(leaf);
+    let alloc_leaf = |heap: &mut Heap| heap.alloc_persistent_hash_node(PersistentHashNode::new_leaf(plan.hash, plan.key, plan.payload));
 
     let mut curr_ref = match plan.terminal {
-        InsertTerminal::FreshLeaf | InsertTerminal::NewChildLeaf => new_leaf_ref,
-        InsertTerminal::ReplaceLeaf => new_leaf_ref,
+        InsertTerminal::FreshLeaf | InsertTerminal::NewChildLeaf | InsertTerminal::ReplaceLeaf => alloc_leaf(heap),
         InsertTerminal::CollisionWithLeaf {
             existing_key,
             existing_payload,
@@ -369,7 +424,10 @@ pub fn commit_insert(heap: &mut Heap, plan: InsertPlan) -> (ObjRef, Option<Value
             existing_ref,
             existing_hash,
             shift,
-        } => build_divergent_branches(heap, existing_ref, existing_hash, new_leaf_ref, plan.hash, shift),
+        } => {
+            let new_leaf_ref = alloc_leaf(heap);
+            build_divergent_branches(heap, existing_ref, existing_hash, new_leaf_ref, plan.hash, shift)
+        }
         InsertTerminal::ReplaceCollisionEntry { existing_ref, index } => {
             let (hash, mut entries) = match heap.persistent_hash_node(existing_ref) {
                 PersistentHashNode::Collision { hash, entries } => (*hash, entries.to_vec()),
@@ -495,9 +553,14 @@ pub fn prepare_remove(vm: &mut VM, root: Option<ObjRef>, key: Value) -> crate::e
                 }
                 PersistentHashNode::Collision { hash: col_hash, entries } => {
                     let col_hash = *col_hash;
+                    let entry_count = entries.len();
                     if col_hash == hash {
-                        let entries_vec = entries.to_vec();
-                        for (i, &(cand_k, cand_v)) in entries_vec.iter().enumerate() {
+                        let mut i = 0usize;
+                        while i < entry_count {
+                            let (cand_k, cand_v) = match vm.heap.persistent_hash_node(curr) {
+                                PersistentHashNode::Collision { entries, .. } => entries[i],
+                                _ => unreachable!("collision node changed shape"),
+                            };
                             if keys_equal(vm, cand_k, key)? {
                                 return Ok(RemovePlan {
                                     root,
@@ -508,6 +571,7 @@ pub fn prepare_remove(vm: &mut VM, root: Option<ObjRef>, key: Value) -> crate::e
                                     removed_payload: Some(cand_v),
                                 });
                             }
+                            i += 1;
                         }
                     }
                     return Ok(RemovePlan {

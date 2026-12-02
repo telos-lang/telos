@@ -104,6 +104,41 @@ impl ListObject {
         self.elements.push(value);
     }
 
+    /// Replaces a validated half-open span with no elements.
+    ///
+    /// This is the optimized representation path for the common source-level
+    /// `remove`/`pop`/`clear` shapes. Callers have already established
+    /// `start <= end <= len`.
+    pub fn replace_slice_empty(&mut self, start: usize, end: usize) {
+        match end - start {
+            0 => {}
+            1 => {
+                self.elements.remove(start);
+            }
+            _ if end == self.elements.len() => {
+                self.elements.truncate(start);
+            }
+            _ => {
+                self.elements.drain(start..end);
+            }
+        }
+    }
+
+    /// Replaces a validated half-open span with exactly one element.
+    ///
+    /// Insert and one-for-one replacement avoid constructing a replacement
+    /// Vec. Larger removed spans still use `Vec::splice` but the replacement
+    /// iterator itself remains allocation-free.
+    pub fn replace_slice_one(&mut self, start: usize, end: usize, value: Value) {
+        match end - start {
+            0 => self.elements.insert(start, value),
+            1 => self.elements[start] = value,
+            _ => {
+                self.elements.splice(start..end, std::iter::once(value));
+            }
+        }
+    }
+
     /// Replaces a validated half-open span with owned replacement elements.
     ///
     /// Callers validate `start <= end <= self.len()` before reaching this
@@ -111,5 +146,32 @@ impl ListObject {
     /// mutation to its heap type.
     pub fn replace_slice(&mut self, start: usize, end: usize, replacements: Vec<Value>) {
         self.elements.splice(start..end, replacements);
+    }
+}
+
+#[cfg(test)]
+mod splice_tests {
+    use super::ListObject;
+    use crate::value::Value;
+
+    #[test]
+    fn scalar_splice_matches_general_splice_for_all_small_spans() {
+        for len in 0..=8 {
+            let initial: Vec<_> = (0..len).map(|n| Value::int(n as i64)).collect();
+            for start in 0..=len {
+                for end in start..=len {
+                    for replacement in [None, Some(Value::int(99))] {
+                        let mut expected = initial.clone();
+                        expected.splice(start..end, replacement);
+                        let mut actual = ListObject::new(initial.clone());
+                        match replacement {
+                            None => actual.replace_slice_empty(start, end),
+                            Some(value) => actual.replace_slice_one(start, end, value),
+                        }
+                        assert_eq!(actual.elements(), expected.as_slice());
+                    }
+                }
+            }
+        }
     }
 }

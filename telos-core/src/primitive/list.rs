@@ -239,8 +239,24 @@ pub fn list_replace_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
         .into());
     }
 
-    let replacements = vm.heap.list(replacement).elements().to_vec();
-    vm.heap.list_mut(destination).replace_slice(start, end, replacements);
+    // Classify the replacement while the heap is immutably borrowed. Empty
+    // and singleton replacements can be copied into scalar Rust locals, so
+    // they never allocate a temporary Vec even when destination == replacement.
+    // Multi-element replacement retains the original snapshot-before-mutation
+    // rule, which is what makes self-splice well-defined.
+    match vm.heap.list(replacement).len() {
+        0 => {
+            vm.heap.list_mut(destination).replace_slice_empty(start, end);
+        }
+        1 => {
+            let value = vm.heap.list(replacement).get(0).expect("singleton replacement has element zero");
+            vm.heap.list_mut(destination).replace_slice_one(start, end, value);
+        }
+        _ => {
+            let replacements = vm.heap.list(replacement).elements().to_vec();
+            vm.heap.list_mut(destination).replace_slice(start, end, replacements);
+        }
+    }
     Ok(Value::unit())
 }
 

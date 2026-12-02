@@ -1,0 +1,213 @@
+//! Proposed source-level regression fixtures for List/Map utility work.
+//!
+//! These fixtures are parser-checked in the planning workspace. They become
+//! executable package tests only after promotion into canonical Universe source.
+
+from universe.collection.list import List
+from universe.collection.map import Map
+from universe.collection.mutable_map import MutMap
+from universe.collection.ring_buffer import RingBuffer
+from universe.collection.disjoint_set import DisjointSet
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+@test
+fn listOptionalLookupNormalizesBeforeRead() -> Unit {
+  let values = List<Int>()
+  values.append(10)
+  values.append(20)
+  values.append(30)
+
+  expectEqual(values.get(-1), Option::Some(30))
+  expectEqual(values.get(-3), Option::Some(10))
+  expect(values.get(-4).isNone, message: "negative miss")
+  expect(values.get(3).isNone, message: "positive miss")
+}
+
+@test
+fn listDirectSetUsesValidatedCanonicalIndex() -> Unit {
+  let values = List<Int>()
+  values.append(10)
+  values.append(20)
+  values.append(30)
+
+  values.at(2, put: 99)
+  expectEqual(values.get(2), Option::Some(99))
+
+  let mut raised = false
+  try {
+    values.at(-1, put: 7)
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "direct write rejects negative index")
+}
+
+@test
+fn persistentMapIdenticalReplacementPreservesSemanticValue() -> Unit {
+  let value = Object()
+  let map = Map<String, Object>()
+    .setting(value, for: "key")
+
+  let same = map.setting(value, for: "key")
+
+  // Map egal is structural. The runtime draft may additionally return the
+  // receiver/root unchanged, but physical allocation is intentionally not a
+  // source-visible assertion here.
+  expect(same === map, message: "identical replacement preserves Map value")
+  expectEqual(same.size, 1)
+}
+
+@test
+fn persistentMapReplacementPreservesFirstRepresentativeAndOrder() -> Unit {
+  let map = Map<String, Int>()
+    .setting(1, for: "a")
+    .setting(2, for: "b")
+    .setting(3, for: "a")
+
+  let it = map.iter
+  let first = it.next.unwrap
+  let second = it.next.unwrap
+
+  expectEqual(first.key, "a")
+  expectEqual(first.value, 3)
+  expectEqual(second.key, "b")
+  expectEqual(second.value, 2)
+  expect(it.next.isNone, message: "two key classes only")
+}
+
+@test
+fn mutableMapFreezePreservesEncounterOrder() -> Unit {
+  let map = MutMap<String, Int>()
+  map.insert(1, for: "a")
+  map.insert(2, for: "b")
+  map.insert(3, for: "a")
+
+  let frozen = map.freeze
+  let it = frozen.iter
+  expectEqual(it.next.unwrap.key, "a")
+  expectEqual(it.next.unwrap.key, "b")
+  expect(it.next.isNone, message: "freeze preserves key classes")
+}
+
+@test
+fn ringBufferWrapsAtBothEnds() -> Unit {
+  let ring = RingBuffer<Int>(3)
+
+  ring.pushBack(2).unwrap
+  ring.pushBack(3).unwrap
+  ring.pushFront(1).unwrap
+
+  expect(ring.isFull, message: "ring full")
+  expectEqual(ring.first, Option::Some(1))
+  expectEqual(ring.last, Option::Some(3))
+  expectEqual(ring.popFront, Option::Some(1))
+
+  ring.pushBack(4).unwrap
+  expectEqual(ring.popFront, Option::Some(2))
+  expectEqual(ring.popBack, Option::Some(4))
+  expectEqual(ring.popBack, Option::Some(3))
+  expect(ring.isEmpty, message: "ring empty")
+}
+
+@test
+fn ringBufferRejectsOverflowWithoutMutation() -> Unit {
+  let ring = RingBuffer<Int>(1)
+  ring.pushBack(7).unwrap
+
+  let overflow = ring.pushBack(8)
+  expect(overflow.isError, message: "full push rejected")
+  expectEqual(ring.size, 1)
+  expectEqual(ring.first, Option::Some(7))
+}
+
+@test
+fn disjointSetCompressesAndUnionsByComponent() -> Unit {
+  let sets = DisjointSet<String>()
+  expect(sets.add("a"), message: "new a")
+  expect(sets.add("b"), message: "new b")
+  expect(sets.add("c"), message: "new c")
+  expect(not sets.add("a"), message: "duplicate admission no-op")
+
+  expectEqual(sets.componentCount, 3)
+  expectEqual(sets.union("a", "b"), Option::Some(true))
+  expectEqual(sets.union("b", "c"), Option::Some(true))
+  expectEqual(sets.componentCount, 1)
+  expectEqual(sets.connected("a", "c"), Option::Some(true))
+  expectEqual(sets.componentSize("b"), Option::Some(3))
+}
+
+@test
+fn disjointSetReportsAbsentMembersExplicitly() -> Unit {
+  let sets = DisjointSet<Int>()
+  sets.add(1)
+
+  expect(sets.representative(2).isNone, message: "absent representative")
+  expect(sets.connected(1, 2).isNone, message: "absent connectivity")
+  expect(sets.union(1, 2).isNone, message: "absent union")
+}
+
+@test
+fn zeroCapacityRingAndNoopOperations() -> Unit {
+  let ring = RingBuffer<Int>(0)
+  let cursor = ring.iter
+  expect(ring.isFull, message: "zero capacity is full")
+  expect(ring.isEmpty, message: "zero capacity is empty")
+  expect(ring.pushBack(1).isError, message: "cannot append")
+  expect(ring.pushFront(1).isError, message: "cannot prepend")
+  expect(ring.popBack.isNone, message: "no back")
+  expect(ring.popFront.isNone, message: "no front")
+  ring.clear
+  expect(cursor.next.isNone, message: "noops preserve active cursor")
+}
+
+@test
+fn ringBufferIteratorMutationAndStickyExhaustion() -> Unit {
+  let ring = RingBuffer<Int>(2)
+  ring.pushBack(1).unwrap
+  let active = ring.iter
+  expectEqual(active.next, Option::Some(1))
+  ring.pushFront(2).unwrap
+  let mut raised = false
+  try {
+    let _ = active.next
+  } catch error {
+    raised = true
+  }
+  expect(raised, message: "mutation before observed exhaustion invalidates")
+  let cursor = ring.iter
+  expectEqual(cursor.next, Option::Some(2))
+  expectEqual(cursor.next, Option::Some(1))
+  expect(cursor.next.isNone, message: "observed exhaustion")
+  ring.clear
+  ring.pushBack(3).unwrap
+  expect(cursor.next.isNone, message: "exhaustion is sticky")
+  expectEqual(ring.capacity, 2)
+}
+
+@test
+fn ringBufferFailedInsertionPreservesActiveCursor() -> Unit {
+  let ring = RingBuffer<Int>(1)
+  ring.pushBack(7).unwrap
+  let cursor = ring.iter
+  expect(ring.pushFront(8).isError, message: "full prepend fails")
+  expectEqual(cursor.next, Option::Some(7))
+  expect(cursor.next.isNone, message: "unchanged sequence")
+}
+
+@test
+fn disjointSetRepresentativeMayChangeAfterUnion() -> Unit {
+  let sets = DisjointSet<Int>()
+  sets.add(1)
+  sets.add(2)
+  sets.add(3)
+  sets.add(4)
+  expectEqual(sets.union(2, 3), Option::Some(true))
+  expectEqual(sets.union(2, 4), Option::Some(true))
+  expectEqual(sets.representative(1), Option::Some(1))
+  expectEqual(sets.union(1, 2), Option::Some(true))
+  expectEqual(sets.representative(1), Option::Some(2))
+  expectEqual(sets.union(1, 4), Option::Some(false))
+  expectEqual(sets.componentCount, 1)
+  expectEqual(sets.size, 4)
+}

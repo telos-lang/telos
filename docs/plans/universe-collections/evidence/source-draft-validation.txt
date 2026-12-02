@@ -1,9 +1,10 @@
-plan files present: 56
-markdown files: 97
+plan files present: 68
+markdown files: 113
 probe files: 3
 scripts: 9
-markdown-links: ok (97 files)
+markdown-links: ok (113 files)
 parsed: docs/plans/universe-collections/source/benchmarks/btree_map_workloads.telos
+parsed: docs/plans/universe-collections/source/experimental/mutable_bag_live_sticky.telos
 parsed: docs/plans/universe-collections/source/experimental/mutable_btree_node.telos
 parsed: docs/plans/universe-collections/source/experimental/text_traits_v2.telos
 parsed: docs/plans/universe-collections/source/tests/btree_map_test.telos
@@ -11,33 +12,59 @@ parsed: docs/plans/universe-collections/source/tests/btree_model.telos
 parsed: docs/plans/universe-collections/source/tests/btree_model_test.telos
 parsed: docs/plans/universe-collections/source/tests/btree_structure_test.telos
 parsed: docs/plans/universe-collections/source/tests/essential_collections_test.telos
+parsed: docs/plans/universe-collections/source/tests/indexed_access_migration_test.telos
+parsed: docs/plans/universe-collections/source/tests/list_map_utility_test.telos
 parsed: docs/plans/universe-collections/source/tests/mutable_bag_version_test.telos
+parsed: docs/plans/universe-collections/source/tests/mutable_iterator_exhaustion_test.telos
 parsed: docs/plans/universe-collections/source/tests/ordered_interval_algebra_test.telos
 parsed: docs/plans/universe-collections/source/tests/persistent_vector_test.telos
+parsed: docs/plans/universe-collections/source/tests/positional_collections_test.telos
 parsed: docs/plans/universe-collections/source/tests/rope_test.telos
 parsed: docs/plans/universe-collections/source/tests/string_builder_test.telos
+parsed: docs/plans/universe-collections/source/universe/collection/array.telos
 parsed: docs/plans/universe-collections/source/universe/collection/binary_heap.telos
 parsed: docs/plans/universe-collections/source/universe/collection/bitset.telos
 parsed: docs/plans/universe-collections/source/universe/collection/btree_map.telos
 parsed: docs/plans/universe-collections/source/universe/collection/btree_order.telos
 parsed: docs/plans/universe-collections/source/universe/collection/btree_set.telos
 parsed: docs/plans/universe-collections/source/universe/collection/btree_storage.telos
+parsed: docs/plans/universe-collections/source/universe/collection/buffer.telos
+parsed: docs/plans/universe-collections/source/universe/collection/bytes.telos
 parsed: docs/plans/universe-collections/source/universe/collection/deque.telos
+parsed: docs/plans/universe-collections/source/universe/collection/disjoint_set.telos
+parsed: docs/plans/universe-collections/source/universe/collection/indexed_dict.telos
 parsed: docs/plans/universe-collections/source/universe/collection/indexed_sequence.telos
+parsed: docs/plans/universe-collections/source/universe/collection/list.telos
 parsed: docs/plans/universe-collections/source/universe/collection/mutable_bag.telos
 parsed: docs/plans/universe-collections/source/universe/collection/mutable_btree_map.telos
 parsed: docs/plans/universe-collections/source/universe/collection/ordered_interval_algebra.telos
+parsed: docs/plans/universe-collections/source/universe/collection/ordered_set.telos
 parsed: docs/plans/universe-collections/source/universe/collection/persistent_vector.telos
+parsed: docs/plans/universe-collections/source/universe/collection/ring_buffer.telos
+parsed: docs/plans/universe-collections/source/universe/collection/vector.telos
 parsed: docs/plans/universe-collections/source/universe/text/rope.telos
 parsed: docs/plans/universe-collections/source/universe/text/string_builder.telos
-source drafts parsed: 27
-source-docs: ok (27 Telos files)
+source drafts parsed: 41
+source-docs: ok (41 Telos files)
 rustfmt: docs/plans/universe-collections/source/telos-core/compiler/collection_opt.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/compiler/collection_opt_planner.rs
 rustfmt: docs/plans/universe-collections/source/telos-core/heap/dense_storage.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/heap/indexed_dict.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/heap/keyed_iter.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/heap/list.rs
 rustfmt: docs/plans/universe-collections/source/telos-core/heap/mutable_bag.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/heap/ordered_set.rs
 rustfmt: docs/plans/universe-collections/source/telos-core/heap/position_index.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/array.rs
 rustfmt: docs/plans/universe-collections/source/telos-core/primitive/dense_storage.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/list.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/map.rs
 rustfmt: docs/plans/universe-collections/source/telos-core/primitive/mutable_bag.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/ordered_hash.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/persistent_hash.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/persistent_keyed.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/persistent_order.rs
+rustfmt: docs/plans/universe-collections/source/telos-core/primitive/set.rs
 rustfmt: docs/plans/universe-collections/source/telos-core/primitive/string_join.rs
 rustfmt: docs/plans/universe-collections/source/telos-core/vm/frozen_bilateral.rs
-Rust architecture drafts formatted: 8
+Rust architecture drafts formatted: 21

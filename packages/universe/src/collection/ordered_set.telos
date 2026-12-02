@@ -146,17 +146,25 @@ native class OrderedSet<T> is Object {
 class OrderedSetIter<T> {
   mut _source: OrderedSet<T>
   mut _index: Int
-
+  mut _done: Bool
 
   init Self(_ source: OrderedSet<T>) {
     _source = source
     _index = 0
+    _done = false
   }
 
   next -> Option<T> {
+    if _done { return None }
+
     let mut value = _source.at(_index)
-    if value.isSome { _index = _index + 1 }
-    return value
+    if value.isSome {
+      _index = _index + 1
+      return value
+    }
+
+    _done = true
+    return None
   }
 }
 

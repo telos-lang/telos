@@ -22,6 +22,29 @@ Node<T>
 
 Root tree contains values before `tailOffset = size - tail.size`.
 
+## Structural identity and canonical state
+
+Use a concrete product `data` declaration with a private primary constructor
+and slot-only components, not an ordinary state-bearing class under `Value`.
+The public zero-argument `Self.call()` creates a normalized empty state. Public
+behavior must not expose the root, height or tail representation as components.
+
+For a fixed nonzero logical length n, the unique normalized tail length is
+`1 + ((n - 1) % 32)`; the promoted leaf count is `(n - 1) ~/ 32`. The root
+has minimal height, every nonfinal child fills its radix span, and every
+promoted leaf is full. Recursively these constraints determine the trie
+geometry from length alone. Therefore structurally comparing the private
+components is equivalent to comparing the logical sequence for the current
+canonical representation, independent of edit history or allocation/sharing.
+
+The VM must compare exact generic applications and the recursive sum/Option
+payloads of the trie. P6 adds that worklist comparison for retained evidence.
+Production promotion additionally requires compiler support for slot-only
+state (including projection privacy), checked generic storage retention,
+and cross-history fixtures at growth and collapse boundaries. Do not expose
+internal representation as a workaround. Any future alternate layout must
+preserve logical exactness, not merely match this physical geometry.
+
 ## Height convention
 
 - Leaf root: height 1.
@@ -67,7 +90,7 @@ offset = index % childSpan
 recurse(child,offset,height-1)
 ```
 
-C05 can strength-reduce this fixed-power arithmetic to shifts/masks where Int lowering permits.
+The root computes the span once and descent divides it by 32; recomputing the power at each level would cost O(height²) in the source baseline. C05 may strength-reduce this arithmetic to shifts/masks where Int lowering permits.
 
 ## Indexed persistent update
 
@@ -142,7 +165,8 @@ Implement internal validator:
 - size >= 0;
 - empty => no root, empty tail, height 0;
 - nonempty tail size 1..32;
-- all tree leaves except possible structural right-edge rules represent full promoted chunks;
+- all promoted leaves are full; only the rightmost branch at each level may be sparse;
+- every non-final child occupies its full radix span; a branch root has at least two children;
 - branch child count 1..32;
 - node depths match height;
 - recursive tree element count == tailOffset;

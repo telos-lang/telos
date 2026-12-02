@@ -169,18 +169,21 @@ pub fn set_iter_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhR
 #[telos_native_macros::primitive(SetIter, "next")]
 pub fn set_iter_next(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let iter = expect_set_iter(vm, receiver)?;
-    let (source, cursor, done) = {
+    let (source, cursor, cached_leaf_start, cached_leaf, done) = {
         let state = vm.heap.set_iter_mut(iter);
-        (state.source(), state.cursor(), state.is_done())
+        let (cached_leaf_start, cached_leaf) = state.cached_leaf();
+        (state.source(), state.cursor(), cached_leaf_start, cached_leaf, state.is_done())
     };
     if done {
         return Ok(vm.none_value());
     }
     let base = vm.heap.set(source).clone();
-    match persistent_keyed::next_live(&vm.heap, &base, cursor) {
-        Some((entry, next)) => {
+    match persistent_keyed::next_live_cached(&vm.heap, &base, cursor, cached_leaf_start, cached_leaf) {
+        Some((entry, next, leaf_start, leaf)) => {
             let representative = persistent_keyed::entry_key(&vm.heap, entry);
-            vm.heap.set_iter_mut(iter).advance_to(next);
+            let state = vm.heap.set_iter_mut(iter);
+            state.cache_leaf(leaf_start, leaf);
+            state.advance_to(next);
             Ok(wrap_some(vm, representative)?)
         }
         None => {

@@ -114,15 +114,28 @@ pub fn map_removing(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveRes
 pub fn map_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     let id = expect_map(vm, receiver)?;
     let base = vm.heap.map(id).clone();
-    let entries = persistent_keyed::live_entries(&vm.heap, &base);
-    let mut digest = 0i64;
-    for entry in entries {
-        let key_hash = persistent_keyed::entry_hash(&vm.heap, entry);
-        let value = persistent_keyed::entry_value(&vm.heap, entry);
-        let value_hash = hash_key(vm, value)?;
-        digest = digest.wrapping_add(persistent_keyed::entry_digest(key_hash, value_hash));
-    }
-    Ok(Value::int(digest))
+    // Keep the source rooted across user value-hash callbacks, including
+    // direct native callers. The order tree and cached leaf are immutable.
+    let depth = vm.temp_root_depth();
+    vm.push_temp_root(*receiver);
+    let result = (|| -> VmDriveResult<Value> {
+        let mut digest = 0i64;
+        let mut cursor = 0;
+        let mut leaf_start = 0;
+        let mut leaf = None;
+        while let Some((entry, next, start, cached)) = persistent_keyed::next_live_cached(&vm.heap, &base, cursor, leaf_start, leaf) {
+            let key_hash = persistent_keyed::entry_hash(&vm.heap, entry);
+            let value = persistent_keyed::entry_value(&vm.heap, entry);
+            cursor = next;
+            leaf_start = start;
+            leaf = cached;
+            let value_hash = hash_key(vm, value)?;
+            digest = digest.wrapping_add(persistent_keyed::entry_digest(key_hash, value_hash));
+        }
+        Ok(Value::int(digest))
+    })();
+    vm.truncate_temp_roots(depth);
+    result
 }
 
 /// Extracts a `MapIter` handle from a receiver value.
@@ -165,19 +178,22 @@ pub fn map_iter_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhR
 #[telos_native_macros::primitive(MapIter, "next")]
 pub fn map_iter_next(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let iter = expect_map_iter(vm, receiver)?;
-    let (source, cursor, done) = {
+    let (source, cursor, cached_leaf_start, cached_leaf, done) = {
         let state = vm.heap.map_iter_mut(iter);
-        (state.source(), state.cursor(), state.is_done())
+        let (cached_leaf_start, cached_leaf) = state.cached_leaf();
+        (state.source(), state.cursor(), cached_leaf_start, cached_leaf, state.is_done())
     };
     if done {
         return Ok(vm.none_value());
     }
     let base = vm.heap.map(source).clone();
-    match persistent_keyed::next_live(&vm.heap, &base, cursor) {
-        Some((entry, next)) => {
+    match persistent_keyed::next_live_cached(&vm.heap, &base, cursor, cached_leaf_start, cached_leaf) {
+        Some((entry, next, leaf_start, leaf)) => {
             let key = persistent_keyed::entry_key(&vm.heap, entry);
             let value = persistent_keyed::entry_value(&vm.heap, entry);
-            vm.heap.map_iter_mut(iter).advance_to(next);
+            let state = vm.heap.map_iter_mut(iter);
+            state.cache_leaf(leaf_start, leaf);
+            state.advance_to(next);
             let key_label = vm.get_or_intern("key");
             let value_label = vm.get_or_intern("value");
             let pair = finish_tuple_value(vm, Vec::new(), vec![(key_label, key), (value_label, value)])?;

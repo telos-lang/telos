@@ -109,6 +109,29 @@ mod tests {
     }
 
     #[test]
+    fn estimated_heap_bytes_include_boxed_hash_nodes_and_payloads() {
+        let mut heap = Heap::new();
+        let slot_bytes = std::mem::size_of::<Object>() as u64;
+        let node_bytes = std::mem::size_of::<PersistentHashNode>() as u64;
+        let leaf = heap.alloc_persistent_hash_node(PersistentHashNode::new_leaf(1, Value::int(1), Value::int(2)));
+        assert_eq!(heap.live_estimated_bytes(), slot_bytes + node_bytes);
+
+        let entries = vec![(Value::int(3), Value::int(4)); 64].into_boxed_slice();
+        let collision_bytes = std::mem::size_of_val(entries.as_ref()) as u64;
+        let collision = heap.alloc_persistent_hash_node(PersistentHashNode::new_collision(2, entries));
+        let children = Box::new([leaf, collision]);
+        let branch_bytes = std::mem::size_of_val(children.as_ref()) as u64;
+        let branch = heap.alloc_persistent_hash_node(PersistentHashNode::new_branch(3, children));
+        let total = 3 * (slot_bytes + node_bytes) + collision_bytes + branch_bytes;
+        assert_eq!(heap.live_estimated_bytes(), total);
+        assert_eq!(heap.refresh_live_estimated_bytes(), total);
+        heap.collect(&[branch]);
+        assert_eq!(heap.live_estimated_bytes(), total);
+        heap.collect(&[leaf]);
+        assert_eq!(heap.live_estimated_bytes(), slot_bytes + node_bytes);
+    }
+
+    #[test]
     fn persistent_node_allocation_and_accessors() {
         let mut heap = Heap::new();
 

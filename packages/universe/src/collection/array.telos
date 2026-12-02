@@ -20,12 +20,12 @@ native class Array<T> is Object {
 
   size -> Int = self.rawLength
 
-  first -> Option<T | None> {
+  first -> Option<T> {
     if self.size == 0 { return None }
     return Some(self.at(0))
   }
 
-  last -> Option<T | None> {
+  last -> Option<T> {
     if self.size == 0 { return None }
     return Some(self.at(self.size - 1))
   }
@@ -44,30 +44,23 @@ native class Array<T> is Object {
     )
   }
 
-  at(_ i: Int) -> T | None {
+  /// Reads a canonical zero-based index.
+  at(_ i: Int) -> T {
+    if i < 0 or i >= self.size { throw IndexError("Array index out of range") }
     return self.rawAt(i)
   }
 
   get(_ index: Int) -> Option<T> {
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
+    let len = self.size
     let mut i = index
     if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return Some(raw)
-    }
-    return None
+    if i < 0 or i >= len { return None }
+    return Some(self.rawAt(i))
   }
 
   [_ index: Int] -> T {
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
-    let mut i = index
-    if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return raw
-    }
-    throw IndexError("Array index out of range")
+    if index < 0 or index >= self.size { throw IndexError("Array index out of range") }
+    return self.rawAt(index)
   }
 
   [_ index: Int, default: T] -> T {
@@ -82,22 +75,17 @@ native class Array<T> is Object {
   }
 
   get(_ index: Int, orElse: (Int) -> T) -> T {
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
+    let len = self.size
     let mut i = index
     if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return raw
-    }
-    return orElse.call(index)
+    if i < 0 or i >= len { return orElse.call(index) }
+    return self.rawAt(i)
   }
 
   /// Replaces the element at `i` and returns the array.
   at(_ i: Int, put: T) -> Array<T> {
-    let mut len = self.size
-    let mut norm = i
-    if norm < 0 { norm = len + norm }
-    if norm < 0 or norm >= len {
+    let len = self.size
+    if i < 0 or i >= len {
       throw IndexError("Expected an in-range index, got an out-of-range Number")
     }
     self.rawSet(i, put)

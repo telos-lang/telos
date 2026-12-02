@@ -1,25 +1,22 @@
 # Persistent runtime-sized vector
 
-## Naming problem
+## Confirmed core collection
 
 The existing `Vector<T,N>` is an immutable sequence whose exact static extent is part of the type. That is valuable and should remain unchanged.
 
 A runtime-sized persistent indexed sequence therefore needs a distinct name.
 
-Working names:
-
-- `PersistentVector<T>` — clearest semantics, somewhat long;
-- `PVector<T>` — concise but less descriptive;
-- `TrieVector<T>` — exposes representation too strongly.
-
-Use `PersistentVector<T>` in planning until naming is ratified.
+The user explicitly confirmed `PersistentVector<T>` as a core Universe
+collection, even where its functionality overlaps Array or Vector. Its defining
+contract is persistent structural editing of runtime-sized sequences, not
+immutability alone. Representation and production integration remain proposals.
 
 ## Role
 
 A persistent runtime-sized sequence with:
 
-- O(1)-ish indexed lookup/update (`O(log_32 n)`);
-- amortized O(1) append;
+- indexed lookup/update in O(log₃₂ n), constant for tail access;
+- O(1) bounded tail append; O(log₃₂ n) worst-case promotion (do not promise asymptotic amortized O(1) for fixed fanout without a stronger proof);
 - structural sharing;
 - efficient iteration;
 - mutable/transient builder for bulk construction.
@@ -29,7 +26,7 @@ A persistent runtime-sized sequence with:
 Current families:
 
 - `List<T>` — runtime-sized mutable identity;
-- `Array<T>` — fixed-size mutable identity;
+- `Array<T>` — fixed runtime extent; ordinary runtime materialization permits element replacement, static materialization is frozen;
 - `Vector<T,N>` — immutable exact static extent;
 - `Slice<T>` — read-only contiguous view;
 - no runtime-sized persistent indexed sequence.
@@ -61,6 +58,26 @@ MutPersistentVector<T>
   popLast
   freeze
 ```
+
+## Semantic contract (proposed)
+
+- Persistence is shallow: old vectors retain element references/values and order;
+  mutable payloads are not recursively frozen.
+- `get` normalizes negative indexes once; direct `[]` rejects negative indexes.
+  The functional `setting` draft currently normalizes negatives as an explicit
+  proposal; mutable `set` requires canonical indexes under D031.
+- No key representatives or retained Hash/Ord witnesses are needed for ordinary
+  indexing. Do not infer semantic Eq/Hash conformance from the trie layout.
+  Any equality/egal conformance must compare logical elements, not tree shape;
+  conditional Hash is deferred pending the evidence and Value identity design.
+- Immutable iterators retain the original vector; exhaustion is sticky. Mutable
+  peer fail-fast policy remains subject to R003. Identical replacement, empty
+  pop and empty clear are no-ops; invalid set fails without changing version.
+- Freeze/thaw isolate sequence edits, not payload identity. Correctness-first
+  wrapper freeze and thaw are O(1); later transient freeze may copy.
+- Static evaluation is a later capability: runtime size is not a static type
+  parameter; only admitted static values and portable frozen storage may be
+  materialized. Mutable identity is not embedded as frozen persistent state.
 
 ## Representation
 
@@ -175,7 +192,7 @@ Do not make ordinary `Vector<T,N>` construction silently erase N.
 
 - every size around 0/1/31/32/33/1023/1024/1025;
 - append/update/pop historical versions;
-- negative-index policy if adopted;
+- negative optional lookup, strict direct subscript and mutable set, and proposed functional setting normalization;
 - iteration equals List model;
 - GC with object values;
 - freeze/thaw isolation;

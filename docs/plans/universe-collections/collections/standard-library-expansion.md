@@ -13,11 +13,11 @@ Already present or actively planned:
 ### General sequences
 
 - List<T> — mutable growable contiguous sequence;
-- Array<T> — mutable fixed-length contiguous sequence;
+- Array<T> — fixed runtime extent, element-mutable in ordinary runtime materialization and frozen when materialized from static evaluation;
 - Vector<T,N> — immutable static-extent sequence;
 - Slice<T> — read-only contiguous view;
 - Buffer<T> — bounded mutable construction sequence;
-- PersistentVector<T> — planned runtime-sized persistent indexed sequence;
+- PersistentVector<T> — confirmed core Universe type, runtime-sized persistent indexed sequence (implementation planned);
 - Deque<T> — planned dynamic double-ended sequence;
 - PersistentDeque<T> — later persistent double-ended sequence.
 
@@ -112,7 +112,7 @@ Do not make ordinary push silently overwrite.
 
 Iteration should be fail-fast because the new type owns its semantics and structural mutation changes logical order.
 
-Escalate to generic circular native storage only after source/Buffer measurement.
+Escalate to generic circular native storage only after source/Buffer measurement. See [RingBuffer contract](ring-buffer.md) for invariants, no-op and iterator behavior.
 
 ### BinaryHeap<T |= Ord>
 
@@ -153,7 +153,7 @@ Recommended default: stable FIFO among equal priorities using monotonic serial.
 
 That gives scheduler-friendly semantics rather than exposing BinaryHeap's unspecified equal-element order.
 
-Source implementation should reuse BinaryHeap.
+Source implementation should reuse a comparison-parameterized private heap kernel. See [PriorityQueue contract](priority-queue.md) for retained priority evidence and the shared failure-atomic heap blocker.
 
 ### BitSet
 
@@ -238,7 +238,7 @@ Candidate bound:
 where K <: Object
 ```
 
-Key hash uses final Object identityHash; equivalence uses ===.
+Key hash would use a final Object identityHash; equivalence uses ===. The current Object source does not expose identityHash. See [feasibility audit](../analysis/identity-and-enum-collections.md); do not substitute ordinary hash.
 
 Benefits:
 
@@ -269,7 +269,7 @@ Semantic prerequisites:
 - canonical dense ordinal or compiler-generated case-index table;
 - behavior-independent indexing.
 
-Do not use reflection display order as an accidental index.
+Do not use reflection display order as an accidental index. Enum alone is not a finite dense domain; see [feasibility audit](../analysis/identity-and-enum-collections.md).
 
 Benefits:
 
@@ -324,9 +324,9 @@ Operations:
 ```text
 add(value) -> Bool
 contains(value)
-find(value) -> Option<T>
-union(a,b) -> Bool
-connected(a,b) -> Bool
+representative(value) -> Option<T>
+union(a,b) -> Option<Bool>
+connected(a,b) -> Option<Bool>
 componentSize(value) -> Option<Int>
 componentCount
 size
@@ -334,7 +334,7 @@ size
 
 Use path compression + union-by-size/rank in Telos source.
 
-Hash evidence lifetime follows Map.
+Hash evidence lifetime follows Map. See [DisjointSet contract](disjoint-set.md) for representative semantics and the required failure-atomic admission mechanism.
 
 ### SlotMap / GenerationalArena
 

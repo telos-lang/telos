@@ -40,6 +40,8 @@ Read `source/README.md` first.
 - `binary_heap.telos` — stable-order heap, O(n) heapify, push/pop/replaceTop/pushPop;
 - `deque.telos` — two-List source baseline;
 - `bitset.telos` — compact word set plus source set algebra;
+- `ring_buffer.telos` — bounded circular Buffer-backed deque/control implementation;
+- `disjoint_set.telos` — source union-find over MutMap + dense Lists;
 - `persistent_vector.telos` — persistent + correctness-first mutable peers, O(n) leaf cursor, freeze/thaw;
 - `mutable_bag.telos` — drop-in fail-fast iterator/version replacement draft;
 - `source/universe/text/rope.telos` — persistent UTF-8 Rope;
@@ -55,6 +57,9 @@ Read `source/README.md` first.
 - `source/telos-core/heap/mutable_bag.rs` + `primitive/mutable_bag.rs` — R005 versioned MutableBag alternative drafts;
 - `source/experimental/mutable_bag_live_sticky.telos` — current-spec live MutableBag with only sticky-exhaustion repair;
 - `source/universe/collection/{list,buffer,indexed_dict,ordered_set}.telos` — minimal sticky-exhaustion replacement drafts;
+- `source/telos-core/{heap/keyed_iter.rs,primitive/{ordered_hash,persistent_hash,persistent_keyed,persistent_order,map,set}.rs}` — Map/Set mechanical fast-path drafts;
+- `architecture/implementation/hash-map-performance.md` — persistent/mutable hash-map optimization sequence;
+- `architecture/implementation/hash-evidence-runtime.md` — R006 stable key-evidence gate;
 - `source/telos-core/primitive/string_join.rs` — strict two-pass rawJoin replacement;
 - `architecture/implementation/list-splice-lowering.md` — List compiler scalarization;
 - `architecture/implementation/string-builder.md` — String construction;
@@ -111,7 +116,8 @@ Priority order:
 5. iterator devirtualization/cursor scalarization only after cursor semantics are aligned;
 6. StringBuilder/string-build regions;
 7. RangeMap stable-order migration/invariant validator;
-8. snapshot-iterator work only if measured.
+8. Map/Set allocation-free bucket/collision scans + persistent-order leaf cursor; then measure tombstone/churn compaction;
+9. snapshot-iterator work only if measured.
 
 ### Rope
 
@@ -128,6 +134,7 @@ Requires C02 storage. The source draft now has persistent append/update/pop/root
 Escalate rather than improvise when:
 
 - stable ordering cannot be expressed without semantic change;
+- cached hash/key-class state would be queried using incompatible latest-world Hash/KeyEq behavior (R006);
 - persistent storage needs a new ownership rule;
 - optimization bypasses DispatchWorld/evidence compatibility;
 - native primitive starts knowing about medians/splits/rotations/trie paths/rope policy;
@@ -171,6 +178,7 @@ Runtime/compiler may own reusable:
 - `architecture/language-assistance.md`
 - `architecture/compiler-vm-assistance.md`
 - `collections/roadmap.md`
+- `collections/standard-library-expansion.md`
 - `source/README.md`
 - active checkpoint file.
 

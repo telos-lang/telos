@@ -9,6 +9,7 @@ pub mod buffer;
 pub mod bytes;
 pub mod char;
 pub mod class;
+pub mod dense_storage;
 pub mod error;
 pub mod family;
 pub mod fiber;
@@ -641,6 +642,7 @@ pub(crate) fn is_mutable_collection_key(vm: &VM, value: &Value) -> bool {
             crate::heap::Object::List(_)
                 | crate::heap::Object::Array(_)
                 | crate::heap::Object::Buffer(_)
+                | crate::heap::Object::BoundedStorage(_)
                 | crate::heap::Object::Slice(_)
                 | crate::heap::Object::MutMap(_)
                 | crate::heap::Object::MutSet(_)

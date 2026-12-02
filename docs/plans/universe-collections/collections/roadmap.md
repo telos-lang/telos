@@ -76,11 +76,7 @@ Purpose:
 - test List indexed-loop optimization;
 - validate source heapify/sift performance without tree allocation complexity.
 
-Next additions:
-
-- O(n) bottom-up heapify;
-- pushPop;
-- benchmark direct/frozen ordering dispatch.
+The source draft now includes O(n) bottom-up heapify and `pushPop` in addition to push/pop/replaceTop. Remaining work is measurement of frozen-order dispatch and optional sorted-drain utilities; no native heap policy is planned.
 
 ### Deque<T>
 
@@ -97,16 +93,36 @@ Escalation sequence:
 
 ### BitSet
 
-Parser-valid List<Int>-word source draft exists.
+Parser-valid List<Int>-word source draft exists with union/intersection/difference/xor plus subset/disjoint relations.
 
-Next source work:
+Remaining source work:
 
-- union / intersection / difference / xor;
-- subset/disjoint relations;
-- member iterator;
-- optional immutable peer.
+- ascending member iterator / next-set-bit helpers;
+- optional immutable peer;
+- bulk construction polish.
 
 Only general Int operations such as popcount/trailing-zero count are candidates for lower-level assistance, and only if broadly useful.
+
+### RingBuffer<T>
+
+A parser-valid bounded circular sequence draft now exists over preinitialized `Buffer<Option<T>>`.
+
+Purpose:
+
+- streaming/scheduler FIFO workloads;
+- O(1) endpoint operations with fixed capacity;
+- validate bounded indexed storage and compiler proven-index lowering;
+- provide the control implementation before any generic circular native storage.
+
+### DisjointSet<T |= Hash>
+
+A parser-valid union-find draft now exists over `MutMap<T, Int>` plus dense Lists using union-by-size and path compression.
+
+Purpose:
+
+- broadly useful graph/compiler utility;
+- stress mutable hash lookup and tight indexed mutation;
+- validate that source algorithms can become competitive through general collection optimization rather than native policy.
 
 ## Tier C — text construction and large persistent text
 
@@ -238,6 +254,10 @@ Bag/Bijection and some native persistent hash collections use callback-free snap
 Keep that simple design until profiling demonstrates material allocation cost.
 
 If needed, add one generic persistent-hash cursor substrate rather than collection-specific `rawNext` primitives.
+
+## Wider standard-library expansion
+
+See [standard-library-expansion.md](standard-library-expansion.md) for the dependency-ranked plan covering MultiMap/SetMultiMap, identity-keyed and finite-enum collections, PriorityQueue, IntervalSet, views, ordering/sequence algorithms, chunks/windows/scan/intersperse adapters, and explicit non-additions such as duplicate Queue/Stack storage classes.
 
 ## Priority rule
 

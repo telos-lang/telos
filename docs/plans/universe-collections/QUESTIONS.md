@@ -23,6 +23,22 @@ Remaining questions are ratification/integration details:
 
 See `architecture/implementation/ordered-evidence-runtime.md` and `frozen-bilateral.md`.
 
+## Q1A — ratify the lifetime/capture semantics of Hash/key evidence
+
+Hash-keyed collections retain cached key hashes and key classes across operations, while ordinary behavior publication can change live `hash`/equality implementations. R006 requires the runtime to preserve the canonical admitted key witness rather than combining historical buckets with incompatible latest-world callbacks.
+
+Resolve:
+
+- whether retained key evidence is an explicit runtime value or recovered from exact conformance metadata;
+- how Hash chooses/proves its Eq versus KeyEq companion;
+- how numeric SameValueZero is represented in the same evidence model;
+- how Map/Set/MutMap/MutSet freeze/thaw preserves evidence lineage;
+- artifact/readmission representation;
+- whether publication rejects incompatible Hash changes or version-splits retained evidence worlds;
+- whether Map's conditional Hash conformance retains mapped-value Hash evidence for its own lifetime.
+
+See `architecture/implementation/hash-evidence-runtime.md`.
+
 ## Q2 — which existing heap representation should own FrozenStorage?
 
 C02 source semantics are established, but runtime representation is still open:

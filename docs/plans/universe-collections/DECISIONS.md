@@ -129,7 +129,7 @@ No Rope-specific heap object, rotation primitive, join opcode, or native tree al
 
 The existing `Vector<T,N>` keeps exact static extent as part of its type identity.
 
-A runtime-sized persistent indexed sequence is a distinct collection family (working name `PersistentVector<T>`) and may reuse C02 dense storage without erasing or weakening `Vector<T,N>` semantics.
+`PersistentVector<T>` is explicitly user-confirmed as a core Universe collection, despite acceptable overlap with Array and Vector. It may reuse C02 dense storage without erasing or weakening `Vector<T,N>` semantics. Array has fixed runtime extent and can materialize frozen from static evaluation; PersistentVector is justified by persistent structural editing, not merely immutability.
 
 ### D022 — no user-visible unchecked indexed access
 
@@ -261,6 +261,41 @@ The planning source/runtime/versioning drafts are **proposal artifacts only** un
 `Buffer` is not part of R005: its specification explicitly requires each `next` to observe the current initialized prefix, so Buffer iteration remains live.
 
 `List` currently delegates to the base iterator laws without defining mutation behavior; do not infer fail-fast semantics for List without a separate specification decision.
+
+### R006 — lifetime of Hash / canonical key-equivalence evidence
+
+Hash-keyed collections cache canonical key hashes and retain key-equivalence classes across future operations. The authoritative `Hash` contract describes one inseparable lawful key witness, while the current runtime performs nonnumeric `hash`/equality lookup sends through the latest DispatchWorld.
+
+A collection built under world W1 therefore cannot lawfully keep W1 cached hashes while an incompatible W2 supplies the lookup relation. This is a persistent-proof dependency under WORLD-PROOF-STABLE, analogous to R001 for ordered topology.
+
+Preferred direction: derive a retained canonical key-evidence capability from admitted `Hash<K>` evidence, preserving query admission, hash and the effective Eq/KeyEq (or numeric SameValueZero) relation under one compatible world/evidence lineage. Persistent/mutable conversion preserves the same evidence; it must not copy historical cached hashes while reacquiring unrelated latest-world key behavior.
+
+See `architecture/implementation/hash-evidence-runtime.md`.
+
+Before production optimization may cache final Map/Set digests, devirtualize key callbacks, or statically prehash user-defined keys, R006 must be closed either by explicit retained evidence or by a publication-compatibility mechanism proving the same semantic effect.
+
+Mechanical allocation improvements that do not alter which key callbacks/evidence are used may proceed independently.
+
+## Ratified structural observation dependency — 2026-12-01
+
+COLL007.P10 and matching-completion C3 share the authoritative product
+observation contract:
+
+- [Decomposition and witness privacy](../../spec/lang/product/decomposition-and-reflection.md).
+- [Exact-case logical slot authority](../../spec/lang/product/behavior.md).
+- [Projected variant candidate sets](../../spec/lang/product/sums-and-variants.md).
+- [Symbolic structural reflection](../../spec/lang/reflection/structural.md).
+
+Reuse canonical structural identity and projection/specialization evidence in
+the semantic checker, static evaluator, coverage presentation and runtime
+lowering. Retain DataComponentId and VariantFieldId separately; a common
+reference wrapper is permitted. No synthesized hidden getter, constructor
+call, fabricated type or hidden-selector workaround is admissible.
+
+The specification gate for nominal product syntax is closed. This does not
+certify the compiler implementation, checked storage specialization, nested
+Option representation, or PersistentVector promotion. Coordinate matching C3
+rather than creating a competing parser/semantic pipeline.
 
 ## Experimental hypotheses
 

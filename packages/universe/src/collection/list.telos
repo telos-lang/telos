@@ -47,19 +47,20 @@ native class List<T> is Object {
   /// Returns a fresh iterator over the list's current elements.
   iter -> ListIter<T> = ListIter(self)
 
+  /// Reads a canonical zero-based index; use get for optional negative lookup.
   at(_ i: Int) -> T {
+    if i < 0 or i >= self.size {
+      throw IndexError("List index out of range")
+    }
     return self.rawAt(i)
   }
 
   get(_ index: Int) -> Option<T> {
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
+    let len = self.size
     let mut i = index
     if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return Some(raw)
-    }
-    return None
+    if i < 0 or i >= len { return None }
+    return Some(self.rawAt(i))
   }
 
   private sliceByRange(_ range: Range) -> List<T> {
@@ -86,13 +87,9 @@ native class List<T> is Object {
     if Range.hasInstance(index) {
       return self.sliceByRange(index)
     }
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
-    let mut i = index
-    if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return raw
-    }
+    let raw = self.rawAt(index)
+    let len = self.size
+    if index >= 0 and index < len { return raw }
     throw IndexError("List index out of range")
   }
 
@@ -108,14 +105,11 @@ native class List<T> is Object {
   }
 
   get(_ index: Int, orElse: (Int) -> T) -> T {
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
+    let len = self.size
     let mut i = index
     if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return raw
-    }
-    return orElse.call(index)
+    if i < 0 or i >= len { return orElse.call(index) }
+    return self.rawAt(i)
   }
 
   append(_ value: T) -> Unit {
@@ -247,10 +241,8 @@ native class List<T> is Object {
 
   /// Replaces the element at `i` and returns the list.
   at(_ i: Int, put: T) -> Self {
-    let mut len = self.size
-    let mut norm = i
-    if norm < 0 { norm = len + norm }
-    if norm < 0 or norm >= len {
+    let len = self.size
+    if i < 0 or i >= len {
       throw IndexError("Expected an in-range index, got an out-of-range Number")
     }
     self.rawSet(i, put)
@@ -313,19 +305,25 @@ native class List<T> is Object {
 class ListIter<T> {
   mut _values: List<T>
   mut _index: Int
+  mut _done: Bool
 
   init Self(_ values: List<T>) {
     _values = values
     _index = 0
+    _done = false
   }
 
   next -> Option<T> {
+    if _done { return None }
+
     if _index < _values.size {
       let mut value = _values[_index]
       _index = _index + 1
       return Some(value)
     }
-    None
+
+    _done = true
+    return None
   }
 }
 

@@ -67,13 +67,16 @@ fn array_element_read_and_subscript() {
     assert_eq!(send1(&mut vm, arr, "[_]", Value::int(1)).as_int(), Some(20));
     assert_eq!(send1(&mut vm, arr, "[_]", Value::int(2)).as_int(), Some(30));
 
-    // Negative indexing
-    assert_eq!(send1(&mut vm, arr, "[_]", Value::int(-1)).as_int(), Some(30));
-    assert_eq!(send1(&mut vm, arr, "[_]", Value::int(-2)).as_int(), Some(20));
-
-    // Out of bounds raw/at returns None
-    let oob = send1(&mut vm, arr, "at(_)", Value::int(3));
-    assert!(is_none(oob));
+    // Optional lookup normalizes negative indexes; direct indexing is strict.
+    assert_eq!(send1(&mut vm, arr, "get(_)", Value::int(-1)), Value::int(30).wrap_some().unwrap());
+    assert_eq!(send1(&mut vm, arr, "get(_)", Value::int(-2)), Value::int(20).wrap_some().unwrap());
+    assert!(send1(&mut vm, arr, "get(_)", Value::int(3)).is_none());
+    for selector in ["at(_)", "[_]"] {
+        let symbol = vm.get_or_intern(selector);
+        for index in [-1, 3] {
+            assert!(vm.send_dynamic(arr, symbol, &[Value::int(index)]).is_err());
+        }
+    }
 }
 
 #[test]
@@ -313,4 +316,46 @@ let a = <String>[s]
     // Verify Array and String are both still alive
     assert!(matches!(vm.heap.get(a_ref), Object::Array(_)));
     assert!(matches!(vm.heap.get(str_ref), Object::Str(_)));
+}
+
+#[test]
+fn array_and_bytes_direct_access_rejects_misses_without_mutation() {
+    let source = r#"
+let array = <Int>[10, 20]
+let values: List<Int> = [1, 2, 255]
+let bytes = Bytes.fromList(values)
+let arrayLast = array.get(-1).unwrap
+let bytesLast = bytes.get(-1).unwrap
+let arrayMissing = array.get(-3).isNone
+let bytesMissing = bytes.get(3).isNone
+let mut rejected = 0
+try { let _ = array.at(-1) } catch error { rejected = rejected + 1 }
+try { let _ = array[2] } catch error { rejected = rejected + 1 }
+try { array.at(-1, put: 99) } catch error { rejected = rejected + 1 }
+try { array[-1] = 99 } catch error { rejected = rejected + 1 }
+try { let _ = bytes.at(3) } catch error { rejected = rejected + 1 }
+try { let _ = bytes[-1] } catch error { rejected = rejected + 1 }
+try { bytes.set(-1, 0) } catch error { rejected = rejected + 1 }
+try { bytes[-1] = 0 } catch error { rejected = rejected + 1 }
+let arrayUnchanged = array.at(1)
+let bytesUnchanged = bytes.at(2)
+let mut calls = 0
+let present = bytes.get(-1, orElse: |index| { calls = calls + 1; index })
+let absent = bytes.get(-4, orElse: |index| { calls = calls + 1; index })
+"#;
+    let (vm, module) = super::vm_support::run_inline(source).expect("strict Array and Bytes indexing");
+    for (name, expected) in [
+        ("arrayLast", Value::int(20)),
+        ("bytesLast", Value::int(255)),
+        ("arrayMissing", Value::bool(true)),
+        ("bytesMissing", Value::bool(true)),
+        ("rejected", Value::int(8)),
+        ("arrayUnchanged", Value::int(20)),
+        ("bytesUnchanged", Value::int(255)),
+        ("present", Value::int(255)),
+        ("absent", Value::int(-4)),
+        ("calls", Value::int(1)),
+    ] {
+        assert_eq!(global(&vm, module, name), expected, "{name}");
+    }
 }

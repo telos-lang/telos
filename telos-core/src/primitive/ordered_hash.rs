@@ -52,13 +52,23 @@ impl KeyedCollectionKind {
         }
     }
 
-    fn candidate_slots(self, vm: &VM, id: ObjRef, bucket: i64) -> Vec<usize> {
+    fn candidate_count(self, vm: &VM, id: ObjRef, bucket: i64) -> usize {
         match self {
-            Self::MutMap => vm.heap.mut_map(id).bucket(bucket).to_vec(),
-            Self::MutSet => vm.heap.mut_set(id).bucket(bucket).to_vec(),
-            Self::MutableBag => vm.heap.mutable_bag(id).bucket(bucket).to_vec(),
-            Self::IndexedDict => vm.heap.indexed_dict(id).bucket(bucket).to_vec(),
-            Self::OrderedSet => vm.heap.ordered_set(id).bucket(bucket).to_vec(),
+            Self::MutMap => vm.heap.mut_map(id).bucket(bucket).len(),
+            Self::MutSet => vm.heap.mut_set(id).bucket(bucket).len(),
+            Self::MutableBag => vm.heap.mutable_bag(id).bucket(bucket).len(),
+            Self::IndexedDict => vm.heap.indexed_dict(id).bucket(bucket).len(),
+            Self::OrderedSet => vm.heap.ordered_set(id).bucket(bucket).len(),
+        }
+    }
+
+    fn candidate_slot(self, vm: &VM, id: ObjRef, bucket: i64, index: usize) -> Option<usize> {
+        match self {
+            Self::MutMap => vm.heap.mut_map(id).bucket(bucket).get(index).copied(),
+            Self::MutSet => vm.heap.mut_set(id).bucket(bucket).get(index).copied(),
+            Self::MutableBag => vm.heap.mutable_bag(id).bucket(bucket).get(index).copied(),
+            Self::IndexedDict => vm.heap.indexed_dict(id).bucket(bucket).get(index).copied(),
+            Self::OrderedSet => vm.heap.ordered_set(id).bucket(bucket).get(index).copied(),
         }
     }
 }
@@ -100,16 +110,26 @@ pub(crate) fn keys_equal(vm: &mut VM, candidate: Value, query: Value) -> crate::
 
 /// Locates `key`, returning its Telos hash bucket and matching ordered slot.
 ///
-/// Hash and equality are Telos sends. Candidate values and slot lists are
-/// copied out before any callback, so no heap borrow crosses a re-entrant VM
+/// Hash and equality are Telos sends. Individual candidate slots and values are
+/// copied out before each callback, so no heap borrow crosses a re-entrant VM
 /// call. Hash collisions are disambiguated with Telos `==`; numeric values
 /// retain the runtime's SameValueZero fast path.
 pub(super) fn locate_key(vm: &mut VM, id: ObjRef, key: Value, kind: KeyedCollectionKind) -> crate::error::VmDriveResult<(i64, Option<usize>)> {
     let bucket = with_reentrant_send(vm, id, kind, |vm| hash_key(vm, key))?;
-    let candidates = kind.candidate_slots(vm, id, bucket);
+    let candidate_count = kind.candidate_count(vm, id, bucket);
     let numeric_key = is_numeric_key(vm, key);
 
-    for slot in candidates {
+    // Copy only one numeric slot out of the bucket at a time. Structural
+    // mutation is forbidden while hash/== callbacks run, and no user code runs
+    // between callbacks, so the bucket's shape is stable for this lookup.
+    // This avoids allocating a Vec<usize> snapshot on every lookup.
+    let mut candidate_index = 0usize;
+    while candidate_index < candidate_count {
+        let Some(slot) = kind.candidate_slot(vm, id, bucket, candidate_index) else {
+            return Err(crate::error::RuntimeError::Internal("guarded hash bucket changed during lookup".into()).into());
+        };
+        candidate_index += 1;
+
         let Some(candidate_key) = kind.candidate_key(vm, id, slot) else {
             continue;
         };

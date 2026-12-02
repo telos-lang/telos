@@ -155,3 +155,81 @@ fn exhaustedMutablePersistentVectorIteratorStaysExhausted() -> Unit {
   mutable.append(2)
   expect(cursor.next.isNone, message: "exhaustion remains terminal")
 }
+
+@test
+fn persistentVectorDirectIndexesRejectNegative() -> Unit {
+  let vector = PersistentVector<Int>().appending(10)
+  let mutable = vector.thaw
+  let cursor = mutable.iter
+  let mut readFailed = false
+  let mut writeFailed = false
+  try {
+    let _ = vector[-1]
+  } catch error {
+    readFailed = true
+  }
+  try {
+    mutable.set(20, at: -1)
+  } catch error {
+    writeFailed = true
+  }
+  expect(readFailed, message: "direct read rejects negative index")
+  expect(writeFailed, message: "direct set rejects negative index")
+  expectEqual(cursor.next, Option::Some(10))
+  expectEqual(vector.get(-1), Option::Some(10))
+}
+
+@test
+fn persistentVectorSecondRootGrowthAndCollapse() -> Unit {
+  let mut vector = PersistentVector<Int>()
+  let mut i = 0
+  while i < 32801 {
+    vector = vector.appending(i)
+    i = i + 1
+  }
+  vector.validateInvariants
+  expectEqual(vector[32767], 32767)
+  expectEqual(vector[32768], 32768)
+  expectEqual(vector[32800], 32800)
+  let original = vector
+  vector = vector.removingLast
+  vector.validateInvariants
+  expectEqual(vector.last, Option::Some(32799))
+  expectEqual(original.last, Option::Some(32800))
+}
+
+@test
+fn persistentVectorExactnessDoesNotDependOnEditHistory() -> Unit {
+  let mut direct = PersistentVector<Int>()
+  let mut other = PersistentVector<Int>()
+  let mut i = 0
+  while i < 1057 {
+    direct = direct.appending(i)
+    other = other.appending(i)
+    if i == 0 or i == 30 or i == 31 or i == 32 or i == 1023 or i == 1024 or i == 1055 or i == 1056 {
+      expect(direct === other, message: "independent canonical states")
+      let restored = other.appending(-1).removingLast
+      expect(restored === direct, message: "append/pop restores exact value")
+      let replaced = other.setting(-1, at: 0).setting(0, at: 0)
+      expect(replaced === direct, message: "replacement history is unobservable")
+    }
+    i = i + 1
+  }
+  expect(PersistentVector<Int>() === PersistentVector<Int>(), message: "empty canonical value")
+  expect(not (PersistentVector<Int>() === PersistentVector<String>()), message: "empty values retain type arguments")
+  let changed = direct.setting(-1, at: 1024)
+  expect(not (direct === changed), message: "changed element distinguishes values")
+}
+
+@test
+fn persistentVectorExactnessStopsAtObjectPayloadIdentity() -> Unit {
+  let shared = List<Int>()
+  let separate = List<Int>()
+  let a = PersistentVector<List<Int>>().appending(shared)
+  let b = PersistentVector<List<Int>>().appending(shared)
+  let c = PersistentVector<List<Int>>().appending(separate)
+  expect(a === b, message: "same mutable component")
+  expect(not (a === c), message: "distinct mutable component")
+  shared.append(7)
+  expect(a === b, message: "payload mutation does not change object identity")
+}

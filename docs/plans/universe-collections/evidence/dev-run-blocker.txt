@@ -13,3 +13,5 @@ All three research probes fail before probe source executes:
 Observed exit code: `65`.
 
 This is active callable/Family work in the checkout, not a BTreeMap or probe defect. The planning program must not repair it. Re-run `../scripts/run-source-probes.sh` after that work stabilizes.
+
+Refresh at d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8: all three probes still exit 65, now because the available binary has no registered native descriptor for Family.restrict(). See source-probes-latest.txt.

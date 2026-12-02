@@ -170,17 +170,25 @@ native class IndexedDict<K, V> is Object {
 class IndexedDictIter<K, V> {
   mut _source: IndexedDict<K, V>
   mut _index: Int
-
+  mut _done: Bool
 
   init Self(_ source: IndexedDict<K, V>) {
     _source = source
     _index = 0
+    _done = false
   }
 
   next -> Option<(key: K, value: V)> {
+    if _done { return None }
+
     let mut entry = _source.entryAt(_index)
-    if entry.isSome { _index = _index + 1 }
-    return entry
+    if entry.isSome {
+      _index = _index + 1
+      return entry
+    }
+
+    _done = true
+    return None
   }
 }
 

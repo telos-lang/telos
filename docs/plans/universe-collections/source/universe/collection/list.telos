@@ -48,8 +48,16 @@ native class List<T> is Object {
   /// Returns a fresh iterator over the list's current elements.
   iter -> ListIter<T> = ListIter(self)
 
-  at(_ i: Int) -> T {
-    return self.rawAt(i)
+  /// Returns the value at a direct zero-based index.
+  ///
+  /// Unlike optional `get`, direct access does not normalize negative
+  /// indexes. Invalid direct indexes raise before reaching the total rawAt ABI.
+  at(_ index: Int) -> T {
+    let n = size
+    if index < 0 or index >= n {
+      throw IndexError("List index out of range")
+    }
+    return rawAt(index)
   }
 
   get(_ index: Int) -> Option<T> {
@@ -241,14 +249,12 @@ native class List<T> is Object {
   }
 
   /// Replaces the element at `i` and returns the list.
-  at(_ i: Int, put: T) -> Self {
-    let mut len = self.size
-    let mut norm = i
-    if norm < 0 { norm = len + norm }
-    if norm < 0 or norm >= len {
+  at(_ index: Int, put value: T) -> Self {
+    let n = size
+    if index < 0 or index >= n {
       throw IndexError("Expected an in-range index, got an out-of-range Number")
     }
-    self.rawSet(norm, put)
+    rawSet(index, value)
     return self
   }
 
@@ -308,19 +314,25 @@ native class List<T> is Object {
 class ListIter<T> {
   _values: List<T>
   mut _index: Int
+  mut _done: Bool
 
   init Self(_ values: List<T>) {
     _values = values
     _index = 0
+    _done = false
   }
 
   next -> Option<T> {
+    if _done { return None }
+
     if _index < _values.size {
-      let mut value = _values[_index]
+      let value = _values.at(_index)
       _index = _index + 1
       return Some(value)
     }
-    None
+
+    _done = true
+    return None
   }
 }
 

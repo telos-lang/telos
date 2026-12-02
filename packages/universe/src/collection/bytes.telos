@@ -35,17 +35,18 @@ native class Bytes is Object {
     return Some(self.at(self.size - 1))
   }
 
-  at(_ i: Int) -> Int = self.rawAt(i)
+  /// Reads a canonical zero-based byte index.
+  at(_ i: Int) -> Int {
+    if i < 0 or i >= self.size { throw IndexError("Bytes index out of range") }
+    return self.rawAt(i)
+  }
 
   get(_ index: Int) -> Option<Int> {
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
+    let len = self.size
     let mut i = index
     if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return Some(raw)
-    }
-    return None
+    if i < 0 or i >= len { return None }
+    return Some(self.rawAt(i))
   }
 
   [_ index: Dynamic] -> Dynamic {
@@ -62,13 +63,8 @@ native class Bytes is Object {
         err: |error| { error.raise() }
       )
     }
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
-    let mut i = index
-    if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return raw
-    }
+    let raw = self.rawAt(index)
+    if index >= 0 and index < self.size { return raw }
     throw IndexError("Bytes index out of range")
   }
 
@@ -84,14 +80,11 @@ native class Bytes is Object {
   }
 
   get(_ index: Int, orElse: (Int) -> Int) -> Int {
-    let mut raw = self.rawAt(index)
-    let mut len = self.size
+    let len = self.size
     let mut i = index
     if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return raw
-    }
-    return orElse.call(index)
+    if i < 0 or i >= len { return orElse.call(index) }
+    return self.rawAt(i)
   }
 
   /// Returns a fresh iterator over the bytes.
@@ -102,10 +95,8 @@ native class Bytes is Object {
     if (not Number.hasInstance(v)) or v < 0 or v > 255 or v % 1 != 0 {
       throw ArgumentError("Bytes#set: value must be an integer in 0..255")
     }
-    let mut len = self.size
-    let mut norm = i
-    if norm < 0 { norm = len + norm }
-    if norm < 0 or norm >= len {
+    let len = self.size
+    if i < 0 or i >= len {
       throw IndexError("Bytes index out of range")
     }
     self.rawSet(i, v)

@@ -96,16 +96,19 @@ class MutableBagIter<T> {
   mut _index: Int
   mut _remaining: Int
   mut _current: Option<T>
-
+  mut _done: Bool
 
   init Self(_ source: MutableBag<T>) {
     _source = source
     _index = 0
     _remaining = 0
     _current = None
+    _done = false
   }
 
   next -> Option<T> {
+    if _done { return None }
+
     while _remaining == 0 and _index < _source.distinctCount {
       _remaining = _source.rawCountAt(_index)
       if _remaining == 0 {
@@ -114,7 +117,12 @@ class MutableBagIter<T> {
         _current = Some(_source.rawAt(_index))
       }
     }
-    if _remaining == 0 { return None }
+
+    if _remaining == 0 {
+      _done = true
+      return None
+    }
+
     let mut value = _current.unwrap
     _remaining = _remaining - 1
     if _remaining == 0 {
@@ -150,12 +158,25 @@ class MutableBagEntriesView<T> {
 class MutableBagEntriesIter<T> {
   mut _source: MutableBagEntriesView<T>
   mut _index: Int
+  mut _done: Bool
 
-  init Self(_ source: MutableBagEntriesView<T>) { _source = source; _index = 0 }
+  init Self(_ source: MutableBagEntriesView<T>) {
+    _source = source
+    _index = 0
+    _done = false
+  }
+
   next -> Option<(value: T, count: Int)> {
+    if _done { return None }
+
     let mut value = _source.at(_index)
-    if value.isSome { _index = _index + 1 }
-    return value
+    if value.isSome {
+      _index = _index + 1
+      return value
+    }
+
+    _done = true
+    return None
   }
 }
 

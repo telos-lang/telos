@@ -1,0 +1,38 @@
+
+/// Test-only bridge appended to a copied Universe module.
+export fn verifyStorage() -> Int {
+  let emptyInt = FrozenStorage<Int>.empty()
+  let emptyAny = FrozenStorage<Any>.empty()
+  let anotherInt = FrozenStorage<Int>.empty()
+
+  let builder = BoundedStorage<Int>(3)
+  builder.rawPush(17)
+  let frozen = builder.freeze
+  let slice = builder.freezeSlice(0, 1)
+  let copied = BoundedStorage<Int>.copying(frozen, capacity: 3)
+  let thawed = frozen.thaw(3)
+  copied.rawSet(0, 19)
+  thawed.rawPush(23)
+
+  let widened = BoundedStorage<Any>(1)
+  widened.rawPush(17)
+  let widenedFrozen = widened.freeze
+
+  let erased = storageAsAny(frozen)
+  let erasedBuilder = storageAsAny(thawed)
+  if not (emptyInt === anotherInt) { return 1 }
+  if emptyInt === emptyAny { return 2 }
+  if not (frozen === slice) { return 3 }
+  if frozen === widenedFrozen { return 4 }
+  if not (erased is FrozenStorage<Int>) { return 5 }
+  if erased is FrozenStorage<Any> { return 6 }
+  if not (erasedBuilder is BoundedStorage<Int>) { return 7 }
+  if erasedBuilder is BoundedStorage<Any> { return 8 }
+  if frozen.rawAt(0) != 17 { return 9 }
+  if copied.rawAt(0) != 19 { return 10 }
+  if thawed.size != 2 { return 11 }
+  if thawed.rawAt(1) != 23 { return 12 }
+  return 0
+}
+
+fn storageAsAny(_ value: Any) -> Any = value

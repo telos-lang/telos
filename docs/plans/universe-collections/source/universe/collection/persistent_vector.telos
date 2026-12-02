@@ -6,7 +6,7 @@
 //! tail. It exists partly to validate that FrozenStorage/BoundedStorage are
 //! genuinely reusable beyond B-tree nodes.
 
-from .btree_storage import FrozenStorage, BoundedStorage
+from .dense_storage import FrozenStorage, BoundedStorage
 from universe.iteration import Iter, Iterate
 from universe.operators import Index
 from universe.diagnostic.argument import IndexError
@@ -63,13 +63,13 @@ impl<T> PersistentVectorNode<T> {
     return result
   }
 
-  /// Reads `index` from a subtree whose root has `height` levels.
+  /// Reads `index` using the precomputed span of each immediate child.
   ///
-  /// A leaf has height 1.
+  /// The root computes the radix span once; each descent divides it by 32.
   Self.at(
     _ node: PersistentVectorNode<T>,
     _ index: Int,
-    _ height: Int
+    _ childSpan: Int
   ) -> T {
     match node {
       PersistentVectorNode::Leaf(values) => {
@@ -77,13 +77,12 @@ impl<T> PersistentVectorNode<T> {
       }
 
       PersistentVectorNode::Branch(children) => {
-        let childSpan = PersistentVectorNode.power(height - 1)
         let childIndex = index ~/ childSpan
         let childOffset = index % childSpan
         return PersistentVectorNode.at(
           children.rawAt(childIndex),
           childOffset,
-          height - 1
+          childSpan ~/ PV_BRANCH
         )
       }
     }
@@ -93,7 +92,7 @@ impl<T> PersistentVectorNode<T> {
   Self.setting(
     _ node: PersistentVectorNode<T>,
     _ index: Int,
-    _ height: Int,
+    _ childSpan: Int,
     _ value: T
   ) -> PersistentVectorNode<T> {
     match node {
@@ -104,14 +103,13 @@ impl<T> PersistentVectorNode<T> {
       }
 
       PersistentVectorNode::Branch(children) => {
-        let childSpan = PersistentVectorNode.power(height - 1)
         let childIndex = index ~/ childSpan
         let childOffset = index % childSpan
         let child = children.rawAt(childIndex)
         let updated = PersistentVectorNode.setting(
           child,
           childOffset,
-          height - 1,
+          childSpan ~/ PV_BRANCH,
           value
         )
         let mutable = children.thaw(PV_BRANCH)
@@ -221,16 +219,23 @@ impl<T> PersistentVectorNode<T> {
         if children.size < 1 or children.size > PV_BRANCH {
           throw Error("PersistentVector invariant violated: branch child count")
         }
+        if isRoot and children.size == 1 {
+          throw Error("PersistentVector invariant violated: redundant root")
+        }
         // A non-root one-child branch may occur on the structurally sparse
         // right edge after height growth and is therefore legal.
         let mut total = 0
         let mut i = 0
         while i < children.size {
-          total = total + PersistentVectorNode.validate(
+          let childCount = PersistentVectorNode.validate(
             children.rawAt(i),
             height - 1,
             false
           )
+          if i < children.size - 1 and childCount != PersistentVectorNode.power(height - 1) {
+            throw Error("PersistentVector invariant violated: sparse non-final child")
+          }
+          total = total + childCount
           i = i + 1
         }
         return total
@@ -303,32 +308,29 @@ impl<T> PersistentVectorNode<T> {
 /// part of its type.
 ///
 /// @typeparam T — Element type.
-export class PersistentVector<T> is Value {
-  _size: Int
-  _height: Int
-  _root: Option<PersistentVectorNode<T>>
-  _tail: FrozenStorage<T>
+export data PersistentVector<T> private(
+  _ _size: Int,
+  _ _height: Int,
+  _ _root: Option<PersistentVectorNode<T>>,
+  _ _tail: FrozenStorage<T>
+)
+
+impl<T> PersistentVector<T> {
 
   /// Constructs the canonical empty persistent vector.
-  init Self() {
-    super()
-    _size = 0
-    _height = 0
-    _root = Option::None
-    _tail = FrozenStorage<T>.empty()
+  Self.call() -> PersistentVector<T> {
+    return PersistentVector<T>(0, 0, Option::None, FrozenStorage<T>.empty())
   }
 
-  private init Self.state(
+  /// Constructs a normalized state. Only the owner can publish structural
+  /// slots; the trie and tail are not part of the public projection surface.
+  private Self.state(
     size: Int,
     height: Int,
     root: Option<PersistentVectorNode<T>>,
     tail: FrozenStorage<T>
-  ) {
-    super()
-    _size = size
-    _height = height
-    _root = root
-    _tail = tail
+  ) -> PersistentVector<T> {
+    return PersistentVector<T>(size, height, root, tail)
   }
 
   /// Number of logical elements. O(1).
@@ -403,7 +405,7 @@ export class PersistentVector<T> is Value {
         throw Error("PersistentVector invariant violated: indexed value has no root")
       }
       Option::Some(root) => {
-        return Option::Some(PersistentVectorNode.at(root, normalized, _height))
+        return Option::Some(PersistentVectorNode.at(root, normalized, PersistentVectorNode.power(_height - 1)))
       }
     }
   }
@@ -496,7 +498,7 @@ export class PersistentVector<T> is Value {
           size: _size,
           height: _height,
           root: Option::Some(
-            PersistentVectorNode.setting(root, normalized, _height, value)
+            PersistentVectorNode.setting(root, normalized, PersistentVectorNode.power(_height - 1), value)
           ),
           tail: _tail
         )
@@ -732,9 +734,13 @@ export class MutPersistentVector<T> is Object {
 
   /// Replaces an existing element.
   ///
+  /// Requires a canonical nonnegative index, unlike optional get.
   /// A `===`-identical replacement is a semantic no-op and does not invalidate
   /// active iterators.
   set(_ value: T, at index: Int) -> Unit {
+    if index < 0 or index >= size {
+      throw IndexError("MutPersistentVector set index out of bounds")
+    }
     let current = _value.get(index)
     match current {
       Option::None => {
@@ -849,6 +855,9 @@ impl<T> Index<Int> for PersistentVector<T> {
   type Output = T
 
   [_ index: Int] -> T {
+    if index < 0 or index >= size {
+      throw IndexError("PersistentVector index out of bounds")
+    }
     match get(index) {
       Option::Some(value) => return value
       Option::None => throw IndexError("PersistentVector index out of bounds")
