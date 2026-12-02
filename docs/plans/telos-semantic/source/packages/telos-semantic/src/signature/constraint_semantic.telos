@@ -47,7 +47,7 @@ from .constraint import (
   ConstraintRelationKind,
   ConstraintObligationSource,
 )
-from .context import signatureTypeElaborationAuthority(_, _, _, _, _)
+from .context import typeElaborationAuthorityFor(_, _, _, _, _)
 from .authority import SignatureAuthority
 
 /// Canonical reference to a trait contract.
@@ -763,7 +763,7 @@ fn appendSources(
     Some(value) => value
     None => return
   }
-  const authority = signatureTypeElaborationAuthority(
+  const authority = typeElaborationAuthorityFor(
     workspace,
     workspaceAuthority,
     signatures.types,
