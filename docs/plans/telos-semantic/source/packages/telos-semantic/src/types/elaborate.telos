@@ -61,7 +61,17 @@ from .parameter_domain import (
   TypeParameterDomainAuthority,
   buildTypeParameterDomainAuthority(_, _),
 )
-from .alias import TypeAliasTemplateAuthority
+from .alias import TypeAliasTemplate, TypeAliasTemplateAuthority
+from .substitution import (
+  TypeSubstitutionEntry,
+  TypeSubstitution,
+  substituteTypeComplete(_, _, _),
+)
+
+data TypeApplicationTarget {
+  Nominal(_ declaration: DeclarationId)
+  Alias(_ template: TypeAliasTemplate)
+}
 
 export data TypeElaborationAuthority(
   _ externalBindings: List<ScopeBinding>,
@@ -332,90 +342,135 @@ class TypeElaborator {
           }
 
           Resolution::Found(SymbolTarget::Declaration(declarationId)) => {
-            match self.declaration(declarationId) {
+            const declaration = match self.declaration(declarationId) {
               None => {
                 return self.invalid(
                   syntax,
                   "semantic.type.missing_declaration",
-                  "resolved generic declaration is not present in the module index",
+                  "resolved generic declaration is not present in the workspace",
                 )
               }
+              Some(value) => value
+            }
 
-              Some(declaration) => {
-                match declaration.declarationKind {
-                  DeclarationKind::Class |
-                  DeclarationKind::Data |
-                  DeclarationKind::Object => {}
+            const target = match declaration.declarationKind {
+              DeclarationKind::Class |
+              DeclarationKind::Data |
+              DeclarationKind::Object =>
+                TypeApplicationTarget::Nominal(declaration.id)
 
-                  DeclarationKind::Trait |
-                  DeclarationKind::Protocol =>
-                    return self.unsupported("trait/protocol generic application")
+              DeclarationKind::Trait |
+              DeclarationKind::Protocol => {
+                return self.unsupported("trait/protocol generic application")
+              }
 
-                  DeclarationKind::Type =>
-                    return self.unsupported("generic type alias application")
-
-                  _ => {
-                    return self.invalid(
-                      syntax,
-                      "semantic.type.not_a_type",
-                      "'" + name + "' does not denote a generic proper type",
-                    )
-                  }
-                }
-
-                if arguments.size != declaration.typeParameters.size {
-                  return self.invalid(
-                    syntax,
-                    "semantic.type.argument_count",
-                    "generic type '" + name + "' expects " +
-                      declaration.typeParameters.size.toString +
-                      " arguments but received " + arguments.size.toString,
-                  )
-                }
-
-                let mut parameterIndex = 0
-                while parameterIndex < declaration.typeParameters.size {
-                  const parameter = declaration.typeParameters.at(parameterIndex)
-                  if not (parameter.mode === TypeParameterMode::Single) {
-                    return self.unsupported("generic pack application")
-                  }
-                  match _authority.parameterDomains.domain(parameter.id) {
-                    Analysis::Ready(TypeParameterDomain::ProperType) => {}
-
-                    Analysis::Ready(TypeParameterDomain::StaticValue(_)) => {
-                      return self.unsupported(
-                        "static-value generic parameter application",
-                      )
-                    }
-
-                    Analysis::Ready(
-                      TypeParameterDomain::RestrictedProperType(_),
-                    ) => {
-                      return self.unsupported(
-                        "generic constraint checking",
-                      )
-                    }
-
-                    Analysis::Blocked(reason) => {
-                      return Analysis::Blocked(reason)
-                    }
-
-                    Analysis::Invalid(diagnostics) => {
-                      return Analysis::Invalid(diagnostics)
-                    }
-                  }
-                  parameterIndex = parameterIndex + 1
-                }
-
-                match self.elaborateList(arguments) {
-                  Analysis::Ready(types) =>
-                    return Analysis::Ready(_store.nominal(declaration.id, types))
+              DeclarationKind::Type => {
+                match _authority.aliases.template(declaration.id) {
+                  Analysis::Ready(template) =>
+                    TypeApplicationTarget::Alias(template)
                   Analysis::Blocked(reason) =>
                     return Analysis::Blocked(reason)
                   Analysis::Invalid(diagnostics) =>
                     return Analysis::Invalid(diagnostics)
                 }
               }
+
+              _ => {
+                return self.invalid(
+                  syntax,
+                  "semantic.type.not_a_type",
+                  "'" + name + "' does not denote a generic proper type",
+                )
+              }
+            }
+
+            if arguments.size != declaration.typeParameters.size {
+              return self.invalid(
+                syntax,
+                "semantic.type.argument_count",
+                "generic type '" + name + "' expects " +
+                  declaration.typeParameters.size.toString +
+                  " arguments but received " + arguments.size.toString,
+              )
+            }
+
+            let mut parameterIndex = 0
+            while parameterIndex < declaration.typeParameters.size {
+              const parameter = declaration.typeParameters.at(parameterIndex)
+              if not (parameter.mode === TypeParameterMode::Single) {
+                return self.unsupported("generic pack application")
+              }
+
+              match _authority.parameterDomains.domain(parameter.id) {
+                Analysis::Ready(TypeParameterDomain::ProperType) => {}
+
+                Analysis::Ready(TypeParameterDomain::StaticValue(_)) => {
+                  return self.unsupported(
+                    "static-value generic parameter application",
+                  )
+                }
+
+                Analysis::Ready(
+                  TypeParameterDomain::RestrictedProperType(_),
+                ) => {
+                  return self.unsupported(
+                    "generic constraint checking",
+                  )
+                }
+
+                Analysis::Blocked(reason) => {
+                  return Analysis::Blocked(reason)
+                }
+
+                Analysis::Invalid(diagnostics) => {
+                  return Analysis::Invalid(diagnostics)
+                }
+              }
+
+              parameterIndex = parameterIndex + 1
+            }
+
+            match self.elaborateList(arguments) {
+              Analysis::Ready(types) => {
+                match target {
+                  TypeApplicationTarget::Nominal(targetDeclaration) =>
+                    return Analysis::Ready(
+                      _store.nominal(targetDeclaration, types),
+                    )
+
+                  TypeApplicationTarget::Alias(template) => {
+                    if template.parameters.size != types.size {
+                      return Analysis::Blocked(
+                        AnalysisBlock::MissingAuthority(
+                          "type alias template parameter identity",
+                        ),
+                      )
+                    }
+
+                    const entries = List<TypeSubstitutionEntry>()
+                    let mut index = 0
+                    while index < template.parameters.size {
+                      entries.append(TypeSubstitutionEntry(
+                        template.parameters.at(index),
+                        types.at(index),
+                      ))
+                      index = index + 1
+                    }
+
+                    return substituteTypeComplete(
+                      _store,
+                      template.body,
+                      TypeSubstitution(entries),
+                    )
+                  }
+                }
+              }
+
+              Analysis::Blocked(reason) =>
+                return Analysis::Blocked(reason)
+
+              Analysis::Invalid(diagnostics) =>
+                return Analysis::Invalid(diagnostics)
             }
           }
 
