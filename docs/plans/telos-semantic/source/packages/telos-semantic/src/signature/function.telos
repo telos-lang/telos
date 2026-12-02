@@ -115,7 +115,7 @@ fn invalid(
   _ declaration: DeclarationHead,
   _ code: String,
   _ message: String,
-  _ span: telos_parser.Span,
+  _ span: Span,
 ) -> SemanticDiagnostic {
   SemanticDiagnostic(
     DiagnosticCode(code),
