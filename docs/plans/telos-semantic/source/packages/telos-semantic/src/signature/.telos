@@ -42,6 +42,7 @@ from .member import (
 from .authority import (
   SignatureMetrics,
   SignatureAuthority,
+  buildSignatureAuthorityWithTypes(_, _, _, _),
   buildSignatureAuthority(_, _, _),
 )
 
