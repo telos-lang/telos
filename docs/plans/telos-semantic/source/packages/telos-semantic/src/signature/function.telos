@@ -58,11 +58,47 @@ export data FunctionSignatureEntry(
   _ result: Analysis<FunctionSignature>,
 )
 
+export data FunctionSignatureMetrics(
+  _ totalCount: Int,
+  _ readyCount: Int,
+  _ blockedCount: Int,
+  _ invalidCount: Int,
+  _ constraintCount: Int,
+)
+
 export data FunctionSignatureAuthority(
   _ entries: List<FunctionSignatureEntry>,
 )
 
 impl FunctionSignatureAuthority {
+  metrics -> FunctionSignatureMetrics {
+    let mut ready = 0
+    let mut blocked = 0
+    let mut invalid = 0
+    let mut constraints = 0
+    let mut index = 0
+
+    while index < self.entries.size {
+      match self.entries.at(index).result {
+        Analysis::Ready(signature) => {
+          ready = ready + 1
+          constraints = constraints + signature.constraints.size
+        }
+        Analysis::Blocked(_) => blocked = blocked + 1
+        Analysis::Invalid(_) => invalid = invalid + 1
+      }
+      index = index + 1
+    }
+
+    FunctionSignatureMetrics(
+      self.entries.size,
+      ready,
+      blocked,
+      invalid,
+      constraints,
+    )
+  }
+
   signature(_ declaration: DeclarationId) -> Analysis<FunctionSignature> {
     let mut index = 0
     while index < self.entries.size {
