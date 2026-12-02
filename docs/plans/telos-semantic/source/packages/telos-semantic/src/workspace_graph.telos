@@ -181,12 +181,12 @@ fn moduleInputForId(
 }
 
 fn moduleForPath(
-  _ package: WorkspacePackageIndex,
+  _ workspacePackage: WorkspacePackageIndex,
   _ path: SemanticModulePath,
 ) -> Option<ModuleIndex> {
   let mut index = 0
-  while index < package.index.modules.size {
-    const candidate = package.index.modules.at(index)
+  while index < workspacePackage.index.modules.size {
+    const candidate = workspacePackage.index.modules.at(index)
     if candidate.path.display == path.display {
       return Some(candidate)
     }
@@ -196,12 +196,12 @@ fn moduleForPath(
 }
 
 fn surfaceForModule(
-  _ package: WorkspacePackageIndex,
+  _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
 ) -> Option<ModuleSurface> {
   let mut index = 0
-  while index < package.index.surfaces.size {
-    const candidate = package.index.surfaces.at(index)
+  while index < workspacePackage.index.surfaces.size {
+    const candidate = workspacePackage.index.surfaces.at(index)
     if candidate.moduleId.raw == moduleId.raw {
       return Some(candidate)
     }
@@ -526,12 +526,12 @@ export fn indexWorkspace(
   const externalBindings = List<ExternalModuleBindings>()
   index = 0
   while index < packages.size {
-    const package = packages.at(index)
+    const workspacePackage = packages.at(index)
     let mut moduleIndex = 0
-    while moduleIndex < package.index.modules.size {
+    while moduleIndex < workspacePackage.index.modules.size {
       externalBindings.append(externalBindingsForModule(
-        package,
-        package.index.modules.at(moduleIndex),
+        workspacePackage,
+        workspacePackage.index.modules.at(moduleIndex),
         packages,
         diagnostics,
       ))
