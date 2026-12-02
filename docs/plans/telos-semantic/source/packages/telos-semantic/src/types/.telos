@@ -31,6 +31,11 @@ from .parameter_domain import (
   TypeParameterDomainAuthority,
   buildTypeParameterDomainAuthority(_, _),
 )
+from .substitution import (
+  TypeSubstitutionEntry,
+  TypeSubstitution,
+  substituteType(_, _, _, _),
+)
 from .elaborate import TypeElaborationAuthority, emptyTypeElaborationAuthority(), workspaceTypeElaborationAuthority(_, _, _, _), elaborateWorkspaceType(_, _, _, _, _, _, _), elaborateType(_, _, _, _, _, _, _)
 
 export (
@@ -66,6 +71,9 @@ export (
   TypeParameterDomainEntry,
   TypeParameterDomainAuthority,
   buildTypeParameterDomainAuthority(_, _),
+  TypeSubstitutionEntry,
+  TypeSubstitution,
+  substituteType(_, _, _, _),
   TypeElaborationAuthority,
   emptyTypeElaborationAuthority(),
   workspaceTypeElaborationAuthority(_, _, _, _),
