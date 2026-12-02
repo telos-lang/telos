@@ -52,8 +52,13 @@ fn runConstrainedGenericFunction() -> Unit {
   const declarations = workspace.packages.at(0).index.declarations
   const functionDeclaration = declarations.at(1)
 
-  if signatures.entries.size != 1 or signatures.readyCount != 1 {
-    throw Error("function signature inventory")
+  const metrics = signatures.metrics
+  if metrics.totalCount != 1 or
+    metrics.readyCount != 1 or
+    metrics.blockedCount != 0 or
+    metrics.invalidCount != 0 or
+    metrics.constraintCount != 1 {
+    throw Error("function signature metrics")
   }
 
   match signatures.signature(functionDeclaration.id) {
