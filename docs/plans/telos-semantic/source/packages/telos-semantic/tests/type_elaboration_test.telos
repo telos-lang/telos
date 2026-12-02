@@ -28,6 +28,7 @@ from telos_semantic import (
   TypeParameterDomain,
   TypeParameterDomainEntry,
   TypeParameterDomainAuthority,
+  TypeAliasTemplateAuthority,
   TypeElaborationAuthority,
   CallableRest,
   SemanticFieldKey,
@@ -86,6 +87,7 @@ fn fixtureAuthorityWithDomains(
       CoreDeclarationEntry(CoreDeclarationRole::Bool, bool),
     ]),
     parameterDomains,
+    TypeAliasTemplateAuthority([]),
   )
 }
 
@@ -660,6 +662,7 @@ fn runMissingFieldKeyAuthority() -> Unit {
     [],
     CoreDeclarationAuthority([]),
     TypeParameterDomainAuthority([]),
+    TypeAliasTemplateAuthority([]),
   )
 
   match elaborateType(
