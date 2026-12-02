@@ -1,23 +1,12 @@
 //! Canonical top-level function signature formation.
 
-from telos_parser import (
-  Item,
-  TokenIndex,
-  TokenKind,
-  Span,
-)
+from telos_parser import Item
 from ..identity import (
   DeclarationId,
   ModuleId,
   SemanticTypeId,
 )
 from ..source import ModuleInput
-from ..diagnostic import (
-  DiagnosticSeverity,
-  DiagnosticCode,
-  DiagnosticLocation,
-  SemanticDiagnostic,
-)
 from ..query import AnalysisBlock, Analysis
 from ..symbol import (
   DeclarationKind,
@@ -30,11 +19,6 @@ from ..workspace_graph import (
   WorkspaceIndex,
 )
 from ..workspace_authority import WorkspaceAuthority
-from ..types.type import (
-  CallableRest,
-  CallableParameter,
-  CallableType,
-)
 from ..types.store import TypeStore
 from ..types.parameter_domain import buildTypeParameterDomainAuthority(_, _)
 from ..types.alias_template import buildTypeAliasTemplateAuthority(_, _, _)
@@ -42,10 +26,8 @@ from ..types.elaborate import (
   TypeElaborationAuthority,
   elaborateType(_, _, _, _, _, _, _),
 )
-from .constraint import (
-  ConstraintObligationSource,
-  constraintSources(_),
-)
+from .constraint import ConstraintObligationSource
+from .callable import formCallableSignatureBody(_, _, _, _, _, _, _, _, _, _)
 
 export data FunctionSignature(
   _ declaration: DeclarationId,
@@ -130,59 +112,6 @@ impl FunctionSignatureAuthority {
   }
 }
 
-fn tokenText(
-  _ workspacePackage: WorkspacePackageIndex,
-  _ moduleId: ModuleId,
-  _ token: TokenIndex,
-) -> String {
-  let mut index = 0
-  while index < workspacePackage.input.source.modules.size {
-    const input = workspacePackage.input.source.modules.at(index)
-    if input.id.raw == moduleId.raw {
-      const span = input.parsed.tokens.at(token).span
-      return span.text(input.parsed.source.text).unwrapOr("")
-    }
-    index = index + 1
-  }
-  ""
-}
-
-fn invalid(
-  _ declaration: DeclarationHead,
-  _ code: String,
-  _ message: String,
-  _ span: Span,
-) -> SemanticDiagnostic {
-  SemanticDiagnostic(
-    DiagnosticCode(code),
-    DiagnosticSeverity::Error,
-    message,
-    DiagnosticLocation::Source(
-      declaration.moduleId,
-      span,
-    ),
-  )
-}
-
-fn parameterRest(
-  _ mode: Option<TokenKind>,
-) -> Analysis<CallableRest> {
-  match mode {
-    None => Analysis::Ready(CallableRest::None)
-    Some(TokenKind::Asterisk) =>
-      Analysis::Ready(CallableRest::Positional)
-    Some(TokenKind::DoubleAsterisk) =>
-      Analysis::Ready(CallableRest::Labeled)
-    Some(TokenKind::TripleAsterisk) =>
-      Analysis::Ready(CallableRest::Complete)
-    Some(_) => Analysis::Blocked(
-      AnalysisBlock::Unsupported(
-        "callable parameter rest mode",
-      ),
-    )
-  }
-}
-
 fn moduleInput(
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
@@ -242,97 +171,28 @@ fn formFunctionSignature(
     }
   }
 
-  const parameters = List<CallableParameter>()
-  let mut index = 0
-  while index < syntax.parameters.size {
-    const parameter = syntax.parameters.at(index)
-    const annotation = match parameter.annotation {
-      Some(value) => value
-      None => {
-        return Analysis::Invalid([
-          invalid(
-            declaration,
-            "semantic.signature.missing_parameter_type",
-            "function parameter requires an explicit type annotation",
-            parameter.span,
-          ),
-        ])
-      }
-    }
-
-    const rest = match parameterRest(parameter.rest) {
-      Analysis::Ready(value) => value
-      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
-    }
-
-    const parameterType = match elaborateType(
-      input,
-      moduleIndex,
-      workspace.allDeclarations,
-      store,
-      declaration.typeParameters,
-      authority,
-      annotation,
-    ) {
-      Analysis::Ready(value) => value
-      Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-      Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
-    }
-
-    const label = match parameter.external {
-      Some(token) => Some(tokenText(
-        workspacePackage,
-        declaration.moduleId,
-        token,
-      ))
-      None => None
-    }
-
-    parameters.append(CallableParameter(
-      label,
-      parameterType,
-      rest,
-    ))
-    index = index + 1
-  }
-
-  const resultSyntax = match syntax.result {
-    Some(value) => value
-    None => {
-      return Analysis::Invalid([
-        invalid(
-          declaration,
-          "semantic.signature.missing_result_type",
-          "module function requires an explicit result type",
-          declaration.span,
-        ),
-      ])
-    }
-  }
-
-  const resultType = match elaborateType(
+  match formCallableSignatureBody(
     input,
     moduleIndex,
     workspace.allDeclarations,
     store,
     declaration.typeParameters,
     authority,
-    resultSyntax,
+    syntax.parameters,
+    syntax.result,
+    syntax.header.constraints,
+    declaration.span,
   ) {
-    Analysis::Ready(value) => value
-    Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-    Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+    Analysis::Ready(body) => {
+      Analysis::Ready(FunctionSignature(
+        declaration.id,
+        body.callable,
+        body.constraints,
+      ))
+    }
+    Analysis::Blocked(reason) => Analysis::Blocked(reason)
+    Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
   }
-
-  Analysis::Ready(FunctionSignature(
-    declaration.id,
-    store.callableShape(CallableType(
-      parameters,
-      resultType,
-    )),
-    constraintSources(syntax.header.constraints),
-  ))
 }
 
 /// Forms top-level function callables while retaining where-clause obligations.
