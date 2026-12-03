@@ -30,9 +30,10 @@ use telos_type_meta::declaration::{
 };
 use telos_type_meta::field_key::FieldKeyRef;
 use telos_type_meta::generic::{GenericConstraintRef, GenericParameterModeRef, StableTypeParameterOwnerRef, StableTypeParameterRef, VarianceRef};
-use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef};
+use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef, StableVariantRef};
 use telos_type_meta::kind::{BinderModeRef, KindNode, KindNodeId};
 use telos_type_meta::scalar::StaticInt;
+use telos_type_meta::static_value::{StaticSequenceFamilyRef, StaticValueNode, StaticValueNodeId};
 use telos_type_meta::type_node::{
     AnonymousRecordRemainderRef, CallableTypeRef, RecordFieldRef, StaticArgumentRef, StructuralMemberPresenceRef, TupleElementRef, TypeNode, TypeNodeId,
 };
@@ -89,8 +90,8 @@ pub enum DescriptorPlan {
     Union(Vec<DescriptorPlan>),
     /// `TypeDescriptor.Intersection`, members in published order.
     Intersection(Vec<DescriptorPlan>),
-    /// `TypeDescriptor.Singleton` of an exact integer.
-    Singleton(StaticInt),
+    /// `TypeDescriptor.Singleton` of an exact static value.
+    Singleton(StaticValuePlan),
     /// `TypeDescriptor.Meta`: the metaclass type `Meta<C>` of an instance type.
     Meta(Box<DescriptorPlan>),
     /// `TypeDescriptor.Parameter` of a declaration-owned type parameter.
@@ -108,6 +109,36 @@ pub enum DescriptorPlan {
         /// Parameter index within the binder.
         index: u32,
     },
+}
+
+/// Canonical, pool-independent static value used by `TypeDescriptor.Singleton`.
+///
+/// Pool-local value-node IDs are eliminated while planning so a descriptor can
+/// be materialized after arbitrary package pools have been installed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StaticValuePlan {
+    Unit,
+    Bool(bool),
+    Char(char),
+    Int(StaticInt),
+    FloatBits(u64),
+    String(Box<str>),
+    Symbol(Box<str>),
+    Tuple(Vec<StaticValuePlan>),
+    Sequence {
+        family: StaticSequenceFamilyRef,
+        elements: Vec<StaticValuePlan>,
+    },
+    Record(Vec<(FieldKeyRef, StaticValuePlan)>),
+    Pack {
+        positionals: Vec<StaticValuePlan>,
+        labeled: Vec<(Box<str>, StaticValuePlan)>,
+    },
+    Variant {
+        variant: StableVariantRef,
+        fields: Vec<(u32, StaticValuePlan)>,
+    },
+    SelectorPattern(Box<str>),
 }
 
 /// Fixed ordered entries and independent lane tails of a Pack.
@@ -248,6 +279,8 @@ pub enum ReifyBlock {
     Unsupported(UnsupportedForm),
     /// A type node id is outside the bundle's type table.
     DanglingNode(TypeNodeId),
+    /// A static value node id is outside the bundle's value table.
+    DanglingStaticValue(StaticValueNodeId),
     /// An application head is not a nominal declaration.
     NonNominalHead(TypeNodeId),
     /// A metaclass application does not have exactly one type argument.
@@ -308,6 +341,10 @@ pub fn plan_published_slot(bundle: &SemanticMetadataBundle, slot: &PublishedType
 }
 
 /// Plans the descriptor of one type node of `bundle`.
+pub(crate) fn plan_static_value_node(bundle: &SemanticMetadataBundle, node: StaticValueNodeId) -> Result<StaticValuePlan, ReifyBlock> {
+    Planner::new(bundle, None).static_value(node, 0)
+}
+
 pub fn plan_type_node(bundle: &SemanticMetadataBundle, node: TypeNodeId) -> Result<DescriptorPlan, ReifyBlock> {
     Planner { bundle, binder_owner: None }.node(node, 0)
 }
@@ -445,7 +482,8 @@ impl Planner<'_> {
             TypeNode::Never => Ok(DescriptorPlan::Bottom),
             TypeNode::Any => Ok(DescriptorPlan::Top),
             TypeNode::Unit => Ok(DescriptorPlan::Tuple(Vec::new())),
-            TypeNode::ConstInt(value) => Ok(DescriptorPlan::Singleton(value.clone())),
+            TypeNode::ConstInt(value) => Ok(DescriptorPlan::Singleton(StaticValuePlan::Int(value.clone()))),
+            TypeNode::Exact(value) => Ok(DescriptorPlan::Singleton(self.static_value(*value, next)?)),
             TypeNode::Nominal { declaration } => Ok(self.nominal_head(declaration, Vec::new())),
             TypeNode::Applied { origin, arguments } => {
                 let TypeNode::Nominal { declaration } = self.form(*origin)? else {
@@ -589,8 +627,72 @@ impl Planner<'_> {
                     tail,
                 })
             }
-            StaticArgumentRef::GeneralRecordRow(_) | StaticArgumentRef::Value(_) => Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument)),
+            StaticArgumentRef::Value(value) => Ok(DescriptorPlan::Singleton(self.static_value(*value, depth + 1)?)),
+            StaticArgumentRef::GeneralRecordRow(_) => Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument)),
         }
+    }
+
+    fn static_value(&self, id: StaticValueNodeId, depth: usize) -> Result<StaticValuePlan, ReifyBlock> {
+        if depth > MAX_PLAN_DEPTH {
+            return Err(ReifyBlock::TooDeep);
+        }
+        let next = depth + 1;
+        let node = self
+            .bundle
+            .static_values
+            .get(id.0 as usize)
+            .ok_or(ReifyBlock::DanglingStaticValue(id))?
+            .node
+            .clone();
+        Ok(match node {
+            StaticValueNode::Unit => StaticValuePlan::Unit,
+            StaticValueNode::Bool(value) => StaticValuePlan::Bool(value),
+            StaticValueNode::Char(value) => StaticValuePlan::Char(value),
+            StaticValueNode::Int(value) => StaticValuePlan::Int(value),
+            StaticValueNode::FloatBits(bits) => StaticValuePlan::FloatBits(bits),
+            StaticValueNode::String(value) => StaticValuePlan::String(value),
+            StaticValueNode::Symbol(value) => StaticValuePlan::Symbol(value),
+            StaticValueNode::Tuple(elements) => StaticValuePlan::Tuple(
+                elements
+                    .iter()
+                    .map(|value| self.static_value(*value, next))
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+            StaticValueNode::Sequence { family, elements, .. } => StaticValuePlan::Sequence {
+                family,
+                elements: elements
+                    .iter()
+                    .map(|value| self.static_value(*value, next))
+                    .collect::<Result<Vec<_>, _>>()?,
+            },
+            StaticValueNode::Record(fields) => StaticValuePlan::Record(
+                fields
+                    .iter()
+                    .map(|(key, value)| Ok((key.clone(), self.static_value(*value, next)?)))
+                    .collect::<Result<Vec<_>, ReifyBlock>>()?,
+            ),
+            StaticValueNode::Pack { positionals, labeled } => StaticValuePlan::Pack {
+                positionals: positionals
+                    .iter()
+                    .map(|value| self.static_value(*value, next))
+                    .collect::<Result<Vec<_>, _>>()?,
+                labeled: labeled
+                    .iter()
+                    .map(|(label, value)| Ok((label.clone(), self.static_value(*value, next)?)))
+                    .collect::<Result<Vec<_>, ReifyBlock>>()?,
+            },
+            StaticValueNode::Variant { variant, fields, .. } => StaticValuePlan::Variant {
+                variant,
+                fields: fields
+                    .iter()
+                    .map(|(field, value)| Ok((field.index, self.static_value(*value, next)?)))
+                    .collect::<Result<Vec<_>, ReifyBlock>>()?,
+            },
+            StaticValueNode::SelectorPattern(pattern) => StaticValuePlan::SelectorPattern(pattern),
+            StaticValueNode::Type(_) | StaticValueNode::StaticTerm(_) | StaticValueNode::Data { .. } => {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument));
+            }
+        })
     }
 
     fn tuple(&self, elements: &[TupleElementRef], depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
@@ -1071,6 +1173,7 @@ mod tests {
         kinds: Vec<telos_type_meta::kind::KindNodeEntry>,
         parameters: Vec<telos_type_meta::generic::TypeParameterRecord>,
         signatures: Vec<telos_type_meta::generic::GenericSignatureRecord>,
+        static_values: Vec<telos_type_meta::static_value::StaticValueNodeEntry>,
     }
 
     impl Fixture {
@@ -1081,6 +1184,7 @@ mod tests {
                 kinds: Vec::new(),
                 parameters: Vec::new(),
                 signatures: Vec::new(),
+                static_values: Vec::new(),
             }
         }
 
@@ -1097,6 +1201,15 @@ mod tests {
             self.node(TypeNode::Nominal {
                 declaration: declaration.clone(),
             })
+        }
+
+        fn value(&mut self, node: StaticValueNode) -> StaticValueNodeId {
+            let id = StaticValueNodeId(self.static_values.len() as u32);
+            self.static_values.push(telos_type_meta::static_value::StaticValueNodeEntry {
+                node,
+                structural_fingerprint: Fingerprint128::ZERO,
+            });
+            id
         }
 
         fn kind(&mut self, node: KindNode) -> KindNodeId {
@@ -1152,7 +1265,7 @@ mod tests {
                 generic_signatures: self.signatures.into_boxed_slice(),
                 declarations: self.declarations.into_boxed_slice(),
                 static_domains: Box::new([]),
-                static_values: Box::new([]),
+                static_values: self.static_values.into_boxed_slice(),
                 static_constants: Box::new([]),
                 static_definitions: Box::new([]),
                 aliases: Box::new([]),
@@ -1229,7 +1342,10 @@ mod tests {
         assert_eq!(plan_type_node(&bundle, any), Ok(DescriptorPlan::Top));
         assert_eq!(plan_type_node(&bundle, never), Ok(DescriptorPlan::Bottom));
         assert_eq!(plan_type_node(&bundle, unit), Ok(DescriptorPlan::Tuple(Vec::new())));
-        assert_eq!(plan_type_node(&bundle, three), Ok(DescriptorPlan::Singleton(StaticInt::Small(3))));
+        assert_eq!(
+            plan_type_node(&bundle, three),
+            Ok(DescriptorPlan::Singleton(StaticValuePlan::Int(StaticInt::Small(3))))
+        );
     }
 
     #[test]
@@ -1298,18 +1414,22 @@ mod tests {
     }
 
     #[test]
-    fn static_value_argument_is_unsupported_not_dropped() {
+    fn static_value_argument_becomes_exact_singleton_descriptor() {
         let vector = declaration(&["math"], "Vector");
         let mut fixture = Fixture::new();
         let origin = fixture.nominal(&vector);
+        let three = fixture.value(StaticValueNode::Int(StaticInt::Small(3)));
         let node = fixture.node(TypeNode::Applied {
             origin,
-            arguments: Box::new([StaticArgumentRef::Value(telos_type_meta::static_value::StaticValueNodeId(0))]),
+            arguments: Box::new([StaticArgumentRef::Value(three)]),
         });
         let bundle = fixture.bundle();
         assert_eq!(
             plan_type_node(&bundle, node),
-            Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument))
+            Ok(applied(
+                &vector,
+                vec![DescriptorPlan::Singleton(StaticValuePlan::Int(StaticInt::Small(3)))]
+            ))
         );
     }
 

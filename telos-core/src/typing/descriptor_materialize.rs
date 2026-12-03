@@ -21,7 +21,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::error::RuntimeError;
-use crate::heap::ClassId;
+use crate::heap::{ArrayObject, ClassId, Object, VectorObject};
 use crate::method::RuntimeAccessOrigin;
 use crate::primitive::route_reflection::{
     construct_variant, positional_pack, surface_descriptor_empty, surface_descriptor_for_class, surface_descriptor_for_meta_surface,
@@ -29,7 +29,8 @@ use crate::primitive::route_reflection::{
 };
 use crate::typing::descriptor_plan::{
     BinderPlan, BoundPlan, CallablePlan, CallableSignaturePlan, ConstructorPlan, DescriptorPlan, FormPlan, GenericParameterPlan, KindPlan, ParameterPlan,
-    PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, TypeParameterPlan, UnsupportedForm,
+    PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, StaticValuePlan, TypeParameterPlan,
+    UnsupportedForm,
     VariancePlan, is_full_record_key_domain, plan_callable_signature, plan_constructor, plan_published_slot,
 };
 use crate::typing::handle::{MetadataPoolId, RuntimeCallableParameterRef, RuntimeCallableSignatureRef, RuntimeTypeRef};
@@ -43,6 +44,7 @@ use telos_type_meta::declaration::PublishedTypeSlot;
 use telos_type_meta::field_key::FieldKeyRef;
 use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef};
 use telos_type_meta::scalar::StaticInt;
+use telos_type_meta::static_value::StaticSequenceFamilyRef;
 use telos_type_meta::type_node::{AnonymousRecordRemainderRef, StaticArgumentRef, StructuralMemberPresenceRef, SurfaceRowRef, TypeNode, TypeNodeId};
 
 /// Why a published type could not become a `TypeDescriptor` value.
@@ -508,10 +510,10 @@ fn runtime_plan_with_binder(
                                     "Dynamic has no canonical source-owned TypeDescriptor form".into(),
                                 ));
                             }
-                            RuntimeStaticArgument::Value { .. } => {
-                                return Err(MaterializeError::UnsupportedRuntimeType(
-                                    "general static-value type arguments are not reifiable as TypeDescriptor values".into(),
-                                ));
+                            RuntimeStaticArgument::Value { pool, node } => {
+                                let loaded = vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?;
+                                let value = crate::typing::descriptor_plan::plan_static_value_node(&loaded.bundle, node)?;
+                                planned.push(RuntimePlan::Descriptor(DescriptorPlan::Singleton(value)));
                             }
                         }
                     }
@@ -1401,6 +1403,94 @@ impl Materializer<'_> {
         )
     }
 
+    fn runtime_declaration(&self, declaration: &StableDeclarationRef) -> Outcome<DeclarationId> {
+        let [name] = declaration.path.as_ref() else {
+            return Err(MaterializeError::UnsupportedRuntimeType(
+                "stable declaration path must contain one component".into(),
+            ));
+        };
+        let module = self
+            .vm
+            .typing_registry
+            .runtime_module_identity(&declaration.module)
+            .cloned()
+            .or_else(|| telos_semantic::metadata::stable_identity::from_stable_module(&declaration.module).ok())
+            .ok_or(MaterializeError::MissingMetadata)?;
+        Ok(DeclarationId::new(module, name.clone()))
+    }
+
+    fn static_value(&mut self, plan: &StaticValuePlan) -> Outcome<Value> {
+        let value = match plan {
+            StaticValuePlan::Unit => Value::unit(),
+            StaticValuePlan::Bool(value) => Value::bool(*value),
+            StaticValuePlan::Char(value) => Value::char(*value),
+            StaticValuePlan::Int(StaticInt::Small(value)) => Value::int(*value),
+            StaticValuePlan::Int(StaticInt::Large(value)) => Value::obj(self.vm.heap.alloc(Object::LargeInt(value.as_ref().clone()))),
+            StaticValuePlan::FloatBits(bits) => Value::float(f64::from_bits(*bits)),
+            StaticValuePlan::String(value) => self.vm.alloc_string_value(value.to_string()),
+            StaticValuePlan::Symbol(value) => Value::symbol(self.vm.get_or_intern(value)),
+            StaticValuePlan::Tuple(elements) => {
+                let values = elements.iter().map(|value| self.static_value(value)).collect::<Outcome<Vec<_>>>()?;
+                crate::product::finish_tuple(self.vm, values, Vec::new())
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Internal(format!("static tuple materialization failed: {error:?}"))))?
+            }
+            StaticValuePlan::Sequence { family, elements } => {
+                let values = elements.iter().map(|value| self.static_value(value)).collect::<Outcome<Vec<_>>>()?;
+                let object = match family {
+                    StaticSequenceFamilyRef::Array => Object::Array(ArrayObject::from_vec_frozen(values)),
+                    StaticSequenceFamilyRef::Vector => Object::Vector(VectorObject::new(values.into_boxed_slice())),
+                };
+                Value::obj(self.vm.heap.alloc(object))
+            }
+            StaticValuePlan::Record(fields) => {
+                let values = fields
+                    .iter()
+                    .map(|(key, value)| {
+                        Ok((
+                            telos_semantic::metadata::stable_identity::from_field_key_ref(key),
+                            self.static_value(value)?,
+                        ))
+                    })
+                    .collect::<Outcome<Vec<_>>>()?;
+                crate::product::finish_record(self.vm, values)
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Internal(format!("static record materialization failed: {error:?}"))))?
+            }
+            StaticValuePlan::Pack { positionals, labeled } => {
+                let positionals = positionals.iter().map(|value| self.static_value(value)).collect::<Outcome<Vec<_>>>()?;
+                let labeled = labeled
+                    .iter()
+                    .map(|(label, value)| Ok((self.vm.get_or_intern(label), self.static_value(value)?)))
+                    .collect::<Outcome<Vec<_>>>()?;
+                crate::product::finish_pack(self.vm, positionals, labeled)
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Internal(format!("static pack materialization failed: {error:?}"))))?
+            }
+            StaticValuePlan::Variant { variant, fields } => {
+                let owner = self.runtime_declaration(&variant.owner)?;
+                let selector = Selector::try_decode_exact(&variant.selector)
+                    .map_err(|error| MaterializeError::UnsupportedRuntimeType(format!("invalid static variant selector: {error}").into()))?;
+                let semantic = telos_semantic::identity::VariantId::new(owner, selector);
+                let runtime = self
+                    .vm
+                    .adt_registry
+                    .variant_by_semantic(&semantic)
+                    .ok_or_else(|| MaterializeError::UnsupportedRuntimeType("static variant is not registered".into()))?;
+                let mut ordered = fields.clone();
+                ordered.sort_by_key(|(index, _)| *index);
+                let payload = ordered
+                    .iter()
+                    .map(|(_, value)| self.static_value(value))
+                    .collect::<Outcome<Vec<_>>>()?;
+                self.vm.construct_variant_value(runtime, payload)?
+            }
+            StaticValuePlan::SelectorPattern(encoded) => {
+                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(encoded)
+                    .map_err(|error| MaterializeError::UnsupportedRuntimeType(format!("invalid static selector pattern: {error}").into()))?;
+                Value::obj(self.vm.alloc_selector_pattern(pattern))
+            }
+        };
+        Ok(self.root(value))
+    }
+
     fn descriptor(&mut self, plan: &DescriptorPlan) -> Outcome<Value> {
         let owner = descriptor_owner("TypeDescriptor");
         match plan {
@@ -1449,10 +1539,8 @@ impl Materializer<'_> {
                 self.variant(owner, "Callable", vec![signature])
             }
             DescriptorPlan::Singleton(value) => {
-                let StaticInt::Small(small) = value else {
-                    return Err(MaterializeError::LargeSingleton);
-                };
-                self.variant(owner, "Singleton", vec![Value::int(*small)])
+                let value = self.static_value(value)?;
+                self.variant(owner, "Singleton", vec![value])
             }
             DescriptorPlan::Meta(instance) => {
                 let instance = self.descriptor(instance)?;
