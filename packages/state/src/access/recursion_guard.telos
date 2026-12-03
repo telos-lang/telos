@@ -1,12 +1,13 @@
 //! Recursion guard.
 
 from universe.collection.set import Set
+from universe.traits import Hash
 from ..errors import RecursionError
 
 /// Rejects nested entry for an active key while allowing other keys to nest.
 /// Keys must obey the equality and hashing requirements of Set and stay stable
 /// during the callback. The active key remains registered across suspension.
-class RecursionGuard<K> {
+class RecursionGuard<K |= Hash> {
   /// The keys currently entered by callbacks.
   _active: Set<K>
 

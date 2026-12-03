@@ -53,12 +53,12 @@ fn stateMachineRejectsWithoutChangingVersion() -> Unit {
     }
   })
   Test.expect(machine.canSend(DoorEvent::Open), "closed door accepts open")
-  match machine.send(DoorEvent::Open) {
+  match machine.sendEvent(DoorEvent::Open) {
     Result::Ok(state) => Test.expectEqual(state, DoorState::Open)
     Result::Error(_) => Test.expect(false, "open transition should succeed")
   }
   let version = machine.version
-  match machine.send(DoorEvent::Open) {
+  match machine.sendEvent(DoorEvent::Open) {
     Result::Ok(_) => Test.expect(false, "open door rejects another open event")
     Result::Error(rejection) => {
       Test.expectEqual(rejection.state, DoorState::Open)

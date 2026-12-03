@@ -72,7 +72,7 @@ class StateMachine<S, E> {
 
   /// Commits an accepted result, or returns the rejected state and event.
   /// An observer error propagates after the commit has already taken place.
-  send(_ event: E) -> Result<S, InvalidTransition<S, E>> {
+  sendEvent(_ event: E) -> Result<S, InvalidTransition<S, E>> {
     let current = _state.value
     let candidate = _guard.run(|| { _transition.call(current, event) })
     match candidate {

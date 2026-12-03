@@ -1,6 +1,7 @@
 //! Memoized.
 
 from universe.collection.map import Map
+from universe.traits import Hash
 from ..errors import ComputationCycleError, ReentrancyError
 from ..access.recursion_guard import RecursionGuard
 
@@ -8,7 +9,7 @@ from ..access.recursion_guard import RecursionGuard
 /// can nest. Keys must satisfy Map/Set hashing and remain stable while active.
 /// Invalidating a key being computed raises ReentrancyError, and clear is
 /// rejected while any computation is active. Failures leave no cached result.
-class Memoized<K, V> {
+class Memoized<K |= Hash, V> {
   /// The computation used to fill the cache.
   _compute: (K) -> V
 
