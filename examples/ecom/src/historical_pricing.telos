@@ -19,7 +19,8 @@ impl HistoricalPrice {
 }
 
 export fn capturePrice(_ amount: Money, policy: DiscountPolicy) -> HistoricalPrice {
-  let frozen = DiscountPolicy.frozenFamily(#apply(_))
+  let selector = Selector.parse("apply(_)").unwrap
+  let frozen = DiscountPolicy.frozenFamily(selector)
   let bound = frozen.bind(policy)
   HistoricalPrice(amount, bound)
 }
@@ -30,7 +31,8 @@ fn exactLiveUnboundAndFrozenPricingAgreeInOneWorld() -> Unit {
   let direct = policy.apply(Money(8000))
   let live = &policy.apply(_)
   let unbound = &DiscountPolicy#apply(_)
-  let frozen = DiscountPolicy.frozenFamily(#apply(_))
+  let selector = Selector.parse("apply(_)").unwrap
+  let frozen = DiscountPolicy.frozenFamily(selector)
   let historical = capturePrice(Money(8000), policy: policy)
   expectEqual(direct.minorUnits, 7000)
   expectEqual(live(Money(8000)).minorUnits, direct.minorUnits)
@@ -38,9 +40,8 @@ fn exactLiveUnboundAndFrozenPricingAgreeInOneWorld() -> Unit {
   expectEqual(frozen.bind(policy)(Money(8000)).minorUnits, direct.minorUnits)
   expectEqual(historical.replay.minorUnits, direct.minorUnits)
   // Exact implementation acquisition is separate from an unbound Family.
-  // The selector literal is a static selector classifier; runtime Message
-  // construction consumes the reified Selector value.
-  let selector = Selector.parse("apply(_)").unwrap
+  // The generic selector literal remains a static classifier; the lookup
+  // argument itself is the first-class runtime Selector parsed above.
   let method = frozen.methodFor<Pack<Money>, #apply(_)>(selector).unwrap
   let message = Message<Selector, Pack<Money>, Money>(for: selector, with: Pack(Money(8000))).unwrap
   expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)
