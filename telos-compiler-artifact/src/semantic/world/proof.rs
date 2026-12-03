@@ -795,7 +795,6 @@ fn derive_case_trait_slot(
     trait_declaration: &StableDeclarationRef,
     requirement: &CallableRequirementIdentityV1,
 ) -> Result<u16, ArtifactError> {
-    use crate::semantic::aggregates::GenericConstraintV1;
     use crate::semantic::type_store::TypeV1;
 
     let parameter_type_index = proof_world
@@ -823,31 +822,7 @@ fn derive_case_trait_slot(
         .and_then(|constructor| constructor.generic_signature.as_ref())
         .ok_or_else(|| invalid("case-trait variant has no constructor generic signature"))?;
 
-    let mut keys = Vec::<(
-        crate::semantic::aggregates::TypeTermV1,
-        crate::semantic::aggregates::TraitRefV1,
-        CallableRequirementIdentityV1,
-    )>::new();
-    for signature in owner_signature.into_iter().chain(std::iter::once(constructor_signature)) {
-        for constraint in &signature.constraints {
-            let GenericConstraintV1::Conforms { subject, trait_ref } = constraint else {
-                continue;
-            };
-            let surface_index = proof_world
-                .trait_surfaces
-                .and_then(|surfaces| surfaces.binary_search_by(|surface| surface.declaration.cmp(&trait_ref.declaration)).ok());
-            let Some(surface_index) = surface_index else {
-                continue;
-            };
-            let surface = &proof_world.trait_surfaces.expect("surface index came from this table")[surface_index];
-            for member in &surface.members {
-                let key = (subject.clone(), trait_ref.clone(), member.requirement.clone());
-                if !keys.contains(&key) {
-                    keys.push(key);
-                }
-            }
-        }
-    }
+    let keys = portable_generic_evidence_layout(owner_signature.into_iter().chain(std::iter::once(constructor_signature)), proof_world.trait_surfaces);
     keys.iter()
         .position(|(subject, trait_ref, slot_requirement)| {
             matches!(subject, crate::semantic::aggregates::TypeTermV1::Canonical { ty } if *ty == parameter_type)
@@ -857,6 +832,49 @@ fn derive_case_trait_slot(
         })
         .ok_or_else(|| invalid("case-trait requirement is absent from the portable evidence layout"))
         .and_then(|slot| u16::try_from(slot).map_err(|_| invalid("case-trait evidence slot exceeds u16 capacity")))
+}
+
+type PortableEvidenceKey = (
+        crate::semantic::aggregates::TypeTermV1,
+        crate::semantic::aggregates::TraitRefV1,
+        CallableRequirementIdentityV1,
+    );
+
+fn portable_generic_evidence_layout<'a>(
+    signatures: impl IntoIterator<Item = &'a GenericSignatureV1>,
+    surfaces: Option<&[TraitSurfaceRecordV1]>,
+) -> Vec<PortableEvidenceKey> {
+    use crate::semantic::aggregates::GenericConstraintV1;
+
+    let mut keys = Vec::new();
+    for signature in signatures {
+        for constraint in &signature.constraints {
+            let GenericConstraintV1::Conforms { subject, trait_ref } = constraint else {
+                continue;
+            };
+            let surface_index = surfaces.and_then(|surfaces| surfaces.binary_search_by(|surface| surface.declaration.cmp(&trait_ref.declaration)).ok());
+            let Some(surface_index) = surface_index else {
+                continue;
+            };
+            let surface = &surfaces.expect("surface index came from this table")[surface_index];
+            for member in &surface.members {
+                let key = (subject.clone(), trait_ref.clone(), member.requirement.clone());
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+    }
+    keys
+}
+
+/// Exposes the validator's layout construction to cross-crate parity tests.
+#[cfg(feature = "test-support")]
+pub fn case_evidence_layout_for_test<'a>(
+    signatures: impl IntoIterator<Item = &'a GenericSignatureV1>,
+    surfaces: &[TraitSurfaceRecordV1],
+) -> Vec<(crate::semantic::aggregates::TypeTermV1, crate::semantic::aggregates::TraitRefV1, CallableRequirementIdentityV1)> {
+    portable_generic_evidence_layout(signatures, Some(surfaces))
 }
 
 fn validate_case_trait_dispatch(

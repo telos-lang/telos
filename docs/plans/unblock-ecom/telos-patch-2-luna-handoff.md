@@ -1,13 +1,54 @@
 ---
 status: IN_PROGRESS
 completion: IMPLEMENTED_IN_PART
-verification: UNVERIFIED
+verification: FOCUSED_TESTED
 branch: feat/const-data
-current_head: 39ca40ee14ec04ee667f58692b56f1d3bfaa2326
+current_head: a317f69407d566a4b3526d07e687e93c4fe5e117
 plan: telos-patch-2-luna-implementation-plan.md
 ---
 
 # Patch 2 handoff
+
+## Current state — 2026-12-03
+
+Work continues in `/Users/altunhasanli/telos-lang/.worktrees/const-data` at
+`a317f69407d566a4b3526d07e687e93c4fe5e117`. The tree remains unstaged. The
+case proof now runs from both package and formal-image admission after shared
+prototype structure, CFG and stack preflight. The live `validate_case_trait_sites`
+path has no separate case-admission switch. Source-span matching no longer
+authorizes case sites. Capture still rejects case bytecode and metadata at
+`telos-core/src/artifact/capture.rs`.
+
+This section supersedes conflicting implementation, verification, guard and
+resume statements below.
+
+Focused evidence:
+
+- `RUSTFLAGS='' cargo test -p telos-core --lib case_provenance -- --nocapture`
+  selected 8 tests; all passed (588 filtered). This includes package admission
+  of the direct positive fixture, semantic-authority rejection, the hostile
+  operation/invocation/payload/binding/operand mutations, the unrelated-local
+  projection, witness overwrite/release and unsupported-transform cases, the
+  different-origin CFG join, and merge/release unit cases.
+- `RUSTFLAGS='' cargo test -p telos-core --lib formal_admission_rejects_malformed_prototype_structure -- --nocapture`
+  selected 1 test; it passed (595 filtered).
+- `git diff --check` passed.
+
+The direct matrix does not complete Patch 2. A positive formal-image case
+fixture is still missing: the current semantic fixture has no loaded P7
+authority for its callable, and fabricating that authority would invalidate
+the test. No source-free direct-case package test was found while the compiler
+package builder still enters capture through the retained guard. The old case
+witness CFG verifier also remains alongside the new provenance CFG proof.
+These are unresolved acceptance and architecture gates; no generic-call,
+Ecom, or source-free execution test has run. Keep capture closed and Patch 2
+`IMPLEMENTED_IN_PART` + `FOCUSED_TESTED`.
+
+Before continuing past these direct gates, obtain a decision on a legitimate
+source-free test construction path or an explicit amendment to the gate order,
+and on consolidation of the two CFG interpretations. Then add a formal-route
+positive fixture using real loaded P7 metadata. Do not treat the package
+positive as evidence for formal admission.
 
 ## Continuation update — 2026-12-03
 

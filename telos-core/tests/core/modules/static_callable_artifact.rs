@@ -3575,5 +3575,8 @@ System.print(greater(Comparison::Greater(Price(3), Price(1))))
         Ok(_) => panic!("package must not silently export an unauthenticated case witness read"),
         Err(error) => error,
     };
-    assert!(error.to_string().contains("portable match-arm witness authority is not yet supported"), "{error}");
+    assert!(
+        error.to_string().contains("portable case-trait site and operand provenance validation is not yet enabled"),
+        "{error}"
+    );
 }

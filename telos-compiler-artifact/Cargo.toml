@@ -3,6 +3,9 @@ name = "telos-compiler-artifact"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+test-support = []
+
 [dependencies]
 bitflags = { workspace = true }
 blake3 = { workspace = true }

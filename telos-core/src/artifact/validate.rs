@@ -52,7 +52,7 @@ pub(crate) enum ExecutableValidationError {
     UnsupportedProfile(CompilationProfileV1),
     #[error("package executable authority violation: {0}")]
     PackageAuthority(String),
-    #[error("executable image schema {0} is not executable; schema 5 is required")]
+    #[error("executable image schema {0} is not supported for execution")]
     UnsupportedExecutableSchema(u32),
     #[error("prototype {prototype} instruction {instruction} has malformed bilateral probe control: {detail}")]
     MalformedProbeControl {
@@ -525,17 +525,15 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
-/// Executable images must be schema 5 through 12: older schemas decode for inspection only.
-/// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5; schema 10
-/// persists explicit proven and checked send-site rows; schema 11 persists portable proxy-creation
-/// evidence; schema 12 persists structural-surface type tests and resolved call environments.
+/// Executable images must use a supported schema (currently 5 through 31);
+/// older schemas decode for inspection only.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
-        EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28, EXECUTABLE_SCHEMA_V29,
-        EXECUTABLE_SCHEMA_V30,
+        EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
+        EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -565,6 +563,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V28
             | EXECUTABLE_SCHEMA_V29
             | EXECUTABLE_SCHEMA_V30
+            | EXECUTABLE_SCHEMA_V31
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -655,6 +654,9 @@ pub(crate) fn validate_package_executable_image(
             "package executable schedules a foreign module".into(),
         ));
     }
+    validate_prototype_owner_shape(&image)?;
+    validate_package_prototype_owner_authority(&image, scope, snapshot)?;
+    validate_prototype_core_structure(&image)?;
     // Typed route instructions are executable authority. Re-certify every
     // package-owned arm against the admitted package snapshot so materialization
     // can seed the compiler-certified diagnostic product before initializer
@@ -809,7 +811,9 @@ pub(crate) fn validate_executable_image(
     if let Some(snapshot) = context.snapshot {
         validate_class_policy_authority(&image, &[], snapshot)?;
     }
-    validate_prototype_owners(&image, &context)?;
+    validate_prototype_owner_shape(&image)?;
+    validate_formal_prototype_owner_authority(&image, &context)?;
+    validate_prototype_core_structure(&image)?;
     validate_prototypes(&image, &context)?;
     validate_method_recipes(&image)?;
     validate_detached_methods(&image, &context)?;
@@ -1527,16 +1531,13 @@ fn is_sum_data(declaration: &telos_type_meta::identity::StableDeclarationRef) ->
         && declaration.path[0].as_ref() == "SumData"
 }
 
-fn validate_prototype_owners(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
+fn validate_prototype_owner_shape(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
     let mut initializer_owners = BTreeSet::new();
     let mut callable_owners = BTreeSet::new();
     let mut nested_owners = BTreeSet::new();
     for (index, prototype) in image.prototypes.iter().enumerate() {
         match &prototype.owner {
             PrototypeOwnerV1::ModuleInitializer { module } => {
-                if !context.has_p7_module(module) {
-                    return Err(ExecutableValidationError::UnknownP7Module(module.clone()));
-                }
                 if !initializer_owners.insert(module.clone()) {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
                         table: "module initializer prototypes",
@@ -1546,13 +1547,6 @@ fn validate_prototype_owners(image: &ExecutableImageV1, context: &ExecutableVali
                 }
             }
             PrototypeOwnerV1::Callable { callable } => {
-                let module = callable_module(callable);
-                if !context.has_p7_module(module) {
-                    return Err(ExecutableValidationError::UnknownCallableModule(module.clone()));
-                }
-                if !context.has_p7_callable(callable) {
-                    return Err(ExecutableValidationError::UnknownP7Callable(Box::new(callable.clone())));
-                }
                 if !callable_owners.insert(callable.clone()) {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
                         table: "callable prototypes",
@@ -1601,6 +1595,56 @@ fn validate_prototype_owners(image: &ExecutableImageV1, context: &ExecutableVali
                     }
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+fn validate_formal_prototype_owner_authority(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
+    for prototype in &image.prototypes {
+        match &prototype.owner {
+            PrototypeOwnerV1::ModuleInitializer { module } if !context.has_p7_module(module) => {
+                return Err(ExecutableValidationError::UnknownP7Module(module.clone()));
+            }
+            PrototypeOwnerV1::Callable { callable } => {
+                let module = callable_module(callable);
+                if !context.has_p7_module(module) {
+                    return Err(ExecutableValidationError::UnknownCallableModule(module.clone()));
+                }
+                if !context.has_p7_callable(callable) {
+                    return Err(ExecutableValidationError::UnknownP7Callable(Box::new(callable.clone())));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_package_prototype_owner_authority(
+    image: &ExecutableImageV1,
+    scope: &BTreeSet<StableModuleRef>,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    let mut callable_counts = BTreeMap::new();
+    for (id, _) in snapshot.callable_signatures.iter() {
+        *callable_counts.entry(to_stable_callable(id)).or_insert(0usize) += 1;
+    }
+    for prototype in &image.prototypes {
+        match &prototype.owner {
+            PrototypeOwnerV1::ModuleInitializer { module } if !scope.contains(module) => {
+                return Err(ExecutableValidationError::PackageAuthority(format!(
+                    "initializer module {module:?} is outside package scope"
+                )));
+            }
+            PrototypeOwnerV1::Callable { callable } => {
+                if !scope.contains(callable_module(callable)) || callable_counts.get(callable) != Some(&1) {
+                    return Err(ExecutableValidationError::PackageAuthority(format!(
+                        "callable prototype {callable:?} lacks unique package snapshot authority"
+                    )));
+                }
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -1890,6 +1934,13 @@ fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableVali
 
 fn validate_prototypes(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
     validate_closure_template_constants(image, context)?;
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        validate_prototype_operands(image, context, prototype_index, prototype)?;
+    }
+    Ok(())
+}
+
+fn validate_prototype_core_structure(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
     let activation_roles = classify_prototype_activation_roles(image)?;
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
         let source_map_index = prototype.source.0 as usize;
@@ -1923,11 +1974,49 @@ fn validate_prototypes(image: &ExecutableImageV1, context: &ExecutableValidation
             });
         }
 
-        validate_prototype_operands(image, context, prototype_index, prototype)?;
-        validate_prototype_control_flow(image, context, prototype_index, prototype)?;
+        validate_structural_operands(prototype_index, prototype)?;
+        validate_prototype_control_flow(prototype_index, prototype)?;
         validate_bilateral_probe_shape(prototype_index, prototype)?;
         validate_case_witness_control_flow(prototype_index, prototype)?;
         validate_prototype_stack(image, prototype_index, prototype, activation_roles[prototype_index])?;
+    }
+    Ok(())
+}
+
+fn validate_structural_operands(prototype_index: usize, prototype: &PortablePrototypeV1) -> Result<(), ExecutableValidationError> {
+    for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+        let mut failure = None;
+        instruction.visit_operands(|domain, value| {
+            if failure.is_some() {
+                return;
+            }
+            let invalid = |detail: String| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction: instruction_index,
+                operand: operand_domain_name(domain),
+                detail,
+            };
+            failure = match domain {
+                OperandDomainV1::Local => match unsigned_operand(value) {
+                    Some(slot) if slot < prototype.max_slots => None,
+                    Some(slot) => Some(invalid(format!("frame slot {slot} exceeds max_slots {}", prototype.max_slots))),
+                    None => Some(invalid("operand is not an unsigned frame-slot index".to_owned())),
+                },
+                OperandDomainV1::Upvalue => match unsigned_operand(value) {
+                    Some(slot) if (slot as usize) < prototype.upvalues.len() => None,
+                    Some(slot) => Some(invalid(format!("upvalue slot {slot} exceeds {} captures", prototype.upvalues.len()))),
+                    None => Some(invalid("operand is not an unsigned upvalue index".to_owned())),
+                },
+                OperandDomainV1::RelativeJump => match value {
+                    PortableOperandValueV1::Signed(offset) => validate_branch_target(prototype_index, instruction_index, prototype.code.len(), offset).err(),
+                    _ => Some(invalid("operand is not a signed relative branch offset".to_owned())),
+                },
+                _ => None,
+            };
+        });
+        if let Some(error) = failure {
+            return Err(error);
+        }
     }
     Ok(())
 }
@@ -3291,7 +3380,7 @@ fn validate_prototype_operands(
         }
         let mut invalid = None;
         instruction.visit_operands(|domain, value| {
-            if invalid.is_none() {
+            if invalid.is_none() && !matches!(domain, OperandDomainV1::Local | OperandDomainV1::Upvalue | OperandDomainV1::RelativeJump) {
                 invalid = validate_instruction_operand(image, context, prototype_index, prototype, instruction_index, domain, value).err();
             }
         });
@@ -5804,10 +5893,7 @@ fn invalid_stack_transfer_classification(prototype: usize, instruction: usize, f
     }
 }
 
-fn validate_case_witness_control_flow(
-    prototype_index: usize,
-    prototype: &PortablePrototypeV1,
-) -> Result<(), ExecutableValidationError> {
+fn validate_case_witness_control_flow(prototype_index: usize, prototype: &PortablePrototypeV1) -> Result<(), ExecutableValidationError> {
     use PortableInstructionV1 as I;
 
     if !prototype.code.iter().any(|op| matches!(op, I::InvokeCaseTraitRequirement { .. })) {
@@ -5829,11 +5915,9 @@ fn validate_case_witness_control_flow(
     incoming[0] = Some(BTreeMap::new());
     let mut pending = std::collections::VecDeque::from([0usize]);
 
-    let merge = |slot: usize,
-                 facts: CaseFacts,
-                 incoming: &mut Vec<Option<CaseFacts>>,
-                 pending: &mut std::collections::VecDeque<usize>| {
-        match &mut incoming[slot] {
+    let merge =
+        |slot: usize, facts: CaseFacts, incoming: &mut Vec<Option<CaseFacts>>, pending: &mut std::collections::VecDeque<usize>| {
+            match &mut incoming[slot] {
             None => {
                 incoming[slot] = Some(facts);
                 pending.push_back(slot);
@@ -5923,20 +6007,13 @@ fn validate_case_witness_control_flow(
                     merge(next, fallthrough, &mut incoming, &mut pending);
                 }
             }
-            ControlFlowKindV1::FunctionExit
-            | ControlFlowKindV1::NonLocalExit
-            | ControlFlowKindV1::ExceptionalTermination => {}
+            ControlFlowKindV1::FunctionExit | ControlFlowKindV1::NonLocalExit | ControlFlowKindV1::ExceptionalTermination => {}
         }
     }
     Ok(())
 }
 
-fn validate_prototype_control_flow(
-    _image: &ExecutableImageV1,
-    _context: &ExecutableValidationContext<'_>,
-    prototype_index: usize,
-    prototype: &PortablePrototypeV1,
-) -> Result<(), ExecutableValidationError> {
+fn validate_prototype_control_flow(prototype_index: usize, prototype: &PortablePrototypeV1) -> Result<(), ExecutableValidationError> {
     let code_len = prototype.code.len();
     let mut reachable = vec![false; code_len];
     let mut pending = vec![0usize];
@@ -6215,9 +6292,14 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                     });
                 }
                 PortableTypeRecipeV1::AppliedStatic { arguments, .. }
-                    if arguments.iter().any(|argument| matches!(argument, PortableStaticTypeArgumentV1::Value { digest } if !context.canonical_value_digests.contains(digest))) =>
+                    if arguments.iter().any(
+                        |argument| matches!(argument, PortableStaticTypeArgumentV1::Value { digest } if !context.canonical_value_digests.contains(digest)),
+                    ) =>
                 {
-                    return Err(ExecutableValidationError::UnknownCanonicalValue { pool: pool_index, recipe: recipe_index });
+                    return Err(ExecutableValidationError::UnknownCanonicalValue {
+                        pool: pool_index,
+                        recipe: recipe_index,
+                    });
                 }
                 PortableTypeRecipeV1::Nominal { class } | PortableTypeRecipeV1::SelfType { class: Some(class) } => {
                     if !class_index.contains_key(&(class.declaration.clone(), class.side)) {
@@ -7175,7 +7257,9 @@ fn validate_executable_attribute_section(
                                 check_type_id(&field.ty, "attribute semantic_pool.type_recipes", row)?;
                             }
                         }
-                        PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. } => {}
+                        PortableStaticTypeArgumentV1::DynamicType
+                        | PortableStaticTypeArgumentV1::ValueParameter { .. }
+                        | PortableStaticTypeArgumentV1::Value { .. } => {}
                     }
                 }
             }
@@ -8951,23 +9035,24 @@ mod tests {
     }
 
     #[test]
-    fn case_provenance_admission_remains_closed_until_prerequisites_are_verified() {
+    fn case_provenance_requires_semantic_authority_after_structural_preflight() {
+        use telos_compiler_artifact::ValidationLimits;
+        use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
+        use telos_compiler_artifact::executable::module::{PortableModuleV1, PortableSourceMapV1};
         use telos_compiler_artifact::executable::prototype::PortableCaseTraitSiteV1;
+        use telos_compiler_artifact::executable::prototype::{PrototypeId, SourceMapId};
+        use telos_compiler_artifact::executable::semantic::{PortableTraitRequirementInvocationV1, PortableTraitRequirementV1};
+        use telos_type_meta::allocation::AllocationBudget;
+        use telos_type_meta::identity::{StableDeclarationRef, StableDispatchSide, StableVariantRef};
 
-        let snapshot = telos_semantic::SemanticSnapshot::new(
-            telos_semantic::WorkspaceId::from_raw(1),
-            telos_semantic::SemanticRevision::from_raw(1),
-            1,
-            Arc::new(telos_semantic::TypeStore::new()),
-            Arc::new(Default::default()),
-            Arc::new(Default::default()),
-            Arc::new(telos_semantic::SurfaceDispatchResolver::new()),
-            Arc::new(telos_semantic::CallableSignatureTable::new()),
-            Arc::new(telos_semantic::DeclarationTypeTable::new()),
-            Arc::new(telos_semantic::MapTypeHierarchy::new()),
-            Arc::new(Default::default()),
-            Arc::new(telos_modules::graph::SemanticGraph::default()),
-        );
+        let source: Arc<str> = Arc::from("class Probe { compare() -> Bool { true } }");
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let semantic_module = telos_modules::identity::ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
+            telos_modules::identity::ModuleComponent::from_identifier("object").unwrap(),
+        ]));
+        let snapshot = telos_semantic::analyze_single_module(semantic_module, source, Arc::new(parsed))
+            .unwrap()
+            .snapshot;
         let mut image = empty_image();
         image.prototypes.push(probe_prototype(vec![PortableInstructionV1::Return {}]));
         assert!(validate_case_trait_sites(&image, &snapshot).is_ok());
@@ -8977,11 +9062,643 @@ mod tests {
             case_local: 0,
             variant: 0,
         }];
-        assert!(matches!(validate_case_trait_sites(&image, &snapshot), Err(ExecutableValidationError::PackageAuthority(_))));
+        assert!(matches!(
+            validate_case_trait_sites(&image, &snapshot),
+            Err(ExecutableValidationError::InvalidInstruction {
+                operand: "case-trait owner",
+                ..
+            })
+        ));
 
         image.prototypes[0].code = vec![PortableInstructionV1::Return {}];
-        image.prototypes[0].case_trait_sites.push(PortableCaseTraitSiteV1 { instruction: 0, operation: 0 });
-        assert!(matches!(validate_case_trait_sites(&image, &snapshot), Err(ExecutableValidationError::PackageAuthority(_))));
+        image.prototypes[0]
+            .case_trait_sites
+            .push(PortableCaseTraitSiteV1 { instruction: 0, operation: 0 });
+        assert!(matches!(
+            validate_case_trait_sites(&image, &snapshot),
+            Err(ExecutableValidationError::InvalidInstruction {
+                operand: "case-trait owner",
+                ..
+            })
+        ));
+
+        // Exercise the actual package admission path with a wire-valid case image.
+        let module = test_module();
+        let declaration = StableDeclarationRef {
+            module: module.clone(),
+            path: vec!["Probe".into()].into(),
+        };
+        let mut image = empty_image();
+        image.compatibility = ExecutableCompatibilityV1::current_v31(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        image.modules.push(PortableModuleV1 {
+            identity: module.clone(),
+            initializer: PrototypeId(0),
+            linked_reads: vec![],
+            source: SourceMapId(0),
+            eager: false,
+        });
+        image.bootstrap.deferred_modules.push(module.clone());
+        image.source_maps.push(PortableSourceMapV1 {
+            logical_uri: "universe://object.telos".into(),
+            module: module.clone(),
+            line_starts: vec![0],
+            source_span: None,
+        });
+        image
+            .prototypes
+            .push(probe_prototype(vec![PortableInstructionV1::Nil {}, PortableInstructionV1::Return {}]));
+        let mut callable = probe_prototype(vec![
+            PortableInstructionV1::Jump { operand0: 1 },
+            PortableInstructionV1::InvokeCaseTraitRequirement {
+                slot: 0,
+                case_local: 0,
+                variant: 0,
+            },
+            PortableInstructionV1::Nil {},
+            PortableInstructionV1::Return {},
+        ]);
+        callable.owner = PrototypeOwnerV1::Callable {
+            callable: snapshot
+                .callable_signatures
+                .iter()
+                .map(|(id, _)| to_stable_callable(id))
+                .find(|id| callable_module(id) == &module && id.selector.starts_with("compare"))
+                .expect("fixture has a package-owned callable signature"),
+        };
+        callable.case_trait_sites.push(PortableCaseTraitSiteV1 { instruction: 1, operation: 0 });
+        image.prototypes.push(callable);
+        let mut pool = empty_semantic_pool();
+        pool.variant_targets.push(StableVariantRef {
+            owner: declaration.clone(),
+            selector: "Item".into(),
+        });
+        pool.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
+            requirement: PortableTraitRequirementV1 {
+                owner: declaration,
+                selector: "compare".into(),
+                side: StableDispatchSide::Instance,
+            },
+            requirement_slot: 0,
+            call_environment: None,
+        });
+        image.semantic_pools.push(pool);
+        let limits = ExecutableImageLimitsV1::default();
+        let bytes = image.encode().expect("V31 case image encodes structurally");
+        let image = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &limits, &mut AllocationBudget::new(8 * 1024 * 1024))
+            .expect("V31 case image decodes structurally");
+        require_executable_schema(&image).expect("V31 reaches core admission");
+        let scope = BTreeSet::from([module]);
+        let result = validate_package_executable_image(Arc::new(image.clone()), &scope, &[], &BTreeSet::new(), &snapshot, &limits);
+        match result {
+            Err(ExecutableValidationError::InvalidInstruction {
+                operand: "case operation",
+                detail,
+                ..
+            }) => {
+                assert_eq!(detail, "operation ordinal has no checked case-trait certificate");
+            }
+            Err(error) => panic!("unexpected admission error: {error:?}"),
+            Ok(_) => panic!("uncertified case provenance admission unexpectedly succeeded"),
+        }
+
+        let mut ordinary = image.clone();
+        ordinary.prototypes[1].code = vec![PortableInstructionV1::Nil {}, PortableInstructionV1::Return {}];
+        ordinary.prototypes[1].spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; 2];
+        ordinary.prototypes[1].case_trait_sites.clear();
+        ordinary.semantic_pools[0] = empty_semantic_pool();
+        if let Err(error) = validate_package_executable_image(Arc::new(ordinary), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+            panic!("ordinary package executable must pass preflight: {error:?}");
+        }
+
+        let mut unknown_callable = image.clone();
+        let PrototypeOwnerV1::Callable { callable } = &mut unknown_callable.prototypes[1].owner else {
+            unreachable!()
+        };
+        callable.selector = "not_in_snapshot".into();
+        let error = match validate_package_executable_image(Arc::new(unknown_callable), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+            Err(error) => error,
+            Ok(_) => panic!("package admitted an unknown callable owner"),
+        };
+        assert!(
+            matches!(&error, ExecutableValidationError::PackageAuthority(detail) if detail.contains("lacks unique package snapshot authority")),
+            "{error:?}"
+        );
+
+        // Exercise the shared preflight and the package admission route with
+        // the same wire-valid corruptions before provenance can run.
+        use PortableInstructionV1 as I;
+        for (name, code) in [
+            ("branch", vec![I::Jump { operand0: 99 }, I::Return {}]),
+            ("underflow", vec![I::Pop {}, I::Return {}]),
+            ("local", vec![I::GetLocal { operand0: 4 }, I::Return {}]),
+            ("join", vec![I::Nil {}, I::JumpIfFalse { operand0: 1 }, I::Nil {}, I::Return {}]),
+        ] {
+            let mut corrupt = image.clone();
+            corrupt.prototypes[0].spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; code.len()];
+            corrupt.prototypes[0].code = code;
+            let classify = |error: &ExecutableValidationError| match error {
+                ExecutableValidationError::InvalidBranchTarget { .. } => "branch",
+                ExecutableValidationError::StackUnderflow { .. } => "underflow",
+                ExecutableValidationError::InvalidInstruction {
+                    operand: "frame-slot operand", ..
+                } => "local",
+                ExecutableValidationError::IncompatibleControlFlowState { .. } => "join",
+                _ => "other",
+            };
+            let shared = validate_prototype_core_structure(&corrupt).unwrap_err();
+            assert_eq!(classify(&shared), name, "shared preflight: {shared:?}");
+            let package = match validate_package_executable_image(Arc::new(corrupt), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+                Err(error) => error,
+                Ok(_) => panic!("package admitted malformed {name}"),
+            };
+            assert_eq!(classify(&package), name, "package preflight: {package:?}");
+        }
+
+        let mut duplicate_callable = image.clone();
+        duplicate_callable.prototypes.push(duplicate_callable.prototypes[1].clone());
+        let error = match validate_package_executable_image(Arc::new(duplicate_callable), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+            Err(error) => error,
+            Ok(_) => panic!("package admitted a duplicate callable owner"),
+        };
+        assert!(
+            matches!(
+                error,
+                ExecutableValidationError::InvalidExecutableReference {
+                    table: "callable prototypes",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+
+        let mut duplicate_child = image.clone();
+        let mut child = probe_prototype(vec![I::Nil {}, I::Return {}]);
+        child.owner = PrototypeOwnerV1::Nested {
+            parent: PrototypeId(0),
+            ordinal: 7,
+        };
+        duplicate_child.prototypes.push(child.clone());
+        duplicate_child.prototypes.push(child);
+        let error = match validate_package_executable_image(Arc::new(duplicate_child), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+            Err(error) => error,
+            Ok(_) => panic!("package admitted a duplicate nested owner"),
+        };
+        assert!(
+            matches!(
+                error,
+                ExecutableValidationError::InvalidExecutableReference {
+                    table: "nested prototype owners",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+
+        let mut forward_child = image.clone();
+        let mut child = probe_prototype(vec![I::Nil {}, I::Return {}]);
+        child.owner = PrototypeOwnerV1::Nested {
+            parent: PrototypeId(forward_child.prototypes.len() as u32),
+            ordinal: 8,
+        };
+        forward_child.prototypes.push(child);
+        let error = match validate_package_executable_image(Arc::new(forward_child), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+            Err(error) => error,
+            Ok(_) => panic!("package admitted a forward nested owner"),
+        };
+        assert!(
+            matches!(&error, ExecutableValidationError::Structural(inner) if inner.to_string().contains("nested prototype parent must precede its child")),
+            "{error:?}"
+        );
+
+        let mut foreign_source = image.clone();
+        let mut other = test_module();
+        other.path = vec!["z".into()].into();
+        let mut initializer = probe_prototype(vec![I::Nil {}, I::Return {}]);
+        initializer.owner = PrototypeOwnerV1::ModuleInitializer { module: other.clone() };
+        initializer.source = SourceMapId(1);
+        foreign_source.prototypes.push(initializer);
+        foreign_source.modules.push(PortableModuleV1 {
+            identity: other.clone(),
+            initializer: PrototypeId(2),
+            linked_reads: vec![],
+            source: SourceMapId(1),
+            eager: false,
+        });
+        foreign_source.source_maps.push(PortableSourceMapV1 {
+            logical_uri: "universe://z.telos".into(),
+            module: other.clone(),
+            line_starts: vec![0],
+            source_span: None,
+        });
+        foreign_source.bootstrap.deferred_modules.push(other.clone());
+        foreign_source.prototypes[1].source = SourceMapId(1);
+        let foreign_scope = BTreeSet::from([test_module(), other]);
+        let error = match validate_package_executable_image(Arc::new(foreign_source), &foreign_scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+            Err(error) => error,
+            Ok(_) => panic!("package admitted a source map from another owner"),
+        };
+        assert!(
+            matches!(
+                error,
+                ExecutableValidationError::InvalidExecutableReference {
+                    table: "prototype source maps",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+
+        for (name, code, site) in unguarded_case_control_flows() {
+            let mut bypass = image.clone();
+            bypass.prototypes[1].spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; code.len()];
+            bypass.prototypes[1].code = code;
+            bypass.prototypes[1].case_trait_sites[0].instruction = site;
+            let roles = classify_prototype_activation_roles(&bypass).unwrap();
+            validate_prototype_stack(&bypass, 1, &bypass.prototypes[1], roles[1]).expect("mutation has a valid frame and stack");
+            let error = match validate_package_executable_image(Arc::new(bypass), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
+                Err(error) => error,
+                Ok(_) => panic!("package admitted {name}"),
+            };
+            assert!(
+                matches!(
+                    error,
+                    ExecutableValidationError::InvalidInstruction {
+                        operand: "case-local trait evidence",
+                        ..
+                    }
+                ),
+                "{name}: {error:?}"
+            );
+        }
+    }
+
+    pub(super) fn direct_case_provenance_fixture() -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {
+        use PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
+        use telos_compiler_artifact::executable::module::{PortableModuleV1, PortableSourceMapV1};
+        use telos_compiler_artifact::executable::prototype::{
+            PortableCaseAnchorKindV1 as A, PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1, PrototypeId, SourceMapId,
+        };
+        use telos_compiler_artifact::executable::semantic::{PortableTraitRequirementInvocationV1, PortableTraitRequirementV1};
+
+        let source: Arc<str> = Arc::from(
+            r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Comparison {
+    Greater<X>(_ left: X, _ right: X) -> Comparison where X |= OrdLike
+}
+class Compare {
+    greater(_ comparison: Comparison) -> Bool {
+        match comparison { Comparison::Greater(left, right) => left > right }
+    }
+}
+"#,
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let semantic_module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+            telos_modules::ModuleComponent::from_identifier("object").unwrap(),
+        ]));
+        let snapshot = telos_semantic::analyze_single_module(semantic_module, source, Arc::new(parsed))
+            .unwrap()
+            .snapshot;
+        assert!(!snapshot.has_errors(), "fixture diagnostics: {:#?}", snapshot.diagnostics);
+        let (analysis, expression) = snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis
+                    .expressions
+                    .values()
+                    .find(|expression| expression.case_trait_dispatch.is_some())
+                    .map(|expression| (analysis, expression))
+            })
+            .expect("fixture publishes case authority");
+        let dispatch = expression.case_trait_dispatch.as_deref().unwrap();
+        let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).unwrap();
+        let scrutinee = analysis
+            .match_resolutions
+            .get(&dispatch.match_expression)
+            .unwrap()
+            .scrutinee_expression
+            .unwrap();
+        let left_binding = analysis.expressions.get(&dispatch.left_expression).unwrap().binding_read.unwrap();
+        let right_binding = analysis.expressions.get(&dispatch.right_expression).unwrap().binding_read.unwrap();
+        let match_expression = ordinals.expression(dispatch.match_expression).unwrap();
+        let arm = dispatch.arm_index;
+        let mut prototype = probe_prototype(vec![
+            I::ReserveScratchLocal { operand0: 2 },
+            I::ReserveScratchLocal { operand0: 3 },
+            I::GetLocal { operand0: 1 },
+            I::IsVariant { operand0: 0 },
+            I::JumpIfFalse { operand0: 12 },
+            I::GetLocal { operand0: 1 },
+            I::GetVariantPayload { operand0: 0 },
+            I::SetLocal { operand0: 2 },
+            I::Pop {},
+            I::GetLocal { operand0: 1 },
+            I::GetVariantPayload { operand0: 1 },
+            I::SetLocal { operand0: 3 },
+            I::Pop {},
+            I::GetLocal { operand0: 2 },
+            I::GetLocal { operand0: 3 },
+            I::InvokeCaseTraitRequirement {
+                slot: 0,
+                case_local: 1,
+                variant: 0,
+            },
+            I::Return {},
+            I::Nil {},
+            I::Return {},
+        ]);
+        prototype.owner = PrototypeOwnerV1::Callable {
+            callable: to_stable_callable(&analysis.callable),
+        };
+        prototype.arity = 1;
+        prototype.parameters.fixed_positionals = 1;
+        prototype.max_slots = 4;
+        prototype.case_trait_sites = vec![PortableCaseTraitSiteV1 {
+            instruction: 15,
+            operation: ordinals.expression(expression.id).unwrap(),
+        }];
+        prototype.case_provenance_anchors = vec![
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 2,
+                kind: A::BindingRead {
+                    expression: ordinals.expression(scrutinee).unwrap(),
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 3,
+                kind: A::VariantTest { match_expression, arm },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 6,
+                kind: A::Payload {
+                    match_expression,
+                    arm,
+                    binding: ordinals.binding(left_binding).unwrap(),
+                    field: 0,
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 10,
+                kind: A::Payload {
+                    match_expression,
+                    arm,
+                    binding: ordinals.binding(right_binding).unwrap(),
+                    field: 1,
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 13,
+                kind: A::BindingRead {
+                    expression: ordinals.expression(dispatch.left_expression).unwrap(),
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 14,
+                kind: A::BindingRead {
+                    expression: ordinals.expression(dispatch.right_expression).unwrap(),
+                },
+            },
+        ];
+        let module = test_module();
+        let mut image = empty_image();
+        image.compatibility = ExecutableCompatibilityV1::current_v31(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        image.modules.push(PortableModuleV1 {
+            identity: module.clone(),
+            initializer: PrototypeId(0),
+            linked_reads: vec![],
+            source: SourceMapId(0),
+            eager: false,
+        });
+        image.source_maps.push(PortableSourceMapV1 {
+            logical_uri: "universe://object.telos".into(),
+            module: module.clone(),
+            line_starts: vec![0],
+            source_span: None,
+        });
+        image.bootstrap.deferred_modules.push(module.clone());
+        image.prototypes.push(probe_prototype(vec![I::Nil {}, I::Return {}]));
+        image.prototypes.push(prototype);
+        let mut pool = empty_semantic_pool();
+        pool.variant_targets.push(to_stable_variant(&dispatch.variant));
+        pool.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
+            requirement: PortableTraitRequirementV1 {
+                owner: to_stable_declaration(&dispatch.requirement.owner),
+                selector: dispatch.requirement.selector.encode(),
+                side: telos_semantic::metadata::stable_identity::to_stable_dispatch_side(dispatch.requirement.side),
+            },
+            requirement_slot: dispatch.slot,
+            call_environment: None,
+        });
+        image.semantic_pools.push(pool);
+        (image, BTreeSet::from([module]), snapshot)
+    }
+
+    #[test]
+    fn direct_case_provenance_admits_exact_opening_and_ordered_payloads() {
+        let (image, scope, snapshot) = direct_case_provenance_fixture();
+        let limits = ExecutableImageLimitsV1::default();
+        let result = validate_package_executable_image(Arc::new(image), &scope, &[], &BTreeSet::new(), &snapshot, &limits);
+        if let Err(error) = result {
+            panic!("direct case fixture must be admitted: {error:?}");
+        }
+    }
+
+    #[test]
+    fn formal_admission_rejects_malformed_prototype_structure() {
+        use PortableInstructionV1 as I;
+        use telos_compiler_artifact::ValidationLimits;
+        use telos_type_meta::allocation::AllocationBudget;
+
+        let canonical = crate::modules::canonical_universe::canonical_universe_program().expect("canonical Universe program");
+        let view = canonical.compiler_image_view().expect("canonical compiler image");
+        let (staged, _) = crate::artifact::capture::capture_canonical_universe_executable_with_attributes(canonical).expect("capture canonical executable");
+        let limits = ExecutableImageLimitsV1::default();
+        let image = ExecutableImageV1::decode(
+            staged.payload(),
+            &ValidationLimits::default(),
+            &limits,
+            &mut AllocationBudget::new(1024 * 1024 * 1024),
+        )
+        .expect("decode canonical executable");
+        let root = image
+            .prototypes
+            .iter()
+            .position(|prototype| matches!(prototype.owner, PrototypeOwnerV1::ModuleInitializer { .. }))
+            .expect("Universe initializer");
+        let invalid_local = u16::try_from(image.prototypes[root].max_slots).expect("initializer frame fits an instruction local operand");
+        for (name, code) in [
+            ("branch", vec![I::Jump { operand0: 99_999 }, I::Return {}]),
+            ("underflow", vec![I::Pop {}, I::Return {}]),
+            ("local", vec![I::GetLocal { operand0: invalid_local }, I::Return {}]),
+            ("join", vec![I::Nil {}, I::JumpIfFalse { operand0: 1 }, I::Nil {}, I::Return {}]),
+        ] {
+            let mut corrupt = image.clone();
+            let prototype = &mut corrupt.prototypes[root];
+            prototype.spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; code.len()];
+            prototype.code = code;
+            prototype.send_sites.clear();
+            prototype.proxy_creation_sites.clear();
+            prototype.family_restriction_sites.clear();
+            prototype.resolved_call_environments.clear();
+            prototype.variant_constructions.clear();
+            prototype.case_trait_sites.clear();
+            prototype.case_provenance_anchors.clear();
+            let error = match validate_executable_image(Arc::new(corrupt), view.linked.as_program(), view.formal, view.metadata, &limits) {
+                Err(error) => error,
+                Ok(_) => panic!("formal admission accepted malformed {name}"),
+            };
+            let observed = match &error {
+                ExecutableValidationError::InvalidBranchTarget { .. } => "branch",
+                ExecutableValidationError::StackUnderflow { .. } => "underflow",
+                ExecutableValidationError::InvalidInstruction {
+                    operand: "frame-slot operand", ..
+                } => "local",
+                ExecutableValidationError::IncompatibleControlFlowState { .. } => "join",
+                _ => "other",
+            };
+            assert_eq!(observed, name, "formal preflight: {error:?}");
+        }
+
+        let formal_error = |corrupt| match validate_executable_image(Arc::new(corrupt), view.linked.as_program(), view.formal, view.metadata, &limits) {
+            Err(error) => error,
+            Ok(_) => panic!("formal admission accepted malformed owners"),
+        };
+        let callable = image
+            .prototypes
+            .iter()
+            .find(|prototype| matches!(prototype.owner, PrototypeOwnerV1::Callable { .. }))
+            .expect("canonical callable prototype");
+        let mut duplicate_callable = image.clone();
+        duplicate_callable.prototypes.push(callable.clone());
+        let error = formal_error(duplicate_callable);
+        assert!(
+            matches!(
+                error,
+                ExecutableValidationError::InvalidExecutableReference {
+                    table: "callable prototypes",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+
+        let nested = image
+            .prototypes
+            .iter()
+            .find(|prototype| matches!(prototype.owner, PrototypeOwnerV1::Nested { .. }))
+            .expect("canonical nested prototype");
+        let mut duplicate_child = image.clone();
+        duplicate_child.prototypes.push(nested.clone());
+        let error = formal_error(duplicate_child);
+        assert!(
+            matches!(
+                error,
+                ExecutableValidationError::InvalidExecutableReference {
+                    table: "nested prototype owners",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+
+        let mut forward_child = image.clone();
+        let mut child = nested.clone();
+        child.owner = PrototypeOwnerV1::Nested {
+            parent: telos_compiler_artifact::executable::prototype::PrototypeId(forward_child.prototypes.len() as u32),
+            ordinal: 99,
+        };
+        forward_child.prototypes.push(child);
+        let error = formal_error(forward_child);
+        assert!(
+            matches!(&error, ExecutableValidationError::Structural(inner) if inner.to_string().contains("nested prototype parent must precede its child")),
+            "{error:?}"
+        );
+
+        let mut foreign_source = image.clone();
+        let root_module = prototype_module(&image, root).unwrap();
+        let foreign = image
+            .source_maps
+            .iter()
+            .position(|source| &source.module != root_module)
+            .expect("another Universe module source map");
+        foreign_source.prototypes[root].source = telos_compiler_artifact::executable::prototype::SourceMapId(foreign as u32);
+        let error = formal_error(foreign_source);
+        assert!(
+            matches!(
+                error,
+                ExecutableValidationError::InvalidExecutableReference {
+                    table: "prototype source maps",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+
+        use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
+        use telos_compiler_artifact::executable::prototype::{PortableCaseTraitSiteV1, SemanticPoolId};
+        use telos_compiler_artifact::executable::semantic::{PortableTraitRequirementInvocationV1, PortableTraitRequirementV1};
+        use telos_type_meta::identity::{StableDeclarationRef, StableDispatchSide, StableVariantRef};
+        let callable_index = image
+            .prototypes
+            .iter()
+            .position(|prototype| matches!(prototype.owner, PrototypeOwnerV1::Callable { .. }))
+            .unwrap();
+        let owner = StableDeclarationRef {
+            module: prototype_module(&image, callable_index).unwrap().clone(),
+            path: vec!["Probe".into()].into(),
+        };
+        for (name, code, site) in unguarded_case_control_flows() {
+            let mut corrupt = image.clone();
+            corrupt.compatibility =
+                ExecutableCompatibilityV1::current_v31(CompilationProfileV1::Debug, &corrupt.native_anchors, &corrupt.primordial_roles).unwrap();
+            let mut pool = empty_semantic_pool();
+            pool.variant_targets.push(StableVariantRef {
+                owner: owner.clone(),
+                selector: "Item".into(),
+            });
+            pool.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
+                requirement: PortableTraitRequirementV1 {
+                    owner: owner.clone(),
+                    selector: "compare".into(),
+                    side: StableDispatchSide::Instance,
+                },
+                requirement_slot: 0,
+                call_environment: None,
+            });
+            let pool_id = SemanticPoolId(corrupt.semantic_pools.len() as u32);
+            corrupt.semantic_pools.push(pool);
+            let prototype = &mut corrupt.prototypes[callable_index];
+            prototype.spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; code.len()];
+            prototype.code = code;
+            prototype.semantics = pool_id;
+            prototype.send_sites.clear();
+            prototype.proxy_creation_sites.clear();
+            prototype.family_restriction_sites.clear();
+            prototype.resolved_call_environments.clear();
+            prototype.variant_constructions.clear();
+            prototype.case_trait_sites = vec![PortableCaseTraitSiteV1 {
+                instruction: site,
+                operation: 0,
+            }];
+            prototype.case_provenance_anchors.clear();
+            let roles = classify_prototype_activation_roles(&corrupt).unwrap();
+            validate_prototype_stack(&corrupt, callable_index, &corrupt.prototypes[callable_index], roles[callable_index])
+                .expect("mutation has a valid frame and stack");
+            let error = formal_error(corrupt);
+            assert!(
+                matches!(
+                    error,
+                    ExecutableValidationError::InvalidInstruction {
+                        operand: "case-local trait evidence",
+                        ..
+                    }
+                ),
+                "{name}: {error:?}"
+            );
+        }
     }
 
     #[test]
@@ -9031,7 +9748,7 @@ mod tests {
                 case_provenance_anchors: Vec::new(),
                 spans: vec![],
             };
-            validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
+            validate_prototype_control_flow(0, &prototype).unwrap();
             validate_prototype_stack(&image, 0, &prototype, PrototypeActivationRoles::default()).unwrap();
             prototype.code[2] = I::Pop {};
             prototype.code.push(I::Pop {});
@@ -9042,7 +9759,7 @@ mod tests {
             ));
             prototype.code.truncate(2);
             assert!(matches!(
-                validate_prototype_control_flow(&image, &context, 0, &prototype),
+                validate_prototype_control_flow(0, &prototype),
                 Err(ExecutableValidationError::InvalidFallthrough { instruction: 0, target: 2, .. })
             ));
         }
@@ -9514,6 +10231,50 @@ mod tests {
             case_trait_sites: Vec::new(),
             case_provenance_anchors: Vec::new(),
         }
+    }
+
+    fn unguarded_case_control_flows() -> Vec<(&'static str, Vec<PortableInstructionV1>, u32)> {
+        use PortableInstructionV1 as I;
+        let invoke = I::InvokeCaseTraitRequirement {
+            slot: 0,
+            case_local: 0,
+            variant: 0,
+        };
+        vec![
+            (
+                "branch bypassing variant test",
+                vec![
+                    I::Jump { operand0: 3 },
+                    I::GetLocal { operand0: 0 },
+                    I::IsVariant { operand0: 0 },
+                    I::JumpIfFalse { operand0: 4 },
+                    I::Nil {},
+                    I::Nil {},
+                    invoke.clone(),
+                    I::Return {},
+                    I::Nil {},
+                    I::Return {},
+                ],
+                6,
+            ),
+            (
+                "branch entering variant test",
+                vec![
+                    I::GetLocal { operand0: 0 },
+                    I::Jump { operand0: 1 },
+                    I::GetLocal { operand0: 0 },
+                    I::IsVariant { operand0: 0 },
+                    I::JumpIfFalse { operand0: 4 },
+                    I::Nil {},
+                    I::Nil {},
+                    invoke,
+                    I::Return {},
+                    I::Nil {},
+                    I::Return {},
+                ],
+                7,
+            ),
+        ]
     }
 
     #[test]

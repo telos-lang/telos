@@ -9182,6 +9182,76 @@ mod case_trait_dispatch_wire_tests {
     }
 
     #[test]
+    fn complete_v47_callable_records_preserve_alignment_and_absent_case_authority() {
+        let callable = StableCallableRef {
+            owner: StableCallableOwnerRef::Declaration(owner()),
+            side: StableDispatchSide::Instance,
+            selector: "compare".into(),
+        };
+        let unknown = TypeKnowledgeV1::Unknown { reason: UnknownReasonV1::NoTypeEvidence };
+        let legacy = CallableAnalysisRecordV1 {
+            callable: callable.clone(),
+            body_source_owner: None,
+            body_range: SpanV1 { start: 2, end: 15 },
+            status: CallableAnalysisStatusV1::Complete,
+            exits_unreachable: true,
+            flow_graph: CallableFlowGraphV1 { nodes: vec![], edges: vec![], entry: None, exits: vec![] },
+            constructor_super_initializer: None,
+            expressions: vec![], conformance_evidence: vec![], bindings: vec![], for_iteration_lanes: vec![],
+            positional_expansions: vec![], known_invalid_positional_expansions: vec![], type_tests: vec![],
+            existential_coercions: vec![], sequence_literals: vec![], associated_resolutions: vec![],
+            callable_reference_resolutions: vec![], family_applications: vec![], local_proof_graph: None,
+            match_resolutions: vec![CallableMatchResolutionV1 {
+                expression: 3, scrutinee: unknown.clone(), initial_space: CallablePatternSpaceV1::Empty,
+                arms: vec![], result: unknown, exhaustiveness: CallableExhaustivenessV1::Proven,
+                scrutinee_expression: CallableMatchScrutineeExpressionV1(None),
+            }],
+            pattern_site_resolutions: vec![],
+            entry_flow: CallableFlowStateSummaryV1 { bindings: vec![], fields: vec![], fact_count: 17 },
+            normal_returns: vec![], throws: vec![], return_validation: ReturnContractValidationV1::NotApplicable,
+            explanations: vec![], return_explanation: None, diagnostic_cause_count: 4,
+            diagnostics: vec![], dependencies: vec![callable], semantic_dependencies: vec![],
+        };
+        let expected = CallableAnalysisRecordV2::from_v1_with_observed_import_phases(legacy, vec![]);
+
+        // Write the complete historical layout, omitting the V49 match field
+        // and the V48 trailing case table. A second record checks alignment.
+        let mut writer = BinaryWriter::new();
+        for _ in 0..2 {
+            macro_rules! fields {
+                ($($field:ident),+ $(,)?) => { $(expected.$field.write(&mut writer).unwrap();)+ };
+            }
+            fields!(callable, body_source_owner, body_range, status, exits_unreachable, flow_graph,
+                constructor_super_initializer, expressions, conformance_evidence, bindings, for_iteration_lanes,
+                positional_expansions, known_invalid_positional_expansions, type_tests, existential_coercions,
+                sequence_literals, associated_resolutions, callable_reference_resolutions, family_applications, local_proof_graph);
+            1u32.write(&mut writer).unwrap();
+            let row = &expected.match_resolutions[0];
+            row.expression.write(&mut writer).unwrap();
+            row.scrutinee.write(&mut writer).unwrap();
+            row.initial_space.write(&mut writer).unwrap();
+            row.arms.write(&mut writer).unwrap();
+            row.result.write(&mut writer).unwrap();
+            row.exhaustiveness.write(&mut writer).unwrap();
+            fields!(pattern_site_resolutions, entry_flow, normal_returns, throws, return_validation, explanations,
+                return_explanation, diagnostic_cause_count, diagnostics, dependencies, semantic_dependencies, observed_import_phases);
+        }
+        let bytes = writer.into_vec();
+        let mut allocations = AllocationBudget::new(1 << 20);
+        let mut input = Decode {
+            reader: BinaryReader::new(&bytes), limits: ValidationLimits::default(), allocations: &mut allocations,
+            items_left: 1000, depth: 0, semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V47),
+        };
+        for _ in 0..2 {
+            let decoded = CallableAnalysisRecordV2::read(&mut input).expect("complete V47 callable record");
+            assert_eq!(decoded, expected);
+            assert!(decoded.case_trait_dispatches.is_empty());
+            assert_eq!(decoded.match_resolutions[0].scrutinee_expression.0, None);
+        }
+        assert!(!input.reader.has_remaining());
+    }
+
+    #[test]
     fn case_trait_row_decode_obeys_semantic_family_budget() {
         let mut writer = BinaryWriter::new();
         CallableCaseTraitDispatchRowsV1(vec![row()]).write(&mut writer).unwrap();

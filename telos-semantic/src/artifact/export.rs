@@ -8829,6 +8829,31 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
         };
         let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
         world.validate(&limits).unwrap();
+        // Compare every key and slot from the native layout with the very same
+        // portable construction used by case-certificate validation. The
+        // fixture includes an owner bound, duplicate constructor bounds, a
+        // multi-member trait, and inherited requirements.
+        let native_enum = snapshot.enum_semantics.enums.get(&native_dispatch.variant.owner).unwrap();
+        let native_variant = snapshot.enum_semantics.variant_info(&native_dispatch.variant).unwrap();
+        let native_owner_sig = native_enum.generic_signature.as_ref().unwrap();
+        let native_ctor_sig = native_variant.constructor.as_ref().unwrap().generic_signature.as_ref().unwrap();
+        let constraints: Vec<_> = native_owner_sig.constraints.iter().chain(native_ctor_sig.constraints.iter()).cloned().collect();
+        let native_layout = crate::generic_evidence::GenericEvidenceLayout::build(&constraints, &snapshot.trait_surfaces).unwrap();
+        let portable_variant = to_stable_variant_with_context(&native_dispatch.variant, &identity);
+        let portable_enum = world.structural_contracts.enum_contracts.iter().find(|row| row.owner == portable_variant.owner).unwrap();
+        let portable_ctor = world.structural_contracts.variant_contracts.iter().find(|row| row.variant == portable_variant).unwrap();
+        let portable_layout = telos_compiler_artifact::semantic::world::case_evidence_layout_for_test(
+            [portable_enum.generic_signature.as_ref().unwrap(), portable_ctor.constructor.as_ref().unwrap().generic_signature.as_ref().unwrap()],
+            &world.trait_surfaces,
+        );
+        let native_keys: Vec<_> = native_layout.slots.iter().map(|(key, slot)| {
+            ((export_type_term(&key.conformance.subject, &types).unwrap(),
+              export_trait_ref_identity(&key.conformance.trait_ref, &types).unwrap(),
+              export_callable_requirement_identity(&key.requirement, &identity)), *slot)
+        }).collect();
+        let portable_keys: Vec<_> = portable_layout.into_iter().enumerate().map(|(slot, key)| (key, u16::try_from(slot).unwrap())).collect();
+        assert!(native_keys.len() >= 4, "fixture must exercise several evidence slots");
+        assert_eq!(native_keys, portable_keys, "every native and portable evidence key and slot must agree");
         let callable_index = world
             .callable_analyses
             .iter()

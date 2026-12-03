@@ -1,11 +1,46 @@
 # IMPLEMENTATION INCIDENT
 
+## Current continuation state — 2026-12-03
+
+The implementation now runs from `/Users/altunhasanli/telos-lang/.worktrees/const-data`
+at working-tree HEAD `a317f69407d566a4b3526d07e687e93c4fe5e117`. This update
+supersedes conflicting observations below. Both package and formal-image
+admission now run core prototype structure, CFG and stack preflight before
+`validate_case_trait_sites`; the same callable-local case proof runs in both
+routes. The former source-span authorization is gone. The production capture
+guard remains in `telos-core/src/artifact/capture.rs`.
+
+The focused suite
+`RUSTFLAGS='' cargo test -p telos-core --lib case_provenance -- --nocapture`
+selected 8 tests and passed. The separate formal malformed-structure test
+`RUSTFLAGS='' cargo test -p telos-core --lib formal_admission_rejects_malformed_prototype_structure -- --nocapture`
+selected 1 test and passed. `git diff --check` passed. These tests establish a
+package-route direct positive and hostile rejection coverage, plus structural
+preflight. They do not establish a formal-route positive or source-free
+execution.
+
+The current blockers are narrower than the original incident. The positive
+package fixture uses `analyze_single_module` and does not provide loaded P7
+metadata for formal-image admission; a valid formal positive still needs a
+real P7-backed fixture. The compiler-aware package builder reaches the retained
+capture guard, and no source-free direct-case construction route was found
+without capture. The old `validate_case_witness_control_flow` and the new case
+provenance CFG analysis also remain separate. Generic `evaluate<T>` transfer,
+the Ecom call trace, and return-integrity evidence remain unverified.
+
+Request an architectural decision on either a legitimate test-only source-free
+artifact construction path or a written gate-order amendment, and on how to
+consolidate the two CFG analyses. Keep production capture closed until the
+amended acceptance sequence is fully supported by evidence. No generic-call or
+Ecom runtime test has run.
+
 ## 1. Identity
 
 - Program/checkpoint: Unblock Ecom, Patch 2 (no numbered checkpoint exists in this checkout).
 - Plan: `telos-patch-2-luna-implementation-plan.md`, sections 10–12.
 - Repository: `/Users/altunhasanli/telos-lang/.worktrees/const-data`.
-- Branch and starting/current revision: `feat/const-data`, `39ca40ee14ec04ee667f58692b56f1d3bfaa2326`.
+- Branch and starting revision: `feat/const-data`, `39ca40ee14ec04ee667f58692b56f1d3bfaa2326`.
+- Current working-tree HEAD: `a317f69407d566a4b3526d07e687e93c4fe5e117`.
 
 ## 2. Escalation trigger
 

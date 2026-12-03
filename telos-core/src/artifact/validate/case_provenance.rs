@@ -22,9 +22,6 @@ const MAX_CASE_ANCHORS: usize = 16_384;
 const MAX_CASE_STATE_CELLS: usize = 200_000;
 const MAX_CASE_WORK_CELLS: usize = 4_000_000;
 const MAX_CASE_WORKLIST_STEPS: usize = 500_000;
-// Package admission does not yet establish the core CFG and stack checks
-// required by this proof. Keep both admission routes closed until they do.
-const CASE_PROVENANCE_ADMISSION_ENABLED: bool = false;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct MatchArmKey {
@@ -228,11 +225,6 @@ fn invalid_instruction(prototype: usize, instruction: usize, operand: &'static s
 pub(super) fn validate_case_trait_sites(image: &ExecutableImageV1, snapshot: &telos_semantic::SemanticSnapshot) -> Result<(), ExecutableValidationError> {
     if !image.requires_executable_schema_v31() {
         return Ok(());
-    }
-    if !CASE_PROVENANCE_ADMISSION_ENABLED {
-        return Err(ExecutableValidationError::PackageAuthority(
-            "case-trait executable admission is disabled pending provenance validation".into(),
-        ));
     }
     let activation_roles = super::classify_prototype_activation_roles(image)?;
 
@@ -1499,7 +1491,7 @@ fn prove_case_provenance(
                 "case-trait instruction is unreachable",
             ));
         };
-        validate_case_invocation(prototype_index, prototype, operation, state)?;
+        validate_case_invocation(image, prototype_index, prototype, operation, state)?;
     }
     for anchor in &prototype.case_provenance_anchors {
         let instruction = usize::try_from(anchor.instruction)
@@ -1611,6 +1603,7 @@ fn validate_binding_read(
 }
 
 fn validate_case_invocation(
+    image: &ExecutableImageV1,
     prototype: usize,
     prototype_data: &PortablePrototypeV1,
     operation: &CaseOperation,
@@ -1632,6 +1625,19 @@ fn validate_case_invocation(
             operation.instruction,
             "case invocation index",
             "instruction invocation index changed after authority resolution",
+        ));
+    }
+    if image
+        .semantic_pools
+        .get(prototype_data.semantics.0 as usize)
+        .and_then(|pool| pool.variant_targets.get(usize::from(*variant)))
+        != Some(&operation.variant)
+    {
+        return Err(invalid_instruction(
+            prototype,
+            operation.instruction,
+            "case variant",
+            "instruction variant target changed after authority resolution",
         ));
     }
     let local = usize::from(*case_local);
@@ -1704,7 +1710,6 @@ fn validate_case_invocation(
             "ordered operands are not the exact binding reads from this live case origin",
         ));
     }
-    let _ = variant;
     Ok(())
 }
 
@@ -1766,7 +1771,6 @@ fn generic_transfer(
                     "unconditional branch has conditional stack transfer",
                 ));
             };
-            state.clear_case_authority();
             apply_provenance_delta(&mut state.stack, delta, prototype_index, instruction_index)?;
             let target = checked_branch_target(prototype_index, prototype, instruction_index, instruction)?;
             if target <= instruction_index {
@@ -1779,7 +1783,6 @@ fn generic_transfer(
                 StackTransfer::Linear(delta) => (delta, delta),
                 StackTransfer::Conditional { taken, fallthrough } => (taken, fallthrough),
             };
-            state.clear_case_authority();
             let mut taken = state.clone();
             apply_provenance_delta(&mut taken.stack, taken_delta, prototype_index, instruction_index)?;
             let mut fallthrough = state;
@@ -1964,8 +1967,49 @@ fn branch_targets_into_interior(prototype: &PortablePrototypeV1, test_instructio
 
 #[cfg(test)]
 mod tests {
-    use super::{CaseOrigin, CaseState, ValueFact, WitnessFact};
+    use super::{CaseOrigin, CaseState, PrototypeOwnerV1, ValueFact, WitnessFact};
     use std::collections::BTreeMap;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+    use telos_compiler_artifact::executable::prototype::PortableCaseAnchorKindV1 as A;
+
+    fn direct_fixture() -> (
+        telos_compiler_artifact::executable::image::ExecutableImageV1,
+        std::collections::BTreeSet<telos_type_meta::identity::StableModuleRef>,
+        std::sync::Arc<telos_semantic::SemanticSnapshot>,
+    ) {
+        crate::artifact::validate::tests::direct_case_provenance_fixture()
+    }
+
+    fn validate_wire_cfg_and_stack(image: &telos_compiler_artifact::executable::image::ExecutableImageV1) {
+        let limits = telos_compiler_artifact::executable::image::ExecutableImageLimitsV1::default();
+        image.validate_structure(&limits).expect("hostile mutation remains wire-valid");
+        validate_cfg_and_stack(image);
+    }
+
+    fn validate_cfg_and_stack(image: &telos_compiler_artifact::executable::image::ExecutableImageV1) {
+        let roles = crate::artifact::validate::classify_prototype_activation_roles(image).expect("activation roles");
+        for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+            crate::artifact::validate::validate_structural_operands(prototype_index, prototype).expect("frame/local operands remain valid");
+            crate::artifact::validate::validate_prototype_control_flow(prototype_index, prototype).expect("CFG remains valid");
+            crate::artifact::validate::validate_bilateral_probe_shape(prototype_index, prototype).expect("probe shape remains valid");
+            crate::artifact::validate::validate_prototype_stack(image, prototype_index, prototype, roles[prototype_index]).expect("stack shape remains valid");
+        }
+    }
+
+    fn expect_provenance_rejection(
+        image: &telos_compiler_artifact::executable::image::ExecutableImageV1,
+        snapshot: &telos_semantic::SemanticSnapshot,
+        expected_operand: &str,
+    ) {
+        validate_wire_cfg_and_stack(image);
+        let error = super::validate_case_trait_sites(image, snapshot).expect_err("hostile case artifact must fail provenance proof");
+        match &error {
+            crate::artifact::validate::ExecutableValidationError::InvalidInstruction { operand, .. } => {
+                assert_eq!(*operand, expected_operand, "{error:?}");
+            }
+            other => panic!("unexpected direct-provenance error: {other:?}"),
+        }
+    }
 
     fn origin(ip: usize) -> CaseOrigin {
         CaseOrigin {
@@ -1978,19 +2022,39 @@ mod tests {
 
     #[test]
     fn joining_different_case_origins_loses_operand_authority() {
-        let left = ValueFact::PayloadRead {
-            origin: origin(10),
-            binding: 2,
-            field: 0,
-            expression: 7,
+        let left_origin = origin(10);
+        let right_origin = origin(20);
+        let mut incoming = vec![
+            Some(CaseState {
+                locals: vec![ValueFact::CaseObject { origin: left_origin }],
+                stack: vec![ValueFact::PayloadRead {
+                    origin: left_origin,
+                    binding: 2,
+                    field: 0,
+                    expression: 7,
+                }],
+                witnesses: BTreeMap::from([(0, WitnessFact { origin: left_origin })]),
+            }),
+            None,
+        ];
+        let other_path = CaseState {
+            locals: vec![ValueFact::CaseObject { origin: right_origin }],
+            stack: vec![ValueFact::PayloadRead {
+                origin: right_origin,
+                binding: 2,
+                field: 0,
+                expression: 7,
+            }],
+            witnesses: BTreeMap::from([(0, WitnessFact { origin: right_origin })]),
         };
-        let right = ValueFact::PayloadRead {
-            origin: origin(20),
-            binding: 2,
-            field: 0,
-            expression: 7,
-        };
-        assert_ne!(left, right);
+        let mut pending = std::collections::VecDeque::new();
+        let mut work_cells = 0;
+        super::merge_state(0, other_path, 0, 9, &mut incoming, &mut pending, &mut work_cells).expect("same CFG state shape");
+        let joined = incoming[0].as_ref().expect("existing join state");
+        assert_eq!(joined.locals, vec![ValueFact::Unknown]);
+        assert_eq!(joined.stack, vec![ValueFact::Unknown]);
+        assert!(joined.witnesses.is_empty());
+        assert_eq!(pending.pop_front(), Some(0));
     }
 
     #[test]
@@ -2017,5 +2081,263 @@ mod tests {
         assert!(state.locals.iter().all(|fact| *fact == ValueFact::Unknown));
         assert!(state.stack.iter().all(|fact| *fact == ValueFact::Unknown));
         assert!(state.witnesses.is_empty());
+    }
+
+    #[test]
+    fn direct_provenance_rejects_forged_operation_and_invocation_authority() {
+        use telos_compiler_artifact::executable::semantic::{PortableCallEnvironmentId, PortableCallEnvironmentV1};
+
+        let (image, _, snapshot) = direct_fixture();
+        let mut wrong_operation = image.clone();
+        wrong_operation.prototypes[1].case_trait_sites[0].operation = wrong_operation.prototypes[1].case_trait_sites[0].operation.wrapping_add(1);
+        expect_provenance_rejection(&wrong_operation, &snapshot, "case operation");
+
+        let mut wrong_variant = image.clone();
+        wrong_variant.semantic_pools[0].variant_targets[0].selector = "Other".into();
+        expect_provenance_rejection(&wrong_variant, &snapshot, "case variant");
+
+        let mut wrong_invocation_index = image.clone();
+        let mut unrelated = wrong_invocation_index.semantic_pools[0].trait_requirement_invocations[0].clone();
+        unrelated.requirement.selector = "unrelated".to_owned();
+        wrong_invocation_index.semantic_pools[0].trait_requirement_invocations.push(unrelated);
+        let I::InvokeCaseTraitRequirement { case_local, variant, .. } = wrong_invocation_index.prototypes[1].code[15] else {
+            panic!("fixture site is a case invocation");
+        };
+        wrong_invocation_index.prototypes[1].code[15] = I::InvokeCaseTraitRequirement { slot: 1, case_local, variant };
+        expect_provenance_rejection(&wrong_invocation_index, &snapshot, "case invocation");
+
+        let mut wrong_witness_slot = image.clone();
+        wrong_witness_slot.semantic_pools[0].trait_requirement_invocations[0].requirement_slot ^= 1;
+        expect_provenance_rejection(&wrong_witness_slot, &snapshot, "case invocation");
+
+        let mut unexpected_environment = image;
+        let I::InvokeCaseTraitRequirement { .. } = unexpected_environment.prototypes[1].code[15] else {
+            panic!("fixture site is a case invocation");
+        };
+        let callable = match &unexpected_environment.prototypes[1].owner {
+            PrototypeOwnerV1::Callable { callable } => callable.clone(),
+            _ => panic!("fixture is callable-owned"),
+        };
+        unexpected_environment.semantic_pools[0].call_environments.push(PortableCallEnvironmentV1 {
+            callable,
+            bindings: Vec::new(),
+            conformance_slots: Vec::new(),
+        });
+        unexpected_environment.semantic_pools[0].trait_requirement_invocations[0].call_environment = Some(PortableCallEnvironmentId(0));
+        expect_provenance_rejection(&unexpected_environment, &snapshot, "case invocation");
+    }
+
+    #[test]
+    fn direct_provenance_rejects_forged_payload_and_ordered_operand_facts() {
+        let (image, _, snapshot) = direct_fixture();
+
+        let mut wrong_field = image.clone();
+        let left_payload = wrong_field.prototypes[1]
+            .case_provenance_anchors
+            .iter_mut()
+            .find(|anchor| anchor.instruction == 6)
+            .expect("left payload anchor");
+        let A::Payload {
+            match_expression,
+            arm,
+            binding,
+            ..
+        } = left_payload.kind
+        else {
+            panic!("payload anchor");
+        };
+        left_payload.kind = A::Payload {
+            match_expression,
+            arm,
+            binding,
+            field: 1,
+        };
+        wrong_field.prototypes[1].code[6] = I::GetVariantPayload { operand0: 1 };
+        expect_provenance_rejection(&wrong_field, &snapshot, "case payload");
+
+        let mut wrong_binding = image.clone();
+        let right_binding = match &wrong_binding.prototypes[1]
+            .case_provenance_anchors
+            .iter()
+            .find(|anchor| anchor.instruction == 10)
+            .expect("right payload anchor")
+            .kind
+        {
+            A::Payload { binding, .. } => *binding,
+            _ => panic!("payload anchor"),
+        };
+        let left_payload = wrong_binding.prototypes[1]
+            .case_provenance_anchors
+            .iter_mut()
+            .find(|anchor| anchor.instruction == 6)
+            .expect("left payload anchor");
+        let A::Payload {
+            match_expression, arm, field, ..
+        } = left_payload.kind
+        else {
+            panic!("payload anchor");
+        };
+        left_payload.kind = A::Payload {
+            match_expression,
+            arm,
+            binding: right_binding,
+            field,
+        };
+        expect_provenance_rejection(&wrong_binding, &snapshot, "case payload");
+
+        let mut unrelated_operand = image.clone();
+        unrelated_operand.prototypes[1].code[13] = I::GetLocal { operand0: 1 };
+        expect_provenance_rejection(&unrelated_operand, &snapshot, "case binding read");
+
+        let mut swapped_operands = image;
+        swapped_operands.prototypes[1].code.swap(13, 14);
+        swapped_operands.prototypes[1].case_provenance_anchors.swap(4, 5);
+        swapped_operands.prototypes[1].case_provenance_anchors[4].instruction = 13;
+        swapped_operands.prototypes[1].case_provenance_anchors[5].instruction = 14;
+        expect_provenance_rejection(&swapped_operands, &snapshot, "case operands");
+    }
+
+    #[test]
+    fn direct_provenance_rejects_payload_projection_from_an_unrelated_local() {
+        let (image, _, snapshot) = direct_fixture();
+        let mut wrong_producer = image;
+        wrong_producer.prototypes[1].code[5] = I::GetLocal { operand0: 2 };
+        expect_provenance_rejection(&wrong_producer, &snapshot, "case payload");
+    }
+
+    #[test]
+    fn direct_provenance_drops_reopened_overwritten_and_transformed_authority() {
+        let (image, _, snapshot) = direct_fixture();
+
+        let mut loop_crosses_opening = image.clone();
+        loop_crosses_opening.prototypes[1].code.insert(13, I::True {});
+        loop_crosses_opening.prototypes[1].code.insert(14, I::JumpIfFalse { operand0: -13 });
+        loop_crosses_opening.prototypes[1].case_trait_sites[0].instruction = 17;
+        for anchor in &mut loop_crosses_opening.prototypes[1].case_provenance_anchors {
+            if anchor.instruction >= 13 {
+                anchor.instruction += 2;
+            }
+        }
+        if let I::JumpIfFalse { operand0 } = loop_crosses_opening.prototypes[1].code[4] {
+            loop_crosses_opening.prototypes[1].code[4] = I::JumpIfFalse { operand0: operand0 + 2 };
+        } else {
+            panic!("fixture has a variant-test branch");
+        }
+        loop_crosses_opening.prototypes[1].spans.extend([
+            telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 },
+            telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 },
+        ]);
+        expect_provenance_rejection(&loop_crosses_opening, &snapshot, "case binding read");
+
+        let mut overwritten_witness = image.clone();
+        let prototype = &mut overwritten_witness.prototypes[1];
+        prototype.code.splice(
+            13..16,
+            [
+                I::GetLocal { operand0: 3 },
+                I::Dup {},
+                I::SetLocal { operand0: 1 },
+                I::InvokeCaseTraitRequirement {
+                    slot: 0,
+                    case_local: 1,
+                    variant: 0,
+                },
+            ],
+        );
+        prototype.case_trait_sites[0].instruction = 16;
+        prototype.case_provenance_anchors.retain(|anchor| anchor.instruction < 13);
+        prototype.spans.push(telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 });
+        if let I::JumpIfFalse { operand0 } = prototype.code[4] {
+            prototype.code[4] = I::JumpIfFalse { operand0: operand0 + 1 };
+        } else {
+            panic!("fixture has a variant-test branch");
+        }
+        expect_provenance_rejection(&overwritten_witness, &snapshot, "case witness");
+
+        let mut released_payload = image.clone();
+        released_payload.prototypes[1].code[12] = I::ReleaseScratchLocal { operand0: 2 };
+        released_payload.prototypes[1].code[14] = I::GetLocal { operand0: 2 };
+        expect_provenance_rejection(&released_payload, &snapshot, "case binding read");
+
+        let mut wrong_witness_local = image.clone();
+        let I::InvokeCaseTraitRequirement { slot, variant, .. } = wrong_witness_local.prototypes[1].code[15] else {
+            panic!("fixture site is a case invocation");
+        };
+        wrong_witness_local.prototypes[1].code[15] = I::InvokeCaseTraitRequirement { slot, case_local: 2, variant };
+        expect_provenance_rejection(&wrong_witness_local, &snapshot, "case variant test");
+
+        let mut different_opening_origins_join = image.clone();
+        let prototype = &mut different_opening_origins_join.prototypes[1];
+        let previous_anchors = prototype.case_provenance_anchors.clone();
+        prototype.code = vec![
+            I::ReserveScratchLocal { operand0: 2 },
+            I::ReserveScratchLocal { operand0: 3 },
+            I::GetLocal { operand0: 1 },
+            I::IsVariant { operand0: 0 },
+            I::JumpIfFalse { operand0: 1 },
+            I::Jump { operand0: 3 },
+            I::GetLocal { operand0: 1 },
+            I::IsVariant { operand0: 0 },
+            I::JumpIfFalse { operand0: 13 },
+            I::GetLocal { operand0: 1 },
+            I::GetVariantPayload { operand0: 0 },
+            I::SetLocal { operand0: 2 },
+            I::Pop {},
+            I::GetLocal { operand0: 1 },
+            I::GetVariantPayload { operand0: 1 },
+            I::SetLocal { operand0: 3 },
+            I::Pop {},
+            I::GetLocal { operand0: 2 },
+            I::GetLocal { operand0: 3 },
+            I::InvokeCaseTraitRequirement {
+                slot: 0,
+                case_local: 1,
+                variant: 0,
+            },
+            I::Nil {},
+            I::Return {},
+            I::Return {},
+        ];
+        prototype.case_trait_sites[0].instruction = 19;
+        prototype.case_provenance_anchors = vec![
+            previous_anchors[0].clone(),
+            previous_anchors[1].clone(),
+            previous_anchors[0].clone(),
+            previous_anchors[1].clone(),
+            previous_anchors[2].clone(),
+            previous_anchors[3].clone(),
+            previous_anchors[4].clone(),
+            previous_anchors[5].clone(),
+        ];
+        for (anchor, instruction) in prototype.case_provenance_anchors.iter_mut().zip([2, 3, 6, 7, 10, 14, 17, 18]) {
+            anchor.instruction = instruction;
+        }
+        prototype.spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; prototype.code.len()];
+        expect_provenance_rejection(&different_opening_origins_join, &snapshot, "case payload");
+
+        let mut unsupported_transform = image;
+        let prototype = &mut unsupported_transform.prototypes[1];
+        prototype.code.splice(
+            14..17,
+            [
+                I::WrapSome {},
+                I::GetLocal { operand0: 3 },
+                I::InvokeCaseTraitRequirement {
+                    slot: 0,
+                    case_local: 1,
+                    variant: 0,
+                },
+                I::Return {},
+            ],
+        );
+        prototype.case_trait_sites[0].instruction = 16;
+        prototype.case_provenance_anchors.retain(|anchor| anchor.instruction != 14);
+        prototype.spans.push(telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 });
+        if let I::JumpIfFalse { operand0 } = prototype.code[4] {
+            prototype.code[4] = I::JumpIfFalse { operand0: operand0 + 1 };
+        } else {
+            panic!("fixture has a variant-test branch");
+        }
+        expect_provenance_rejection(&unsupported_transform, &snapshot, "case witness");
     }
 }
