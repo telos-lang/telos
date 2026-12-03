@@ -212,17 +212,14 @@ impl ExecutableImageV1 {
             .flat_map(|prototype| &prototype.code)
             .any(|instruction| matches!(instruction, PortableInstructionV1::InvokeCaseTraitRequirement { .. }))
             || self.semantic_pools.iter().any(|pool| {
-                pool.type_recipes.iter().any(|recipe| {
-                    matches!(
-                        recipe,
-                        PortableTypeRecipeV1::TypePack { .. }
-                            | PortableTypeRecipeV1::LabeledTypePack { .. }
-                            | PortableTypeRecipeV1::CompleteTypePack { .. }
-                            | PortableTypeRecipeV1::AppliedStatic { arguments, .. }
-                                if arguments
-                                    .iter()
-                                    .any(|argument| matches!(argument, PortableStaticTypeArgumentV1::ValueParameter { .. }))
-                    )
+                pool.type_recipes.iter().any(|recipe| match recipe {
+                    PortableTypeRecipeV1::TypePack { .. }
+                    | PortableTypeRecipeV1::LabeledTypePack { .. }
+                    | PortableTypeRecipeV1::CompleteTypePack { .. } => true,
+                    PortableTypeRecipeV1::AppliedStatic { arguments, .. } => arguments
+                        .iter()
+                        .any(|argument| matches!(argument, PortableStaticTypeArgumentV1::ValueParameter { .. })),
+                    _ => false,
                 })
             })
     }
