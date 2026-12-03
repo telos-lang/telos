@@ -1,98 +1,127 @@
-# SBUD-008 — Account for flow-state work and temporary memory that QueryBudget.steps does not meter
+# SBUD-008 — Bound flow-state structural work and eliminate detached reconciliation
 
-Priority: **P1**  
-State: OPEN / measure first  
-Depends on: SBUD-003  
-Coordinates: SBUD-004
+Priority: **P0–P1**  
+State: OPEN  
+Depends on: SBUD-002, SBUD-003  
+Coordinates: SBUD-004, SBUD-011
 
 ## Problem
 
-The current Steps budget meters selected semantic algorithms, but substantial flow work is uncharged.
+Current flow operations violate a coherent resource model in two distinct ways.
 
-**checker/flow/state.rs::join_with_hierarchy**:
+## A. Structural work is outside parent Steps
+
+`FlowState::join_with_hierarchy`:
 
 - filters reachable states;
-- builds BTreeSets of binding and field IDs;
-- builds temporary vectors;
-- joins TypeKnowledge across predecessors;
+- collects all binding IDs;
+- collects all field IDs;
+- creates temporary vectors;
+- joins TypeKnowledge;
 - clones binding/field state;
-- intersects facts and joins proofs.
+- intersects facts;
+- joins proof state.
 
-**widen_loop_state_with_hierarchy** clones header bindings and traverses changing bindings/fields. **fixpoint_key** projects the full flow state for convergence comparison.
+`widen_loop_state_with_hierarchy` clones/traverses flow maps.
 
-These operations are executed repeatedly during loop fixed points. A function with hundreds of live bindings can consume substantial CPU/memory without a proportional increase in QueryBudget.steps.
+`fixpoint_key` builds a semantic comparison projection.
 
-## Goal
+This CPU/allocation work does not receive CheckerControl and is not represented proportionally by QueryBudget Steps.
 
-Make the compiler's hard resource policy cover the expensive dimensions that matter without turning every map lookup into an arbitrary weighted semantic step.
+## B. Contract reconciliation uses detached relation control
 
-## Implementation sequence
+Join/widen calls `reconcile_binding_contract`, which calls the unbounded `check_knowledge_against_type`.
 
-### 1. Measure first
+That wrapper starts a fresh default budget/token.
 
-Add structural counters:
+Therefore one flow operation simultaneously contains:
 
-- FlowStateJoinCalls;
+- structural work invisible to parent Steps;
+- relation work charged to a separate pool;
+- relation cancellation detached from the root token.
+
+This must be corrected before using flow cost to calibrate the main budget.
+
+## Phase 1 — correctness/control
+
+After SBUD-011:
+
+- reconciliation receives caller resource control;
+- relation terminal outcomes propagate out of join/widen instead of being converted to a normal BindingConsistency decision;
+- parent cancellation stops reconciliation.
+
+This may require changing flow APIs from:
+
+~~~text
+Result<FlowState, FlowInvariantFailure>
+~~~
+
+to a richer result capable of representing operational terminals, or passing terminal state through a narrow control facade. Choose a type that keeps invariant failures distinct from resource terminals.
+
+## Phase 2 — structural instrumentation
+
+Add counters:
+
+- FlowJoinCalls;
 - FlowStatesJoined;
 - FlowBindingsVisited;
 - FlowFieldsVisited;
-- FlowFact/ProofEntriesVisited;
+- FlowFactsVisited;
+- FlowProofEntriesVisited;
 - FlowWidenCalls;
+- FlowWidenBindingsVisited;
 - FlowFixpointKeyBuilds;
-- FlowStateCloneEstimatedEntries;
-- optional temporary allocation/bytes when reliable.
+- FlowFixpointEntriesVisited;
+- estimated/full map clones.
 
-Attribute them by callable and loop in detailed mode.
+Detailed mode attributes these by callable/loop/probe.
 
-### 2. Reduce repeated materialization
+## Phase 3 — work reduction
 
-After SBUD-004 introduces block-local worklists:
+After SBUD-004 provides block-local scheduling, investigate:
 
-- avoid rebuilding union sets when predecessor topology and key sets are unchanged;
-- reuse fixpoint projections/keys for unchanged states;
-- use structural sharing or delta state only where it does not complicate correctness;
-- avoid cloning entire maps for one changed binding if profiling proves this is material.
+- reuse of predecessor key unions when topology/input key sets unchanged;
+- cached `fixpoint_key` for immutable/unchanged FlowState;
+- structural sharing/delta states where measured;
+- avoiding full map clone for one changed binding.
 
-### 3. Resource policy
+Do not introduce persistent structural complexity without measured benefit.
 
-Decide whether flow work belongs in:
+## Resource policy decision
 
-- the general hard semantic work ledger;
-- a dedicated FlowFactsVisited dimension;
-- a memory/entry ceiling.
+SBUD-003/008 evidence should determine whether flow structural work becomes:
 
-Do not double-charge the same operation in multiple hard dimensions without a clear policy.
+1. charged general hard work;
+2. a dedicated flow-entry dimension;
+3. a memory/entry cap plus observational CPU counters.
 
-## Correctness constraints
+No arbitrary per-entry weights before profiling.
 
-- FlowState equality semantics must remain independent of map iteration order.
-- Contract reconciliation and causal-invalidity joins cannot be skipped.
-- Version/explanation IDs remain excluded from semantic fixpoint equality where currently specified.
-- Structural sharing must not allow speculative probes to mutate final states.
+## Correctness invariants
 
-## Files
-
-- **telos-semantic/src/checker/flow/state.rs**
-- **telos-semantic/src/checker/loop_analysis.rs**
-- **telos-semantic/src/checker/context.rs**
-- **telos-semantic/src/checker/flow/graph.rs**
-- **telos-observability/src/metric.rs**
+- contract reconciliation remains mandatory;
+- map iteration order does not alter result;
+- proof/fact join remains conservative;
+- initialization state remains correct;
+- speculative probes cannot mutate final flow products;
+- operational relation terminals remain distinct.
 
 ## Stress fixtures
 
-Construct loops with:
+Vary:
 
 - 16/64/256/1024 live locals;
-- multiple branch predecessors;
-- field initialization state;
-- proof/fact refinements;
-- one changing binding versus many changing bindings.
+- branch predecessor count;
+- live fields;
+- proof/fact count;
+- one changing binding vs many;
+- nested loops.
 
-Record charged semantic work, flow structural work, peak memory and wall time separately.
+Collect both semantic charged work and flow structural work.
 
 ## Acceptance
 
-- The hard resource model cannot be bypassed by creating a huge flow state with little charged type work.
-- Flow-state work scales predictably with live-state cardinality.
-- Common small loops do not incur meaningful instrumentation overhead in normal mode.
-- SBUD-004 worklist improvements are visible as fewer joins/widens/key constructions.
+- No flow relation reconciliation runs under a fresh hidden budget/token.
+- Parent cancellation reaches join/widen relation work.
+- Structural flow cost is observable and bounded by an explicit policy.
+- SBUD-004 reduces unnecessary join/widen/key work in counters.

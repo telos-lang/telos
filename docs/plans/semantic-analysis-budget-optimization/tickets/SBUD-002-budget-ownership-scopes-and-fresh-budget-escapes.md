@@ -1,117 +1,146 @@
-# SBUD-002 — Define budget ownership scopes and eliminate fresh-budget escapes
+# SBUD-002 — Define resource ownership scopes and eliminate fresh-budget escapes
 
 Priority: **P0 architecture**  
 State: OPEN  
 Depends on: SBUD-001  
-Coordinates: SBUD-009, OPT-005, OPT-006
+Coordinates: SBUD-009, SBUD-011
 
-## Problem
+## Objective
 
-The repository currently has two resource-sharing models:
+Make semantic resource authority explicit so call structure cannot accidentally change the hard amount of work the compiler is allowed to perform.
 
-- CheckerControl stores QueryBudget behind Rc<RefCell<_>>, so nested checker work shares one aggregate Steps ledger.
-- QueryBudget itself is Copy, and numerous APIs create or receive independent QueryBudget values.
+## Verified current-state mismatch
 
-Without an explicit ownership contract, refactoring across helper/query boundaries can change resource behavior.
+### Shared inside CheckerControl
 
-Concrete examples:
+`CheckerControl` owns `Rc<RefCell<QueryBudget>>` plus cloned cancellation. Ordinary child checker work and `run_flow_probe` share it.
 
-- **checker/context.rs:121-145** — shared checker control.
-- **db/query.rs:6346-6353** — formal dependency revalidation receives Some(budget) by value; the callable body later receives its own value.
-- **checker/context.rs:3379-3380** — an internal static semantic evaluation path creates a fresh default QueryBudget and CancellationToken.
-- **impls.rs** creates fresh defaults at multiple production normalization/witness/conformance sites, including approximately lines 1071, 1171, 1199, 1282, 1710, 1914, 2002, 2720, 3238, 3268, 5956 and 6337.
-- **types/row_solver.rs:453-454** — convenience row unification creates a fresh budget/cancel token.
-- **types/relation.rs** public convenience helpers create standalone default budgets.
-- **snapshot.rs:898-899** — snapshot-level projection normalization creates a standalone root budget, which may be a legitimate service boundary.
+### Copyable outside CheckerControl
 
-The architecture must distinguish legitimate query roots from transitive work that is not allowed to mint new hard resource authority.
+`QueryBudget` derives `Copy`. DB/provider code can pass a copied budget to one operation and later pass the original to another.
 
-## Required model
+### Fresh default islands
 
-Introduce a documented three-level contract.
+Production code also creates `QueryBudget::default()` / `CancellationToken::new()` in relation conveniences, impl/conformance normalization, type formation, row convenience APIs and some static semantic paths.
 
-### A. Root hard authority
+The critical distinction—new root vs child work—is not represented in the type system.
 
-A semantic update or independently callable public semantic service owns:
+## Concrete authority escape to fix
 
-- hard total semantic work ceiling,
-- cancellation token,
-- optional memory/work ceilings,
-- immutable policy configuration.
-
-Creating this authority is explicit and rare.
-
-### B. Query/callable allowance
-
-A callable/query may have a baseline local allowance used for fairness and diagnostics. This allowance may reset when beginning a genuinely independent query, but it cannot exceed or replace the root hard authority.
-
-### C. Algorithm-local limits
-
-Relation pairs, type depth, SCC iterations, residual nodes, coverage/GADT/row search and similar caps remain local. Resetting them does not reset the parent hard work ledger.
-
-## Implementation direction
-
-Prefer a resource-control type that makes ownership explicit rather than relying on QueryBudget::Copy semantics. Possible shape:
+Current flow join:
 
 ~~~text
-SemanticResourceAuthority
-  hard ledger + cancellation
-    |
-    +-- SemanticQueryControl
-          local counters / attribution
-          |
-          +-- relation scope
-          +-- inference fixed point
-          +-- coverage search
+FlowState::join_with_hierarchy
+  -> reconcile_binding_contract
+  -> check_knowledge_against_type
+  -> QueryBudget::default()
+  -> CancellationToken::new()
 ~~~
 
-Do not commit to names before implementation, but enforce the ownership distinction in types.
+The outer loop probe shares CheckerControl, but contract reconciliation does not. Parent cancellation and usage therefore do not control all work in the probe.
 
-### Fresh-budget audit
+## Target resource layers
 
-Classify every production QueryBudget::default/new site as:
+See `../architecture/resource-model.md`.
 
-1. root service boundary — allowed, documented;
-2. algorithm test fixture — allowed;
-3. transitive semantic work — must inherit parent authority;
-4. compatibility API — must be renamed/documented so checker code cannot accidentally call it.
+Required semantics:
 
-Fresh CancellationToken::new inside transitive work is equally suspect because it can make cancellation non-propagating.
+### Root hard authority
 
-### DB provider boundaries
+Created only by an explicit top-level semantic operation/service. Holds non-bypassable total work + cancellation.
 
-Define whether a dependency provider is an independent query scope or child work under the caller's root authority. Independent local allowance is acceptable; independent hard authority is not.
+### Query-local scope
 
-Retained/incremental replay must not get more total hard authority merely because work was decomposed into more provider invocations.
+A callable/DB query can have local counters/allowance and attribution. A child scope is created explicitly and shares the root authority.
 
-## Files
+### Algorithm-local scope
 
-Primary:
+Relation pairs, SCC iterations, type depth, coverage/GADT/row limits reset according to their own algorithm contract without resetting root hard usage.
 
-- **telos-semantic/src/types/outcome.rs**
-- **telos-semantic/src/checker/context.rs**
-- **telos-semantic/src/db/query.rs**
-- **telos-semantic/src/session.rs**
-- **telos-semantic/src/impls.rs**
-- **telos-semantic/src/types/relation.rs**
-- **telos-semantic/src/types/row_solver.rs**
-- **telos-semantic/src/types/annotation.rs**
-- **telos-semantic/src/snapshot.rs**
+## API direction
 
-Coordinate static guest execution with **telos-semantic/src/static_eval/budget.rs** but do not absorb StaticEvalBudget into this authority.
+Do not rely on `QueryBudget: Copy` to represent live consumed capacity.
 
-## Tests
+Preferred staged direction:
 
-- Nested checker relation/inference/coverage work exhausts the same hard parent ceiling.
-- Splitting equivalent semantic work across helper/provider boundaries does not multiply the hard ceiling.
-- Independent public snapshot query receives a new documented root authority.
-- Cancellation of the parent interrupts conformance/projection/row/static-semantic child work.
-- Relation-pair and SCC counters reset locally while hard work remains monotonic.
-- Incremental replay and cold analysis observe equivalent hard-authority semantics for the same work plan.
+1. treat existing `QueryBudget` at public root APIs as policy/config input;
+2. construct a live shared resource authority at the root;
+3. create explicit query meters/scopes from that authority;
+4. migrate bounded semantic APIs to receive the live control/meter;
+5. narrow/remove live-counter semantics from copyable configuration after migration.
+
+Exact names are flexible; semantics are not.
+
+## Fresh-budget classification
+
+Every production `QueryBudget::default/new` or `CancellationToken::new` site must be classified:
+
+| Class | Policy |
+|---|---|
+| compiler/session root | allowed |
+| standalone immutable snapshot service | allowed if documented as new root |
+| test fixture | allowed |
+| child semantic operation | must inherit root |
+| compatibility convenience API | cannot be used by authoritative semantic decisions |
+
+High-priority source areas:
+
+- `checker/flow/state.rs` + `checker/binding.rs`
+- `types/relation.rs`
+- `impls.rs`
+- `generic_evidence.rs`
+- `types/row_solver.rs`
+- `types/annotation.rs`
+- `checker/context.rs` static semantic evaluation
+- `snapshot.rs`
+
+## DB provider semantics
+
+`query_callable_body_with_requirement` currently passes a copied `QueryBudget` to formal dependency checks and then passes the original copy to body analysis.
+
+Define explicit behavior:
+
+~~~text
+root semantic authority
+  -> dependency provider query scope
+  -> callable body query scope
+~~~
+
+Each local scope may have fresh local counters. Both must debit one shared hard authority.
+
+A provider fan-out cannot multiply the root hard ceiling.
+
+## Cancellation
+
+Cancellation is part of the same authority contract. Child semantic work must not create a new uncancelled token unless it is an intentionally independent root.
+
+## Memo activity marker
+
+Current QueryBudget activity is used for memo purity. Scope migration must not allow child work to happen while a parent marker falsely remains unchanged.
+
+Required test:
+
+~~~text
+parent marker
+  -> child query work/reset/grant
+parent purity check
+~~~
+
+must report activity/impurity.
+
+## Implementation sequence
+
+1. Add root/query-scope control types while preserving current public API entry points.
+2. Convert `CheckerControl` to wrap/query the new scope rather than owning isolated hard capacity.
+3. Wire flow reconciliation to caller control.
+4. Migrate DB child providers to explicit fork operations.
+5. Classify/migrate fresh defaults across production source.
+6. Add repository guard/allowlist tests.
 
 ## Acceptance
 
-- Every production fresh QueryBudget/CancellationToken site has an explicit boundary classification.
-- Transitive semantic work cannot create an uncontrolled default budget.
-- The root hard ledger is non-bypassable by helper extraction, provider decomposition or nested loops.
-- Existing local algorithm limits retain their intended reset semantics.
+- Helper extraction/provider decomposition cannot multiply root hard capacity.
+- Parent cancellation interrupts flow join/relation/conformance child work.
+- Relation/SCC local counters retain reset semantics.
+- No authoritative transitive semantic operation creates fresh hard authority.
+- Root/service exceptions are documented and grep-auditable.

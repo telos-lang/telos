@@ -1,13 +1,16 @@
 # Status — semantic-analysis budget optimization
 
 Date: 2026-12-03  
-State: PLANNED / NOT IMPLEMENTED  
-Repository branch: **feat/const-data**  
-Planning audit base: **101106a3cfcef7a262f364a8bb674a501611ae40**
+State: **SOURCE-VERIFIED / PLANNED / NOT IMPLEMENTED**  
+Branch: `feat/const-data`  
+Source audit base: `101106a3cfcef7a262f364a8bb674a501611ae40`  
+Revalidation snapshot: `d505ef4f44935d0c05d6db693bd9029f4f41431a`
 
-## Current evidence
+A Git comparison from the original SBUD planning commit to the revalidation snapshot showed only documentation changes. The compiler/package source anchors below therefore remain current for this audit.
 
-The supplied local-worktree handoff reports:
+## Incident evidence
+
+The user-supplied local-worktree result reports that the helper-split CLI scanner passes:
 
 ~~~text
 target/release/archon check --toolchain .   --manifest-path packages/cli/Archon.toml --offline
@@ -15,56 +18,82 @@ target/release/archon check --toolchain .   --manifest-path packages/cli/Archon.
 checked cli 0.1.0: no errors
 ~~~
 
-The prior failure was:
+Before that split, semantic analysis failed with a callable-level report equivalent to:
 
 ~~~text
-semantic update budget exceeded:
 BudgetReport { kind: Steps, limit: 10000, used: 10000 }
 ~~~
 
-and replay attribution identified **scanner.scan(_,_)**, near the positional-rest branch. The local helper extraction cleared the package check.
+**Interpretation correction:** this `used: 10000` value is normalized at the callable DB boundary. `QueryBudget::charge_step` fails only when usage exceeds the limit, so the original low-level report is not recoverable from the current callable-level output. Do not use 10,000 as the measured number of actual charged operations.
 
-The GitHub branch at this planning base still contains the monolithic scanner in **packages/cli/src/scanner.telos:67-199**, including the outer loop at approximately line 75, grouped-short loop at approximately line 130, and positional-rest loop at approximately line 182. This is useful because the branch source preserves the real-world stress shape needed by SBUD-010.
+Replay tracing identified `scanner.scan(_,_)` and the positional-rest area as the terminal source neighborhood. That identifies a useful source region, not the dominant primitive operation. Current telemetry cannot yet say whether relation, inference, coverage, projection, flow reconciliation or another category consumed most work.
 
-## Verified source findings
+## Branch fixture state
 
-- **types/outcome.rs:70-81** — QueryBudget owns max_steps, relation-pair, SCC-iteration, type-depth, diagnostic-note and residual-node dimensions.
-- **types/outcome.rs:143-162** — charge_step increments the shared counter; grant_steps enlarges max_steps.
-- **types/outcome.rs:164-213** — relation-pair and SCC-iteration counters have local reset semantics while max_steps remains aggregate.
-- **checker/context.rs:121-145** — CheckerControl stores QueryBudget behind Rc<RefCell<_>> and shares it with checker suboperations.
-- **checker/context.rs:2175+** — flow probes create isolated child checking contexts but share CheckerControl.
-- **checker/loop_analysis.rs:6** — MAX_LOOP_FIXPOINT_ITERATIONS is 8.
-- **checker/loop_analysis.rs:35-116** — the loop solver repeatedly invokes semantic probe callbacks, joins/widens states, and may perform an additional exhaustion probe.
-- **checker/expression.rs::synthesize_while_expr** — each loop probe analyzes the condition and body again, then a final real pass runs after convergence.
-- **checker/statement.rs::Statement::For** — runtime/static for analysis also uses the loop fixed-point engine; finite exact static iteration grants additional semantic steps.
-- **checker/coverage/usefulness.rs** and **coverage/inhabitation.rs** — coverage search charges shared semantic steps.
-- **checker/inference.rs** — generic inference charges shared steps while revisiting constraints and has a separate SCC-iteration cap.
-- **types/relation.rs** — recursive relation work charges both Steps and per-relation RelationPairs.
-- **types/row_solver.rs:451-468** — the convenience unify API creates a fresh default budget/cancellation token and collapses budget/cancel failure to KindMismatch.
-- **checker/context.rs:3379-3380** and multiple **impls.rs** sites — production semantic code creates fresh default query budgets/cancellation tokens at internal boundaries.
-- **db/query.rs:6346-6353** — formal dependency preflight receives a copied QueryBudget value.
-- **db/query.rs:6680+** — CallableAnalysisStatus::BudgetExceeded is converted to a reconstructed Steps(max,max) report.
-- **checker/flow/state.rs:622+** — joins/widening scan and clone bindings/fields/proofs without charging QueryBudget steps.
+The current GitHub branch still contains the monolithic `packages/cli/src/scanner.telos::scan`:
 
-## Open questions to answer with instrumentation
+~~~text
+outer while index < args.size
+  long option branch + matches
+  grouped short branch
+    while offset < body.byteCount
+  positional branch
+    PositionalMode::Rest
+      while index < args.size
+~~~
 
-1. What fraction of the original scanner's steps are inference, relation, projection/proof, coverage, flow transfer, or other work?
-2. How many outer and nested loop probe passes occur for scanner.scan?
-3. How much semantic work is unchanged between consecutive loop probes?
-4. How much unmetered flow-state work accompanies one charged semantic step?
-5. Which production fresh-budget sites are intentional query roots and which are authority escapes?
-6. Does any budget/cancellation outcome besides RecordRowSolver::unify collapse into semantic rejection or generic blocking?
-7. What normal large-function envelope is achievable after repeated-work removal without increasing the hard safety ceiling?
+This source is the canonical real-program regression for SBUD-010. The local helper split remains a mitigation/evidence point and should not replace the stress fixture.
+
+## Newly verified inconsistencies
+
+| Finding | Classification | Ticket |
+|---|---|---|
+| Callable DB reconstructs `BudgetReport(Steps,max,max)` | Proven provenance loss | SBUD-001 |
+| Nested expression terminal state is not generally promoted as exact callable budget/cancel terminal | Proven status-loss risk | SBUD-001 |
+| `RecordRowSolver<TypeId>::unify` maps cancellation/budget to `KindMismatch` | Proven semantic misclassification | SBUD-001 |
+| `QueryBudget` is `Copy` while checker control is shared | Proven authority-shape mismatch | SBUD-002 |
+| Flow join/widen invokes fresh-budget `check_knowledge_against_type` | Proven parent-budget/cancellation escape | SBUD-002, SBUD-008, SBUD-011 |
+| `is_subtype` mints fresh budget/token and collapses terminal outcomes to false | Proven authoritative-relation hazard | SBUD-011 |
+| Production checker/conformance paths still call `is_subtype` | Proven | SBUD-011 |
+| finite exact `for` grants steps inside replayed `evaluate_step` | Proven repeated-grant defect | SBUD-009 |
+| `max_diagnostic_notes` has no audited charge/read path | Proven inert configured dimension | SBUD-012 |
+| Flow join/widen/fixpoint structural work is not represented by parent Steps | Proven measurement/resource gap | SBUD-008 |
+| Existing FlowGraph lacks reusable semantic transfer payload | Proven architectural gap | SBUD-004 |
+
+## Existing mechanisms to preserve
+
+- `CheckerControl` sharing across ordinary flow probes.
+- `QueryBudget::begin_relation_query` per-relation pair reset.
+- `QueryBudget::begin_scc_round` per-fixed-point iteration reset.
+- `FlowState::fixpoint_key` exclusion of incidental versions/explanation IDs.
+- `FlowState` conservative join/widen semantics.
+- fail-closed query publication and last-known-good behavior.
+- SemanticDb dependency/fingerprint authority.
+- SEMA010 `StaticEvalBudget` guest resource model.
+- existing SCO optimization plans for inference, relation, row solving and rewrite reuse.
+
+## Implementation readiness
+
+The plan is now decomposed around explicit source defects rather than one broad “raise or optimize budget” task. The first patch should **not** be the CFG solver rewrite. The safest sequence is:
+
+1. preserve terminal outcomes/reports;
+2. eliminate unbounded relation authority escapes;
+3. establish explicit resource scope semantics;
+4. make finite grants non-multiplicative;
+5. add attribution;
+6. measure scanner;
+7. remove fixed-point replay and measured hot work.
 
 ## Exit criteria
 
-This plan closes only when:
+The workspace is ready for implementation handoff when all of the following are represented in accepted implementation records:
 
-- the unsplit scanner-shaped regression compiles under normal policy;
-- controlled large-function scaling is acceptable and non-exponential in loop nesting;
-- every budget/cancellation outcome remains operationally distinct from semantic mismatch;
-- budget reports preserve origin and work attribution;
-- child semantic work cannot silently mint fresh resource authority;
-- flow-state CPU/memory work is measured and bounded;
-- finite grants cannot erase the hard parent resource limit;
-- cold, retained-session and replayed semantic analyses agree on authoritative results.
+- exact resource terminal propagation;
+- hard-vs-local resource scope contract;
+- bounded authoritative relation API migration;
+- idempotent finite grant policy;
+- budget-dimension inventory;
+- scanner and synthetic scaling verification matrix;
+- clear ownership split with SCO/OPT/SEMA010.
+
+The optimization program is complete only when the original scanner-shaped fixture passes under normal policy, resource exhaustion is attributable and semantically non-authoritative, and equivalent source structure does not obtain materially different hard resource authority merely by being split into helper callables.

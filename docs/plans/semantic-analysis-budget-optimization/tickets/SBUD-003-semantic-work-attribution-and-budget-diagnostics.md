@@ -3,124 +3,162 @@
 Priority: **P0 measurement**  
 State: OPEN  
 Depends on: SBUD-001  
-Coordinates: OPT-010
+Coordinates: SCO-014, OPT-010
 
-## Problem
+## Objective
 
-A Steps exhaustion currently answers only “some charged semantic work reached the shared ceiling.” It does not answer which operations consumed the allowance.
+Make every budget exhaustion answer:
 
-The existing observability substrate already records useful aggregate counters:
+- which root/query/callable stopped;
+- which budget dimension stopped it;
+- which semantic work category consumed capacity;
+- which loop/probe/source region was active;
+- how much work was actual versus repeated speculative replay.
 
-- TypeRelationSubtypeChecks
-- TypeRelationAssignabilityChecks
-- TypeRelationSteps
-- TypeNormalizationCalls
-- GenericInferenceSessions
-- GenericInferenceConstraintsGenerated
-- GenericInferenceSolveCalls
-- GenericInferenceConstraintsVisited
-- QueryBudgetExhaustions
+## Ownership
 
-What is missing is one attributable ledger that ties the actual QueryBudget charges to a callable, source region and semantic phase.
+Do not introduce a parallel telemetry framework.
 
-## Required implementation
+- SCO-014 owns broad compiler work/allocation counters.
+- OPT-010 owns release/performance qualification.
+- SBUD-003 adds **resource-ledger attribution** and loop/source context needed to explain semantic budget exhaustion.
 
-### SemanticWorkKind
+## SemanticWorkKind
 
-Replace or supplement untyped charge_step calls with a stable category. Initial categories should include:
-
-- CallableStatementTransfer
-- LoopProbeTransfer
-- InferenceConstraintVisit
-- InferenceVariableOrBoundVisit
-- RelationStep
-- ProjectionNormalization
-- GenericConformanceProof
-- CoverageUsefulnessState
-- CoverageInhabitationNode
-- GadtProofStep
-- RowSolverStep
-- StaticSemanticSpecialization
-- ResidualSemanticConstruction
-- Other/Legacy
-
-Do not introduce relative weights yet. One existing charge remains one unit. The first goal is attribution, not a tuned cost model.
-
-### Scope stack
-
-CheckerControl/resource control should optionally track:
-
-- QueryKey/callable,
-- source range,
-- current loop range and probe iteration,
-- expression/call site where available,
-- semantic phase/work kind.
-
-Keep detailed attribution disabled or sampled in normal release operation if necessary. Aggregate counters must remain low-overhead.
-
-### Exhaustion report
-
-The replay/debug trace should include:
+Initial categories:
 
 ~~~text
-query/callable
-budget kind + exact limit/used
-last charged work kind
-last source range
-work totals by kind
-loop probe counts and work
-top charged source regions
+CallableTransfer
+LoopProbeTransfer
+RelationStep
+InferenceConstraint
+InferenceVariableOrBound
+ProjectionNormalization
+GenericProof
+CoverageUsefulness
+CoverageInhabitation
+GadtProof
+RowSolver
+FlowJoinEntry
+FlowWidenEntry
+FlowFixpointKeyEntry
+StaticSemanticSpecialization
+QueryResidualConstruction
+Other
 ~~~
 
-Do not make this verbose structure part of stable user-facing semantic product fingerprints.
+During the first phase, preserve existing unit semantics: one existing `charge_step` remains one work unit. Do not invent cross-category weights yet.
 
-## Instrumentation anchors
+## Attribution context
 
-- **types/outcome.rs::QueryBudget::charge_step**
-- **checker/context.rs::CheckerControl::charge_step**
-- **checker/body.rs** top-level statement charging
-- **checker/loop_analysis.rs** probe rounds/convergence
-- **checker/inference.rs** constraints/rounds
-- **types/relation.rs** relation recursion
-- **types/projection.rs**
-- **generic_evidence.rs**
-- **checker/coverage/usefulness.rs**
-- **checker/coverage/inhabitation.rs**
-- **checker/gadt_proof.rs**
-- **types/row_solver.rs**
-- **telos-observability/src/metric.rs**
-- **telos-observability/src/query.rs**
+Detailed/instrumented mode should associate charges with:
 
-## Metrics required
+- root operation ID;
+- QueryKey / callable;
+- source range and expression/site identity where available;
+- loop source and loop nesting;
+- probe iteration vs final pass;
+- work kind.
 
-At minimum record:
+Avoid retaining an unbounded event log in normal production. Aggregate by compact keys and keep detailed trace opt-in.
 
-- loop solver invocations;
-- probe iterations and exhausted-convergence count;
-- work units per probe/final pass;
-- relation steps;
-- inference constraints visited and solve rounds;
-- projection normalization steps/calls;
-- conformance proof attempts;
-- coverage witness states and inhabitation nodes;
-- GADT/row work;
-- flow joins/widens/fixpoint-key constructions from SBUD-008;
-- total work units per callable query.
+## Loop metrics
 
-## Acceptance evidence
+Record at minimum:
 
-Run the original monolithic scanner under an instrumented build and produce a report that answers:
+- solver invocation;
+- normal probe rounds;
+- exhaustion probe;
+- final pass;
+- convergence reason;
+- work units per probe;
+- nested loop solver entries per outer probe;
+- CFG block transfers/requeues after SBUD-004.
 
-1. how many loop probes ran for the outer loop;
-2. how many times each nested loop was analyzed;
-3. which work category consumed the largest share;
-4. which source regions consumed the largest share;
-5. whether the budget failure happened in relation, inference, coverage, projection or another operation.
+## Grant metrics
 
-The report must be deterministic for structural counts on the same source and compiler revision.
+Record:
 
-## Non-goals
+- requested finite grant;
+- grant key/site;
+- extent;
+- requested amount;
+- accepted local allowance;
+- duplicate/idempotent grant ignored;
+- hard capacity remaining.
 
-- No new independent telemetry framework.
-- No weighted scoring until measured distributions exist.
-- No budget increase justified solely by new observability.
+## Exhaustion report
+
+An instrumented report should be able to render:
+
+~~~text
+query: CallableBody(scanner.scan(_,_))
+terminal: BudgetExceeded(Steps, limit=..., used=...)
+last work: RelationStep
+last source: scanner.telos:...
+loop: outer args loop, probe 3
+work breakdown:
+  CallableTransfer ...
+  RelationStep ...
+  InferenceConstraint ...
+  CoverageUsefulness ...
+flow structural:
+  bindings visited ...
+finite grants:
+  ...
+top source regions:
+  ...
+~~~
+
+Numbers above are intentionally omitted; the implementation must produce measured values.
+
+## Low-overhead counters
+
+Always-on/perf-observability mode should expose aggregate counters without source maps:
+
+- root hard units;
+- query units;
+- work units by kind;
+- budget exhaustions by dimension;
+- query scopes created;
+- loop probe count;
+- finite grants applied/deduplicated.
+
+## Source anchors
+
+- `types/outcome.rs`
+- `checker/context.rs::CheckerControl`
+- `checker/loop_analysis.rs`
+- `checker/body.rs`
+- `checker/inference.rs`
+- `types/relation.rs`
+- `types/projection.rs`
+- `generic_evidence.rs`
+- `checker/coverage/*`
+- `checker/gadt_proof.rs`
+- `types/row_solver.rs`
+- `checker/flow/state.rs`
+- `telos-observability/src/metric.rs`
+- `telos-observability/src/query.rs`
+
+## Required first evidence
+
+Run the unsplit scanner and answer:
+
+1. how many outer loop probes?
+2. how many nested short/rest loop solver entries?
+3. work units by category?
+4. top charged source regions?
+5. relation work inside flow join reconciliation?
+6. any fresh query scopes/root escapes?
+7. exact terminal report before DB normalization?
+
+Until this evidence exists, do not claim one subalgorithm is the dominant cost.
+
+## Acceptance
+
+- The same compiler/source revision produces deterministic structural counts.
+- The exact low-level budget report survives.
+- Trace data is bounded/opt-in.
+- Instrumentation reuses existing observability plumbing.
+- Scanner root cause can be ranked quantitatively.
