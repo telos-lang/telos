@@ -187,3 +187,7 @@ Five refutable filtering loops, Analysis projections and typed Arena storage are
 ### Fifth modernization pass — M3/M4
 
 Compact local child-ID interning keys, lazy legacy canonical rendering, FrozenList shape ownership, same-store equality and generation-owned declaration/owner lookup are staged. WorkspaceIndex retains constructor shape but changes from data to class, and packages returns FrozenList. Nested package products still require read-only publication discipline. New Universe U5, prior U1–U4 and for-let compiler support remain blockers for executable qualification. See modernization/structural-interning.md.
+
+### Sixth modernization pass
+
+Scope, ModuleIndex, PackageIndex and ModuleSurface publication now use FrozenList; local resolution uses indexed name buckets. Module-link source/path and previous-round surface directories replace repeated whole-inventory searches. Union/intersection deduplicate immediate canonical IDs before legacy ordering, avoiding expanded keys for absorbing and singleton cases. Full dependency worklists, deep nested authority immutability and nontrivial DAG-aware ordering remain open. No executable qualification.

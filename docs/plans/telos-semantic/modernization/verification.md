@@ -48,3 +48,7 @@ Implement production refutable for-let lane support in a separately authorized c
 ## Fifth-pass gates
 
 Apply U5 FrozenList and revised Arena bounds. Compile the new immutable shape signatures, preserve the old standalone elaborateType adapter, and qualify generation-owned indexed elaboration. Differential tests and performance matrix are in [structural interning](structural-interning.md). Track legacy rendering demand and size; do not force serialization of pathological shared DAGs. Verify all constructor call sites and refutable lane prerequisites before promoting.
+
+## Sixth-pass gates
+
+Requalify Scope class and FrozenList publication signatures in package/module/surface products, including all direct constructor and standalone List adapter callers. Execute scope snapshot/precedence/ambiguity-order tests, import/reexport and duplicate diagnostics, and shared-DAG degenerate normalization. Compare complete module link products for every round in cyclic and acyclic graphs; profile directories and scopes. See [publication and lookup](publication-and-lookup.md). Existing for-let and U1–U5 dependencies remain.

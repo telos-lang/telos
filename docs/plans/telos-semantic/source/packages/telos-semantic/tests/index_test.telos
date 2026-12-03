@@ -2,6 +2,12 @@ from testkit import Suite
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
+  ScopeId,
+  DeclarationId,
+  Scope,
+  ScopeBinding,
+  BindingOrigin,
+  resolveVisible(_, _, _, _, _),
   ModuleId,
   SemanticModuleKind,
   SemanticModulePath,
@@ -588,6 +594,76 @@ fn runOwnedMembers() -> Unit {
 
 suite.case("indexes trait and implementation members as owned declarations") || {
   runOwnedMembers()
+}
+
+fn runScopeSnapshot() -> Unit {
+  const bindings = List<ScopeBinding>()
+  bindings.append(ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(1)), BindingOrigin::Declared))
+  bindings.append(ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(2)), BindingOrigin::Imported))
+  bindings.append(ScopeBinding("X", SymbolNamespace::Value, SymbolTarget::Declaration(DeclarationId(3)), BindingOrigin::Declared))
+  const scope = Scope(ScopeId(0), None, bindings)
+  bindings.clear
+  const copy = scope.bindings.toList
+  copy.clear
+  if scope.bindings.size != 3 { throw Error("published scope aliases builder or copy") }
+
+  const external: List<ScopeBinding> = [
+    ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(4)), BindingOrigin::Imported),
+    ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(5)), BindingOrigin::Imported),
+  ]
+  const prelude: List<ScopeBinding> = [
+    ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(6)), BindingOrigin::Prelude),
+    ScopeBinding("Z", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(7)), BindingOrigin::Prelude),
+  ]
+  match resolveVisible(scope, external, prelude, "X", SymbolNamespace::Type) {
+    Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != 1 { throw Error("declared binding precedence") }
+    }
+    _ => { throw Error("declared name resolution") }
+  }
+  match resolveVisible(scope, external, prelude, "Y", SymbolNamespace::Type) {
+    Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != 5 { throw Error("import precedence over prelude") }
+    }
+    _ => { throw Error("external name resolution") }
+  }
+  match resolveVisible(scope, external, prelude, "Z", SymbolNamespace::Type) {
+    Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != 7 { throw Error("prelude fallback") }
+    }
+    _ => { throw Error("prelude name resolution") }
+  }
+  match resolveLocal(scope, "X", SymbolNamespace::Value) {
+    Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != 3 { throw Error("namespace isolation") }
+    }
+    _ => { throw Error("value name resolution") }
+  }
+
+  const ambiguous = Scope(ScopeId(1), None, [
+    ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(8)), BindingOrigin::Imported),
+    ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(9)), BindingOrigin::Imported),
+    ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(8)), BindingOrigin::Imported),
+  ])
+  match resolveVisible(ambiguous, external, prelude, "Y", SymbolNamespace::Type) {
+    Ambiguous(targets) => {
+      if targets.size != 3 { throw Error("duplicate target or lost ambiguity") }
+      const expected = [8, 9, 5]
+      for target in targets, raw in expected {
+        match target {
+          SymbolTarget::Declaration(id) => {
+            if id.raw != raw { throw Error("ambiguity candidate order") }
+          }
+          _ => { throw Error("unexpected target kind") }
+        }
+      }
+    }
+    _ => { throw Error("same-tier ambiguity") }
+  }
+}
+
+suite.case("snapshots indexed scopes and preserves namespace, precedence and ambiguity order") || {
+  runScopeSnapshot()
 }
 
 export suite

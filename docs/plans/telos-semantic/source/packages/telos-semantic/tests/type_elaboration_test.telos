@@ -163,7 +163,7 @@ fn runLocalUnion() -> Unit {
   match elaborateFixture(
     input,
     moduleIndex,
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     syntax,
@@ -201,7 +201,7 @@ fn runNeverIdentity() -> Unit {
   match elaborateFixture(
     input,
     moduleIndex,
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     syntax,
@@ -233,7 +233,7 @@ fn runGenericParameter() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     declaration.typeParameters,
     syntax,
@@ -266,7 +266,7 @@ fn runUnknownName() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 0),
@@ -307,7 +307,7 @@ fn runGenericApplication() -> Unit {
   match elaborateType(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     authority,
@@ -358,7 +358,7 @@ fn runStaticGenericBlock() -> Unit {
   match elaborateType(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     authority,
@@ -387,7 +387,7 @@ fn runTupleLabels() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 2),
@@ -422,7 +422,7 @@ fn runEmptyTuple() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 0),
@@ -465,7 +465,7 @@ fn runCallableShape() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 2),
@@ -503,7 +503,7 @@ fn runClosedRecord() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 0),
@@ -543,7 +543,7 @@ fn runDuplicateRecord() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 0),
@@ -573,7 +573,7 @@ fn runTypedRecordTail() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 0),
@@ -614,7 +614,7 @@ fn runDefaultOpenRecord() -> Unit {
   match elaborateFixture(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(input, 0),
@@ -668,7 +668,7 @@ fn runMissingFieldKeyAuthority() -> Unit {
   match elaborateType(
     input,
     packageIndex.modules.at(0),
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     authority,
@@ -711,7 +711,7 @@ fn runImportedType() -> Unit {
   match elaborateFixture(
     client,
     clientIndex,
-    packageIndex.declarations,
+    packageIndex.declarations.toList,
     store,
     [],
     typeDefinitionBody(client, 1),

@@ -145,7 +145,7 @@ fn runGenericVariance() -> Unit {
     "variance",
     [input],
   ))
-  const authority = RelationAuthority(index.declarations)
+  const authority = RelationAuthority(index.declarations.toList)
   const store = TypeStore()
 
   const a = store.nominal(index.declarations.at(0).id, [])
@@ -220,7 +220,7 @@ fn runLocalHierarchy() -> Unit {
     index,
     store,
   )
-  const authority = RelationAuthority(index.declarations, hierarchy)
+  const authority = RelationAuthority(index.declarations.toList, hierarchy)
 
   const base = store.nominal(index.declarations.at(0).id, [])
   const child = store.nominal(index.declarations.at(1).id, [])

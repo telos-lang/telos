@@ -200,4 +200,26 @@ fn runSharedDag() -> Unit {
 suite.case("freezes nominal arguments and retains legacy encoding") || { runFrozenArguments() }
 suite.case("interns deep shared DAGs without expanded serialization") || { runSharedDag() }
 
+fn runDegenerateSharedDagNormalization() -> Unit {
+  const store = TypeStore()
+  let mut node = store.any
+  for _ in 0..32 {
+    node = store.tuple([node, node])
+  }
+
+  // No expanded ordering key is needed by these degenerate cases.
+  if not store.same(store.union(node, node), node) or
+    not store.same(store.union(node, store.never), node) or
+    not store.same(store.union(node, store.any), store.any) or
+    not store.same(store.intersection(node, node), node) or
+    not store.same(store.intersection(node, store.any), node) or
+    not store.same(store.intersection(node, store.never), store.never) {
+    throw Error("shared DAG normalization laws")
+  }
+}
+
+suite.case("normalizes singleton and absorbing sets without expanding shared DAG keys") || {
+  runDegenerateSharedDagNormalization()
+}
+
 export suite
