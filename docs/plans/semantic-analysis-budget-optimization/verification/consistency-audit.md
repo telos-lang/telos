@@ -149,3 +149,72 @@ Implementation-time verification must still include:
 - instrumented semantic traces;
 - cold-vs-incremental parity;
 - release-mode timing/memory where performance claims are made.
+
+
+## Post-write verification — 2026-12-03
+
+Committed SBUD deepening/reconciliation was verified at branch head `283f7082e20ba1db3155ef73ad832148a3bac622`.
+
+### Source-equivalence check
+
+Git comparison from the source revalidation snapshot `d505ef4f44935d0c05d6db693bd9029f4f41431a` through the verified head reported:
+
+- six intervening commits at the check boundary;
+- **zero non-`docs/` changed files**;
+- therefore no Rust/Telos production source drift invalidating the audited source anchors.
+
+### Workspace-shape check
+
+The committed workspace root contains:
+
+~~~text
+README.md
+STATUS.md
+DECISIONS.md
+QUESTIONS.md
+analysis/
+architecture/
+tickets/
+verification/
+~~~
+
+The ticket register contains a contiguous **SBUD-001 through SBUD-012** sequence plus its README.
+
+### Relative-link check
+
+A repository-tree-backed Markdown link check was run over **23 SBUD Markdown documents**:
+
+- 4 root documents;
+- 3 analysis documents;
+- 1 architecture document;
+- 2 verification documents;
+- ticket README;
+- 12 focused tickets.
+
+**Result: 23 documents checked, 0 unresolved relative links.**
+
+### Ownership consistency check
+
+The final plan consistently records:
+
+- SCO-001/SCO-017 for inference worklist/provenance locality;
+- SCO-003/SCO-004 for relation optimization;
+- SCO-005/SCO-006/SCO-018 for row transaction/normalization/shape-temporary optimization;
+- SCO-007 for substitution/projection reuse;
+- SCO-014/OPT-010 for broad structural/performance observability;
+- SBUD-003 for query-budget work/source/loop attribution;
+- SEMA010 for static guest resource semantics.
+
+No duplicate solver implementation is assigned to SBUD.
+
+### Corrected factual claims rechecked
+
+- `QueryBudget::charge_step` fails only after exceeding the limit; the old `used == limit` callable report is reconstructed.
+- flow join/widen contract reconciliation reaches an unbounded fresh-budget relation wrapper.
+- production `is_subtype` is lossy and uses fresh control.
+- `RecordRowSolver<TypeId>::unify` collapses budget/cancel into `KindMismatch`.
+- finite exact iteration grants from inside replayed `evaluate_step`.
+- `max_diagnostic_notes` has no verified production enforcement.
+- existing FlowGraph is topology, not yet an executable semantic-transfer graph.
+
+These facts are now reflected consistently in the root analysis, source map, architecture contract and focused tickets.
