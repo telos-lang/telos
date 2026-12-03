@@ -33,7 +33,7 @@ from ..types.context import (
   buildWorkspaceTypeAuthority(_, _, _),
   typeElaborationAuthorityFor(_, _, _, _, _),
 )
-from ..types.elaborate import elaborateType(_, _, _, _, _, _, _)
+from ..types.elaborate import elaborateTypeIndexed(_, _, _, _, _, _, _)
 from .trait_ref import (
   TraitRequirementRef,
   formTraitRequirement(_, _, _, _, _, _, _, _, _),
@@ -165,10 +165,10 @@ fn formCandidate(
     declaration.moduleId,
   )
 
-  const target = match elaborateType(
+  const target = match elaborateTypeIndexed(
     input,
     moduleIndex,
-    workspace.allDeclarations,
+    workspace.declarationIndex,
     store,
     declaration.typeParameters,
     authority,

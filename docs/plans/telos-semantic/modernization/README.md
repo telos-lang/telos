@@ -9,8 +9,8 @@ Scope: this plan directory only. Baseline: `413156e24ca288496542ebcd0623de5ecb6a
 | M0 | Inventory, language feature qualification, style rules | initial GitHub source review |
 | M1 | Direct traversal, search, transforms, tests | native indexed/parallel/refutable loops and contextual patterns staged; executable gate open |
 | M2 | Analysis composition and relation algebra | map/flatMap/traverse and lazy proof aggregation staged |
-| M3 | Typed indexes, ordered dedup, arena abstraction | typed interning/substitution indexes, ordered builders, workspace duplicate indexing and dense typed arenas staged |
-| M4 | Structural interning keys and storage ownership | planned |
+| M3 | Typed indexes, ordered dedup, arena abstraction | typed arenas, ordered builders and generation declaration/owner indexes staged |
+| M4 | Structural interning keys and storage ownership | local structural encoding, lazy legacy rendering and frozen type shapes staged |
 | M5 | corpus-wide modernization, regression and performance qualification | planned |
 
 Read [candidate Universe additions](universe/README.md), [collection operations](collection-operations.md), [semantic abstractions](semantic-abstractions.md), [qualification and blockers](verification.md).
@@ -49,3 +49,7 @@ Added regression cases for duplicate diagnostic order and record-row canonical o
 ## Fourth pass — refutable iteration and storage
 
 User-approved refutable for-let lanes are now consumed by the candidate semantic source. See [refutable for](refutable-for.md) for grammar, mismatch policy, checker/lowering implementation and test matrix. Use of the syntax is a deliberate parser dependency. Five filtering sites select ready signature/alias products, lexical conformance assumptions, and owned members; propagation-sensitive paths keep exhaustive matches. Analysis adds isReady and readyValue, and selected authority queries use find/map/unwrapOr preserving first match and blocked/invalid payloads. Workspace declaration lookup searches a lazy traversal instead of constructing an entire flattened declaration list for each lookup. TypeStore now uses proposed typed Arena with node/key and row/key products. M4 structural keys remain pending; arena is a storage improvement, not a claim of structural interning.
+
+## Fifth pass — canonical identity and generation indexes
+
+See [structural interning](structural-interning.md) and Universe U5 FrozenList. Local interning no longer expands recursive strings; deterministic legacy rendering remains available on demand. Same-store relation/conformance equality uses canonical IDs. Workspace declaration/owner indexes are built once; indexed elaboration avoids repeated workspace-wide flattening. Remaining: deep workspace product immutability, fully typed structural key/hash qualification, bounded DAG-aware external encoding/order, and executable qualification.

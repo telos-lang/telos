@@ -39,8 +39,12 @@ A failed gate remains open. GitHub commits do not establish executed tests.
 
 ## Third-pass gates
 
-Qualify native indexed/parallel lanes, range numeric conversion, contextual variant ownership and nested matches. The prior parser does not support for-let; the user has now approved for-let-in, deliberately used in the source. See fourth-pass gates. Apply candidate Universe additions U1–U4, including actual BTreeMap runtime/storage implementation and exports, before compiling candidate semantic source. Compare exact diagnostic order for packages with duplicate IDs and namespaces, modules sharing IDs across packages, rows with duplicate fields, canonical allocation-independent union/intersection order, and stable equal-key package/module sorting. Measure comparison count, allocations, small-map overhead, and duplicate-heavy output costs. Do not report speedups without runtime evidence.
+Qualify native indexed/parallel lanes, range numeric conversion, contextual variant ownership and nested matches. The prior parser does not support for-let; the user has now approved for-let-in, deliberately used in the source. See fourth-pass gates. Apply candidate Universe additions U1–U5, including actual BTreeMap runtime/storage implementation and exports, before compiling candidate semantic source. Compare exact diagnostic order for packages with duplicate IDs and namespaces, modules sharing IDs across packages, rows with duplicate fields, canonical allocation-independent union/intersection order, and stable equal-key package/module sorting. Measure comparison count, allocations, small-map overhead, and duplicate-heavy output costs. Do not report speedups without runtime evidence.
 
 ## Fourth-pass gates
 
 Implement production refutable for-let lane support in a separately authorized checkout; apply U4 Arena and its exports along with U1–U3. Run mixed Analysis/Option pattern fixtures (including source ordinals and strict zip); verify fail-fast traversal never drops blocked/invalid. Qualify typed arena bounds, seed IDs, key/value association and metrics. Compare workspace first-match lookup order and allocation cost. The source intentionally cannot parse with the pre-extension compiler; do not substitute a fallback or claim a parser pass.
+
+## Fifth-pass gates
+
+Apply U5 FrozenList and revised Arena bounds. Compile the new immutable shape signatures, preserve the old standalone elaborateType adapter, and qualify generation-owned indexed elaboration. Differential tests and performance matrix are in [structural interning](structural-interning.md). Track legacy rendering demand and size; do not force serialization of pathological shared DAGs. Verify all constructor call sites and refutable lane prerequisites before promoting.

@@ -1,9 +1,12 @@
 //! Bounded semantic relation kernel for the currently certified C3 subset.
 
+from universe.collection import FrozenList
+
 from ..identity import DeclarationId, SemanticTypeId
 from ..query import AnalysisBlock, Analysis
 from ..symbol import (
   DeclarationHead,
+  DeclarationIndex,
   TypeParameterVariance,
   TypeParameterMode,
 )
@@ -107,11 +110,11 @@ export class RelationBudget {
 /// Inheritance/conformance tables are added here in later C3 slices; keeping
 /// authority explicit prevents the type store from becoming a workspace.
 export class RelationAuthority {
-  _declarations: List<DeclarationHead>
+  _declarations: DeclarationIndex
   _hierarchy: Option<HierarchyIndex>
 
   init Self(_ declarations: List<DeclarationHead>) {
-    _declarations = declarations
+    _declarations = DeclarationIndex(declarations)
     _hierarchy = None
   }
 
@@ -119,12 +122,12 @@ export class RelationAuthority {
     _ declarations: List<DeclarationHead>,
     _ hierarchy: HierarchyIndex,
   ) {
-    _declarations = declarations
+    _declarations = DeclarationIndex(declarations)
     _hierarchy = Some(hierarchy)
   }
 
   declaration(_ id: DeclarationId) -> Option<DeclarationHead> {
-    _declarations.find(where: |declaration| declaration.id.raw == id.raw)
+    _declarations.get(id)
   }
 
   directSupertype(
@@ -201,14 +204,14 @@ class RelationEngine {
   }
 
   subtypeUnionSource(
-    _ members: List<SemanticTypeId>,
+    _ members: FrozenList<SemanticTypeId>,
     _ sup: SemanticTypeId,
   ) -> Relation =
     allRelations(members.iter.map(|member| self.subtype(member, sup)))
 
   subtypeUnionTarget(
     _ sub: SemanticTypeId,
-    _ members: List<SemanticTypeId>,
+    _ members: FrozenList<SemanticTypeId>,
   ) -> Relation =
     sufficientRelation(
       members.iter.map(|member| self.subtype(sub, member)),
@@ -217,12 +220,12 @@ class RelationEngine {
 
   subtypeIntersectionTarget(
     _ sub: SemanticTypeId,
-    _ members: List<SemanticTypeId>,
+    _ members: FrozenList<SemanticTypeId>,
   ) -> Relation =
     allRelations(members.iter.map(|member| self.subtype(sub, member)))
 
   subtypeIntersectionSource(
-    _ members: List<SemanticTypeId>,
+    _ members: FrozenList<SemanticTypeId>,
     _ sup: SemanticTypeId,
   ) -> Relation =
     sufficientRelation(
@@ -332,17 +335,17 @@ class RelationEngine {
 
   nominalSubtype(
     _ subDeclaration: DeclarationId,
-    _ subArguments: List<SemanticTypeId>,
+    _ subArguments: FrozenList<SemanticTypeId>,
     _ supDeclaration: DeclarationId,
-    _ supArguments: List<SemanticTypeId>,
+    _ supArguments: FrozenList<SemanticTypeId>,
   ) -> Relation {
     if subDeclaration.raw != supDeclaration.raw {
-      const target = _store.nominal(supDeclaration, supArguments)
+      const target = _store.nominal(supDeclaration, supArguments.toList)
 
       match _authority.directSupertype(
         _store,
         subDeclaration,
-        subArguments,
+        subArguments.toList,
       ) {
         Ready(Some(parent)) => {
           return self.subtype(parent, target)
@@ -403,8 +406,7 @@ class RelationEngine {
 
           match parameter.variance {
             Invariant => {
-              if _store.canonicalKey(subArgument) !=
-                _store.canonicalKey(supArgument) {
+              if not _store.same(subArgument, supArgument) {
                 return Refuted
               }
             }
@@ -449,7 +451,7 @@ class RelationEngine {
       return Relation::Blocked(RelationBlock::BudgetExhausted)
     }
 
-    if _store.canonicalKey(sub) == _store.canonicalKey(sup) {
+    if _store.same(sub, sup) {
       return Proven
     }
 
@@ -561,7 +563,7 @@ export fn equivalent(
     return Relation::Blocked(RelationBlock::BudgetExhausted)
   }
 
-  if store.canonicalKey(left) == store.canonicalKey(right) {
+  if store.same(left, right) {
     return Proven
   }
 

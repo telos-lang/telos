@@ -6,7 +6,7 @@ from telos_parser import (
   ModuleSelection,
   TokenIndex,
 )
-from universe.collection import BTreeMap
+from universe.collection import BTreeMap, FrozenList
 from .identity import PackageId, ModuleId
 from .source import (
   SemanticModulePath,
@@ -25,6 +25,7 @@ from .symbol import (
   BindingOrigin,
   ScopeBinding,
   DeclarationHead,
+  DeclarationIndex,
   ModuleDependencyTarget,
   ModuleIndex,
   SemanticIdAllocator,
@@ -77,13 +78,46 @@ export data WorkspaceIndexMetrics(
   _ diagnosticCount: Int,
 )
 
-export data WorkspaceIndex(
-  _ packages: List<WorkspacePackageIndex>,
-  _ externalBindings: List<ExternalModuleBindings>,
-  _ diagnostics: List<SemanticDiagnostic>,
-)
+/// A generation publication; nested package products are read-only by contract.
+/// Top-level inventories and lookup indexes are captured once on construction.
+export class WorkspaceIndex {
+  _packages: FrozenList<WorkspacePackageIndex>
+  _externalBindings: FrozenList<ExternalModuleBindings>
+  _diagnostics: FrozenList<SemanticDiagnostic>
+  _declarations: DeclarationIndex
+  _packageById: IndexedDict<Int, WorkspacePackageIndex>
+  _packageByModule: IndexedDict<Int, WorkspacePackageIndex>
 
-impl WorkspaceIndex {
+  init Self(
+    _ packages: List<WorkspacePackageIndex>,
+    _ externalBindings: List<ExternalModuleBindings>,
+    _ diagnostics: List<SemanticDiagnostic>,
+  ) {
+    _packages = FrozenList<WorkspacePackageIndex>(packages)
+    _externalBindings = FrozenList<ExternalModuleBindings>(externalBindings)
+    _diagnostics = FrozenList<SemanticDiagnostic>(diagnostics)
+    _declarations = DeclarationIndex(
+      packages.iter.flatMap(|workspacePackage| workspacePackage.index.declarations).toList,
+    )
+    _packageById = IndexedDict<Int, WorkspacePackageIndex>()
+    _packageByModule = IndexedDict<Int, WorkspacePackageIndex>()
+    for workspacePackage in _packages {
+      const id = workspacePackage.index.packageId.raw
+      if not _packageById.hasKey(id) {
+        _packageById.insert(workspacePackage, for: id)
+      }
+      for module in workspacePackage.index.modules {
+        if not _packageByModule.hasKey(module.moduleId.raw) {
+          _packageByModule.insert(workspacePackage, for: module.moduleId.raw)
+        }
+      }
+    }
+  }
+
+  packages -> FrozenList<WorkspacePackageIndex> = _packages
+  externalBindings -> List<ExternalModuleBindings> = _externalBindings.toList
+  diagnostics -> List<SemanticDiagnostic> = _diagnostics.toList
+  declarationIndex -> DeclarationIndex = _declarations
   metrics -> WorkspaceIndexMetrics {
     let mut moduleCount = 0
     let mut declarationCount = 0
@@ -94,7 +128,7 @@ impl WorkspaceIndex {
     }
 
     let mut externalBindingCount = 0
-    for moduleBindings in self.externalBindings {
+    for moduleBindings in _externalBindings {
       externalBindingCount =
         externalBindingCount +
         moduleBindings.bindings.size
@@ -105,23 +139,19 @@ impl WorkspaceIndex {
       moduleCount,
       declarationCount,
       externalBindingCount,
-      self.diagnostics.size,
+      _diagnostics.size,
     )
   }
 
-  allDeclarations -> List<DeclarationHead> =
-    self.packages.iter.flatMap(|workspacePackage| workspacePackage.index.declarations).toList
+  allDeclarations -> List<DeclarationHead> = _declarations.entries.toList
 
-  /// Search publication order without allocating the entire declaration inventory.
-  declaration(_ id: DeclarationId) -> Option<DeclarationHead> =
-    self.packages.iter.flatMap(|workspacePackage| workspacePackage.index.declarations)
-      .find(where: |declaration| declaration.id.raw == id.raw)
+  declaration(_ id: DeclarationId) -> Option<DeclarationHead> = _declarations.get(id)
 
   bindingsFor(
     _ packageId: PackageId,
     _ moduleId: ModuleId,
   ) -> List<ScopeBinding> {
-    for candidate in self.externalBindings {
+    for candidate in _externalBindings {
       if candidate.packageId.raw == packageId.raw and
         candidate.moduleId.raw == moduleId.raw {
         return candidate.bindings
@@ -130,21 +160,11 @@ impl WorkspaceIndex {
     []
   }
 
-  packageIndex(_ packageId: PackageId) -> Option<WorkspacePackageIndex> {
-    self.packages.find(where: |candidate| candidate.index.packageId.raw == packageId.raw)
-  }
+  packageIndex(_ packageId: PackageId) -> Option<WorkspacePackageIndex> =
+    _packageById.get(packageId.raw)
 
-  packageForModule(_ moduleId: ModuleId) -> Option<WorkspacePackageIndex> {
-    for workspacePackage in self.packages {
-      for module in workspacePackage.index.modules {
-        if module.moduleId.raw ==
-          moduleId.raw {
-          return Some(workspacePackage)
-        }
-      }
-    }
-    None
-  }
+  packageForModule(_ moduleId: ModuleId) -> Option<WorkspacePackageIndex> =
+    _packageByModule.get(moduleId.raw)
 
   moduleIndex(
     _ packageId: PackageId,

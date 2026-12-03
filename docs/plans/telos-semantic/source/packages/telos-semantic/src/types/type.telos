@@ -3,6 +3,7 @@
 //! Values of SemanticType are store-owned nodes. Recursive children reference
 //! SemanticTypeId rather than recursively owning complete type values.
 
+from universe.collection import FrozenList
 from ..identity import (
   DeclarationId,
   SemanticTypeId,
@@ -27,7 +28,7 @@ export data TupleElement(
 )
 
 export data TupleType(
-  _ elements: List<TupleElement>,
+  _ elements: FrozenList<TupleElement>,
   _ positionalRemainder: TupleRemainder,
   _ labeledRemainder: TupleRemainder,
 )
@@ -47,7 +48,7 @@ export data CallableParameter(
 )
 
 export data CallableType(
-  _ parameters: List<CallableParameter>,
+  _ parameters: FrozenList<CallableParameter>,
   _ resultType: SemanticTypeId,
 )
 
@@ -57,14 +58,14 @@ export data SemanticType {
   Dynamic
   Error
 
-  Nominal(_ declaration: DeclarationId, _ arguments: List<SemanticTypeId>)
+  Nominal(_ declaration: DeclarationId, _ arguments: FrozenList<SemanticTypeId>)
   Parameter(_ parameter: TypeParameterId)
 
   Tuple(_ shape: TupleType)
   Callable(_ shape: CallableType)
   Record(_ row: RecordRowId)
 
-  Union(_ members: List<SemanticTypeId>)
-  Intersection(_ members: List<SemanticTypeId>)
+  Union(_ members: FrozenList<SemanticTypeId>)
+  Intersection(_ members: FrozenList<SemanticTypeId>)
   Existential(_ requirement: SemanticTypeId)
 }

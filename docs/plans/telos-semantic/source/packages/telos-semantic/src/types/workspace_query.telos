@@ -22,7 +22,7 @@ from .context import (
   buildWorkspaceTypeAuthority(_, _, _),
   typeElaborationAuthorityFor(_, _, _, _, _),
 )
-from .elaborate import elaborateType(_, _, _, _, _, _, _)
+from .elaborate import elaborateTypeIndexed(_, _, _, _, _, _, _)
 
 /// Canonical workspace query for one source type.
 ///
@@ -62,10 +62,10 @@ export fn elaborateWorkspaceType(
     store,
   )
 
-  elaborateType(
+  elaborateTypeIndexed(
     input,
     moduleIndex,
-    workspace.allDeclarations,
+    workspace.declarationIndex,
     store,
     parameters,
     typeElaborationAuthorityFor(

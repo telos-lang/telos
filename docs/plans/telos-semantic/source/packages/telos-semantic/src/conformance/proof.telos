@@ -46,7 +46,7 @@ fn sameType(
   _ left: SemanticTypeId,
   _ right: SemanticTypeId,
 ) -> Bool {
-  store.canonicalKey(left) == store.canonicalKey(right)
+  store.same(left, right)
 }
 
 fn sameTraitRef(

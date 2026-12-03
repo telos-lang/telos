@@ -257,4 +257,27 @@ suite.case("preserves duplicate-pair multiplicity and diagnostic order") || {
   runDuplicatePairOrder()
 }
 
+fn runDeclarationInventory() -> Unit {
+  const input = WorkspacePackageInput(
+    packageSource(PackageId(97), "inventory", ModuleId(970), "class A\nclass B"),
+    "inventory", WorkspacePackageKind::Package, [],
+  )
+  const workspace = indexWorkspace([input])
+  const heads = workspace.allDeclarations
+  if heads.size != 2 { throw Error("declaration inventory size") }
+  for head in heads {
+    const found = workspace.declaration(head.id).unwrap
+    if found.id.raw != head.id.raw { throw Error("declaration index identity") }
+  }
+  heads.clear
+  if workspace.allDeclarations.size != 2 { throw Error("inventory copy escaped") }
+  if workspace.packageForModule(ModuleId(970)).unwrap.index.packageId.raw != 97 {
+    throw Error("module ownership index")
+  }
+}
+
+suite.case("reuses declaration and module ownership indexes without exposing inventory") || {
+  runDeclarationInventory()
+}
+
 export suite

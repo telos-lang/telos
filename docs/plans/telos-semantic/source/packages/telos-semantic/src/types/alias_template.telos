@@ -24,7 +24,7 @@ from .parameter_domain import (
 )
 from .elaborate import (
   TypeElaborationAuthority,
-  elaborateType(_, _, _, _, _, _, _),
+  elaborateTypeIndexed(_, _, _, _, _, _, _),
 )
 
 fn declarationFor(
@@ -110,10 +110,10 @@ fn formTemplate(
     aliases,
   )
 
-  elaborateType(
+  elaborateTypeIndexed(
     input,
     moduleIndex,
-    workspace.allDeclarations,
+    workspace.declarationIndex,
     store,
     declaration.typeParameters,
     authority,

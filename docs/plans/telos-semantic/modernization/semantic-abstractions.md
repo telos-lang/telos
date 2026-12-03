@@ -16,6 +16,6 @@ Separate normalized generation-local structural interning keys from stable exter
 
 M2 implementation: query/result.telos defines map, flatMap and generic traverseAnalysis; elaborate and substitution consume the traversal and map operations. types/relation.telos uses lazy allRelations and sufficientRelation; the latter returns a blocked fallback rather than manufacturing a refutation. Existing paired positional relation checks remain explicit.
 
-M3 implementation slice: TypeStore has typed IndexedDict indexes for existing canonical string keys; dense lists still own allocation order and key retrieval. Substitution uses a typed query-local IndexedDict instead of parallel lists. These do not yet implement structural interning or general arena infrastructure. Verify key equality/hash, identity ownership, first-hit behavior and metrics before extending.
+M3 implementation: typed arenas, ordered BTreeMap builders, first-wins declaration/owner/package/module indexes and substitution maps are staged. Workspace indexed elaboration consumes shared declaration authority.
 
-M4 remains a design, not new language authority or completed implementation.
+M4 implementation: see [structural interning](structural-interning.md). Immediate child-ID framed keys and lazy legacy rendering are staged; canonical type shapes use proposed FrozenList. Full typed structural key representation, stable cross-generation authority, and deep workspace ownership remain open. No executable qualification claimed.

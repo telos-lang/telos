@@ -37,6 +37,7 @@ from .context import (
 from .elaborate import (
   emptyTypeElaborationAuthority(),
   elaborateType(_, _, _, _, _, _, _),
+  elaborateTypeIndexed(_, _, _, _, _, _, _),
 )
 
 /// Direct superclass template owned by one nominal declaration.
@@ -355,10 +356,10 @@ fn formWorkspaceModuleHierarchy(
                   publishSuperclass(
                     declaration,
                     store,
-                    elaborateType(
+                    elaborateTypeIndexed(
                       input,
                       moduleIndex,
-                      workspace.allDeclarations,
+                      workspace.declarationIndex,
                       store,
                       declaration.typeParameters,
                       elaborationAuthority,

@@ -22,7 +22,6 @@ from ..workspace_authority import WorkspaceAuthority
 from ..types.store import TypeStore
 from ..types.elaborate import (
   TypeElaborationAuthority,
-  elaborateType(_, _, _, _, _, _, _),
 )
 from .constraint import ConstraintObligationSource
 from .callable import formCallableSignatureBody(_, _, _, _, _, _, _, _, _, _)
@@ -150,7 +149,7 @@ fn formFunctionSignature(
   match formCallableSignatureBody(
     input,
     moduleIndex,
-    workspace.allDeclarations,
+    workspace.declarationIndex,
     store,
     declaration.typeParameters,
     authority,

@@ -2,6 +2,7 @@ from testkit import Suite
 from telos_semantic import (
   DeclarationId,
   SemanticType,
+  SemanticTypeId,
   TypeStore,
   RecordField,
   RecordFieldPresence,
@@ -156,5 +157,47 @@ fn runArenaIdentity() -> Unit {
 suite.case("preserves typed arena identity and interning metrics") || {
   runArenaIdentity()
 }
+
+fn runFrozenArguments() -> Unit {
+  const store = TypeStore()
+  const args = List<SemanticTypeId>()
+  args.append(store.any)
+  const id = store.nominal(DeclarationId(71), args)
+  args.append(store.never)
+  match store.get(id) {
+    Nominal(_, arguments) => {
+      if arguments.size != 1 { throw Error("published arguments alias builder") }
+      const copy = arguments.toList
+      copy.append(store.never)
+      if arguments.size != 1 { throw Error("published arguments alias exported copy") }
+    }
+    _ => { throw Error("nominal shape") }
+  }
+  if not store.same(id, store.nominal(DeclarationId(71), [store.any])) {
+    throw Error("local key must preserve canonical identity")
+  }
+  if store.canonicalKey(id) != "O{2:711:A}" {
+    throw Error("legacy canonical encoding changed")
+  }
+}
+
+fn runSharedDag() -> Unit {
+  const store = TypeStore()
+  let mut node = store.any
+  for _ in 0..32 {
+    const next = store.tuple([node, node])
+    if not store.same(next, store.tuple([node, node])) {
+      throw Error("shared DAG interning identity")
+    }
+    node = next
+  }
+  // Deliberately do not demand the exponentially expanded legacy encoding.
+  if store.size != 36 or store.metrics.internHits != 32 or store.metrics.internMisses != 32 {
+    throw Error("shared DAG allocation metrics")
+  }
+}
+
+suite.case("freezes nominal arguments and retains legacy encoding") || { runFrozenArguments() }
+suite.case("interns deep shared DAGs without expanded serialization") || { runSharedDag() }
 
 export suite

@@ -1,5 +1,7 @@
 //! Shared callable declaration signature formation.
 
+from universe.collection import FrozenList
+
 from telos_parser import (
   ConstraintSyntax,
   Parameter,
@@ -21,7 +23,7 @@ from ..diagnostic import (
 )
 from ..query import AnalysisBlock, Analysis
 from ..symbol import (
-  DeclarationHead,
+  DeclarationIndex,
   TypeParameterHead,
   ModuleIndex,
 )
@@ -33,7 +35,7 @@ from ..types.type import (
 from ..types.store import TypeStore
 from ..types.elaborate import (
   TypeElaborationAuthority,
-  elaborateType(_, _, _, _, _, _, _),
+  elaborateTypeIndexed(_, _, _, _, _, _, _),
 )
 from .constraint import (
   ConstraintObligationSource,
@@ -93,7 +95,7 @@ fn tokenText(
 export fn formCallableSignatureBody(
   _ input: ModuleInput,
   _ moduleIndex: ModuleIndex,
-  _ declarations: List<DeclarationHead>,
+  _ declarations: DeclarationIndex,
   _ store: TypeStore,
   _ typeParameters: List<TypeParameterHead>,
   _ authority: TypeElaborationAuthority,
@@ -124,7 +126,7 @@ export fn formCallableSignatureBody(
       Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
     }
 
-    const parameterType = match elaborateType(
+    const parameterType = match elaborateTypeIndexed(
       input,
       moduleIndex,
       declarations,
@@ -164,7 +166,7 @@ export fn formCallableSignatureBody(
     }
   }
 
-  const resultType = match elaborateType(
+  const resultType = match elaborateTypeIndexed(
     input,
     moduleIndex,
     declarations,
@@ -180,7 +182,7 @@ export fn formCallableSignatureBody(
 
   Analysis::Ready(CallableSignatureBody(
     store.callableShape(CallableType(
-      semanticParameters,
+      FrozenList<CallableParameter>(semanticParameters),
       resultType,
     )),
     constraintSources(constraints),

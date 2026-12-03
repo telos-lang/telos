@@ -2,6 +2,8 @@
 //! Identity conversions are explicit, typed, inverse operations; owners must
 //! not exchange identities across arena instances or generations.
 
+from universe.diagnostic.argument import IndexError
+
 export class Arena<I, T> {
   _values: List<T>
   _identity: (Int) -> I
@@ -21,7 +23,15 @@ export class Arena<I, T> {
     id
   }
 
-  at(_ id: I) -> T = _values.at(_index.call(id))
+  at(_ id: I) -> T {
+    const index = _index.call(id)
+    if index < 0 or index >= size { throw IndexError("Arena identity out of range") }
+    _values.at(index)
+  }
 
-  get(_ id: I) -> Option<T> = _values.get(_index.call(id))
+  get(_ id: I) -> Option<T> {
+    const index = _index.call(id)
+    if index < 0 or index >= size { return None }
+    Some(_values.at(index))
+  }
 }

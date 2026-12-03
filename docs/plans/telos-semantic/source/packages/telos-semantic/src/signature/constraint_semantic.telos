@@ -44,7 +44,7 @@ from ..conformance.trait_ref import (
 from ..types.store import TypeStore
 from ..types.elaborate import (
   TypeElaborationAuthority,
-  elaborateType(_, _, _, _, _, _, _),
+  elaborateTypeIndexed(_, _, _, _, _, _, _),
 )
 from .constraint import (
   ConstraintRelationKind,
@@ -291,10 +291,10 @@ fn subjectType(
   _ authority: TypeElaborationAuthority,
   _ source: ConstraintObligationSource,
 ) -> Analysis<SemanticTypeId> {
-  elaborateType(
+  elaborateTypeIndexed(
     input,
     moduleIndex,
-    workspace.allDeclarations,
+    workspace.declarationIndex,
     store,
     parameters,
     authority,
@@ -377,10 +377,10 @@ fn formOne(
         Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
 
-      match elaborateType(
+      match elaborateTypeIndexed(
         input,
         moduleIndex,
-        workspace.allDeclarations,
+        workspace.declarationIndex,
         store,
         parameters,
         authority,
@@ -408,10 +408,10 @@ fn formOne(
         Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
 
-      match elaborateType(
+      match elaborateTypeIndexed(
         input,
         moduleIndex,
-        workspace.allDeclarations,
+        workspace.declarationIndex,
         store,
         parameters,
         authority,

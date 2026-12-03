@@ -3,6 +3,8 @@
 //! Generic aliases, superclass templates and later inference all substitute
 //! declaration-owned TypeParameterId values through this one traversal.
 
+from universe.collection import FrozenList
+
 from ..identity import (
   SemanticTypeId,
   RecordRowId,
@@ -62,7 +64,7 @@ class SubstitutionBudget {
 
 class TypeSubstituter {
   _store: TypeStore
-  _substitution: TypeSubstitution
+  _replacements: IndexedDict<Int, SemanticTypeId>
   _budget: SubstitutionBudget
   _cache: IndexedDict<SemanticTypeId, SemanticTypeId>
 
@@ -72,7 +74,12 @@ class TypeSubstituter {
     _ budget: SubstitutionBudget,
   ) {
     _store = store
-    _substitution = substitution
+    _replacements = IndexedDict<Int, SemanticTypeId>()
+    for entry in substitution.entries {
+      if not _replacements.hasKey(entry.parameter.raw) {
+        _replacements.insert(entry.replacement, for: entry.parameter.raw)
+      }
+    }
     _budget = budget
     _cache = IndexedDict<SemanticTypeId, SemanticTypeId>()
   }
@@ -92,7 +99,7 @@ class TypeSubstituter {
   }
 
   substituteList(
-    _ values: List<SemanticTypeId>,
+    _ values: FrozenList<SemanticTypeId>,
   ) -> Analysis<List<SemanticTypeId>> =
     traverseAnalysis(values, using: |value| self.substitute(value))
 
@@ -136,7 +143,7 @@ class TypeSubstituter {
     }
 
     Analysis::Ready(_store.tupleShape(TupleType(
-      elements,
+      FrozenList<TupleElement>(elements),
       positional,
       labeled,
     )))
@@ -161,7 +168,7 @@ class TypeSubstituter {
     match self.substitute(shape.resultType) {
       Analysis::Ready(resultType) =>
         Analysis::Ready(_store.callableShape(CallableType(
-          parameters,
+          FrozenList<CallableParameter>(parameters),
           resultType,
         )))
       Analysis::Blocked(reason) => Analysis::Blocked(reason)
@@ -256,7 +263,7 @@ class TypeSubstituter {
   }
 
   substituteUnion(
-    _ members: List<SemanticTypeId>,
+    _ members: FrozenList<SemanticTypeId>,
   ) -> Analysis<SemanticTypeId> {
     let mut result = _store.never
     for member in members {
@@ -270,7 +277,7 @@ class TypeSubstituter {
   }
 
   substituteIntersection(
-    _ members: List<SemanticTypeId>,
+    _ members: FrozenList<SemanticTypeId>,
   ) -> Analysis<SemanticTypeId> {
     let mut result = _store.any
     for member in members {
@@ -313,7 +320,7 @@ class TypeSubstituter {
         Analysis::Ready(value)
 
       SemanticType::Parameter(parameter) => {
-        match _substitution.replacement(parameter) {
+        match _replacements.get(parameter.raw) {
           Some(replacement) => Analysis::Ready(replacement)
           None => Analysis::Ready(value)
         }

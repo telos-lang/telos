@@ -35,7 +35,7 @@ from ..workspace_graph import WorkspaceIndex
 from ..types.store import TypeStore
 from ..types.elaborate import (
   TypeElaborationAuthority,
-  elaborateType(_, _, _, _, _, _, _),
+  elaborateTypeIndexed(_, _, _, _, _, _, _),
 )
 
 export data TraitRequirementRef(
@@ -69,8 +69,7 @@ fn declarationFor(
   _ workspace: WorkspaceIndex,
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
-  const declarations = workspace.allDeclarations
-  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
+  workspace.declaration(declarationId)
 }
 
 fn resolveOrigin(
@@ -252,10 +251,10 @@ export fn formTraitRequirement(
 
       const semanticArguments = List<SemanticTypeId>()
       for argument in arguments {
-        match elaborateType(
+        match elaborateTypeIndexed(
           input,
           moduleIndex,
-          workspace.allDeclarations,
+          workspace.declarationIndex,
           store,
           parameters,
           authority,

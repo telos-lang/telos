@@ -1,5 +1,6 @@
 //! Canonical record-row semantic shapes.
 
+from universe.collection import FrozenList
 from ..identity import RecordRowId, SemanticTypeId, TypeParameterId
 
 /// Static field-key identity.
@@ -36,7 +37,7 @@ export data RecordField(
 /// Store-owned canonical row data. Identity is supplied separately by
 /// RecordRowId and therefore never appears inside this structural value.
 export data RecordRow(
-  _ fields: List<RecordField>,
+  _ fields: FrozenList<RecordField>,
   _ tail: RecordRowTail,
 )
 

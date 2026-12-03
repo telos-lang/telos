@@ -1,5 +1,7 @@
 //! Source TypeSyntax to canonical SemanticTypeId elaboration.
 
+from universe.collection import FrozenList
+
 from telos_parser import (
   TypeId,
   TypeSyntax,
@@ -25,6 +27,7 @@ from ..workspace_authority import (
 from ..symbol import (
   DeclarationKind,
   DeclarationHead,
+  DeclarationIndex,
   TypeParameterHead,
   TypeParameterMode,
   SymbolNamespace,
@@ -91,7 +94,7 @@ export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
 class TypeElaborator {
   _input: ModuleInput
   _moduleIndex: ModuleIndex
-  _declarations: List<DeclarationHead>
+  _declarations: DeclarationIndex
   _store: TypeStore
   _parameters: List<TypeParameterHead>
   _authority: TypeElaborationAuthority
@@ -99,7 +102,7 @@ class TypeElaborator {
   init Self(
     _ input: ModuleInput,
     _ moduleIndex: ModuleIndex,
-    _ declarations: List<DeclarationHead>,
+    _ declarations: DeclarationIndex,
     _ store: TypeStore,
     _ parameters: List<TypeParameterHead>,
     _ authority: TypeElaborationAuthority,
@@ -166,7 +169,7 @@ class TypeElaborator {
     _parameters.findLast(where: |parameter| parameter.name == name)
 
   declaration(_ id: DeclarationId) -> Option<DeclarationHead> {
-    _declarations.find(where: |declaration| declaration.id.raw == id.raw)
+    _declarations.get(id)
   }
 
   elaborateName(_ syntax: TypeId, _ token: TokenIndex) -> Analysis<SemanticTypeId> {
@@ -721,7 +724,7 @@ class TypeElaborator {
     match self.elaborateTupleElements(elements) {
       Ready(semanticElements) => {
         Analysis::Ready(_store.tupleShape(TupleType(
-          semanticElements,
+          FrozenList<TupleElement>(semanticElements),
           TupleRemainder::None,
           TupleRemainder::None,
         )))
@@ -824,7 +827,7 @@ class TypeElaborator {
         match self.elaborate(result) {
           Ready(resultType) => {
             Analysis::Ready(_store.callableShape(CallableType(
-              semanticParameters,
+              FrozenList<CallableParameter>(semanticParameters),
               resultType,
             )))
           }
@@ -927,12 +930,17 @@ export fn elaborateType(
   _ authority: TypeElaborationAuthority,
   _ syntax: TypeId,
 ) -> Analysis<SemanticTypeId> {
-  TypeElaborator(
-    input,
-    moduleIndex,
-    declarations,
-    store,
-    parameters,
-    authority,
-  ).elaborate(syntax)
+  elaborateTypeIndexed(input, moduleIndex, DeclarationIndex(declarations), store, parameters, authority, syntax)
 }
+
+/// Reuse the generation's declaration index across annotation elaborations.
+export fn elaborateTypeIndexed(
+  _ input: ModuleInput,
+  _ moduleIndex: ModuleIndex,
+  _ declarations: DeclarationIndex,
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterHead>,
+  _ authority: TypeElaborationAuthority,
+  _ syntax: TypeId,
+) -> Analysis<SemanticTypeId> =
+  TypeElaborator(input, moduleIndex, declarations, store, parameters, authority).elaborate(syntax)

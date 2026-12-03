@@ -1,0 +1,59 @@
+//! Candidate immutable-length, immutable-slot sequence for runtime-sized data.
+//! No backing List, Array or mutating view is exposed. Elements are shallowly
+//! shared; their own immutability is required for structural key ownership.
+
+from universe.diagnostic.argument import IndexError
+from universe.iteration import Iter, Iterate
+
+export class FrozenList<T> {
+  _values: List<T>
+
+  init Self(_ source: List<T>) {
+    _values = source.copy
+  }
+
+  size -> Int = _values.size
+
+  at(_ index: Int) -> T {
+    if index < 0 or index >= size {
+      throw IndexError("FrozenList index out of range")
+    }
+    _values.at(index)
+  }
+
+  get(_ index: Int) -> Option<T> {
+    if index < 0 or index >= size { return None }
+    Some(_values.at(index))
+  }
+
+  toList -> List<T> = _values.copy
+
+  iter -> FrozenListIter<T> = FrozenListIter<T>(self)
+}
+
+export class FrozenListIter<T> {
+  _source: FrozenList<T>
+  mut _index: Int
+
+  init Self(_ source: FrozenList<T>) {
+    _source = source
+    _index = 0
+  }
+
+  next -> Option<T> {
+    if _index >= _source.size { return None }
+    const value = _source.at(_index)
+    _index = _index + 1
+    Some(value)
+  }
+}
+
+impl<T> Iter for FrozenListIter<T> {
+  type Item = T
+}
+
+impl<T> Iterate for FrozenList<T> {
+  type Item = T
+  type Cursor = FrozenListIter<T>
+  iter -> FrozenListIter<T> = FrozenListIter<T>(self)
+}

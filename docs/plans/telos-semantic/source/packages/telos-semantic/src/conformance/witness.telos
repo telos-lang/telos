@@ -130,16 +130,7 @@ fn sameName(
 fn ownedMembers(
   _ workspace: WorkspaceIndex,
   _ owner: DeclarationId,
-) -> List<DeclarationHead> {
-  const result = List<DeclarationHead>()
-  for let (declaration, Some(candidate)) in workspace.packages.iter.flatMap(|workspacePackage| workspacePackage.index.declarations)
-    .map(|declaration| (declaration, declaration.owner)) {
-    if candidate.raw == owner.raw {
-      result.append(declaration)
-    }
-  }
-  result
-}
+) -> List<DeclarationHead> = workspace.declarationIndex.owned(owner)
 
 fn signature(
   _ signatures: SignatureAuthority,
@@ -153,8 +144,7 @@ fn exactCallable(
   _ left: MemberSignature,
   _ right: MemberSignature,
 ) -> Bool {
-  store.canonicalKey(left.callable) ==
-    store.canonicalKey(right.callable)
+  store.same(left.callable, right.callable)
 }
 
 fn validateRequirementMembers(

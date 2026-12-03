@@ -162,7 +162,7 @@ fn formMemberSignature(
       match formCallableSignatureBody(
         input,
         moduleIndex,
-        workspace.allDeclarations,
+        workspace.declarationIndex,
         store,
         visibleTypeParameters(owner, declaration),
         authority,

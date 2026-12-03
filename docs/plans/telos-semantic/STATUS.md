@@ -183,3 +183,7 @@ Third pass stages native indexed/parallel for lanes, bare variants in typed cont
 ### Fourth modernization pass
 
 Five refutable filtering loops, Analysis projections and typed Arena storage are staged. Compiler refutable-lane support and Universe U1–U4 are prerequisites for parsing/checking/running the candidate. See modernization/refutable-for.md and modernization/universe/arena.telos. Structural interning identity and immutable ownership remain open; no runtime evidence yet.
+
+### Fifth modernization pass — M3/M4
+
+Compact local child-ID interning keys, lazy legacy canonical rendering, FrozenList shape ownership, same-store equality and generation-owned declaration/owner lookup are staged. WorkspaceIndex retains constructor shape but changes from data to class, and packages returns FrozenList. Nested package products still require read-only publication discipline. New Universe U5, prior U1–U4 and for-let compiler support remain blockers for executable qualification. See modernization/structural-interning.md.

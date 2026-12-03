@@ -11,6 +11,7 @@ from .declaration import (
   DeclarationName,
   DeclarationSource,
   DeclarationHead,
+  DeclarationIndex,
 )
 from .scope import (
   SymbolNamespace,
@@ -43,6 +44,7 @@ export (
   DeclarationName,
   DeclarationSource,
   DeclarationHead,
+  DeclarationIndex,
   SymbolNamespace,
   SymbolTarget,
   BindingOrigin,

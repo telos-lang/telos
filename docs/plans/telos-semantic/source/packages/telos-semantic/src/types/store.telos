@@ -1,7 +1,7 @@
 //! Canonical semantic type and record-row storage.
 
 from universe.text import StringBuilder
-from universe.collection import Arena, BTreeMap
+from universe.collection import Arena, BTreeMap, FrozenList
 from ..identity import (
   DeclarationId,
   SemanticTypeId,
@@ -42,33 +42,37 @@ export data TypeStoreMetrics(
 /// C2 performs representation-safe structural canonicalization. Relation-aware
 /// subtype/supertype redundancy is deliberately deferred to C3.
 export class TypeStore {
-  _nodes: Arena<SemanticTypeId, (node: SemanticType, key: String)>
-  _rows: Arena<RecordRowId, (row: RecordRow, key: String)>
+  _nodes: Arena<SemanticTypeId, SemanticType>
+  _rows: Arena<RecordRowId, RecordRow>
   _typeIndex: IndexedDict<String, SemanticTypeId>
   _rowIndex: IndexedDict<String, RecordRowId>
+  _canonicalKeys: IndexedDict<Int, String>
+  _rowCanonicalKeys: IndexedDict<Int, String>
   mut _internHits: Int
   mut _internMisses: Int
   mut _rowInternHits: Int
   mut _rowInternMisses: Int
 
   init Self() {
-    _nodes = Arena<SemanticTypeId, (node: SemanticType, key: String)>(
+    _nodes = Arena<SemanticTypeId, SemanticType>(
       identity: |index| SemanticTypeId(index), index: |id| id.raw,
     )
-    _rows = Arena<RecordRowId, (row: RecordRow, key: String)>(
+    _rows = Arena<RecordRowId, RecordRow>(
       identity: |index| RecordRowId(index), index: |id| id.raw,
     )
     _typeIndex = IndexedDict<String, SemanticTypeId>()
     _rowIndex = IndexedDict<String, RecordRowId>()
+    _canonicalKeys = IndexedDict<Int, String>()
+    _rowCanonicalKeys = IndexedDict<Int, String>()
     _internHits = 0
     _internMisses = 0
     _rowInternHits = 0
     _rowInternMisses = 0
 
-    _typeIndex.insert(_nodes.append((node: SemanticType::Any, key: "A")), for: "A")
-    _typeIndex.insert(_nodes.append((node: SemanticType::Never, key: "N")), for: "N")
-    _typeIndex.insert(_nodes.append((node: SemanticType::Dynamic, key: "D")), for: "D")
-    _typeIndex.insert(_nodes.append((node: SemanticType::Error, key: "E")), for: "E")
+    _typeIndex.insert(_nodes.append(SemanticType::Any), for: "A")
+    _typeIndex.insert(_nodes.append(SemanticType::Never), for: "N")
+    _typeIndex.insert(_nodes.append(SemanticType::Dynamic), for: "D")
+    _typeIndex.insert(_nodes.append(SemanticType::Error), for: "E")
   }
 
   size -> Int = _nodes.size
@@ -89,11 +93,32 @@ export class TypeStore {
   dynamic -> SemanticTypeId = SemanticTypeId(2)
   error -> SemanticTypeId = SemanticTypeId(3)
 
-  get(_ id: SemanticTypeId) -> SemanticType = _nodes.at(id).node
-  getRow(_ id: RecordRowId) -> RecordRow = _rows.at(id).row
+  get(_ id: SemanticTypeId) -> SemanticType = _nodes.at(id)
+  getRow(_ id: RecordRowId) -> RecordRow = _rows.at(id)
 
-  canonicalKey(_ id: SemanticTypeId) -> String = _nodes.at(id).key
-  rowCanonicalKey(_ id: RecordRowId) -> String = _rows.at(id).key
+  /// Same-store equality uses canonical IDs, never serialized keys.
+  same(_ left: SemanticTypeId, _ right: SemanticTypeId) -> Bool =
+    left.raw == right.raw
+
+  /// Legacy deterministic encoding, computed only when demanded.
+  /// Declaration/parameter IDs still refer to generation-local authority.
+  canonicalKey(_ id: SemanticTypeId) -> String {
+    if let Some(key) = _canonicalKeys.get(id.raw) { return key }
+    const key = self.nodeKey(
+      self.get(id),
+      typeKey: |child| self.canonicalKey(child),
+      rowKey: |row| self.rowCanonicalKey(row),
+    )
+    _canonicalKeys.insert(key, for: id.raw)
+    key
+  }
+
+  rowCanonicalKey(_ id: RecordRowId) -> String {
+    if let Some(key) = _rowCanonicalKeys.get(id.raw) { return key }
+    const key = self.rowKey(self.getRow(id), typeKey: |child| self.canonicalKey(child))
+    _rowCanonicalKeys.insert(key, for: id.raw)
+    key
+  }
 
   frame(_ tag: String, _ parts: List<String>) -> String {
     const result = StringBuilder()
@@ -115,12 +140,12 @@ export class TypeStore {
     }
   }
 
-  tupleRemainderKey(_ remainder: TupleRemainder) -> String {
+  tupleRemainderKey(_ remainder: TupleRemainder, typeKey keyOf: (SemanticTypeId) -> String) -> String {
     match remainder {
       None => "0"
       Unconstrained => "1"
       Typed(elementType) =>
-        self.frame("2", [self.canonicalKey(elementType)])
+        self.frame("2", [keyOf.call(elementType)])
     }
   }
 
@@ -133,34 +158,34 @@ export class TypeStore {
     }
   }
 
-  tupleKey(_ shape: TupleType) -> String {
+  tupleKey(_ shape: TupleType, typeKey keyOf: (SemanticTypeId) -> String) -> String {
     const parts = List<String>()
     for element in shape.elements {
       parts.append(self.frame("e", [
         self.labelKey(element.label),
-        self.canonicalKey(element.elementType),
+        keyOf.call(element.elementType),
       ]))
     }
     parts.append(self.frame("p", [
-      self.tupleRemainderKey(shape.positionalRemainder),
+      self.tupleRemainderKey(shape.positionalRemainder, typeKey: keyOf),
     ]))
     parts.append(self.frame("l", [
-      self.tupleRemainderKey(shape.labeledRemainder),
+      self.tupleRemainderKey(shape.labeledRemainder, typeKey: keyOf),
     ]))
     self.frame("T", parts)
   }
 
-  callableKey(_ shape: CallableType) -> String {
+  callableKey(_ shape: CallableType, typeKey keyOf: (SemanticTypeId) -> String) -> String {
     const parts = List<String>()
     for parameter in shape.parameters {
       parts.append(self.frame("p", [
         self.labelKey(parameter.label),
         self.callableRestKey(parameter.rest),
-        self.canonicalKey(parameter.parameterType),
+        keyOf.call(parameter.parameterType),
       ]))
     }
     parts.append(self.frame("r", [
-      self.canonicalKey(shape.resultType),
+      keyOf.call(shape.resultType),
     ]))
     self.frame("F", parts)
   }
@@ -178,41 +203,45 @@ export class TypeStore {
     }
   }
 
-  rowTailKey(_ tail: RecordRowTail) -> String {
+  rowTailKey(_ tail: RecordRowTail, typeKey keyOf: (SemanticTypeId) -> String) -> String {
     match tail {
       RecordRowTail::Closed => "c"
       RecordRowTail::Anonymous(remainder) => {
         match remainder {
           AnonymousRecordRemainder::Unconstrained(keyType) =>
-            self.frame("u", [self.canonicalKey(keyType)])
+            self.frame("u", [keyOf.call(keyType)])
           AnonymousRecordRemainder::Typed(keyType, valueType) =>
             self.frame("t", [
-              self.canonicalKey(keyType),
-              self.canonicalKey(valueType),
+              keyOf.call(keyType),
+              keyOf.call(valueType),
             ])
         }
       }
       RecordRowTail::Parameter(parameter) =>
         self.frame("p", [parameter.raw.toString])
       RecordRowTail::Projection(projection) =>
-        self.frame("x", [self.canonicalKey(projection)])
+        self.frame("x", [keyOf.call(projection)])
     }
   }
 
-  rowKey(_ row: RecordRow) -> String {
+  rowKey(_ row: RecordRow, typeKey keyOf: (SemanticTypeId) -> String) -> String {
     const parts = List<String>()
     for field in row.fields {
       parts.append(self.frame("f", [
         self.fieldKey(field.key),
         self.fieldPresenceKey(field.presence),
-        self.canonicalKey(field.fieldType),
+        keyOf.call(field.fieldType),
       ]))
     }
-    parts.append(self.frame("tail", [self.rowTailKey(row.tail)]))
+    parts.append(self.frame("tail", [self.rowTailKey(row.tail, typeKey: keyOf)]))
     self.frame("R", parts)
   }
 
-  nodeKey(_ node: SemanticType) -> String {
+  nodeKey(
+    _ node: SemanticType,
+    typeKey keyOf: (SemanticTypeId) -> String,
+    rowKey rowKeyOf: (RecordRowId) -> String,
+  ) -> String {
     match node {
       Any => "A"
       Never => "N"
@@ -223,7 +252,7 @@ export class TypeStore {
         const parts = List<String>()
         parts.append(declaration.raw.toString)
         for argument in arguments {
-          parts.append(self.canonicalKey(argument))
+          parts.append(keyOf.call(argument))
         }
         self.frame("O", parts)
       }
@@ -232,18 +261,18 @@ export class TypeStore {
         self.frame("P", [parameter.raw.toString])
 
       Tuple(shape) =>
-        self.tupleKey(shape)
+        self.tupleKey(shape, typeKey: keyOf)
 
       Callable(shape) =>
-        self.callableKey(shape)
+        self.callableKey(shape, typeKey: keyOf)
 
       Record(row) =>
-        self.frame("R@", [self.rowCanonicalKey(row)])
+        self.frame("R@", [rowKeyOf.call(row)])
 
       Union(members) => {
         const parts = List<String>()
         for member in members {
-          parts.append(self.canonicalKey(member))
+          parts.append(keyOf.call(member))
         }
         self.frame("U", parts)
       }
@@ -251,37 +280,52 @@ export class TypeStore {
       Intersection(members) => {
         const parts = List<String>()
         for member in members {
-          parts.append(self.canonicalKey(member))
+          parts.append(keyOf.call(member))
         }
         self.frame("I", parts)
       }
 
       Existential(requirement) =>
-        self.frame("X", [self.canonicalKey(requirement)])
+        self.frame("X", [keyOf.call(requirement)])
     }
   }
 
+  localTypeKey(_ id: SemanticTypeId) -> String {
+    if id.raw < 0 or id.raw >= _nodes.size {
+      throw Error("invalid semantic type identity")
+    }
+    id.raw.toString
+  }
+
+  localRowKey(_ id: RecordRowId) -> String {
+    if id.raw < 0 or id.raw >= _rows.size {
+      throw Error("invalid record row identity")
+    }
+    id.raw.toString
+  }
+
   internal intern(_ node: SemanticType) -> SemanticTypeId {
-    const key = self.nodeKey(node)
+    // Immediate structural components only: child identities are already canonical.
+    const key = self.nodeKey(node, typeKey: |id| self.localTypeKey(id), rowKey: |id| self.localRowKey(id))
     if let Some(existing) = _typeIndex.get(key) {
       _internHits = _internHits + 1
       return existing
     }
 
-    const id = _nodes.append((node: node, key: key))
+    const id = _nodes.append(node)
     _typeIndex.insert(id, for: key)
     _internMisses = _internMisses + 1
     id
   }
 
   internal internRow(_ row: RecordRow) -> RecordRowId {
-    const key = self.rowKey(row)
+    const key = self.rowKey(row, typeKey: |id| self.localTypeKey(id))
     if let Some(existing) = _rowIndex.get(key) {
       _rowInternHits = _rowInternHits + 1
       return existing
     }
 
-    const id = _rows.append((row: row, key: key))
+    const id = _rows.append(row)
     _rowIndex.insert(id, for: key)
     _rowInternMisses = _rowInternMisses + 1
     id
@@ -291,7 +335,7 @@ export class TypeStore {
     _ declaration: DeclarationId,
     _ arguments: List<SemanticTypeId>,
   ) -> SemanticTypeId {
-    self.intern(SemanticType::Nominal(declaration, arguments))
+    self.intern(SemanticType::Nominal(declaration, FrozenList<SemanticTypeId>(arguments)))
   }
 
   parameter(_ parameter: TypeParameterId) -> SemanticTypeId {
@@ -308,12 +352,9 @@ export class TypeStore {
   }
 
   tuple(_ elements: List<SemanticTypeId>) -> SemanticTypeId {
-    const semanticElements = List<TupleElement>()
-    for element in elements {
-      semanticElements.append(TupleElement(None, element))
-    }
+    const semanticElements = elements.iter.map(|element| TupleElement(None, element)).toList
     self.tupleShape(TupleType(
-      semanticElements,
+      FrozenList<TupleElement>(semanticElements),
       TupleRemainder::None,
       TupleRemainder::None,
     ))
@@ -327,15 +368,9 @@ export class TypeStore {
     _ parameters: List<SemanticTypeId>,
     _ result: SemanticTypeId,
   ) -> SemanticTypeId {
-    const semanticParameters = List<CallableParameter>()
-    for parameter in parameters {
-      semanticParameters.append(CallableParameter(
-        None,
-        parameter,
-        CallableRest::None,
-      ))
-    }
-    self.callableShape(CallableType(semanticParameters, result))
+    const semanticParameters = parameters.iter
+      .map(|parameter| CallableParameter(None, parameter, CallableRest::None)).toList
+    self.callableShape(CallableType(FrozenList<CallableParameter>(semanticParameters), result))
   }
 
   recordRow(
@@ -348,7 +383,7 @@ export class TypeStore {
         return Invalid(RecordRowFormationError::DuplicateField(candidate.key))
       }
     }
-    Formed(self.internRow(RecordRow(ordered.values.toList, tail)))
+    Formed(self.internRow(RecordRow(FrozenList<RecordField>(ordered.values.toList), tail)))
   }
 
   record(_ row: RecordRowId) -> SemanticTypeId {
@@ -407,7 +442,7 @@ export class TypeStore {
     if members.size == 1 {
       return members.values.next.unwrap
     }
-    self.intern(SemanticType::Union(members.values.toList))
+    self.intern(SemanticType::Union(FrozenList<SemanticTypeId>(members.values.toList)))
   }
 
   collectIntersection(
@@ -451,6 +486,6 @@ export class TypeStore {
     if members.size == 1 {
       return members.values.next.unwrap
     }
-    self.intern(SemanticType::Intersection(members.values.toList))
+    self.intern(SemanticType::Intersection(FrozenList<SemanticTypeId>(members.values.toList)))
   }
 }
