@@ -5815,7 +5815,11 @@ impl VM {
                         .map(|environment| (environment.get_value(&parameter), environment.get(&parameter)))
                         .unwrap_or((None, None));
                     if let Some(static_value) = static_value {
-                        let value = crate::typing::descriptor_materialize::materialize_runtime_static_value(self, static_value)?;
+                        let value = crate::typing::descriptor_materialize::materialize_runtime_static_value(self, static_value)
+                            .map_err(|error| match error {
+                                crate::typing::descriptor_materialize::MaterializeError::Runtime(error) => error,
+                                error => RuntimeError::Internal(format!("static value materialization failed: {error:?}")),
+                            })?;
                         self.stack.push(value);
                     } else {
                         let runtime_type = runtime_type

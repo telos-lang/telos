@@ -342,7 +342,7 @@ pub fn plan_published_slot(bundle: &SemanticMetadataBundle, slot: &PublishedType
 
 /// Plans the descriptor of one type node of `bundle`.
 pub(crate) fn plan_static_value_node(bundle: &SemanticMetadataBundle, node: StaticValueNodeId) -> Result<StaticValuePlan, ReifyBlock> {
-    Planner::new(bundle, None).static_value(node, 0)
+    Planner { bundle, binder_owner: None }.static_value(node, 0)
 }
 
 pub fn plan_type_node(bundle: &SemanticMetadataBundle, node: TypeNodeId) -> Result<DescriptorPlan, ReifyBlock> {

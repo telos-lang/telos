@@ -1228,6 +1228,9 @@ pub(crate) fn reflected_value_membership_with_viewer(vm: &mut VM, value: Value, 
                 }
                 RuntimeOverlayTypeNode::Surface(_) => check_reified_surface_membership(vm, value, target, viewer),
                 RuntimeOverlayTypeNode::Special(_)
+                | RuntimeOverlayTypeNode::TypePack(_)
+                | RuntimeOverlayTypeNode::LabeledTypePack(_)
+                | RuntimeOverlayTypeNode::CompleteTypePack { .. }
                 | RuntimeOverlayTypeNode::TypeLambda { .. }
                 | RuntimeOverlayTypeNode::SelfType(_)
                 | RuntimeOverlayTypeNode::CallKey(_)
@@ -1705,7 +1708,7 @@ fn project_applied_subject_to_target(vm: &mut VM, actual: RuntimeTypeRef, target
                 let ty = match arg {
                     RuntimeStaticArgument::Term(ty) => ty,
                     RuntimeStaticArgument::DynamicType => vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Dynamic".into())),
-                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::Value { .. } => return None,
+                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::ValueParameter(_) | RuntimeStaticArgument::Value { .. } => return None,
                 };
                 bindings.push((param.clone(), ty));
             }

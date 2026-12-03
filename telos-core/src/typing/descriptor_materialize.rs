@@ -1286,7 +1286,8 @@ impl Materializer<'_> {
                 let selector = Selector::try_decode_exact(selector).map_err(|error| {
                     MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in runtime metadata: {error}").into())
                 })?;
-                let selector = self.root(self.vm.selector_data_value(&selector)?);
+                let selector = self.vm.selector_data_value(&selector)?;
+                let selector = self.root(selector);
                 self.variant(owner, "Variant", vec![sum, selector])
             }
             RuntimePlan::Tuple(elements) => {
@@ -1540,7 +1541,8 @@ impl Materializer<'_> {
                 let selector = Selector::try_decode_exact(selector).map_err(|error| {
                     MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in metadata: {error}").into())
                 })?;
-                let selector = self.root(self.vm.selector_data_value(&selector)?);
+                let selector = self.vm.selector_data_value(&selector)?;
+                let selector = self.root(selector);
                 self.variant(owner, "Variant", vec![sum, selector])
             }
             DescriptorPlan::Tuple(elements) => {
