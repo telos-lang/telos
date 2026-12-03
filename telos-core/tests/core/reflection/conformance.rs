@@ -81,6 +81,39 @@ if is_variant { res = res + 16 }
 }
 
 #[test]
+fn static_value_type_arguments_reflect_as_distinct_singletons() {
+    let (result, _) = eval_source(
+        r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+
+const data Currency { USD EUR }
+const data FiscalAmount<C: Currency>(_ minor: Int)
+const data Jurisdiction { Domestic Export }
+const data FiscalPolicy<J: Jurisdiction>()
+const data PermissionKind { ApprovePurchase IssueRefund }
+const data Permission<P: PermissionKind>()
+
+let usd = TypeDescriptor.reflect<FiscalAmount<Currency::USD>>()
+let eur = TypeDescriptor.reflect<FiscalAmount<Currency::EUR>>()
+let observed = TypeDescriptor(of: FiscalAmount<Currency::USD>(1200))
+let singleton = match usd {
+  TypeDescriptor::Applied(_, args) => match args[0] {
+    TypeDescriptor::Singleton(value) => value == Currency::USD
+    _ => false
+  }
+  _ => false
+}
+let policy_distinct = TypeDescriptor.reflect<FiscalPolicy<Jurisdiction::Domestic>>() != TypeDescriptor.reflect<FiscalPolicy<Jurisdiction::Export>>()
+let permission_distinct = TypeDescriptor.reflect<Permission<PermissionKind::ApprovePurchase>>() != TypeDescriptor.reflect<Permission<PermissionKind::IssueRefund>>()
+let res = usd != eur and usd == observed and singleton and policy_distinct and permission_distinct
+"#,
+        "res",
+    )
+    .expect("static-value reflection succeeds");
+    assert_eq!(result, Value::bool(true));
+}
+
+#[test]
 fn native_method_reflection_reports_native_metadata() {
     let (result, vm) = eval_source(
         r#"
