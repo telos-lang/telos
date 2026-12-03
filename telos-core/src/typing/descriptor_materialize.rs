@@ -36,6 +36,7 @@ use crate::typing::handle::{MetadataPoolId, RuntimeCallableParameterRef, Runtime
 use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeSurfaceRow};
 use crate::value::Value;
 use crate::vm::VM;
+use telos_common::selector::Selector;
 use telos_semantic::identity::DeclarationId;
 use telos_type_meta::bundle::SemanticMetadataBundle;
 use telos_type_meta::declaration::PublishedTypeSlot;
@@ -417,6 +418,10 @@ enum RuntimePlan {
         is_trait: bool,
         arguments: Vec<RuntimePlan>,
     },
+    Variant {
+        sum: Box<RuntimePlan>,
+        selector: Box<str>,
+    },
     Tuple(Vec<RuntimePlan>),
     Pack(PackShapePlan<RuntimePlan>),
     Union(Vec<RuntimePlan>),
@@ -468,9 +473,10 @@ fn runtime_plan_with_binder(
                         Ok(RuntimePlan::Generated(class))
                     }
                 }
-                RuntimeOverlayTypeNode::ExactCase { .. } => Err(MaterializeError::UnsupportedRuntimeType(
-                    "exact-case receiver evidence has no public runtime type descriptor yet".into(),
-                )),
+                RuntimeOverlayTypeNode::ExactCase { variant, enum_type } => Ok(RuntimePlan::Variant {
+                    sum: Box::new(runtime_plan_with_binder(vm, enum_type, binder_owner, next)?),
+                    selector: variant.selector.clone(),
+                }),
                 RuntimeOverlayTypeNode::Applied { origin, arguments } => {
                     let origin = runtime_plan_with_binder(vm, origin, binder_owner, next)?;
                     let (head, is_trait, origin_arguments_empty) = match origin {
@@ -1064,6 +1070,10 @@ fn runtime_plan_to_descriptor(plan: RuntimePlan) -> Outcome<DescriptorPlan> {
                 Ok(DescriptorPlan::Applied { head, arguments })
             }
         }
+        RuntimePlan::Variant { sum, selector } => Ok(DescriptorPlan::Variant {
+            sum: Box::new(runtime_plan_to_descriptor(*sum)?),
+            selector,
+        }),
         RuntimePlan::Tuple(items) => Ok(DescriptorPlan::Tuple(
             items.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?,
         )),
@@ -1240,6 +1250,14 @@ impl Materializer<'_> {
                 let case_name = if *is_trait { "Existential" } else { "Applied" };
                 self.variant(owner, case_name, vec![constructor, arguments])
             }
+            RuntimePlan::Variant { sum, selector } => {
+                let sum = self.runtime_descriptor(sum)?;
+                let selector = Selector::try_decode_exact(selector).map_err(|error| {
+                    MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in runtime metadata: {error}").into())
+                })?;
+                let selector = self.root(self.vm.selector_data_value(&selector)?);
+                self.variant(owner, "Variant", vec![sum, selector])
+            }
             RuntimePlan::Tuple(elements) => {
                 let elements = self.runtime_descriptors(elements)?;
                 self.variant(owner, "Tuple", vec![elements])
@@ -1397,6 +1415,14 @@ impl Materializer<'_> {
                 let constructor = self.constructor(head)?;
                 let arguments = self.descriptors(arguments)?;
                 self.variant(owner, "Existential", vec![constructor, arguments])
+            }
+            DescriptorPlan::Variant { sum, selector } => {
+                let sum = self.descriptor(sum)?;
+                let selector = Selector::try_decode_exact(selector).map_err(|error| {
+                    MaterializeError::UnsupportedRuntimeType(format!("invalid exact-case selector in metadata: {error}").into())
+                })?;
+                let selector = self.root(self.vm.selector_data_value(&selector)?);
+                self.variant(owner, "Variant", vec![sum, selector])
             }
             DescriptorPlan::Tuple(elements) => {
                 let elements = self.descriptors(elements)?;

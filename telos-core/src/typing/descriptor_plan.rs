@@ -66,6 +66,13 @@ pub enum DescriptorPlan {
         /// Exact trait arguments in declaration order.
         arguments: Vec<DescriptorPlan>,
     },
+    /// `TypeDescriptor.Variant`: one exact case of an algebraic sum.
+    Variant {
+        /// Exact enclosing sum type, including generic arguments.
+        sum: Box<DescriptorPlan>,
+        /// Canonical encoded exact selector identifying the case.
+        selector: Box<str>,
+    },
     /// `TypeDescriptor.Tuple`; `Unit` is the empty tuple.
     Tuple(Vec<DescriptorPlan>),
     Pack(PackShapePlan<DescriptorPlan>),
@@ -463,6 +470,10 @@ impl Planner<'_> {
                 .map(|member| self.node(*member, next))
                 .collect::<Result<Vec<_>, _>>()
                 .map(DescriptorPlan::Intersection),
+            TypeNode::ExactCase { variant, enum_type } => Ok(DescriptorPlan::Variant {
+                sum: Box::new(self.node(*enum_type, next)?),
+                selector: variant.selector.clone(),
+            }),
             TypeNode::Tuple(elements) => self.tuple(elements, next),
             TypeNode::Pack(pack) => {
                 let mut elements = Vec::with_capacity(pack.elements.len());
