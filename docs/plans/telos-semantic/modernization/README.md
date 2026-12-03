@@ -65,3 +65,7 @@ See [alias worklists](alias-worklists.md). BindingIndex is shared by lexical, ex
 ## Eighth pass — dirty module surfaces and compressed canonical order
 
 See [module worklists](module-worklists.md) and [compressed ordering](compressed-ordering.md). Link scheduling retains synchronous round barriers and historical convergence while recomputing only affected modules. Canonical framing is factored into TypeKeyCodec<K>; compressed keys preserve legacy byte ordering without materializing expanded strings during union/intersection normalization. Exact decimal lengths support deep DAGs beyond machine integer size. Remaining: deep publication, external rendering bounds, fully typed local identity, query invalidation infrastructure and executable qualification.
+
+## Ninth pass — bounded output and immutable binders/signatures
+
+See [bounded products](bounded-products.md). Bounded type/row rendering rejects expanded encodings above the explicit byte limit, using exact compressed lengths; rendering and comparison use continuation stacks. Generic binders, alias parameters and constraint source/signature sequences are frozen. Function/member/implementation authority uses frozen inventories and private first-wins indexes. Remaining: recursive compressed graph construction, unbounded legacy API migration, deeper diagnostics/trait/hierarchy/source ownership, typed local keys, query-local memoization and generation invalidation. No execution evidence.

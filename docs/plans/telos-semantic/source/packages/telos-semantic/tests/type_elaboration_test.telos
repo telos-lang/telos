@@ -235,7 +235,7 @@ fn runGenericParameter() -> Unit {
     packageIndex.modules.at(0),
     packageIndex.declarations.toList,
     store,
-    declaration.typeParameters,
+    declaration.typeParameters.toList,
     syntax,
   ) {
     Analysis::Ready(value) => {

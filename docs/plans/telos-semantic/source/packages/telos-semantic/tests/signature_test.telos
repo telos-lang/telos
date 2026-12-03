@@ -11,6 +11,10 @@ from telos_semantic import (
   WorkspaceAuthority,
   CoreDeclarationAuthority,
   Analysis,
+  AnalysisBlock,
+  DeclarationId,
+  FunctionSignatureAuthority,
+  FunctionSignatureEntry,
   SemanticType,
   ConstraintRelationKind,
   TypeStore,
@@ -52,6 +56,32 @@ fn runConstrainedGenericFunction() -> Unit {
   const declarations = workspace.packages.at(0).index.declarations
   const functionDeclaration = declarations.at(1)
 
+  const exported = signatures.entries
+  const ready = exported.at(0)
+  exported.clear
+  if signatures.entries.size != 1 {
+    throw Error("signature authority exposes mutable inventory")
+  }
+
+  // A later ready duplicate must not replace the first blocked product.
+  const duplicate = FunctionSignatureAuthority([
+    FunctionSignatureEntry(functionDeclaration.id, Analysis::Blocked(AnalysisBlock::Cancelled)),
+    ready,
+  ])
+  match duplicate.signature(functionDeclaration.id) {
+    Analysis::Blocked(AnalysisBlock::Cancelled) => {}
+    _ => { throw Error("signature index must preserve first result") }
+  }
+  match duplicate.signature(DeclarationId(99999)) {
+    Analysis::Blocked(AnalysisBlock::MissingAuthority(_)) => {}
+    _ => { throw Error("unknown signature identity") }
+  }
+  const binders = functionDeclaration.typeParameters.toList
+  binders.clear
+  if functionDeclaration.typeParameters.size != 1 {
+    throw Error("declaration binder inventory aliases exported copy")
+  }
+
   const metrics = signatures.metrics
   if metrics.totalCount != 1 or
     metrics.readyCount != 1 or
@@ -81,6 +111,13 @@ fn runConstrainedGenericFunction() -> Unit {
         ) or
         signature.constraints.at(0).terms.size != 1 {
         throw Error("where-clause obligation source")
+      }
+      const constraints = signature.constraints.toList
+      const terms = signature.constraints.at(0).terms.toList
+      constraints.clear
+      terms.clear
+      if signature.constraints.size != 1 or signature.constraints.at(0).terms.size != 1 {
+        throw Error("published constraint sequence aliases exported copies")
       }
     }
 

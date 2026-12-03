@@ -199,3 +199,7 @@ Reusable BindingIndex for external/prelude and local authority, private alias/do
 ### Eighth modernization pass
 
 Dependency-directed synchronous module linking and compressed canonical ordering are staged. Module propagation uses reverse edges and round barriers; no monotone export assumption. TypeKeyCodec<K> shares local, legacy rendered and compressed representations; exact decimal length comparison removes expanded-string sorting from nontrivial union/intersection normalization. Explicit legacy rendering remains potentially unbounded, recursive key comparison requires stack qualification, deep workspace ownership and incremental query invalidation are still open. See modernization/module-worklists.md and modernization/compressed-ordering.md.
+
+### Ninth modernization pass
+
+Bounded canonical output and iterative compressed comparison are staged. Binder, alias parameter, constraint term and signature obligation sequences use FrozenList. Function/member/implementation authorities have private first-wins indexes and inventory snapshots. Legacy unbounded renderer and recursive compressed graph construction remain; diagnostic payload and other nested authority immutability, relation memoization, incremental query invalidation and compiler qualification are open. See modernization/bounded-products.md.

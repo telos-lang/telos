@@ -16,3 +16,5 @@ The local interning key and legacy renderer retain the same tag and framing rule
 ## Tests
 
 Differentially compare every ordered pair of bounded representative nodes against canonicalKey.compareBytes: primitives, nominal arities, declaration and parameter IDs, tuple labels/remainders, callable rest lanes, record presence/row tails, union/intersection, existential. Include multibyte UTF-8, delimiter-like labels, prefix lengths 9/10/99/100, same-tag unequal arities, and allocation-order permutations. A depth-96 pair of distinct binary shared DAGs must normalize a nontrivial union and intersection without rendering their encodings; lengths exceed a 64-bit integer. Add randomized bounded DAG differential checks and a qualified benchmark measuring graph/cache allocations and comparator calls. No Telos execution claimed.
+
+Ninth pass: comparison uses an explicit continuation stack, and bounded rendering is available for type and row encodings. See [bounded products](bounded-products.md). Compressed graph construction remains recursive; legacy unbounded APIs remain available for compatibility.

@@ -22,3 +22,5 @@ DeclarationIndex snapshots ordered heads once, builds first-wins ID lookup and o
 - Verify invalid child IDs, bounds, query budgets and metrics. Run all existing tests before promotion; no execution has been performed.
 
 Sixth pass: collect canonical member IDs before ordering. Absorbing and singleton outcomes avoid all expanded key requests, including idempotence and top/bottom identity. Eighth pass replaces nontrivial legacy string sorting with compressed canonical ordering; see [compressed ordering](compressed-ordering.md) for exact grammar constraints and qualification.
+
+Ninth pass freezes declaration generic parameter and constraint-term sequences, alias parameters and signature constraints, indexes signature/conformance candidate inventories, and introduces bounded canonical output. Other nested authority and diagnostic payloads still require ownership migration. See [bounded products](bounded-products.md).

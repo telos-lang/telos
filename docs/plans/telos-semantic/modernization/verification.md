@@ -60,3 +60,7 @@ Apply BTreeMap.popFirst plus prior U1–U5 and refutable iteration requirements.
 ## Eighth-pass gates
 
 Qualify the shared generic TypeKeyCodec and compressed comparator with [compressed ordering](compressed-ordering.md). Differentially compare the dirty scheduler against the prior full-round linker per [module worklists](module-worklists.md). Exercise deep DAGs without calling canonicalKey, nonmonotone export ambiguity, exact origin/order preservation, duplicate first-wins semantics, and cap exhaustion. Existing U1–U5 and for-let remain prerequisites. No compiler execution evidence.
+
+## Ninth-pass gates
+
+Compile and run bounded type/row canonical rendering, iterative ordering and frozen binder/signature changes. Qualify exact UTF-8 output limits, depth-96 rejection, first-wins signature status and copy isolation. Verify callers of frozen product constructors and standalone List adapters. Query-local relation memoization is a documented next slice, not implemented. See [bounded products](bounded-products.md). Prior U1–U5 and refutable for-let prerequisites remain.
