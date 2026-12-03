@@ -529,6 +529,11 @@ fn runtime_plan_with_binder(
                                     "Dynamic has no canonical source-owned TypeDescriptor form".into(),
                                 ));
                             }
+                            RuntimeStaticArgument::ValueParameter(_) => {
+                                return Err(MaterializeError::UnsupportedRuntimeType(
+                                    "unresolved static-value parameters have no closed TypeDescriptor form".into(),
+                                ));
+                            }
                             RuntimeStaticArgument::Value { pool, node } => {
                                 let loaded = vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?;
                                 let value = crate::typing::descriptor_plan::plan_static_value_node(&loaded.bundle, node)?;

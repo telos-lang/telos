@@ -278,6 +278,7 @@ impl Comparison<'_> {
                                     remainder: None,
                                 })),
                                 crate::typing::overlay::RuntimeStaticArgument::DynamicType => Some(StaticArgumentRef::DynamicType),
+                                crate::typing::overlay::RuntimeStaticArgument::ValueParameter(_) => None,
                                 crate::typing::overlay::RuntimeStaticArgument::Value { pool, node } => {
                                     let mut push_type = |ty: RuntimeTypeRef| child(ty);
                                     Some(StaticArgumentRef::Value(self.localize_value(

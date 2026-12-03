@@ -201,6 +201,9 @@ pub enum RuntimeStaticArgument {
     Term(RuntimeTypeRef),
     RecordRow(RuntimeRecordRow),
     DynamicType,
+    /// Deferred static-value generic parameter. Ground instantiation resolves
+    /// this through the runtime environment's exact value-binding lane.
+    ValueParameter(telos_type_meta::generic::StableTypeParameterRef),
     /// A static value of a metadata pool's value table, e.g. the `3` of `Vector<Float, 3>`.
     Value {
         pool: crate::typing::handle::MetadataPoolId,

@@ -1109,6 +1109,9 @@ fn descriptor_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
                         Err(RuntimeError::Message("type arguments contain a RecordRow value".into()))
                     }
                     crate::typing::overlay::RuntimeStaticArgument::DynamicType => Err(RuntimeError::Message("type arguments contain a Dynamic value".into())),
+                    crate::typing::overlay::RuntimeStaticArgument::ValueParameter(_) => {
+                        Err(RuntimeError::Message("type arguments contain an unresolved static-value parameter".into()))
+                    }
                     crate::typing::overlay::RuntimeStaticArgument::Value { .. } => Err(RuntimeError::Message("type arguments contain a static value".into())),
                 })
                 .collect::<Result<Vec<_>, _>>()?
@@ -1149,6 +1152,9 @@ fn descriptor_argument_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
                 }
                 Some(crate::typing::overlay::RuntimeStaticArgument::DynamicType) => {
                     return Err(RuntimeError::Message("type argument is a Dynamic value".into()).into());
+                }
+                Some(crate::typing::overlay::RuntimeStaticArgument::ValueParameter(_)) => {
+                    return Err(RuntimeError::Message("type argument is an unresolved static-value parameter".into()).into());
                 }
                 Some(crate::typing::overlay::RuntimeStaticArgument::Value { .. }) => {
                     return Err(RuntimeError::Message("type argument is a static value".into()).into());

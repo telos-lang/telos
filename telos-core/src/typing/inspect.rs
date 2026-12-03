@@ -29,7 +29,7 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                     match argument {
                         RuntimeStaticArgument::Term(ty) => children.push(*ty),
                         RuntimeStaticArgument::RecordRow(row) => children.extend(row.fields.iter().map(|field| field.ty)),
-                        RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => {}
+                        RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::ValueParameter(_) | RuntimeStaticArgument::Value { .. } => {}
                     }
                 }
                 Some(children)
@@ -199,7 +199,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .into_iter()
                 .map(|argument| match argument {
                     RuntimeStaticArgument::Term(ty) => Some(ty),
-                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => None,
+                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::ValueParameter(_) | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
             RuntimeOverlayTypeNode::Union(members) | RuntimeOverlayTypeNode::Intersection(members) => Some(members.to_vec()),
@@ -246,7 +246,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .into_iter()
                 .map(|argument| match argument {
                     RuntimeStaticArgument::Term(ty) => Some(ty),
-                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::Value { .. } => None,
+                    RuntimeStaticArgument::RecordRow(_) | RuntimeStaticArgument::DynamicType | RuntimeStaticArgument::ValueParameter(_) | RuntimeStaticArgument::Value { .. } => None,
                 })
                 .collect(),
             TypeNode::Union(members) | TypeNode::Intersection(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
@@ -388,6 +388,7 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                             ))
                         ),
                         RuntimeStaticArgument::DynamicType => "Dynamic".to_string(),
+                        RuntimeStaticArgument::ValueParameter(parameter) => format!("<value-parameter:{}>", parameter.index),
                         RuntimeStaticArgument::Value { pool, node } => display_value(registry, *pool, *node),
                     })
                     .collect::<Vec<_>>()

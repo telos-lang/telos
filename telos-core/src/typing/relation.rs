@@ -1676,6 +1676,7 @@ impl<'a> RuntimeTypes<'a> {
             RuntimeStaticArgument::Term(ty) => self.ty(*ty).map(StaticArgument::Term),
             RuntimeStaticArgument::RecordRow(row) => self.overlay_record_row(row.clone()).map(StaticArgument::RecordRow),
             RuntimeStaticArgument::DynamicType => Some(StaticArgument::DynamicType),
+            RuntimeStaticArgument::ValueParameter(_) => None,
             RuntimeStaticArgument::Value { pool, node } => self.static_value_argument(*pool, *node)
         }
     }

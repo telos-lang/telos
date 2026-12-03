@@ -758,6 +758,18 @@ fn instantiate_type_ref(
                             }
                             crate::typing::overlay::RuntimeStaticArgument::DynamicType if mode == RecipeInstantiationMode::Ground => return None,
                             crate::typing::overlay::RuntimeStaticArgument::DynamicType => crate::typing::overlay::RuntimeStaticArgument::DynamicType,
+                            crate::typing::overlay::RuntimeStaticArgument::ValueParameter(parameter) => {
+                                if let Some(value) = env.get_value(parameter) {
+                                    crate::typing::overlay::RuntimeStaticArgument::Value {
+                                        pool: value.pool,
+                                        node: value.node,
+                                    }
+                                } else if mode.requires_ground() {
+                                    return None;
+                                } else {
+                                    crate::typing::overlay::RuntimeStaticArgument::ValueParameter(parameter.clone())
+                                }
+                            }
                             crate::typing::overlay::RuntimeStaticArgument::Value { pool, node } => {
                                 if mode.requires_ground() {
                                     require_ground_static_value(*pool, *node, context, registry, depth + 1)?;
@@ -1196,10 +1208,23 @@ fn instantiate_type_ref(
                             telos_type_meta::type_node::StaticArgumentRef::DynamicType if mode == RecipeInstantiationMode::Ground => return None,
                             telos_type_meta::type_node::StaticArgumentRef::DynamicType => crate::typing::overlay::RuntimeStaticArgument::DynamicType,
                             telos_type_meta::type_node::StaticArgumentRef::Value(value) => {
-                                if mode.requires_ground() {
-                                    require_ground_static_value(pool, *value, context, registry, depth + 1)?;
+                                if let Some(parameter) = static_value_parameter_ref(pool, *value, registry) {
+                                    if let Some(bound) = env.get_value(&parameter) {
+                                        crate::typing::overlay::RuntimeStaticArgument::Value {
+                                            pool: bound.pool,
+                                            node: bound.node,
+                                        }
+                                    } else if mode.requires_ground() {
+                                        return None;
+                                    } else {
+                                        crate::typing::overlay::RuntimeStaticArgument::ValueParameter(parameter)
+                                    }
+                                } else {
+                                    if mode.requires_ground() {
+                                        require_ground_static_value(pool, *value, context, registry, depth + 1)?;
+                                    }
+                                    crate::typing::overlay::RuntimeStaticArgument::Value { pool, node: *value }
                                 }
-                                crate::typing::overlay::RuntimeStaticArgument::Value { pool, node: *value }
                             }
                         });
                     }
@@ -2192,8 +2217,29 @@ fn instantiate_labeled_pack(
     }
 }
 
-// Static arguments retain their original metadata value identity, so any type
-// embedded in them must already be ground without applying frame bindings.
+fn static_value_parameter_ref(
+    pool: crate::typing::handle::MetadataPoolId,
+    node: telos_type_meta::static_value::StaticValueNodeId,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<telos_type_meta::generic::StableTypeParameterRef> {
+    use telos_type_meta::static_value::StaticValueNode;
+    use telos_type_meta::type_node::TypeNode;
+
+    let loaded = registry.get_pool(pool)?;
+    let value = &loaded.bundle.static_values.get(node.0 as usize)?.node;
+    let ty = match value {
+        StaticValueNode::StaticTerm(ty) | StaticValueNode::Type(ty) => *ty,
+        _ => return None,
+    };
+    match &loaded.bundle.types.get(ty.0 as usize)?.form {
+        TypeNode::Parameter(parameter) => Some(parameter.clone()),
+        _ => None,
+    }
+}
+
+// Static arguments retain their original metadata value identity. A direct
+// static-value parameter is the sole deferred form; all other embedded types
+// must already be ground without applying frame bindings.
 fn require_ground_static_value(
     pool: crate::typing::handle::MetadataPoolId,
     node: telos_type_meta::static_value::StaticValueNodeId,
