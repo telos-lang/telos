@@ -4,7 +4,8 @@ Status: **PLANNED — source-verified, implementation not started**
 Branch: `feat/const-data`  
 Original source-audit base: `101106a3cfcef7a262f364a8bb674a501611ae40`  
 Revalidated against branch state: `d505ef4f44935d0c05d6db693bd9029f4f41431a` on 2026-12-03  
-Source drift between those revisions: **none in compiler/package source relevant to this plan; intervening changes are documentation-only**.
+Planning/source-equivalence checked through parent `39ca40ee14ec04ee667f58692b56f1d3bfaa2326`; intervening changes remained documentation-only.  
+Source drift between the source-audit boundaries: **none in compiler/package source relevant to this plan; intervening changes are documentation-only**.
 
 Parent optimization workspace: [`docs/plans/optimization/`](../optimization/README.md)  
 Sibling implementation-decomposition workspace: [`docs/plans/semantic-compilation-optimization/`](../semantic-compilation-optimization/README.md)
@@ -28,9 +29,9 @@ The supplied local-worktree evidence shows that extracting long-option, short-op
 
 The broader semantic compilation plan already owns generic compiler efficiency:
 
-- SCO-001 — inference worklist;
+- SCO-001/SCO-017 — inference worklist and provenance-local merge;
 - SCO-003/SCO-004 — relation memoization and relation traversal;
-- SCO-005/SCO-006 — row solver transaction/normalization;
+- SCO-005/SCO-006/SCO-018 — row solver transaction, normalization/lacks indexing, and row-shape temporary reduction;
 - SCO-007 — substitution/projection rewrite reuse;
 - SCO-014 — allocation/work observability.
 
@@ -122,10 +123,12 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 3. [Open questions](QUESTIONS.md)
 4. [Architecture audit](analysis/semantic-budget-architecture-audit.md)
 5. [Budget/call-site inventory](analysis/budget-callsite-inventory.md)
-6. [Target resource model](architecture/resource-model.md)
-7. [Verification matrix](verification/budget-verification-matrix.md)
-8. [Ticket register](tickets/README.md)
-9. Individual SBUD tickets in dependency order
+6. [Verified source map](analysis/source-map.md)
+7. [Target resource model](architecture/resource-model.md)
+8. [Verification matrix](verification/budget-verification-matrix.md)
+9. [Consistency/source verification](verification/consistency-audit.md)
+10. [Ticket register](tickets/README.md)
+11. Individual SBUD tickets in dependency order
 
 ## Ticket register
 
@@ -136,8 +139,8 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 | [SBUD-003](tickets/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) | Attribute charged work and produce actionable exhaustion reports | P0 | SBUD + SCO-014/OPT-010 |
 | [SBUD-004](tickets/SBUD-004-cfg-worklist-loop-fixed-point-analysis.md) | Replace whole-loop semantic replay with dirty CFG transfer | P0–P1 | SBUD flow architecture |
 | [SBUD-005](tickets/SBUD-005-probe-local-semantic-reuse.md) | Reuse invariant semantic subwork across loop probes | P1 | SBUD integration; reuse SCO caches |
-| [SBUD-006](tickets/SBUD-006-inference-relation-projection-proof-work.md) | Resource-contract requirements for solver/proof optimizations | P1 | SCO-001/003/004/007 implementation |
-| [SBUD-007](tickets/SBUD-007-coverage-gadt-row-budget-scaling.md) | Coverage/GADT budget scaling; row resource gates | P1 | SBUD; row algorithms SCO-005/006 |
+| [SBUD-006](tickets/SBUD-006-inference-relation-projection-proof-work.md) | Resource-contract requirements for solver/proof optimizations | P1 | SCO-001/003/004/007/017 implementation |
+| [SBUD-007](tickets/SBUD-007-coverage-gadt-row-budget-scaling.md) | Coverage/GADT budget scaling; row resource gates | P1 | SBUD; row algorithms SCO-005/006/018 |
 | [SBUD-008](tickets/SBUD-008-flow-state-work-and-memory-accounting.md) | Bound flow-state structural work and detached reconciliation | P0–P1 | SBUD |
 | [SBUD-009](tickets/SBUD-009-finite-grants-and-static-budget-boundary.md) | Make finite grants idempotent and preserve StaticEvalBudget ownership | P0 | SBUD + SEMA010 boundary |
 | [SBUD-010](tickets/SBUD-010-scaling-regression-and-qualification.md) | Large-function/scaling/cold-warm qualification | P0 | SBUD + OPT-010 |

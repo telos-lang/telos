@@ -268,7 +268,7 @@ SBUD-011 is a P0 correctness ticket independent of performance tuning.
 
 `RecordRowSolver<TypeId>::unify` has a controlled internal solver but wraps it with fresh control and maps both cancellation and budget exhaustion to `RecordRowFailure::KindMismatch`.
 
-This must be corrected in SBUD-001. SCO-005/006 still own the separate performance work of replacing whole-solver clones and optimizing row normalization.
+This must be corrected in SBUD-001. SCO-005/SCO-006/SCO-018 still own the separate performance work of replacing whole-solver clones, optimizing row normalization/lacks handling, and reducing proportional row-shape temporaries.
 
 ## 12. Finite static iteration currently multiplies allowance
 
