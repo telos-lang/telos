@@ -2,100 +2,19 @@
 
 ## Objective
 
-Give each VM execution immutable program argv without introducing CLI syntax knowledge into the runtime.
+Give every VM execution immutable, per-run program argv without introducing CLI syntax policy into `telos-core`.
 
-## Recommended representation
+## Source facts
 
-Add a small launch-context module, for example:
+- `VM` already owns per-embedder state such as `host_variables` and `host_event_sink`.
+- `VM::new_kernel_with_output` in `telos-core/src/vm/bootstrap.rs` is the common initialization point for VM-owned runtime state.
+- `telos-cli::execute` already receives `OsString`; the exact host representation can therefore be preserved through the run tail.
 
-~~~text
-telos-core/src/vm/launch_context.rs
-~~~
+## Architectural decision
 
-Suggested initial shape:
+Argv is a dedicated launch-context capability, not a host variable and not process-global state.
 
-~~~rust
-#[derive(Clone, Debug, Default)]
-pub struct ProgramLaunchContext {
-    args: Vec<std::ffi::OsString>,
-}
-
-impl ProgramLaunchContext {
-    pub fn new(args: Vec<std::ffi::OsString>) -> Self { ... }
-    pub fn args(&self) -> &[std::ffi::OsString] { ... }
-}
-~~~
-
-If an accepted process design immediately needs cwd/env alongside argv, rename to ProcessLaunchContext. Do not add speculative fields.
-
-## Files
-
-~~~text
-telos-core/src/vm/mod.rs
-telos-core/src/vm/bootstrap.rs
-telos-core/src/vm/launch_context.rs   recommended new file
-focused telos-core tests
-~~~
-
-## Step 1 — store native host representation
-
-Use OsString, not String. C2 needs both lossy text and exact projection; exact Unix argv cannot be recovered after UTF-8 conversion.
-
-## Step 2 — add VM ownership
-
-Add one private field, conceptually:
-
-~~~rust
-pub(crate) launch_context: ProgramLaunchContext
-~~~
-
-Initialize it to Default::default() in VM::new_kernel_with_output in vm/bootstrap.rs. Higher-level constructors already flow through that kernel path.
-
-## Step 3 — expose one embedder API
-
-Preferred:
-
-~~~rust
-pub fn set_launch_context(&mut self, context: ProgramLaunchContext)
-pub fn launch_context(&self) -> &ProgramLaunchContext
-~~~
-
-A narrower set_program_args/program_args API is acceptable if process context will not grow immediately.
-
-Host tools use this API; they do not mutate the field directly.
-
-## Step 4 — keep host variables separate
-
-Do not change set_host_variables or System.hostVariable. Harness variables and program argv are independent domains.
-
-## Required unit tests
-
-- fresh/default VM has zero args;
-- order and duplicates preserved;
-- empty OsString remains one argument;
-- replacing context fully replaces previous argv;
-- two VMs carry different vectors without leakage;
-- repeated borrowing does not clone/mutate backing data;
-- Unix: invalid UTF-8 OsString constructed with OsStringExt::from_vec retains exact bytes.
-
-Guest projections belong to C2.
-
-## Performance requirement
-
-The VM holds one owned vector. Reading the context should borrow it; do not clone the entire vector on every native access. Guest snapshot allocation happens only when constructing System.args/argsBytes.
-
-## Forbidden shortcuts
-
-Vec<String>, std::env::args inside VM, JSON in host_variables, global static argv, or public mutable vector access.
-
-## Exit criteria
-
-One reusable per-VM launch-context API exists, all VM constructors initialize it, exact Unix backing tests pass, and telos-core has no dependency on packages/cli.
-
-
-## C1 revision clarification — concrete API
-
-Recommended concrete first representation:
+Recommended concrete representation:
 
 ~~~rust
 use std::ffi::OsString;
@@ -107,7 +26,9 @@ pub struct ProgramLaunchContext {
 
 impl ProgramLaunchContext {
     pub fn new(args: impl IntoIterator<Item = OsString>) -> Self {
-        Self { args: args.into_iter().collect::<Vec<_>>().into_boxed_slice() }
+        Self {
+            args: args.into_iter().collect::<Vec<_>>().into_boxed_slice(),
+        }
     }
 
     pub fn args(&self) -> &[OsString] {
@@ -116,18 +37,49 @@ impl ProgramLaunchContext {
 }
 ~~~
 
-A private `Vec<OsString>` is acceptable if it reduces churn; the contract is immutable replacement plus borrowed reads.
+A private `Vec<OsString>` is acceptable if measurement or ergonomics favor it; the external contract remains whole-context replacement plus immutable borrowed reads.
 
-Add `telos-core/src/vm/launch_context.rs`, then re-export the public construction type from `vm/mod.rs`:
+## Exact files
+
+~~~text
+new telos-core/src/vm/launch_context.rs
+telos-core/src/vm/mod.rs
+telos-core/src/vm/bootstrap.rs
+focused telos-core VM tests
+~~~
+
+## Implementation steps
+
+### 1. Add and re-export the context type
+
+In `vm/mod.rs`:
 
 ~~~rust
 mod launch_context;
 pub use launch_context::ProgramLaunchContext;
 ~~~
 
-Add `pub(crate) launch_context: ProgramLaunchContext` to `VM` and initialize it exactly once in `VM::new_kernel_with_output` in `vm/bootstrap.rs` with `ProgramLaunchContext::default()`.
+The type is public because `telos-cli`, Archon, tests, and future embedders construct it. Its fields remain private.
 
-Recommended VM API:
+### 2. Add VM ownership
+
+Add:
+
+~~~rust
+pub(crate) launch_context: ProgramLaunchContext,
+~~~
+
+Initialize exactly once in `VM::new_kernel_with_output`:
+
+~~~rust
+launch_context: ProgramLaunchContext::default(),
+~~~
+
+Do not duplicate initialization in higher-level VM constructors.
+
+### 3. Add the canonical embedder API
+
+Recommended:
 
 ~~~rust
 pub fn set_launch_context(&mut self, context: ProgramLaunchContext) {
@@ -139,4 +91,39 @@ pub(crate) fn program_args(&self) -> &[OsString] {
 }
 ~~~
 
-Do not clone the backing vector for native reads. C2 may copy individual host values only to release the immutable borrow before mutating the guest heap.
+If an external read accessor becomes necessary, expose `launch_context(&self)` rather than the field.
+
+### 4. Keep existing host channels orthogonal
+
+Do not change `set_host_variables`, `System.hostVariable`, or the event sink. Ordered argv cannot be represented faithfully as a string map.
+
+## Representation rule
+
+`OsString` is host-native storage. It is not the Telos language ABI for `System.argsBytes`. C2 owns platform projection. In particular, Windows exact bytes must not depend on undocumented Rust `OsString` internals.
+
+## Required tests
+
+- fresh VM has an empty launch context;
+- ordering and duplicates are preserved;
+- an empty argument remains one argument;
+- replacing a context replaces the complete previous vector;
+- two VMs in one process hold distinct argv without leakage;
+- reads borrow backing storage rather than cloning it;
+- Unix: invalid UTF-8 bytes constructed with `OsStringExt::from_vec` survive exactly.
+
+## Performance requirements
+
+One VM owns one argument vector. Native reads borrow the vector. C2 may copy individual arguments before guest-heap allocation to satisfy Rust borrowing rules, but C1 itself performs no per-read cloning.
+
+## Forbidden shortcuts
+
+- `Vec<String>` as launch backing;
+- `std::env::args*()` inside guest getters;
+- JSON/delimiter serialization through `host_variables`;
+- global/static argv;
+- guest `Value` handles in the launch context;
+- public mutable access to backing storage.
+
+## Exit criteria
+
+C1 is complete when the type is public at the VM embedding boundary, every VM starts with an empty context, host-native data is preserved, isolation tests pass, and `telos-core` still has no dependency on `packages/cli`.

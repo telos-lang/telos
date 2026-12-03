@@ -1,101 +1,57 @@
-# C2 — System.args and System.argsBytes
+# C2 — `System.args` and `System.argsBytes`
 
 ## Objective
 
-Expose C1 program argv to Telos under the accepted process/runtime semantics.
+Project C1 program argv into ordinary Telos values through the general `System` process surface.
 
 ## Hard prerequisite
 
-The process-and-environment decision that owns args/argsBytes must be accepted or explicitly amended. The current proposal defines lossy String and exact Bytes projections, but Windows exact representation must be settled rather than guessed.
+The owning process/environment decision must be accepted or amended enough to define:
 
-## Current owners
+- `System.args -> List<String>` as the lossy human-facing projection;
+- `System.argsBytes -> List<Bytes>` as the exact pipeline projection;
+- the exact Windows representation if Windows is in the supported completion target.
+
+`OsString` storage alone does not settle the language-level byte ABI.
+
+## Current source owners
 
 ~~~text
 packages/universe/src/system.telos
+packages/universe/src/collections/bytes.telos
 telos-core/src/primitive/system.rs
+telos-core/src/primitive/bytes.rs
 telos-core/src/native/registry.rs
 telos-core/src/native/install.rs
 telos-core/src/native/source.rs
-native/source agreement and census tests
+native/source-floor verification tests
 ~~~
 
-## Step 1 — add Universe declarations
+Native installation is descriptor-driven. Do not add a legacy manual primitive table row.
 
-Add class-side declarations in packages/universe/src/system.telos, conceptually:
+## 1. Universe declarations
 
-~~~telos
-native Self.args -> List<String>
-native Self.argsBytes -> List<Bytes>
-~~~
-
-Document that these are program arguments supplied by the embedder, excluding host tool arguments.
-
-## Step 2 — implement lossy text projection
-
-Add a descriptor-backed System primitive in primitive/system.rs. Borrow program args from the launch context, convert each with the ratified lossy policy, then construct a guest List<String> using canonical runtime collection helpers.
-
-If Rust borrowing prevents heap allocation while borrowing context, first clone only the host strings needed into an ordinary Rust vector, then allocate guest values. Do not retain guest Values in launch context.
-
-## Step 3 — implement exact projection
-
-Unix: use std::os::unix::ffi::OsStrExt::as_bytes and construct guest Bytes without UTF-8 conversion.
-
-Windows: implement only the representation accepted by the process specification. Do not label to_string_lossy().as_bytes() as exact.
-
-## Step 4 — return guest snapshots
-
-Every getter call may return a fresh guest List. Mutating the returned list must never mutate launch-context backing.
-
-## Step 5 — follow descriptor installation
-
-The primitive macro must publish the correct canonical System/selector descriptor. Verify native source indexing and descriptor installation. Do not add a hand-maintained primitive row unless current generic infrastructure actually requires one.
-
-## Step 6 — test source-backed and artifact-backed Universe
-
-Runtime tests must prove both native/source agreement and artifact bootstrap expose the same selectors.
-
-Cases:
-
-- empty argv;
-- ASCII;
-- duplicate args;
-- empty argument;
-- leading dash;
-- literal -- as guest data;
-- Unicode;
-- Unix invalid UTF-8 exact bytes and documented lossy text result.
-
-## Forbidden shortcuts
-
-No std::env::args in the primitive, no host-variable serialization, no premature String conversion for argsBytes, no mutable guest view into host data.
-
-## Exit criteria
-
-System source and native descriptors agree, both bootstrap paths work, text/exact projections pass platform tests, and runtime remains independent of packages/cli.
-
-
-## C2 revision clarification — exact current implementation mechanisms
-
-This section supersedes generic helper names used earlier in this document.
-
-### Universe declaration
-
-The current `System` owner is `packages/universe/src/system.telos`. Import Bytes explicitly:
+Import Bytes using the current canonical path:
 
 ~~~telos
 from universe.collections.bytes import Bytes
 ~~~
 
-Add class-side source declarations:
+Add class-side methods to `System`:
 
 ~~~telos
+/// Program arguments supplied by the embedding host, excluding host-tool arguments.
 native Self.args -> List<String>
+
+/// Exact program arguments according to the accepted platform byte ABI.
 native Self.argsBytes -> List<Bytes>
 ~~~
 
-### Native descriptors
+The host delimiter and host executable/tool arguments are not included.
 
-The current native macro accepts generic return strings, so use exact descriptors:
+## 2. Native descriptor for text argv
+
+Use an exact generic return descriptor:
 
 ~~~rust
 #[telos_native_macros::primitive(
@@ -108,7 +64,17 @@ The current native macro accepts generic return strings, so use exact descriptor
 )]
 ~~~
 
-and:
+Implementation pattern:
+
+1. borrow `vm.program_args()`;
+2. convert each host argument using the ratified lossy rule (`to_string_lossy` under the current proposal);
+3. collect owned Rust Strings so the immutable VM borrow ends;
+4. allocate guest Strings with `vm.alloc_string_value`;
+5. allocate the fresh guest list with `vm.heap.alloc_list`.
+
+`System.leakReport` is an existing direct `List<String>` allocation precedent.
+
+## 3. Native descriptor for exact argv
 
 ~~~rust
 #[telos_native_macros::primitive(
@@ -121,24 +87,56 @@ and:
 )]
 ~~~
 
-### Existing allocation owners
+### Unix
 
-No new collection bridge is needed. Current primitives already use:
+Use `std::os::unix::ffi::OsStrExt::as_bytes`. Copy each borrowed slice into an owned `Vec<u8>` before mutating the VM heap. Allocate each guest value with:
 
-~~~text
-String -> VM::alloc_string_value / Heap::alloc_string
-List   -> Heap::alloc_list(Vec<Value>)
-Bytes  -> Heap::alloc_bytes(BytesObject::from_vec(Vec<u8>))
+~~~rust
+Value::obj(vm.heap.alloc_bytes(BytesObject::from_vec(octets)))
 ~~~
 
-`System.leakReport` is the direct `List<String>` precedent. `primitive/bytes.rs` is the direct `BytesObject::from_vec` precedent.
+then allocate the containing list with `vm.heap.alloc_list`.
 
-For `args`, first collect lossy Rust Strings from `vm.program_args()` so the immutable VM borrow ends, then allocate guest Strings and the List. For Unix `argsBytes`, first copy each `OsStrExt::as_bytes()` slice to owned `Vec<u8>`, then allocate Bytes and the List. Never hold a launch-context borrow while mutating the heap.
+### Windows
 
-### Windows gate
+Do not use `to_string_lossy().into_bytes()` and do not expose Rust's undocumented internal `OsString` representation. Implement only the representation accepted by the process specification (for example an explicitly ratified wide-code-unit or lossless encoded form).
 
-`OsString` is host-preserving storage, not a Telos byte ABI. Do not implement Windows exactness with `to_string_lossy().into_bytes()` or by relying on undocumented Rust internal encoding. C2 is cross-platform complete only after the process contract specifies the wide-argv-to-Bytes representation.
+If that decision remains unresolved, record C2 as platform-incomplete rather than claiming exact cross-platform behavior.
 
-### Descriptor verification
+## 4. Snapshot semantics
 
-The primitive macro should publish through the distributed registry automatically. Verify source/native selector agreement and native-floor census; do not add a legacy manual install row.
+Every call returns guest-owned values. Mutating the returned List or Bytes must never mutate `ProgramLaunchContext`.
+
+## 5. Descriptor/source verification
+
+Verify:
+
+- source selectors exactly match native descriptor selectors;
+- descriptor return types are exactly `List<String>` and `List<Bytes>`;
+- distributed native registry discovers both methods;
+- floor/census verification reflects the new surface;
+- source-backed and artifact-backed Universe bootstraps expose identical methods.
+
+## 6. Runtime test matrix
+
+- empty argv;
+- one ASCII argument;
+- duplicate arguments;
+- empty-string argument;
+- leading-dash argument;
+- literal guest `--` argument;
+- Unicode text;
+- Unix invalid UTF-8: exact bytes preserved and text projection follows the documented replacement rule;
+- returned-list mutation cannot affect a subsequent getter call.
+
+## Forbidden shortcuts
+
+- reading process-global `std::env::args*` from the primitive;
+- encoding argv into host variables;
+- converting exact data through String;
+- storing guest handles in launch context;
+- hand-maintained primitive installation outside the descriptor system.
+
+## Exit criteria
+
+C2 is complete when source/native descriptors agree, both bootstrap paths expose the methods, lossy/exact projections satisfy the accepted platform contract, and guest mutation cannot affect backing launch data.
