@@ -1,29 +1,27 @@
 # CLI application platform
 
-Status: repository-grounded planning workspace for making packages/cli the standard command-line application library for Telos programs and completing the host/runtime/toolchain bridges required to use it from real executables.
+Status: repository-grounded architecture and implementation workspace for making packages/cli the standard command-line application library for Telos programs and completing the runtime, telos, Archon, derivation, registration, artifact, and tooling integrations required for a production-quality CLI platform.
 
-Branch baseline: feat/const-data  
-Remote baseline HEAD: 7633aed0b02751e8645f6ce86c323e309b3857ce  
-Baseline source: GitHub branch snapshot; no local dirty-tree claims are made here.
+Branch: feat/const-data  
+Initial plan commit: 101106a3cfcef7a262f364a8bb674a501611ae40  
+Latest revalidation baseline for this revision: 3f210ffd76401c35e1b8e3635461a210cabba6e1
 
 ## Mission
 
-Turn the existing typed packages/cli library into an end-to-end CLI application platform without moving command-line parsing policy into Rust or the VM.
-
-The target architecture is:
+The goal is one coherent CLI stack rather than a package-only parser:
 
 ~~~text
 shell / parent process
         |
         v
-telos or archon host command parser
+host tool parser (telos / archon)
         |
-        | program argv after --
+        | exact program argv after --
         v
 VM launch context
         |
-        +--> System.args       -> List<String>
-        +--> System.argsBytes  -> List<Bytes>
+        +--> System.args       -> List<String>   lossy text projection
+        +--> System.argsBytes  -> List<Bytes>    exact projection under accepted platform contract
         |
         v
 packages/cli
@@ -35,82 +33,124 @@ packages/cli
         +--> Cli<T>
         |
         v
-application value T
+typed application value T
+        |
+        +--> application logic
+        +--> help / version / usage policy
+        +--> runtime-owned process termination
 ~~~
 
-The plan also covers compiler-owned CliArguments derivation, registered command execution, help/completion generation, static CLI schema publication, diagnostics, exit semantics, and large-application ergonomics.
+The same descriptive schema should later power compiler derivation, registered command dispatch, artifact inspection, documentation, completion generation, LSP features, and compatibility analysis.
 
-## Core ownership rule
+## Core architectural rule
 
-The VM transports process facts. The cli package interprets command-line syntax.
+**Rust transports process facts; Telos interprets CLI syntax.**
 
-Rust and native runtime layers must not learn about long options, short clusters, subcommands, constraints, CliSchema, Decoder, or help rendering. They provide only general process capabilities such as argv and exit. Conversely, packages/cli must not fabricate host capabilities such as process argv, environment access, or process termination.
+The VM and host tools must not acquire knowledge of long options, short clusters, subcommands, constraints, CliSchema, Decoder<T>, or application defaults. They transport generic process state such as argv and termination.
 
-## Current architectural strengths
+Conversely, packages/cli must not fabricate host capabilities. It parses explicit values and projects presentation products. Process argv, environment access, and exit remain runtime/toolchain capabilities.
 
-The existing package already has the correct semantic center:
+## Current strengths
 
-- typed Cli<T> results rather than string-keyed application match bags;
+The package already has the correct semantic center:
+
+- typed Cli<T> results instead of application-facing string-keyed match maps;
 - frozen descriptive CliSchema;
 - host-independent parsing from List<String>;
 - typed ValueParser<T> and CliValue;
-- typed option and positional bindings;
-- requiredness, repeatability, defaults, rest arguments, and constraints;
+- flags, count flags, typed options, repeated options, defaults, positionals, and rest positionals;
+- structural validation and indexed option lookup;
+- typed Decoder<T> composition;
 - subcommand groups;
-- schema-derived help and completion metadata;
+- deterministic help and shell-independent completion metadata;
 - manual CliArguments;
-- passive ATTR001 CLI metadata;
-- typed @command registration and descriptive CommandCatalog.
+- passive CLI attribute metadata;
+- typed @command registration;
+- descriptive CommandCatalog.
 
-The integration work should preserve this core rather than replace it with a Rust-owned parser.
+These should be stabilized and extended, not replaced by a Rust application parser.
 
 ## Workstreams
 
-| Workstream | Responsibility |
-|---|---|
-| W0 package stabilization | make packages/cli internally consistent, buildable, testable, and budget-stable |
-| W1 runtime launch context | add immutable exact program argv to VM launch state |
-| W2 System process surface | expose System.args / argsBytes and process exit under the owning runtime decision |
-| W3 telos run integration | transport telos-cli RunArgs.program_args into the VM |
-| W4 Archon run integration | parse argv after -- and transport it through package execution |
-| W5 executable CLI contract | define application-facing parse/help/error/exit behavior and acceptance fixtures |
-| W6 compiler derivation | implement deriving CliArguments from compiler-owned metadata interpretation |
-| W7 command execution | bridge validated registration identity to callable authority without weakening ATTR001 |
-| W8 static tooling | publish descriptive CLI schemas for inspect, documentation, completions, LSP and compatibility tooling |
-| W9 advanced library ergonomics | global options, aliases, value-source policy, richer help, command indexing and large-schema efficiency |
+| Workstream | Responsibility | Primary owner |
+|---|---|---|
+| W0 | package coherence, executable tests, semantic-budget stability | packages/cli |
+| W1 | immutable program launch context | telos-core::vm |
+| W2 | System.args / System.argsBytes | Universe + native runtime |
+| W3 | telos run -- ... transport | telos-cli |
+| W4 | archon run -- ... transport | archon |
+| W5 | real typed CLI executable acceptance | cross-layer fixture |
+| W6 | process exit and host status propagation | VM + host drivers |
+| W7 | deriving CliArguments authority and implementation | language/compiler + cli |
+| W8 | derived subcommands + persisted CLI schema | compiler artifact |
+| W9 | checked @command execution | ATTR001/callable runtime |
+| W10 | global options, aliases, env fallback, richer help/completion | packages/cli |
+| W11 | inspect/docs/completion/LSP/compatibility tooling | artifact/tooling |
+
+## Critical path
+
+~~~text
+C0 package truth
+ |
+ v
+C1 launch-context argv
+ |
+ v
+C2 guest System argv
+ |
+ +--> C3 telos run
+ |
+ +--> C4 archon run
+         |
+         v
+       C5 typed CLI end-to-end
+         |
+         v
+       C6 process exit
+         |
+         +--> C7 derivation authority + data derivation
+         |
+         +--> C8 derived subcommands + CLI_SCHEMA artifact
+         |
+         +--> C9 checked @command execution
+         |
+         +--> C10 package ergonomics
+                  |
+                  v
+                 C11 tooling
+~~~
+
+C7-C11 must not block C0-C6. The first production milestone is a manually constructed typed CLI that can actually receive process argv and return correct process status.
 
 ## Reading order
 
 1. STATUS.md
 2. DECISIONS.md
 3. QUESTIONS.md
-4. analysis/current-state.md
-5. analysis/source-map.md
-6. architecture/end-to-end.md
-7. architecture/feature-roadmap.md
-8. implementation/README.md
-9. checkpoints/README.md
-10. verification/README.md
+4. analysis/revalidation-2026-12-03.md
+5. analysis/current-state.md
+6. analysis/source-map.md
+7. architecture/end-to-end.md
+8. architecture/contracts.md
+9. architecture/feature-roadmap.md
+10. implementation/README.md
+11. implementation/patches/C0 through C11
+12. checkpoints/README.md
+13. verification/README.md
+14. verification/traceability.md
 
 ## Authority boundary
 
-This directory is planning authority only.
+This directory is a planning/research workspace.
 
-- Language/runtime semantics remain governed by docs/spec and accepted decisions.
-- The proposed process-and-environment decision is not silently promoted by this plan.
-- Canonical implementation programs belong under docs/implementation once implementation is authorized.
-- Existing toolchain/executable-product specifications remain authoritative where they already rule command contracts.
+- docs/spec and accepted decisions own language/runtime semantics.
+- docs/implementation owns canonical implementation-program lifecycle after authorization.
+- The process/environment record remains proposed at this revalidation baseline. This plan does not silently ratify it.
+- Existing executable-product/toolchain specifications remain authoritative where they define the host/program -- boundary.
+- ATTR001 remains authoritative that registration identity is descriptive rather than executable capability.
 
-## Completion definition
+## Completion definitions
 
-This plan is complete when all of the following are demonstrated:
+A **core CLI application platform** claim requires C0-C6: package tests execute, VM argv exists, guest System argv exists, telos and Archon transport arguments, a real Cli<T> executable produces typed values, and process status is deterministic.
 
-1. packages/cli builds and its package-owned test suite executes successfully from its declared Archon manifest.
-2. A Telos executable can observe its exact program argument vector independently of host/tool arguments.
-3. Both telos run and archon run support the conventional -- boundary and preserve argv ordering and empty/non-UTF-8 behavior according to the accepted process contract.
-4. A real Telos program can call a Cli<T> parser over process argv and receive a typed application value.
-5. Help/version/usage failures and application exit status have deterministic process semantics.
-6. Manual CliArguments remains sufficient; compiler derivation is layered on the same Cli<T> semantics rather than creating a second parser.
-7. Registered commands can be invoked only through checked callable authority, never by treating descriptive registration identity as capability.
-8. Completion/documentation/inspection products are projections of the same frozen CLI schema.
-9. Large CLI schemas remain deterministic and within semantic-analysis/runtime budgets.
+A **full CLI platform** additionally requires C7-C11: derivation, source-free schema artifacts, checked registered-command invocation, richer library features, and static tooling.

@@ -1,76 +1,90 @@
 # Source map
 
-This map names the current implementation owners that future patches should inspect before editing.
+This map names implementation owners revalidated at 3f210ffd76401c35e1b8e3635461a210cabba6e1.
 
 ## packages/cli
 
-| File | Important symbols / responsibility | Planned work |
+| File | Important responsibility | Planned work |
 |---|---|---|
-| packages/cli/Archon.toml | package/test world declaration | C0 reconcile tests path |
-| packages/cli/src/.telos | root exports | keep public API truthful after decoder/feature changes |
-| packages/cli/src/schema.telos | CliSchema, OptionSpec, PositionalSpec, CommandSpec | future aliases/global options/persisted schema alignment |
-| packages/cli/src/scanner.telos | scan, addOption, longParts, shortAttachedValue | budget-safe decomposition; preserve semantics |
-| packages/cli/src/raw_matches.telos | RawMatches | keep snapshot/ownership invariants |
-| packages/cli/src/value.telos | CliValue, ValueParser<T> | value parser ergonomics and derived-type reuse |
-| packages/cli/src/decoder.telos | Decoder<T>, constantDecoder, decode overload family | C0 settle fixed-arity public API |
-| packages/cli/src/binding.telos | OptionBinding, ArgumentBinding and constructors | future value-source metadata only if schema owns it |
-| packages/cli/src/builder.telos | CliBuilder, CliGroupBuilder | decoder API reconciliation; global/group features |
-| packages/cli/src/cli.telos | CliOutcome<T>, Cli<T>, group/versionedGroup | command indexing/global parsing if adopted |
-| packages/cli/src/help.telos | renderHelp | richer deterministic help projection |
-| packages/cli/src/completion.telos | CompletionItem, completionItems | shell-independent model evolution |
-| packages/cli/src/arguments.telos | CliArguments | manual semantic baseline for derivation |
-| packages/cli/src/attributes.telos | passive CLI field metadata | compiler derivation input; no runtime magic |
-| packages/cli/src/command.telos | @command, RegistrationDerive | retain typed registration contract |
-| packages/cli/src/catalog.telos | CommandDescriptor, CommandCatalog | consume checked callable bridge later |
-| packages/cli/src/error.telos | CliError | diagnostics categories, suggestions if added |
-| packages/cli/tests/* | package-owned runtime suites | move/repoint manifest; expand acceptance semantics |
+| packages/cli/Archon.toml | package/test worlds | C0 reconcile tests path |
+| packages/cli/src/.telos | public exports | C0 make decoder export shape truthful |
+| packages/cli/src/schema.telos | CliSchema, option/positional/command specs, validation/indexes | C10 aliases/global/value-source metadata |
+| packages/cli/src/scanner.telos | scan and token assignment | C0 budget-safe decomposition if required |
+| packages/cli/src/raw_matches.telos | raw occurrence storage | preserve snapshot/ownership invariants |
+| packages/cli/src/value.telos | CliValue, ValueParser<T> | C7 derived parser lookup/reuse |
+| packages/cli/src/decoder.telos | Decoder<T>, decode family | C0 normalize public arity API |
+| packages/cli/src/binding.telos | typed option/argument bindings | C7 generation target; C10 value-source extensions |
+| packages/cli/src/builder.telos | CliBuilder, CliGroupBuilder | C0 decoder normalization; C10 command-tree features |
+| packages/cli/src/cli.telos | CliOutcome<T>, Cli<T>, group dispatch | C10 child indexing/global option semantics |
+| packages/cli/src/help.telos | deterministic help | C10 richer schema projection |
+| packages/cli/src/completion.telos | shell-independent completion metadata | C10 metadata expansion; C11 consumers |
+| packages/cli/src/error.telos | structured CliError | C10 richer structured diagnostics if adopted |
+| packages/cli/src/arguments.telos | CliArguments | semantic reference for C7 |
+| packages/cli/src/attributes.telos | passive @flag/@option/etc. | C7 compiler input only |
+| packages/cli/src/command.telos | @command RegistrationDerive | C9 preserve typed publication contract |
+| packages/cli/src/catalog.telos | CommandDescriptor/CommandCatalog | C9 consume general callable authority |
 
-## Telos Rust driver
+## Runtime and Universe
+
+| File | Planned work |
+|---|---|
+| packages/universe/src/system.telos | C2 args/argsBytes; C6 exit after accepted semantics |
+| telos-core/src/vm/mod.rs | C1 launch context field/accessors/setter |
+| telos-core/src/vm/bootstrap.rs | C1 initialize empty launch context |
+| telos-core/src/primitive/system.rs | C2 argv projections; C6 controlled exit |
+| telos-core/src/native/registry.rs | descriptor/census verification point |
+| telos-core/src/native/install.rs | deterministic descriptor installation verification |
+| telos-core/src/native/source.rs | canonical System source identity verification |
+
+Important correction: do not target an obsolete telos-core/src/universe/primitives.rs manual-install path.
+
+## Rust telos driver
 
 | File | Symbol | Planned work |
 |---|---|---|
-| telos-cli/src/cli.rs | RunArgs.program_args | preserve exact host argv representation as far as clap/platform permits |
-| telos-cli/src/input.rs | run_package | remove explicit rejection only after VM launch-context API exists |
-| telos-cli/src/lib.rs | dispatch/run | preserve tool-vs-program argument boundary and exit classes |
+| telos-cli/src/cli.rs | RunArgs.program_args | C3 preserve OsString/native representation |
+| telos-cli/src/input.rs | run_package | C3 remove rejection and set launch context before install_into |
+| telos-cli/src/lib.rs | top-level dispatch/status mapping | C6 preserve requested guest exit status |
 
 ## Archon
 
-| File | Symbol / area | Planned work |
+| File | Symbol | Planned work |
 |---|---|---|
-| archon/src/cli.rs | Command::Run, Common/ProjectCommon, act | introduce run-specific trailing program args; thread through standalone/workspace execution |
-| archon/src/cli.rs | run_program, run_program_with_events, run_program_supervised | accept launch context/argv and install it on VM |
-| archon/src/target.rs | run target selection | no argv semantics; keep target selection separate |
-| archon tests | CLI/driver integration | exact -- boundary and guest observation tests |
+| archon/src/cli.rs | Command::Run(Common) | C4 introduce run-specific RunArgs |
+| archon/src/cli.rs | Common | keep guest argv out of shared check/build options |
+| archon/src/cli.rs | dispatch / act | thread run argv through standalone/workspace branches |
+| archon/src/cli.rs | run_program* | install canonical launch context once |
+| Archon CLI/integration tests | parser/subprocess behavior | C4-C6 exact delimiter/status coverage |
 
-If run execution is later refactored out of archon/src/cli.rs, preserve one canonical host-to-VM argv path.
+## Derivation
 
-## VM/runtime
+Before C7 inspect and coordinate:
 
-| File | Symbol / area | Planned work |
-|---|---|---|
-| telos-core/src/vm/mod.rs | VM host-owned context, set_host_variables | add launch-context/argv ownership API |
-| telos-core/src/primitive/system.rs | System native primitives | implement args/argsBytes/exit only under accepted runtime authority |
-| telos-core/src/universe/primitives.rs | native installation/census | register new System primitives and update floor evidence as required |
-| packages/universe source owning System | native declarations/wrappers | expose typed source surface matching native contract |
+- docs/spec/lang/traits/derivation.md;
+- docs/spec/next/attributes/deriving.md;
+- telos-ast/src/derivation.rs;
+- semantic derived-conformance/coherence infrastructure;
+- compiler lowering/code generation;
+- packages/cli/docs/attributes-and-derivation.md.
 
-## Specifications and decisions
+## ATTR001 command execution
 
-| Document | Relevance |
-|---|---|
-| docs/decisions/proposed/process-and-environment-surface.md | proposed argv/env/exit semantic contract |
-| docs/implementation-spec/executable-products/06-spec-cli-contract.md | already states that arguments after -- belong to the program |
-| docs/plans/README.md | planning workspace authority boundary |
+Before C9 trace:
 
-Before implementation, search for moved/renamed toolchain specs and any newer accepted decision superseding the proposed process record.
+- packages/universe/src/attribute.telos;
+- telos-semantic/src/attribute_publication.rs and staging/export paths;
+- telos-compiler-artifact/src/attribute.rs;
+- runtime attribute materialization;
+- callable identity-to-runtime-authority APIs.
 
-## Compiler/ATTR001 integration to locate during W6/W7
+C9 must reuse the general bridge these systems establish.
 
-The exact compiler files can move as attribute/derivation work evolves. Before patching, trace:
+## Artifact schema
 
-- RegistrationDerive handling and PublishedRegistration production;
-- RegistrationTargetIdentity construction and validation;
-- derive/conformance synthesis infrastructure;
-- artifact metadata/publication for compiler-generated descriptive products;
-- callable identity resolution and invocation authority.
+Recommended C8 owners:
 
-Do not hard-code a CLI-specific bypass around those systems.
+- telos-compiler-artifact/src/section.rs;
+- new telos-compiler-artifact/src/cli_schema.rs;
+- container/payload reader integration;
+- compiler artifact capture/export;
+- telos inspect readers.

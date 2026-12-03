@@ -1,85 +1,99 @@
 # Planning decisions
 
-These are planning decisions for implementation direction. They do not supersede language/runtime specifications or promote proposed TDRs.
+These are implementation-direction decisions for this workspace. They do not supersede accepted specifications or ratify proposed decisions.
 
-## D1 — packages/cli remains the semantic owner of CLI parsing
+## D1 — packages/cli remains the semantic owner of CLI syntax
 
-Long/short option recognition, clusters, -- termination, positional assignment, constraints, subcommands, help and completion remain ordinary Telos library behavior.
+Long/short option recognition, clustering, positional assignment, constraints, subcommands, help, and completion remain ordinary Telos library behavior.
 
-No CLI-specific VM opcode, native parser, or Rust CliSchema mirror is introduced.
+No CLI-specific VM opcode or Rust parser mirror is introduced.
 
-## D2 — argv transport is a general runtime capability
+## D2 — program argv is dedicated launch context
 
-The VM receives program argv as launch context independent of packages/cli.
+Do not encode argv into VM.host_variables or a magic environment key. Argv is ordered, duplicate-preserving, can contain empty elements, and may contain non-UTF-8 host data.
 
-The guest-facing process API is expected to follow the process/environment decision's split:
+## D3 — preserve native host representation before projection
+
+The host-facing tail after -- should be Vec<OsString> or an information-equivalent type. System.args is the lossy projection. System.argsBytes must derive from the preserved native representation under an accepted platform contract.
+
+## D4 — launch context is immutable and per-VM
+
+System.args must not call std::env::args at read time. Two VMs in one process may carry different argv and must not leak state.
+
+## D5 — the host delimiter is not guest data
+
+For:
 
 ~~~text
-System.args       -> List<String>   lossy text view
-System.argsBytes  -> List<Bytes>    exact byte view
+archon run --bin server -- --port 8080
 ~~~
 
-Implementation must wait for or accompany ratification of the owning process/runtime decision; this plan does not silently make a proposed decision normative.
-
-## D3 — host tool argv and guest program argv are different namespaces
-
-The delimiter contract is:
+the guest receives exactly:
 
 ~~~text
-archon run [ARCHON OPTIONS] -- [PROGRAM ARGS...]
-telos run  [TELOS OPTIONS]  -- [PROGRAM ARGS...]
+["--port", "8080"]
 ~~~
 
-The guest observes only PROGRAM ARGS. It does not see the executable path, Archon flags, Telos driver flags, manifest paths, artifact paths, or the delimiter.
+No host executable name, Archon flags, or delimiter appears.
 
-## D4 — launch context is immutable per VM
+## D6 — System process APIs remain runtime-owned
 
-Program argv is copied/owned when constructing or configuring a VM run and is not a live view into process-global Rust state.
+System.args, argsBytes, env, cwd/pid, and exit are general process capabilities. packages/cli consumes them but does not own them.
 
-Multiple VMs in one process may have different argv. Tests must prove there is no cross-VM leakage.
+## D7 — new natives follow the descriptor registry
 
-## D5 — exact bytes are preserved at the boundary
+Current native installation is descriptor-driven through telos-native-macros and telos-core/src/native/{registry,install}.rs. Do not reintroduce manual install tables.
 
-Do not reduce OsString/OS argv to UTF-8 String before the exact representation is captured.
+## D8 — System.exit is controlled VM termination
 
-On Unix, exact bytes must survive. On Windows, implementation must define the exact conversion contract consistent with the accepted process TDR and platform string model. System.args may be lossy; System.argsBytes is the preservation path.
+Do not call std::process::exit from the primitive. The VM must surface a typed requested-exit outcome that telos-cli, Archon, tests, and future embedders can handle.
 
-## D6 — manual CliArguments is the semantic baseline
+## D9 — manual CliArguments is the semantic reference implementation
 
-Compiler derivation generates the same Cli<T> that a programmer could write manually.
+Derived behavior must be observably equivalent to manual library construction: schema, help, completion, parse success values, and parse error categories.
 
-Derivation must not introduce a second scanner, hidden matching semantics, or compiler-only command behavior.
+## D10 — CLI derivation requires independent nominal-derivation authority
 
-## D7 — @command registration identity remains descriptive
+Passive CLI attributes remain ordinary Attribute metadata. They do not gain LayoutDerive, ImplementationDerive, or RegistrationDerive authority merely to create CliArguments evidence.
 
-RegistrationTargetIdentity is not invocation authority. Command execution requires a general checked bridge from registration identity to an executable callable/entry authority.
+Before C7, either extend the accepted language-owned derivation set explicitly or establish a general compiler-authorized derivation extension model.
 
-Do not add unsafe lookup-by-name or VM reflection shortcuts solely for CLI.
+## D11 — avoid casual package coupling in telos-ast
 
-## D8 — static tooling consumes descriptive schema without executing application initialization
+The AST derivation pass currently recognizes a small language-owned set. Hardcoding package-specific CLI semantics into the parser would create a poor dependency boundary. Prefer canonical trait-identity resolution in a semantic/compiler-owned derivation registry if the language architecture permits it.
 
-Completion generation, documentation, inspect, LSP and compatibility diffing should consume persisted compiler-produced CLI schema products when available.
+## D12 — RegistrationTargetIdentity stays non-capability
 
-Static tooling must not run user constructors or module initialization just to learn flags.
+Command invocation must reuse a general checked registration-identity-to-callable authority. No selector-string reflection or CLI-only bypass is acceptable.
 
-## D9 — schema is the single presentation authority
+## D13 — static CLI schema should be a dedicated artifact product
 
-Help, completion metadata, generated command documentation and compatibility analysis are projections of CliSchema (or its persisted descriptive form). No second command model should drift from parsing semantics.
+Recommendation: add an optional versioned CLI_SCHEMA section rather than overloading ATTRIBUTES, PRESENTATION, or test catalogs.
 
-## D10 — process exit is runtime-owned
+## D14 — manual dynamic schemas need not be statically inspectable
 
-System.exit belongs to the process/runtime surface. packages/cli may expose a conventional mapping from CliOutcome/CliError to desired status if that improves ergonomics, but it must not emulate process exit through errors or host variables.
+Static tooling must not execute arbitrary Self.cli code. Initially publish schemas only when the compiler can prove them statically, such as compiler-derived CliArguments.
 
-## D11 — package correctness precedes integration
+## D15 — schema is the single presentation authority
 
-Before W1-W9, C0 must demonstrate:
+Any accepted syntax feature must be represented in schema and therefore visible to parsing, help, completion, artifacts, and compatibility tooling.
 
-- manifest source worlds point to real paths;
-- public decoder/build APIs agree;
-- package check succeeds;
-- runtime tests execute;
-- scanner and schema stay within semantic-analysis budgets.
+## D16 — environment fallback stays outside scanner purity
 
-## D12 — performance optimizations must preserve ownership boundaries
+Recommended precedence is explicit argv > environment fallback > typed default > missing/error. Environment lookup belongs in a value-source/decode layer, not scanner.scan.
 
-Indexing command children, reducing snapshot copies, or splitting scanner functions are library implementation details. They must not push schema interpretation into Rust.
+## D17 — global options require a command-tree model
+
+Inherited/global options and aliases must be modeled descriptively with deterministic collision/precedence rules, not bolted onto parseGroup as hidden special cases.
+
+## D18 — performance work separates compile cost from runtime cost
+
+Semantic-budget decomposition of large Telos functions and runtime indexing are different problems. Measure and fix each at its owner; do not move parser logic to Rust.
+
+## D19 — C0-C6 are the production critical path
+
+Manual typed CLI applications must run correctly before derivation and tooling become blockers.
+
+## D20 — one canonical transport API
+
+telos-cli, Archon, tests, and future embedders must install program argv through one telos-core API rather than reaching into VM internals or duplicating encoding.

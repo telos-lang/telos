@@ -1,86 +1,75 @@
 # Status
 
-## Baseline
+## Revalidation baseline
 
 Repository: telos-lang/telos  
 Branch: feat/const-data  
-Remote baseline HEAD: 7633aed0b02751e8645f6ce86c323e309b3857ce
+Revalidated remote HEAD: 3f210ffd76401c35e1b8e3635461a210cabba6e1
 
-This status records the remote repository state observed while creating the plan.
+The branch advanced after the first CLI planning commit due unrelated semantic-optimization planning. Revalidation confirmed the existing CLI plan and the relevant CLI/runtime source blobs were unchanged.
 
-## Current state summary
+## Current state matrix
 
-| Area | State | Evidence / consequence |
+| Area | State | Exact observation |
 |---|---|---|
-| packages/cli semantic model | substantial | CliSchema, RawMatches, Decoder<T>, Cli<T>, builders, constraints, help and completion exist |
-| package host independence | correct | Cli.parse accepts explicit List<String> |
-| package test source | present | tests are physically under packages/cli/tests |
-| declared test world | inconsistent | Archon.toml points to tests/runtime/src, which is absent on the baseline |
-| fixed-arity decoder API | inconsistent source surface | builder/tests refer to decode2…decode8 while decoder.telos declares overloaded decode forms |
-| scanner compilation cost | risk requiring gate | scanner is a large semantic-analysis function on the remote baseline; keep a budget gate and split by token class if needed |
-| CliArguments manual contract | implemented | Self.cli -> Cli<Self> |
-| deriving CliArguments | absent | compiler-owned integration still required |
-| @command registration | descriptive registration implemented | CommandCatalog can discover descriptors |
-| @command invocation | absent | RegistrationTargetIdentity is deliberately capability-free |
-| System.args / argsBytes | absent | process/environment decision remains proposed and native primitive surface does not expose argv |
-| telos run program args | partially modeled | RunArgs contains trailing program_args |
-| telos run transport | explicitly rejected | run_package returns a usage error when program_args is non-empty |
-| archon run program args | absent | Command::Run currently uses common build/project options and has no trailing argv field |
-| VM host context precedent | present | VM has host_variables and set_host_variables, demonstrating embedder-owned immutable host context |
-| process exit | not available for CLI applications | no completed System.exit path for application-controlled process status |
-| shell completion scripts | absent | completion metadata exists, generators do not |
-| static CLI artifact product | absent | no persisted derived CliSchema product yet |
+| packages/cli semantic core | substantial | typed schema/scanner/decoder/builder/help/completion/command catalog exist |
+| library host independence | correct | Cli<T>.parse accepts explicit List<String> |
+| test source | present | files live directly under packages/cli/tests |
+| test manifest | inconsistent | Archon.toml names tests/runtime/src, which is absent |
+| decoder public API | inconsistent | decoder.telos exports overloaded decode; builder imports decode2...decode8 |
+| scanner semantic cost | unresolved on remote | remote scanner still contains one large scan body |
+| manual CliArguments | implemented | Self.cli -> Cli<Self> |
+| CLI derivation | absent | accepted derivation pipeline does not know CliArguments |
+| @command publication | implemented | typed ATTR001 registration exists |
+| command invocation | absent by design | RegistrationTargetIdentity has no invocation capability |
+| VM embedder context | precedent exists | host_variables and event sink are per-VM |
+| VM argv context | absent | no dedicated program argv field/context |
+| Universe System owner | verified | packages/universe/src/system.telos |
+| System.args / argsBytes | absent | source/native surfaces do not expose them |
+| native installation | verified | descriptor registry/installer in telos-core/src/native |
+| telos run parser | partial | RunArgs has trailing program_args |
+| telos run exactness | insufficient | program_args is Vec<String>, losing non-UTF-8 host argv |
+| telos run transport | blocked | run_package rejects non-empty program_args |
+| Archon run parser | absent | Command::Run(Common); Common has no program argv |
+| Archon VM run seam | available | run_program* creates VM and sets host context before install_into |
+| process exit | not integrated | no guest-controlled normal exit outcome propagated to hosts |
+| persisted CLI schema | absent | artifact has no dedicated CLI schema section |
+| shell scripts/LSP/docs | absent | only shell-independent CompletionItem exists |
 
 ## Immediate blockers
 
-### B0 — package manifest/test-world mismatch
+### B0 — package truth
 
-packages/cli/Archon.toml declares:
+The checked-in package manifest and public decoder surface disagree with source. C0 must fix both and execute the runtime target.
 
-~~~toml
-[tests]
-namespace = "cli_tests"
-path = "tests/runtime/src"
-~~~
+### B1 — exact argv is already lost in telos-cli
 
-but the baseline source lives directly under packages/cli/tests. The first implementation checkpoint must reconcile the manifest or layout and then execute the suite.
+RunArgs.program_args is Vec<String>. That can support only the lossy System.args projection. It cannot support exact System.argsBytes for arbitrary Unix argv.
 
-### B1 — decoder naming mismatch
+C3 should preserve Vec<OsString>, or an information-equivalent wrapper, after the host delimiter.
 
-packages/cli/src/builder.telos imports decode2 through decode8, and tests import at least decode3. packages/cli/src/decoder.telos declares overloaded functions named decode.
+### B2 — guest argv capability does not exist
 
-Do not guess compiler aliasing behavior. Compile evidence decides the repair:
+The core library can parse argv but ordinary Telos programs cannot obtain process argv. This is the principal end-to-end blocker.
 
-- if numbered aliases are language/compiler-generated and intentionally supported, document that contract and test every arity;
-- otherwise normalize the implementation/export surface to the documented numbered names, or consistently change builders/tests/docs to overloaded decode.
+### B3 — Archon lacks a program-argument namespace
 
-The package API must have one truthful shape.
+Command::Run reuses Common, which is also used for build/check. C4 should introduce a run-specific wrapper and keep argv out of Common.
 
-### B2 — no guest argv capability
+### B4 — guest exit needs a typed runtime outcome
 
-The core package can parse argv but ordinary Telos programs cannot obtain process argv. The runtime/toolchain integration is therefore the primary end-to-end blocker.
+System.exit must not call std::process::exit inside a VM primitive. Telos VMs run embedded inside Archon, tests, and tooling. Guest exit must terminate the guest execution and be mapped by the host to process status.
 
-### B3 — tool drivers stop before the guest
+### B5 — derivation authority is not settled
 
-telos-cli already captures arguments after -- but run_package rejects them. Archon does not yet parse a trailing program argument vector for run.
+telos-ast/src/derivation.rs currently recognizes Init, Enum, Eq, and Hash. ATTR001 explicitly does not grant attributes authority to synthesize nominal conformances. C7 therefore begins with a language/compiler authority decision.
 
-### B4 — process status cannot be application-controlled
+## Non-blocking later work
 
-CLI applications need conventional success/help/usage/application failure statuses. Process exit must be resolved together with the runtime process surface; packages/cli should provide policy helpers only if useful, not own process termination.
+Derivation, registered command invocation, persisted schemas, completion scripts, LSP/Phaldoc, aliases, global options, environment fallbacks, and response/config expansion must not block C0-C6.
 
-## Current non-blockers
+## Next implementation boundary
 
-The following are useful but must not block the first end-to-end manual CLI path:
+**C0 only.**
 
-- deriving CliArguments;
-- automatic data/sum command derivation;
-- @command execution;
-- shell-specific completion generators;
-- artifact-persisted CLI schema;
-- LSP/Phaldoc integration;
-- global/inherited group options;
-- alias/deprecation metadata.
-
-## Next boundary
-
-Implement C0 first: prove packages/cli is a coherent package under Archon and capture exact compiler/runtime evidence. Do not start argv transport while the library's own manifest/API surface is unresolved.
+Do not begin runtime argv integration while the remote package still has a manifest/API inconsistency. Once C0 passes, C1-C5 can proceed independently of derivation and command registration.
