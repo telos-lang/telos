@@ -481,20 +481,36 @@ pub(crate) fn specialize_callable_ref_environment(
                                 ))
                                 .into());
                             }
-                            for (param_id, ty_id) in matched {
-                                if matches!(adapter.store.get(ty_id), TypeData::Parameter(p) if *p == param_id) {
+                            for (param_id, binding) in matched {
+                                if matches!(adapter.store.get(binding), TypeData::Parameter(p) if *p == param_id) {
                                     continue;
                                 }
-                                type_id_bindings.insert(param_id, ty_id);
+                                // Inherent-head matching represents a value-classified
+                                // argument as `TypeData::Exact(value)`. Preserve that
+                                // category at the runtime boundary instead of projecting
+                                // it through the ordinary type lane.
+                                if adapter.store.type_parameter(param_id).value_classifier.is_some()
+                                    && let TypeData::Exact(value) = adapter.store.get(binding)
+                                {
+                                    value_id_bindings.insert(param_id, *value);
+                                } else {
+                                    type_id_bindings.insert(param_id, binding);
+                                }
                             }
                         }
                     }
                 }
 
                 for (param_id, ty_id) in type_id_bindings {
-                    if let (Some(param_ref), Some(ty_ref)) = (adapter.stable_parameter(param_id), adapter.to_runtime_type_ref(&mut overlay, ty_id)) {
-                        extra_bindings.push((param_ref, ty_ref));
-                    }
+                    let param_ref = adapter
+                        .stable_parameter(param_id)
+                        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: type-bound owner parameter has no stable identity")))?;
+                    let ty_ref = adapter
+                        .to_runtime_type_ref(&mut overlay, ty_id)
+                        .ok_or_else(|| RuntimeError::Internal(format!(
+                            "{context_label}: type-bound owner parameter {param_ref:?} cannot be projected to an exact runtime type"
+                        )))?;
+                    extra_bindings.push((param_ref, ty_ref));
                 }
                 for (param_id, value_id) in value_id_bindings {
                     let param_ref = adapter
