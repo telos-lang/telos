@@ -205,6 +205,14 @@ impl ExecutableImageV1 {
                 .any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. }))
     }
 
+    /// Reports whether authenticated case-local trait dispatch requires schema 30.
+    pub fn requires_executable_schema_v30(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::InvokeCaseTraitRequirement { .. }))
+    }
+
     /// Reports whether direct variant construction carries a conformance environment.
     pub fn requires_executable_schema_v29(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
@@ -508,6 +516,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V25 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V15,
             super::EXECUTABLE_SCHEMA_V26 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V16,
             super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17,
+            super::EXECUTABLE_SCHEMA_V30 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -561,6 +570,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V30 && self.requires_executable_schema_v30() {
+            return Err(invalid("case-local trait dispatch requires executable schema 30 and portable bytecode ABI 18"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V29 && self.requires_executable_schema_v29() {
             return Err(invalid("variant constructor evidence requires executable schema 29"));
@@ -1290,6 +1302,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V27
             | super::EXECUTABLE_SCHEMA_V28
             | super::EXECUTABLE_SCHEMA_V29
+            | super::EXECUTABLE_SCHEMA_V30
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

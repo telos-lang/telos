@@ -525,6 +525,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28, EXECUTABLE_SCHEMA_V29,
+        EXECUTABLE_SCHEMA_V30,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -553,6 +554,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V27
             | EXECUTABLE_SCHEMA_V28
             | EXECUTABLE_SCHEMA_V29
+            | EXECUTABLE_SCHEMA_V30
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -649,6 +651,7 @@ pub(crate) fn validate_package_executable_image(
     // bytecode attaches runtime predicates.
     let route_arms = validate_typed_routes(&image, Some(snapshot))?;
     validate_package_trait_invocations(&image)?;
+    validate_case_trait_sites(&image, snapshot)?;
     if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
@@ -804,6 +807,7 @@ pub(crate) fn validate_executable_image(
     validate_required_declarations(&image, &context)?;
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
+    validate_case_trait_sites(&image, formal_image.snapshot())?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
     Ok(ValidatedExecutableImage {
@@ -1912,6 +1916,7 @@ fn validate_prototypes(image: &ExecutableImageV1, context: &ExecutableValidation
         validate_prototype_operands(image, context, prototype_index, prototype)?;
         validate_prototype_control_flow(image, context, prototype_index, prototype)?;
         validate_bilateral_probe_shape(prototype_index, prototype)?;
+        validate_case_witness_control_flow(prototype_index, prototype)?;
         validate_prototype_stack(image, prototype_index, prototype, activation_roles[prototype_index])?;
     }
     Ok(())
@@ -2022,6 +2027,77 @@ fn certify_static_getters(
         }
     }
     Ok(getters)
+}
+
+/// Re-certify every case-local requirement invocation against the exact
+/// checked expression retained in the semantic snapshot. The opcode operands
+/// are not authority: the expected variant and witness slot come from the
+/// checker-owned case dispatch product.
+fn validate_case_trait_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    use telos_semantic::metadata::stable_identity::{from_stable_module, to_stable_variant};
+
+    if !image.requires_executable_schema_v30() {
+        return Ok(());
+    }
+
+    let mut by_module = BTreeMap::new();
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::InvokeCaseTraitRequirement { .. })) {
+            continue;
+        }
+        let stable_module = prototype_module(image, prototype_index)?;
+        let module = from_stable_module(stable_module).map_err(ExecutableValidationError::PackageAuthority)?;
+        let projected = if let Some(existing) = by_module.get(&module) {
+            existing
+        } else {
+            let sites = crate::modules::semantic_lowering::project_case_trait_invocations(&module, snapshot)
+                .map_err(|error| ExecutableValidationError::PackageAuthority(error.to_string()))?;
+            by_module.entry(module.clone()).or_insert(sites)
+        };
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+
+        for (instruction, op) in prototype.code.iter().enumerate() {
+            let PortableInstructionV1::InvokeCaseTraitRequirement { slot, variant, .. } = op else {
+                continue;
+            };
+            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction,
+                operand: "case-local trait evidence",
+                detail: detail.to_owned(),
+            };
+            let span = &prototype.spans[instruction];
+            let matches = projected
+                .iter()
+                .filter(|(range, _)| u64::from(range.start) == span.start && u64::from(range.end) == span.end)
+                .map(|(_, spec)| spec)
+                .collect::<Vec<_>>();
+            let [expected] = matches.as_slice() else {
+                return Err(invalid("no unique checked case-trait dispatch at instruction span"));
+            };
+            let portable_variant = pool
+                .variant_targets
+                .get(usize::from(*variant))
+                .ok_or_else(|| invalid("case variant target is absent"))?;
+            if portable_variant != &to_stable_variant(&expected.variant) {
+                return Err(invalid("case variant disagrees with checked match arm"));
+            }
+            let invocation = pool
+                .trait_requirement_invocations
+                .get(usize::from(*slot))
+                .ok_or_else(|| invalid("case trait requirement invocation is absent"))?;
+            if invocation.requirement_slot != expected.invocation.requirement_slot
+                || !trait_family_requirement_matches(&invocation.requirement, &expected.invocation.requirement)
+                || invocation.call_environment.is_some()
+            {
+                return Err(invalid("case trait requirement disagrees with checked case evidence"));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Authenticate a captured caller witness slot against the exact checked
@@ -3864,6 +3940,10 @@ fn instruction_stack_transfer(
             })?;
             require_stack_values(state, prototype, instruction_index, operands)?;
             Ok(linear(operands, 1))
+        }
+        I::InvokeCaseTraitRequirement { .. } => {
+            require_stack_values(state, prototype, instruction_index, 2)?;
+            Ok(linear(2, 1))
         }
         I::InvokeAssociatedFamilyPack { .. } => {
             require_stack_values(state, prototype, instruction_index, 2)?;
@@ -5783,6 +5863,133 @@ fn invalid_stack_transfer_classification(prototype: usize, instruction: usize, f
         operand: "stack-transfer metadata",
         detail: format!("conditional stack transfer is incompatible with {flow:?}"),
     }
+}
+
+fn validate_case_witness_control_flow(
+    prototype_index: usize,
+    prototype: &PortablePrototypeV1,
+) -> Result<(), ExecutableValidationError> {
+    use PortableInstructionV1 as I;
+
+    if !prototype.code.iter().any(|op| matches!(op, I::InvokeCaseTraitRequirement { .. })) {
+        return Ok(());
+    }
+
+    type CaseFacts = BTreeMap<u16, u16>;
+    let code = &prototype.code;
+    let mut branch_targets = BTreeSet::new();
+    for (index, instruction) in code.iter().enumerate() {
+        if let Some(offset) = relative_jump_offset(instruction)
+            && let Some(target) = branch_target(index, offset)
+        {
+            branch_targets.insert(target);
+        }
+    }
+
+    let mut incoming: Vec<Option<CaseFacts>> = vec![None; code.len()];
+    incoming[0] = Some(BTreeMap::new());
+    let mut pending = std::collections::VecDeque::from([0usize]);
+
+    let merge = |slot: usize,
+                 facts: CaseFacts,
+                 incoming: &mut Vec<Option<CaseFacts>>,
+                 pending: &mut std::collections::VecDeque<usize>| {
+        match &mut incoming[slot] {
+            None => {
+                incoming[slot] = Some(facts);
+                pending.push_back(slot);
+            }
+            Some(existing) => {
+                let before = existing.len();
+                existing.retain(|local, variant| facts.get(local) == Some(variant));
+                if existing.len() != before {
+                    pending.push_back(slot);
+                }
+            }
+        }
+    };
+
+    while let Some(index) = pending.pop_front() {
+        let Some(mut facts) = incoming[index].clone() else {
+            continue;
+        };
+        let instruction = &code[index];
+
+        match instruction {
+            I::SetLocal { operand0 } => {
+                facts.remove(operand0);
+            }
+            I::ReserveScratchLocal { operand0 } => {
+                let slot = *operand0;
+                let mut shifted = BTreeMap::new();
+                for (local, variant) in facts {
+                    shifted.insert(if local >= slot { local.saturating_add(1) } else { local }, variant);
+                }
+                facts = shifted;
+            }
+            I::ReleaseScratchLocal { operand0 } => {
+                let slot = *operand0;
+                let mut shifted = BTreeMap::new();
+                for (local, variant) in facts {
+                    if local == slot {
+                        continue;
+                    }
+                    shifted.insert(if local > slot { local - 1 } else { local }, variant);
+                }
+                facts = shifted;
+            }
+            I::InvokeCaseTraitRequirement { case_local, variant, .. } => {
+                if facts.get(case_local) != Some(variant) {
+                    return Err(ExecutableValidationError::InvalidInstruction {
+                        prototype: prototype_index,
+                        instruction: index,
+                        operand: "case-local trait evidence",
+                        detail: "case local is not dominated by the matching exact-variant test".to_owned(),
+                    });
+                }
+            }
+            _ => {}
+        }
+
+        let control = instruction.control_flow_kind();
+        match control {
+            ControlFlowKindV1::Fallthrough => {
+                let next = index + fallthrough_width(instruction);
+                if next < code.len() {
+                    merge(next, facts, &mut incoming, &mut pending);
+                }
+            }
+            ControlFlowKindV1::UnconditionalBranch => {
+                let offset = relative_jump_offset(instruction).expect("validated branch has one relative offset");
+                let target = branch_target(index, offset).expect("validated branch target");
+                merge(target, facts, &mut incoming, &mut pending);
+            }
+            ControlFlowKindV1::ConditionalBranch => {
+                let offset = relative_jump_offset(instruction).expect("validated branch has one relative offset");
+                let target = branch_target(index, offset).expect("validated branch target");
+                merge(target, facts.clone(), &mut incoming, &mut pending);
+
+                let mut fallthrough = facts;
+                if matches!(instruction, I::JumpIfFalse { .. })
+                    && index >= 2
+                    && !branch_targets.contains(&(index - 1))
+                    && !branch_targets.contains(&index)
+                    && let I::IsVariant { variant } = code[index - 1]
+                    && let I::GetLocal { operand0: local } = code[index - 2]
+                {
+                    fallthrough.insert(local, variant);
+                }
+                let next = index + 1;
+                if next < code.len() {
+                    merge(next, fallthrough, &mut incoming, &mut pending);
+                }
+            }
+            ControlFlowKindV1::FunctionExit
+            | ControlFlowKindV1::NonLocalExit
+            | ControlFlowKindV1::ExceptionalTermination => {}
+        }
+    }
+    Ok(())
 }
 
 fn validate_prototype_control_flow(

@@ -107,7 +107,11 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::InvokeSpecialized(operand0, operand1, operand2) => PortableInstructionV1::InvokeSpecialized { operand0, operand1, operand2 },
         Bytecode::InvokeTraitSelected { selection, arity } => PortableInstructionV1::InvokeTraitSelected { selection, arity },
         Bytecode::InvokeTraitRequirement { slot, arity } => PortableInstructionV1::InvokeTraitRequirement { slot, arity },
-        Bytecode::InvokeCaseTraitRequirement { .. } => return Err(value.index() as u32),
+        Bytecode::InvokeCaseTraitRequirement { slot, case_local, variant } => PortableInstructionV1::InvokeCaseTraitRequirement {
+            slot,
+            case_local,
+            variant,
+        },
         Bytecode::PackExistential(spec) => PortableInstructionV1::PackExistential { spec },
         Bytecode::InvokeExistentialRequirement { spec, arity } => PortableInstructionV1::InvokeExistentialRequirement { spec, arity },
         Bytecode::BottomIntrinsic(kind) => PortableInstructionV1::BottomIntrinsic {
@@ -333,6 +337,11 @@ impl Bytecode {
             PortableInstructionV1::InvokeSpecialized { operand0, operand1, operand2 } => Self::InvokeSpecialized(operand0, operand1, operand2),
             PortableInstructionV1::InvokeTraitSelected { selection, arity } => Self::InvokeTraitSelected { selection, arity },
             PortableInstructionV1::InvokeTraitRequirement { slot, arity } => Self::InvokeTraitRequirement { slot, arity },
+            PortableInstructionV1::InvokeCaseTraitRequirement { slot, case_local, variant } => Self::InvokeCaseTraitRequirement {
+                slot,
+                case_local,
+                variant,
+            },
             PortableInstructionV1::PackExistential { spec } => Self::PackExistential(spec),
             PortableInstructionV1::InvokeExistentialRequirement { spec, arity } => Self::InvokeExistentialRequirement { spec, arity },
             PortableInstructionV1::BottomIntrinsic { kind } => Self::BottomIntrinsic(runtime_intrinsic(kind)),

@@ -81,6 +81,8 @@ pub const EXECUTABLE_SCHEMA_V27: u32 = 27;
 pub const EXECUTABLE_SCHEMA_V28: u32 = 28;
 /// Checked conformance recipes attached to direct variant construction sites.
 pub const EXECUTABLE_SCHEMA_V29: u32 = 29;
+/// Authenticated case-local trait requirement dispatch.
+pub const EXECUTABLE_SCHEMA_V30: u32 = 30;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -117,6 +119,8 @@ pub const PORTABLE_BYTECODE_ABI_V15: u32 = 15;
 pub const PORTABLE_BYTECODE_ABI_V16: u32 = 16;
 /// Adds RuntimeTypeIntersection.
 pub const PORTABLE_BYTECODE_ABI_V17: u32 = 17;
+/// Adds authenticated case-local trait requirement dispatch.
+pub const PORTABLE_BYTECODE_ABI_V18: u32 = 18;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

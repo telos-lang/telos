@@ -3140,6 +3140,47 @@ pub fn build_module_lowering_semantics_with_runtime_types_calls_and_conditional_
     clippy::too_many_arguments,
     reason = "Lowering receives canonical products and the current source AST as separate inputs"
 )]
+pub(crate) fn project_case_trait_invocations(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+) -> Result<BTreeMap<SourceRange, CaseTraitInvocationSpec>, ProjectionError> {
+    let mut projected = BTreeMap::new();
+    for (caller, analysis) in snapshot.executable_analyses() {
+        if caller.owner.module() != module {
+            continue;
+        }
+        for expression in analysis.expressions.values() {
+            let Some(selection) = &expression.case_trait_dispatch else {
+                continue;
+            };
+            let owner = analysis
+                .expressions
+                .get(&selection.match_expression)
+                .ok_or(ProjectionError::MissingSourceRange(selection.match_expression))?;
+            let spec = CaseTraitInvocationSpec {
+                match_range: owner.range,
+                arm_index: selection.arm_index,
+                variant: selection.variant.clone(),
+                invocation: TraitRequirementInvocationSpec {
+                    requirement: selection.requirement.clone(),
+                    requirement_slot: selection.slot,
+                    call_environment_recipe: None,
+                },
+            };
+            if projected.insert(expression.range, spec.clone()).is_some_and(|old| old != spec) {
+                return Err(ProjectionError::AmbiguousLoweringSiteAttachment(
+                    LoweringSite::for_expression(
+                        analysis.source_id.clone(),
+                        expression,
+                        LoweringSiteKind::TraitRequirementInvoke,
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(projected)
+}
+
 pub(crate) fn project_module_lowering_with_source(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
@@ -3401,7 +3442,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut conditional_invocations = BTreeMap::new();
     let mut trait_invocations = BTreeMap::new();
     let mut trait_requirement_invocations = BTreeMap::new();
-    let mut case_trait_invocations = BTreeMap::new();
+    let mut case_trait_invocations = project_case_trait_invocations(module, snapshot)?;
     let mut existential_requirement_invocations = BTreeMap::new();
     let mut existential_packs = BTreeMap::new();
     let mut contextual_realizations = BTreeMap::new();
@@ -3892,25 +3933,6 @@ pub(crate) fn project_module_lowering_with_source(
 
         // 4. Project Conditional Inherent Invocations & Resolved Module Function Invocations
         for expression in analysis.expressions.values() {
-            if let Some(selection) = &expression.case_trait_dispatch {
-                let owner = analysis.expressions.get(&selection.match_expression)
-                    .ok_or(ProjectionError::MissingSourceRange(selection.match_expression))?;
-                let spec = CaseTraitInvocationSpec {
-                    match_range: owner.range,
-                    arm_index: selection.arm_index,
-                    variant: selection.variant.clone(),
-                    invocation: TraitRequirementInvocationSpec {
-                        requirement: selection.requirement.clone(),
-                        requirement_slot: selection.slot,
-                        call_environment_recipe: None,
-                    },
-                };
-                if case_trait_invocations.insert(expression.range, spec.clone()).is_some_and(|old| old != spec) {
-                    return Err(ProjectionError::AmbiguousLoweringSiteAttachment(
-                        LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitRequirementInvoke),
-                    ));
-                }
-            }
             if let Some(selection) = &expression.conditional_dispatch {
                 let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ConditionalInvoke);
                 conditional_invocations.insert(
