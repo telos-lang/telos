@@ -3144,6 +3144,12 @@ pub(crate) fn project_case_trait_invocations(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
 ) -> Result<BTreeMap<SourceRange, CaseTraitInvocationSpec>, ProjectionError> {
+    let source_id = snapshot
+        .sources
+        .get(module)
+        .and_then(|parsed_unit| parsed_unit.source.as_ref())
+        .map(|source| source.source_id.clone())
+        .unwrap_or_else(|| SourceId(module.to_string().into_boxed_str()));
     let mut projected = BTreeMap::new();
     for (caller, analysis) in snapshot.executable_analyses() {
         if caller.owner.module() != module {
@@ -3170,7 +3176,7 @@ pub(crate) fn project_case_trait_invocations(
             if projected.insert(expression.range, spec.clone()).is_some_and(|old| old != spec) {
                 return Err(ProjectionError::AmbiguousLoweringSiteAttachment(
                     LoweringSite::for_expression(
-                        analysis.source_id.clone(),
+                        source_id.clone(),
                         expression,
                         LoweringSiteKind::TraitRequirementInvoke,
                     ),
