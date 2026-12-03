@@ -467,6 +467,28 @@ System.print(match exact.structural(viewedFrom: __module__) {
 }
 
 #[test]
+fn value_classified_type_arguments_survive_source_denied_artifact() {
+    let (_, _, output) = run_from_artifact(
+        "value_argument_pkg",
+        r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+
+const data Currency { USD EUR }
+const data Amount<C: Currency>(_ value: Int)
+fn forward<C: Currency>(_ amount: Amount<C>) -> Amount<C> { return amount }
+let usd = Amount<Currency::USD>(7)
+let eur = Amount<Currency::EUR>(7)
+let forwarded = forward(usd)
+System.print(usd.value)
+System.print(TypeDescriptor(of: usd) != TypeDescriptor(of: eur))
+System.print(TypeDescriptor(of: usd) == TypeDescriptor.reflect<Amount<Currency::USD>>())
+System.print(TypeDescriptor(of: forwarded) == TypeDescriptor(of: usd))
+"#,
+    );
+    assert_eq!(output, "7\ntrue\ntrue\ntrue\n");
+}
+
+#[test]
 fn variant_construction_specializations_survive_artifact() {
     let (_, image, output) = run_from_artifact(
         "variant_spec_pkg",
