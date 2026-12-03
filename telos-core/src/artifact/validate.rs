@@ -2070,9 +2070,11 @@ fn validate_case_trait_sites(
                 detail: detail.to_owned(),
             };
             let span = &prototype.spans[instruction];
+            let span_start = usize::try_from(span.start).ok();
+            let span_end = usize::try_from(span.end).ok();
             let matches = projected
                 .iter()
-                .filter(|(range, _)| u64::from(range.start) == span.start && u64::from(range.end) == span.end)
+                .filter(|(range, _)| span_start == Some(range.start) && span_end == Some(range.end))
                 .map(|(_, spec)| spec)
                 .collect::<Vec<_>>();
             let [expected] = matches.as_slice() else {
