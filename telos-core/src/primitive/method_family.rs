@@ -102,7 +102,16 @@ pub fn method_family_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -
 /// # Errors
 ///
 /// Propagates the same type and arity errors as [`method_family_method_for`].
-#[telos_native_macros::primitive(MethodFamily, "methodFor(_)", abi = shape, effects = [reflection])]
+#[telos_native_macros::primitive(
+    MethodFamily,
+    "methodFor(_)",
+    params = [Object],
+    returns = Object,
+    types = "(Object) -> Object",
+    signature = abi_erased,
+    abi = shape,
+    effects = [reflection]
+)]
 pub fn method_family_method_for_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
     let selector_value = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "methodFor",

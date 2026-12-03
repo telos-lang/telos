@@ -9474,21 +9474,21 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             visibility: NativeVisibility::Public,
             stability: NativeStability::Unspecified,
             anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
+            signature_mode: NativeSignatureMode::AbiErased,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
                 labeled: &[],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object),
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
                     labeled: &[],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object),
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
@@ -9512,7 +9512,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         },
         kind: NativeMemberKind::Method,
         abi: PrimitiveAbi::Shape,
-        return_shape: NativeReturnShape::Unknown,
+        return_shape: NativeReturnShape::Instance("Object"),
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
