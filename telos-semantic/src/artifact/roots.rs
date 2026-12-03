@@ -753,6 +753,13 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 self.local_type(left)?;
                 self.local_type(right)
             }
+            LocalConstraint::Conforms { subject, trait_ref } => {
+                self.local_type(subject)?;
+                for argument in &trait_ref.arguments {
+                    self.local_type(argument)?;
+                }
+                Ok(())
+            }
         }
     }
     fn type_constraint(&mut self, constraint: &crate::types::constraint::TypeConstraint) -> Result<(), ArtifactError> {

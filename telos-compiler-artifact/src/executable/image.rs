@@ -205,14 +205,23 @@ impl ExecutableImageV1 {
                 .any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. }))
     }
 
-    /// Reports whether proper-type intersection construction requires
-    /// executable schema 27 and portable bytecode ABI 17.
+    /// Reports whether direct variant construction carries a conformance environment.
+    pub fn requires_executable_schema_v29(&self) -> bool {
+        self.prototypes.iter().any(|prototype| {
+            prototype.resolved_call_environments.iter().any(|site| {
+                matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::ConstructVariant { .. }))
+            })
+        })
+    }
+
     pub fn requires_executable_schema_v28(&self) -> bool {
         self.semantic_pools.iter().flat_map(|pool| &pool.family_descriptors).flat_map(|descriptor| &descriptor.entries).any(|entry| {
             matches!(&entry.target, PortableFamilyTargetV1::SpecializedSingleton { .. } | PortableFamilyTargetV1::SpecializedVariantConstructor { .. })
         })
     }
 
+    /// Reports whether proper-type intersection construction requires
+    /// executable schema 27 and portable bytecode ABI 17.
     pub fn requires_executable_schema_v27(&self) -> bool {
         self.prototypes
             .iter()
@@ -498,7 +507,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V24 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V14,
             super::EXECUTABLE_SCHEMA_V25 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V15,
             super::EXECUTABLE_SCHEMA_V26 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V16,
-            super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17,
+            super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -552,6 +561,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V29 && self.requires_executable_schema_v29() {
+            return Err(invalid("variant constructor evidence requires executable schema 29"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V28 && self.requires_executable_schema_v28() {
             return Err(invalid("specialized associated family targets require executable schema 28"));
@@ -823,11 +835,21 @@ impl ExecutableImageV1 {
                 }
             }
             for site in &prototype.resolved_call_environments {
-                if (site.environment as usize) >= semantic_pool.call_environments.len() {
+                let Some(environment) = semantic_pool.call_environments.get(site.environment as usize) else {
                     return Err(invalid(format!(
                         "prototype row {index} resolved call-environment row references absent environment {}",
                         site.environment
                     )));
+                };
+                if let Some(PortableInstructionV1::ConstructVariant { variant, .. }) = prototype.code.get(site.instruction as usize) {
+                    let target = semantic_pool.variant_targets.get(*variant as usize).ok_or_else(|| invalid("variant constructor evidence target is absent"))?;
+                    if !matches!(&environment.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) if owner == target)
+                        || environment.callable.side != telos_type_meta::identity::StableDispatchSide::Class
+                        || environment.callable.selector != target.selector
+                        || environment.conformance_slots.is_empty()
+                    {
+                        return Err(invalid("variant constructor evidence has the wrong owner or no slots"));
+                    }
                 }
             }
             for site in &prototype.variant_constructions {
@@ -1267,6 +1289,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V26
             | super::EXECUTABLE_SCHEMA_V27
             | super::EXECUTABLE_SCHEMA_V28
+            | super::EXECUTABLE_SCHEMA_V29
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

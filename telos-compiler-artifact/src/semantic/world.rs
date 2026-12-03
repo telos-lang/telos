@@ -4734,7 +4734,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V43: u32 = 43;
 pub const SEMANTIC_WORLD_SCHEMA_V44: u32 = 44;
 /// V45 transports explicit first-class TypeForm-to-kinded-result denotation in canonical static programs.
 pub const SEMANTIC_WORLD_SCHEMA_V45: u32 = 45;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V45;
+/// Scoped conformance obligations on callable local proof constraints.
+pub const SEMANTIC_WORLD_SCHEMA_V46: u32 = 46;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V46;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive

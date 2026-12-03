@@ -6606,6 +6606,7 @@ pub(super) fn import_callable_analysis_records(
                     // alternate bilateral edge is a lowering-only product.
                     alternate_conditional_capability: None,
                     trait_dispatch: authority.trait_dispatch,
+                    case_trait_dispatch: None,
                     trait_dispatch_candidates: authority.trait_dispatch_candidates,
                     contextual_realization: authority.contextual_realization,
                     denotation: take_sparse(&mut denotations, wire.ordinal),

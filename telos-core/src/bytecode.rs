@@ -159,6 +159,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "RuntimeTypeUnion",
     "RuntimeTypeOp",
     "RuntimeTypeIntersection",
+    "InvokeCaseTraitRequirement",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -726,6 +727,8 @@ pub enum Bytecode {
     /// consume [left, right] and push Bool; hash consumes [receiver] and pushes Int.
     RuntimeTypeOp(RuntimeTypeOperation),
     /// Canonical bounded proper-type intersection: [left, right] -> [descriptor].
+    /// Invoke a unary requirement using the matched heap case's own evidence.
+    InvokeCaseTraitRequirement { slot: u16, case_local: u16, variant: u16 },
     RuntimeTypeIntersection,
     /// Compiler-lowered pack membership `subject is in (C1, .., Cn)`, `is! in`,
     /// and (with `negated`) `is not in`.
@@ -1029,7 +1032,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 155;
+    pub const VARIANTS: usize = 156;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1195,6 +1198,7 @@ impl Bytecode {
             Bytecode::RuntimeTypeUnion => 152,
             Bytecode::RuntimeTypeOp(..) => 153,
             Bytecode::RuntimeTypeIntersection => 154,
+            Bytecode::InvokeCaseTraitRequirement { .. } => 155,
         }
     }
 

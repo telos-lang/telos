@@ -79,6 +79,8 @@ pub const EXECUTABLE_SCHEMA_V26: u32 = 26;
 pub const EXECUTABLE_SCHEMA_V27: u32 = 27;
 /// Associated family targets retaining exact variant construction recipes.
 pub const EXECUTABLE_SCHEMA_V28: u32 = 28;
+/// Checked conformance recipes attached to direct variant construction sites.
+pub const EXECUTABLE_SCHEMA_V29: u32 = 29;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

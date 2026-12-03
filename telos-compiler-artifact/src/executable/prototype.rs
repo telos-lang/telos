@@ -928,11 +928,11 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     if row.resolved_call_environments.iter().any(|site| {
         !matches!(
             row.code.get(site.instruction as usize),
-            Some(PortableInstructionV1::InvokeResolvedAssociated { .. } | PortableInstructionV1::SuperSend { .. })
+            Some(PortableInstructionV1::InvokeResolvedAssociated { .. } | PortableInstructionV1::SuperSend { .. } | PortableInstructionV1::ConstructVariant { .. })
         )
     }) {
         return Err(invalid(
-            "prototype resolved call-environment row must be attached to a resolved associated invocation or super send",
+            "prototype resolved call-environment row must be attached to an invocation or direct variant construction",
         ));
     }
     if row.resolved_call_environments.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {

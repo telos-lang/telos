@@ -3424,3 +3424,111 @@ System.print(alias === getter)
     loaded.install_into(&mut vm).expect("materialize specialized getter without source");
     assert_eq!(captured.bytes(), b"20\n20\ntrue\n");
 }
+
+#[test]
+fn variant_constructor_evidence_survives_source_denied_load() {
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V28, EXECUTABLE_SCHEMA_V29};
+
+    let limits = ValidationLimits::default();
+    let caps = ExecutableImageLimitsV1::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let provider = package(
+        scratch.path(),
+        "casewitness",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", r#"
+trait Marker { marked -> Int }
+data Marked(_ value: Int)
+impl Marker for Marked { marked -> Int = self.value }
+data Packed {
+    Pack<X>(_ value: X) -> Packed where X |= Marker
+}
+fn exact() -> Packed { Packed::Pack(Marked(6)) }
+class Build {
+    Self.forwarded<X>(_ value: X) -> Packed where X |= Marker { Packed::Pack(value) }
+}
+fn immediateMatch() -> Int {
+    let local = Packed::Pack(Marked(8))
+    match local { Packed::Pack(_) => 42 }
+}
+let first = exact()
+let second = Build.forwarded(Marked(7))
+System.print(immediateMatch())
+"#),
+        ],
+    );
+    let built = build_full_package_telosc(&provider, &universe, &[], &limits).expect("publish constrained construction");
+    let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).unwrap(),
+        &limits,
+        &caps,
+        &mut telos_type_meta::allocation::AllocationBudget::new(64 * 1024 * 1024),
+    ).unwrap();
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V29);
+    assert!(image.requires_executable_schema_v29());
+    let constructor_sites = image.prototypes.iter().flat_map(|prototype| {
+        prototype.resolved_call_environments.iter().filter(|site| {
+            matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::ConstructVariant { .. }))
+        })
+    }).count();
+    assert_eq!(constructor_sites, 3, "the construction immediately consumed by a match must retain its evidence");
+    let mut wrong_owner = image.clone();
+    let (pool, recipe) = wrong_owner.prototypes.iter().find_map(|prototype| {
+        prototype.resolved_call_environments.iter().find_map(|site| {
+            matches!(prototype.code.get(site.instruction as usize),
+                Some(PortableInstructionV1::ConstructVariant { .. }))
+                .then_some((prototype.semantics.0 as usize, site.environment as usize))
+        })
+    }).expect("case-construction recipe");
+    wrong_owner.semantic_pools[pool].call_environments[recipe].callable.side = telos_type_meta::identity::StableDispatchSide::Instance;
+    assert!(wrong_owner.validate_structure(&caps).unwrap_err().to_string().contains("wrong owner"));
+
+    let mut older = image;
+    older.compatibility.executable_schema = EXECUTABLE_SCHEMA_V28;
+    assert!(older.validate_structure(&caps).unwrap_err().to_string().contains("schema 29"));
+
+    std::fs::remove_dir_all(provider.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("load constrained construction without source");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute authenticated construction");
+    assert_eq!(captured.bytes(), b"42\n");
+}
+
+#[test]
+fn source_case_ordering_cannot_be_exported_as_caller_slot_dispatch() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let provider = package(scratch.path(), "caseorder", &[], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Price(_ amount: Int)
+impl OrdLike for Price { >(_ other: Price) -> Bool = self.amount > other.amount }
+data Comparison {
+    Greater<X>(_ left: X, _ right: X) -> Comparison where X |= OrdLike
+}
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison {
+        Comparison::Greater(left, right) => left > right
+    }
+}
+System.print(greater(Comparison::Greater(Price(3), Price(1))))
+"#),
+    ]);
+    let result = build_full_package_telosc(&provider, &universe, &[], &limits);
+    let error = match result {
+        Ok(_) => panic!("package must not silently export an unauthenticated case witness read"),
+        Err(error) => error,
+    };
+    assert!(error.to_string().contains("portable match-arm witness authority is not yet supported"), "{error}");
+}

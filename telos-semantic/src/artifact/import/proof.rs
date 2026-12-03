@@ -334,6 +334,13 @@ impl ProofImport<'_> {
                 left: self.local(left)?,
                 right: self.local(right)?,
             },
+            wire::CallableLocalConstraintV1::Conforms { subject, declaration, arguments } => LocalConstraint::Conforms {
+                subject: self.local(subject)?,
+                trait_ref: crate::types::rigid::LocalTraitRef {
+                    declaration: import_stable_declaration_with_allocation_budget(declaration, self.allocations)?,
+                    arguments: self.map_boxed(arguments, |import, term| import.local(term))?,
+                },
+            },
         })
     }
     fn proof(&mut self, proof: &wire::CallableBranchProofV1) -> Result<FrozenBranchProof, ArtifactError> {

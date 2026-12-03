@@ -806,6 +806,14 @@ impl ExecutableImageCapture {
         })?;
         let needs_intrinsic_context = closure.needs_intrinsic_context;
         let callable = closure.callable;
+        if callable.chunk.code.iter().any(|instruction| matches!(instruction, crate::bytecode::Bytecode::InvokeCaseTraitRequirement { .. })) {
+            return Err(ExecutableCaptureError::UnsupportedSemanticProduct {
+                module: stable_module,
+                owner: Box::new(owner),
+                family: "case trait invocation",
+                reason: "portable match-arm witness authority is not yet supported".into(),
+            });
+        }
         let prototype_id =
             PrototypeId(u32::try_from(self.image.prototypes.len()).map_err(|_| ExecutableCaptureError::Codec("prototype index exceeds u32".into()))?);
         let semantics = SemanticPoolId(
@@ -1446,7 +1454,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v28() {
+        self.image.compatibility = if self.image.requires_executable_schema_v29() {
+            ExecutableCompatibilityV1::current_v29(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v28() {
             ExecutableCompatibilityV1::current_v28(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v27() {
             ExecutableCompatibilityV1::current_v27(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)

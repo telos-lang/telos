@@ -181,10 +181,54 @@ record!(CallableLocalRecordFieldV1 {
     ty: CallableLocalTypeV1
 });
 record!(CallableLocalParameterV1 { label: Option<Box<str>>, ty: CallableLocalTypeV1, rest: u8 });
-tagged!(CallableLocalConstraintV1 {
-    0 => Subtype { lower: CallableLocalTypeV1, upper: CallableLocalTypeV1 },
-    1 => Equivalent { left: CallableLocalTypeV1, right: CallableLocalTypeV1 },
-});
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallableLocalConstraintV1 {
+    Subtype { lower: CallableLocalTypeV1, upper: CallableLocalTypeV1 },
+    Equivalent { left: CallableLocalTypeV1, right: CallableLocalTypeV1 },
+    Conforms { subject: CallableLocalTypeV1, declaration: StableDeclarationRef, arguments: Vec<CallableLocalTypeV1> },
+}
+
+impl Wire for CallableLocalConstraintV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::Subtype { lower, upper } => {
+                out.write_u8(0);
+                lower.write(out)?;
+                upper.write(out)
+            }
+            Self::Equivalent { left, right } => {
+                out.write_u8(1);
+                left.write(out)?;
+                right.write(out)
+            }
+            Self::Conforms { subject, declaration, arguments } => {
+                out.write_u8(2);
+                subject.write(out)?;
+                declaration.write(out)?;
+                arguments.write(out)
+            }
+        }
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(match input.reader.read_u8()? {
+                0 => Self::Subtype { lower: CallableLocalTypeV1::read(input)?, upper: CallableLocalTypeV1::read(input)? },
+                1 => Self::Equivalent { left: CallableLocalTypeV1::read(input)?, right: CallableLocalTypeV1::read(input)? },
+                2 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V46) => Self::Conforms {
+                    subject: CallableLocalTypeV1::read(input)?,
+                    declaration: StableDeclarationRef::read(input)?,
+                    arguments: Vec::<CallableLocalTypeV1>::read(input)?,
+                },
+                _ => return Err(crate::CodecError::CorruptedData("invalid CallableLocalConstraintV1 tag for semantic-world schema".into()).into()),
+            })
+        })
+    }
+}
 tagged!(CallableProofConstraintV1 {
     0 => Equal { left: ArtifactTypeId, right: ArtifactTypeId },
     1 => Subtype { lower: ArtifactTypeId, upper: ArtifactTypeId },
@@ -521,6 +565,7 @@ impl CallableAnalysisRecordV1 {
             Some(ProofWorld {
                 type_graph,
                 structural: StructuralValidationAuthority::V1(structural_contracts),
+                trait_surfaces: None,
             }),
             CallableAnalysisValidationView::from(self).into(),
             limits,
@@ -563,6 +608,7 @@ impl<'a> From<CallableAnalysisValidationView<'a>> for CallableAnalysisProofView<
 struct ProofWorld<'a> {
     type_graph: &'a TypeGraphV1,
     structural: StructuralValidationAuthority<'a>,
+    trait_surfaces: Option<&'a [TraitSurfaceRecordV1]>,
 }
 
 impl ProofWorld<'_> {
@@ -584,6 +630,7 @@ pub(super) fn validate_callable_proofs(
         world.map(|world| ProofWorld {
             type_graph: world.type_graph,
             structural: world.structural,
+            trait_surfaces: Some(world.trait_surfaces),
         }),
         record.into(),
         limits,
@@ -720,6 +767,7 @@ pub(super) fn validate_static_definition_patterns(
     let proof_world = ProofWorld {
         type_graph: world.type_graph,
         structural: world.structural,
+        trait_surfaces: Some(world.trait_surfaces),
     };
     let graph_view = table.local_proof_graph.as_ref().map(ProofGraphView::from);
     if let Some(graph) = &table.local_proof_graph {
@@ -1066,6 +1114,32 @@ impl ProofValidator<'_> {
         let (left, right) = match constraint {
             CallableLocalConstraintV1::Subtype { lower, upper } => (lower, upper),
             CallableLocalConstraintV1::Equivalent { left, right } => (left, right),
+            CallableLocalConstraintV1::Conforms { subject, declaration, arguments } => {
+                for component in declaration.path.iter().chain(declaration.module.path.iter()) {
+                    self.text(component)?;
+                }
+                if let Some(world) = self.world
+                    && let Some(surfaces) = world.trait_surfaces
+                {
+                    match surfaces.binary_search_by(|surface| surface.declaration.cmp(declaration)) {
+                        Ok(index) => {
+                            let signature = surfaces[index].generic_signature.as_ref();
+                            if signature.map_or(0, |signature| signature.parameters.len()) != arguments.len() {
+                                return Err(invalid("callable local conformance trait arity mismatch"));
+                            }
+                        }
+                        Err(_) if !world.structural.is_upstream(declaration) => {
+                            return Err(invalid("callable local conformance trait owner is absent"));
+                        }
+                        Err(_) => {}
+                    }
+                }
+                self.local(subject, scope, depth + 1)?;
+                for argument in arguments {
+                    self.local(argument, scope, depth + 1)?;
+                }
+                return Ok(());
+            }
         };
         self.local(left, scope, depth + 1)?;
         self.local(right, scope, depth + 1)
@@ -1728,6 +1802,48 @@ mod tests {
             semantic_world_schema: None,
         };
         assert!(CallableLocalTypeV1::read(&mut decode).is_err());
+    }
+
+    #[test]
+    fn callable_local_conformance_tag_is_gated_at_v46() {
+        use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
+
+        let rigid = CallableLocalTypeV1::Rigid { rigid: 0 };
+        let old = CallableLocalConstraintV1::Equivalent { left: rigid.clone(), right: rigid.clone() };
+        let new = CallableLocalConstraintV1::Conforms {
+            subject: rigid.clone(),
+            declaration: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: StableProjectRef::Builtin { namespace: "universe".into(), version: "0.1.0".into() },
+                    path: Box::new(["test".into()]),
+                },
+                path: Box::new(["Evidence".into()]),
+            },
+            arguments: vec![rigid],
+        };
+        for (constraint, introduces_tag) in [(old, false), (new, true)] {
+            let mut writer = BinaryWriter::new();
+            constraint.write(&mut writer).unwrap();
+            let bytes = writer.into_vec();
+            for schema in [SEMANTIC_WORLD_SCHEMA_V45, SEMANTIC_WORLD_SCHEMA_V46] {
+                let mut budget = AllocationBudget::new(1 << 20);
+                let mut input = Decode {
+                    reader: BinaryReader::new(&bytes),
+                    limits: ValidationLimits::default(),
+                    allocations: &mut budget,
+                    items_left: 100,
+                    depth: 0,
+                    semantic_world_schema: Some(schema),
+                };
+                let decoded = CallableLocalConstraintV1::read(&mut input);
+                if introduces_tag && schema == SEMANTIC_WORLD_SCHEMA_V45 {
+                    assert!(decoded.is_err());
+                } else {
+                    assert_eq!(decoded.unwrap(), constraint);
+                    assert!(!input.reader.has_remaining());
+                }
+            }
+        }
     }
 
     #[test]

@@ -1863,6 +1863,15 @@ pub(crate) fn callable_generic_evidence(
         .get(callable)
         .and_then(|signature| signature.generics.as_ref())
         .or_else(|| {
+            let telos_semantic::identity::CallableOwnerId::Variant(variant) = &callable.owner else {
+                return None;
+            };
+            if *callable != telos_semantic::identity::CallableId::variant_constructor(variant.clone()) {
+                return None;
+            }
+            snapshot.enum_semantics.variant_info(variant)?.constructor.as_ref()?.generic_signature.as_ref()
+        })
+        .or_else(|| {
             // An initializer body is analyzed against its paired class-side
             // factory signature, which owns the initializer-local binders.
             // The initializer's executable signature intentionally omits

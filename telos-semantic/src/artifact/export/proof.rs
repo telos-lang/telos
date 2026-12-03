@@ -292,6 +292,11 @@ impl ProofExport<'_, '_> {
                 left: self.local(left)?,
                 right: self.local(right)?,
             },
+            LocalConstraint::Conforms { subject, trait_ref } => wire::CallableLocalConstraintV1::Conforms {
+                subject: self.local(subject)?,
+                declaration: to_stable_declaration_with_context(&trait_ref.declaration, self.types.identity_context()),
+                arguments: trait_ref.arguments.iter().map(|argument| self.local(argument)).collect::<Result<_, _>>()?,
+            },
         })
     }
     fn proof(&mut self, proof: &FrozenBranchProof) -> Result<wire::CallableBranchProofV1, ArtifactError> {
@@ -895,7 +900,8 @@ class Test {
         let source: Arc<str> = Arc::from(
             r#"
 data Inner<U> { Boxed(_ value: U) -> Inner<U> }
-data Expr<T> { Wrap<U>(_ value: Inner<U>) -> Expr<List<U>> }
+trait Evidence<T> {}
+data Expr<T> { Wrap<U>(_ value: Inner<U>) -> Expr<List<U>> where U |= Evidence<U> }
 class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::Boxed(x)) => 1 Expr::Wrap(Inner::Boxed(y)) => 2 } } }
 "#,
         );
@@ -989,6 +995,30 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
                 .scope_contains(restored_case.scope, inner.candidates[0].case_instantiation.as_ref().unwrap().scope)
         );
         assert_eq!(source_case.scope, restored_case.scope);
+        assert_eq!(source_case.constraints.len(), 1, "opening must retain the constructor conformance");
+        assert_eq!(source_case.constraints, restored_case.constraints, "artifact relocation must preserve the scoped conformance");
+        let [LocalConstraint::Conforms { subject: LocalType::Rigid(subject), trait_ref }] = restored_case.constraints.as_ref() else {
+            panic!("expected a conformance on the case-local rigid");
+        };
+        assert_eq!(trait_ref.declaration.name.as_ref(), "Evidence");
+        assert_eq!(trait_ref.arguments.as_ref(), [LocalType::Rigid(*subject)]);
+        assert!(restored_pattern.candidates[0].proof.local_equalities.contains(&restored_case.constraints[0]));
+        let second_case = second.candidates[0].case_instantiation.as_ref().unwrap();
+        let [LocalConstraint::Conforms { subject: LocalType::Rigid(second_subject), .. }] = second_case.constraints.as_ref() else {
+            panic!("expected a distinct conformance in the second arm");
+        };
+        assert_ne!(subject, second_subject);
+        let mut cross_scope = record.clone();
+        let wire::CallablePatternV1::Variant { candidates, .. } = &mut cross_scope.match_resolutions[0].arms[0].pattern else {
+            panic!("expected a wire variant");
+        };
+        let wire::CallableLocalConstraintV1::Conforms { arguments, .. } =
+            &mut candidates[0].case_instantiation.as_mut().unwrap().constraints[0]
+        else {
+            panic!("expected a wire conformance");
+        };
+        arguments[0] = wire::CallableLocalTypeV1::Rigid { rigid: second_subject.0 };
+        assert!(cross_scope.validate_proof_graph(&limits).is_err(), "a sibling arm's rigid must not escape into a trait argument");
         assert_eq!(
             source_case.local_rigids.values().copied().collect::<Vec<_>>(),
             restored_case.local_rigids.values().copied().collect::<Vec<_>>()

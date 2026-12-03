@@ -681,6 +681,15 @@ pub struct PatternSiteLoweringSpec {
     pub bindings: Box<[ExecutableBindingSpec]>,
 }
 
+/// Case evidence attached to one exact source arm and operation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaseTraitInvocationSpec {
+    pub match_range: SourceRange,
+    pub arm_index: u32,
+    pub variant: telos_semantic::identity::VariantId,
+    pub invocation: TraitRequirementInvocationSpec,
+}
+
 /// Conditional inherent method invocation lowering specification.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConditionalInvocationSpec {
@@ -2009,6 +2018,7 @@ pub struct ModuleLoweringSemantics {
     pub conditional_invocations: BTreeMap<LoweringSite, ConditionalInvocationSpec>,
     pub trait_invocations: BTreeMap<LoweringSite, TraitInvocationSpec>,
     pub trait_requirement_invocations: BTreeMap<LoweringSite, TraitRequirementInvocationSpec>,
+    pub case_trait_invocations: BTreeMap<SourceRange, CaseTraitInvocationSpec>,
     pub existential_requirement_invocations: BTreeMap<LoweringSite, ExistentialRequirementInvocationSpec>,
     pub existential_packs: BTreeMap<SourceRange, ExistentialPackSpec>,
     pub for_iteration_lanes: BTreeMap<SourceRange, ForIterationLoweringSpec>,
@@ -2688,6 +2698,7 @@ impl ModuleLoweringSemantics {
             conditional_invocations: BTreeMap::new(),
             trait_invocations: BTreeMap::new(),
             trait_requirement_invocations: BTreeMap::new(),
+            case_trait_invocations: BTreeMap::new(),
             existential_requirement_invocations: BTreeMap::new(),
             existential_packs: BTreeMap::new(),
             for_iteration_lanes: BTreeMap::new(),
@@ -3384,6 +3395,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut conditional_invocations = BTreeMap::new();
     let mut trait_invocations = BTreeMap::new();
     let mut trait_requirement_invocations = BTreeMap::new();
+    let mut case_trait_invocations = BTreeMap::new();
     let mut existential_requirement_invocations = BTreeMap::new();
     let mut existential_packs = BTreeMap::new();
     let mut contextual_realizations = BTreeMap::new();
@@ -3874,6 +3886,25 @@ pub(crate) fn project_module_lowering_with_source(
 
         // 4. Project Conditional Inherent Invocations & Resolved Module Function Invocations
         for expression in analysis.expressions.values() {
+            if let Some(selection) = &expression.case_trait_dispatch {
+                let owner = analysis.expressions.get(&selection.match_expression)
+                    .ok_or(ProjectionError::MissingSourceRange(selection.match_expression))?;
+                let spec = CaseTraitInvocationSpec {
+                    match_range: owner.range,
+                    arm_index: selection.arm_index,
+                    variant: selection.variant.clone(),
+                    invocation: TraitRequirementInvocationSpec {
+                        requirement: selection.requirement.clone(),
+                        requirement_slot: selection.slot,
+                        call_environment_recipe: None,
+                    },
+                };
+                if case_trait_invocations.insert(expression.range, spec.clone()).is_some_and(|old| old != spec) {
+                    return Err(ProjectionError::AmbiguousLoweringSiteAttachment(
+                        LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitRequirementInvoke),
+                    ));
+                }
+            }
             if let Some(selection) = &expression.conditional_dispatch {
                 let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ConditionalInvoke);
                 conditional_invocations.insert(
@@ -4193,6 +4224,7 @@ pub(crate) fn project_module_lowering_with_source(
         conditional_invocations,
         trait_invocations,
         trait_requirement_invocations,
+        case_trait_invocations,
         existential_requirement_invocations,
         existential_packs,
         for_iteration_lanes,
