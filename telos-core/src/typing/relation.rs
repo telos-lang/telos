@@ -1056,6 +1056,12 @@ pub(crate) struct RuntimeTypes<'a> {
     parameter_memo: HashMap<StableTypeParameterRef, TypeParameterId>,
     active_parameters: HashSet<StableTypeParameterRef>,
     value_memo: HashMap<(MetadataPoolId, StaticValueNodeId), StaticValueRef>,
+    /// Reverse provenance for static values imported from durable metadata.
+    ///
+    /// Runtime applied types must preserve value arguments as value arguments;
+    /// this map prevents a semantic round-trip from erasing them or guessing
+    /// their identity from formatting/runtime classes.
+    reverse_values: HashMap<StaticValueRef, (MetadataPoolId, StaticValueNodeId)>,
     active_values: HashSet<(MetadataPoolId, StaticValueNodeId)>,
 }
 
@@ -1146,6 +1152,7 @@ impl<'a> RuntimeTypes<'a> {
             parameter_memo: HashMap::new(),
             active_parameters: HashSet::new(),
             value_memo: HashMap::new(),
+            reverse_values: HashMap::new(),
             active_values: HashSet::new(),
         };
         // Pre-intern declared parameters only for general relation adapters.
@@ -1192,6 +1199,7 @@ impl<'a> RuntimeTypes<'a> {
             parameter_memo: HashMap::new(),
             active_parameters: HashSet::new(),
             value_memo: HashMap::new(),
+            reverse_values: HashMap::new(),
             active_values: HashSet::new(),
         }
     }
@@ -1545,8 +1553,22 @@ impl<'a> RuntimeTypes<'a> {
         self.active_values.remove(&key);
         if let Some(val) = result {
             self.value_memo.insert(key, val);
+            self.reverse_values.entry(val).or_insert(key);
         }
         result
+    }
+
+    /// Returns the durable metadata identity of a semantic static value that
+    /// entered this adapter from an installed metadata pool.
+    ///
+    /// Values synthesized only in the temporary semantic store deliberately
+    /// have no reverse identity and therefore cannot be exported as exact
+    /// runtime static arguments by this adapter.
+    pub(crate) fn runtime_static_value_ref(
+        &self,
+        value: StaticValueRef,
+    ) -> Option<(MetadataPoolId, StaticValueNodeId)> {
+        self.reverse_values.get(&value).copied()
     }
 
     fn record_row(&mut self, pool: MetadataPoolId, row: RecordRowRef) -> Option<RecordRowId> {
@@ -2403,7 +2425,10 @@ impl<'a> RuntimeTypes<'a> {
                                 .collect::<Option<Box<[_]>>>()?;
                             runtime_args.push(RuntimeStaticArgument::RecordRow(RuntimeRecordRow { fields, tail }));
                         }
-                        StaticArgument::Value(_) => return None,
+                        StaticArgument::Value(value) => {
+                            let (pool, node) = self.runtime_static_value_ref(*value)?;
+                            runtime_args.push(RuntimeStaticArgument::Value { pool, node });
+                        }
                     }
                 }
                 Some(overlay.type_ref(RuntimeOverlayTypeNode::Applied {
