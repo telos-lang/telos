@@ -2519,6 +2519,21 @@ mod tests {
     }
 
     #[test]
+    fn static_value_and_type_binding_lanes_reject_conflicts() {
+        let (_, parameter, _) = row_test_bundle();
+        let ty = RuntimeTypeRef::Overlay(crate::typing::handle::RuntimeOverlayTypeId(1));
+        let value = RuntimeStaticValueRef { pool: MetadataPoolId(2), node: StaticValueNodeId(3) };
+
+        assert!(RuntimeTypeEnvironment::new_with_values(vec![(parameter.clone(), ty)], vec![(parameter.clone(), value)]).is_none());
+        let value_env = RuntimeTypeEnvironment::new_with_values(vec![], vec![(parameter.clone(), value)]).unwrap();
+        assert_eq!(value_env.get_value(&parameter), Some(value));
+        assert!(value_env.with_binding_checked(parameter.clone(), ty).is_none());
+        assert_eq!(value_env.with_value_binding_checked(parameter.clone(), value), Some(value_env.clone()));
+        let other = RuntimeStaticValueRef { pool: MetadataPoolId(2), node: StaticValueNodeId(4) };
+        assert!(value_env.with_value_binding_checked(parameter, other).is_none());
+    }
+
+    #[test]
     fn test_instantiate_type_recipe_closed_and_template() {
         let mut context = TypingContextData::new(Box::new([]));
         let registry = RuntimeTypingRegistry::new();
