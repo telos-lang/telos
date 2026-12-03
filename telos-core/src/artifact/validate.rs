@@ -5976,7 +5976,7 @@ fn validate_case_witness_control_flow(
                     && index >= 2
                     && !branch_targets.contains(&(index - 1))
                     && !branch_targets.contains(&index)
-                    && let I::IsVariant { variant } = code[index - 1]
+                    && let I::IsVariant { operand0: variant } = code[index - 1]
                     && let I::GetLocal { operand0: local } = code[index - 2]
                 {
                     fallthrough.insert(local, variant);
