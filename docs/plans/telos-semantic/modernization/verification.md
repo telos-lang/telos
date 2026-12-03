@@ -8,7 +8,7 @@
 - Semantic-qualified: compiler links the package against matching Universe and typechecks exact call sites.
 - Runtime-qualified: focused and full tests pass; differential outputs and performance compared.
 
-The first batch is structurally reviewed only. Previous local blocker was Universe semantic_model_version 1 versus compiler expected 2. Regenerate or select a compatible Universe in a local verification environment; no external files may be changed as part of this scoped GitHub work.
+All modernization batches are structurally reviewed only. The candidate now intentionally depends on the List additions in [universe](universe/README.md). Apply and qualify them in an isolated local verification checkout before checking the semantic draft. Previous local blocker was Universe semantic_model_version 1 versus compiler expected 2. Regenerate or select a compatible Universe in a local verification environment; no external files may be changed as part of this scoped GitHub work.
 
 ## Feature qualification
 
@@ -20,6 +20,10 @@ The first batch is structurally reviewed only. Previous local blocker was Univer
 | while let | known language form | worklist pop with nested pattern and exhaustion |
 | for let | not qualified on this branch | check effective grammar/spec and compiler, distinguish refutable filtering from irrefutable binding |
 | zip/indexed/fold | declarations | strict mismatch behavior, item binding, generic accumulator and evaluation order |
+| Analysis composition | staged | Ready map/flatMap, invalid/blocked preservation, fail-fast traversal and call counts |
+| Relation aggregation | staged | lazy necessary/sufficient search, first blocker, unsupported fallback and budget consumption |
+| List copy/appendAll/findLast | candidate definitions only | see Universe qualification cases |
+| IndexedDict | branch source | typed key equality, first-hit identity, seed IDs, metrics and memoization |
 | Eq/Hash | branch traits | nominal IDs, sum payload equality, collisions, immutable keys |
 
 ## Gate before promotion

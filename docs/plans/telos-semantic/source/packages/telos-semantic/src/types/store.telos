@@ -1,5 +1,6 @@
 //! Canonical semantic type and record-row storage.
 
+from universe.text import StringBuilder
 from ..identity import (
   DeclarationId,
   SemanticTypeId,
@@ -44,6 +45,8 @@ export class TypeStore {
   _keys: List<String>
   _rows: List<RecordRow>
   _rowKeys: List<String>
+  _typeIndex: IndexedDict<String, SemanticTypeId>
+  _rowIndex: IndexedDict<String, RecordRowId>
   mut _internHits: Int
   mut _internMisses: Int
   mut _rowInternHits: Int
@@ -54,6 +57,8 @@ export class TypeStore {
     _keys = List<String>()
     _rows = List<RecordRow>()
     _rowKeys = List<String>()
+    _typeIndex = IndexedDict<String, SemanticTypeId>()
+    _rowIndex = IndexedDict<String, RecordRowId>()
     _internHits = 0
     _internMisses = 0
     _rowInternHits = 0
@@ -61,12 +66,16 @@ export class TypeStore {
 
     _nodes.append(SemanticType::Any)
     _keys.append("A")
+    _typeIndex.insert(SemanticTypeId(0), for: "A")
     _nodes.append(SemanticType::Never)
     _keys.append("N")
+    _typeIndex.insert(SemanticTypeId(1), for: "N")
     _nodes.append(SemanticType::Dynamic)
     _keys.append("D")
+    _typeIndex.insert(SemanticTypeId(2), for: "D")
     _nodes.append(SemanticType::Error)
     _keys.append("E")
+    _typeIndex.insert(SemanticTypeId(3), for: "E")
   }
 
   size -> Int = _nodes.size
@@ -94,11 +103,16 @@ export class TypeStore {
   rowCanonicalKey(_ id: RecordRowId) -> String = _rowKeys.at(id.raw)
 
   frame(_ tag: String, _ parts: List<String>) -> String {
-    let mut result = tag + "{"
+    const result = StringBuilder()
+    result.append(tag)
+    result.append("{")
     for part in parts {
-      result = result + part.byteCount.toString + ":" + part
+      result.append(part.byteCount.toString)
+      result.append(":")
+      result.append(part)
     }
-    result + "}"
+    result.append("}")
+    result.toString
   }
 
   stringLess(_ left: String, _ right: String) -> Bool {
@@ -273,36 +287,30 @@ export class TypeStore {
 
   internal intern(_ node: SemanticType) -> SemanticTypeId {
     const key = self.nodeKey(node)
-    let mut index = 0
-    while index < _keys.size {
-      if _keys.at(index) == key {
-        _internHits = _internHits + 1
-        return SemanticTypeId(index)
-      }
-      index = index + 1
+    if let Some(existing) = _typeIndex.get(key) {
+      _internHits = _internHits + 1
+      return existing
     }
 
     const id = SemanticTypeId(_nodes.size)
     _nodes.append(node)
     _keys.append(key)
+    _typeIndex.insert(id, for: key)
     _internMisses = _internMisses + 1
     id
   }
 
   internal internRow(_ row: RecordRow) -> RecordRowId {
     const key = self.rowKey(row)
-    let mut index = 0
-    while index < _rowKeys.size {
-      if _rowKeys.at(index) == key {
-        _rowInternHits = _rowInternHits + 1
-        return RecordRowId(index)
-      }
-      index = index + 1
+    if let Some(existing) = _rowIndex.get(key) {
+      _rowInternHits = _rowInternHits + 1
+      return existing
     }
 
     const id = RecordRowId(_rows.size)
     _rows.append(row)
     _rowKeys.append(key)
+    _rowIndex.insert(id, for: key)
     _rowInternMisses = _rowInternMisses + 1
     id
   }

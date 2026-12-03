@@ -81,10 +81,7 @@ fn assumedEvidence(
   _ requirement: TraitRequirementRef,
 ) -> List<ConformanceEvidence> {
   const result = List<ConformanceEvidence>()
-  let mut index = 0
-
-  while index < constraints.entries.size {
-    const entry = constraints.entries.at(index)
+  for entry in constraints.entries {
     if entry.declaration.raw == origin.raw {
       match entry.result {
         Analysis::Ready(
@@ -108,7 +105,6 @@ fn assumedEvidence(
         _ => {}
       }
     }
-    index = index + 1
   }
 
   result
@@ -140,11 +136,7 @@ fn exactImplementationEvidence(
   const exactImpls = List<DeclarationId>()
   let mut incomplete: Option<DeclarationId> = None
   let mut genericCouldMatch = false
-  let mut index = 0
-
-  while index < implementations.entries.size {
-    const entry = implementations.entries.at(index)
-
+  for entry in implementations.entries {
     match entry.result {
       Analysis::Ready(candidate) => {
         if candidateCouldTargetTrait(candidate, requirement) {
@@ -220,8 +212,6 @@ fn exactImplementationEvidence(
 
       Analysis::Invalid(_) => {}
     }
-
-    index = index + 1
   }
 
   if exact.size == 1 {

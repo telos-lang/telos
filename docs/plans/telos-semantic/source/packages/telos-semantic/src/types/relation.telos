@@ -41,6 +41,47 @@ export data Relation {
   Blocked(_ reason: RelationBlock)
 }
 
+/// All necessary obligations must hold. Stop on a refutation.
+fn allRelations<I>(_ source: I) -> Relation
+where I |= Iterate, <I as Iterate>::Item == Relation
+{
+  let mut firstBlocked: Option<RelationBlock> = None
+  for relation in source {
+    match relation {
+      Relation::Proven => {}
+      Relation::Refuted => return Relation::Refuted
+      Relation::Blocked(reason) => {
+        if firstBlocked.isNone { firstBlocked = Some(reason) }
+      }
+    }
+  }
+  match firstBlocked {
+    Some(reason) => Relation::Blocked(reason)
+    None => Relation::Proven
+  }
+}
+
+/// A proven sufficient obligation succeeds; no witness is not a refutation.
+/// Preserve the first blocked reason rather than replacing it with fallback.
+fn sufficientRelation<I>(
+  _ source: I,
+  otherwise fallback: RelationBlock,
+) -> Relation
+where I |= Iterate, <I as Iterate>::Item == Relation
+{
+  let mut firstBlocked: Option<RelationBlock> = None
+  for relation in source {
+    match relation {
+      Relation::Proven => return Relation::Proven
+      Relation::Refuted => {}
+      Relation::Blocked(reason) => {
+        if firstBlocked.isNone { firstBlocked = Some(reason) }
+      }
+    }
+  }
+  Relation::Blocked(firstBlocked.unwrapOr(fallback))
+}
+
 /// Mutable query-local resource budget. Exhaustion blocks a proof; it never
 /// manufactures a negative or positive semantic fact.
 export class RelationBudget {
@@ -164,99 +205,32 @@ class RelationEngine {
   subtypeUnionSource(
     _ members: List<SemanticTypeId>,
     _ sup: SemanticTypeId,
-  ) -> Relation {
-    let mut firstBlocked: Option<RelationBlock> = None
-    for member in members {
-      match self.subtype(member, sup) {
-        Relation::Proven => {}
-        Relation::Refuted => return Relation::Refuted
-        Relation::Blocked(reason) => {
-          if firstBlocked.isNone {
-            firstBlocked = Some(reason)
-          }
-        }
-      }
-    }
-
-    match firstBlocked {
-      Some(reason) => Relation::Blocked(reason)
-      None => Relation::Proven
-    }
-  }
+  ) -> Relation =
+    allRelations(members.iter.map(|member| self.subtype(member, sup)))
 
   subtypeUnionTarget(
     _ sub: SemanticTypeId,
     _ members: List<SemanticTypeId>,
-  ) -> Relation {
-    let mut firstBlocked: Option<RelationBlock> = None
-    for member in members {
-      match self.subtype(sub, member) {
-        Relation::Proven => return Relation::Proven
-        Relation::Refuted => {}
-        Relation::Blocked(reason) => {
-          if firstBlocked.isNone {
-            firstBlocked = Some(reason)
-          }
-        }
-      }
-    }
-
-    // A type may inhabit a union without being a subtype of one individual
-    // branch (for example a decomposed finite type), so absence of a proven
-    // branch is not a general refutation.
-    match firstBlocked {
-      Some(reason) => Relation::Blocked(reason)
-      None => self.blocked("general union-target completeness")
-    }
-  }
+  ) -> Relation =
+    sufficientRelation(
+      members.iter.map(|member| self.subtype(sub, member)),
+      otherwise: RelationBlock::Unsupported("general union-target completeness"),
+    )
 
   subtypeIntersectionTarget(
     _ sub: SemanticTypeId,
     _ members: List<SemanticTypeId>,
-  ) -> Relation {
-    let mut firstBlocked: Option<RelationBlock> = None
-    for member in members {
-      match self.subtype(sub, member) {
-        Relation::Proven => {}
-        Relation::Refuted => return Relation::Refuted
-        Relation::Blocked(reason) => {
-          if firstBlocked.isNone {
-            firstBlocked = Some(reason)
-          }
-        }
-      }
-    }
-
-    match firstBlocked {
-      Some(reason) => Relation::Blocked(reason)
-      None => Relation::Proven
-    }
-  }
+  ) -> Relation =
+    allRelations(members.iter.map(|member| self.subtype(sub, member)))
 
   subtypeIntersectionSource(
     _ members: List<SemanticTypeId>,
     _ sup: SemanticTypeId,
-  ) -> Relation {
-    let mut firstBlocked: Option<RelationBlock> = None
-    for member in members {
-      match self.subtype(member, sup) {
-        Relation::Proven => return Relation::Proven
-        Relation::Refuted => {}
-        Relation::Blocked(reason) => {
-          if firstBlocked.isNone {
-            firstBlocked = Some(reason)
-          }
-        }
-      }
-    }
-
-    // Failure of each member individually does not prove failure of their
-    // intersection: the intersection may be narrower or even Never.
-    match firstBlocked {
-      Some(reason) => Relation::Blocked(reason)
-      None => self.blocked("general intersection-source completeness")
-    }
-  }
+  ) -> Relation =
+    sufficientRelation(
+      members.iter.map(|member| self.subtype(member, sup)),
+      otherwise: RelationBlock::Unsupported("general intersection-source completeness"),
+    )
 
   tupleSubtype(
     _ subId: SemanticTypeId,

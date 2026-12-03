@@ -32,31 +32,20 @@ fn declarationFor(
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
   const declarations = workspace.allDeclarations
-  let mut index = 0
-  while index < declarations.size {
-    const declaration = declarations.at(index)
-    if declaration.id.raw == declarationId.raw {
-      return Some(declaration)
-    }
-    index = index + 1
-  }
-  None
+  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
 }
 
 fn readyTemplate(
   _ entries: List<TypeAliasTemplateEntry>,
   _ declaration: DeclarationId,
 ) -> Option<TypeAliasTemplate> {
-  let mut index = 0
-  while index < entries.size {
-    const entry = entries.at(index)
+  for entry in entries {
     if entry.declaration.raw == declaration.raw {
       match entry.result {
         Analysis::Ready(template) => return Some(template)
         _ => return None
       }
     }
-    index = index + 1
   }
   None
 }
@@ -226,10 +215,7 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
   while round <= source.entries.size and progress {
     progress = false
 
-    let mut index = 0
-    while index < source.entries.size {
-      const sourceEntry = source.entries.at(index)
-
+    for sourceEntry in source.entries {
       if readyTemplate(ready, sourceEntry.declaration).isNone {
         match sourceEntry.result {
           Analysis::Ready(definition) => {
@@ -252,25 +238,21 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
           _ => {}
         }
       }
-
-      index = index + 1
     }
 
     round = round + 1
   }
 
   const entries = List<TypeAliasTemplateEntry>()
-  let mut index = 0
-  while index < source.entries.size {
+  for entry in source.entries {
     entries.append(finalEntry(
       workspace,
       workspaceAuthority,
       store,
       parameterDomains,
       ready,
-      source.entries.at(index),
+      entry,
     ))
-    index = index + 1
   }
 
   TypeAliasTemplateAuthority(entries)

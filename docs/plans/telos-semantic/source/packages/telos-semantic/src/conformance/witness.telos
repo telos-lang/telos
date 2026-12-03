@@ -57,13 +57,10 @@ impl ImplementationWitnessAuthority {
   validation(
     _ implementation: DeclarationId,
   ) -> Analysis<ImplementationWitnessValidation> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
+    for entry in self.entries {
       if entry.implementation.raw == implementation.raw {
         return entry.result
       }
-      index = index + 1
     }
 
     Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -79,10 +76,8 @@ impl ImplementationWitnessAuthority {
     let mut blocked = 0
     let mut invalid = 0
     let mut witnesses = 0
-    let mut index = 0
-
-    while index < self.entries.size {
-      match self.entries.at(index).result {
+    for entry in self.entries {
+      match entry.result {
         Analysis::Ready(
           ImplementationWitnessValidation::Validated(values),
         ) => {
@@ -101,7 +96,6 @@ impl ImplementationWitnessAuthority {
         Analysis::Blocked(_) => blocked = blocked + 1
         Analysis::Invalid(_) => invalid = invalid + 1
       }
-      index = index + 1
     }
 
     ImplementationWitnessMetrics(
@@ -122,15 +116,7 @@ fn declarationFor(
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
   const declarations = workspace.allDeclarations
-  let mut index = 0
-  while index < declarations.size {
-    const declaration = declarations.at(index)
-    if declaration.id.raw == declarationId.raw {
-      return Some(declaration)
-    }
-    index = index + 1
-  }
-  None
+  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
 }
 
 fn sameName(
@@ -152,10 +138,7 @@ fn ownedMembers(
 ) -> List<DeclarationHead> {
   const result = List<DeclarationHead>()
   const declarations = workspace.allDeclarations
-  let mut index = 0
-
-  while index < declarations.size {
-    const declaration = declarations.at(index)
+  for declaration in declarations {
     match declaration.owner {
       Some(candidate) => {
         if candidate.raw == owner.raw {
@@ -164,7 +147,6 @@ fn ownedMembers(
       }
       None => {}
     }
-    index = index + 1
   }
 
   result
@@ -225,10 +207,7 @@ fn validateRequirementMembers(
     implementation.declaration,
   )
 
-  let mut requirementIndex = 0
-  while requirementIndex < traitMembers.size {
-    const requiredMember = traitMembers.at(requirementIndex)
-
+  for requiredMember in traitMembers {
     if requiredMember.requirement === DeclarationRequirement::Required {
       const requiredSignature = match signature(
         signatures,
@@ -243,11 +222,7 @@ fn validateRequirementMembers(
       const exact = List<DeclarationId>()
       let mut sameNameCount = 0
       let mut blockedSameName = false
-      let mut implementationIndex = 0
-
-      while implementationIndex < implementationMembers.size {
-        const candidate = implementationMembers.at(implementationIndex)
-
+      for candidate in implementationMembers {
         if sameName(
           requiredMember.declarationName,
           candidate.declarationName,
@@ -269,8 +244,6 @@ fn validateRequirementMembers(
               return Analysis::Invalid(diagnostics)
           }
         }
-
-        implementationIndex = implementationIndex + 1
       }
 
       if exact.size == 1 {
@@ -297,8 +270,6 @@ fn validateRequirementMembers(
         ))
       }
     }
-
-    requirementIndex = requirementIndex + 1
   }
 
   Analysis::Ready(Unit)
@@ -315,14 +286,13 @@ fn validateCandidate(
   const incompatible = List<DeclarationId>()
   const ambiguous = List<DeclarationId>()
 
-  let mut requirementIndex = 0
-  while requirementIndex < candidate.requirements.size {
+  for requirement in candidate.requirements {
     match validateRequirementMembers(
       workspace,
       store,
       signatures,
       candidate,
-      candidate.requirements.at(requirementIndex),
+      requirement,
       witnesses,
       missing,
       incompatible,
@@ -332,8 +302,6 @@ fn validateCandidate(
       Analysis::Blocked(reason) => return Analysis::Blocked(reason)
       Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
     }
-
-    requirementIndex = requirementIndex + 1
   }
 
   if ambiguous.size != 0 {
@@ -366,11 +334,7 @@ export fn buildImplementationWitnessAuthority(
   _ implementations: ImplementationConformanceAuthority,
 ) -> ImplementationWitnessAuthority {
   const entries = List<ImplementationWitnessEntry>()
-  let mut index = 0
-
-  while index < implementations.entries.size {
-    const entry = implementations.entries.at(index)
-
+  for entry in implementations.entries {
     match entry.result {
       Analysis::Ready(candidate) => {
         entries.append(ImplementationWitnessEntry(
@@ -398,8 +362,6 @@ export fn buildImplementationWitnessAuthority(
         ))
       }
     }
-
-    index = index + 1
   }
 
   ImplementationWitnessAuthority(entries)

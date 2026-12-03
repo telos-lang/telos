@@ -57,12 +57,9 @@ fn appendUniqueTarget(
   _ targets: List<SymbolTarget>,
   _ candidate: SymbolTarget,
 ) -> Unit {
-  for existing in targets {
-    if targetEqual(existing, candidate) {
-      return
-    }
+  if not targets.any(where: |existing| targetEqual(existing, candidate)) {
+    targets.append(candidate)
   }
-  targets.append(candidate)
 }
 
 fn resolveOrigin(
@@ -121,15 +118,8 @@ fn mergeSameTier(
 
     (Resolution::Ambiguous(leftTargets), Resolution::Ambiguous(rightTargets)) => {
       const merged = List<SymbolTarget>()
-      let mut index = 0
-      while index < leftTargets.size {
-        appendUniqueTarget(merged, leftTargets.at(index))
-        index = index + 1
-      }
-      index = 0
-      while index < rightTargets.size {
-        appendUniqueTarget(merged, rightTargets.at(index))
-        index = index + 1
+      for target in leftTargets.iter.chain(rightTargets.iter) {
+        appendUniqueTarget(merged, target)
       }
       if merged.size == 1 {
         Resolution::Found(merged.at(0))

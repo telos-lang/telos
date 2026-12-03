@@ -65,13 +65,10 @@ export data TypeParameterDomainAuthority(
 
 impl TypeParameterDomainAuthority {
   domain(_ parameter: TypeParameterId) -> Analysis<TypeParameterDomain> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
+    for entry in self.entries {
       if entry.parameter.raw == parameter.raw {
         return entry.result
       }
-      index = index + 1
     }
 
     Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -298,13 +295,8 @@ export fn buildTypeParameterDomainAuthority(
         }
       }
 
-      let mut declarationIndex = 0
-      while declarationIndex < moduleIndex.declarations.size {
-        const declaration = moduleIndex.declarations.at(declarationIndex)
-
-        let mut parameterIndex = 0
-        while parameterIndex < declaration.typeParameters.size {
-          const parameter = declaration.typeParameters.at(parameterIndex)
+      for declaration in moduleIndex.declarations {
+        for parameter in declaration.typeParameters {
           entries.append(TypeParameterDomainEntry(
             parameter.id,
             deriveParameterDomain(
@@ -317,10 +309,7 @@ export fn buildTypeParameterDomainAuthority(
               parameter,
             ),
           ))
-          parameterIndex = parameterIndex + 1
         }
-
-        declarationIndex = declarationIndex + 1
       }
 
       modulePosition = modulePosition + 1

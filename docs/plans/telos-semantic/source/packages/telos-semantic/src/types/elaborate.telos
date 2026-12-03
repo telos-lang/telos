@@ -17,7 +17,7 @@ from ..diagnostic import (
   DiagnosticLocation,
   SemanticDiagnostic,
 )
-from ..query import AnalysisBlock, Analysis
+from ..query import AnalysisBlock, Analysis, traverseAnalysis(_, using)
 from ..workspace_authority import (
   CoreDeclarationRole,
   CoreDeclarationAuthority,
@@ -162,17 +162,8 @@ class TypeElaborator {
     None
   }
 
-  parameterNamed(_ name: String) -> Option<TypeParameterHead> {
-    let mut index = _parameters.size - 1
-    while index >= 0 {
-      const parameter = _parameters.at(index)
-      if parameter.name == name {
-        return Some(parameter)
-      }
-      index = index - 1
-    }
-    None
-  }
+  parameterNamed(_ name: String) -> Option<TypeParameterHead> =
+    _parameters.findLast(where: |parameter| parameter.name == name)
 
   declaration(_ id: DeclarationId) -> Option<DeclarationHead> {
     _declarations.find(where: |declaration| declaration.id.raw == id.raw)
@@ -456,24 +447,8 @@ class TypeElaborator {
     }
   }
 
-  elaborateList(_ source: List<TypeId>) -> Analysis<List<SemanticTypeId>> {
-    const result = List<SemanticTypeId>()
-    for item in source {
-      match self.elaborate(item) {
-        Analysis::Ready(value) => {
-          result.append(value)
-        }
-        Analysis::Blocked(reason) => {
-          return Analysis::Blocked(reason)
-        }
-        Analysis::Invalid(diagnostics) => {
-          return Analysis::Invalid(diagnostics)
-        }
-      }
-    }
-
-    Analysis::Ready(result)
-  }
+  elaborateList(_ source: List<TypeId>) -> Analysis<List<SemanticTypeId>> =
+    traverseAnalysis(source, using: |syntax| self.elaborate(syntax))
 
   elaborateRecordKey(_ key: RecordKey) -> Analysis<SemanticFieldKey> {
     match key {

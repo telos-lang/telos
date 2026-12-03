@@ -60,13 +60,10 @@ export data TypeAliasTemplateAuthority(
 
 impl TypeAliasTemplateAuthority {
   template(_ declaration: DeclarationId) -> Analysis<TypeAliasTemplate> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
+    for entry in self.entries {
       if entry.declaration.raw == declaration.raw {
         return entry.result
       }
-      index = index + 1
     }
 
     Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -77,13 +74,10 @@ impl TypeAliasTemplateAuthority {
 
 impl TypeAliasAuthority {
   definition(_ declaration: DeclarationId) -> Analysis<TypeAliasDefinition> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
+    for entry in self.entries {
       if entry.declaration.raw == declaration.raw {
         return entry.result
       }
-      index = index + 1
     }
 
     Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -95,13 +89,7 @@ impl TypeAliasAuthority {
 fn parameterIds(
   _ declaration: DeclarationHead,
 ) -> List<TypeParameterId> {
-  const result = List<TypeParameterId>()
-  let mut index = 0
-  while index < declaration.typeParameters.size {
-    result.append(declaration.typeParameters.at(index).id)
-    index = index + 1
-  }
-  result
+  declaration.typeParameters.iter.map(|parameter| parameter.id).toList
 }
 
 fn definitionFor(
@@ -169,10 +157,7 @@ export fn buildTypeAliasAuthority(
 ) -> TypeAliasAuthority {
   const entries = List<TypeAliasEntry>()
 
-  let mut packageIndex = 0
-  while packageIndex < workspace.packages.size {
-    const workspacePackage = workspace.packages.at(packageIndex)
-
+  for workspacePackage in workspace.packages {
     let mut declarationIndex = 0
     while declarationIndex < workspacePackage.index.declarations.size {
       const declaration = workspacePackage.index.declarations.at(
@@ -192,8 +177,6 @@ export fn buildTypeAliasAuthority(
 
       declarationIndex = declarationIndex + 1
     }
-
-    packageIndex = packageIndex + 1
   }
 
   TypeAliasAuthority(entries)

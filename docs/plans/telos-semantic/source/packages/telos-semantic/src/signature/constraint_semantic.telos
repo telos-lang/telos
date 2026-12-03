@@ -96,10 +96,8 @@ impl SemanticConstraintAuthority {
     let mut blocked = 0
     let mut invalid = 0
     let mut conformances = 0
-    let mut index = 0
-
-    while index < self.entries.size {
-      match self.entries.at(index).result {
+    for entry in self.entries {
+      match entry.result {
         Analysis::Ready(SemanticConstraint::Conformance(_, _)) => {
           ready = ready + 1
           conformances = conformances + 1
@@ -108,7 +106,6 @@ impl SemanticConstraintAuthority {
         Analysis::Blocked(_) => blocked = blocked + 1
         Analysis::Invalid(_) => invalid = invalid + 1
       }
-      index = index + 1
     }
 
     SemanticConstraintMetrics(
@@ -126,30 +123,14 @@ fn declarationFor(
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
   const declarations = workspace.allDeclarations
-  let mut index = 0
-  while index < declarations.size {
-    const declaration = declarations.at(index)
-    if declaration.id.raw == declarationId.raw {
-      return Some(declaration)
-    }
-    index = index + 1
-  }
-  None
+  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
 }
 
 fn moduleInput(
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
 ) -> Option<ModuleInput> {
-  let mut index = 0
-  while index < workspacePackage.input.source.modules.size {
-    const candidate = workspacePackage.input.source.modules.at(index)
-    if candidate.id.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
 }
 
 fn tokenText(
@@ -187,11 +168,7 @@ fn visibleTypeParameters(
     Some(ownerId) => {
       match declarationFor(workspace, ownerId) {
         Some(owner) => {
-          let mut index = 0
-          while index < owner.typeParameters.size {
-            result.append(owner.typeParameters.at(index))
-            index = index + 1
-          }
+          result.appendAll(owner.typeParameters)
         }
         None => {}
       }
@@ -199,11 +176,7 @@ fn visibleTypeParameters(
     None => {}
   }
 
-  let mut index = 0
-  while index < declaration.typeParameters.size {
-    result.append(declaration.typeParameters.at(index))
-    index = index + 1
-  }
+  result.appendAll(declaration.typeParameters)
 
   result
 }
@@ -212,15 +185,8 @@ fn parameterNamed(
   _ parameters: List<TypeParameterHead>,
   _ name: String,
 ) -> Option<TypeParameterId> {
-  let mut index = parameters.size - 1
-  while index >= 0 {
-    const parameter = parameters.at(index)
-    if parameter.name == name {
-      return Some(parameter.id)
-    }
-    index = index - 1
-  }
-  None
+  parameters.findLast(where: |parameter| parameter.name == name)
+    .map(|parameter| parameter.id)
 }
 
 fn resolveTypeName(
@@ -557,8 +523,7 @@ fn appendSources(
       ))
       ordinal = ordinal + 1
     } else {
-      let mut termIndex = 0
-      while termIndex < source.terms.size {
+      for term in source.terms {
         destination.append(SemanticConstraintEntry(
           declaration.id,
           ordinal,
@@ -570,11 +535,10 @@ fn appendSources(
             store,
             authority,
             source,
-            source.terms.at(termIndex),
+            term,
           ),
         ))
         ordinal = ordinal + 1
-        termIndex = termIndex + 1
       }
     }
 
@@ -592,9 +556,7 @@ export fn buildSemanticConstraintAuthority(
 ) -> SemanticConstraintAuthority {
   const entries = List<SemanticConstraintEntry>()
 
-  let mut index = 0
-  while index < signatures.functions.entries.size {
-    const entry = signatures.functions.entries.at(index)
+  for entry in signatures.functions.entries {
     match entry.result {
       Analysis::Ready(signature) => {
         appendSources(
@@ -609,12 +571,9 @@ export fn buildSemanticConstraintAuthority(
       }
       _ => {}
     }
-    index = index + 1
   }
 
-  index = 0
-  while index < signatures.members.entries.size {
-    const entry = signatures.members.entries.at(index)
+  for entry in signatures.members.entries {
     match entry.result {
       Analysis::Ready(signature) => {
         appendSources(
@@ -629,7 +588,6 @@ export fn buildSemanticConstraintAuthority(
       }
       _ => {}
     }
-    index = index + 1
   }
 
   SemanticConstraintAuthority(entries)

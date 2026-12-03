@@ -1,9 +1,10 @@
 from .key import RelationKind, QueryKey
-from .result import AnalysisBlock, Analysis
+from .result import AnalysisBlock, Analysis, traverseAnalysis(_, using)
 
 export (
   RelationKind,
   QueryKey,
   AnalysisBlock,
   Analysis,
+  traverseAnalysis(_, using),
 )

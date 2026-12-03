@@ -54,25 +54,14 @@ export data PackageIndex(
 
 impl PackageIndex {
   metrics -> PackageIndexMetrics {
-    let mut scopeCount = 0
-    let mut bindingCount = 0
-    let mut syntaxDiagnosticCount = 0
-    for module in self.modules {
-      scopeCount = scopeCount + module.scopes.size
-      syntaxDiagnosticCount =
-        syntaxDiagnosticCount + module.syntaxDiagnostics
-
-      for scope in module.scopes {
-        bindingCount =
-          bindingCount + scope.bindings.size
-      }
-    }
-
-    let mut surfaceBindingCount = 0
-    for surface in self.surfaces {
-      surfaceBindingCount =
-        surfaceBindingCount + surface.bindings.size
-    }
+    const scopeCount = self.modules.fold(initial: 0,
+      using: |count, module| count + module.scopes.size)
+    const bindingCount = self.modules.iter.flatMap(|module| module.scopes)
+      .fold(initial: 0, using: |count, scope| count + scope.bindings.size)
+    const syntaxDiagnosticCount = self.modules.fold(initial: 0,
+      using: |count, module| count + module.syntaxDiagnostics)
+    const surfaceBindingCount = self.surfaces.fold(initial: 0,
+      using: |count, surface| count + surface.bindings.size)
 
     PackageIndexMetrics(
       self.modules.size,
@@ -137,30 +126,8 @@ fn moduleForPath(
   _ modules: List<ModuleIndex>,
   _ path: SemanticModulePath,
 ) -> Option<ModuleId> {
-  for candidate in modules {
-    if candidate.path.display == path.display {
-      return Some(candidate.moduleId)
-    }
-  }
-  None
-}
-
-fn appendDeclarations(
-  _ destination: List<DeclarationHead>,
-  _ source: List<DeclarationHead>,
-) -> Unit {
-  for item in source {
-    destination.append(item)
-  }
-}
-
-fn appendDiagnostics(
-  _ destination: List<SemanticDiagnostic>,
-  _ source: List<SemanticDiagnostic>,
-) -> Unit {
-  for item in source {
-    destination.append(item)
-  }
+  modules.find(where: |candidate| candidate.path.display == path.display)
+    .map(|candidate| candidate.moduleId)
 }
 
 fn resolveLocalDependencies(
@@ -223,8 +190,8 @@ export fn indexPackageWithAllocator(
 
     const moduleIndex = indexModule(moduleInput, allocator)
     rawModules.append(moduleIndex)
-    appendDeclarations(declarations, moduleIndex.declarations)
-    appendDiagnostics(diagnostics, moduleIndex.diagnostics)
+    declarations.appendAll(moduleIndex.declarations)
+    diagnostics.appendAll(moduleIndex.diagnostics)
   }
 
   const localDependencies = resolveLocalDependencies(rawModules, diagnostics)

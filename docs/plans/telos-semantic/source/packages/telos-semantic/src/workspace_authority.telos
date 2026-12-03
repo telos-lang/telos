@@ -79,15 +79,7 @@ export data CoreDeclarationAuthority(
 
 impl CoreDeclarationAuthority {
   declaration(_ role: CoreDeclarationRole) -> Option<DeclarationId> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
-      if entry.role === role {
-        return Some(entry.declaration)
-      }
-      index = index + 1
-    }
-    None
+    self.entries.find(where: |entry| entry.role === role).map(|entry| entry.declaration)
   }
 
   hasRole(
@@ -110,30 +102,14 @@ export data WorkspaceAuthority(
 fn universePackage(
   _ workspace: WorkspaceIndex,
 ) -> Option<WorkspacePackageIndex> {
-  let mut index = 0
-  while index < workspace.packages.size {
-    const candidate = workspace.packages.at(index)
-    if candidate.input.packageKind === WorkspacePackageKind::Universe {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  workspace.packages.find(where: |candidate| candidate.input.packageKind === WorkspacePackageKind::Universe)
 }
 
 fn moduleForPath(
   _ universe: WorkspacePackageIndex,
   _ path: SemanticModulePath,
 ) -> Option<ModuleIndex> {
-  let mut index = 0
-  while index < universe.index.modules.size {
-    const candidate = universe.index.modules.at(index)
-    if candidate.path.display == path.display {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  universe.index.modules.find(where: |candidate| candidate.path.display == path.display)
 }
 
 fn namedDeclaration(
@@ -141,10 +117,7 @@ fn namedDeclaration(
   _ name: String,
 ) -> Option<DeclarationHead> {
   let mut found: Option<DeclarationHead> = None
-  let mut index = 0
-
-  while index < moduleIndex.declarations.size {
-    const declaration = moduleIndex.declarations.at(index)
+  for declaration in moduleIndex.declarations {
     match declaration.declarationName {
       DeclarationName::Named(candidate) => {
         if candidate == name {
@@ -156,7 +129,6 @@ fn namedDeclaration(
       }
       DeclarationName::Anonymous => {}
     }
-    index = index + 1
   }
 
   found
@@ -231,29 +203,14 @@ fn hasPreludeBinding(
   _ name: String,
   _ namespace: SymbolNamespace,
 ) -> Bool {
-  let mut index = 0
-  while index < bindings.size {
-    const binding = bindings.at(index)
-    if binding.name == name and binding.namespace === namespace {
-      return true
-    }
-    index = index + 1
-  }
-  false
+  bindings.any(where: |binding| binding.name == name and binding.namespace === namespace)
 }
 
 fn hasCoreRole(
   _ entries: List<CoreDeclarationEntry>,
   _ role: CoreDeclarationRole,
 ) -> Bool {
-  let mut index = 0
-  while index < entries.size {
-    if entries.at(index).role === role {
-      return true
-    }
-    index = index + 1
-  }
-  false
+  entries.any(where: |entry| entry.role === role)
 }
 
 /// Resolves adapter-supplied policy to actual declarations in the indexed
@@ -293,10 +250,7 @@ export fn buildWorkspaceAuthority(
     }
   }
 
-  let mut index = 0
-  while index < input.prelude.size {
-    const candidate = input.prelude.at(index)
-
+  for candidate in input.prelude {
     if hasPreludeBinding(
       prelude,
       candidate.visibleName,
@@ -334,14 +288,9 @@ export fn buildWorkspaceAuthority(
         None => {}
       }
     }
-
-    index = index + 1
   }
 
-  index = 0
-  while index < input.core.size {
-    const candidate = input.core.at(index)
-
+  for candidate in input.core {
     if hasCoreRole(coreEntries, candidate.role) {
       diagnostics.append(SemanticDiagnostic(
         DiagnosticCode("semantic.authority.duplicate_core_role"),
@@ -360,8 +309,6 @@ export fn buildWorkspaceAuthority(
         None => {}
       }
     }
-
-    index = index + 1
   }
 
   WorkspaceAuthority(

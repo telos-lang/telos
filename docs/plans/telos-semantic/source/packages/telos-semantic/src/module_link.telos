@@ -71,14 +71,6 @@ fn appendUnique(
   true
 }
 
-fn copyBindings(_ source: List<ScopeBinding>) -> List<ScopeBinding> {
-  const result = List<ScopeBinding>()
-  for item in source {
-    result.append(item)
-  }
-  result
-}
-
 fn moduleInputForId(
   _ input: PackageInput,
   _ moduleId: ModuleId,
@@ -274,7 +266,7 @@ fn initialSurfaces(_ modules: List<ModuleIndex>) -> List<ModuleSurface> {
   for moduleIndex in modules {
     result.append(ModuleSurface(
       moduleIndex.moduleId,
-      copyBindings(moduleIndex.exports),
+      moduleIndex.exports.copy,
     ))
   }
   result
@@ -301,7 +293,7 @@ fn linkOne(
   }
 
   const root = importer.scopes.at(0)
-  const bindings = copyBindings(root.bindings)
+  const bindings = root.bindings.copy
 
   for use in importer.directives {
     match use.directive {
@@ -356,11 +348,7 @@ fn linkOne(
 
   const scopes = List<Scope>()
   scopes.append(Scope(root.id, root.parent, bindings))
-  let mut scopeIndex = 1
-  while scopeIndex < importer.scopes.size {
-    scopes.append(importer.scopes.at(scopeIndex))
-    scopeIndex = scopeIndex + 1
-  }
+  scopes.appendAll(importer.scopes.iter.skip(1).toList)
 
   ModuleIndex(
     importer.moduleId,
@@ -408,10 +396,10 @@ fn deriveSurface(
 ) -> ModuleSurface {
   const sourceInput = match moduleInputForId(packageInput, moduleIndex.moduleId) {
     Some(value) => value
-    None => return ModuleSurface(moduleIndex.moduleId, copyBindings(moduleIndex.exports))
+    None => return ModuleSurface(moduleIndex.moduleId, moduleIndex.exports.copy)
   }
 
-  const bindings = copyBindings(moduleIndex.exports)
+  const bindings = moduleIndex.exports.copy
   for use in moduleIndex.directives {
     match use.directive {
       ModuleDirective::Export(selections) => {

@@ -1,0 +1,36 @@
+//! Proposed additions to Universe's owning List module.
+//! Not part of the staged semantic package; merge into Universe for qualification.
+
+impl<T> List<T> {
+  /// Returns an independent shallow copy in the same element order.
+  copy -> List<T> {
+    const result = List<T>.withCapacity(self.size)
+    for item in self {
+      result.append(item)
+    }
+    result
+  }
+
+  /// Appends the source's initial elements in order, including self-append.
+  appendAll(_ source: List<T>) -> Unit {
+    const count = source.size
+    let mut index = 0
+    while index < count {
+      self.append(source.at(index))
+      index = index + 1
+    }
+  }
+
+  /// Searches from the end and stops at the first matching element.
+  findLast(where predicate: (T) -> Bool) -> Option<T> {
+    let mut index = self.size
+    while index > 0 {
+      index = index - 1
+      const item = self.at(index)
+      if predicate.call(item) {
+        return Some(item)
+      }
+    }
+    None
+  }
+}

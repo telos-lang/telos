@@ -20,9 +20,9 @@ Current GitHub-side work has received structural review only. No workflow/CI res
 
 Therefore no claim is made that the current 63-file staged state parses or typechecks until command execution is available again.
 
-## Style modernization — M0/M1
+## Style modernization — M0–M3
 
-A GitHub tree inventory counted 63 Telos files (including tests). The first traversal batch changes seven central source modules: 76 explicit `while` statements become 18, using direct `for`, `find`, `any`, and eager materialization of `map`. Added a workspace regression for empty input, traversal order and shared allocator identity. See [modernization](modernization/README.md). Source changes are not locally compiled; no checkpoint certification follows from this refactor. Later conformance source is present in the tree; the older C1–C3 status below is not a fresh verification of that work.
+A GitHub tree inventory counted 63 Telos files (including tests). The first traversal batch changes seven central source modules: 76 explicit `while` statements become 18, using direct `for`, `find`, `any`, and eager materialization of `map`. Added a workspace regression for empty input, traversal order and shared allocator identity. The second traversal-only batch covers 17 further modules (140 explicit while statements to 30). Analysis map/flatMap/traverse, lazy relation aggregation, List copy/appendAll/findLast candidate dependencies, and typed interning/substitution indexes are staged. See [modernization](modernization/README.md) and [Universe additions](modernization/universe/README.md). Source changes are not locally compiled; no checkpoint certification follows from this refactor. Later conformance source is present in the tree; the older C1–C3 status below is not a fresh verification of that work.
 
 ## C1 — package/workspace semantic indexing
 

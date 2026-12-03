@@ -11,6 +11,13 @@ from telos_semantic import (
   WorkspaceAuthority,
   CoreDeclarationAuthority,
   TypeStore,
+  Analysis,
+  AnalysisBlock,
+  SemanticDiagnostic,
+  DiagnosticCode,
+  DiagnosticSeverity,
+  DiagnosticLocation,
+  traverseAnalysis(_, using),
   parseModuleInput(_, _, _, _),
   indexWorkspace(_),
   analyzeWorkspace(_, _, _),
@@ -90,6 +97,85 @@ fn runAggregateMetrics() -> Unit {
 
 suite.case("publishes deterministic aggregate semantic metrics") || {
   runAggregateMetrics()
+}
+
+fn runComposition() -> Unit {
+  const visited = List<Int>()
+  const ready: Analysis<Int> = Analysis::Ready(3)
+  const mapped = ready.map(|value| {
+    visited.append(value)
+    value.toString
+  })
+  match mapped {
+    Analysis::Ready(value) => {
+      if value != "3" { throw Error("mapped value") }
+    }
+    _ => { throw Error("ready map") }
+  }
+
+  const blocked: Analysis<Int> = Analysis::Blocked(AnalysisBlock::Cancelled)
+  match blocked.flatMap(|value| {
+    visited.append(value)
+    Analysis::Ready(value.toString)
+  }) {
+    Analysis::Blocked(AnalysisBlock::Cancelled) => {}
+    _ => { throw Error("blocked propagation") }
+  }
+
+  const diagnostic = SemanticDiagnostic(
+    DiagnosticCode("test.invalid"), DiagnosticSeverity::Error,
+    "invalid", DiagnosticLocation::Package,
+  )
+  const invalid: Analysis<Int> = Analysis::Invalid([diagnostic])
+  match invalid.map(|value| {
+    visited.append(value)
+    value.toString
+  }) {
+    Analysis::Invalid(diagnostics) => {
+      if diagnostics.size != 1 or diagnostics.at(0).code.value != "test.invalid" {
+        throw Error("invalid payload")
+      }
+    }
+    _ => { throw Error("invalid propagation") }
+  }
+
+  if visited.size != 1 or visited.at(0) != 3 {
+    throw Error("non-ready analysis invoked callback")
+  }
+}
+
+fn runTraversal() -> Unit {
+  const visited = List<Int>()
+  const result = traverseAnalysis([1, 2, 3], using: |value| {
+    visited.append(value)
+    if value == 2 {
+      Analysis::Blocked(AnalysisBlock::Cancelled)
+    } else {
+      Analysis::Ready(value.toString)
+    }
+  })
+  match result {
+    Analysis::Blocked(AnalysisBlock::Cancelled) => {}
+    _ => { throw Error("traversal must stop on first non-ready") }
+  }
+  if visited.size != 2 or visited.at(0) != 1 or visited.at(1) != 2 {
+    throw Error("traversal order and short-circuit")
+  }
+
+  const empty = List<Int>()
+  match traverseAnalysis(empty, using: |value| Analysis::Ready(value.toString)) {
+    Analysis::Ready(values) => {
+      if values.size != 0 { throw Error("empty traversal") }
+    }
+    _ => { throw Error("empty traversal must succeed") }
+  }
+}
+
+suite.case("composes ready analysis without evaluating blocked or invalid callbacks") || {
+  runComposition()
+}
+suite.case("traverses analysis in order and stops on first non-ready product") || {
+  runTraversal()
 }
 
 export suite

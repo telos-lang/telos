@@ -7,13 +7,13 @@ Scope: this plan directory only. Baseline: `413156e24ca288496542ebcd0623de5ecb6a
 | Stage | Work | Status |
 |---|---|---|
 | M0 | Inventory, language feature qualification, style rules | initial GitHub source review |
-| M1 | Direct traversal, search, transforms, tests | first seven source modules changed; executable gate open |
-| M2 | Analysis composition and relation algebra | planned |
-| M3 | Typed indexes, ordered dedup, arena abstraction | planned |
+| M1 | Direct traversal, search, transforms, tests | 24 source modules refactored across two traversal batches; executable gate open |
+| M2 | Analysis composition and relation algebra | map/flatMap/traverse and lazy proof aggregation staged |
+| M3 | Typed indexes, ordered dedup, arena abstraction | initial type/row interning and substitution cache indexes staged |
 | M4 | Structural interning keys and storage ownership | planned |
 | M5 | corpus-wide modernization, regression and performance qualification | planned |
 
-Read [collection operations](collection-operations.md), [semantic abstractions](semantic-abstractions.md), [qualification and blockers](verification.md).
+Read [candidate Universe additions](universe/README.md), [collection operations](collection-operations.md), [semantic abstractions](semantic-abstractions.md), [qualification and blockers](verification.md).
 
 ## Rules
 
@@ -33,3 +33,9 @@ Preserve the existing semantic contract in M1; do not combine traversal changes 
 | Total | 76 | 18 |
 
 Counts are line-leading while statements, not AST counts. Seven source modules out of the staged package are covered. The remaining modules and tests require review. This is structural evidence only, not parser or runtime evidence.
+
+## Second traversal and composition batch
+
+17 further source modules: 140 line-leading while statements reduced to 30 in the traversal-only pass (workspace graph/authority, symbol index, signatures, constraints, aliases, hierarchy, substitution and conformance). Follow-up composition, library additions and indexes eliminate additional loops. Some indexed pair traversals, duplicate reporting and fixpoint loops are retained deliberately.
+
+The staged semantic code now depends on three proposed List members (copy, appendAll, findLast); these are source-drafted separately under modernization/universe. Do not claim the package compiles against unchanged Universe. See verification for the promotion order.

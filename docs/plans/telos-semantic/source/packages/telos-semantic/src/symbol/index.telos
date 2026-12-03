@@ -194,13 +194,7 @@ class ModuleIndexer {
   }
 
   pathComponents(_ path: ModulePath) -> List<String> {
-    const result = List<String>()
-    let mut index = 0
-    while index < path.segments.size {
-      result.append(self.tokenText(path.segments.at(index)))
-      index = index + 1
-    }
-    result
+    path.segments.iter.map(|segment| self.tokenText(segment)).toList
   }
 
   relativeBase -> SemanticModulePath {
@@ -239,10 +233,8 @@ class ModuleIndexer {
     }
 
     const suffix = self.pathComponents(path)
-    index = 0
-    while index < suffix.size {
-      components.append(suffix.at(index))
-      index = index + 1
+    for component in suffix {
+      components.append(component)
     }
 
     Some(SemanticModulePath(components))
@@ -328,21 +320,16 @@ class ModuleIndexer {
   }
 
   publication(_ modifiers: List<TokenIndex>) -> DeclarationPublication {
-    let mut index = 0
-    while index < modifiers.size {
-      const token = modifiers.at(index)
+    for token in modifiers {
       if _input.parsed.tokens.at(token).kind === TokenKind::Export {
         return DeclarationPublication::Exported
       }
-      index = index + 1
     }
     DeclarationPublication::Local
   }
 
   conflicts(_ name: String, _ namespaces: List<SymbolNamespace>) -> Bool {
-    let mut i = 0
-    while i < _bindings.size {
-      const binding = _bindings.at(i)
+    for binding in _bindings {
       let mut j = 0
       while j < namespaces.size {
         if binding.name == name and binding.namespace === namespaces.at(j) {
@@ -350,7 +337,6 @@ class ModuleIndexer {
         }
         j = j + 1
       }
-      i = i + 1
     }
     false
   }
@@ -368,11 +354,10 @@ class ModuleIndexer {
           ))
         }
 
-        let mut index = 0
-        while index < namespaces.size {
+        for namespace in namespaces {
           const binding = ScopeBinding(
             name,
-            namespaces.at(index),
+            namespace,
             SymbolTarget::Declaration(head.id),
             BindingOrigin::Declared,
           )
@@ -380,7 +365,6 @@ class ModuleIndexer {
           if head.publication === DeclarationPublication::Exported {
             _exports.append(binding)
           }
-          index = index + 1
         }
       }
       DeclarationName::Anonymous => {}
@@ -582,9 +566,7 @@ class ModuleIndexer {
         then DeclarationRequirement::Required
         else DeclarationRequirement::None
 
-    let mut index = 0
-    while index < members.size {
-      const member = members.at(index)
+    for member in members {
       self.indexMember(
         member,
         owner.id,
@@ -593,7 +575,6 @@ class ModuleIndexer {
         member,
         bindings,
       )
-      index = index + 1
     }
 
     _nestedScopes.append(Scope(
@@ -751,11 +732,8 @@ class ModuleIndexer {
   }
 
   run() -> ModuleIndex {
-    let mut index = 0
-    while index < _input.parsed.root.size {
-      const item = _input.parsed.root.at(index)
+    for item in _input.parsed.root {
       self.indexItem(item, item)
-      index = index + 1
     }
 
     const root = Scope(
@@ -766,10 +744,8 @@ class ModuleIndexer {
     const scopes = List<Scope>()
     scopes.append(root)
 
-    index = 0
-    while index < _nestedScopes.size {
-      scopes.append(_nestedScopes.at(index))
-      index = index + 1
+    for scope in _nestedScopes {
+      scopes.append(scope)
     }
 
     ModuleIndex(

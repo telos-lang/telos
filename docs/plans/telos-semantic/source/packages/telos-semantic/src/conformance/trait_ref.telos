@@ -70,15 +70,7 @@ fn declarationFor(
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
   const declarations = workspace.allDeclarations
-  let mut index = 0
-  while index < declarations.size {
-    const declaration = declarations.at(index)
-    if declaration.id.raw == declarationId.raw {
-      return Some(declaration)
-    }
-    index = index + 1
-  }
-  None
+  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
 }
 
 fn resolveOrigin(
@@ -259,8 +251,7 @@ export fn formTraitRequirement(
       }
 
       const semanticArguments = List<SemanticTypeId>()
-      let mut index = 0
-      while index < arguments.size {
+      for argument in arguments {
         match elaborateType(
           input,
           moduleIndex,
@@ -268,7 +259,7 @@ export fn formTraitRequirement(
           store,
           parameters,
           authority,
-          arguments.at(index),
+          argument,
         ) {
           Analysis::Ready(value) =>
             semanticArguments.append(value)
@@ -277,7 +268,6 @@ export fn formTraitRequirement(
           Analysis::Invalid(diagnostics) =>
             return Analysis::Invalid(diagnostics)
         }
-        index = index + 1
       }
 
       Analysis::Ready(TraitRequirementRef(

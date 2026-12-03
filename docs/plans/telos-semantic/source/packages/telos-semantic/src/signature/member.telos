@@ -56,13 +56,10 @@ export data MemberSignatureAuthority(
 
 impl MemberSignatureAuthority {
   signature(_ declaration: DeclarationId) -> Analysis<MemberSignature> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
+    for entry in self.entries {
       if entry.declaration.raw == declaration.raw {
         return entry.result
       }
-      index = index + 1
     }
 
     Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -75,10 +72,8 @@ impl MemberSignatureAuthority {
     let mut blocked = 0
     let mut invalid = 0
     let mut constraints = 0
-    let mut index = 0
-
-    while index < self.entries.size {
-      match self.entries.at(index).result {
+    for entry in self.entries {
+      match entry.result {
         Analysis::Ready(signature) => {
           ready = ready + 1
           constraints = constraints + signature.constraints.size
@@ -86,7 +81,6 @@ impl MemberSignatureAuthority {
         Analysis::Blocked(_) => blocked = blocked + 1
         Analysis::Invalid(_) => invalid = invalid + 1
       }
-      index = index + 1
     }
 
     MemberSignatureMetrics(
@@ -103,15 +97,7 @@ fn moduleInput(
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
 ) -> Option<ModuleInput> {
-  let mut index = 0
-  while index < workspacePackage.input.source.modules.size {
-    const candidate = workspacePackage.input.source.modules.at(index)
-    if candidate.id.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
 }
 
 fn declarationFor(
@@ -119,36 +105,14 @@ fn declarationFor(
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
   const declarations = workspace.allDeclarations
-  let mut index = 0
-  while index < declarations.size {
-    const declaration = declarations.at(index)
-    if declaration.id.raw == declarationId.raw {
-      return Some(declaration)
-    }
-    index = index + 1
-  }
-  None
+  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
 }
 
 fn visibleTypeParameters(
   _ owner: DeclarationHead,
   _ member: DeclarationHead,
 ) -> List<TypeParameterHead> {
-  const result = List<TypeParameterHead>()
-
-  let mut index = 0
-  while index < owner.typeParameters.size {
-    result.append(owner.typeParameters.at(index))
-    index = index + 1
-  }
-
-  index = 0
-  while index < member.typeParameters.size {
-    result.append(member.typeParameters.at(index))
-    index = index + 1
-  }
-
-  result
+  owner.typeParameters.iter.chain(member.typeParameters.iter).toList
 }
 
 fn formMemberSignature(
@@ -251,13 +215,8 @@ export fn buildMemberSignatureAuthorityWithTypes(
 ) -> MemberSignatureAuthority {
   const entries = List<MemberSignatureEntry>()
 
-  let mut packageIndex = 0
-  while packageIndex < workspace.packages.size {
-    const workspacePackage = workspace.packages.at(packageIndex)
-
-    let mut modulePosition = 0
-    while modulePosition < workspacePackage.index.modules.size {
-      const moduleIndex = workspacePackage.index.modules.at(modulePosition)
+  for workspacePackage in workspace.packages {
+    for moduleIndex in workspacePackage.index.modules {
       const authority = typeElaborationAuthorityFor(
         workspace,
         workspaceAuthority,
@@ -266,9 +225,7 @@ export fn buildMemberSignatureAuthorityWithTypes(
         moduleIndex.moduleId,
       )
 
-      let mut declarationIndex = 0
-      while declarationIndex < moduleIndex.declarations.size {
-        const declaration = moduleIndex.declarations.at(declarationIndex)
+      for declaration in moduleIndex.declarations {
         if declaration.declarationKind === DeclarationKind::Member {
           entries.append(MemberSignatureEntry(
             declaration.id,
@@ -282,13 +239,8 @@ export fn buildMemberSignatureAuthorityWithTypes(
             ),
           ))
         }
-        declarationIndex = declarationIndex + 1
       }
-
-      modulePosition = modulePosition + 1
     }
-
-    packageIndex = packageIndex + 1
   }
 
   MemberSignatureAuthority(entries)

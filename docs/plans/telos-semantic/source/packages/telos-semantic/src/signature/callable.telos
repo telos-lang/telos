@@ -103,10 +103,7 @@ export fn formCallableSignatureBody(
   _ diagnosticSpan: Span,
 ) -> Analysis<CallableSignatureBody> {
   const semanticParameters = List<CallableParameter>()
-  let mut index = 0
-
-  while index < parameters.size {
-    const parameter = parameters.at(index)
+  for parameter in parameters {
     const annotation = match parameter.annotation {
       Some(value) => value
       None => {
@@ -151,7 +148,6 @@ export fn formCallableSignatureBody(
       parameterType,
       rest,
     ))
-    index = index + 1
   }
 
   const resultSyntax = match result {

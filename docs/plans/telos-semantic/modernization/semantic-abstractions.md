@@ -14,4 +14,8 @@ Use nominal Eq/Hash qualification for DeclarationId, ModuleId, ScopeId, Semantic
 
 Separate normalized generation-local structural interning keys from stable external serialization. Use canonical child IDs only within their owning store; keep deterministic ordering and cross-generation fingerprints based on stable structural authority. Hash collision must always fall back to full equality. Preserve union/intersection idempotence, commutativity, flattening, top/bottom elimination, row key uniqueness and label/rest/presence distinctions. Verify immutable key components; do not hash mutable List contents as durable keys. Benchmark deep repeated types, shared DAGs, wide unions/rows and interning hits/misses. StringBuilder can improve serialization independently but is not the interner design.
 
-All APIs in M2–M4 are candidate designs, not new language authority or completed implementation.
+M2 implementation: query/result.telos defines map, flatMap and generic traverseAnalysis; elaborate and substitution consume the traversal and map operations. types/relation.telos uses lazy allRelations and sufficientRelation; the latter returns a blocked fallback rather than manufacturing a refutation. Existing paired positional relation checks remain explicit.
+
+M3 implementation slice: TypeStore has typed IndexedDict indexes for existing canonical string keys; dense lists still own allocation order and key retrieval. Substitution uses a typed query-local IndexedDict instead of parallel lists. These do not yet implement structural interning or general arena infrastructure. Verify key equality/hash, identity ownership, first-hit behavior and metrics before extending.
+
+M4 remains a design, not new language authority or completed implementation.

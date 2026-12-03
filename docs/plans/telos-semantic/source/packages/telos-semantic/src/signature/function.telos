@@ -61,10 +61,8 @@ impl FunctionSignatureAuthority {
     let mut blocked = 0
     let mut invalid = 0
     let mut constraints = 0
-    let mut index = 0
-
-    while index < self.entries.size {
-      match self.entries.at(index).result {
+    for entry in self.entries {
+      match entry.result {
         Analysis::Ready(signature) => {
           ready = ready + 1
           constraints = constraints + signature.constraints.size
@@ -72,7 +70,6 @@ impl FunctionSignatureAuthority {
         Analysis::Blocked(_) => blocked = blocked + 1
         Analysis::Invalid(_) => invalid = invalid + 1
       }
-      index = index + 1
     }
 
     FunctionSignatureMetrics(
@@ -85,13 +82,10 @@ impl FunctionSignatureAuthority {
   }
 
   signature(_ declaration: DeclarationId) -> Analysis<FunctionSignature> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
+    for entry in self.entries {
       if entry.declaration.raw == declaration.raw {
         return entry.result
       }
-      index = index + 1
     }
 
     Analysis::Blocked(
@@ -103,13 +97,11 @@ impl FunctionSignatureAuthority {
 
   readyCount -> Int {
     let mut count = 0
-    let mut index = 0
-    while index < self.entries.size {
-      match self.entries.at(index).result {
+    for entry in self.entries {
+      match entry.result {
         Analysis::Ready(_) => count = count + 1
         _ => {}
       }
-      index = index + 1
     }
     count
   }
@@ -119,15 +111,7 @@ fn moduleInput(
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
 ) -> Option<ModuleInput> {
-  let mut index = 0
-  while index < workspacePackage.input.source.modules.size {
-    const candidate = workspacePackage.input.source.modules.at(index)
-    if candidate.id.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
 }
 
 fn formFunctionSignature(
@@ -207,13 +191,8 @@ export fn buildFunctionSignatureAuthorityWithTypes(
 ) -> FunctionSignatureAuthority {
   const entries = List<FunctionSignatureEntry>()
 
-  let mut packageIndex = 0
-  while packageIndex < workspace.packages.size {
-    const workspacePackage = workspace.packages.at(packageIndex)
-
-    let mut modulePosition = 0
-    while modulePosition < workspacePackage.index.modules.size {
-      const moduleIndex = workspacePackage.index.modules.at(modulePosition)
+  for workspacePackage in workspace.packages {
+    for moduleIndex in workspacePackage.index.modules {
       const authority = typeElaborationAuthorityFor(
         workspace,
         workspaceAuthority,
@@ -222,9 +201,7 @@ export fn buildFunctionSignatureAuthorityWithTypes(
         moduleIndex.moduleId,
       )
 
-      let mut declarationIndex = 0
-      while declarationIndex < moduleIndex.declarations.size {
-        const declaration = moduleIndex.declarations.at(declarationIndex)
+      for declaration in moduleIndex.declarations {
         if declaration.declarationKind === DeclarationKind::Function {
           entries.append(FunctionSignatureEntry(
             declaration.id,
@@ -238,13 +215,8 @@ export fn buildFunctionSignatureAuthorityWithTypes(
             ),
           ))
         }
-        declarationIndex = declarationIndex + 1
       }
-
-      modulePosition = modulePosition + 1
     }
-
-    packageIndex = packageIndex + 1
   }
 
   FunctionSignatureAuthority(entries)

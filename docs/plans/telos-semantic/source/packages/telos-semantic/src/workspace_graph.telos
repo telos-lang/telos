@@ -86,21 +86,17 @@ impl WorkspaceIndex {
   metrics -> WorkspaceIndexMetrics {
     let mut moduleCount = 0
     let mut declarationCount = 0
-    let mut packageIndex = 0
-    while packageIndex < self.packages.size {
-      const index = self.packages.at(packageIndex).index
+    for workspacePackage in self.packages {
+      const index = workspacePackage.index
       moduleCount = moduleCount + index.modules.size
       declarationCount = declarationCount + index.declarations.size
-      packageIndex = packageIndex + 1
     }
 
     let mut externalBindingCount = 0
-    let mut bindingIndex = 0
-    while bindingIndex < self.externalBindings.size {
+    for moduleBindings in self.externalBindings {
       externalBindingCount =
         externalBindingCount +
-        self.externalBindings.at(bindingIndex).bindings.size
-      bindingIndex = bindingIndex + 1
+        moduleBindings.bindings.size
     }
 
     WorkspaceIndexMetrics(
@@ -113,61 +109,34 @@ impl WorkspaceIndex {
   }
 
   allDeclarations -> List<DeclarationHead> {
-    const result = List<DeclarationHead>()
-    let mut packageIndex = 0
-    while packageIndex < self.packages.size {
-      const declarations = self.packages.at(packageIndex).index.declarations
-      let mut declarationIndex = 0
-      while declarationIndex < declarations.size {
-        result.append(declarations.at(declarationIndex))
-        declarationIndex = declarationIndex + 1
-      }
-      packageIndex = packageIndex + 1
-    }
-    result
+    self.packages.iter.flatMap(|workspacePackage| workspacePackage.index.declarations).toList
   }
 
   bindingsFor(
     _ packageId: PackageId,
     _ moduleId: ModuleId,
   ) -> List<ScopeBinding> {
-    let mut index = 0
-    while index < self.externalBindings.size {
-      const candidate = self.externalBindings.at(index)
+    for candidate in self.externalBindings {
       if candidate.packageId.raw == packageId.raw and
         candidate.moduleId.raw == moduleId.raw {
         return candidate.bindings
       }
-      index = index + 1
     }
     []
   }
 
   packageIndex(_ packageId: PackageId) -> Option<WorkspacePackageIndex> {
-    let mut index = 0
-    while index < self.packages.size {
-      const candidate = self.packages.at(index)
-      if candidate.index.packageId.raw == packageId.raw {
-        return Some(candidate)
-      }
-      index = index + 1
-    }
-    None
+    self.packages.find(where: |candidate| candidate.index.packageId.raw == packageId.raw)
   }
 
   packageForModule(_ moduleId: ModuleId) -> Option<WorkspacePackageIndex> {
-    let mut packageIndex = 0
-    while packageIndex < self.packages.size {
-      const workspacePackage = self.packages.at(packageIndex)
-      let mut moduleIndex = 0
-      while moduleIndex < workspacePackage.index.modules.size {
-        if workspacePackage.index.modules.at(moduleIndex).moduleId.raw ==
+    for workspacePackage in self.packages {
+      for module in workspacePackage.index.modules {
+        if module.moduleId.raw ==
           moduleId.raw {
           return Some(workspacePackage)
         }
-        moduleIndex = moduleIndex + 1
       }
-      packageIndex = packageIndex + 1
     }
     None
   }
@@ -179,15 +148,7 @@ impl WorkspaceIndex {
     match self.packageIndex(packageId) {
       None => None
       Some(workspacePackage) => {
-        let mut index = 0
-        while index < workspacePackage.index.modules.size {
-          const candidate = workspacePackage.index.modules.at(index)
-          if candidate.moduleId.raw == moduleId.raw {
-            return Some(candidate)
-          }
-          index = index + 1
-        }
-        None
+        workspacePackage.index.modules.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
       }
     }
   }
@@ -199,15 +160,7 @@ impl WorkspaceIndex {
     match self.packageIndex(packageId) {
       None => None
       Some(workspacePackage) => {
-        let mut index = 0
-        while index < workspacePackage.input.source.modules.size {
-          const candidate = workspacePackage.input.source.modules.at(index)
-          if candidate.id.raw == moduleId.raw {
-            return Some(candidate)
-          }
-          index = index + 1
-        }
-        None
+        workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
       }
     }
   }
@@ -244,16 +197,13 @@ fn orderedPackages(
   _ source: List<WorkspacePackageInput>,
 ) -> List<WorkspacePackageInput> {
   const result = List<WorkspacePackageInput>()
-  let mut index = 0
-  while index < source.size {
-    const candidate = source.at(index)
+  for candidate in source {
     let mut insertion = 0
     while insertion < result.size and
       not packageLess(candidate, result.at(insertion)) {
       insertion = insertion + 1
     }
     result.insert(candidate, at: insertion)
-    index = index + 1
   }
   result
 }
@@ -262,29 +212,13 @@ fn packageForId(
   _ packages: List<WorkspacePackageIndex>,
   _ packageId: PackageId,
 ) -> Option<WorkspacePackageIndex> {
-  let mut index = 0
-  while index < packages.size {
-    const candidate = packages.at(index)
-    if candidate.index.packageId.raw == packageId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  packages.find(where: |candidate| candidate.index.packageId.raw == packageId.raw)
 }
 
 fn universePackage(
   _ packages: List<WorkspacePackageIndex>,
 ) -> Option<WorkspacePackageIndex> {
-  let mut index = 0
-  while index < packages.size {
-    const candidate = packages.at(index)
-    if candidate.input.packageKind === WorkspacePackageKind::Universe {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  packages.find(where: |candidate| candidate.input.packageKind === WorkspacePackageKind::Universe)
 }
 
 fn dependencyTarget(
@@ -295,60 +229,28 @@ fn dependencyTarget(
     return Some(importer.index.packageId)
   }
 
-  let mut index = 0
-  while index < importer.input.dependencies.size {
-    const dependency = importer.input.dependencies.at(index)
-    if dependency.alias == root {
-      return Some(dependency.target)
-    }
-    index = index + 1
-  }
-  None
+  importer.input.dependencies.find(where: |dependency| dependency.alias == root).map(|dependency| dependency.target)
 }
 
 fn moduleInputForId(
   _ input: PackageInput,
   _ moduleId: ModuleId,
 ) -> Option<ModuleInput> {
-  let mut index = 0
-  while index < input.modules.size {
-    const candidate = input.modules.at(index)
-    if candidate.id.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  input.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
 }
 
 fn moduleForPath(
   _ workspacePackage: WorkspacePackageIndex,
   _ path: SemanticModulePath,
 ) -> Option<ModuleIndex> {
-  let mut index = 0
-  while index < workspacePackage.index.modules.size {
-    const candidate = workspacePackage.index.modules.at(index)
-    if candidate.path.display == path.display {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  workspacePackage.index.modules.find(where: |candidate| candidate.path.display == path.display)
 }
 
 fn surfaceForModule(
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
 ) -> Option<ModuleSurface> {
-  let mut index = 0
-  while index < workspacePackage.index.surfaces.size {
-    const candidate = workspacePackage.index.surfaces.at(index)
-    if candidate.moduleId.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  workspacePackage.index.surfaces.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
 }
 
 fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
@@ -357,13 +259,7 @@ fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
 }
 
 fn tailPath(_ written: SemanticModulePath) -> SemanticModulePath {
-  const components = List<String>()
-  let mut index = 1
-  while index < written.components.size {
-    components.append(written.components.at(index))
-    index = index + 1
-  }
-  SemanticModulePath(components)
+  SemanticModulePath(written.components.iter.skip(1).toList)
 }
 
 fn targetPackageForWrittenRoot(
@@ -390,15 +286,7 @@ fn directiveForSource(
   _ moduleIndex: ModuleIndex,
   _ source: ItemId,
 ) -> Option<ModuleDirective> {
-  let mut index = 0
-  while index < moduleIndex.directives.size {
-    const use = moduleIndex.directives.at(index)
-    if use.source.raw == source.raw {
-      return Some(use.directive)
-    }
-    index = index + 1
-  }
-  None
+  moduleIndex.directives.find(where: |use| use.source.raw == source.raw).map(|use| use.directive)
 }
 
 fn appendSelection(
@@ -427,9 +315,7 @@ fn appendSelection(
   }
 
   let mut matched = false
-  let mut index = 0
-  while index < surface.bindings.size {
-    const exported = surface.bindings.at(index)
+  for exported in surface.bindings {
     if exported.name == sourceName {
       bindings.append(ScopeBinding(
         localName,
@@ -439,7 +325,6 @@ fn appendSelection(
       ))
       matched = true
     }
-    index = index + 1
   }
 
   if not matched {
@@ -526,18 +411,16 @@ fn externalBindingsForModule(
                       dependency.source,
                     ) {
                       Some(ModuleDirective::SelectiveImport(_, selections)) => {
-                        let mut selectionIndex = 0
-                        while selectionIndex < selections.size {
+                        for selection in selections {
                           appendSelection(
                             sourceInput,
                             moduleIndex,
                             targetModule,
                             surface,
-                            selections.at(selectionIndex),
+                            selection,
                             bindings,
                             diagnostics,
                           )
-                          selectionIndex = selectionIndex + 1
                         }
                       }
 
@@ -705,15 +588,13 @@ export fn indexWorkspace(
   index = 0
   while index < packages.size {
     const workspacePackage = packages.at(index)
-    let mut moduleIndex = 0
-    while moduleIndex < workspacePackage.index.modules.size {
+    for module in workspacePackage.index.modules {
       externalBindings.append(externalBindingsForModule(
         workspacePackage,
-        workspacePackage.index.modules.at(moduleIndex),
+        module,
         packages,
         diagnostics,
       ))
-      moduleIndex = moduleIndex + 1
     }
     index = index + 1
   }

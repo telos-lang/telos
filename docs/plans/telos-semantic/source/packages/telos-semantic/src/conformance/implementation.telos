@@ -69,13 +69,10 @@ impl ImplementationConformanceAuthority {
   candidate(
     _ declaration: DeclarationId,
   ) -> Analysis<ImplementationConformance> {
-    let mut index = 0
-    while index < self.entries.size {
-      const entry = self.entries.at(index)
+    for entry in self.entries {
       if entry.declaration.raw == declaration.raw {
         return entry.result
       }
-      index = index + 1
     }
 
     Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -89,10 +86,8 @@ impl ImplementationConformanceAuthority {
     let mut invalid = 0
     let mut requirements = 0
     let mut constraints = 0
-    let mut index = 0
-
-    while index < self.entries.size {
-      match self.entries.at(index).result {
+    for entry in self.entries {
+      match entry.result {
         Analysis::Ready(candidate) => {
           ready = ready + 1
           requirements = requirements + candidate.requirements.size
@@ -101,7 +96,6 @@ impl ImplementationConformanceAuthority {
         Analysis::Blocked(_) => blocked = blocked + 1
         Analysis::Invalid(_) => invalid = invalid + 1
       }
-      index = index + 1
     }
 
     ImplementationConformanceMetrics(
@@ -118,28 +112,14 @@ impl ImplementationConformanceAuthority {
 fn parameterIds(
   _ declaration: DeclarationHead,
 ) -> List<TypeParameterId> {
-  const result = List<TypeParameterId>()
-  let mut index = 0
-  while index < declaration.typeParameters.size {
-    result.append(declaration.typeParameters.at(index).id)
-    index = index + 1
-  }
-  result
+  declaration.typeParameters.iter.map(|parameter| parameter.id).toList
 }
 
 fn moduleInput(
   _ workspacePackage: WorkspacePackageIndex,
   _ moduleId: ModuleId,
 ) -> Option<ModuleInput> {
-  let mut index = 0
-  while index < workspacePackage.input.source.modules.size {
-    const candidate = workspacePackage.input.source.modules.at(index)
-    if candidate.id.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
 }
 
 fn formCandidate(
@@ -204,8 +184,7 @@ fn formCandidate(
   }
 
   const requirements = List<TraitRequirementRef>()
-  let mut index = 0
-  while index < syntax.requirements.size {
+  for requirement in syntax.requirements {
     match formTraitRequirement(
       workspace,
       input,
@@ -215,13 +194,12 @@ fn formCandidate(
       store,
       declaration.typeParameters,
       authority,
-      syntax.requirements.at(index),
+      requirement,
     ) {
       Analysis::Ready(value) => requirements.append(value)
       Analysis::Blocked(reason) => return Analysis::Blocked(reason)
       Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
     }
-    index = index + 1
   }
 
   Analysis::Ready(ImplementationConformance(
@@ -241,17 +219,9 @@ export fn buildImplementationConformanceAuthorityWithTypes(
 ) -> ImplementationConformanceAuthority {
   const entries = List<ImplementationConformanceEntry>()
 
-  let mut packageIndex = 0
-  while packageIndex < workspace.packages.size {
-    const workspacePackage = workspace.packages.at(packageIndex)
-
-    let mut modulePosition = 0
-    while modulePosition < workspacePackage.index.modules.size {
-      const moduleIndex = workspacePackage.index.modules.at(modulePosition)
-
-      let mut declarationIndex = 0
-      while declarationIndex < moduleIndex.declarations.size {
-        const declaration = moduleIndex.declarations.at(declarationIndex)
+  for workspacePackage in workspace.packages {
+    for moduleIndex in workspacePackage.index.modules {
+      for declaration in moduleIndex.declarations {
         if declaration.declarationKind === DeclarationKind::Implementation {
           entries.append(ImplementationConformanceEntry(
             declaration.id,
@@ -266,13 +236,8 @@ export fn buildImplementationConformanceAuthorityWithTypes(
             ),
           ))
         }
-        declarationIndex = declarationIndex + 1
       }
-
-      modulePosition = modulePosition + 1
     }
-
-    packageIndex = packageIndex + 1
   }
 
   ImplementationConformanceAuthority(entries)

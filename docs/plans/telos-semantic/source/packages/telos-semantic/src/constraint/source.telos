@@ -43,16 +43,13 @@ export fn constraintSources(
   _ constraints: List<ConstraintSyntax>,
 ) -> List<ConstraintObligationSource> {
   const result = List<ConstraintObligationSource>()
-  let mut index = 0
-  while index < constraints.size {
-    const constraint = constraints.at(index)
+  for constraint in constraints {
     result.append(ConstraintObligationSource(
       constraint.subject,
       relationKind(constraint.relation),
       constraint.terms,
       constraint.span,
     ))
-    index = index + 1
   }
   result
 }
