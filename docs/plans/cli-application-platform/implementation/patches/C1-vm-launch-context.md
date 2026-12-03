@@ -91,3 +91,52 @@ Vec<String>, std::env::args inside VM, JSON in host_variables, global static arg
 ## Exit criteria
 
 One reusable per-VM launch-context API exists, all VM constructors initialize it, exact Unix backing tests pass, and telos-core has no dependency on packages/cli.
+
+
+## C1 revision clarification — concrete API
+
+Recommended concrete first representation:
+
+~~~rust
+use std::ffi::OsString;
+
+#[derive(Clone, Debug, Default)]
+pub struct ProgramLaunchContext {
+    args: Box<[OsString]>,
+}
+
+impl ProgramLaunchContext {
+    pub fn new(args: impl IntoIterator<Item = OsString>) -> Self {
+        Self { args: args.into_iter().collect::<Vec<_>>().into_boxed_slice() }
+    }
+
+    pub fn args(&self) -> &[OsString] {
+        &self.args
+    }
+}
+~~~
+
+A private `Vec<OsString>` is acceptable if it reduces churn; the contract is immutable replacement plus borrowed reads.
+
+Add `telos-core/src/vm/launch_context.rs`, then re-export the public construction type from `vm/mod.rs`:
+
+~~~rust
+mod launch_context;
+pub use launch_context::ProgramLaunchContext;
+~~~
+
+Add `pub(crate) launch_context: ProgramLaunchContext` to `VM` and initialize it exactly once in `VM::new_kernel_with_output` in `vm/bootstrap.rs` with `ProgramLaunchContext::default()`.
+
+Recommended VM API:
+
+~~~rust
+pub fn set_launch_context(&mut self, context: ProgramLaunchContext) {
+    self.launch_context = context;
+}
+
+pub(crate) fn program_args(&self) -> &[OsString] {
+    self.launch_context.args()
+}
+~~~
+
+Do not clone the backing vector for native reads. C2 may copy individual host values only to release the immutable borrow before mutating the guest heap.

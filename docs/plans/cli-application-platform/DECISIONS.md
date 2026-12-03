@@ -97,3 +97,67 @@ Manual typed CLI applications must run correctly before derivation and tooling b
 ## D20 — one canonical transport API
 
 telos-cli, Archon, tests, and future embedders must install program argv through one telos-core API rather than reaching into VM internals or duplicating encoding.
+
+
+## D21 — overloaded `decode(...)` is the preferred C0 repair
+
+The package root already imports and exports `decode(...)`, and `decoder.telos` defines the overloaded family. C0 should therefore normalize `builder.telos`, tests, and docs to the overloaded name.
+
+Only actual compiler evidence that the root overload import/export cannot resolve is sufficient reason to reverse direction and rename the implementations to `decode2...decode8`.
+
+## D22 — launch context stores host-native `OsString` values
+
+Recommended concrete first representation:
+
+~~~rust
+pub struct ProgramLaunchContext {
+    args: Box<[std::ffi::OsString]>,
+}
+~~~
+
+A private `Vec<OsString>` is also valid, but the API is immutable-by-contract: construction replaces the whole argument vector and readers borrow a slice.
+
+The type is public from `telos_core::vm` because host drivers construct it; its backing fields remain private.
+
+## D23 — Rust's internal `OsString` encoding is not a Telos ABI
+
+`OsString` is the correct host-preserving storage type. It is not itself the language specification for `System.argsBytes`.
+
+Unix exact projection may use `OsStrExt::as_bytes()`. Windows requires an explicitly ratified representation for the wide argument vector. No code may claim losslessness by applying `to_string_lossy()` or by depending on undocumented Rust internal encoding.
+
+## D24 — valid process exit is not a `VmDriveError` failure
+
+The current `VmDriveError` variants are failure classifications: guest, resource, and fatal. A valid requested process exit is a successful control termination.
+
+C6 must introduce or generalize an execution-termination plane so the process owner can distinguish:
+
+~~~text
+normal completion
+requested exit(status)
+drive failure
+~~~
+
+The mechanism must be non-catchable by `Block.on` and must not reuse `RuntimeError::Raise` / `Transfer::Raise`. The still-proposed process decision must be clarified so the VM performs shutdown and returns control to its embedder; only a process-owning host maps the result to an OS exit status.
+
+## D25 — `CLI_SCHEMA` uses an explicit section/capability pair
+
+If C8 is approved, use:
+
+~~~text
+SectionKind::CliSchema
+TAG_CLI_SCHEMA = 12
+name = "CLI_SCHEMA"
+TeloscCapabilities::CLI_SCHEMA = 1 << 8
+~~~
+
+Container validation is symmetric: capability implies section; section implies capability. The codec gets a section-local `CliSchemaLimitsV1` and participates in the existing shared `AllocationBudget`.
+
+## D26 — C2, C3, and C4 are parallel siblings after C1
+
+The canonical dependency graph is:
+
+~~~text
+C0 -> C1 -> { C2, C3, C4 } -> C5 -> C6
+~~~
+
+C2 owns guest projection, while C3/C4 own independent host transports. C5 is the join point that proves all three compose.

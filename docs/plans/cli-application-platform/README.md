@@ -4,7 +4,7 @@ Status: repository-grounded architecture and implementation workspace for making
 
 Branch: feat/const-data  
 Initial plan commit: 101106a3cfcef7a262f364a8bb674a501611ae40  
-Latest revalidation baseline for this revision: 3f210ffd76401c35e1b8e3635461a210cabba6e1
+Latest source revalidation baseline for this revision: c4a9498eea37fbfab478afa6788c94e05dc7827f
 
 ## Mission
 
@@ -93,34 +93,38 @@ These should be stabilized and extended, not replaced by a Rust application pars
 C0 package truth
  |
  v
-C1 launch-context argv
+C1 per-VM launch context
  |
- v
-C2 guest System argv
- |
- +--> C3 telos run
- |
- +--> C4 archon run
-         |
-         v
-       C5 typed CLI end-to-end
-         |
-         v
-       C6 process exit
-         |
-         +--> C7 derivation authority + data derivation
-         |
-         +--> C8 derived subcommands + CLI_SCHEMA artifact
-         |
-         +--> C9 checked @command execution
-         |
-         +--> C10 package ergonomics
+ +----------------+----------------+
+ |                |                |
+ v                v                v
+C2 System argv   C3 telos run     C4 archon run
+ |                |                |
+ +----------------+----------------+
                   |
                   v
-                 C11 tooling
+                C5 typed CLI end-to-end
+                  |
+                  v
+                C6 process exit/status
+                  |
+        +---------+---------+----------------+
+        |                   |                |
+        v                   v                v
+ C7 derivation         C9 command       C10 package
+        |              execution        ergonomics
+        v                                  |
+ C8 CLI_SCHEMA ----------------------------+
+        |
+        v
+ C11 static tooling
 ~~~
 
-C7-C11 must not block C0-C6. The first production milestone is a manually constructed typed CLI that can actually receive process argv and return correct process status.
+C2, C3, and C4 are sibling patches after C1: they may be implemented in parallel, while C5 requires all three. C7-C11 must not block C0-C6. The first production milestone is a manually constructed typed CLI that can actually receive process argv and return correct process status.
+
+### Baseline versus plan HEAD
+
+The "source revalidation baseline" is the commit whose source contracts were audited. It is intentionally distinct from the later commit that contains this documentation revision. Every implementation session must re-read the live branch before editing; a newer unrelated HEAD does not invalidate the plan if the relevant source blobs are unchanged, but the implementer must prove that rather than assuming it.
 
 ## Reading order
 
@@ -128,16 +132,18 @@ C7-C11 must not block C0-C6. The first production milestone is a manually constr
 2. DECISIONS.md
 3. QUESTIONS.md
 4. analysis/revalidation-2026-12-03.md
-5. analysis/current-state.md
-6. analysis/source-map.md
-7. architecture/end-to-end.md
-8. architecture/contracts.md
-9. architecture/feature-roadmap.md
-10. implementation/README.md
-11. implementation/patches/C0 through C11
-12. checkpoints/README.md
-13. verification/README.md
-14. verification/traceability.md
+5. analysis/inconsistency-audit-2026-12-03.md
+6. analysis/current-state.md
+7. analysis/source-map.md
+8. architecture/end-to-end.md
+9. architecture/contracts.md
+10. architecture/feature-roadmap.md
+11. implementation/IMPLEMENTER-HANDOFF.md
+12. implementation/README.md
+13. implementation/patches/C0 through C11
+14. checkpoints/README.md
+15. verification/README.md
+16. verification/traceability.md
 
 ## Authority boundary
 

@@ -44,15 +44,13 @@ Cli<T>.parse accepts an explicit argument list. This makes parsing deterministic
 
 packages/cli/Archon.toml declares tests/runtime/src, but current test source is directly under packages/cli/tests and tests/runtime/src does not exist.
 
-This makes manifest reconciliation a first-order verification task.
+The authoritative package-model specification says the `[tests]` path defaults to `tests`. The preferred C0 repair is therefore to remove the stale `path = "tests/runtime/src"` override (or explicitly set `path = "tests"`); moving the existing tests is unnecessary.
 
 ### 2.2 decoder naming
 
 builder.telos imports and calls decode2 through decode8. decoder tests import decode3. Package docs describe decode2…decode8.
 
-decoder.telos, however, declares a family of overloaded export fn decode functions.
-
-This must be resolved by compile evidence and a single public API.
+`decoder.telos`, however, declares overloaded `export fn decode` functions, and `packages/cli/src/.telos` explicitly imports/exports `decode(...)`. That root export is strong evidence of the intended public surface. C0 should normalize builder/tests/docs to overloaded `decode`, falling back to numbered names only if an executed compiler probe proves the overload surface cannot resolve.
 
 ### 2.3 semantic-analysis budget risk
 
@@ -77,7 +75,7 @@ telos-cli is a separate Rust command-line program using clap. This is appropriat
 
 The relevant integration already exists structurally:
 
-- telos-cli/src/cli.rs::RunArgs includes a trailing program_args Vec<String> with last=true.
+- `telos-cli/src/lib.rs::execute` already receives `IntoIterator<Item = OsString>`, but `telos-cli/src/cli.rs::RunArgs` narrows the trailing `program_args` to `Vec<String>` with `last=true`.
 - telos-cli/src/input.rs::run_package explicitly rejects a non-empty program_args vector with a usage error.
 
 Therefore the host syntax boundary is partly implemented:
@@ -125,13 +123,30 @@ System.argsBytes  -> List<Bytes>
 
 with lossy/exact semantics. Because that decision remains proposed, implementation must coordinate with decision ratification rather than treating this plan as normative authority.
 
-## 6. Process exit
+## 6. Process exit and the existing VM control planes
 
 A CLI library can parse and render usage, but a real CLI application also needs to determine process status.
 
-The intended System.exit surface belongs to the general process runtime. CLI should consume it, not implement a fake exit mechanism.
+The runtime already has two important control classifications:
 
-End-to-end CLI readiness therefore requires both argv and exit.
+~~~rust
+pub enum VmDriveError {
+    Guest(PhError),
+    Resource(VmResourceTermination),
+    Fatal(FatalVmFault),
+}
+
+pub enum Transfer {
+    Returned(Value),
+    Raise(PhError),
+    NonLocalReturn { ... },
+    OperatorDecline { ... },
+}
+~~~
+
+A valid `System.exit(2)` is not an ordinary catchable raise, not host resource exhaustion, and not a fatal VM fault. C6 must therefore define a non-catchable execution-termination path and thread it through `LoadedPackageArtifact::install_into`, whose current result is `VmDriveResult<()>`.
+
+The proposed process record already requires `0..255` validation, reactor shutdown, resource-table drain, and leak reporting. The runtime already has `Reactor::shutdown` and `ResourceTable::drain`; implementation should compose these existing owners. The proposal must be clarified for embedding: the VM returns requested exit to the process-owning host rather than directly calling `std::process::exit`.
 
 ## 7. ATTR001 boundary
 
@@ -179,3 +194,36 @@ exit semantics
 ~~~
 
 Derivation, registered-command execution and static tooling then layer on top.
+
+
+## 10. Concrete native construction precedents
+
+C2 does not need new collection machinery. Current runtime primitives already establish the allocation pattern:
+
+~~~text
+String     -> VM::alloc_string_value / Heap::alloc_string
+List       -> Heap::alloc_list(Vec<Value>)
+Bytes      -> Heap::alloc_bytes(BytesObject::from_vec(Vec<u8>))
+~~~
+
+`System.leakReport` is a direct `List<String>` construction precedent. `primitive/bytes.rs` is the direct `BytesObject::from_vec` precedent.
+
+The native descriptor macro also accepts generic return spellings such as `returns = "List<Symbol>"`, so C2 can declare exact descriptor types `List<String>` and `List<Bytes>` rather than an untyped `List`.
+
+## 11. Artifact integration facts
+
+The current artifact section registry ends with `TEST_ENTRIES = 11`. Container parsing explicitly matches schema versions for every known section, and header capabilities are checked against required sections.
+
+If C8's dedicated static schema is approved, implementation must update at least:
+
+~~~text
+telos-compiler-artifact/src/section.rs
+telos-compiler-artifact/src/header.rs
+telos-compiler-artifact/src/container.rs
+telos-compiler-artifact/src/lib.rs
+new telos-compiler-artifact/src/cli_schema.rs
+telos-core/src/modules/package_artifact.rs
+relevant canonical-artifact emission if canonical artifacts can carry the product
+~~~
+
+The recommended new section is tag 12 with a new capability bit 1 << 8 and section-local decode limits.

@@ -1,5 +1,7 @@
 # Implementation plan
 
+Start a fresh implementation session with [IMPLEMENTER-HANDOFF.md](IMPLEMENTER-HANDOFF.md), then open the active patch document below.
+
 Each checkpoint has a patch-grade document with exact source targets, ordered edits, invariants, forbidden shortcuts, tests, and exit criteria.
 
 | Patch | Document | Purpose |
@@ -31,3 +33,25 @@ After each patch:
 4. do not mark a checkpoint complete from source inspection alone.
 
 The next implementer should work C0 only unless C0 has landed by then.
+
+
+## Canonical dependency graph
+
+The authoritative ordering is:
+
+~~~text
+C0 -> C1 -> { C2, C3, C4 } -> C5 -> C6
+~~~
+
+C2/C3/C4 are sibling patches and may be implemented in parallel. C5 requires all three. C7-C11 layer on top and must not block the manual CLI path.
+
+## Source-fact discipline
+
+Patch documents use four authority levels:
+
+1. **source fact** — verified in the revalidation baseline;
+2. **accepted specification** — normative repository contract;
+3. **plan recommendation** — preferred implementation direction;
+4. **open decision** — must be resolved before implementation can claim completion.
+
+Implementers must not silently promote levels 3 or 4 into level 1 or 2.

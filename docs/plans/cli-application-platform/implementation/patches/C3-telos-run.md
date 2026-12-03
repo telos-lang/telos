@@ -79,3 +79,40 @@ No Vec<String> lossy transport, host-variable serialization, host validation of 
 ## Exit criteria
 
 The driver preserves native argv, accepts non-empty guest tails, sets launch context before guest code, and delimiter/runtime integration tests pass.
+
+
+## C3 revision clarification — exact host boundary
+
+`telos-cli::execute` already receives `IntoIterator<Item = OsString>`. The lossy step exists specifically in `RunArgs.program_args: Vec<String>`. Replace only that opaque guest tail:
+
+~~~rust
+use std::ffi::OsString;
+
+#[arg(last = true, value_name = "ARGS")]
+pub program_args: Vec<OsString>,
+~~~
+
+After VM creation and before `loaded.install_into(&mut vm)`:
+
+~~~rust
+vm.set_launch_context(
+    telos_core::vm::ProgramLaunchContext::new(
+        args.program_args.iter().cloned()
+    )
+);
+~~~
+
+The host must not inspect, normalize, split, or validate any element after clap has assigned it to the `last = true` tail.
+
+### Parser-level tests
+
+Test the clap boundary directly with `OsString` inputs in addition to end-to-end subprocess tests:
+
+~~~text
+telos run A --universe U                     -> []
+telos run A --universe U --                  -> []
+telos run A --universe U -- --port 8080      -> ["--port", "8080"]
+telos run A --universe U -- --help           -> ["--help"]
+~~~
+
+On Unix, construct an invalid-UTF-8 `OsString` in-process and prove it survives the clap tail unchanged. This test belongs here even before C2 projects it into guest Bytes.

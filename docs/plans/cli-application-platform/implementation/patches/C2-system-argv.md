@@ -72,3 +72,73 @@ No std::env::args in the primitive, no host-variable serialization, no premature
 ## Exit criteria
 
 System source and native descriptors agree, both bootstrap paths work, text/exact projections pass platform tests, and runtime remains independent of packages/cli.
+
+
+## C2 revision clarification — exact current implementation mechanisms
+
+This section supersedes generic helper names used earlier in this document.
+
+### Universe declaration
+
+The current `System` owner is `packages/universe/src/system.telos`. Import Bytes explicitly:
+
+~~~telos
+from universe.collections.bytes import Bytes
+~~~
+
+Add class-side source declarations:
+
+~~~telos
+native Self.args -> List<String>
+native Self.argsBytes -> List<Bytes>
+~~~
+
+### Native descriptors
+
+The current native macro accepts generic return strings, so use exact descriptors:
+
+~~~rust
+#[telos_native_macros::primitive(
+    System,
+    "args",
+    params = [],
+    returns = "List<String>",
+    types = "() -> List<String>",
+    side = class
+)]
+~~~
+
+and:
+
+~~~rust
+#[telos_native_macros::primitive(
+    System,
+    "argsBytes",
+    params = [],
+    returns = "List<Bytes>",
+    types = "() -> List<Bytes>",
+    side = class
+)]
+~~~
+
+### Existing allocation owners
+
+No new collection bridge is needed. Current primitives already use:
+
+~~~text
+String -> VM::alloc_string_value / Heap::alloc_string
+List   -> Heap::alloc_list(Vec<Value>)
+Bytes  -> Heap::alloc_bytes(BytesObject::from_vec(Vec<u8>))
+~~~
+
+`System.leakReport` is the direct `List<String>` precedent. `primitive/bytes.rs` is the direct `BytesObject::from_vec` precedent.
+
+For `args`, first collect lossy Rust Strings from `vm.program_args()` so the immutable VM borrow ends, then allocate guest Strings and the List. For Unix `argsBytes`, first copy each `OsStrExt::as_bytes()` slice to owned `Vec<u8>`, then allocate Bytes and the List. Never hold a launch-context borrow while mutating the heap.
+
+### Windows gate
+
+`OsString` is host-preserving storage, not a Telos byte ABI. Do not implement Windows exactness with `to_string_lossy().into_bytes()` or by relying on undocumented Rust internal encoding. C2 is cross-platform complete only after the process contract specifies the wide-argv-to-Bytes representation.
+
+### Descriptor verification
+
+The primitive macro should publish through the distributed registry automatically. Verify source/native selector agreement and native-floor census; do not add a legacy manual install row.

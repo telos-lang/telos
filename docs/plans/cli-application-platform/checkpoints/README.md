@@ -43,3 +43,26 @@ shell -> host driver -> VM -> System.args -> packages/cli -> typed T
 ## Static tooling rule
 
 C8/C11 tests must include a source-denied or no-initialization path. Static CLI tooling is not complete if it only works by executing the program.
+
+
+## Canonical dependency DAG
+
+Checkpoint numbers are identifiers, not a required serial execution order.
+
+~~~text
+C0 -> C1 -> C2 --\\
+          \\-> C3 ----> C5 -> C6
+           \\> C4 --/
+~~~
+
+After C1, C2, C3, and C4 may proceed in parallel. C5 is the integration join point.
+
+### Decision gates
+
+- **Before C2:** the process TDR must define the exact platform projection for `argsBytes`.
+- **Before C6:** the process TDR must be clarified for embedding-safe requested exit and `ensure` semantics.
+- **Before C7:** nominal derivation authority for a package-owned trait must be accepted.
+- **Before C8:** the `CLI_SCHEMA` wire contract/capability must be approved.
+- **Before C9:** the general ATTR001 registration-identity-to-callable bridge must exist.
+
+A checkpoint blocked on one of these decisions must not be completed by locally inventing semantics.

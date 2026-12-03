@@ -144,3 +144,75 @@ Also assert stdout/stderr placement and absence of duplicate diagnostics.
 ## Exit criteria
 
 The VM remains embedding-safe, requested status survives every run layer, shutdown semantics are honored, and subprocess tests prove exact status propagation through both telos and Archon.
+
+
+## C6 revision clarification — grounded in the current VM control model
+
+This section supersedes any reading of the earlier conceptual `ProgramTermination` example as an existing type.
+
+Current source has:
+
+~~~rust
+pub enum VmDriveError {
+    Guest(PhError),
+    Resource(VmResourceTermination),
+    Fatal(FatalVmFault),
+}
+
+pub enum Transfer {
+    Returned(Value),
+    Raise(PhError),
+    NonLocalReturn { /* ... */ },
+    OperatorDecline { /* ... */ },
+}
+~~~
+
+`VmDriveError` is documented as the host-facing **failure** plane. `Transfer::Raise` participates in guest catch/ensure behavior. A valid requested exit belongs to neither.
+
+### Required design target
+
+At the executable boundary the semantic shape must be equivalent to:
+
+~~~rust
+pub enum VmExecutionOutcome<T> {
+    Completed(T),
+    Exit(VmExitStatus),
+}
+
+pub type VmExecutionResult<T> =
+    Result<VmExecutionOutcome<T>, VmDriveError>;
+~~~
+
+These names are recommendations, not current APIs. The internal unwinding carrier may differ, but by the public executable boundary requested exit must be non-error and non-catchable.
+
+### Exact boundary that must change
+
+`LoadedPackageArtifact::install_into(&mut VM)` currently returns `VmDriveResult<()>`. That API cannot represent a successful requested exit. C6 must either change it to the new execution-result shape or add a process-execution wrapper that preserves requested exit without flattening it into `VmDriveError`.
+
+Archon's current `ProgramFailure::{Load, Drive}` should continue to classify failures; do not add `Exit` as a failure merely because the old function returns `Result<(), ProgramFailure>`.
+
+### Existing shutdown owners
+
+Reuse:
+
+~~~text
+telos-core/src/reactor/mod.rs        Reactor::shutdown
+telos-core/src/resource.rs           ResourceTable::drain / leaks_detail
+telos-core/src/primitive/resource.rs leak-report presentation precedent
+~~~
+
+The proposed process record already requires integral `0..255`, reactor shutdown, resource drain, and leak reporting. Amend it to clarify embedding: the VM returns requested status to its process-owning host; it does not call `std::process::exit` itself.
+
+### Control-flow question that remains open
+
+The proposal does not specify whether language-level `ensure` blocks run on `System.exit`. Resolve this before implementation. Whichever rule is chosen, `Block.on` must not catch a valid exit and the implementation must not inherit behavior accidentally from `Transfer::Raise`.
+
+### Required focused tests
+
+- invalid status raises before termination state is entered;
+- valid status is not catchable by `on`;
+- chosen `ensure` rule is pinned;
+- reactor shutdown and resource drain occur exactly once;
+- in-process test runner survives `System.exit(2)` and observes status 2;
+- no later guest entry resumes an exited VM under the chosen lifecycle representation;
+- telos and Archon map the same requested status identically.

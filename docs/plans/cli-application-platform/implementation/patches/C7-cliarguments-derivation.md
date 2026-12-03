@@ -196,3 +196,56 @@ For every supported shape construct both manual and derived versions and compare
 ## Exit criteria
 
 Derivation authority is accepted, product-data derivation produces ordinary CliArguments semantics, manual/derived differential tests pass, and unsupported cases fail at compile time with source-ranged diagnostics.
+
+
+## C7 revision clarification — exact compiler ownership direction
+
+### Do not extend `Derivation::classify` by package-name string as the final architecture
+
+`telos-ast/src/derivation.rs` currently owns a closed syntax-level classifier for `Init`, `Enum`, `Eq`, and `Hash`, and `expand_trait_derivations` rejects unknown names. That is acceptable for language-owned built-ins, but it is the wrong permanent dependency direction for a package-owned `CliArguments` trait.
+
+The recommended migration is:
+
+~~~text
+parser
+  preserves DerivationSyntax
+       |
+       v
+semantic name/type resolution
+  resolves derivation target
+       |
+       v
+canonical trait identity
+       |
+       v
+compiler-authorized standard-derivation registry
+       |
+       v
+generated ordinary conformance/implementation
+~~~
+
+The registry is compiler/toolchain-owned and closed to arbitrary user code. This preserves nominal-conformance authority without making `telos-ast` depend on `packages/cli` spellings.
+
+### Migration requirement
+
+If unknown-derivation rejection moves out of the AST expansion pass, audit all syntax tests and all downstream users of `DerivationSyntax`. Do not accidentally make misspelled derivations silently survive to code generation. The semantic phase must issue an equally precise unknown-derivation diagnostic after canonical resolution fails.
+
+### Canonical package references
+
+The derivation handler should resolve the canonical cli dependency and its exported `CliArguments`, `CliBuilder`, binding factories, `cliValue`, and decoder APIs through semantic/package identity. It must not emit unresolved source-name strings and hope ordinary lookup finds a similarly named user declaration.
+
+### Product-data first slice
+
+For the first implementation slice, consume the checked logical data-component list plus passive attribute products, generate one ordinary `CliArguments` conformance, and generate a class-side `Self.cli` implementation equivalent to hand-written source.
+
+`@flatten` remains gated until one parse-domain schema/decoder composition API exists. Reject it precisely in the first slice rather than parsing argv twice.
+
+### Arity strategy is a prerequisite, not cleanup
+
+The existing builder convenience surface is fixed-arity. Before deriving arbitrary product data, choose and test an ordinary-library strategy for more than eight components. Preferred order:
+
+1. efficient variadic/pack decoder composition if current type-system cost is acceptable;
+2. generated nesting of ordinary `Decoder.map`/composition;
+3. explicit temporary derivation arity limit with a compile-time diagnostic.
+
+A compiler-private decoder is not acceptable because it would make manual and derived CLI semantics diverge.

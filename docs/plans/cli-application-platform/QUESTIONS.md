@@ -8,9 +8,11 @@ The process-and-environment record is still proposed on the baseline. Before add
 
 Required concrete answers:
 
-- Unix: exact bytes representation and ownership.
-- Windows: mapping from wide process arguments to Bytes, or whether exact means a platform-neutral encoded form.
-- whether argv excludes argv[0] at the guest System surface; this plan recommends that the launch context carry program arguments only, after host/tool stripping.
+- Unix: exact bytes representation and ownership. The implementation direction is `OsStrExt::as_bytes()` over the preserved host argument.
+- Windows: define a stable language-level encoding of the wide argument vector (for example a specifically ratified UTF-16LE-code-unit or WTF-8 representation), or explicitly scope the exact-bytes selector by platform. Rust's internal `OsString` representation is not an ABI.
+- whether argv excludes argv[0] at the guest System surface; this plan recommends program arguments only, after host/tool stripping.
+- amend the current "shutdown ... before exit(2)" wording so embedded VMs return a requested-exit outcome to their host rather than terminating the embedding process.
+- specify whether language-level `ensure` cleanups execute for `System.exit`. The current proposal requires reactor/resource shutdown but does not answer this control-flow question.
 
 ## Q2 — VM launch-context shape
 
@@ -22,11 +24,11 @@ Should argv be:
 
 Recommendation: use an explicit launch-context type if multiple process facts are imminent, but avoid prematurely bundling unrelated capabilities.
 
-## Q3 — decoder fixed-arity naming
+## Q3 — decoder overload verification
 
-Is decode2…decode8 intended language surface, or are overloaded decode functions intended?
+The intended direction is now substantially evidenced: `decoder.telos` defines overloaded `decode`, and the package root explicitly imports/exports `decode(...)`.
 
-The current source disagrees. C0 compile evidence must settle one public API and update package docs/tests consistently.
+C0 should normalize builder/tests/docs to that API. The remaining question is implementation verification only: does the current compiler accept and resolve that overloaded import/call surface for all arities 2-8? If not, capture the compiler failure before considering numbered names.
 
 ## Q4 — CLI application entry convention
 
@@ -132,3 +134,21 @@ Recommendation: index children in frozen groups once it can be done without comp
 Current short options are exactly one byte. Decide whether this is intentionally ASCII-like CLI policy or an implementation simplification.
 
 Changing to one Unicode scalar affects clustering semantics and should be deliberate.
+
+
+## Q15 — process exit and `ensure`
+
+A valid process exit must be non-catchable, but the owning process proposal does not state whether `ensure` blocks execute while the VM terminates.
+
+Resolve explicitly before C6:
+
+- immediate process-style termination after runtime shutdown bookkeeping; or
+- structured unwind that runs `ensure` but remains impossible for `on` handlers to intercept.
+
+Do not accidentally inherit semantics from `Transfer::Raise`.
+
+## Q16 — CLI artifact capability
+
+This plan recommends a dedicated `CLI_SCHEMA` section at tag 12 paired with `TeloscCapabilities::CLI_SCHEMA = 1 << 8`.
+
+Confirm whether the section should contribute a dedicated semantic/interface compatibility digest beyond the existing whole-artifact/section digest. Do not add a new digest domain unless a concrete compatibility consumer requires it.

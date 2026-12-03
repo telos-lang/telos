@@ -23,9 +23,14 @@ The same invariant applies to telos run.
 Recommended shape:
 
 ~~~rust
+#[derive(Clone, Debug, Default)]
 pub struct ProgramLaunchContext {
-    // exact platform-preserving representation chosen by the process decision
-    pub args: ProgramArgVector,
+    args: Box<[std::ffi::OsString]>,
+}
+
+impl ProgramLaunchContext {
+    pub fn new(args: impl IntoIterator<Item = std::ffi::OsString>) -> Self { /* collect */ }
+    pub fn args(&self) -> &[std::ffi::OsString] { &self.args }
 }
 ~~~
 
@@ -54,7 +59,7 @@ System.argsBytes -> List<Bytes>
 
 The returned collections should be guest-owned snapshots or immutable views that cannot mutate VM launch state.
 
-System.args performs the documented lossy text conversion from exact launch arguments. System.argsBytes preserves exact argument contents.
+System.args performs the documented lossy text conversion from exact launch arguments. `System.argsBytes` preserves exact argument contents according to the accepted platform ABI. On Unix this can project `OsStrExt::as_bytes()` directly. On Windows, the exact `Bytes` encoding must be explicitly specified; Rust's internal `OsString` encoding is not a language contract.
 
 Do not include the host executable/program name unless the accepted spec explicitly changes the contract. The preferred contract for Telos tools is program arguments only.
 
@@ -201,3 +206,42 @@ Manual dynamic parser construction cannot always be statically projected. Toolin
 Rust may need a stable serialized descriptor reader for artifact tooling. That descriptor is an artifact schema, not a second live parsing model.
 
 Rust must never be the semantic authority for whether an application option conflicts, requires a value, or maps to a field. Those are compiler/library facts.
+
+
+## 11. Execution termination boundary
+
+The existing VM distinguishes failures with `VmDriveError::{Guest, Resource, Fatal}`; guest control transfers are represented separately by `Transfer`.
+
+A valid process exit should not be mislabeled as either plane. C6 should establish a top-level execution outcome conceptually equivalent to:
+
+~~~rust
+pub enum VmExecutionOutcome<T> {
+    Completed(T),
+    Exit(VmExitStatus),
+}
+~~~
+
+This is a design target, not an existing type. The implementation may use a private internal stop carrier while unwinding Rust frames, but by the public executable boundary it must present requested exit as a non-error outcome distinct from `VmDriveError`.
+
+The owning process decision must also say whether `ensure` participates in this termination. `Block.on` must never catch a valid process exit.
+
+## 12. Patch dependency graph
+
+~~~text
+C0 package truth
+ |
+ v
+C1 launch context
+ |\
+ | +-------> C3 telos transport
+ +---------> C2 System projection
+  \--------> C4 Archon transport
+       \      |      /
+        \     |     /
+          --> C5 typed E2E
+                 |
+                 v
+                C6
+~~~
+
+C2/C3/C4 share C1 but do not depend on one another. This is important for parallel implementation and review.
