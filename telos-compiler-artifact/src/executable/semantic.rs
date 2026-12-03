@@ -89,6 +89,7 @@ tagged!(PortableStaticTypeArgumentV1 {
     1 => RecordRow { fields: Vec<PortableRecordTypeFieldV1>, tail: Option<PortableTypeParameterRefV1> },
     2 => DynamicType,
     3 => ValueParameter { parameter: PortableTypeParameterRefV1 },
+    4 => Value { digest: [u8; 32] },
 });
 
 tagged!(PortableRuntimeTypeRecipeV1 {

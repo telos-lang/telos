@@ -14,7 +14,7 @@ use telos_compiler_artifact::executable::prototype::{PortablePrototypeV1, Protot
 use telos_compiler_artifact::executable::semantic::{
     PortableConformanceSlotEntryV1, PortableConformanceSlotV1, PortableFamilyTargetV1, PortableInvocationTargetV1, PortableKindRecipeV1,
     PortableProxyCreationHandlerV1, PortableRuntimeTypeRecipeV1, PortableSemanticPoolV1, PortableTraitRequirementV1, PortableTraitSelectionTargetV1,
-    PortableTypeParameterOwnerV1, PortableTypeParameterRefV1, PortableTypeRecipeV1,
+    PortableStaticTypeArgumentV1, PortableTypeParameterOwnerV1, PortableTypeParameterRefV1, PortableTypeRecipeV1,
 };
 use telos_modules::linker::{LinkedModule, LinkedReadSpec};
 use telos_semantic::canonical_image::CanonicalUniverseFormalImage;
@@ -102,6 +102,8 @@ pub(crate) enum ExecutableValidationError {
     UnknownCanonicalType { pool: usize, recipe: usize },
     #[error("semantic pool {pool} kind recipe {recipe} names an unknown canonical kind")]
     UnknownCanonicalKind { pool: usize, recipe: usize },
+    #[error("semantic pool {pool} type recipe {recipe} names an unknown canonical static value")]
+    UnknownCanonicalValue { pool: usize, recipe: usize },
     #[error("semantic pool {pool} type recipe {recipe} references an absent class")]
     UnknownSemanticClass { pool: usize, recipe: usize },
     #[error("semantic pool {pool} type recipe {recipe} references an absent P7 declaration")]
@@ -316,6 +318,7 @@ struct ExecutableValidationContext<'a> {
     static_constants: BTreeSet<StableStaticConstantRef>,
     canonical_type_digests: BTreeSet<[u8; 32]>,
     canonical_kind_digests: BTreeSet<[u8; 32]>,
+    canonical_value_digests: BTreeSet<[u8; 32]>,
 }
 
 impl<'a> ExecutableValidationContext<'a> {
@@ -427,6 +430,9 @@ impl<'a> ExecutableValidationContext<'a> {
             .iter()
             .map(|entry| stable_semantic_digest(entry.structural_fingerprint))
             .collect();
+        let canonical_value_digests = metadata.static_values.iter()
+            .map(|entry| stable_value_digest(entry.structural_fingerprint))
+            .collect();
 
         Ok(Self {
             snapshot: Some(snapshot),
@@ -450,6 +456,7 @@ impl<'a> ExecutableValidationContext<'a> {
             static_constants,
             canonical_type_digests,
             canonical_kind_digests,
+            canonical_value_digests,
         })
     }
 
@@ -6277,6 +6284,11 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                         recipe: recipe_index,
                     });
                 }
+                PortableTypeRecipeV1::AppliedStatic { arguments, .. }
+                    if arguments.iter().any(|argument| matches!(argument, PortableStaticTypeArgumentV1::Value { digest } if !context.canonical_value_digests.contains(digest))) =>
+                {
+                    return Err(ExecutableValidationError::UnknownCanonicalValue { pool: pool_index, recipe: recipe_index });
+                }
                 PortableTypeRecipeV1::Nominal { class } | PortableTypeRecipeV1::SelfType { class: Some(class) } => {
                     if !class_index.contains_key(&(class.declaration.clone(), class.side)) {
                         return Err(ExecutableValidationError::UnknownSemanticClass {
@@ -7003,6 +7015,12 @@ fn stable_semantic_digest(fingerprint: Fingerprint128) -> [u8; 32] {
     *hasher.finalize().as_bytes()
 }
 
+fn stable_value_digest(fingerprint: Fingerprint128) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key("telos.telosc.executable.semantic-value.v1");
+    hasher.update(fingerprint.as_bytes());
+    *hasher.finalize().as_bytes()
+}
+
 fn hex_digest(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut encoded = String::with_capacity(bytes.len() * 2);
@@ -7227,7 +7245,7 @@ fn validate_executable_attribute_section(
                                 check_type_id(&field.ty, "attribute semantic_pool.type_recipes", row)?;
                             }
                         }
-                        PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } => {}
+                        PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. } => {}
                     }
                 }
             }

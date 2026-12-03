@@ -959,6 +959,11 @@ impl<'a> SemanticPoolRelocator<'a> {
             portable::PortableStaticTypeArgumentV1::ValueParameter { parameter } => {
                 RuntimeStaticArgument::ValueParameter(type_parameter(&parameter)?)
             }
+            portable::PortableStaticTypeArgumentV1::Value { digest } => {
+                let value = self.vm.typing_registry.canonical_value_for_digest(&digest)
+                    .ok_or_else(|| internal("validated artifact canonical static value digest is absent from the installed typing registry"))?;
+                RuntimeStaticArgument::Value { pool: value.pool, node: value.node }
+            }
         })
     }
 

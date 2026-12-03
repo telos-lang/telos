@@ -1083,3 +1083,27 @@ let nested = wrap(direct).amount === direct
         assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(expected)), "{name}");
     }
 }
+
+#[test]
+fn value_classified_parameters_remain_values_inside_generic_methods() {
+    let source = r#"
+const data Currency { USD EUR }
+const data Jurisdiction { Domestic Export }
+const data Amount<C: Currency>(_ value: Int)
+const data Policy<J: Jurisdiction>()
+impl<C: Currency> Amount<C> {
+  currency -> Currency = C
+}
+impl<J: Jurisdiction> Policy<J> {
+  isExport -> Bool { return J === Jurisdiction::Export }
+}
+let usd = Amount<Currency::USD>(7).currency === Currency::USD
+let eur = Amount<Currency::EUR>(7).currency === Currency::EUR
+let exported = Policy<Jurisdiction::Export>().isExport
+let domestic = Policy<Jurisdiction::Domestic>().isExport
+"#;
+    let (vm, module) = run_inline(source).expect("value-classified parameters should evaluate as their bound values");
+    for (name, expected) in [("usd", true), ("eur", true), ("exported", true), ("domestic", false)] {
+        assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(expected)), "{name}");
+    }
+}

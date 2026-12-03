@@ -816,6 +816,10 @@ fn portable_type_recipe_key(
                         key.push(3);
                         append_recipe_key_debug(&mut key, parameter);
                     }
+                    PortableStaticTypeArgumentV1::Value { digest } => {
+                        key.push(4);
+                        key.extend_from_slice(digest);
+                    }
                 }
             }
         }
@@ -914,7 +918,7 @@ fn rewrite_type_recipe_refs(
                             remap_type_recipe_id(&mut field.ty, remap)?;
                         }
                     }
-                    PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } => {}
+                    PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. } => {}
                 }
             }
         }
@@ -1617,6 +1621,20 @@ impl SemanticPoolProjector<'_> {
         }
     }
 
+    fn static_value_digest(
+        &self,
+        pool: crate::typing::handle::MetadataPoolId,
+        node: telos_type_meta::static_value::StaticValueNodeId,
+    ) -> ProjectionResult<[u8; 32]> {
+        let entry = self.vm.typing_registry.get_pool(pool)
+            .and_then(|loaded| loaded.bundle.static_values.get(node.0 as usize))
+            .ok_or_else(|| SemanticProjectionError {
+                family: "type_recipes",
+                reason: format!("static value reference pool={} node={} is unresolved", pool.0, node.0),
+            })?;
+        Ok(stable_value_digest(entry.structural_fingerprint))
+    }
+
     pub(crate) fn runtime_type_recipe(&mut self, recipe: RuntimeTypeRecipe) -> ProjectionResult<PortableRuntimeTypeRecipeV1> {
         Ok(match recipe {
             RuntimeTypeRecipe::Closed(ty) => PortableRuntimeTypeRecipeV1::Closed {
@@ -1705,12 +1723,12 @@ impl SemanticPoolProjector<'_> {
                                     }
                                     telos_type_meta::type_node::StaticArgumentRef::DynamicType => PortableStaticTypeArgumentV1::DynamicType,
                                     telos_type_meta::type_node::StaticArgumentRef::Value(value) => {
-                                        let parameter = self.metadata_static_value_parameter(pool, *value).ok_or_else(|| SemanticProjectionError {
-                                            family: "type_recipes",
-                                            reason: "generic runtime template contains a non-parameter static value argument that the executable recipe cannot represent".into(),
-                                        })?;
-                                        PortableStaticTypeArgumentV1::ValueParameter {
-                                            parameter: portable_type_parameter(&parameter),
+                                        if let Some(parameter) = self.metadata_static_value_parameter(pool, *value) {
+                                            PortableStaticTypeArgumentV1::ValueParameter {
+                                                parameter: portable_type_parameter(&parameter),
+                                            }
+                                        } else {
+                                            PortableStaticTypeArgumentV1::Value { digest: self.static_value_digest(pool, *value)? }
                                         }
                                     }
                                 })
@@ -1825,11 +1843,13 @@ impl SemanticPoolProjector<'_> {
                                         parameter: portable_type_parameter(parameter),
                                     });
                                 }
-                                crate::typing::overlay::RuntimeStaticArgument::Value { .. } => {
-                                    return fail(
-                                        "type_recipes",
-                                        "runtime type contains a static value argument that the executable recipe cannot represent",
-                                    );
+                                crate::typing::overlay::RuntimeStaticArgument::Value { pool, node } => {
+                                    all_terms = false;
+                                    portable_args.push(if let Some(parameter) = self.metadata_static_value_parameter(*pool, *node) {
+                                        PortableStaticTypeArgumentV1::ValueParameter { parameter: portable_type_parameter(&parameter) }
+                                    } else {
+                                        PortableStaticTypeArgumentV1::Value { digest: self.static_value_digest(*pool, *node)? }
+                                    });
                                 }
                             }
                         }
@@ -2302,6 +2322,12 @@ fn stable_class(vm: &crate::vm::VM, class: crate::heap::ClassId) -> ProjectionRe
 
 fn stable_type_digest(fingerprint: Fingerprint128) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new_derive_key("telos.telosc.executable.semantic-type.v1");
+    hasher.update(fingerprint.as_bytes());
+    *hasher.finalize().as_bytes()
+}
+
+fn stable_value_digest(fingerprint: Fingerprint128) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key("telos.telosc.executable.semantic-value.v1");
     hasher.update(fingerprint.as_bytes());
     *hasher.finalize().as_bytes()
 }

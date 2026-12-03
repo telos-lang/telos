@@ -22,6 +22,12 @@ fn executable_semantic_digest(fingerprint: Fingerprint128) -> [u8; 32] {
     *hasher.finalize().as_bytes()
 }
 
+fn executable_static_value_digest(fingerprint: Fingerprint128) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new_derive_key("telos.telosc.executable.semantic-value.v1");
+    hasher.update(fingerprint.as_bytes());
+    *hasher.finalize().as_bytes()
+}
+
 const MAX_CALLABLE_SPECIALIZATION_CACHE: usize = 4096;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -99,6 +105,7 @@ pub struct RuntimeTypingRegistry {
     parameter_type_nodes: HashMap<StableTypeParameterRef, RuntimeTypeRef>,
     canonical_type_digests: HashMap<[u8; 32], RuntimeTypeRef>,
     canonical_kind_digests: HashMap<[u8; 32], RuntimeKindRef>,
+    canonical_value_digests: HashMap<[u8; 32], crate::typing::environment::RuntimeStaticValueRef>,
     callable_specializations: HashMap<RuntimeCallableSpecializationKey, (RuntimeTypeEnvironmentId, Box<[(ClassId, Option<ClassId>)]>)>,
     binding_recipe_epoch: u64,
     artifact_receiver_authority: Option<ArtifactReceiverAuthority>,
@@ -153,6 +160,14 @@ impl RuntimeTypingRegistry {
                 }
                 _ => {}
             }
+        }
+        for (index, entry) in pool.bundle.static_values.iter().enumerate() {
+            self.canonical_value_digests
+                .entry(executable_static_value_digest(entry.structural_fingerprint))
+                .or_insert(crate::typing::environment::RuntimeStaticValueRef {
+                    pool: id,
+                    node: telos_type_meta::static_value::StaticValueNodeId(index as u32),
+                });
         }
         for (index, entry) in pool.bundle.kinds.iter().enumerate() {
             let kind_ref = RuntimeKindRef::Base {
@@ -245,6 +260,10 @@ impl RuntimeTypingRegistry {
 
     pub(crate) fn canonical_kind_for_digest(&self, digest: &[u8; 32]) -> Option<RuntimeKindRef> {
         self.canonical_kind_digests.get(digest).copied()
+    }
+
+    pub(crate) fn canonical_value_for_digest(&self, digest: &[u8; 32]) -> Option<crate::typing::environment::RuntimeStaticValueRef> {
+        self.canonical_value_digests.get(digest).copied()
     }
 
     pub(crate) fn callable_specialization(&self, key: &RuntimeCallableSpecializationKey) -> Option<RuntimeTypeEnvironmentId> {

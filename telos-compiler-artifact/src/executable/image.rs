@@ -218,7 +218,7 @@ impl ExecutableImageV1 {
                     | PortableTypeRecipeV1::CompleteTypePack { .. } => true,
                     PortableTypeRecipeV1::AppliedStatic { arguments, .. } => arguments
                         .iter()
-                        .any(|argument| matches!(argument, PortableStaticTypeArgumentV1::ValueParameter { .. })),
+                        .any(|argument| matches!(argument, PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. })),
                     _ => false,
                 })
             })
@@ -1953,7 +1953,7 @@ impl PortableSemanticPoolV1 {
                                     check_type_ref(&field.ty, type_len)?;
                                 }
                             }
-                            PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } => {}
+                            PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. } => {}
                         }
                     }
                 }
