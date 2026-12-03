@@ -61,3 +61,7 @@ Scope now snapshots its bindings and privately groups them by name. Declared/imp
 ## Seventh pass — indexed overlays and dependency-directed alias formation
 
 See [alias worklists](alias-worklists.md). BindingIndex is shared by lexical, external and prelude authority; workspace type formation reuses generation-owned indexes. Parameter-domain and alias source/template lookups use private first-wins maps. Alias formation uses observed missing template dependencies and ordered current/next queues; terminal non-ready results no longer require whole-inventory retries. The existing final diagnostic pass and source publication order remain. BTreeMap.popFirst is a new U3 requirement. Executable qualification remains open.
+
+## Eighth pass — dirty module surfaces and compressed canonical order
+
+See [module worklists](module-worklists.md) and [compressed ordering](compressed-ordering.md). Link scheduling retains synchronous round barriers and historical convergence while recomputing only affected modules. Canonical framing is factored into TypeKeyCodec<K>; compressed keys preserve legacy byte ordering without materializing expanded strings during union/intersection normalization. Exact decimal lengths support deep DAGs beyond machine integer size. Remaining: deep publication, external rendering bounds, fully typed local identity, query invalidation infrastructure and executable qualification.

@@ -1,8 +1,17 @@
 from testkit import Suite
+from universe.collection import FrozenList
 from telos_semantic import (
   DeclarationId,
   SemanticType,
   SemanticTypeId,
+  TypeParameterId,
+  TupleType,
+  TupleElement,
+  TupleRemainder,
+  CallableType,
+  CallableParameter,
+  CallableRest,
+  AnonymousRecordRemainder,
   TypeStore,
   RecordField,
   RecordFieldPresence,
@@ -220,6 +229,89 @@ fn runDegenerateSharedDagNormalization() -> Unit {
 
 suite.case("normalizes singleton and absorbing sets without expanding shared DAG keys") || {
   runDegenerateSharedDagNormalization()
+}
+
+fn runCompressedOrderDifferential() -> Unit {
+  const store = TypeStore()
+  const a = store.nominal(DeclarationId(1), [])
+  const b = store.nominal(DeclarationId(11), [a])
+  const p = store.parameter(TypeParameterId(2))
+  const shapes: List<SemanticTypeId> = [
+    store.any, store.never, store.dynamic, store.error, a, b, p,
+    store.nominal(DeclarationId(1), [a]),
+    store.nominal(DeclarationId(1), [a, a]),
+    store.tuple([]), store.tuple([a]), store.tuple([a, a]),
+    store.tupleShape(TupleType(
+      FrozenList<TupleElement>([TupleElement(Some("λ:}"), a)]),
+      TupleRemainder::Typed(b), TupleRemainder::Unconstrained,
+    )),
+    store.callable([a], b), store.callable([a, a], b),
+    store.callableShape(CallableType(
+      FrozenList<CallableParameter>([CallableParameter(Some("r{"), p, CallableRest::Positional)]),
+      b,
+    )),
+    store.existential(a), store.union(a, b), store.intersection(a, b),
+  ]
+  for tail in [
+    RecordRowTail::Closed,
+    RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed(a, b)),
+    RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained(a)),
+    RecordRowTail::Parameter(TypeParameterId(2)),
+    RecordRowTail::Projection(p),
+  ] {
+    match store.recordRow([
+      RecordField(SemanticFieldKey::Symbol("é"), a, RecordFieldPresence::Required),
+      RecordField(SemanticFieldKey::Symbol("a"), b, RecordFieldPresence::Optional),
+    ], tail) {
+      Formed(row) => { shapes.append(store.record(row)) }
+      Invalid(_) => { throw Error("differential row fixture") }
+    }
+  }
+  for left in shapes {
+    for right in shapes {
+      const expected = store.canonicalKey(left).compareBytes(store.canonicalKey(right))
+      if not (store.compareCanonical(left, right) === expected) {
+        throw Error("compressed canonical order disagrees with legacy byte order")
+      }
+    }
+  }
+}
+
+fn runNontrivialSharedDagOrder() -> Unit {
+  const store = TypeStore()
+  let mut left = store.nominal(DeclarationId(1), [])
+  let mut right = store.nominal(DeclarationId(2), [])
+  for _ in 0..96 {
+    left = store.tuple([left, left])
+    right = store.tuple([right, right])
+  }
+  // Both lengths exceed a 64-bit integer. Never render these expanded keys.
+  const order = store.compareCanonical(left, right)
+  if not (order === Ordering::Less) {
+    throw Error("same-length deep DAG order")
+  }
+  const u = store.union(left, right)
+  const i = store.intersection(left, right)
+  if not store.same(u, store.union(right, left)) or
+    not store.same(i, store.intersection(right, left)) {
+    throw Error("nontrivial deep DAG ordering must preserve commutativity")
+  }
+  match store.get(u) {
+    Union(members) => {
+      if members.size != 2 or not store.same(members.at(0), left) or
+        not store.same(members.at(1), right) {
+        throw Error("deep DAG member order")
+      }
+    }
+    _ => { throw Error("deep DAG union shape") }
+  }
+}
+
+suite.case("compares compressed canonical encodings against legacy byte order") || {
+  runCompressedOrderDifferential()
+}
+suite.case("orders distinct shared DAGs beyond machine-sized expanded lengths") || {
+  runNontrivialSharedDagOrder()
 }
 
 export suite

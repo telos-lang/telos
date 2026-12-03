@@ -709,4 +709,31 @@ suite.case("reuses immutable overlay indexes and retains imported ambiguity orde
   runIndexedOverlayIsolation()
 }
 
+fn runDirtySurfacePropagation() -> Unit {
+  const provider = moduleInput(ModuleId(810), ["feature", "z"], "export class Shared")
+  const first = moduleInput(ModuleId(811), ["feature", "y"], "from .z import Shared\nexport Shared")
+  const second = moduleInput(ModuleId(812), ["feature", "x"], "export Shared from .y")
+  const client = moduleInput(ModuleId(813), ["feature", "a"], "from .x import Shared")
+  const unrelated = moduleInput(ModuleId(814), ["feature", "b"], "export class Other")
+  const result = indexPackage(PackageInput(PackageId(81), "dirty-link", [
+    provider, first, second, client, unrelated,
+  ]))
+  if result.diagnostics.size != 0 { throw Error("unexpected dirty-link diagnostics") }
+  const target = result.modules.at(4).declarations.at(0).id
+  match resolveLocal(result.modules.at(0).scopes.at(0), "Shared", SymbolNamespace::Type) {
+    Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != target.raw { throw Error("dirty-link target identity") }
+    }
+    _ => { throw Error("dirty-link failed to propagate through facade chain") }
+  }
+  match resolveLocal(result.modules.at(1).scopes.at(0), "Other", SymbolNamespace::Type) {
+    Found(_) => {}
+    _ => { throw Error("unrelated module publication changed") }
+  }
+}
+
+suite.case("propagates changed surfaces through dependent facades without losing unrelated modules") || {
+  runDirtySurfacePropagation()
+}
+
 export suite

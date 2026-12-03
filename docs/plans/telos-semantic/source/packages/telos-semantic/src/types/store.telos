@@ -129,7 +129,7 @@ export class TypeStore {
     key
   }
 
-  orderKey(_ id: SemanticTypeId) -> CanonicalOrderKey {
+  internal orderKey(_ id: SemanticTypeId) -> CanonicalOrderKey {
     if let Some(key) = _orderKeys.get(id.raw) { return key }
     const key = _orderCodec.nodeKey(
       self.get(id),
@@ -140,7 +140,7 @@ export class TypeStore {
     key
   }
 
-  rowOrderKey(_ id: RecordRowId) -> CanonicalOrderKey {
+  internal rowOrderKey(_ id: RecordRowId) -> CanonicalOrderKey {
     if let Some(key) = _rowOrderKeys.get(id.raw) { return key }
     const key = _orderCodec.rowKey(self.getRow(id), typeKey: |child| self.orderKey(child))
     _rowOrderKeys.insert(key, for: id.raw)

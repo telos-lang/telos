@@ -56,3 +56,7 @@ Requalify Scope class and FrozenList publication signatures in package/module/su
 ## Seventh-pass gates
 
 Apply BTreeMap.popFirst plus prior U1–U5 and refutable iteration requirements. Compile class/constructor migrations, typed alias lookup closure capture and indexed resolver call sites. Differentially qualify alias worklist and overlay authority using [alias worklists](alias-worklists.md); measure attempts and actual runtime index costs. No local execution evidence.
+
+## Eighth-pass gates
+
+Qualify the shared generic TypeKeyCodec and compressed comparator with [compressed ordering](compressed-ordering.md). Differentially compare the dirty scheduler against the prior full-round linker per [module worklists](module-worklists.md). Exercise deep DAGs without calling canonicalKey, nonmonotone export ambiguity, exact origin/order preservation, duplicate first-wins semantics, and cap exhaustion. Existing U1–U5 and for-let remain prerequisites. No compiler execution evidence.

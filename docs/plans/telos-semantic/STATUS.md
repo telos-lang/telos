@@ -195,3 +195,7 @@ Scope, ModuleIndex, PackageIndex, ModuleSurface and external module binding publ
 ### Seventh modernization pass
 
 Reusable BindingIndex for external/prelude and local authority, private alias/domain lookup indexes, and dependency-directed alias retries are staged. Alias scheduler uses candidate BTreeMap.popFirst; publication order and final diagnostic pass retained. WorkspaceAuthority and TypeElaborationAuthority are class products, and indexed elaboration uses a typed template lookup. Module dependency worklists, full DAG-aware ordering, deep ownership and executable qualification remain open. See modernization/alias-worklists.md.
+
+### Eighth modernization pass
+
+Dependency-directed synchronous module linking and compressed canonical ordering are staged. Module propagation uses reverse edges and round barriers; no monotone export assumption. TypeKeyCodec<K> shares local, legacy rendered and compressed representations; exact decimal length comparison removes expanded-string sorting from nontrivial union/intersection normalization. Explicit legacy rendering remains potentially unbounded, recursive key comparison requires stack qualification, deep workspace ownership and incremental query invalidation are still open. See modernization/module-worklists.md and modernization/compressed-ordering.md.

@@ -4,17 +4,13 @@
 from universe.text import StringBuilder
 from universe.collection import FrozenList
 from ..identity import (
-  DeclarationId,
   SemanticTypeId,
   RecordRowId,
-  TypeParameterId,
 )
 from .type import (
   TupleRemainder,
-  TupleElement,
   TupleType,
   CallableRest,
-  CallableParameter,
   CallableType,
   SemanticType,
 )
@@ -23,10 +19,7 @@ from .row import (
   RecordFieldPresence,
   AnonymousRecordRemainder,
   RecordRowTail,
-  RecordField,
   RecordRow,
-  RecordRowFormationError,
-  RecordRowFormation,
 )
 
 
