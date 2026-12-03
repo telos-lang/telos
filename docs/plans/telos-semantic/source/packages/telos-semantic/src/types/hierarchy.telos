@@ -231,7 +231,7 @@ fn formModuleHierarchy(
                       elaborateType(
                         input,
                         moduleIndex,
-                        packageIndex.declarations,
+                        packageIndex.declarations.toList,
                         store,
                         [],
                         emptyTypeElaborationAuthority(),

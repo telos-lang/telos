@@ -1,5 +1,6 @@
 //! Local package module-surface fixpoint and lexical import linking.
 
+from universe.collection import FrozenList
 from telos_parser import (
   ItemId,
   ModuleDirective,
@@ -29,7 +30,7 @@ from .symbol import (
 /// Published names of one module after explicit export/reexport/expose rules.
 export data ModuleSurface(
   _ moduleId: ModuleId,
-  _ bindings: List<ScopeBinding>,
+  _ bindings: FrozenList<ScopeBinding>,
 )
 
 export data ModuleLinkResult(
@@ -266,7 +267,7 @@ fn initialSurfaces(_ modules: List<ModuleIndex>) -> List<ModuleSurface> {
   for moduleIndex in modules {
     result.append(ModuleSurface(
       moduleIndex.moduleId,
-      moduleIndex.exports.copy,
+      moduleIndex.exports,
     ))
   }
   result
@@ -293,7 +294,7 @@ fn linkOne(
   }
 
   const root = importer.scopes.at(0)
-  const bindings = root.bindings.copy
+  const bindings = root.bindings.toList
 
   for use in importer.directives {
     match use.directive {
@@ -355,7 +356,7 @@ fn linkOne(
     importer.moduleKind,
     importer.path,
     importer.rootScope,
-    scopes,
+    FrozenList<Scope>(scopes),
     importer.declarations,
     importer.exports,
     importer.directives,
@@ -396,10 +397,10 @@ fn deriveSurface(
 ) -> ModuleSurface {
   const sourceInput = match moduleInputForId(packageInput, moduleIndex.moduleId) {
     Some(value) => value
-    None => return ModuleSurface(moduleIndex.moduleId, moduleIndex.exports.copy)
+    None => return ModuleSurface(moduleIndex.moduleId, moduleIndex.exports)
   }
 
-  const bindings = moduleIndex.exports.copy
+  const bindings = moduleIndex.exports.toList
   for use in moduleIndex.directives {
     match use.directive {
       ModuleDirective::Export(selections) => {
@@ -459,7 +460,7 @@ fn deriveSurface(
     }
   }
 
-  ModuleSurface(moduleIndex.moduleId, bindings)
+  ModuleSurface(moduleIndex.moduleId, FrozenList<ScopeBinding>(bindings))
 }
 
 fn deriveAllSurfaces(
@@ -491,7 +492,7 @@ fn surfaceEqual(_ left: ModuleSurface, _ right: ModuleSurface) -> Bool {
   }
 
   for binding in left.bindings {
-    if not containsBinding(right.bindings, binding) {
+    if not right.bindings.any(where: |candidate| bindingEqual(candidate, binding)) {
       return false
     }
   }

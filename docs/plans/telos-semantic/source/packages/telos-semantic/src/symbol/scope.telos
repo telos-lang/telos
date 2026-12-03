@@ -1,5 +1,6 @@
 //! Lexical semantic scopes, binding provenance and visible-name resolution.
 
+from universe.collection import FrozenList
 from ..identity import DeclarationId, ModuleId, ScopeId
 
 export data SymbolNamespace {
@@ -31,11 +32,35 @@ export data ScopeBinding(
 
 /// Scope products are immutable values. Builders create replacement scopes
 /// when linking imports rather than mutating a published Scope.
-export data Scope(
-  _ id: ScopeId,
-  _ parent: Option<ScopeId>,
-  _ bindings: List<ScopeBinding>,
-)
+export class Scope {
+  _id: ScopeId
+  _parent: Option<ScopeId>
+  _bindings: FrozenList<ScopeBinding>
+  _byName: IndexedDict<String, List<ScopeBinding>>
+
+  init Self(_ id: ScopeId, _ parent: Option<ScopeId>, _ bindings: List<ScopeBinding>) {
+    _id = id
+    _parent = parent
+    _bindings = FrozenList<ScopeBinding>(bindings)
+    _byName = IndexedDict<String, List<ScopeBinding>>()
+    for binding in _bindings {
+      match _byName.get(binding.name) {
+        Some(bucket) => { bucket.append(binding) }
+        None => {
+          _byName.insert([binding], for: binding.name)
+          ()
+        }
+      }
+    }
+  }
+
+  id -> ScopeId = _id
+  parent -> Option<ScopeId> = _parent
+  bindings -> FrozenList<ScopeBinding> = _bindings
+
+  resolve(_ name: String, _ namespace: SymbolNamespace, _ origin: BindingOrigin) -> Resolution =
+    resolveOrigin(_byName.get(name).unwrapOr([]), name, namespace, origin)
+}
 
 export data Resolution {
   Missing
@@ -138,23 +163,13 @@ export fn resolveLocal(
   _ name: String,
   _ namespace: SymbolNamespace,
 ) -> Resolution {
-  const declared = resolveOrigin(
-    scope.bindings,
-    name,
-    namespace,
-    BindingOrigin::Declared,
-  )
+  const declared = scope.resolve(name, namespace, BindingOrigin::Declared)
   match declared {
     Resolution::Missing => {}
     _ => return declared
   }
 
-  resolveOrigin(
-    scope.bindings,
-    name,
-    namespace,
-    BindingOrigin::Imported,
-  )
+  scope.resolve(name, namespace, BindingOrigin::Imported)
 }
 
 /// Resolves all visible names using canonical precedence:
@@ -170,23 +185,13 @@ export fn resolveVisible(
   _ name: String,
   _ namespace: SymbolNamespace,
 ) -> Resolution {
-  const declared = resolveOrigin(
-    scope.bindings,
-    name,
-    namespace,
-    BindingOrigin::Declared,
-  )
+  const declared = scope.resolve(name, namespace, BindingOrigin::Declared)
   match declared {
     Resolution::Missing => {}
     _ => return declared
   }
 
-  const localImports = resolveOrigin(
-    scope.bindings,
-    name,
-    namespace,
-    BindingOrigin::Imported,
-  )
+  const localImports = scope.resolve(name, namespace, BindingOrigin::Imported)
   const externalImports = resolveOrigin(
     externalBindings,
     name,

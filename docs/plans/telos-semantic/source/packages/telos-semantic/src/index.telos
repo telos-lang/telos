@@ -1,5 +1,6 @@
 //! Deterministic package-level semantic indexing.
 
+from universe.collection import FrozenList
 from .identity import PackageId, ModuleId
 from .source import (
   SemanticModulePath,
@@ -45,11 +46,11 @@ export data PackageIndexMetrics(
 export data PackageIndex(
   _ packageId: PackageId,
   _ name: String,
-  _ modules: List<ModuleIndex>,
-  _ declarations: List<DeclarationHead>,
-  _ surfaces: List<ModuleSurface>,
-  _ localDependencies: List<PackageDependencyEdge>,
-  _ diagnostics: List<SemanticDiagnostic>,
+  _ modules: FrozenList<ModuleIndex>,
+  _ declarations: FrozenList<DeclarationHead>,
+  _ surfaces: FrozenList<ModuleSurface>,
+  _ localDependencies: FrozenList<PackageDependencyEdge>,
+  _ diagnostics: FrozenList<SemanticDiagnostic>,
 )
 
 impl PackageIndex {
@@ -91,33 +92,22 @@ fn moduleLess(_ left: ModuleInput, _ right: ModuleInput) -> Bool {
 fn orderedModules(_ source: List<ModuleInput>) -> List<ModuleInput> =
   source.sorted(by: |left, right| moduleLess(left, right))
 
-fn duplicateModule(
-  _ modules: List<ModuleIndex>,
-  _ moduleId: ModuleId,
-  _ path: SemanticModulePath,
-) -> Bool {
-  modules.any(where: |existing| existing.moduleId == moduleId or existing.path.display == path.display)
-}
-
-fn moduleForPath(
-  _ modules: List<ModuleIndex>,
-  _ path: SemanticModulePath,
-) -> Option<ModuleId> {
-  modules.find(where: |candidate| candidate.path.display == path.display)
-    .map(|candidate| candidate.moduleId)
-}
-
 fn resolveLocalDependencies(
   _ modules: List<ModuleIndex>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> List<PackageDependencyEdge> {
   const edges = List<PackageDependencyEdge>()
+  const byPath = IndexedDict<String, ModuleId>()
+  for module in modules {
+    const path = module.path.display
+    if not byPath.hasKey(path) { byPath.insert(module.moduleId, for: path) }
+  }
   for importer in modules {
     for dependency in importer.dependencies {
       match dependency.target {
         External(_) => {}
         Local(path) => {
-          match moduleForPath(modules, path) {
+          match byPath.get(path.display) {
             Some(target) => {
               edges.append(PackageDependencyEdge(
                 importer.moduleId,
@@ -155,8 +145,11 @@ export fn indexPackageWithAllocator(
   const diagnostics = List<SemanticDiagnostic>()
   const ordered = orderedModules(input.modules)
 
+  const seenIds = IndexedDict<Int, Bool>()
+  const seenPaths = IndexedDict<String, Bool>()
   for moduleInput in ordered {
-    if duplicateModule(rawModules, moduleInput.id, moduleInput.path) {
+    const path = moduleInput.path.display
+    if seenIds.hasKey(moduleInput.id.raw) or seenPaths.hasKey(path) {
       diagnostics.append(SemanticDiagnostic(
         DiagnosticCode("semantic.module.duplicate"),
         DiagnosticSeverity::Error,
@@ -165,10 +158,12 @@ export fn indexPackageWithAllocator(
       ))
     }
 
+    seenIds.insert(true, for: moduleInput.id.raw)
+    seenPaths.insert(true, for: path)
     const moduleIndex = indexModule(moduleInput, allocator)
     rawModules.append(moduleIndex)
-    declarations.appendAll(moduleIndex.declarations)
-    diagnostics.appendAll(moduleIndex.diagnostics)
+    for declaration in moduleIndex.declarations { declarations.append(declaration) }
+    for diagnostic in moduleIndex.diagnostics { diagnostics.append(diagnostic) }
   }
 
   const localDependencies = resolveLocalDependencies(rawModules, diagnostics)
@@ -177,11 +172,11 @@ export fn indexPackageWithAllocator(
   PackageIndex(
     input.id,
     input.name,
-    linked.modules,
-    declarations,
-    linked.surfaces,
-    localDependencies,
-    diagnostics,
+    FrozenList<ModuleIndex>(linked.modules),
+    FrozenList<DeclarationHead>(declarations),
+    FrozenList<ModuleSurface>(linked.surfaces),
+    FrozenList<PackageDependencyEdge>(localDependencies),
+    FrozenList<SemanticDiagnostic>(diagnostics),
   )
 }
 

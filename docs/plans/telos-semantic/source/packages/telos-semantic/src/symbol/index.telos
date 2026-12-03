@@ -1,5 +1,6 @@
 //! Top-level declaration, root-scope and dependency formation for one module.
 
+from universe.collection import FrozenList
 from telos_parser import (
   ItemId,
   MemberId,
@@ -81,13 +82,13 @@ export data ModuleIndex(
   _ moduleKind: SemanticModuleKind,
   _ path: SemanticModulePath,
   _ rootScope: ScopeId,
-  _ scopes: List<Scope>,
-  _ declarations: List<DeclarationHead>,
-  _ exports: List<ScopeBinding>,
-  _ directives: List<ModuleDirectiveUse>,
-  _ dependencies: List<ModuleDependencyUse>,
+  _ scopes: FrozenList<Scope>,
+  _ declarations: FrozenList<DeclarationHead>,
+  _ exports: FrozenList<ScopeBinding>,
+  _ directives: FrozenList<ModuleDirectiveUse>,
+  _ dependencies: FrozenList<ModuleDependencyUse>,
   _ syntaxDiagnostics: Int,
-  _ diagnostics: List<SemanticDiagnostic>,
+  _ diagnostics: FrozenList<SemanticDiagnostic>,
 )
 
 /// Generation-local allocation shared across package indexing.
@@ -737,13 +738,13 @@ class ModuleIndexer {
       _input.moduleKind,
       _input.path,
       _rootScope,
-      scopes,
-      _declarations,
-      _exports,
-      _directives,
-      _dependencies,
+      FrozenList<Scope>(scopes),
+      FrozenList<DeclarationHead>(_declarations),
+      FrozenList<ScopeBinding>(_exports),
+      FrozenList<ModuleDirectiveUse>(_directives),
+      FrozenList<ModuleDependencyUse>(_dependencies),
       _input.parsed.diagnostics.size,
-      _diagnostics,
+      FrozenList<SemanticDiagnostic>(_diagnostics),
     )
   }
 }
