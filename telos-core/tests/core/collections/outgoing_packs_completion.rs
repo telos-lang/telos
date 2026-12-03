@@ -836,6 +836,29 @@ let result = Pack(**Pack(left: 1), left: probe())
 }
 
 #[test]
+fn pack_integer_subscript_uses_the_positional_lane_and_checks_bounds() {
+    on_large_stack(|| {
+        let source = r#"
+from universe.diagnostic.argument import IndexError
+
+let mixed = Pack(10, 20, named: 30)
+let first = mixed[0]
+let last = mixed[-1]
+let empty_error = || { let _ = Pack()[0]; false }.on(IndexError) |_| { true }
+let high_error = || { let _ = mixed[2]; false }.on(IndexError) |_| { true }
+let low_error = || { let _ = mixed[-3]; false }.on(IndexError) |_| { true }
+"#;
+        let (mut vm, main) = run_compiled_source(source);
+        for (name, expected) in [("first", 10), ("last", 20)] {
+            assert_eq!(compiled_global_value(&mut vm, main, name), Value::int(expected), "{name}");
+        }
+        for name in ["empty_error", "high_error", "low_error"] {
+            assert_eq!(compiled_global_value(&mut vm, main, name), Value::bool(true), "{name}");
+        }
+    });
+}
+
+#[test]
 fn p3_pack_source_views_decompose_one_step_over_shared_roots() {
     on_large_stack(|| {
         let source = r#"
