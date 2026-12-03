@@ -30,7 +30,7 @@ use telos_semantic::identity::{
     VariantFieldId, VariantId,
 };
 use telos_semantic::metadata::stable_identity::{from_field_key_ref, from_stable_module};
-use telos_semantic::static_value::{StaticFloat, StaticValueRef, StaticValueStore};
+use telos_semantic::static_value::{StaticFloat, StaticValueId, StaticValueRef, StaticValueStore};
 use telos_semantic::types::id::{RecordRowId, StaticDomainId};
 use telos_semantic::types::kind::{BinderMode, KindData, PackLane, ParameterClassifier};
 use telos_semantic::types::parameter::{GenericParameterMode, TypeParameterData, TypeParameterOwner};
@@ -1061,7 +1061,7 @@ pub(crate) struct RuntimeTypes<'a> {
     /// Runtime applied types must preserve value arguments as value arguments;
     /// this map prevents a semantic round-trip from erasing them or guessing
     /// their identity from formatting/runtime classes.
-    reverse_values: HashMap<StaticValueRef, (MetadataPoolId, StaticValueNodeId)>,
+    reverse_values: HashMap<StaticValueId, (MetadataPoolId, StaticValueNodeId)>,
     active_values: HashSet<(MetadataPoolId, StaticValueNodeId)>,
 }
 
@@ -1553,7 +1553,6 @@ impl<'a> RuntimeTypes<'a> {
         self.active_values.remove(&key);
         if let Some(val) = result {
             self.value_memo.insert(key, val);
-            self.reverse_values.entry(val).or_insert(key);
         }
         result
     }
@@ -1566,7 +1565,7 @@ impl<'a> RuntimeTypes<'a> {
     /// runtime static arguments by this adapter.
     pub(crate) fn runtime_static_value_ref(
         &self,
-        value: StaticValueRef,
+        value: StaticValueId,
     ) -> Option<(MetadataPoolId, StaticValueNodeId)> {
         self.reverse_values.get(&value).copied()
     }
