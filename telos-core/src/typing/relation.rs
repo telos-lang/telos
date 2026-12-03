@@ -2161,6 +2161,27 @@ impl<'a> RuntimeTypes<'a> {
                         .collect::<Option<Box<[_]>>>()?;
                     self.store.pack(elements).ok()
                 }
+                RuntimeOverlayTypeNode::TypePack(elements) => {
+                    let elements = elements.iter().map(|element| self.ty(*element)).collect::<Option<Box<[_]>>>()?;
+                    self.store.type_pack(elements).ok()
+                }
+                RuntimeOverlayTypeNode::LabeledTypePack(elements) => {
+                    let elements = elements
+                        .iter()
+                        .map(|element| {
+                            Some(LabeledTypePackElement {
+                                label: element.label.clone(),
+                                element: self.ty(element.element)?,
+                            })
+                        })
+                        .collect::<Option<Box<[_]>>>()?;
+                    self.store.labeled_type_pack(elements).ok()
+                }
+                RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled } => {
+                    let positionals = self.ty(positionals)?;
+                    let labeled = self.ty(labeled)?;
+                    self.store.complete_type_pack(positionals, labeled).ok()
+                }
                 RuntimeOverlayTypeNode::OpenPack {
                     elements,
                     positional_remainder,
@@ -2467,6 +2488,30 @@ impl<'a> RuntimeTypes<'a> {
                     })
                     .collect::<Option<Box<[_]>>>()?;
                 Some(overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements)))
+            }
+            TypeData::TypePack(elements) => {
+                let elements = elements
+                    .iter()
+                    .map(|element| self.to_runtime_type_ref_depth(overlay, *element, depth + 1))
+                    .collect::<Option<Box<[_]>>>()?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::TypePack(elements)))
+            }
+            TypeData::LabeledTypePack(elements) => {
+                let elements = elements
+                    .iter()
+                    .map(|element| {
+                        Some(crate::typing::overlay::RuntimeLabeledTypePackElement {
+                            label: element.label.clone(),
+                            element: self.to_runtime_type_ref_depth(overlay, element.element, depth + 1)?,
+                        })
+                    })
+                    .collect::<Option<Box<[_]>>>()?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::LabeledTypePack(elements)))
+            }
+            TypeData::CompleteTypePack { positionals, labeled } => {
+                let positionals = self.to_runtime_type_ref_depth(overlay, positionals, depth + 1)?;
+                let labeled = self.to_runtime_type_ref_depth(overlay, labeled, depth + 1)?;
+                Some(overlay.type_ref(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled }))
             }
             TypeData::Pack(pack) => {
                 if !pack.is_closed() {

@@ -854,6 +854,33 @@ fn instantiate_type_ref(
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(instantiated.into_boxed_slice())),
                     )
                 }
+                crate::typing::overlay::RuntimeOverlayTypeNode::TypePack(elements) => {
+                    let elements = elements
+                        .iter()
+                        .map(|element| instantiate_type_ref(*element, env, context, registry, mode, depth + 1))
+                        .collect::<Option<Box<[_]>>>()?;
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::TypePack(elements)))
+                }
+                crate::typing::overlay::RuntimeOverlayTypeNode::LabeledTypePack(elements) => {
+                    let elements = elements
+                        .iter()
+                        .map(|element| {
+                            Some(crate::typing::overlay::RuntimeLabeledTypePackElement {
+                                label: element.label.clone(),
+                                element: instantiate_type_ref(element.element, env, context, registry, mode, depth + 1)?,
+                            })
+                        })
+                        .collect::<Option<Box<[_]>>>()?;
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::LabeledTypePack(elements)))
+                }
+                crate::typing::overlay::RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled } => {
+                    let positionals = instantiate_type_ref(positionals, env, context, registry, mode, depth + 1)?;
+                    let labeled = instantiate_type_ref(labeled, env, context, registry, mode, depth + 1)?;
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CompleteTypePack {
+                        positionals,
+                        labeled,
+                    }))
+                }
                 crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack {
                     elements,
                     positional_remainder,
@@ -1976,6 +2003,13 @@ fn instantiate_positional_pack(
         }
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)?.clone() {
             crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(Vec::new()),
+            crate::typing::overlay::RuntimeOverlayTypeNode::TypePack(elements) => elements
+                .iter()
+                .map(|element| instantiate_type_ref(*element, env, context, registry, mode, depth + 1))
+                .collect(),
+            crate::typing::overlay::RuntimeOverlayTypeNode::CompleteTypePack { positionals, .. } => {
+                instantiate_positional_pack(positionals, env, context, registry, mode, depth + 1)
+            }
             crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) | crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
                 let mut out = Vec::new();
                 for el in elements.iter().filter(|el| el.label.is_none()) {
@@ -2119,6 +2153,18 @@ fn instantiate_labeled_pack(
         }
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)?.clone() {
             crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(Vec::new()),
+            crate::typing::overlay::RuntimeOverlayTypeNode::LabeledTypePack(elements) => elements
+                .iter()
+                .map(|element| {
+                    Some((
+                        element.label.clone(),
+                        instantiate_type_ref(element.element, env, context, registry, mode, depth + 1)?,
+                    ))
+                })
+                .collect(),
+            crate::typing::overlay::RuntimeOverlayTypeNode::CompleteTypePack { labeled, .. } => {
+                instantiate_labeled_pack(labeled, env, context, registry, mode, depth + 1)
+            }
             crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) | crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
                 let mut out = Vec::new();
                 for el in elements.iter() {

@@ -40,8 +40,18 @@ pub enum RuntimeOverlayTypeNode {
         positional_remainder: RuntimePackRemainder,
         labeled_remainder: RuntimePackRemainder,
     },
-    /// Closed argument pack with positional order and canonical labeled entries.
+    /// Closed argument pack proper type with positional order and canonical labeled entries.
     Pack(Box<[RuntimeTupleElement]>),
+    /// Exact positional type-pack term (kind `TypePack`), distinct from the
+    /// proper value type `Pack<...>`.
+    TypePack(Box<[RuntimeTypeRef]>),
+    /// Exact labeled type-pack term (kind `LabeledTypePack`).
+    LabeledTypePack(Box<[RuntimeLabeledTypePackElement]>),
+    /// Exact two-lane type-pack product (kind `CompleteTypePack`).
+    CompleteTypePack {
+        positionals: RuntimeTypeRef,
+        labeled: RuntimeTypeRef,
+    },
     /// Ground open argument Pack. Fixed elements retain selector order while
     /// typed remainders carry their substituted runtime element contracts.
     OpenPack {
@@ -208,6 +218,12 @@ pub struct RuntimeOverlayTypeParameter {
 pub struct RuntimeTupleElement {
     pub label: Option<Box<str>>,
     pub ty: RuntimeTypeRef,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeLabeledTypePackElement {
+    pub label: Box<str>,
+    pub element: RuntimeTypeRef,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

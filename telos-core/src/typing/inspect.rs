@@ -35,6 +35,12 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                 Some(children)
             }
             RuntimeOverlayTypeNode::Union(members) | RuntimeOverlayTypeNode::Intersection(members) => Some(members.to_vec()),
+            RuntimeOverlayTypeNode::TypePack(elements) => Some(elements.to_vec()),
+            RuntimeOverlayTypeNode::LabeledTypePack(elements) => Some(elements.iter().map(|element| element.element).collect()),
+            RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled } => Some(vec![*positionals, *labeled]),
+            RuntimeOverlayTypeNode::TypePack(elements) => Some(elements.to_vec()),
+            RuntimeOverlayTypeNode::LabeledTypePack(elements) => Some(elements.iter().map(|element| element.element).collect()),
+            RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled } => Some(vec![*positionals, *labeled]),
             RuntimeOverlayTypeNode::Tuple(elements) | RuntimeOverlayTypeNode::Pack(elements) => Some(elements.iter().map(|element| element.ty).collect()),
             RuntimeOverlayTypeNode::OpenTuple {
                 elements,
@@ -299,6 +305,9 @@ pub fn remaining_parameter_count(context: &TypingContextData, registry: &Runtime
             | Some(RuntimeOverlayTypeNode::Tuple(_))
             | Some(RuntimeOverlayTypeNode::OpenTuple { .. })
             | Some(RuntimeOverlayTypeNode::Pack(_))
+            | Some(RuntimeOverlayTypeNode::TypePack(_))
+            | Some(RuntimeOverlayTypeNode::LabeledTypePack(_))
+            | Some(RuntimeOverlayTypeNode::CompleteTypePack { .. })
             | Some(RuntimeOverlayTypeNode::OpenPack { .. })
             | Some(RuntimeOverlayTypeNode::Record(_))
             | Some(RuntimeOverlayTypeNode::AnonymousRecord { .. })
@@ -431,6 +440,27 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 }
                 format!("({})", parts.join(", "))
             }
+            Some(RuntimeOverlayTypeNode::TypePack(elements)) => format!(
+                "*({})",
+                elements
+                    .iter()
+                    .map(|element| display_inner(context, registry, heap, *element, depth + 1))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Some(RuntimeOverlayTypeNode::LabeledTypePack(elements)) => format!(
+                "**({})",
+                elements
+                    .iter()
+                    .map(|element| format!("{}: {}", element.label, display_inner(context, registry, heap, element.element, depth + 1)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Some(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled }) => format!(
+                "***({}, {})",
+                display_inner(context, registry, heap, *positionals, depth + 1),
+                display_inner(context, registry, heap, *labeled, depth + 1)
+            ),
             Some(RuntimeOverlayTypeNode::Pack(elements)) => format!(
                 "Pack<{}>",
                 elements

@@ -13,8 +13,8 @@ use telos_type_meta::kind::{KindNode, KindNodeId};
 use telos_type_meta::scoped_type::{ScopedTypeNode, ScopedTypeNodeId};
 use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeId};
 use telos_type_meta::type_node::{
-    AnonymousTupleRemainderRef, CallableParamRef, CallableTypeRef, PackTypeRef, RecordFieldRef, RecordRowRef, StaticArgumentRef, TupleElementRef, TypeNode,
-    TypeNodeId,
+    AnonymousTupleRemainderRef, CallableParamRef, CallableTypeRef, LabeledTypePackElementRef, PackTypeRef, RecordFieldRef, RecordRowRef, StaticArgumentRef,
+    TupleElementRef, TypeNode, TypeNodeId,
 };
 
 /// Exact identity of two type terms in the same runtime typing context.
@@ -332,6 +332,20 @@ impl Comparison<'_> {
                             labeled_remainder,
                         })
                     }
+                    RuntimeOverlayTypeNode::TypePack(elements) => TypeNode::TypePack(elements.iter().map(|element| child(*element)).collect()),
+                    RuntimeOverlayTypeNode::LabeledTypePack(elements) => TypeNode::LabeledTypePack(
+                        elements
+                            .iter()
+                            .map(|element| LabeledTypePackElementRef {
+                                label: element.label.clone(),
+                                element: child(element.element),
+                            })
+                            .collect(),
+                    ),
+                    RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled } => TypeNode::CompleteTypePack {
+                        positionals: child(*positionals),
+                        labeled: child(*labeled),
+                    },
                     RuntimeOverlayTypeNode::Pack(elements) => TypeNode::Pack(PackTypeRef {
                         elements: elements
                             .iter()
