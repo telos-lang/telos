@@ -1,6 +1,5 @@
 //! Canonical semantic type and record-row storage.
 
-from universe.text import StringBuilder
 from universe.collection import Arena, BTreeMap, FrozenList
 from ..identity import (
   DeclarationId,
@@ -8,6 +7,7 @@ from ..identity import (
   RecordRowId,
   TypeParameterId,
 )
+from .key_encoding import CanonicalOrderKey, CanonicalOrderFactory, TypeKeyCodec, renderKeyFrame(_, _)
 from .type import (
   TupleRemainder,
   TupleElement,
@@ -48,6 +48,10 @@ export class TypeStore {
   _rowIndex: IndexedDict<String, RecordRowId>
   _canonicalKeys: IndexedDict<Int, String>
   _rowCanonicalKeys: IndexedDict<Int, String>
+  _stringCodec: TypeKeyCodec<String>
+  _orderCodec: TypeKeyCodec<CanonicalOrderKey>
+  _orderKeys: IndexedDict<Int, CanonicalOrderKey>
+  _rowOrderKeys: IndexedDict<Int, CanonicalOrderKey>
   mut _internHits: Int
   mut _internMisses: Int
   mut _rowInternHits: Int
@@ -64,6 +68,11 @@ export class TypeStore {
     _rowIndex = IndexedDict<String, RecordRowId>()
     _canonicalKeys = IndexedDict<Int, String>()
     _rowCanonicalKeys = IndexedDict<Int, String>()
+    _stringCodec = TypeKeyCodec<String>(atom: |value| value, frame: |tag, parts| renderKeyFrame(tag, parts))
+    const factory = CanonicalOrderFactory()
+    _orderCodec = TypeKeyCodec<CanonicalOrderKey>(atom: |value| factory.atom(value), frame: |tag, parts| factory.frame(tag, parts))
+    _orderKeys = IndexedDict<Int, CanonicalOrderKey>()
+    _rowOrderKeys = IndexedDict<Int, CanonicalOrderKey>()
     _internHits = 0
     _internMisses = 0
     _rowInternHits = 0
@@ -104,7 +113,7 @@ export class TypeStore {
   /// Declaration/parameter IDs still refer to generation-local authority.
   canonicalKey(_ id: SemanticTypeId) -> String {
     if let Some(key) = _canonicalKeys.get(id.raw) { return key }
-    const key = self.nodeKey(
+    const key = _stringCodec.nodeKey(
       self.get(id),
       typeKey: |child| self.canonicalKey(child),
       rowKey: |row| self.rowCanonicalKey(row),
@@ -115,179 +124,34 @@ export class TypeStore {
 
   rowCanonicalKey(_ id: RecordRowId) -> String {
     if let Some(key) = _rowCanonicalKeys.get(id.raw) { return key }
-    const key = self.rowKey(self.getRow(id), typeKey: |child| self.canonicalKey(child))
+    const key = _stringCodec.rowKey(self.getRow(id), typeKey: |child| self.canonicalKey(child))
     _rowCanonicalKeys.insert(key, for: id.raw)
     key
   }
 
-  frame(_ tag: String, _ parts: List<String>) -> String {
-    const result = StringBuilder()
-    result.append(tag)
-    result.append("{")
-    for part in parts {
-      result.append(part.byteCount.toString)
-      result.append(":")
-      result.append(part)
-    }
-    result.append("}")
-    result.toString
+  orderKey(_ id: SemanticTypeId) -> CanonicalOrderKey {
+    if let Some(key) = _orderKeys.get(id.raw) { return key }
+    const key = _orderCodec.nodeKey(
+      self.get(id),
+      typeKey: |child| self.orderKey(child),
+      rowKey: |row| self.rowOrderKey(row),
+    )
+    _orderKeys.insert(key, for: id.raw)
+    key
   }
 
-  labelKey(_ label: Option<String>) -> String {
-    match label {
-      None => "0"
-      Some(value) => self.frame("L", [value])
-    }
+  rowOrderKey(_ id: RecordRowId) -> CanonicalOrderKey {
+    if let Some(key) = _rowOrderKeys.get(id.raw) { return key }
+    const key = _orderCodec.rowKey(self.getRow(id), typeKey: |child| self.orderKey(child))
+    _rowOrderKeys.insert(key, for: id.raw)
+    key
   }
 
-  tupleRemainderKey(_ remainder: TupleRemainder, typeKey keyOf: (SemanticTypeId) -> String) -> String {
-    match remainder {
-      None => "0"
-      Unconstrained => "1"
-      Typed(elementType) =>
-        self.frame("2", [keyOf.call(elementType)])
-    }
-  }
-
-  callableRestKey(_ rest: CallableRest) -> String {
-    match rest {
-      None => "0"
-      Positional => "1"
-      Labeled => "2"
-      Complete => "3"
-    }
-  }
-
-  tupleKey(_ shape: TupleType, typeKey keyOf: (SemanticTypeId) -> String) -> String {
-    const parts = List<String>()
-    for element in shape.elements {
-      parts.append(self.frame("e", [
-        self.labelKey(element.label),
-        keyOf.call(element.elementType),
-      ]))
-    }
-    parts.append(self.frame("p", [
-      self.tupleRemainderKey(shape.positionalRemainder, typeKey: keyOf),
-    ]))
-    parts.append(self.frame("l", [
-      self.tupleRemainderKey(shape.labeledRemainder, typeKey: keyOf),
-    ]))
-    self.frame("T", parts)
-  }
-
-  callableKey(_ shape: CallableType, typeKey keyOf: (SemanticTypeId) -> String) -> String {
-    const parts = List<String>()
-    for parameter in shape.parameters {
-      parts.append(self.frame("p", [
-        self.labelKey(parameter.label),
-        self.callableRestKey(parameter.rest),
-        keyOf.call(parameter.parameterType),
-      ]))
-    }
-    parts.append(self.frame("r", [
-      keyOf.call(shape.resultType),
-    ]))
-    self.frame("F", parts)
-  }
-
-  fieldKey(_ key: SemanticFieldKey) -> String {
-    match key {
-      SemanticFieldKey::Symbol(name) => self.frame("s", [name])
-    }
-  }
-
-  fieldPresenceKey(_ presence: RecordFieldPresence) -> String {
-    match presence {
-      RecordFieldPresence::Required => "r"
-      RecordFieldPresence::Optional => "o"
-    }
-  }
-
-  rowTailKey(_ tail: RecordRowTail, typeKey keyOf: (SemanticTypeId) -> String) -> String {
-    match tail {
-      RecordRowTail::Closed => "c"
-      RecordRowTail::Anonymous(remainder) => {
-        match remainder {
-          AnonymousRecordRemainder::Unconstrained(keyType) =>
-            self.frame("u", [keyOf.call(keyType)])
-          AnonymousRecordRemainder::Typed(keyType, valueType) =>
-            self.frame("t", [
-              keyOf.call(keyType),
-              keyOf.call(valueType),
-            ])
-        }
-      }
-      RecordRowTail::Parameter(parameter) =>
-        self.frame("p", [parameter.raw.toString])
-      RecordRowTail::Projection(projection) =>
-        self.frame("x", [keyOf.call(projection)])
-    }
-  }
-
-  rowKey(_ row: RecordRow, typeKey keyOf: (SemanticTypeId) -> String) -> String {
-    const parts = List<String>()
-    for field in row.fields {
-      parts.append(self.frame("f", [
-        self.fieldKey(field.key),
-        self.fieldPresenceKey(field.presence),
-        keyOf.call(field.fieldType),
-      ]))
-    }
-    parts.append(self.frame("tail", [self.rowTailKey(row.tail, typeKey: keyOf)]))
-    self.frame("R", parts)
-  }
-
-  nodeKey(
-    _ node: SemanticType,
-    typeKey keyOf: (SemanticTypeId) -> String,
-    rowKey rowKeyOf: (RecordRowId) -> String,
-  ) -> String {
-    match node {
-      Any => "A"
-      Never => "N"
-      Dynamic => "D"
-      Error => "E"
-
-      Nominal(declaration, arguments) => {
-        const parts = List<String>()
-        parts.append(declaration.raw.toString)
-        for argument in arguments {
-          parts.append(keyOf.call(argument))
-        }
-        self.frame("O", parts)
-      }
-
-      Parameter(parameter) =>
-        self.frame("P", [parameter.raw.toString])
-
-      Tuple(shape) =>
-        self.tupleKey(shape, typeKey: keyOf)
-
-      Callable(shape) =>
-        self.callableKey(shape, typeKey: keyOf)
-
-      Record(row) =>
-        self.frame("R@", [rowKeyOf.call(row)])
-
-      Union(members) => {
-        const parts = List<String>()
-        for member in members {
-          parts.append(keyOf.call(member))
-        }
-        self.frame("U", parts)
-      }
-
-      Intersection(members) => {
-        const parts = List<String>()
-        for member in members {
-          parts.append(keyOf.call(member))
-        }
-        self.frame("I", parts)
-      }
-
-      Existential(requirement) =>
-        self.frame("X", [keyOf.call(requirement)])
-    }
+  /// Compare same-store canonical types exactly as the legacy byte encoding,
+  /// without materializing the expanded serialization.
+  compareCanonical(_ left: SemanticTypeId, _ right: SemanticTypeId) -> Ordering {
+    if self.same(left, right) { return Ordering::Equal }
+    self.orderKey(left).compare(self.orderKey(right))
   }
 
   localTypeKey(_ id: SemanticTypeId) -> String {
@@ -306,7 +170,7 @@ export class TypeStore {
 
   internal intern(_ node: SemanticType) -> SemanticTypeId {
     // Immediate structural components only: child identities are already canonical.
-    const key = self.nodeKey(node, typeKey: |id| self.localTypeKey(id), rowKey: |id| self.localRowKey(id))
+    const key = _stringCodec.nodeKey(node, typeKey: |id| self.localTypeKey(id), rowKey: |id| self.localRowKey(id))
     if let Some(existing) = _typeIndex.get(key) {
       _internHits = _internHits + 1
       return existing
@@ -319,7 +183,7 @@ export class TypeStore {
   }
 
   internal internRow(_ row: RecordRow) -> RecordRowId {
-    const key = self.rowKey(row, typeKey: |id| self.localTypeKey(id))
+    const key = _stringCodec.rowKey(row, typeKey: |id| self.localTypeKey(id))
     if let Some(existing) = _rowIndex.get(key) {
       _rowInternHits = _rowInternHits + 1
       return existing
@@ -379,7 +243,7 @@ export class TypeStore {
   ) -> RecordRowFormation {
     const ordered = BTreeMap<String, RecordField>(by: |left, right| left.compareBytes(right))
     for candidate in fields {
-      if not ordered.insertIfAbsent(candidate, for: self.fieldKey(candidate.key)) {
+      if not ordered.insertIfAbsent(candidate, for: _stringCodec.fieldKey(candidate.key)) {
         return Invalid(RecordRowFormationError::DuplicateField(candidate.key))
       }
     }
@@ -395,11 +259,11 @@ export class TypeStore {
   }
 
   /// Deduplicate canonical IDs before asking for expanded ordering keys.
-  /// Only nontrivial normalized sets require legacy bytewise ordering.
+  /// Only nontrivial normalized sets require compressed canonical ordering.
   orderedMembers(_ members: IndexedDict<Int, SemanticTypeId>) -> FrozenList<SemanticTypeId> {
-    const ordered = BTreeMap<String, SemanticTypeId>(by: |left, right| left.compareBytes(right))
+    const ordered = BTreeMap<CanonicalOrderKey, SemanticTypeId>(by: |left, right| left.compare(right))
     for entry in members {
-      ordered.insertIfAbsent(entry.value, for: self.canonicalKey(entry.value))
+      ordered.insertIfAbsent(entry.value, for: self.orderKey(entry.value))
     }
     FrozenList<SemanticTypeId>(ordered.values.toList)
   }
