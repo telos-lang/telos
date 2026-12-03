@@ -8077,6 +8077,43 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
         return result;
     }
     let receiver_form = receiver_type_form(&recv_typed);
+
+    // A closed first-class Pack exposes its statically known labeled lane as
+    // structural properties. This is not ordinary selector dispatch: the label
+    // is part of the Pack type and lowering projects the exact logical product
+    // slot directly. Open/symbolic Pack shapes continue through normal lookup.
+    if let TypeData::Pack(pack) = ctx.store.get(recv_ty).clone()
+        && pack.is_closed()
+        && let Some((logical_index, element)) = pack
+            .elements
+            .iter()
+            .enumerate()
+            .find(|(_, element)| element.label.as_deref() == Some(get.property.as_str()))
+    {
+        let value_type = element.ty;
+        let knowledge = recv_typed
+            .knowledge
+            .derive_known_type(value_type, EvidenceOrigin::ContextualDerivation)
+            .with_range(get.range);
+        let mut typed = TypedExpression::new(knowledge);
+        typed.causal_invalidity = recv_typed.causal_invalidity;
+        if let Some(expression) = ctx.current_expression_id() {
+            ctx.record_associated_resolution(
+                expression,
+                AssociatedResolution {
+                    owner_form: recv_ty,
+                    lookup_owner: ctx.core_ids.pack.clone(),
+                    family: None,
+                    kind: AssociatedResolutionKind::DataExpansionField {
+                        logical_index: logical_index as u32,
+                        value_type,
+                    },
+                },
+            );
+        }
+        return typed;
+    }
+
     // 0. Check Data Component on nominal data instance. A type parameter
     // whose generic evidence bounds it by a nominal data type reads that
     // type's components: every value of the parameter is such a value.
