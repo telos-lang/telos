@@ -90,35 +90,79 @@ export class CanonicalOrderKey {
 
   byteLength -> String = _length
 
-  /// Exact byte order of the legacy length-framed grammar, for keys from the
-  /// same factory and corresponding grammar positions. Arbitrary text atoms
-  /// appear only in homogeneous atom slots; mixed atom/frame slots have
-  /// disjoint first bytes. Frame tags including their opening brace are
-  /// prefix-free. Shared canonical descendants compare by serial immediately.
-  compare(_ other: CanonicalOrderKey) -> Ordering {
-    if _serial == other._serial { return Ordering::Equal }
-    const head = _head.compareBytes(other._head)
-    if not (head === Ordering::Equal) { return head }
-    match (_parts, other._parts) {
-      (None, None) => Ordering::Equal
-      (Some(left), Some(right)) => {
-        const count = if left.size < right.size then left.size else right.size
-        for l in left.iter.take(count), r in right.iter.take(count) {
-          // Compare decimal text plus colon, not numeric length.
-          const lengths = (l.byteLength + ":").compareBytes(r.byteLength + ":")
-          if not (lengths === Ordering::Equal) { return lengths }
-          const payload = l.compare(r)
-          if not (payload === Ordering::Equal) { return payload }
-        }
-        // '}' sorts after every decimal digit opening another framed part.
-        if left.size < right.size { return Ordering::Greater }
-        if left.size > right.size { return Ordering::Less }
-        Ordering::Equal
-      }
-      (None, Some(_)) => Ordering::Less
-      (Some(_), None) => Ordering::Greater
+  /// Check the exact expanded length without converting it to a machine Int.
+  fits(_ maxBytes: Int) -> Bool {
+    if maxBytes < 0 { return false }
+    const limit = maxBytes.toString
+    if _length.byteCount != limit.byteCount {
+      return _length.byteCount < limit.byteCount
     }
+    not (_length.compareBytes(limit) === Ordering::Greater)
   }
+
+  /// Bounded, iterative expansion. Never allocate output for an over-budget key.
+  renderWithin(_ maxBytes: Int) -> Option<String> {
+    if not self.fits(maxBytes) { return None }
+    const result = StringBuilder()
+    const stack = List<(key: CanonicalOrderKey, next: Int)>()
+    stack.append((key: self, next: -1))
+    while let Some(task) = stack.popLast {
+      const key = task.key
+      if task.next == -1 { result.append(key._head) }
+      if let Some(parts) = key._parts {
+        const index = if task.next == -1 then 0 else task.next
+        if index == parts.size {
+          result.append("}")
+        } else {
+          const child = parts.at(index)
+          result.append(child.byteLength)
+          result.append(":")
+          stack.append((key: key, next: index + 1))
+          stack.append((key: child, next: -1))
+        }
+      }
+    }
+    Some(result.toString)
+  }
+
+  /// Exact byte order in corresponding positions of the canonical grammar.
+  /// Use an explicit continuation stack; equal shared descendants are skipped
+  /// by factory-local serial, never by ordering on allocation identity.
+  compare(_ other: CanonicalOrderKey) -> Ordering {
+    const stack = List<(left: CanonicalOrderKey, right: CanonicalOrderKey, next: Int)>()
+    stack.append((left: self, right: other, next: -1))
+    while let Some(task) = stack.popLast {
+      const l = task.left
+      const r = task.right
+      if task.next == -1 {
+        if l._serial == r._serial { continue }
+        const heads = l._head.compareBytes(r._head)
+        if not (heads === Ordering::Equal) { return heads }
+      }
+      match (l._parts, r._parts) {
+        (None, None) => {}
+        (Some(left), Some(right)) => {
+          const index = if task.next == -1 then 0 else task.next
+          if index == left.size or index == right.size {
+            // '}' sorts after every decimal digit opening another framed part.
+            if left.size < right.size { return Ordering::Greater }
+            if left.size > right.size { return Ordering::Less }
+          } else {
+            const a = left.at(index)
+            const b = right.at(index)
+            const lengths = (a.byteLength + ":").compareBytes(b.byteLength + ":")
+            if not (lengths === Ordering::Equal) { return lengths }
+            stack.append((left: l, right: r, next: index + 1))
+            stack.append((left: a, right: b, next: -1))
+          }
+        }
+        (None, Some(_)) => return Ordering::Less
+        (Some(_), None) => return Ordering::Greater
+      }
+    }
+    Ordering::Equal
+  }
+
 }
 
 /// Owns serials for one compressed-key comparison domain.

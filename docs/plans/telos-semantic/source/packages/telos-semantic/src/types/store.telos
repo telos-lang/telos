@@ -1,6 +1,7 @@
 //! Canonical semantic type and record-row storage.
 
 from universe.collection import Arena, BTreeMap, FrozenList
+from ..query import Analysis, AnalysisBlock
 from ..identity import (
   DeclarationId,
   SemanticTypeId,
@@ -127,6 +128,24 @@ export class TypeStore {
     const key = _stringCodec.rowKey(self.getRow(id), typeKey: |child| self.canonicalKey(child))
     _rowCanonicalKeys.insert(key, for: id.raw)
     key
+  }
+
+  /// Explicit output-size budget. Rejected expansions do not populate the
+  /// legacy rendered-string caches. Compressed-key construction is separate.
+  canonicalKeyWithin(_ id: SemanticTypeId, maxBytes limit: Int) -> Analysis<String> {
+    if limit < 0 { return Analysis::Blocked(AnalysisBlock::BudgetExhausted) }
+    match self.orderKey(id).renderWithin(limit) {
+      Some(value) => Analysis::Ready(value)
+      None => Analysis::Blocked(AnalysisBlock::BudgetExhausted)
+    }
+  }
+
+  rowCanonicalKeyWithin(_ id: RecordRowId, maxBytes limit: Int) -> Analysis<String> {
+    if limit < 0 { return Analysis::Blocked(AnalysisBlock::BudgetExhausted) }
+    match self.rowOrderKey(id).renderWithin(limit) {
+      Some(value) => Analysis::Ready(value)
+      None => Analysis::Blocked(AnalysisBlock::BudgetExhausted)
+    }
   }
 
   internal orderKey(_ id: SemanticTypeId) -> CanonicalOrderKey {

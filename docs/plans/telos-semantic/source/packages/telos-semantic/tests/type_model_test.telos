@@ -13,6 +13,8 @@ from telos_semantic import (
   CallableRest,
   AnonymousRecordRemainder,
   TypeStore,
+  Analysis,
+  AnalysisBlock,
   RecordField,
   RecordFieldPresence,
   RecordRowTail,
@@ -312,6 +314,54 @@ suite.case("compares compressed canonical encodings against legacy byte order") 
 }
 suite.case("orders distinct shared DAGs beyond machine-sized expanded lengths") || {
   runNontrivialSharedDagOrder()
+}
+
+fn runBoundedCanonicalRendering() -> Unit {
+  const store = TypeStore()
+  const value = store.tuple([store.nominal(DeclarationId(123), []), store.any])
+  const expected = store.canonicalKey(value)
+  match store.canonicalKeyWithin(value, maxBytes: expected.byteCount) {
+    Ready(key) => {
+      if key != expected { throw Error("bounded type rendering disagrees with legacy encoding") }
+    }
+    _ => { throw Error("exact output budget must succeed") }
+  }
+  match store.canonicalKeyWithin(value, maxBytes: expected.byteCount - 1) {
+    Blocked(AnalysisBlock::BudgetExhausted) => {}
+    _ => { throw Error("one-byte-short budget must block") }
+  }
+  match store.canonicalKeyWithin(value, maxBytes: -1) {
+    Blocked(AnalysisBlock::BudgetExhausted) => {}
+    _ => { throw Error("negative output budget must block") }
+  }
+  match store.recordRow([
+    RecordField(SemanticFieldKey::Symbol("é:}"), value, RecordFieldPresence::Optional),
+  ], RecordRowTail::Closed) {
+    Formed(row) => {
+      const key = store.rowCanonicalKey(row)
+      match store.rowCanonicalKeyWithin(row, maxBytes: key.byteCount) {
+        Ready(actual) => {
+          if actual != key { throw Error("bounded row rendering changed UTF-8 framing") }
+        }
+        _ => { throw Error("bounded row rendering") }
+      }
+      match store.rowCanonicalKeyWithin(row, maxBytes: key.byteCount - 1) {
+        Blocked(AnalysisBlock::BudgetExhausted) => {}
+        _ => { throw Error("row output budget") }
+      }
+    }
+    Invalid(_) => { throw Error("bounded row fixture") }
+  }
+  let mut deep = store.any
+  for _ in 0..96 { deep = store.tuple([deep, deep]) }
+  match store.canonicalKeyWithin(deep, maxBytes: 4096) {
+    Blocked(AnalysisBlock::BudgetExhausted) => {}
+    _ => { throw Error("must reject enormous expanded DAG before allocating output") }
+  }
+}
+
+suite.case("bounds canonical type and row serialization by exact UTF-8 output size") || {
+  runBoundedCanonicalRendering()
 }
 
 export suite
