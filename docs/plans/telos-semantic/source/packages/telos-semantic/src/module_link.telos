@@ -72,32 +72,43 @@ fn appendUnique(
   true
 }
 
-fn moduleInputForId(
-  _ input: PackageInput,
-  _ moduleId: ModuleId,
-) -> Option<ModuleInput> {
-  input.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
+/// Raw module/source directories are stable across all propagation rounds.
+class LinkDirectory {
+  _inputs: IndexedDict<Int, ModuleInput>
+  _paths: IndexedDict<String, ModuleIndex>
+
+  init Self(_ input: PackageInput, _ modules: List<ModuleIndex>) {
+    _inputs = IndexedDict<Int, ModuleInput>()
+    _paths = IndexedDict<String, ModuleIndex>()
+    for source in input.modules {
+      if not _inputs.hasKey(source.id.raw) { _inputs.insert(source, for: source.id.raw) }
+    }
+    for module in modules {
+      const path = module.path.display
+      if not _paths.hasKey(path) { _paths.insert(module, for: path) }
+    }
+  }
+
+  input(_ id: ModuleId) -> Option<ModuleInput> = _inputs.get(id.raw)
+
+  module(_ path: String) -> Option<ModuleIndex> = _paths.get(path)
 }
 
-fn moduleForId(
-  _ modules: List<ModuleIndex>,
-  _ moduleId: ModuleId,
-) -> Option<ModuleIndex> {
-  modules.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
-}
+/// Each round reads one previous-surface snapshot. The directory never
+/// publishes a partially derived round.
+class SurfaceDirectory {
+  _byId: IndexedDict<Int, ModuleSurface>
 
-fn moduleForPath(
-  _ modules: List<ModuleIndex>,
-  _ path: String,
-) -> Option<ModuleIndex> {
-  modules.find(where: |candidate| candidate.path.display == path)
-}
+  init Self(_ surfaces: List<ModuleSurface>) {
+    _byId = IndexedDict<Int, ModuleSurface>()
+    for surface in surfaces {
+      if not _byId.hasKey(surface.moduleId.raw) {
+        _byId.insert(surface, for: surface.moduleId.raw)
+      }
+    }
+  }
 
-fn surfaceForId(
-  _ surfaces: List<ModuleSurface>,
-  _ moduleId: ModuleId,
-) -> Option<ModuleSurface> {
-  surfaces.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
+  get(_ id: ModuleId) -> Option<ModuleSurface> = _byId.get(id.raw)
 }
 
 fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
@@ -108,14 +119,14 @@ fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
 fn targetForDirective(
   _ importer: ModuleIndex,
   _ source: ItemId,
-  _ modules: List<ModuleIndex>,
+  _ directory: LinkDirectory,
 ) -> Option<ModuleIndex> {
   for dependency in importer.dependencies {
     if dependency.source.raw == source.raw {
       match dependency.target {
         External(_) => return None
         Local(path) =>
-          return moduleForPath(modules, path.display)
+          return directory.module(path.display)
       }
     }
   }
@@ -281,14 +292,13 @@ fn defaultModuleAlias(_ target: ModuleIndex) -> String {
 }
 
 fn linkOne(
-  _ packageInput: PackageInput,
+  _ directory: LinkDirectory,
   _ importer: ModuleIndex,
-  _ modules: List<ModuleIndex>,
-  _ surfaces: List<ModuleSurface>,
+  _ surfaces: SurfaceDirectory,
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> ModuleIndex {
-  const sourceInput = match moduleInputForId(packageInput, importer.moduleId) {
+  const sourceInput = match directory.input(importer.moduleId) {
     Some(value) => value
     None => return importer
   }
@@ -299,9 +309,9 @@ fn linkOne(
   for use in importer.directives {
     match use.directive {
       ModuleDirective::SelectiveImport(_, selections) => {
-        match targetForDirective(importer, use.source, modules) {
+        match targetForDirective(importer, use.source, directory) {
           Some(target) => {
-            match surfaceForId(surfaces, target.moduleId) {
+            match surfaces.get(target.moduleId) {
               Some(surface) => {
                 for selection in selections {
                   appendSelectionFromSurface(
@@ -324,7 +334,7 @@ fn linkOne(
       }
 
       ModuleDirective::WholeImport(_, alias) => {
-        match targetForDirective(importer, use.source, modules) {
+        match targetForDirective(importer, use.source, directory) {
           Some(target) => {
             const localName = match alias {
               Some(aliasToken) => tokenText(sourceInput, aliasToken)
@@ -349,7 +359,7 @@ fn linkOne(
 
   const scopes = List<Scope>()
   scopes.append(Scope(root.id, root.parent, bindings))
-  scopes.appendAll(importer.scopes.iter.skip(1).toList)
+  for scope in importer.scopes.iter.skip(1) { scopes.append(scope) }
 
   ModuleIndex(
     importer.moduleId,
@@ -367,18 +377,17 @@ fn linkOne(
 }
 
 fn linkAll(
-  _ input: PackageInput,
+  _ directory: LinkDirectory,
   _ modules: List<ModuleIndex>,
-  _ surfaces: List<ModuleSurface>,
+  _ surfaces: SurfaceDirectory,
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> List<ModuleIndex> {
   const result = List<ModuleIndex>()
   for moduleIndex in modules {
     result.append(linkOne(
-      input,
+      directory,
       moduleIndex,
-      modules,
       surfaces,
       diagnostics,
       reportMissing,
@@ -388,14 +397,13 @@ fn linkAll(
 }
 
 fn deriveSurface(
-  _ packageInput: PackageInput,
+  _ directory: LinkDirectory,
   _ moduleIndex: ModuleIndex,
-  _ rawModules: List<ModuleIndex>,
-  _ surfaces: List<ModuleSurface>,
+  _ surfaces: SurfaceDirectory,
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> ModuleSurface {
-  const sourceInput = match moduleInputForId(packageInput, moduleIndex.moduleId) {
+  const sourceInput = match directory.input(moduleIndex.moduleId) {
     Some(value) => value
     None => return ModuleSurface(moduleIndex.moduleId, moduleIndex.exports)
   }
@@ -417,9 +425,9 @@ fn deriveSurface(
       }
 
       ModuleDirective::Reexport(selections, _) => {
-        match targetForDirective(moduleIndex, use.source, rawModules) {
+        match targetForDirective(moduleIndex, use.source, directory) {
           Some(target) => {
-            match surfaceForId(surfaces, target.moduleId) {
+            match surfaces.get(target.moduleId) {
               Some(surface) => {
                 for selection in selections {
                   appendSelectionFromSurface(
@@ -442,7 +450,7 @@ fn deriveSurface(
       }
 
       ModuleDirective::Expose(_) => {
-        match targetForDirective(moduleIndex, use.source, rawModules) {
+        match targetForDirective(moduleIndex, use.source, directory) {
           Some(target) => {
             appendUnique(bindings, ScopeBinding(
               defaultModuleAlias(target),
@@ -464,19 +472,17 @@ fn deriveSurface(
 }
 
 fn deriveAllSurfaces(
-  _ input: PackageInput,
+  _ directory: LinkDirectory,
   _ linkedModules: List<ModuleIndex>,
-  _ rawModules: List<ModuleIndex>,
-  _ surfaces: List<ModuleSurface>,
+  _ surfaces: SurfaceDirectory,
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> List<ModuleSurface> {
   const result = List<ModuleSurface>()
   for linkedModule in linkedModules {
     result.append(deriveSurface(
-      input,
+      directory,
       linkedModule,
-      rawModules,
       surfaces,
       diagnostics,
       reportMissing,
@@ -524,40 +530,41 @@ export fn linkSemanticModules(
   _ rawModules: List<ModuleIndex>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> ModuleLinkResult {
+  const directory = LinkDirectory(input, rawModules)
   let mut surfaces = initialSurfaces(rawModules)
   const scratch = List<SemanticDiagnostic>()
 
   for _ in 0..=rawModules.size {
+    const previous = SurfaceDirectory(surfaces)
     const linked = linkAll(
-      input,
+      directory,
       rawModules,
-      surfaces,
+      previous,
       scratch,
       false,
     )
     const next = deriveAllSurfaces(
-      input,
+      directory,
       linked,
-      rawModules,
-      surfaces,
+      previous,
       scratch,
       false,
     )
 
     if surfacesEqual(surfaces, next) {
       surfaces = next
+      const stabilized = SurfaceDirectory(surfaces)
       const finalModules = linkAll(
-        input,
+        directory,
         rawModules,
-        surfaces,
+        stabilized,
         diagnostics,
         true,
       )
       const finalSurfaces = deriveAllSurfaces(
-        input,
+        directory,
         finalModules,
-        rawModules,
-        surfaces,
+        stabilized,
         diagnostics,
         true,
       )
@@ -575,7 +582,7 @@ export fn linkSemanticModules(
   ))
 
   ModuleLinkResult(
-    linkAll(input, rawModules, surfaces, diagnostics, true),
+    linkAll(directory, rawModules, SurfaceDirectory(surfaces), diagnostics, true),
     surfaces,
   )
 }

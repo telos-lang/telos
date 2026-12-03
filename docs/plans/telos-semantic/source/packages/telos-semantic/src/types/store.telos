@@ -394,17 +394,19 @@ export class TypeStore {
     self.intern(SemanticType::Existential(requirement))
   }
 
-  insertOrderedUnique(
-    _ destination: BTreeMap<String, SemanticTypeId>,
-    _ candidate: SemanticTypeId,
-  ) -> Unit {
-    destination.insertIfAbsent(candidate, for: self.canonicalKey(candidate))
-    ()
+  /// Deduplicate canonical IDs before asking for expanded ordering keys.
+  /// Only nontrivial normalized sets require legacy bytewise ordering.
+  orderedMembers(_ members: IndexedDict<Int, SemanticTypeId>) -> FrozenList<SemanticTypeId> {
+    const ordered = BTreeMap<String, SemanticTypeId>(by: |left, right| left.compareBytes(right))
+    for entry in members {
+      ordered.insertIfAbsent(entry.value, for: self.canonicalKey(entry.value))
+    }
+    FrozenList<SemanticTypeId>(ordered.values.toList)
   }
 
   collectUnion(
     _ source: SemanticTypeId,
-    _ members: BTreeMap<String, SemanticTypeId>,
+    _ members: IndexedDict<Int, SemanticTypeId>,
   ) -> Bool {
     if source.raw == self.any.raw {
       return true
@@ -422,7 +424,7 @@ export class TypeStore {
         }
       }
       _ => {
-        self.insertOrderedUnique(members, source)
+        members.insert(source, for: source.raw)
       }
     }
     false
@@ -432,7 +434,7 @@ export class TypeStore {
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> SemanticTypeId {
-    const members = BTreeMap<String, SemanticTypeId>(by: |left, right| left.compareBytes(right))
+    const members = IndexedDict<Int, SemanticTypeId>()
     if self.collectUnion(left, members) or self.collectUnion(right, members) {
       return self.any
     }
@@ -440,14 +442,14 @@ export class TypeStore {
       return self.never
     }
     if members.size == 1 {
-      return members.values.next.unwrap
+      return members.valueAt(0).unwrap
     }
-    self.intern(SemanticType::Union(FrozenList<SemanticTypeId>(members.values.toList)))
+    self.intern(SemanticType::Union(self.orderedMembers(members)))
   }
 
   collectIntersection(
     _ source: SemanticTypeId,
-    _ members: BTreeMap<String, SemanticTypeId>,
+    _ members: IndexedDict<Int, SemanticTypeId>,
   ) -> Bool {
     if source.raw == self.never.raw {
       return true
@@ -465,7 +467,7 @@ export class TypeStore {
         }
       }
       _ => {
-        self.insertOrderedUnique(members, source)
+        members.insert(source, for: source.raw)
       }
     }
     false
@@ -475,7 +477,7 @@ export class TypeStore {
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> SemanticTypeId {
-    const members = BTreeMap<String, SemanticTypeId>(by: |left, right| left.compareBytes(right))
+    const members = IndexedDict<Int, SemanticTypeId>()
     if self.collectIntersection(left, members) or
       self.collectIntersection(right, members) {
       return self.never
@@ -484,8 +486,8 @@ export class TypeStore {
       return self.any
     }
     if members.size == 1 {
-      return members.values.next.unwrap
+      return members.valueAt(0).unwrap
     }
-    self.intern(SemanticType::Intersection(FrozenList<SemanticTypeId>(members.values.toList)))
+    self.intern(SemanticType::Intersection(self.orderedMembers(members)))
   }
 }

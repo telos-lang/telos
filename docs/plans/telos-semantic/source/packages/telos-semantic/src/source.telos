@@ -27,13 +27,7 @@ impl SemanticModulePath {
       return None
     }
 
-    const result = List<String>()
-    let mut index = 0
-    while index < self.components.size - 1 {
-      result.append(self.components.at(index))
-      index = index + 1
-    }
-    Some(SemanticModulePath(result))
+    Some(SemanticModulePath(self.components.iter.take(self.components.size - 1).toList))
   }
 }
 
