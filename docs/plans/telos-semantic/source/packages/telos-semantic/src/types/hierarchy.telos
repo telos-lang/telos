@@ -117,15 +117,8 @@ impl HierarchyIndex {
           ))
         }
 
-        match substituteTypeComplete(
-          store,
-          edge.supertype,
-          TypeSubstitution(entries),
-        ) {
-          Ready(value) => Analysis::Ready(Some(value))
-          Blocked(reason) => Analysis::Blocked(reason)
-          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
-        }
+        substituteTypeComplete(store, edge.supertype, TypeSubstitution(entries))
+          .map(|value| Some(value))
       }
     }
   }
@@ -143,15 +136,6 @@ fn parameterIds(
   _ declaration: DeclarationHead,
 ) -> List<TypeParameterId> {
   declaration.typeParameters.iter.map(|parameter| parameter.id).toList
-}
-
-fn appendDiagnostics(
-  _ destination: List<SemanticDiagnostic>,
-  _ source: List<SemanticDiagnostic>,
-) -> Unit {
-  for item in source {
-    destination.append(item)
-  }
 }
 
 fn publishSuperclass(
@@ -192,7 +176,7 @@ fn publishSuperclass(
     }
 
     Invalid(values) => {
-      appendDiagnostics(diagnostics, values)
+      diagnostics.appendAll(values)
       blocked.append(HierarchyBlock(
         declaration.id,
         AnalysisBlock::MissingAuthority("valid superclass type"),

@@ -31,8 +31,7 @@ fn declarationFor(
   _ workspace: WorkspaceIndex,
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
-  const declarations = workspace.allDeclarations
-  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
+  workspace.declaration(declarationId)
 }
 
 fn readyTemplate(
@@ -111,7 +110,7 @@ fn formTemplate(
     aliases,
   )
 
-  match elaborateType(
+  elaborateType(
     input,
     moduleIndex,
     workspace.allDeclarations,
@@ -119,17 +118,7 @@ fn formTemplate(
     declaration.typeParameters,
     authority,
     definition.body,
-  ) {
-    Analysis::Ready(body) => {
-      Analysis::Ready(TypeAliasTemplate(
-        definition.declaration,
-        definition.parameters,
-        body,
-      ))
-    }
-    Analysis::Blocked(reason) => Analysis::Blocked(reason)
-    Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
-  }
+  ).map(|body| TypeAliasTemplate(definition.declaration, definition.parameters, body))
 }
 
 fn appendReady(
@@ -215,27 +204,21 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
   while round <= source.entries.size and progress {
     progress = false
 
-    for sourceEntry in source.entries {
-      if readyTemplate(ready, sourceEntry.declaration).isNone {
-        match sourceEntry.result {
-          Analysis::Ready(definition) => {
-            const formed = formTemplate(
-              workspace,
-              workspaceAuthority,
-              store,
-              parameterDomains,
-              TypeAliasTemplateAuthority(ready),
-              definition,
-            )
-            if appendReady(
-              ready,
-              sourceEntry.declaration,
-              formed,
-            ) {
-              progress = true
-            }
-          }
-          _ => {}
+    const candidates = source.entries.iter
+      .map(|entry| (entry.declaration, entry.result))
+
+    for let (declaration, Ready(definition)) in candidates {
+      if readyTemplate(ready, declaration).isNone {
+        const formed = formTemplate(
+          workspace,
+          workspaceAuthority,
+          store,
+          parameterDomains,
+          TypeAliasTemplateAuthority(ready),
+          definition,
+        )
+        if appendReady(ready, declaration, formed) {
+          progress = true
         }
       }
     }

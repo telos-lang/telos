@@ -122,8 +122,7 @@ fn declarationFor(
   _ workspace: WorkspaceIndex,
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
-  const declarations = workspace.allDeclarations
-  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
+  workspace.declaration(declarationId)
 }
 
 fn moduleInput(
@@ -553,38 +552,28 @@ export fn buildSemanticConstraintAuthority(
 ) -> SemanticConstraintAuthority {
   const entries = List<SemanticConstraintEntry>()
 
-  for entry in signatures.functions.entries {
-    match entry.result {
-      Ready(signature) => {
-        appendSources(
-          workspace,
-          workspaceAuthority,
-          signatures,
-          signature.declaration,
-          signature.constraints,
-          store,
-          entries,
-        )
-      }
-      _ => {}
-    }
+  for let Ready(signature) in signatures.functions.entries.iter.map(|entry| entry.result) {
+    appendSources(
+      workspace,
+      workspaceAuthority,
+      signatures,
+      signature.declaration,
+      signature.constraints,
+      store,
+      entries,
+    )
   }
 
-  for entry in signatures.members.entries {
-    match entry.result {
-      Ready(signature) => {
-        appendSources(
-          workspace,
-          workspaceAuthority,
-          signatures,
-          signature.declaration,
-          signature.constraints,
-          store,
-          entries,
-        )
-      }
-      _ => {}
-    }
+  for let Ready(signature) in signatures.members.entries.iter.map(|entry| entry.result) {
+    appendSources(
+      workspace,
+      workspaceAuthority,
+      signatures,
+      signature.declaration,
+      signature.constraints,
+      store,
+      entries,
+    )
   }
 
   SemanticConstraintAuthority(entries)

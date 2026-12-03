@@ -8,7 +8,7 @@
 - Semantic-qualified: compiler links the package against matching Universe and typechecks exact call sites.
 - Runtime-qualified: focused and full tests pass; differential outputs and performance compared.
 
-All modernization batches are structurally reviewed only. The candidate now intentionally depends on the List additions in [universe](universe/README.md). Apply and qualify them in an isolated local verification checkout before checking the semantic draft. Previous local blocker was Universe semantic_model_version 1 versus compiler expected 2. Regenerate or select a compatible Universe in a local verification environment; no external files may be changed as part of this scoped GitHub work.
+All modernization batches are structurally reviewed only. The candidate now intentionally depends on the approved refutable for-let grammar and Universe additions in [universe](universe/README.md). Apply and qualify them in an isolated local verification checkout before checking the semantic draft. Previous local blocker was Universe semantic_model_version 1 versus compiler expected 2. Regenerate or select a compatible Universe in a local verification environment; no external files may be changed as part of this scoped GitHub work.
 
 ## Feature qualification
 
@@ -18,7 +18,7 @@ All modernization batches are structurally reviewed only. The candidate now inte
 | find/any | Iterate declarations | first match, empty, no extra callbacks |
 | map/toList | Iter/Iterate declarations | eager materialization, order, shared allocator capture, empty list |
 | while let | known language form | worklist pop with nested pattern and exhaustion |
-| for let | not qualified on this branch | check effective grammar/spec and compiler, distinguish refutable filtering from irrefutable binding |
+| for let | approved target, not implemented in compiler | implement and qualify [refutable lane contract](refutable-for.md) before parsing staged source |
 | zip/indexed/fold | declarations | strict mismatch behavior, item binding, generic accumulator and evaluation order |
 | Analysis composition | staged | Ready map/flatMap, invalid/blocked preservation, fail-fast traversal and call counts |
 | Relation aggregation | staged | lazy necessary/sufficient search, first blocker, unsupported fallback and budget consumption |
@@ -39,4 +39,8 @@ A failed gate remains open. GitHub commits do not establish executed tests.
 
 ## Third-pass gates
 
-Qualify native indexed/parallel lanes, range numeric conversion, contextual variant ownership and nested matches. Current parser does not support the requested for-let-equals form; record this separately from source bugs. Apply candidate Universe additions U1–U3, including actual BTreeMap runtime/storage implementation and exports, before compiling candidate semantic source. Compare exact diagnostic order for packages with duplicate IDs and namespaces, modules sharing IDs across packages, rows with duplicate fields, canonical allocation-independent union/intersection order, and stable equal-key package/module sorting. Measure comparison count, allocations, small-map overhead, and duplicate-heavy output costs. Do not report speedups without runtime evidence.
+Qualify native indexed/parallel lanes, range numeric conversion, contextual variant ownership and nested matches. The prior parser does not support for-let; the user has now approved for-let-in, deliberately used in the source. See fourth-pass gates. Apply candidate Universe additions U1–U4, including actual BTreeMap runtime/storage implementation and exports, before compiling candidate semantic source. Compare exact diagnostic order for packages with duplicate IDs and namespaces, modules sharing IDs across packages, rows with duplicate fields, canonical allocation-independent union/intersection order, and stable equal-key package/module sorting. Measure comparison count, allocations, small-map overhead, and duplicate-heavy output costs. Do not report speedups without runtime evidence.
+
+## Fourth-pass gates
+
+Implement production refutable for-let lane support in a separately authorized checkout; apply U4 Arena and its exports along with U1–U3. Run mixed Analysis/Option pattern fixtures (including source ordinals and strict zip); verify fail-fast traversal never drops blocked/invalid. Qualify typed arena bounds, seed IDs, key/value association and metrics. Compare workspace first-match lookup order and allocation cost. The source intentionally cannot parse with the pre-extension compiler; do not substitute a fallback or claim a parser pass.

@@ -1,6 +1,7 @@
 from testkit import Suite
 from telos_semantic import (
   DeclarationId,
+  SemanticType,
   TypeStore,
   RecordField,
   RecordFieldPresence,
@@ -126,6 +127,34 @@ fn runOrderedRows() -> Unit {
 
 suite.case("orders record rows and reports first duplicate field") || {
   runOrderedRows()
+}
+
+fn runArenaIdentity() -> Unit {
+  const store = TypeStore()
+  if store.size != 4 or store.any.raw != 0 or store.never.raw != 1 or
+    store.dynamic.raw != 2 or store.error.raw != 3 {
+    throw Error("arena must preserve seeded type identities")
+  }
+  const a = store.nominal(DeclarationId(91), [])
+  const b = store.nominal(DeclarationId(92), [a])
+  if a.raw != 4 or b.raw != 5 or store.nominal(DeclarationId(91), []).raw != a.raw {
+    throw Error("arena allocation and interning identity")
+  }
+  match store.get(b) {
+    Nominal(declaration, arguments) => {
+      if declaration.raw != 92 or arguments.size != 1 or arguments.at(0).raw != a.raw {
+        throw Error("arena node/key association")
+      }
+    }
+    _ => { throw Error("arena node shape") }
+  }
+  if store.metrics.internHits != 1 or store.metrics.internMisses != 2 {
+    throw Error("arena allocation must preserve metrics")
+  }
+}
+
+suite.case("preserves typed arena identity and interning metrics") || {
+  runArenaIdentity()
 }
 
 export suite

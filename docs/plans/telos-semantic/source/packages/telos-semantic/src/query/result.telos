@@ -17,6 +17,21 @@ export data Analysis<T> {
 }
 
 impl<T> Analysis<T> {
+  isReady -> Bool {
+    match self {
+      Ready(_) => true
+      _ => false
+    }
+  }
+
+  /// A deliberately lossy projection for inventory/metrics, not proof queries.
+  readyValue -> Option<T> {
+    match self {
+      Ready(value) => Some(value)
+      _ => None
+    }
+  }
+
   /// Transforms a ready product; blocked and invalid payloads pass through.
   map<U>(_ transform: (T) -> U) -> Analysis<U> {
     match self {

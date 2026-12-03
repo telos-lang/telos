@@ -60,29 +60,21 @@ export data TypeAliasTemplateAuthority(
 
 impl TypeAliasTemplateAuthority {
   template(_ declaration: DeclarationId) -> Analysis<TypeAliasTemplate> {
-    for entry in self.entries {
-      if entry.declaration.raw == declaration.raw {
-        return entry.result
-      }
-    }
-
-    Analysis::Blocked(AnalysisBlock::MissingAuthority(
-      "type alias template",
-    ))
+    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
+      .map(|entry| entry.result)
+      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "type alias template",
+      )))
   }
 }
 
 impl TypeAliasAuthority {
   definition(_ declaration: DeclarationId) -> Analysis<TypeAliasDefinition> {
-    for entry in self.entries {
-      if entry.declaration.raw == declaration.raw {
-        return entry.result
-      }
-    }
-
-    Analysis::Blocked(AnalysisBlock::MissingAuthority(
-      "type alias definition",
-    ))
+    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
+      .map(|entry| entry.result)
+      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "type alias definition",
+      )))
   }
 }
 

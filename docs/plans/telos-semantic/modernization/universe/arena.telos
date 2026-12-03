@@ -1,0 +1,27 @@
+//! Candidate generic append-only arena. Integrate into universe.collection.
+//! Identity conversions are explicit, typed, inverse operations; owners must
+//! not exchange identities across arena instances or generations.
+
+export class Arena<I, T> {
+  _values: List<T>
+  _identity: (Int) -> I
+  _index: (I) -> Int
+
+  init Self(identity identity: (Int) -> I, index index: (I) -> Int) {
+    _values = List<T>()
+    _identity = identity
+    _index = index
+  }
+
+  size -> Int = _values.size
+
+  append(_ value: T) -> I {
+    const id = _identity.call(_values.size)
+    _values.append(value)
+    id
+  }
+
+  at(_ id: I) -> T = _values.at(_index.call(id))
+
+  get(_ id: I) -> Option<T> = _values.get(_index.call(id))
+}

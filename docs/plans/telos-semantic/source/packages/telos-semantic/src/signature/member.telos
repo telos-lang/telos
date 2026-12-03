@@ -56,15 +56,11 @@ export data MemberSignatureAuthority(
 
 impl MemberSignatureAuthority {
   signature(_ declaration: DeclarationId) -> Analysis<MemberSignature> {
-    for entry in self.entries {
-      if entry.declaration.raw == declaration.raw {
-        return entry.result
-      }
-    }
-
-    Analysis::Blocked(AnalysisBlock::MissingAuthority(
-      "member signature",
-    ))
+    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
+      .map(|entry| entry.result)
+      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "member signature",
+      )))
   }
 
   metrics -> MemberSignatureMetrics {
@@ -104,8 +100,7 @@ fn declarationFor(
   _ workspace: WorkspaceIndex,
   _ declarationId: DeclarationId,
 ) -> Option<DeclarationHead> {
-  const declarations = workspace.allDeclarations
-  declarations.find(where: |declaration| declaration.id.raw == declarationId.raw)
+  workspace.declaration(declarationId)
 }
 
 fn visibleTypeParameters(

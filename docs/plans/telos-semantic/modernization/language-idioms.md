@@ -12,22 +12,21 @@ for offset in 0..size { consume(Int(offset)) }
 
 Range's current Item is numeric rather than established Int; preserve typed indexing via explicit conversion only for proven integral bounds. Half-open ranges avoid off-by-one. Parallel lanes require equal lengths (keep previous explicit size checks); check return/break/continue behavior, evaluation once, ordinals, and capture freshness.
 
-## Refutable iteration request
+## Refutable iteration — approved staged target
 
-The requested `for let Some(value) = ...` is **not implemented by the current parse_for**: it expects a pattern followed by in, not a let binding and equals. Do not invent its semantics in executable staged source. Candidate language requirement: qualify whether this means a repeated optional pull (termination on None) or filtering elements of an iterable (skip nonmatching elements); these are distinct operations. Existing idioms:
+The user approved the explicit counterpart `for let pattern in iterable`. Use it in the candidate semantic source now. It skips nonmatching items, unlike ordinary `for pattern in iterable`, which currently raises on mismatch. This is an intentional compiler dependency, not an implemented grammar feature. See [compiler implementation requirements](refutable-for.md).
 
 ```telos
-while let Some(item) = cursor.next {
-  consume(item)
+for let Some(value) in optionalItems {
+  consume(value)
 }
-for candidate in optionalItems {
-  if let Some(item) = candidate {
-    consume(item)
-  }
+
+for let Ready(signature) in signatures.iter.map(|entry| entry.result) {
+  consume(signature)
 }
 ```
 
-If a refutable for form is ratified, add a parser/semantic/runtime fixture for the exact spelling and specify exhaustion, nonmatch, scope, destructuring, and strict zip interaction. Keep any compiler change outside this plan pending explicit authorization.
+Use only when dropping nonmatches is the actual algorithm. Never filter out Blocked/Invalid from proof, fail-fast traversal, or diagnostic propagation. Keep `while let Some(value) = cursor.next` for a pull loop terminating on exhaustion. The form with equals after for-let is not part of the proposal.
 
 ## Contextual variant style
 

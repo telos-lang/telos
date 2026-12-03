@@ -65,15 +65,11 @@ export data TypeParameterDomainAuthority(
 
 impl TypeParameterDomainAuthority {
   domain(_ parameter: TypeParameterId) -> Analysis<TypeParameterDomain> {
-    for entry in self.entries {
-      if entry.parameter.raw == parameter.raw {
-        return entry.result
-      }
-    }
-
-    Analysis::Blocked(AnalysisBlock::MissingAuthority(
-      "generic parameter domain",
-    ))
+    self.entries.find(where: |entry| entry.parameter.raw == parameter.raw)
+      .map(|entry| entry.result)
+      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "generic parameter domain",
+      )))
   }
 }
 

@@ -1,7 +1,7 @@
 //! Canonical semantic type and record-row storage.
 
 from universe.text import StringBuilder
-from universe.collection import BTreeMap
+from universe.collection import Arena, BTreeMap
 from ..identity import (
   DeclarationId,
   SemanticTypeId,
@@ -42,10 +42,8 @@ export data TypeStoreMetrics(
 /// C2 performs representation-safe structural canonicalization. Relation-aware
 /// subtype/supertype redundancy is deliberately deferred to C3.
 export class TypeStore {
-  _nodes: List<SemanticType>
-  _keys: List<String>
-  _rows: List<RecordRow>
-  _rowKeys: List<String>
+  _nodes: Arena<SemanticTypeId, (node: SemanticType, key: String)>
+  _rows: Arena<RecordRowId, (row: RecordRow, key: String)>
   _typeIndex: IndexedDict<String, SemanticTypeId>
   _rowIndex: IndexedDict<String, RecordRowId>
   mut _internHits: Int
@@ -54,10 +52,12 @@ export class TypeStore {
   mut _rowInternMisses: Int
 
   init Self() {
-    _nodes = List<SemanticType>()
-    _keys = List<String>()
-    _rows = List<RecordRow>()
-    _rowKeys = List<String>()
+    _nodes = Arena<SemanticTypeId, (node: SemanticType, key: String)>(
+      identity: |index| SemanticTypeId(index), index: |id| id.raw,
+    )
+    _rows = Arena<RecordRowId, (row: RecordRow, key: String)>(
+      identity: |index| RecordRowId(index), index: |id| id.raw,
+    )
     _typeIndex = IndexedDict<String, SemanticTypeId>()
     _rowIndex = IndexedDict<String, RecordRowId>()
     _internHits = 0
@@ -65,18 +65,10 @@ export class TypeStore {
     _rowInternHits = 0
     _rowInternMisses = 0
 
-    _nodes.append(SemanticType::Any)
-    _keys.append("A")
-    _typeIndex.insert(SemanticTypeId(0), for: "A")
-    _nodes.append(SemanticType::Never)
-    _keys.append("N")
-    _typeIndex.insert(SemanticTypeId(1), for: "N")
-    _nodes.append(SemanticType::Dynamic)
-    _keys.append("D")
-    _typeIndex.insert(SemanticTypeId(2), for: "D")
-    _nodes.append(SemanticType::Error)
-    _keys.append("E")
-    _typeIndex.insert(SemanticTypeId(3), for: "E")
+    _typeIndex.insert(_nodes.append((node: SemanticType::Any, key: "A")), for: "A")
+    _typeIndex.insert(_nodes.append((node: SemanticType::Never, key: "N")), for: "N")
+    _typeIndex.insert(_nodes.append((node: SemanticType::Dynamic, key: "D")), for: "D")
+    _typeIndex.insert(_nodes.append((node: SemanticType::Error, key: "E")), for: "E")
   }
 
   size -> Int = _nodes.size
@@ -97,11 +89,11 @@ export class TypeStore {
   dynamic -> SemanticTypeId = SemanticTypeId(2)
   error -> SemanticTypeId = SemanticTypeId(3)
 
-  get(_ id: SemanticTypeId) -> SemanticType = _nodes.at(id.raw)
-  getRow(_ id: RecordRowId) -> RecordRow = _rows.at(id.raw)
+  get(_ id: SemanticTypeId) -> SemanticType = _nodes.at(id).node
+  getRow(_ id: RecordRowId) -> RecordRow = _rows.at(id).row
 
-  canonicalKey(_ id: SemanticTypeId) -> String = _keys.at(id.raw)
-  rowCanonicalKey(_ id: RecordRowId) -> String = _rowKeys.at(id.raw)
+  canonicalKey(_ id: SemanticTypeId) -> String = _nodes.at(id).key
+  rowCanonicalKey(_ id: RecordRowId) -> String = _rows.at(id).key
 
   frame(_ tag: String, _ parts: List<String>) -> String {
     const result = StringBuilder()
@@ -276,9 +268,7 @@ export class TypeStore {
       return existing
     }
 
-    const id = SemanticTypeId(_nodes.size)
-    _nodes.append(node)
-    _keys.append(key)
+    const id = _nodes.append((node: node, key: key))
     _typeIndex.insert(id, for: key)
     _internMisses = _internMisses + 1
     id
@@ -291,9 +281,7 @@ export class TypeStore {
       return existing
     }
 
-    const id = RecordRowId(_rows.size)
-    _rows.append(row)
-    _rowKeys.append(key)
+    const id = _rows.append((row: row, key: key))
     _rowIndex.insert(id, for: key)
     _rowInternMisses = _rowInternMisses + 1
     id

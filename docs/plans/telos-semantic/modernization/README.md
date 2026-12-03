@@ -7,9 +7,9 @@ Scope: this plan directory only. Baseline: `413156e24ca288496542ebcd0623de5ecb6a
 | Stage | Work | Status |
 |---|---|---|
 | M0 | Inventory, language feature qualification, style rules | initial GitHub source review |
-| M1 | Direct traversal, search, transforms, tests | native indexed/parallel loops and contextual patterns staged; executable gate open |
+| M1 | Direct traversal, search, transforms, tests | native indexed/parallel/refutable loops and contextual patterns staged; executable gate open |
 | M2 | Analysis composition and relation algebra | map/flatMap/traverse and lazy proof aggregation staged |
-| M3 | Typed indexes, ordered dedup, arena abstraction | typed interning/substitution indexes, ordered row/union/intersection builders and workspace duplicate indexing staged |
+| M3 | Typed indexes, ordered dedup, arena abstraction | typed interning/substitution indexes, ordered builders, workspace duplicate indexing and dense typed arenas staged |
 | M4 | Structural interning keys and storage ownership | planned |
 | M5 | corpus-wide modernization, regression and performance qualification | planned |
 
@@ -45,3 +45,7 @@ The staged semantic code now depends on three proposed List members (copy, appen
 Use native indexed and lockstep for lanes instead of parallel index counters. See [language idioms](language-idioms.md). Use contextual variants in typed match arms; retain root qualifiers where owner inference is ambiguous. Proposed Universe additions expand to stable List.sorted, String.compareBytes and BTreeMap; code uses them directly. BTreeMap is an interface and implementation requirement, not an implemented standard collection. Record row formation, union/intersection deduplication and workspace duplicate checking use ordered maps. Structural intern keys remain a separate M4 task.
 
 Added regression cases for duplicate diagnostic order and record-row canonical ordering/first duplicate. Module linking uses a bounded inclusive range for its N+1 fixed-point attempts; alias-template convergence still uses a genuine state-dependent while loop. Tests remain unexecuted.
+
+## Fourth pass — refutable iteration and storage
+
+User-approved refutable for-let lanes are now consumed by the candidate semantic source. See [refutable for](refutable-for.md) for grammar, mismatch policy, checker/lowering implementation and test matrix. Use of the syntax is a deliberate parser dependency. Five filtering sites select ready signature/alias products, lexical conformance assumptions, and owned members; propagation-sensitive paths keep exhaustive matches. Analysis adds isReady and readyValue, and selected authority queries use find/map/unwrapOr preserving first match and blocked/invalid payloads. Workspace declaration lookup searches a lazy traversal instead of constructing an entire flattened declaration list for each lookup. TypeStore now uses proposed typed Arena with node/key and row/key products. M4 structural keys remain pending; arena is a storage improvement, not a claim of structural interning.

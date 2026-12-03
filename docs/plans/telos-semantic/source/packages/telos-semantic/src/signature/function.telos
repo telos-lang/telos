@@ -82,28 +82,17 @@ impl FunctionSignatureAuthority {
   }
 
   signature(_ declaration: DeclarationId) -> Analysis<FunctionSignature> {
-    for entry in self.entries {
-      if entry.declaration.raw == declaration.raw {
-        return entry.result
-      }
-    }
-
-    Analysis::Blocked(
-      AnalysisBlock::MissingAuthority(
-        "function signature",
-      ),
-    )
+    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
+      .map(|entry| entry.result)
+      .unwrapOr(Analysis::Blocked(
+        AnalysisBlock::MissingAuthority(
+          "function signature",
+        ),
+      ))
   }
 
   readyCount -> Int {
-    let mut count = 0
-    for entry in self.entries {
-      match entry.result {
-        Analysis::Ready(_) => count = count + 1
-        _ => {}
-      }
-    }
-    count
+    self.entries.count(where: |entry| entry.result.isReady)
   }
 }
 

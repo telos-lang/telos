@@ -109,9 +109,13 @@ impl WorkspaceIndex {
     )
   }
 
-  allDeclarations -> List<DeclarationHead> {
+  allDeclarations -> List<DeclarationHead> =
     self.packages.iter.flatMap(|workspacePackage| workspacePackage.index.declarations).toList
-  }
+
+  /// Search publication order without allocating the entire declaration inventory.
+  declaration(_ id: DeclarationId) -> Option<DeclarationHead> =
+    self.packages.iter.flatMap(|workspacePackage| workspacePackage.index.declarations)
+      .find(where: |declaration| declaration.id.raw == id.raw)
 
   bindingsFor(
     _ packageId: PackageId,
@@ -146,24 +150,18 @@ impl WorkspaceIndex {
     _ packageId: PackageId,
     _ moduleId: ModuleId,
   ) -> Option<ModuleIndex> {
-    match self.packageIndex(packageId) {
-      None => None
-      Some(workspacePackage) => {
-        workspacePackage.index.modules.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
-      }
-    }
+    self.packageIndex(packageId).flatMap(|workspacePackage|
+      workspacePackage.index.modules.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
+    )
   }
 
   moduleInput(
     _ packageId: PackageId,
     _ moduleId: ModuleId,
   ) -> Option<ModuleInput> {
-    match self.packageIndex(packageId) {
-      None => None
-      Some(workspacePackage) => {
-        workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
-      }
-    }
+    self.packageIndex(packageId).flatMap(|workspacePackage|
+      workspacePackage.input.source.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
+    )
   }
 }
 

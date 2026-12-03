@@ -69,15 +69,11 @@ impl ImplementationConformanceAuthority {
   candidate(
     _ declaration: DeclarationId,
   ) -> Analysis<ImplementationConformance> {
-    for entry in self.entries {
-      if entry.declaration.raw == declaration.raw {
-        return entry.result
-      }
-    }
-
-    Analysis::Blocked(AnalysisBlock::MissingAuthority(
-      "implementation conformance candidate",
-    ))
+    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
+      .map(|entry| entry.result)
+      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
+        "implementation conformance candidate",
+      )))
   }
 
   metrics -> ImplementationConformanceMetrics {

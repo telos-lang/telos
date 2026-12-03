@@ -178,4 +178,8 @@ After that:
 
 ### Native iteration and ordered structures
 
-Third pass stages native indexed/parallel for lanes, bare variants in typed contexts, stable sorting and byte ordering proposals, and ordered BTreeMap builders. The BTreeMap interface is not implemented in production Universe. Candidate semantic source requires U1–U3 before executable qualification. For-let-equals is not supported by the observed parser; see modernization/language-idioms.md. No runtime timing or compiler pass is claimed.
+Third pass stages native indexed/parallel for lanes, bare variants in typed contexts, stable sorting and byte ordering proposals, and ordered BTreeMap builders. The BTreeMap interface is not implemented in production Universe. Candidate semantic source requires U1–U3 before executable qualification. The user subsequently approved refutable `for let pattern in source`; the staged package uses it with an explicit compiler implementation dependency. No runtime timing or compiler pass is claimed.
+
+### Fourth modernization pass
+
+Five refutable filtering loops, Analysis projections and typed Arena storage are staged. Compiler refutable-lane support and Universe U1–U4 are prerequisites for parsing/checking/running the candidate. See modernization/refutable-for.md and modernization/universe/arena.telos. Structural interning identity and immutable ownership remain open; no runtime evidence yet.

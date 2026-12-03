@@ -79,29 +79,14 @@ fn assumedEvidence(
   _ requirement: TraitRequirementRef,
 ) -> List<ConformanceEvidence> {
   const result = List<ConformanceEvidence>()
-  for entry in constraints.entries {
-    if entry.declaration.raw == origin.raw {
-      match entry.result {
-        Analysis::Ready(
-          SemanticConstraint::Conformance(
-            assumedSubject,
-            assumedRequirement,
-          ),
-        ) => {
-          if sameType(store, subject, assumedSubject) and
-            sameTraitRef(
-              store,
-              requirement,
-              assumedRequirement,
-            ) {
-            result.append(ConformanceEvidence::Assumed(
-              entry.declaration,
-              entry.ordinal,
-            ))
-          }
-        }
-        _ => {}
-      }
+  const candidates = constraints.entries.iter
+    .filter(|entry| entry.declaration.raw == origin.raw)
+    .map(|entry| (entry.ordinal, entry.result))
+
+  for let (ordinal, Ready(SemanticConstraint::Conformance(assumedSubject, assumedRequirement))) in candidates {
+    if sameType(store, subject, assumedSubject) and
+      sameTraitRef(store, requirement, assumedRequirement) {
+      result.append(ConformanceEvidence::Assumed(origin, ordinal))
     }
   }
 
