@@ -7192,6 +7192,27 @@ fn validate_executable_attribute_section(
                     }
                 }
             }
+            PortableTypeRecipeV1::TypePack { elements } => {
+                for element in elements {
+                    check_type_id(element, "attribute semantic_pool.type_recipes", row)?;
+                }
+            }
+            PortableTypeRecipeV1::LabeledTypePack { labels, elements } => {
+                if labels.len() != elements.len() {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "attribute semantic_pool.type_recipes",
+                        index: row,
+                        detail: "labeled type-pack recipe labels/elements length mismatch".into(),
+                    });
+                }
+                for element in elements {
+                    check_type_id(element, "attribute semantic_pool.type_recipes", row)?;
+                }
+            }
+            PortableTypeRecipeV1::CompleteTypePack { positionals, labeled } => {
+                check_type_id(positionals, "attribute semantic_pool.type_recipes", row)?;
+                check_type_id(labeled, "attribute semantic_pool.type_recipes", row)?;
+            }
             PortableTypeRecipeV1::AppliedStatic { origin, arguments } => {
                 check_type_id(origin, "attribute semantic_pool.type_recipes", row)?;
                 for arg in arguments {
