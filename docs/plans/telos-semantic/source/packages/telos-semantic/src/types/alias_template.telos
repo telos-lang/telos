@@ -122,7 +122,7 @@ fn formTemplate(
     moduleIndex,
     workspace.declarationIndex,
     store,
-    declaration.typeParameters,
+    declaration.typeParameters.toList,
     authority,
     definition.body,
   ).map(|body| TypeAliasTemplate(definition.declaration, definition.parameters, body))

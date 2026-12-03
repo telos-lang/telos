@@ -44,7 +44,7 @@ from .constraint import (
 
 export data CallableSignatureBody(
   _ callable: SemanticTypeId,
-  _ constraints: List<ConstraintObligationSource>,
+  _ constraints: FrozenList<ConstraintObligationSource>,
 )
 
 fn invalid(
@@ -185,6 +185,6 @@ export fn formCallableSignatureBody(
       FrozenList<CallableParameter>(semanticParameters),
       resultType,
     )),
-    constraintSources(constraints),
+    FrozenList<ConstraintObligationSource>(constraintSources(constraints)),
   ))
 }

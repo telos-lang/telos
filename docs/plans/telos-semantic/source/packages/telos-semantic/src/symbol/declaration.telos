@@ -57,7 +57,7 @@ export data DeclarationHead(
   _ scope: ScopeId,
   _ owner: Option<DeclarationId>,
   _ requirement: DeclarationRequirement,
-  _ typeParameters: List<TypeParameterHead>,
+  _ typeParameters: FrozenList<TypeParameterHead>,
   _ source: DeclarationSource,
   _ span: Span,
 )

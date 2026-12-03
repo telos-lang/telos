@@ -3,6 +3,7 @@
 //! Implementation declarations publish target/contract templates and source
 //! obligations. Candidate formation is not conformance proof.
 
+from universe.collection import FrozenList
 from telos_parser import Item
 from ..identity import (
   DeclarationId,
@@ -44,7 +45,7 @@ export data ImplementationConformance(
   _ parameters: List<TypeParameterId>,
   _ target: SemanticTypeId,
   _ requirements: List<TraitRequirementRef>,
-  _ constraints: List<ConstraintObligationSource>,
+  _ constraints: FrozenList<ConstraintObligationSource>,
 )
 
 export data ImplementationConformanceEntry(
@@ -61,16 +62,26 @@ export data ImplementationConformanceMetrics(
   _ constraintCount: Int,
 )
 
-export data ImplementationConformanceAuthority(
-  _ entries: List<ImplementationConformanceEntry>,
-)
+export class ImplementationConformanceAuthority {
+  _entries: FrozenList<ImplementationConformanceEntry>
+  _byId: IndexedDict<Int, Analysis<ImplementationConformance>>
 
-impl ImplementationConformanceAuthority {
+  init Self(_ entries: List<ImplementationConformanceEntry>) {
+    _entries = FrozenList<ImplementationConformanceEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<ImplementationConformance>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<ImplementationConformanceEntry> = _entries.toList
+
   candidate(
     _ declaration: DeclarationId,
   ) -> Analysis<ImplementationConformance> {
-    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
-      .map(|entry| entry.result)
+    _byId.get(declaration.raw)
       .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
         "implementation conformance candidate",
       )))
@@ -82,7 +93,7 @@ impl ImplementationConformanceAuthority {
     let mut invalid = 0
     let mut requirements = 0
     let mut constraints = 0
-    for entry in self.entries {
+    for entry in _entries {
       match entry.result {
         Analysis::Ready(candidate) => {
           ready = ready + 1
@@ -95,7 +106,7 @@ impl ImplementationConformanceAuthority {
     }
 
     ImplementationConformanceMetrics(
-      self.entries.size,
+      _entries.size,
       ready,
       blocked,
       invalid,
@@ -170,7 +181,7 @@ fn formCandidate(
     moduleIndex,
     workspace.declarationIndex,
     store,
-    declaration.typeParameters,
+    declaration.typeParameters.toList,
     authority,
     syntax.target,
   ) {
@@ -188,7 +199,7 @@ fn formCandidate(
       declaration,
       declaration.span,
       store,
-      declaration.typeParameters,
+      declaration.typeParameters.toList,
       authority,
       requirement,
     ) {
@@ -203,7 +214,7 @@ fn formCandidate(
     parameterIds(declaration),
     target,
     requirements,
-    constraintSources(syntax.header.constraints),
+    FrozenList<ConstraintObligationSource>(constraintSources(syntax.header.constraints)),
   ))
 }
 

@@ -3,6 +3,7 @@
 //! These products preserve semantic owner identity and parser type anchors.
 //! Target formation and proof are separate later queries.
 
+from universe.collection import FrozenList
 from telos_parser import (
   ConstraintRelation,
   ConstraintSyntax,
@@ -20,7 +21,7 @@ export data ConstraintRelationKind {
 export data ConstraintObligationSource(
   _ subject: TypeId,
   _ relation: ConstraintRelationKind,
-  _ terms: List<TypeId>,
+  _ terms: FrozenList<TypeId>,
   _ span: Span,
 )
 
@@ -47,7 +48,7 @@ export fn constraintSources(
     result.append(ConstraintObligationSource(
       constraint.subject,
       relationKind(constraint.relation),
-      constraint.terms,
+      FrozenList<TypeId>(constraint.terms),
       constraint.span,
     ))
   }

@@ -1,5 +1,6 @@
 //! Canonical top-level function signature formation.
 
+from universe.collection import FrozenList
 from telos_parser import Item
 from ..identity import (
   DeclarationId,
@@ -34,7 +35,7 @@ from .context import (
 export data FunctionSignature(
   _ declaration: DeclarationId,
   _ callable: SemanticTypeId,
-  _ constraints: List<ConstraintObligationSource>,
+  _ constraints: FrozenList<ConstraintObligationSource>,
 )
 
 export data FunctionSignatureEntry(
@@ -50,17 +51,28 @@ export data FunctionSignatureMetrics(
   _ constraintCount: Int,
 )
 
-export data FunctionSignatureAuthority(
-  _ entries: List<FunctionSignatureEntry>,
-)
+export class FunctionSignatureAuthority {
+  _entries: FrozenList<FunctionSignatureEntry>
+  _byId: IndexedDict<Int, Analysis<FunctionSignature>>
 
-impl FunctionSignatureAuthority {
+  init Self(_ entries: List<FunctionSignatureEntry>) {
+    _entries = FrozenList<FunctionSignatureEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<FunctionSignature>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<FunctionSignatureEntry> = _entries.toList
+
   metrics -> FunctionSignatureMetrics {
     let mut ready = 0
     let mut blocked = 0
     let mut invalid = 0
     let mut constraints = 0
-    for entry in self.entries {
+    for entry in _entries {
       match entry.result {
         Analysis::Ready(signature) => {
           ready = ready + 1
@@ -72,7 +84,7 @@ impl FunctionSignatureAuthority {
     }
 
     FunctionSignatureMetrics(
-      self.entries.size,
+      _entries.size,
       ready,
       blocked,
       invalid,
@@ -81,8 +93,7 @@ impl FunctionSignatureAuthority {
   }
 
   signature(_ declaration: DeclarationId) -> Analysis<FunctionSignature> {
-    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
-      .map(|entry| entry.result)
+    _byId.get(declaration.raw)
       .unwrapOr(Analysis::Blocked(
         AnalysisBlock::MissingAuthority(
           "function signature",
@@ -91,7 +102,7 @@ impl FunctionSignatureAuthority {
   }
 
   readyCount -> Int {
-    self.entries.count(where: |entry| entry.result.isReady)
+    _entries.count(where: |entry| entry.result.isReady)
   }
 }
 
@@ -151,7 +162,7 @@ fn formFunctionSignature(
     moduleIndex,
     workspace.declarationIndex,
     store,
-    declaration.typeParameters,
+    declaration.typeParameters.toList,
     authority,
     syntax.parameters,
     syntax.result,

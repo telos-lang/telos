@@ -4,6 +4,7 @@
 //! obligation. Trait requirements are first-class contract references and are
 //! deliberately not encoded as proper SemanticType nodes.
 
+from universe.collection import FrozenList
 from telos_parser import (
   TypeId,
   TypeSyntax,
@@ -167,7 +168,7 @@ fn visibleTypeParameters(
     Some(ownerId) => {
       match declarationFor(workspace, ownerId) {
         Some(owner) => {
-          result.appendAll(owner.typeParameters)
+          result.appendAll(owner.typeParameters.toList)
         }
         None => {}
       }
@@ -175,7 +176,7 @@ fn visibleTypeParameters(
     None => {}
   }
 
-  result.appendAll(declaration.typeParameters)
+  result.appendAll(declaration.typeParameters.toList)
 
   result
 }
@@ -478,7 +479,7 @@ fn appendSources(
   _ workspaceAuthority: WorkspaceAuthority,
   _ signatures: SignatureAuthority,
   _ declarationId: DeclarationId,
-  _ sources: List<ConstraintObligationSource>,
+  _ sources: FrozenList<ConstraintObligationSource>,
   _ store: TypeStore,
   _ destination: List<SemanticConstraintEntry>,
 ) -> Unit {

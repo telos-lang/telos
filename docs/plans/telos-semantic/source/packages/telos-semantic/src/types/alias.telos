@@ -31,7 +31,7 @@ export data TypeAliasDefinition(
   _ declaration: DeclarationId,
   _ packageId: PackageId,
   _ moduleId: ModuleId,
-  _ parameters: List<TypeParameterId>,
+  _ parameters: FrozenList<TypeParameterId>,
   _ body: TypeId,
 )
 
@@ -64,7 +64,7 @@ export class TypeAliasAuthority {
 
 export data TypeAliasTemplate(
   _ declaration: DeclarationId,
-  _ parameters: List<TypeParameterId>,
+  _ parameters: FrozenList<TypeParameterId>,
   _ body: SemanticTypeId,
 )
 
@@ -128,7 +128,7 @@ fn definitionFor(
                 declaration.id,
                 packageId,
                 declaration.moduleId,
-                parameterIds(declaration),
+                FrozenList<TypeParameterId>(parameterIds(declaration)),
                 body,
               ))
             }

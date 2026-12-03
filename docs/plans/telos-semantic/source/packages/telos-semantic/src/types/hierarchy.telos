@@ -361,7 +361,7 @@ fn formWorkspaceModuleHierarchy(
                       moduleIndex,
                       workspace.declarationIndex,
                       store,
-                      declaration.typeParameters,
+                      declaration.typeParameters.toList,
                       elaborationAuthority,
                       superclass,
                     ),

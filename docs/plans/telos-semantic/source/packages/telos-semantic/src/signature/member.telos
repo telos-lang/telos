@@ -1,5 +1,6 @@
 //! Owned behavior-member signature formation.
 
+from universe.collection import FrozenList
 from telos_parser import Member
 from ..identity import (
   DeclarationId,
@@ -34,7 +35,7 @@ export data MemberSignature(
   _ declaration: DeclarationId,
   _ owner: DeclarationId,
   _ callable: SemanticTypeId,
-  _ constraints: List<ConstraintObligationSource>,
+  _ constraints: FrozenList<ConstraintObligationSource>,
 )
 
 export data MemberSignatureEntry(
@@ -50,14 +51,24 @@ export data MemberSignatureMetrics(
   _ constraintCount: Int,
 )
 
-export data MemberSignatureAuthority(
-  _ entries: List<MemberSignatureEntry>,
-)
+export class MemberSignatureAuthority {
+  _entries: FrozenList<MemberSignatureEntry>
+  _byId: IndexedDict<Int, Analysis<MemberSignature>>
 
-impl MemberSignatureAuthority {
+  init Self(_ entries: List<MemberSignatureEntry>) {
+    _entries = FrozenList<MemberSignatureEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<MemberSignature>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<MemberSignatureEntry> = _entries.toList
+
   signature(_ declaration: DeclarationId) -> Analysis<MemberSignature> {
-    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
-      .map(|entry| entry.result)
+    _byId.get(declaration.raw)
       .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
         "member signature",
       )))
@@ -68,7 +79,7 @@ impl MemberSignatureAuthority {
     let mut blocked = 0
     let mut invalid = 0
     let mut constraints = 0
-    for entry in self.entries {
+    for entry in _entries {
       match entry.result {
         Analysis::Ready(signature) => {
           ready = ready + 1
@@ -80,7 +91,7 @@ impl MemberSignatureAuthority {
     }
 
     MemberSignatureMetrics(
-      self.entries.size,
+      _entries.size,
       ready,
       blocked,
       invalid,

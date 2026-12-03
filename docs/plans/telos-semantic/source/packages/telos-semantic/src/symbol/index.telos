@@ -308,7 +308,7 @@ class ModuleIndexer {
         parameterVariance(parameter.variance),
         parameterMode(parameter.expansion),
         self.parameterConstraint(parameter),
-        self.parameterConstraintTerms(parameter),
+        FrozenList<TypeId>(self.parameterConstraintTerms(parameter)),
         parameter.span,
       ))
     }
@@ -380,7 +380,7 @@ class ModuleIndexer {
       _rootScope,
       None,
       DeclarationRequirement::None,
-      typeParameters,
+      FrozenList<TypeParameterHead>(typeParameters),
       DeclarationSource::Item(declarationItem, sourceItem),
       span,
     )
@@ -427,7 +427,7 @@ class ModuleIndexer {
       scope,
       Some(owner),
       requirement,
-      self.formTypeParameters(declarationId, generics),
+      FrozenList<TypeParameterHead>(self.formTypeParameters(declarationId, generics)),
       DeclarationSource::Member(
         declarationMember,
         sourceMember,
@@ -649,7 +649,7 @@ class ModuleIndexer {
               scope,
               Some(head.id),
               DeclarationRequirement::None,
-              [],
+              FrozenList<TypeParameterHead>([]),
               DeclarationSource::DataVariant(item, ordinal),
               variant.span,
             )
