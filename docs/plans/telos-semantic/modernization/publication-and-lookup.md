@@ -3,7 +3,7 @@
 ## Published products
 
 - Scope becomes a class with private FrozenList of ScopeBinding and name buckets. Its existing constructor takes List; id and parent are exposed read-only. Scope.bindings returns FrozenList; linker copies it explicitly for new import overlays. BindingOrigin/namespace filtering and same-tier merge rules remain unchanged. Each lookup returns fresh ambiguity lists; no bucket is exposed.
-- ModuleIndex and PackageIndex remain data products, but their collection fields are FrozenList. ModuleSurface bindings are FrozenList. Constructors now require immutable inventories. Linker reuses all unchanged frozen fields and builds only a replacement root scope and scopes sequence. Standalone elaborateType and RelationAuthority adapters still accept List; consumers use explicit toList where necessary.
+- ModuleIndex and PackageIndex remain data products, but their collection fields are FrozenList. ModuleSurface and ExternalModuleBindings bindings are FrozenList; the existing WorkspaceIndex.bindingsFor List adapter returns a fresh copy. Constructors now require immutable inventories. Linker reuses all unchanged frozen fields and builds only a replacement root scope and scopes sequence. Standalone elaborateType and RelationAuthority adapters still accept List; consumers use explicit toList where necessary.
 - Do not claim a deeply immutable workspace: DeclarationHead.typeParameters, semantic source/path inputs, parser-owned products and other authority lists still have mutable backing. Owners must not mutate published products; further migration is separate.
 
 ## Lookup costs and behavior

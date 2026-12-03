@@ -190,4 +190,4 @@ Compact local child-ID interning keys, lazy legacy canonical rendering, FrozenLi
 
 ### Sixth modernization pass
 
-Scope, ModuleIndex, PackageIndex and ModuleSurface publication now use FrozenList; local resolution uses indexed name buckets. Module-link source/path and previous-round surface directories replace repeated whole-inventory searches. Union/intersection deduplicate immediate canonical IDs before legacy ordering, avoiding expanded keys for absorbing and singleton cases. Full dependency worklists, deep nested authority immutability and nontrivial DAG-aware ordering remain open. No executable qualification.
+Scope, ModuleIndex, PackageIndex, ModuleSurface and external module binding publication now use FrozenList; local resolution uses indexed name buckets. Module-link source/path and previous-round surface directories replace repeated whole-inventory searches. Union/intersection deduplicate immediate canonical IDs before legacy ordering, avoiding expanded keys for absorbing and singleton cases. Full dependency worklists, deep nested authority immutability and nontrivial DAG-aware ordering remain open. No executable qualification.

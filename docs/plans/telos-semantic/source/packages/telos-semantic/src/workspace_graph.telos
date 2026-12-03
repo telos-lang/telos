@@ -67,7 +67,7 @@ export data WorkspacePackageIndex(
 export data ExternalModuleBindings(
   _ packageId: PackageId,
   _ moduleId: ModuleId,
-  _ bindings: List<ScopeBinding>,
+  _ bindings: FrozenList<ScopeBinding>,
 )
 
 export data WorkspaceIndexMetrics(
@@ -154,7 +154,7 @@ export class WorkspaceIndex {
     for candidate in _externalBindings {
       if candidate.packageId.raw == packageId.raw and
         candidate.moduleId.raw == moduleId.raw {
-        return candidate.bindings
+        return candidate.bindings.toList
       }
     }
     []
@@ -349,7 +349,7 @@ fn externalBindingsForModule(
       return ExternalModuleBindings(
         importerPackage.index.packageId,
         moduleIndex.moduleId,
-        bindings,
+        FrozenList<ScopeBinding>(bindings),
       )
     }
   }
@@ -468,7 +468,7 @@ fn externalBindingsForModule(
   ExternalModuleBindings(
     importerPackage.index.packageId,
     moduleIndex.moduleId,
-    bindings,
+    FrozenList<ScopeBinding>(bindings),
   )
 }
 
