@@ -91,6 +91,7 @@ fn test_interprocedural_effect_propagation() {
             conditional_capability: None,
             alternate_conditional_capability: None,
             trait_dispatch: None,
+            case_trait_dispatch: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
             denotation: None,

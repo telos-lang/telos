@@ -1390,6 +1390,7 @@ pub struct CheckingContext<'a> {
     pub(crate) rigids: RigidArena,
     /// Active branch-local constraints used only while checking one branch.
     pub(crate) active_local_constraints: Vec<LocalConstraint>,
+    pub(crate) active_case_witness: Option<super::expression::ActiveCaseWitness>,
     /// Query-local type views for live bindings. Durable flow state remains
     /// canonical and cannot contain rigid variables.
     local_binding_types: BTreeMap<BindingId, LocalType>,
@@ -1608,6 +1609,7 @@ impl<'a> CheckingContext<'a> {
             core_ids: CoreDeclarationIds::default(),
             rigids: RigidArena::new(),
             active_local_constraints: Vec::new(),
+            active_case_witness: None,
             local_binding_types: BTreeMap::new(),
             closure_capture_frames: Vec::new(),
 
@@ -1756,6 +1758,7 @@ impl<'a> CheckingContext<'a> {
             core_ids: CoreDeclarationIds::default(),
             rigids: RigidArena::new(),
             active_local_constraints: Vec::new(),
+            active_case_witness: None,
             local_binding_types: BTreeMap::new(),
             closure_capture_frames: Vec::new(),
             diagnostics: Vec::new(),
@@ -1883,6 +1886,7 @@ impl<'a> CheckingContext<'a> {
             core_ids: self.core_ids.clone(),
             rigids: self.rigids.clone(),
             active_local_constraints: self.active_local_constraints.clone(),
+            active_case_witness: self.active_case_witness.clone(),
             local_binding_types: self.local_binding_types.clone(),
             closure_capture_frames: self.closure_capture_frames.clone(),
 
@@ -2227,6 +2231,7 @@ impl<'a> CheckingContext<'a> {
         probe.symbolic_inference_results = self.symbolic_inference_results.clone();
         probe.rigids = self.rigids.clone();
         probe.active_local_constraints = self.active_local_constraints.clone();
+        probe.active_case_witness = self.active_case_witness.clone();
         probe.local_binding_types = self.local_binding_types.clone();
         probe.closure_capture_frames = self.closure_capture_frames.clone();
 
@@ -3887,6 +3892,7 @@ impl<'a> CheckingContext<'a> {
         analysis.interpolation_site = interpolation_site;
         analysis.bottom_intrinsic = typed.bottom_intrinsic;
         analysis.bilateral_dispatch = typed.bilateral_dispatch.clone();
+        analysis.case_trait_dispatch = typed.case_trait_dispatch.clone();
         analysis.callable = typed.callable.clone();
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
@@ -4460,6 +4466,10 @@ impl<'a> CheckingContext<'a> {
 
     pub(crate) fn set_local_binding_type(&mut self, binding: BindingId, local_type: LocalType) {
         self.local_binding_types.insert(binding, local_type);
+    }
+
+    pub(crate) fn closure_capture_depth(&self) -> usize {
+        self.closure_capture_frames.len()
     }
 
     pub(crate) fn begin_closure_capture(&mut self) {

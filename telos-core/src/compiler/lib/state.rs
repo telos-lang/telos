@@ -1,6 +1,7 @@
 use crate::callable::UpvalueDescriptor;
 use crate::chunk::Chunk;
 use crate::interner::Symbol;
+use telos_common::range::SourceRange;
 
 /// A lexically-scoped local variable inside a single function/block body.
 pub(super) struct Local {
@@ -84,6 +85,8 @@ pub(crate) struct FunctionState {
     /// Active virtual products currently living across frame slots in this function body.
     pub(super) active_virtual_products: std::collections::BTreeMap<u16, super::product_opt::ActiveVirtualProduct>,
     /// The compiled product optimization plan for this function body.
+    /// Scrutinee locals of materialized match arms in this activation.
+    pub(super) case_witness_scopes: Vec<(SourceRange, u32, u16)>,
     pub(super) product_plan: super::product_opt::ProductFunctionPlan,
 }
 
@@ -148,6 +151,7 @@ impl FunctionState {
             captures_source_self,
             local_names: Vec::new(),
             active_virtual_products: std::collections::BTreeMap::new(),
+            case_witness_scopes: Vec::new(),
             product_plan: super::product_opt::ProductFunctionPlan::default(),
         }
     }

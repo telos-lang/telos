@@ -1877,6 +1877,12 @@ impl PortableIdentity<'_> {
                 1u8.hash(&mut hasher);
                 unordered([self.local_type(left), self.local_type(right)]).hash(&mut hasher);
             }
+            LocalConstraint::Conforms { subject, trait_ref } => {
+                2u8.hash(&mut hasher);
+                self.local_type(subject).hash(&mut hasher);
+                trait_ref.declaration.hash(&mut hasher);
+                sequence(trait_ref.arguments.iter().map(|argument| self.local_type(argument))).hash(&mut hasher);
+            }
         }
         hasher.finish()
     }

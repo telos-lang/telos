@@ -566,3 +566,35 @@ class Eval {
             .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::MatchPatternContradictory)
     );
 }
+
+#[test]
+fn mixed_or_arm_does_not_inherit_first_variants_conformance() {
+    use telos_semantic::types::rigid::LocalConstraint;
+    let case = analyze_adt(r#"
+trait Marker { marked -> Int }
+data Packed {
+    Checked<X>(_ value: X) -> Packed where X |= Marker
+    Unchecked<X>(_ value: X) -> Packed
+    OtherChecked<X>(_ value: X) -> Packed where X |= Marker
+    AlsoChecked<X>(_ value: X) -> Packed where X |= Marker
+    Control<X>(_ value: X) -> Packed where X |= Marker
+}
+class Inspect {
+    run(_ value: Packed) -> Int {
+        match value {
+            Packed::Checked(_) | Packed::Unchecked(_) => 1
+            Packed::OtherChecked(_) | Packed::AlsoChecked(_) => 2
+            Packed::Control(_) => 3
+        }
+    }
+}
+"#);
+    case.assert_no_diagnostics();
+    let resolved = case.only_match();
+    let carries_conformance = |arm: usize| {
+        resolved.resolution().arms[arm].proof.local_equalities.iter().any(|constraint| matches!(constraint, LocalConstraint::Conforms { .. }))
+    };
+    assert!(!carries_conformance(0), "an alternative without a bound cannot authorize the arm");
+    assert!(!carries_conformance(1), "the same trait on different case-local rigids is not a common fact");
+    assert!(carries_conformance(2), "a single checked case retains its bound");
+}

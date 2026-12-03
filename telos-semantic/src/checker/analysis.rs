@@ -62,6 +62,18 @@ impl AnalysisStatus {
 }
 
 /// Comprehensive analysis product for an analyzed expression.
+/// Lowering-only edge from an operator to a checked case-local trait slot.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct CaseTraitDispatch {
+    pub match_expression: ExpressionId,
+    pub arm_index: u32,
+    pub variant: crate::identity::VariantId,
+    pub requirement: crate::traits::TraitRequirementId,
+    pub slot: u16,
+    pub constructor_parameter: u32,
+    pub trait_declaration: crate::identity::DeclarationId,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExpressionAnalysis {
     pub id: ExpressionId,
@@ -90,6 +102,7 @@ pub struct ExpressionAnalysis {
     pub alternate_conditional_capability: Option<crate::dispatch::ConditionalSelectedCallCapability>,
     /// Exact per-expression trait evidence used by semantic-to-core lowering.
     pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSite>,
+    pub case_trait_dispatch: Option<Box<CaseTraitDispatch>>,
     /// Candidate provenance retained when trait dispatch is ambiguous. This
     /// keeps requirement/evidence origins available to diagnostics and editor
     /// consumers without pretending one candidate was selected.
@@ -130,6 +143,7 @@ impl ExpressionAnalysis {
             conditional_capability: None,
             alternate_conditional_capability: None,
             trait_dispatch: None,
+            case_trait_dispatch: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
             denotation: None,
@@ -159,6 +173,7 @@ impl ExpressionAnalysis {
             conditional_capability: None,
             alternate_conditional_capability: None,
             trait_dispatch: None,
+            case_trait_dispatch: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
             denotation: None,

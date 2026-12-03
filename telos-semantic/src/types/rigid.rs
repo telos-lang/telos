@@ -124,10 +124,20 @@ pub enum LocalType<R = RigidTypeVariableId, K = FieldKey> {
     },
 }
 
+/// The declaration is stable while the applied trait arguments may refer to
+/// rigids owned by the enclosing proof scope.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct LocalTraitRef<R = RigidTypeVariableId, K = FieldKey> {
+    pub declaration: crate::identity::DeclarationId,
+    pub arguments: Box<[LocalType<R, K>]>,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum LocalConstraint<R = RigidTypeVariableId, K = FieldKey> {
     Subtype { lower: LocalType<R, K>, upper: LocalType<R, K> },
     Equivalent { left: LocalType<R, K>, right: LocalType<R, K> },
+    /// A localized constructor obligation, not executable witness authority.
+    Conforms { subject: LocalType<R, K>, trait_ref: LocalTraitRef<R, K> },
 }
 
 impl LocalType {

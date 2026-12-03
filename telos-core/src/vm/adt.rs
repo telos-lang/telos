@@ -864,6 +864,18 @@ impl VM {
         payload: Vec<Value>,
         specialization: Option<RuntimeSumSpecializationId>,
     ) -> Result<Value, RuntimeError> {
+        self.construct_variant_value_with_evidence(
+            variant, payload, specialization, crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+        )
+    }
+
+    pub(super) fn construct_variant_value_with_evidence(
+        &mut self,
+        variant: RuntimeVariantId,
+        payload: Vec<Value>,
+        specialization: Option<RuntimeSumSpecializationId>,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> Result<Value, RuntimeError> {
         let variant_desc = self
             .adt_registry
             .variant_descriptor(variant)
@@ -875,6 +887,15 @@ impl VM {
             .enum_descriptor(variant_desc.enum_id)
             .cloned()
             .ok_or_else(|| RuntimeError::Internal(format!("unknown runtime enum {}", variant_desc.enum_id.raw())))?;
+
+        if conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+            if self.runtime_conformance_environments.get(conformance_environment).is_none() {
+                return Err(RuntimeError::Internal("unknown variant constructor evidence environment".into()));
+            }
+            if enum_desc.representation != crate::adt::RuntimeAdtRepresentation::General || variant_desc.shape == RuntimeVariantShape::Singleton {
+                return Err(RuntimeError::Internal("variant representation cannot retain constructor evidence".into()));
+            }
+        }
 
         match enum_desc.representation {
             crate::adt::RuntimeAdtRepresentation::NativeOption => {
@@ -940,8 +961,9 @@ impl VM {
                     .get(layout_id)
                     .ok_or_else(|| RuntimeError::Internal("unknown variant layout".into()))?;
                 let storage = crate::product::ProductStorage::from_values(layout_id, layout, &payload).map_err(|e| RuntimeError::Internal(e.into()))?;
-                let obj_ref = self.heap.alloc_adt_case_with_specialization(variant, storage, specialization);
-                Ok(Value::obj(obj_ref))
+                let mut case = crate::heap::AdtCaseObject::new_with_specialization(variant, storage, specialization);
+                case.conformance_environment = conformance_environment;
+                Ok(Value::obj(self.heap.alloc(crate::heap::Object::AdtCase(Box::new(case)))))
             }
         }
     }
@@ -1165,6 +1187,106 @@ mod structured_error_tests {
         if let Some(id) = obj {
             assert!(vm.heap.try_get(id).is_some(), "error object was collected");
         }
+    }
+
+    #[test]
+    fn constrained_variant_instances_retain_distinct_runtime_witnesses() {
+        use crate::heap::Object;
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        use std::sync::Arc;
+
+        let source = r#"
+trait Marker { marked -> Int }
+data First(_ value: Int)
+impl Marker for First { marked -> Int = self.value }
+data Second(_ value: Int)
+impl Marker for Second { marked -> Int = self.value + 1 }
+data Packed {
+    Pack<X>(_ value: X) -> Packed
+        where X |= Marker
+}
+class Build {
+    Self.forwarded<X>(_ value: X) -> Packed where X |= Marker { Packed::Pack(value) }
+}
+let first = Packed::Pack(First(6))
+let second = Build.forwarded(Second(6))
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile constrained cases");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("construct both cases");
+        let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+        let binding = |vm: &VM, name: &str| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+        let first = binding(&vm, "first");
+        let second = binding(&vm, "second");
+        assert_eq!(vm.runtime_variant_of(first), vm.runtime_variant_of(second));
+        assert_eq!(vm.runtime_sum_specialization_of(first), vm.runtime_sum_specialization_of(second));
+        let evidence = |vm: &VM, value: Value| {
+            let Object::AdtCase(case) = vm.heap.get(value.as_obj().unwrap()) else { panic!("expected a heap case") };
+            case.conformance_environment
+        };
+        let first_evidence = evidence(&vm, first);
+        let second_evidence = evidence(&vm, second);
+        let first_target = vm.runtime_conformance_environments.target(first_evidence, 0).expect("first checked witness");
+        let second_target = vm.runtime_conformance_environments.target(second_evidence, 0).expect("forwarded checked witness");
+        assert_ne!(first_evidence, second_evidence);
+        assert_ne!(first_target, second_target);
+        vm.stack.extend([first, second]);
+        vm.force_gc();
+        assert_eq!(evidence(&vm, first), first_evidence);
+        assert_eq!(evidence(&vm, second), second_evidence);
+        assert!(vm.heap.try_get(first_target).is_some());
+        assert!(vm.heap.try_get(second_target).is_some());
+    }
+
+    #[test]
+    fn case_ordering_reads_the_witness_on_the_matched_value() {
+        let source = r#"
+from universe.traits import PartialOrd
+from universe.ordering import Ordering
+data Price(_ amount: Int)
+impl PartialOrd for Price {
+    <=>(_ other: Price) -> Ordering = self.amount <=> other.amount
+}
+data Rank(_ amount: Int)
+impl PartialOrd for Rank {
+    <=>(_ other: Rank) -> Ordering = other.amount <=> self.amount
+}
+data Comparison {
+    Greater<X>(_ left: X, _ right: X) -> Comparison where X |= PartialOrd
+}
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison {
+        Comparison::Greater(left, right) => left > right
+    }
+}
+System.print(greater(Comparison::Greater(Price(3), Price(1))))
+System.print(greater(Comparison::Greater(Rank(3), Rank(1))))
+data Operand<X> { Literal(_ value: X) }
+fn evaluate<X>(_ operand: Operand<X>) -> X {
+    match operand { Operand::Literal(value) => value }
+}
+data NestedComparison {
+    Greater<X>(_ left: Operand<X>, _ right: Operand<X>) -> NestedComparison where X |= PartialOrd
+}
+fn greaterNested(_ comparison: NestedComparison) -> Bool {
+    match comparison {
+        NestedComparison::Greater(left, right) => evaluate(left) > evaluate(right)
+    }
+}
+System.print(greaterNested(NestedComparison::Greater(Operand::Literal(Price(3)), Operand::Literal(Price(1)))))
+System.print(greaterNested(NestedComparison::Greater(Operand::Literal(Rank(3)), Operand::Literal(Rank(1)))))
+"#;
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        let directory = tempfile::tempdir().expect("temporary source directory");
+        let path = directory.path().join("case_ordering.telos");
+        std::fs::write(&path, source).expect("write ordering fixture");
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Module(path)).expect("compile case comparisons");
+        let mut vm = VM::new();
+        let output = crate::vm::BufferedOutput::new();
+        let captured = output.handle();
+        vm.set_output(Box::new(output));
+        vm.run_compiled(&program).expect("dispatch both case comparisons");
+        assert_eq!(captured.bytes(), b"true\nfalse\ntrue\nfalse\n");
     }
 
     #[test]

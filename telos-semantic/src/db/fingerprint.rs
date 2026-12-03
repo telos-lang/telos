@@ -3017,6 +3017,7 @@ fn hash_expression_analysis(
         conditional_capability,
         alternate_conditional_capability,
         trait_dispatch,
+        case_trait_dispatch: _, // Lowering-only, like the source attachment range.
         trait_dispatch_candidates,
         contextual_realization,
         denotation,

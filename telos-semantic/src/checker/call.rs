@@ -1983,6 +1983,43 @@ fn local_type_from_arguments(
     (!replacements.is_empty()).then(|| crate::types::rigid::LocalType::from_canonical_types(ctx.store, result_ty, &replacements))
 }
 
+/// For a checked unary call through invariant `F<T> -> T`, transport the opened argument
+/// through the declared binder position. A reverse map from the erased
+/// result TypeId (often Object) cannot distinguish independent rigids.
+fn opened_nominal_argument_result(
+    ctx: &CheckingContext<'_>,
+    signature: &CallableSignature,
+    arguments: &[ApplicationArgument<'_>],
+    local_types: &[(TypeId, crate::types::rigid::LocalType)],
+) -> Option<crate::types::rigid::LocalType> {
+    use crate::types::rigid::LocalType;
+    use crate::types::store::TypeData;
+    let [argument] = arguments else { return None };
+    let [formal_parameter] = signature.parameters.as_slice() else { return None };
+    let [(actual, LocalType::Applied { origin: local_origin, arguments: local_arguments })] = local_types else { return None };
+    let [LocalType::Rigid(rigid)] = local_arguments.as_ref() else { return None };
+    if matches!(argument, ApplicationArgument::Expansion { .. }) || formal_parameter.is_rest() {
+        return None;
+    }
+    let TypeData::Parameter(binder) = ctx.store.get(signature.return_type.ty()?) else { return None };
+    if !signature.generics.as_ref()?.parameters.contains(binder) {
+        return None;
+    }
+    let TypeData::Applied { origin: formal_origin, arguments: formal_arguments } = ctx.store.get(formal_parameter.ty.ty()?) else { return None };
+    let TypeData::Applied { origin: actual_origin, .. } = ctx.store.get(*actual) else { return None };
+    if formal_origin != actual_origin || local_origin.as_ref() != &LocalType::Canonical(*formal_origin) {
+        return None;
+    }
+    let TypeData::Nominal { declaration } = ctx.store.get(*formal_origin) else { return None };
+    let [coordinate] = ctx.declarations.generic_signature(declaration)?.parameters.as_ref() else { return None };
+    if ctx.store.type_parameter(*coordinate).variance != crate::types::variance::Variance::Invariant {
+        return None;
+    }
+    let [formal] = formal_arguments.as_ref() else { return None };
+    matches!(ctx.store.get(formal.as_type_id()?), TypeData::Parameter(parameter) if parameter == binder)
+        .then_some(LocalType::Rigid(*rigid))
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ExactReturnOrigin {
     CallableSignature,
@@ -3300,9 +3337,17 @@ fn apply_generic_callable_in_context(
                 ctx.record_call_dependency(CausalInvalidity::Clean, Some(explanation));
             }
         }
+        // Structural variant construction has no behavioral send target, but
+        // its constructor still owns the checked generic bindings and proofs.
+        let specialization_owner = callable.or_else(|| match &target.target {
+            Some(crate::identity::InvocationTargetId::VariantConstructor(constructor)) => {
+                Some(CallableId::variant_constructor(constructor.variant.clone()))
+            }
+            _ => None,
+        });
         publish_call_specialization(
             ctx,
-            callable,
+            specialization_owner,
             &domains,
             fixed_generics,
             &exact_argument_bindings,
@@ -5889,7 +5934,17 @@ fn apply_resolved_callable_unnormalized_inner(
             TypeKnowledge::Dynamic(reason) => AnalysisStatus::DynamicBoundary(reason.clone()),
             _ => AnalysisStatus::Ready,
         });
-    let local_type = local_type_from_arguments(ctx, knowledge.ty(), &local_types);
+    let local_type = if ctx.active_case_witness.as_ref().is_some_and(|case| case.checking_ordering_operand)
+        && !ctx.explicit_method_type_arguments.contains_key(&call_range)
+        && status.is_ready()
+        && causal_invalidity == CausalInvalidity::Clean
+        && knowledge.ty().is_some()
+    {
+        opened_nominal_argument_result(ctx, &target.signature, arguments, &local_types)
+    } else {
+        None
+    }
+    .or_else(|| local_type_from_arguments(ctx, knowledge.ty(), &local_types));
     let mut status = status;
     ctx.finish_call_sequence_publication(&mut status, causal_invalidity);
     let proven_contract = proven_send_contract_for_target(ctx, target, &knowledge);

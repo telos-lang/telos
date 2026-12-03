@@ -2368,12 +2368,22 @@ impl VM {
     }
 
     fn invoke_trait_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> VmDriveResult<()> {
-        let spec = callable.chunk.executable_semantics.trait_requirement_invocation(spec_index).clone();
         let conformance_environment = self
             .frames
             .last()
             .map(|frame| frame.conformance_environment)
             .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+        self.invoke_trait_requirement_with_evidence(callable, spec_index, arity, conformance_environment)
+    }
+
+    fn invoke_trait_requirement_with_evidence(
+        &mut self,
+        callable: &Callable,
+        spec_index: u16,
+        arity: u8,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
+        let spec = callable.chunk.executable_semantics.trait_requirement_invocation(spec_index).clone();
         let slot_entry = self
             .runtime_conformance_environments
             .slot(conformance_environment, spec.requirement_slot)
@@ -4645,6 +4655,22 @@ impl VM {
                 Bytecode::InvokeTraitRequirement { slot, arity } => {
                     self.invoke_trait_requirement(callable, slot, arity)?;
                 }
+                Bytecode::InvokeCaseTraitRequirement { slot, case_local, variant } => {
+                    let semantics = &callable.chunk.executable_semantics;
+                    let expected = self.adt_registry.variant_by_semantic(semantics.variant_target(variant))
+                        .ok_or_else(|| RuntimeError::Internal("unknown case witness variant".into()))?;
+                    let index = stack_offset + usize::from(case_local);
+                    let case = self.stack.get(index).filter(|_| index + 2 < self.stack.len())
+                        .and_then(|value| value.as_obj()).and_then(|object| self.heap.try_get(object));
+                    let Some(crate::heap::Object::AdtCase(case)) = case else {
+                        return Err(RuntimeError::Internal("case witness operand is not a live heap case".into()).into());
+                    };
+                    if case.variant != expected {
+                        return Err(RuntimeError::Internal("case witness variant does not match the checked arm".into()).into());
+                    }
+                    let evidence = case.conformance_environment;
+                    self.invoke_trait_requirement_with_evidence(callable, slot, 1, evidence)?;
+                }
                 Bytecode::PackExistential(spec) => {
                     self.pack_existential(callable, spec)?;
                 }
@@ -4988,9 +5014,20 @@ impl VM {
                         .adt_registry
                         .variant_by_semantic(variant_id)
                         .ok_or_else(|| crate::error::RuntimeError::Internal("unregistered variant".into()))?;
+                    let conformance_environment = if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip) {
+                        let owner = crate::typing::relation::RuntimeTypes::callable_identity(&self.typing_registry, &recipe.callable);
+                        let expected = telos_semantic::identity::CallableId::variant_constructor(variant_id.clone());
+                        if owner.as_ref() != Some(&expected) || recipe.conformance_slots.is_empty() {
+                            return Err(RuntimeError::Internal("variant constructor evidence has the wrong owner or no slots".into()).into());
+                        }
+                        let capture = self.capture_dispatch_world();
+                        self.materialize_conformance_environment_in_world(recipe, &capture)?
+                    } else {
+                        crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+                    };
                     let argc = arity as usize;
                     let payload: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
-                    let val = self.construct_variant_value_with_specialization(runtime_var_id, payload, specialization)?;
+                    let val = self.construct_variant_value_with_evidence(runtime_var_id, payload, specialization, conformance_environment)?;
                     self.stack.push(val);
                 }
                 Bytecode::Data(spec_idx) => {

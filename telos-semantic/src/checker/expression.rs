@@ -6793,6 +6793,99 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
 }
 
 #[allow(clippy::too_many_arguments)]
+#[derive(Clone, Debug)]
+pub(crate) struct ActiveCaseWitness {
+    match_expression: crate::identity::ExpressionId,
+    arm_index: u32,
+    case: crate::types::CaseInstantiation,
+    closure_depth: usize,
+    pub(crate) checking_ordering_operand: bool,
+}
+
+/// Order comparisons on the same opened subject can use one unambiguous
+/// constructor-owned requirement with a closed return contract.
+fn case_ordering_requirement(
+    ctx: &mut CheckingContext<'_>,
+    left: &TypedExpression,
+    right: &TypedExpression,
+    op: &BinaryOp,
+) -> Option<(super::analysis::CaseTraitDispatch, TypeId)> {
+    use crate::identity::DispatchSide;
+    use crate::types::parameter::TypeTerm;
+    use crate::types::rigid::{LocalConstraint, LocalType};
+    use crate::types::store::TypeData;
+    if !is_case_ordering_operator(op)
+        || left.causal_invalidity != CausalInvalidity::Clean
+        || right.causal_invalidity != CausalInvalidity::Clean
+    {
+        return None;
+    }
+    let Some(LocalType::Rigid(rigid)) = left.local_type.as_ref() else { return None };
+    if right.local_type.as_ref() != Some(&LocalType::Rigid(*rigid)) {
+        return None;
+    }
+    let bool_type = ctx.core_type(&ctx.core_ids.bool_.clone())?;
+    let active = ctx.active_case_witness.as_ref()?;
+    if active.closure_depth != ctx.closure_capture_depth() {
+        return None;
+    }
+    let (&parameter, _) = active.case.local_rigids.iter().find(|(_, opened)| *opened == rigid)?;
+    let variant = &active.case.variant;
+    let generics = ctx.variant_info(variant)?.constructor.as_ref()?.generic_signature.as_ref()?;
+    let owner_constraints = ctx.declarations.generic_signature(&variant.owner).map_or(&[][..], |signature| &signature.constraints);
+    let constraints = owner_constraints.iter().chain(generics.constraints.iter()).cloned().collect::<Vec<_>>();
+    let surfaces = ctx.conformance_semantics.map(|view| view.trait_surfaces).or(ctx.trait_surface_table)?;
+    for constraint in &constraints {
+        if let crate::types::parameter::GenericConstraint::Conforms { trait_ref, .. } = constraint {
+            ctx.record_semantic_dependency(SemanticDependency::TraitSurface(trait_ref.declaration.clone()));
+        }
+    }
+    let layout = crate::generic_evidence::GenericEvidenceLayout::build(&constraints, surfaces).ok()?;
+    let selector = crate::bilateral::binary_operator_spec(op).direct_selector()?;
+    let mut selected = None;
+    for (key, slot) in &layout.slots {
+        let trait_ref = &key.conformance.trait_ref;
+        let requirement = &key.requirement;
+        if requirement.selector != selector || requirement.side != DispatchSide::Instance
+            || requirement.owner != trait_ref.declaration || !trait_ref.arguments.is_empty()
+            || !matches!(&key.conformance.subject,
+                TypeTerm::Canonical(ty) if matches!(ctx.store.get(*ty), TypeData::Parameter(id) if *id == parameter))
+            || !ctx.active_local_constraints.iter().any(|fact| matches!(fact,
+                LocalConstraint::Conforms { subject: LocalType::Rigid(id), trait_ref: local }
+                    if id == rigid && local.declaration == trait_ref.declaration && local.arguments.is_empty()))
+        {
+            continue;
+        }
+        let member = surfaces.get(&trait_ref.declaration)?.get(requirement)?;
+        if !ctx.declaration_member_is_accessible(&requirement.owner, member.visibility) {
+            continue;
+        }
+        let signature = &member.signature;
+        let [argument] = signature.parameters.as_ref() else { continue };
+        let same_subject = match argument.declared_type.known_term() {
+            Some(TypeTerm::Canonical(ty)) => matches!(ctx.store.get(*ty), TypeData::SelfType(term) if term.owner == requirement.owner),
+            Some(TypeTerm::SelfType(term)) => term.owner == requirement.owner,
+            _ => false,
+        };
+        if signature.generics.is_some() || !same_subject || signature.declared_return.canonical_type() != Some(bool_type) {
+            continue;
+        }
+        if selected.is_some() {
+            return None;
+        }
+        selected = Some(super::analysis::CaseTraitDispatch {
+            match_expression: active.match_expression,
+            arm_index: active.arm_index,
+            variant: variant.clone(),
+            requirement: requirement.clone(),
+            slot: *slot,
+            constructor_parameter: ctx.store.type_parameter(parameter).index,
+            trait_declaration: trait_ref.declaration.clone(),
+        });
+    }
+    selected.map(|selection| (selection, bool_type))
+}
+
 #[inline(never)]
 pub(crate) fn apply_binary_operation_from_typed(
     ctx: &mut CheckingContext<'_>,
@@ -7350,8 +7443,27 @@ fn synthesize_binding_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binary
     )
 }
 
+fn is_case_ordering_operator(op: &BinaryOp) -> bool {
+    matches!(op, BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual)
+}
+
+fn analyze_binary_operand(
+    ctx: &mut CheckingContext<'_>,
+    operand: &Expr,
+    expected: &ExpectedType,
+    op: &BinaryOp,
+) -> TypedExpression {
+    let previous = ctx.active_case_witness.as_mut().map(|case|
+        std::mem::replace(&mut case.checking_ordering_operand, is_case_ordering_operator(op)));
+    let typed = analyze_expression(ctx, operand, expected);
+    if let (Some(previous), Some(case)) = (previous, ctx.active_case_witness.as_mut()) {
+        case.checking_ordering_operand = previous;
+    }
+    typed
+}
+
 fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &BinaryExpr, expected: &ExpectedType) -> TypedExpression {
-    let left_typed = analyze_expression(ctx, &binary.left, &ExpectedType::None);
+    let left_typed = analyze_binary_operand(ctx, &binary.left, &ExpectedType::None, &binary.op);
     if matches!(binary.op, BinaryOp::And | BinaryOp::Or) {
         return synthesize_short_circuit_binary_expr(ctx, binary, expected, left_typed);
     }
@@ -7360,7 +7472,13 @@ fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binar
     // so ordinary equality (including cross-type numeric equality) keeps its
     // normal independent operand synthesis.
     let right_expected = contextual_equality_operand_expectation(ctx, &binary.op, &left_typed, &binary.right);
-    let right_typed = analyze_expression(ctx, &binary.right, &right_expected);
+    let right_typed = analyze_binary_operand(ctx, &binary.right, &right_expected, &binary.op);
+    if let Some((selection, result)) = case_ordering_requirement(ctx, &left_typed, &right_typed, &binary.op) {
+        let mut typed = TypedExpression::established(result, EvidenceOrigin::CallableSignature, binary.range);
+        crate::checker::composition::propagate_required_dependencies(&mut typed, &[left_typed, right_typed]);
+        typed.case_trait_dispatch = Some(Box::new(selection));
+        return typed;
+    }
     apply_binary_operation_from_typed(
         ctx,
         &binary.left,
@@ -9116,6 +9234,22 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
                 ctx.apply_flow_predicate(&crate::checker::flow::FlowPredicate::IsInstance { binding, target: exact_case }.authoritative());
             }
             let prior_local_constraints = std::mem::replace(&mut ctx.active_local_constraints, proof.local_equalities.to_vec());
+            let case_witness = match &pattern_res {
+                crate::match_semantics::PatternResolution::Variant(pattern) if pattern.blocked.is_none() => {
+                    match pattern.candidates.as_ref() {
+                        [candidate] => candidate.case_instantiation.clone().map(|case| ActiveCaseWitness {
+                            match_expression: expr_id,
+                            arm_index: arm_index as u32,
+                            case,
+                            closure_depth: ctx.closure_capture_depth(),
+                            checking_ordering_operand: false,
+                        }),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            let prior_case_witness = std::mem::replace(&mut ctx.active_case_witness, case_witness);
             // GADT branch bindings refine canonical callable-generic result
             // terms for inference inside this branch. Keep local equalities
             // query-local, but expose their canonical projection as the
@@ -9139,6 +9273,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
                         .unwrap_or_else(|| TypedExpression::established(ctx.store.never(), EvidenceOrigin::Flow, block.range))
                 }
             };
+            ctx.active_case_witness = prior_case_witness;
             ctx.active_local_constraints = prior_local_constraints;
             Some((branch_typed, ctx.flow.clone(), proof.clone()))
         } else {
@@ -9365,5 +9500,19 @@ fn pattern_common_proof(
         .cloned()
         .collect::<Vec<_>>()
         .into_boxed_slice();
+    // A case opens its own rigids. Exact identity is intentional: matching
+    // just the trait or binder position would borrow a different case's proof.
+    if alternatives.len() > 1 {
+        use crate::types::rigid::LocalConstraint;
+        proof.local_equalities = proof
+            .local_equalities
+            .into_vec()
+            .into_iter()
+            .filter(|fact| {
+                !matches!(fact, LocalConstraint::Conforms { .. })
+                    || alternatives[1..].iter().all(|alternative| alternative.local_equalities.contains(fact))
+            })
+            .collect();
+    }
     Ok(proof)
 }

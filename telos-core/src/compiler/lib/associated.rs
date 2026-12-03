@@ -561,6 +561,7 @@ impl<'vm> Compiler<'vm> {
                         .add_variant_target(&variant, expr.range)?;
                     let ip = self.functions.last().unwrap().chunk.code.len();
                     self.emit(Bytecode::ConstructVariant { variant: var_idx, arity }, expr.range);
+                    self.attach_variant_constructor_evidence(ip, expr.range)?;
                     if let Some(construction) = construction {
                         self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
                     }

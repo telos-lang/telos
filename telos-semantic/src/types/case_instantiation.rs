@@ -113,6 +113,12 @@ fn localize_constraint(store: &TypeStore, constraint: &GenericConstraint, replac
             left: localize(left)?,
             right: localize(right)?,
         }),
-        GenericConstraint::Conforms { .. } => None,
+        GenericConstraint::Conforms { subject, trait_ref } => Some(LocalConstraint::Conforms {
+            subject: localize(subject)?,
+            trait_ref: super::rigid::LocalTraitRef {
+                declaration: trait_ref.declaration.clone(),
+                arguments: trait_ref.arguments.iter().map(|&ty| LocalType::from_canonical(store, ty, replacements)).collect(),
+            },
+        }),
     }
 }

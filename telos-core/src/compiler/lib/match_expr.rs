@@ -37,6 +37,12 @@ impl<'vm> Compiler<'vm> {
             None
         };
 
+        let has_case_witness_use = self.lowering().is_some_and(|lowering| {
+            lowering.case_trait_invocations.values().any(|site| site.match_range == range)
+        });
+        if has_case_witness_use && active_variant.is_some() {
+            return Err(CompilerError::Message("case witness requires a materialized match scrutinee".into()));
+        }
         if let Some(active_variant) = active_variant {
             if let super::product_opt::VirtualProductKind::Variant { variant: known_variant } = &active_variant.shape.kind {
                 let result_slot = self.reserve_pack_scratch("$match_result", range)?;
@@ -118,7 +124,9 @@ impl<'vm> Compiler<'vm> {
             self.commit_pattern_frame(&frame, arm.range)?;
 
             // Compile arm branch (inline for block, expr otherwise)
+            self.functions.last_mut().unwrap().case_witness_scopes.push((range, arm_spec.arm_index, scrutinee_slot));
             self.compile_match_branch(arm.branch, arm.range)?;
+            self.functions.last_mut().unwrap().case_witness_scopes.pop();
             self.emit(Bytecode::SetLocal(result_slot), arm.range);
             self.emit(Bytecode::Pop, arm.range);
 

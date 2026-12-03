@@ -364,7 +364,11 @@ impl<'a> ProductPlanner<'a> {
                     });
                 }
                 AssociatedLoweringSpec::ConstructVariant { variant, arity, .. } => {
-                    if *arity == 0 {
+                    // Case witness dispatch needs the allocated value, not just its payload.
+                    if *arity == 0 || lowering.call_environment_recipes
+                        .get(&crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range))
+                        .is_some_and(|recipe| !recipe.conformance_slots.is_empty())
+                    {
                         return None;
                     }
                     // General enum case payload is treated as scalar leaves in P2

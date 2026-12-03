@@ -116,3 +116,98 @@ data Event {
     assert_eq!(no_metadata.missing_arms[0].pattern_syntax.as_ref(), "_");
     assert!(no_metadata.missing_arms[0].variant.is_none());
 }
+
+#[test]
+fn variant_constructor_publishes_selected_and_forwarded_witnesses() {
+    use telos_semantic::checker::analysis::GenericCallConformanceSource;
+    use telos_semantic::identity::CallableId;
+
+    let case = analyze_adt(
+        r#"
+trait Marker { marked -> Int }
+data Marked(_ value: Int)
+impl Marker for Marked { marked -> Int = self.value }
+data Packed {
+    Pack<X>(_ value: X) -> Packed
+        where X |= Marker
+}
+class Build {
+    exact() -> Packed { Packed::Pack(Marked(3)) }
+    forwarded<X>(_ value: X) -> Packed where X |= Marker { Packed::Pack(value) }
+}
+"#,
+    );
+    case.assert_no_diagnostics();
+    let selector = Selector::decode("Pack(_)");
+    let variant = case.variant_id("Packed", selector);
+    let constructor = CallableId::variant_constructor(variant);
+    let mut kinds = Vec::new();
+    for analysis in case.analysis.snapshot.callable_analyses.values() {
+        for expression in analysis.expressions.values() {
+            if let Some(specialization) = &expression.call_specialization
+                && specialization.callable == constructor
+            {
+                assert_eq!(specialization.conformances.len(), 1);
+                match &specialization.conformances[0].source {
+                    GenericCallConformanceSource::Exact { .. } => kinds.push("exact"),
+                    GenericCallConformanceSource::Forwarded { .. } => kinds.push("forwarded"),
+                    other => panic!("unexpected constructor witness: {other:?}"),
+                }
+            }
+        }
+    }
+    kinds.sort_unstable();
+    assert_eq!(kinds, ["exact", "forwarded"]);
+}
+
+#[test]
+fn comparison_on_opened_case_uses_its_bound_and_has_closed_result() {
+    let case = analyze_adt(r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Comparison {
+    Greater<X>(_ left: X, _ right: X) -> Comparison where X |= OrdLike
+}
+class Compare {
+    greater(_ comparison: Comparison) -> Bool {
+        match comparison {
+            Comparison::Greater(left, right) => left > right
+        }
+    }
+}
+"#);
+    case.assert_no_diagnostics();
+    let selected = case.analysis.snapshot.callable_analyses.values()
+        .flat_map(|analysis| analysis.expressions.values())
+        .find_map(|expression| expression.case_trait_dispatch.as_ref())
+        .expect("publish the case-owned requirement, not an ordinary operator send");
+    assert_eq!(selected.requirement.selector, Selector::decode(">(_)"));
+    assert_eq!(selected.variant, case.variant_id("Comparison", Selector::decode("Greater(_,_)")));
+    assert_eq!(selected.arm_index, 0);
+}
+
+
+#[test]
+fn comparison_recovers_the_case_subject_through_a_generic_call() {
+    let case = analyze_adt(r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Operand<X> { Literal(_ value: X) }
+fn evaluate<X>(_ operand: Operand<X>) -> X {
+    match operand { Operand::Literal(value) => value }
+}
+data Comparison {
+    Greater<X>(_ left: Operand<X>, _ right: Operand<X>) -> Comparison where X |= OrdLike
+}
+class Compare {
+    greater(_ comparison: Comparison) -> Bool {
+        match comparison {
+            Comparison::Greater(left, right) => evaluate(left) > evaluate(right)
+        }
+    }
+}
+"#);
+    case.assert_no_diagnostics();
+    assert!(case.analysis.snapshot.callable_analyses.values()
+        .flat_map(|analysis| analysis.expressions.values())
+        .any(|expression| expression.case_trait_dispatch.is_some()),
+        "generic evaluate must preserve the constructor-opened subject, not erase it");
+}

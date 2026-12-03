@@ -70,6 +70,24 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    /// Attach the checked constructor's evidence to this direct construction
+    /// site, not to an executable behavioral send or a shared sum descriptor.
+    pub(super) fn attach_variant_constructor_evidence(&mut self, ip: usize, range: SourceRange) -> Result<(), CompilerError> {
+        let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
+        let recipe = self.lowering()
+            .and_then(|lowering| lowering.call_environment_recipes.get(&site))
+            .filter(|recipe| !recipe.conformance_slots.is_empty()
+                && matches!(recipe.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(_))
+                && recipe.callable.side == telos_type_meta::identity::StableDispatchSide::Class)
+            .cloned();
+        if let Some(recipe) = recipe {
+            let chunk = &mut self.functions.last_mut().expect("active compiler function").chunk;
+            let index = chunk.executable_semantics.add_call_environment_recipe(recipe, range)?;
+            chunk.register_resolved_call_environment_at(ip, index);
+        }
+        Ok(())
+    }
+
     pub(super) fn needs_dynamic_pack(items: &[PackItem]) -> bool {
         items.iter().any(|item| {
             matches!(
@@ -769,6 +787,18 @@ impl<'vm> Compiler<'vm> {
         // handed to the same guarded-jump emitter `a.and { b }`
         // uses (`inliner.rs`), not a plain send.
         let range = binary_expr.range;
+        if let Some(spec) = self.lowering().and_then(|lowering| lowering.case_trait_invocations.get(&range)).cloned() {
+            let case_local = self.functions.last().unwrap().case_witness_scopes.iter()
+                .find_map(|&(owner, arm, slot)| (owner == spec.match_range && arm == spec.arm_index).then_some(slot))
+                .ok_or_else(|| CompilerError::Message("case witness use is outside its matching arm".into()))?;
+            self.compile_expr(binary_expr.left)?;
+            self.compile_expr(binary_expr.right)?;
+            let semantics = &mut self.functions.last_mut().unwrap().chunk.executable_semantics;
+            let variant = semantics.add_variant_target(&spec.variant, range)?;
+            let slot = semantics.add_trait_requirement_invocation(spec.invocation, range)?;
+            self.emit(Bytecode::InvokeCaseTraitRequirement { slot, case_local, variant }, range);
+            return Ok(());
+        }
         let type_form_equal = matches!(binary_expr.op, BinaryOp::Equal)
             && self
                 .lowering()
@@ -969,6 +999,7 @@ impl<'vm> Compiler<'vm> {
                                 .add_variant_target(&variant, call.range)?;
                             let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::ConstructVariant { variant: var_idx, arity }, call.range);
+                            self.attach_variant_constructor_evidence(ip, call.range)?;
                             if let Some(construction) = construction {
                                 self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
                             }
@@ -1247,6 +1278,7 @@ impl<'vm> Compiler<'vm> {
                                 .add_variant_target(&variant, method_call.range)?;
                             let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::ConstructVariant { variant: var_idx, arity }, method_call.range);
+                            self.attach_variant_constructor_evidence(ip, method_call.range)?;
                             if let Some(construction) = construction {
                                 self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
                             }

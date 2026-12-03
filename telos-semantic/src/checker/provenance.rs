@@ -160,6 +160,7 @@ impl<'a> Relocation<'a> {
             conditional_capability,
             alternate_conditional_capability,
             trait_dispatch,
+            case_trait_dispatch: _, // Stable expression/arm and declaration identities.
             trait_dispatch_candidates,
             contextual_realization,
             denotation,

@@ -230,6 +230,8 @@ pub struct BranchProofEnvironment<R = RigidTypeVariableId, K = FieldKey> {
     pub bindings: AnalysisMap<TypeParameterId, TypeId>,
     pub equalities: Box<[TypeConstraint]>,
     pub local_bindings: AnalysisMap<TypeParameterId, LocalType<R, K>>,
+    /// Scoped case constraints. Retained conformance obligations do not imply
+    /// that an executable witness is available in the callable's environment.
     pub local_equalities: Box<[LocalConstraint<R, K>]>,
 }
 
