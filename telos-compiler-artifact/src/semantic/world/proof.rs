@@ -518,7 +518,37 @@ tagged!(CallableCoverageWitnessV1 {
 tagged!(CallableExhaustivenessV1 { 0 => Proven, 1 => Missing { witnesses: Vec<CallableCoverageWitnessV1> }, 2 => Blocked { reason: CallableBlockReasonV1 } });
 record!(CallableMatchArmV1 { arm_index: u32, pattern: CallablePatternV1, reachable_space: CallablePatternSpaceV1, residual_after: CallablePatternSpaceV1,
     bindings: Vec<CallablePatternBindingV1>, proof: CallableBranchProofV1, usefulness: CallablePatternUsefulnessV1, branch_result: TypeKnowledgeV1 });
-record!(CallableMatchResolutionV1 { expression: u32, scrutinee: TypeKnowledgeV1, initial_space: CallablePatternSpaceV1, arms: Vec<CallableMatchArmV1>, result: TypeKnowledgeV1, exhaustiveness: CallableExhaustivenessV1 });
+
+/// Optional exact expression identity for the value evaluated before a match.
+/// Older semantic worlds omit this trailing field and therefore cannot provide
+/// portable case-provenance authority.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CallableMatchScrutineeExpressionV1(pub Option<u32>);
+
+impl Wire for CallableMatchScrutineeExpressionV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        let expression = if input.semantic_world_schema.is_some_and(|schema| schema >= super::SEMANTIC_WORLD_SCHEMA_V49) {
+            Option::<u32>::read(input)?
+        } else {
+            None
+        };
+        Ok(Self(expression))
+    }
+}
+
+record!(CallableMatchResolutionV1 {
+    expression: u32,
+    scrutinee: TypeKnowledgeV1,
+    initial_space: CallablePatternSpaceV1,
+    arms: Vec<CallableMatchArmV1>,
+    result: TypeKnowledgeV1,
+    exhaustiveness: CallableExhaustivenessV1,
+    scrutinee_expression: CallableMatchScrutineeExpressionV1
+});
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallablePatternSiteKindV1 {
     IfLet,
@@ -586,6 +616,7 @@ struct CallableAnalysisProofView<'a> {
     callable: &'a StableCallableRef,
     local_proof_graph: Option<&'a CallableProofGraphV1>,
     match_resolutions: &'a [CallableMatchResolutionV1],
+    case_trait_dispatches: &'a [CallableCaseTraitDispatchV1],
     pattern_site_resolutions: &'a [CallablePatternSiteResolutionV1],
     expressions: &'a [CallableExpressionRowV1],
     bindings: &'a [CallableBindingRowV1],
@@ -597,6 +628,7 @@ impl<'a> From<CallableAnalysisValidationView<'a>> for CallableAnalysisProofView<
             callable: record.callable,
             local_proof_graph: record.local_proof_graph,
             match_resolutions: record.match_resolutions,
+            case_trait_dispatches: record.case_trait_dispatches,
             pattern_site_resolutions: record.pattern_site_resolutions,
             expressions: record.expressions,
             bindings: record.bindings,
@@ -618,6 +650,333 @@ impl ProofWorld<'_> {
         }
         Ok(())
     }
+}
+
+fn collect_case_candidates<'a>(pattern: &'a CallablePatternV1, variant: &StableVariantRef, candidates: &mut Vec<&'a CallableVariantCandidateV1>) {
+    match pattern {
+        CallablePatternV1::Variant { candidates: variants, .. } => {
+            for candidate in variants {
+                if &candidate.variant == variant && candidate.case_instantiation.is_some() {
+                    candidates.push(candidate);
+                }
+                for field in &candidate.fields {
+                    collect_case_candidates(&field.child, variant, candidates);
+                }
+            }
+        }
+        CallablePatternV1::Or { alternatives } | CallablePatternV1::Tuple { elements: alternatives } => {
+            for child in alternatives {
+                collect_case_candidates(child, variant, candidates);
+            }
+        }
+        CallablePatternV1::List { prefix, rest } => {
+            for child in prefix {
+                collect_case_candidates(child, variant, candidates);
+            }
+            if let Some(rest) = rest {
+                collect_case_candidates(rest, variant, candidates);
+            }
+        }
+        CallablePatternV1::Record { fields } => {
+            for field in fields {
+                collect_case_candidates(&field.child, variant, candidates);
+            }
+        }
+        CallablePatternV1::Map { entries } => {
+            for entry in entries {
+                collect_case_candidates(&entry.child, variant, candidates);
+            }
+        }
+        CallablePatternV1::TupleCoordinates { entries } => {
+            for entry in entries {
+                collect_case_candidates(&entry.child, variant, candidates);
+            }
+        }
+        CallablePatternV1::Product { fields, .. } => {
+            for field in fields {
+                collect_case_candidates(&field.child, variant, candidates);
+            }
+        }
+        CallablePatternV1::Wildcard | CallablePatternV1::Char { .. } | CallablePatternV1::Binding { .. } | CallablePatternV1::TypeTest { .. } => {}
+    }
+}
+
+fn universe_declaration(path: &[&str], name: &str) -> StableDeclarationRef {
+    StableDeclarationRef {
+        module: StableModuleRef {
+            project: StableProjectRef::Builtin {
+                namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
+                version: telos_common::identity::BUILTIN_UNIVERSE.version.into(),
+            },
+            path: path.iter().map(|part| (*part).into()).collect::<Vec<_>>().into_boxed_slice(),
+        },
+        path: vec![name.into()].into_boxed_slice(),
+    }
+}
+
+fn self_type_is_owner(proof_world: &ProofWorld<'_>, term: &crate::semantic::aggregates::TypeTermV1, owner: &StableDeclarationRef) -> bool {
+    use crate::semantic::aggregates::TypeTermV1;
+    use crate::semantic::type_store::{SelfRoleV1, TypeV1};
+
+    let self_type = match term {
+        TypeTermV1::SelfType { term } => Some(term),
+        TypeTermV1::Canonical { ty } => proof_world.type_graph.types.get(ty.0 as usize).and_then(|entry| match &entry.form {
+            TypeV1::SelfType { self_type } => Some(self_type),
+            _ => None,
+        }),
+    };
+    self_type.is_some_and(|self_type| self_type.owner == *owner && self_type.side == StableDispatchSide::Instance && self_type.role == SelfRoleV1::InstanceType)
+}
+
+fn canonical_nominal_declaration<'a>(proof_world: &ProofWorld<'a>, ty: ArtifactTypeId) -> Option<&'a StableDeclarationRef> {
+    use crate::semantic::type_store::TypeV1;
+
+    match &proof_world.type_graph.types.get(ty.0 as usize)?.form {
+        TypeV1::Nominal { declaration } => Some(declaration),
+        _ => None,
+    }
+}
+
+fn validate_case_trait_requirement_profile(
+    proof_world: &ProofWorld<'_>,
+    certificate: &CallableCaseTraitDispatchV1,
+    member: &TraitSurfaceMemberV1,
+    operation: &CallableExpressionRowV1,
+) -> Result<(), ArtifactError> {
+    use crate::semantic::aggregates::{DeclaredTypeStateV1, TypeTermV1};
+
+    if certificate.requirement.side != 0 || member.signature.generics.is_some() || member.signature.parameters.len() != 1 {
+        return Err(invalid(
+            "case-trait requirement is outside the supported instance-side nongeneric binary profile",
+        ));
+    }
+    let argument_term = match &member.signature.parameters[0].declared_type.state {
+        DeclaredTypeStateV1::Known { term } => term,
+        _ => return Err(invalid("case-trait requirement argument has no closed Self contract")),
+    };
+    if !self_type_is_owner(proof_world, argument_term, &certificate.requirement.owner) {
+        return Err(invalid("case-trait requirement argument is not its declaring trait Self type"));
+    }
+    let return_type = match &member.signature.declared_return.state {
+        DeclaredTypeStateV1::Known {
+            term: TypeTermV1::Canonical { ty },
+        } => *ty,
+        _ => return Err(invalid("case-trait requirement return type is not a closed nominal result")),
+    };
+    if !matches!(&operation.knowledge, TypeKnowledgeV1::Known { ty, .. } if *ty == return_type) {
+        return Err(invalid("case-trait operation result disagrees with its requirement contract"));
+    }
+    let expected_selector = match certificate.operator {
+        CaseTraitOperatorV1::LessThan => "<(_)",
+        CaseTraitOperatorV1::LessThanOrEqual => "<=(_)",
+        CaseTraitOperatorV1::GreaterThan => ">(_)",
+        CaseTraitOperatorV1::GreaterThanOrEqual => ">=(_)",
+        CaseTraitOperatorV1::Compare => "<=>(_)",
+    };
+    if certificate.requirement.selector.as_ref() != expected_selector {
+        return Err(invalid("case-trait requirement selector disagrees with its checked ordering operator"));
+    }
+    let (result_path, result_name) = match certificate.requirement.selector.as_ref() {
+        "<(_)" | "<=(_)" | ">(_)" | ">=(_)" => (&["bool"][..], "Bool"),
+        "<=>(_)" => (&["ordering"][..], "Ordering"),
+        _ => return Err(invalid("case-trait requirement selector is not a supported ordering operator")),
+    };
+    let expected_return = universe_declaration(result_path, result_name);
+    if canonical_nominal_declaration(proof_world, return_type) != Some(&expected_return) {
+        return Err(invalid("case-trait requirement return type disagrees with its ordering operator"));
+    }
+    Ok(())
+}
+
+fn derive_case_trait_slot(
+    proof_world: &ProofWorld<'_>,
+    variant: &StableVariantRef,
+    parameter: ArtifactTypeParameterId,
+    trait_declaration: &StableDeclarationRef,
+    requirement: &CallableRequirementIdentityV1,
+) -> Result<u16, ArtifactError> {
+    use crate::semantic::aggregates::GenericConstraintV1;
+    use crate::semantic::type_store::TypeV1;
+
+    let parameter_type_index = proof_world
+        .type_graph
+        .types
+        .iter()
+        .position(|ty| matches!(&ty.form, TypeV1::Parameter { parameter: owner } if *owner == parameter))
+        .ok_or_else(|| invalid("constructor parameter has no portable type form"))?;
+    let parameter_type = ArtifactTypeId(u32::try_from(parameter_type_index).map_err(|_| invalid("constructor parameter type id exceeds portable range"))?);
+    let owner_signature = proof_world
+        .structural
+        .enum_contracts()
+        .iter()
+        .find(|owner| &owner.owner == &variant.owner)
+        .and_then(|owner| owner.generic_signature.as_ref());
+    let variant_contract = proof_world
+        .structural
+        .variant_contracts()
+        .iter()
+        .find(|candidate| &candidate.variant == variant)
+        .ok_or_else(|| invalid("case-trait variant has no structural contract"))?;
+    let constructor_signature = variant_contract
+        .constructor
+        .as_ref()
+        .and_then(|constructor| constructor.generic_signature.as_ref())
+        .ok_or_else(|| invalid("case-trait variant has no constructor generic signature"))?;
+
+    let mut keys = Vec::<(
+        crate::semantic::aggregates::TypeTermV1,
+        crate::semantic::aggregates::TraitRefV1,
+        CallableRequirementIdentityV1,
+    )>::new();
+    for signature in owner_signature.into_iter().chain(std::iter::once(constructor_signature)) {
+        for constraint in &signature.constraints {
+            let GenericConstraintV1::Conforms { subject, trait_ref } = constraint else {
+                continue;
+            };
+            let surface_index = proof_world
+                .trait_surfaces
+                .and_then(|surfaces| surfaces.binary_search_by(|surface| surface.declaration.cmp(&trait_ref.declaration)).ok());
+            let Some(surface_index) = surface_index else {
+                continue;
+            };
+            let surface = &proof_world.trait_surfaces.expect("surface index came from this table")[surface_index];
+            for member in &surface.members {
+                let key = (subject.clone(), trait_ref.clone(), member.requirement.clone());
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+    }
+    keys.iter()
+        .position(|(subject, trait_ref, slot_requirement)| {
+            matches!(subject, crate::semantic::aggregates::TypeTermV1::Canonical { ty } if *ty == parameter_type)
+                && &trait_ref.declaration == trait_declaration
+                && trait_ref.arguments.is_empty()
+                && slot_requirement == requirement
+        })
+        .ok_or_else(|| invalid("case-trait requirement is absent from the portable evidence layout"))
+        .and_then(|slot| u16::try_from(slot).map_err(|_| invalid("case-trait evidence slot exceeds u16 capacity")))
+}
+
+fn validate_case_trait_dispatch(
+    proof_world: Option<ProofWorld<'_>>,
+    record: CallableAnalysisProofView<'_>,
+    certificate: &CallableCaseTraitDispatchV1,
+    _limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    let mut matching = record
+        .match_resolutions
+        .iter()
+        .filter(|resolution| resolution.expression == certificate.match_expression);
+    let resolution = matching
+        .next()
+        .ok_or_else(|| invalid("case-trait certificate has no matching proof-graph match"))?;
+    if matching.next().is_some() {
+        return Err(invalid("case-trait certificate match identity is ambiguous"));
+    }
+    let mut arms = resolution.arms.iter().filter(|arm| arm.arm_index == certificate.arm_index);
+    let arm = arms.next().ok_or_else(|| invalid("case-trait certificate references an absent match arm"))?;
+    if arms.next().is_some() {
+        return Err(invalid("case-trait certificate arm identity is ambiguous"));
+    }
+    let mut candidates = Vec::new();
+    collect_case_candidates(&arm.pattern, &certificate.variant, &mut candidates);
+    let [candidate] = candidates.as_slice() else {
+        return Err(invalid("case-trait certificate does not resolve to one exact variant candidate"));
+    };
+    let case = candidate
+        .case_instantiation
+        .as_ref()
+        .ok_or_else(|| invalid("case-trait certificate has no persisted case instantiation"))?;
+    if case.variant != certificate.variant {
+        return Err(invalid("case-trait certificate variant disagrees with its case instantiation"));
+    }
+    let mut bindings = case
+        .local_rigids
+        .iter()
+        .filter(|binding| binding.parameter == certificate.constructor_parameter);
+    let binding = bindings
+        .next()
+        .ok_or_else(|| invalid("case-trait constructor parameter has no case-rigid binding"))?;
+    if bindings.next().is_some() {
+        return Err(invalid("case-trait constructor parameter has duplicate case-rigid bindings"));
+    }
+    let graph = record
+        .local_proof_graph
+        .ok_or_else(|| invalid("case-trait certificate has no local proof graph"))?;
+    let rigid = graph
+        .rigids
+        .get(binding.rigid as usize)
+        .ok_or_else(|| invalid("case-trait certificate rigid is absent from the proof graph"))?;
+    if rigid.scope != case.scope
+        || !matches!(&rigid.origin, CallableRigidOriginV1::VariantParameter { variant, parameter }
+            if variant == &certificate.variant && parameter == &certificate.constructor_parameter)
+    {
+        return Err(invalid("case-trait constructor parameter does not originate the exact case rigid"));
+    }
+
+    let Some(proof_world) = proof_world else {
+        return Ok(());
+    };
+    let variant_contract = proof_world
+        .structural
+        .variant_contracts()
+        .iter()
+        .find(|variant| variant.variant == certificate.variant)
+        .ok_or_else(|| invalid("case-trait variant is absent from structural authority"))?;
+    let constructor_signature = variant_contract
+        .constructor
+        .as_ref()
+        .and_then(|constructor| constructor.generic_signature.as_ref())
+        .ok_or_else(|| invalid("case-trait constructor parameter is not generic"))?;
+    if !constructor_signature.parameters.contains(&certificate.constructor_parameter) {
+        return Err(invalid("case-trait constructor parameter is not owned by the exact variant constructor"));
+    }
+    let conformance_count = case
+        .constraints
+        .iter()
+        .filter(|constraint| {
+            matches!(constraint,
+            CallableLocalConstraintV1::Conforms {
+                subject: CallableLocalTypeV1::Rigid { rigid: subject },
+                declaration,
+                arguments,
+            } if *subject == binding.rigid && declaration == &certificate.trait_declaration && arguments.is_empty())
+        })
+        .count();
+    if conformance_count != 1 {
+        return Err(invalid("case-trait rigid does not carry exactly one matching local conformance"));
+    }
+    let surfaces = proof_world
+        .trait_surfaces
+        .ok_or_else(|| invalid("case-trait validation has no trait surfaces"))?;
+    let surface = surfaces
+        .binary_search_by(|surface| surface.declaration.cmp(&certificate.trait_declaration))
+        .ok()
+        .map(|index| &surfaces[index])
+        .ok_or_else(|| invalid("case-trait declaration has no portable trait surface"))?;
+    if !trait_surface_reaches_owner(surface, &certificate.requirement.owner) {
+        return Err(invalid("case-trait requirement is not reachable through its selected trait surface"));
+    }
+    let member = find_trait_surface_member(surface, &certificate.requirement)
+        .ok_or_else(|| invalid("case-trait requirement is absent from its canonical trait surface"))?;
+    let operation = record
+        .expressions
+        .get(certificate.expression as usize)
+        .ok_or_else(|| invalid("case-trait operation expression is absent"))?;
+    validate_case_trait_requirement_profile(&proof_world, certificate, member, operation)?;
+    let expected_slot = derive_case_trait_slot(
+        &proof_world,
+        &certificate.variant,
+        certificate.constructor_parameter,
+        &certificate.trait_declaration,
+        &certificate.requirement,
+    )?;
+    if certificate.slot != expected_slot {
+        return Err(invalid("case-trait evidence slot disagrees with the portable generic evidence layout"));
+    }
+    Ok(())
 }
 
 /// No scratch allocation: all references are into one record's local graph.
@@ -846,6 +1205,13 @@ fn validate_proofs(world: Option<ProofWorld<'_>>, record: CallableAnalysisProofV
         if resolution.expression as usize >= record.expressions.len() {
             return Err(invalid("callable match references an absent expression"));
         }
+        if resolution
+            .scrutinee_expression
+            .0
+            .is_some_and(|expression| expression as usize >= record.expressions.len())
+        {
+            return Err(invalid("callable match references an absent scrutinee expression"));
+        }
         check.knowledge(&resolution.scrutinee)?;
         check.space(&resolution.initial_space, 0)?;
         for (index, arm) in resolution.arms.iter().enumerate() {
@@ -870,6 +1236,9 @@ fn validate_proofs(world: Option<ProofWorld<'_>>, record: CallableAnalysisProofV
                 }
             }
         }
+    }
+    for certificate in record.case_trait_dispatches {
+        validate_case_trait_dispatch(world, record, certificate, limits)?;
     }
     for (index, site) in record.pattern_site_resolutions.iter().enumerate() {
         check.row(0)?;
@@ -1591,6 +1960,36 @@ impl ProofValidator<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_scrutinee_expression_is_gated_at_v49() {
+        let expected = CallableMatchScrutineeExpressionV1(Some(42));
+        let mut writer = BinaryWriter::new();
+        expected.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+
+        for (schema, expected_value) in [
+            (super::super::SEMANTIC_WORLD_SCHEMA_V48, None::<u32>),
+            (super::super::SEMANTIC_WORLD_SCHEMA_V49, Some(42u32)),
+        ] {
+            let mut budget = AllocationBudget::new(1 << 20);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut budget,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = CallableMatchScrutineeExpressionV1::read(&mut input).unwrap();
+            assert_eq!(decoded.0, expected_value, "schema V{schema} scrutinee authority");
+            if schema == super::super::SEMANTIC_WORLD_SCHEMA_V48 {
+                assert!(input.reader.has_remaining(), "V48 must leave the V49-only field unread");
+            } else {
+                assert!(!input.reader.has_remaining());
+            }
+        }
+    }
 
     #[test]
     fn declaration_pattern_site_tag_is_gated_at_v34() {

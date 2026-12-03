@@ -9,8 +9,8 @@ use crate::chunk::Chunk;
 use crate::interner::Interner;
 use crate::parameters::{ParameterShape, RestKind};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ParameterShapeV1, PortableFamilyRestrictionSiteV1, PortablePrototypeV1, PortableProxyCreationSiteV1, PortableSendSiteV2, PrototypeOwnerV1,
-    RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
+    ConstantId, ParameterShapeV1, PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1, PortableFamilyRestrictionSiteV1, PortablePrototypeV1,
+    PortableProxyCreationSiteV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
 };
 use telos_compiler_artifact::module_world::SpanV1;
 
@@ -25,6 +25,8 @@ pub struct PrototypeRelocations {
     pub family_restriction_sites: Vec<PortableFamilyRestrictionSiteV1>,
     pub resolved_call_environments: Vec<telos_compiler_artifact::executable::prototype::PortableResolvedCallEnvironmentSiteV1>,
     pub variant_constructions: Vec<telos_compiler_artifact::executable::prototype::PortableVariantConstructionSiteV1>,
+    pub case_trait_sites: Vec<PortableCaseTraitSiteV1>,
+    pub case_provenance_anchors: Vec<PortableCaseProvenanceAnchorV1>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -103,6 +105,13 @@ pub fn project_callable_prototype(
         family_restriction_sites: _,
         // Projected into the prototype's semantic pool in source order.
         type_test_surfaces: _,
+        // Native rows project from semantic IDs; imported rows retain portable coordinates.
+        // Projected from the exact semantic owner and instruction coordinates.
+        case_trait_sites: _,
+        case_provenance_anchors: _,
+        portable_case_trait_sites: _,
+        portable_case_provenance_anchors: _,
+        portable_case_metadata_owner: _,
         executable_semantics,
     } = chunk;
     for (field, found, expected) in [
@@ -184,6 +193,8 @@ pub fn project_callable_prototype(
         family_restriction_sites: relocations.family_restriction_sites,
         resolved_call_environments: relocations.resolved_call_environments,
         variant_constructions: relocations.variant_constructions,
+        case_trait_sites: relocations.case_trait_sites,
+        case_provenance_anchors: relocations.case_provenance_anchors,
     };
     Ok(projected)
 }
@@ -369,6 +380,8 @@ mod tests {
                 family_restriction_sites: Vec::new(),
                 resolved_call_environments: Vec::new(),
                 variant_constructions: Vec::new(),
+                case_trait_sites: Vec::new(),
+                case_provenance_anchors: Vec::new(),
             },
         )
         .unwrap_err();

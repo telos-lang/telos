@@ -1813,6 +1813,70 @@ record!(CallableObservedImportPhaseV1 {
     phase: DependencyPhaseV1,
 });
 
+record!(CallableCaseTraitDispatchV1 {
+    expression: u32,
+    operator: CaseTraitOperatorV1,
+    match_expression: u32,
+    arm_index: u32,
+    variant: StableVariantRef,
+    constructor_parameter: ArtifactTypeParameterId,
+    trait_declaration: StableDeclarationRef,
+    requirement: CallableRequirementIdentityV1,
+    slot: u16,
+    left_expression: u32,
+    right_expression: u32,
+});
+
+tagged!(CaseTraitOperatorV1 {
+    0 => LessThan,
+    1 => LessThanOrEqual,
+    2 => GreaterThan,
+    3 => GreaterThanOrEqual,
+    4 => Compare,
+});
+
+/// Schema-gated side table for checked case-local trait operations.
+///
+/// The wrapper keeps the generated record codec schema-aware: older semantic
+/// worlds decode this family as empty, while current writers always emit it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableCaseTraitDispatchRowsV1(pub Vec<CallableCaseTraitDispatchV1>);
+
+impl CallableCaseTraitDispatchRowsV1 {
+    pub fn rows(&self) -> &[CallableCaseTraitDispatchV1] {
+        &self.0
+    }
+
+    pub fn rows_mut(&mut self) -> &mut Vec<CallableCaseTraitDispatchV1> {
+        &mut self.0
+    }
+}
+
+impl std::ops::Deref for CallableCaseTraitDispatchRowsV1 {
+    type Target = [CallableCaseTraitDispatchV1];
+
+    fn deref(&self) -> &Self::Target {
+        self.rows()
+    }
+}
+
+impl Wire for CallableCaseTraitDispatchRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let rows = if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V48) {
+                Vec::new()
+            } else {
+                Vec::<CallableCaseTraitDispatchV1>::read(input)?
+            };
+            Ok(Self(rows))
+        })
+    }
+}
+
 record!(CallableAnalysisRecordV2 {
     callable: StableCallableRef,
     body_source_owner: Option<CallableAnalysisSourceOwnerV1>,
@@ -1847,6 +1911,7 @@ record!(CallableAnalysisRecordV2 {
     dependencies: Vec<StableCallableRef>,
     semantic_dependencies: Vec<StaticSemanticDependencyV1>,
     observed_import_phases: Vec<CallableObservedImportPhaseV1>,
+    case_trait_dispatches: CallableCaseTraitDispatchRowsV1,
 });
 
 impl CallableAnalysisRecordV2 {
@@ -1887,9 +1952,12 @@ impl CallableAnalysisRecordV2 {
             dependencies: record.dependencies,
             semantic_dependencies: record.semantic_dependencies,
             observed_import_phases,
+            case_trait_dispatches: CallableCaseTraitDispatchRowsV1::default(),
         }
     }
 
+    /// This legacy conversion intentionally drops V48 case-trait authority.
+    /// Do not use it on a path that claims to preserve current semantic records.
     pub fn to_v1(&self) -> CallableAnalysisRecordV1 {
         CallableAnalysisRecordV1 {
             callable: self.callable.clone(),
@@ -2848,6 +2916,7 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) flow_graph: &'a CallableFlowGraphV1,
     pub(super) constructor_super_initializer: Option<&'a ConstructorSuperInitializerV1>,
     pub(super) expressions: &'a [CallableExpressionRowV1],
+    pub(super) case_trait_dispatches: &'a [CallableCaseTraitDispatchV1],
     pub(super) conformance_evidence: &'a [CallableConformanceEvidenceNodeV1],
     pub(super) bindings: &'a [CallableBindingRowV1],
     pub(super) for_iteration_lanes: &'a [CallableForIterationLaneV1],
@@ -2882,6 +2951,7 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             flow_graph: &record.flow_graph,
             constructor_super_initializer: record.constructor_super_initializer.as_ref(),
             expressions: &record.expressions,
+            case_trait_dispatches: &[],
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -2918,6 +2988,7 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             flow_graph: &record.flow_graph,
             constructor_super_initializer: record.constructor_super_initializer.as_ref(),
             expressions: &record.expressions,
+            case_trait_dispatches: record.case_trait_dispatches.rows(),
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3389,6 +3460,59 @@ impl SemanticWorldValidationView<'_> {
                 return Err(invalid("callable body source range is inverted"));
             }
             CallableAnalysisOrdinalContext::new(analysis).validate(limits, allocations)?;
+            if analysis.case_trait_dispatches.len() > limits.max_semantic_entries_per_family
+                || analysis.case_trait_dispatches.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+            {
+                return Err(invalid("case-trait certificate rows exceed their limit or are not strictly sorted"));
+            }
+            for certificate in analysis.case_trait_dispatches {
+                let operation = analysis
+                    .expressions
+                    .get(certificate.expression as usize)
+                    .ok_or_else(|| invalid("case-trait certificate references an absent operation expression"))?;
+                let match_expression = analysis
+                    .expressions
+                    .get(certificate.match_expression as usize)
+                    .ok_or_else(|| invalid("case-trait certificate references an absent match expression"))?;
+                let left = analysis
+                    .expressions
+                    .get(certificate.left_expression as usize)
+                    .ok_or_else(|| invalid("case-trait certificate references an absent left operand expression"))?;
+                let right = analysis
+                    .expressions
+                    .get(certificate.right_expression as usize)
+                    .ok_or_else(|| invalid("case-trait certificate references an absent right operand expression"))?;
+                if certificate.arm_index as usize >= limits.max_semantic_entries_per_family
+                    || !matches!(&operation.status, CallableExpressionStatusV1::Ready)
+                    || !matches!(&match_expression.status, CallableExpressionStatusV1::Ready)
+                    || !matches!(&left.status, CallableExpressionStatusV1::Ready)
+                    || !matches!(&right.status, CallableExpressionStatusV1::Ready)
+                    || !matches!(&operation.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                    || !matches!(&left.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                    || !matches!(&right.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                    || certificate.left_expression == certificate.right_expression
+                {
+                    return Err(invalid("case-trait certificate has invalid owner-local expression authority"));
+                }
+                if self
+                    .type_graph
+                    .parameters
+                    .get(certificate.constructor_parameter.0 as usize)
+                    .is_none()
+                {
+                    return Err(invalid("case-trait certificate references an absent constructor parameter"));
+                }
+                self.validate_declaration_reference(&certificate.variant.owner)?;
+                self.validate_declaration_reference(&certificate.trait_declaration)?;
+                self.validate_declaration_reference(&certificate.requirement.owner)?;
+                if certificate.requirement.selector.is_empty()
+                    || certificate.requirement.selector.len() > limits.max_string_bytes
+                    || certificate.requirement.side > 1
+                    || !is_canonical_requirement_selector(&certificate.requirement.selector)
+                {
+                    return Err(invalid("case-trait certificate requirement identity is invalid"));
+                }
+            }
             callable_owner::validate_callable_owner(analysis, self, limits, allocations)?;
             explanation::validate_explanations(analysis, self, limits, allocations)?;
             if analysis
@@ -4854,7 +4978,11 @@ pub const SEMANTIC_WORLD_SCHEMA_V45: u32 = 45;
 pub const SEMANTIC_WORLD_SCHEMA_V46: u32 = 46;
 /// Closed labeled Pack field projections in callable analyses.
 pub const SEMANTIC_WORLD_SCHEMA_V47: u32 = 47;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V47;
+/// Durable checked case-local trait-operation authority.
+pub const SEMANTIC_WORLD_SCHEMA_V48: u32 = 48;
+/// Exact match-scrutinee expression identity for portable case provenance.
+pub const SEMANTIC_WORLD_SCHEMA_V49: u32 = 49;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V49;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -8977,5 +9105,100 @@ mod native_surface_identity_wire_tests {
         };
         assert_eq!(read_native_surface_id(&mut input).unwrap(), typed);
         assert!(!input.reader.has_remaining());
+    }
+}
+
+#[cfg(test)]
+mod case_trait_dispatch_wire_tests {
+    use super::*;
+    use crate::semantic::type_store::ArtifactTypeParameterId;
+
+    fn owner() -> StableDeclarationRef {
+        StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
+                    version: telos_common::identity::BUILTIN_UNIVERSE.version.into(),
+                },
+                path: vec!["case_trait_wire".into()].into_boxed_slice(),
+            },
+            path: vec!["Comparison".into()].into_boxed_slice(),
+        }
+    }
+
+    fn row() -> CallableCaseTraitDispatchV1 {
+        let owner = owner();
+        CallableCaseTraitDispatchV1 {
+            expression: 2,
+            operator: CaseTraitOperatorV1::GreaterThan,
+            match_expression: 0,
+            arm_index: 0,
+            variant: StableVariantRef {
+                owner: owner.clone(),
+                selector: "Greater(_,_)".into(),
+            },
+            constructor_parameter: ArtifactTypeParameterId(1),
+            trait_declaration: owner.clone(),
+            requirement: CallableRequirementIdentityV1 {
+                owner,
+                selector: ">(_)".into(),
+                side: 0,
+            },
+            slot: 1,
+            left_expression: 3,
+            right_expression: 4,
+        }
+    }
+
+    fn decode(bytes: &[u8], schema: u32, limits: ValidationLimits) -> (CallableCaseTraitDispatchRowsV1, usize) {
+        let mut allocations = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(bytes),
+            limits,
+            allocations: &mut allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(schema),
+        };
+        let decoded = CallableCaseTraitDispatchRowsV1::read(&mut input).unwrap();
+        (decoded, input.reader.remaining())
+    }
+
+    #[test]
+    fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
+        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V49);
+        let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
+        let mut writer = BinaryWriter::new();
+        expected.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+
+        let (current, remaining) = decode(&bytes, SEMANTIC_WORLD_SCHEMA_V48, ValidationLimits::default());
+        assert_eq!(current, expected);
+        assert_eq!(remaining, 0);
+
+        let (legacy, remaining) = decode(&bytes, SEMANTIC_WORLD_SCHEMA_V47, ValidationLimits::default());
+        assert!(legacy.rows().is_empty(), "V47 must not infer V48 authority");
+        assert!(remaining > 0, "V47 must leave the V48-only bytes unconsumed");
+    }
+
+    #[test]
+    fn case_trait_row_decode_obeys_semantic_family_budget() {
+        let mut writer = BinaryWriter::new();
+        CallableCaseTraitDispatchRowsV1(vec![row()]).write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        let limits = ValidationLimits {
+            max_semantic_entries_per_family: 0,
+            ..ValidationLimits::default()
+        };
+        let mut allocations = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(&bytes),
+            limits,
+            allocations: &mut allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V48),
+        };
+        assert!(CallableCaseTraitDispatchRowsV1::read(&mut input).is_err());
     }
 }

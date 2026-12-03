@@ -439,6 +439,17 @@ impl ExecutableCompatibilityV1 {
         Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V30, super::PORTABLE_BYTECODE_ABI_V18)
     }
 
+    /// Builds schema 31 compatibility for executable case-provenance rows.
+    /// The bytecode ABI stays at 18 because this schema adds side metadata and
+    /// does not change instruction encoding.
+    pub fn current_v31(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V31, super::PORTABLE_BYTECODE_ABI_V18)
+    }
+
     pub fn current_v29(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

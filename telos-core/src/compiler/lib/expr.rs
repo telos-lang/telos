@@ -788,6 +788,32 @@ impl<'vm> Compiler<'vm> {
         // uses (`inliner.rs`), not a plain send.
         let range = binary_expr.range;
         if let Some(spec) = self.lowering().and_then(|lowering| lowering.case_trait_invocations.get(&range)).cloned() {
+            let operator_matches = match spec.operator {
+                telos_semantic::checker::analysis::CaseTraitOperator::LessThan => matches!(&binary_expr.op, BinaryOp::LessThan),
+                telos_semantic::checker::analysis::CaseTraitOperator::LessThanOrEqual => matches!(&binary_expr.op, BinaryOp::LessThanOrEqual),
+                telos_semantic::checker::analysis::CaseTraitOperator::GreaterThan => matches!(&binary_expr.op, BinaryOp::GreaterThan),
+                telos_semantic::checker::analysis::CaseTraitOperator::GreaterThanOrEqual => matches!(&binary_expr.op, BinaryOp::GreaterThanOrEqual),
+                telos_semantic::checker::analysis::CaseTraitOperator::Compare => matches!(&binary_expr.op, BinaryOp::Compare),
+            };
+            if !operator_matches || spec.left.range != binary_expr.left.range() || spec.right.range != binary_expr.right.range() {
+                return Err(CompilerError::Message("case-trait lowering identities do not match the emitted binary expression".into()));
+            }
+            let match_spec = self
+                .lowering()
+                .and_then(|lowering| {
+                    let mut matches = lowering.matches.iter().filter(|(match_site, match_spec)| {
+                        match_site.range == spec.match_range
+                            && match_site.kind == LoweringSiteKind::Match
+                            && match_spec.callable == spec.callable
+                            && match_spec.expression == spec.match_expression
+                    });
+                    let first = matches.next()?.1;
+                    matches.next().is_none().then_some(first)
+                })
+                .ok_or_else(|| CompilerError::Message("case-trait lowering has no unique exact match owner".into()))?;
+            if match_spec.callable != spec.callable || match_spec.expression != spec.match_expression {
+                return Err(CompilerError::Message("case-trait operation and match have different semantic owners".into()));
+            }
             let case_local = self.functions.last().unwrap().case_witness_scopes.iter()
                 .find_map(|&(owner, arm, slot)| (owner == spec.match_range && arm == spec.arm_index).then_some(slot))
                 .ok_or_else(|| CompilerError::Message("case witness use is outside its matching arm".into()))?;
@@ -795,8 +821,16 @@ impl<'vm> Compiler<'vm> {
             self.compile_expr(binary_expr.right)?;
             let semantics = &mut self.functions.last_mut().unwrap().chunk.executable_semantics;
             let variant = semantics.add_variant_target(&spec.variant, range)?;
-            let slot = semantics.add_trait_requirement_invocation(spec.invocation, range)?;
+            let slot = semantics.add_trait_requirement_invocation(spec.invocation.clone(), range)?;
+            let ip = self.functions.last().unwrap().chunk.code.len();
             self.emit(Bytecode::InvokeCaseTraitRequirement { slot, case_local, variant }, range);
+            self.functions.last_mut().unwrap().chunk.register_case_trait_site_at(
+                ip,
+                crate::chunk::CaseTraitSite {
+                    callable: spec.callable,
+                    operation: spec.operation,
+                },
+            )?;
             return Ok(());
         }
         let type_form_equal = matches!(binary_expr.op, BinaryOp::Equal)
@@ -2508,6 +2542,7 @@ impl<'vm> Compiler<'vm> {
                 }
                 match resolved_name.unwrap_or_else(|| self.resolve_bare_name(name_sym)) {
                     BareNameResolution::Local(slot) => {
+                        let direct_local_read = self.active_virtual_product(slot).is_none();
                         if let Some(virtual_product) = self.active_virtual_product(slot).cloned() {
                             if virtual_product.is_transparent_product() {
                                 self.emit_virtual_materialization(&virtual_product, range)?;
@@ -2516,6 +2551,9 @@ impl<'vm> Compiler<'vm> {
                             }
                         } else {
                             self.emit_bare_local_read(slot, name_sym, range)?;
+                        }
+                        if direct_local_read {
+                            self.attach_case_binding_read_if_present(range)?;
                         }
                     }
                     BareNameResolution::Upvalue(upvalue) => self.emit_bare_upvalue_read(upvalue, name_sym, range)?,

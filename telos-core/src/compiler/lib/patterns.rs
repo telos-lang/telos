@@ -12,8 +12,16 @@ pub(crate) struct PatternExecutionFrame {
     pub(crate) scope_start: u16,
     pub(crate) visible_slots: Vec<u16>,
     pub(crate) deferred_visible_names: Vec<crate::interner::Symbol>,
+    pub(crate) binding_ids: Vec<telos_semantic::identity::BindingId>,
     pub(crate) staging_slots: Vec<u16>,
     pub(crate) temp_slots: Vec<u16>,
+}
+
+pub(crate) struct CasePatternAnchorContext {
+    pub(crate) callable: telos_semantic::identity::CallableId,
+    pub(crate) match_expression: telos_semantic::identity::ExpressionId,
+    pub(crate) arm_index: u32,
+    pub(crate) variant: telos_semantic::identity::VariantId,
 }
 
 pub(crate) fn count_pattern_temp_depth(pattern: &ExecutablePattern) -> usize {
@@ -88,6 +96,7 @@ impl<'vm> Compiler<'vm> {
         let scope_start = self.functions.last().unwrap().num_locals as u16;
         let mut visible_slots = Vec::with_capacity(bindings.len());
         let mut deferred_visible_names = Vec::with_capacity(bindings.len());
+        let mut binding_ids = Vec::with_capacity(bindings.len());
         let mut staging_slots = Vec::with_capacity(bindings.len());
 
         for binding in bindings {
@@ -123,6 +132,7 @@ impl<'vm> Compiler<'vm> {
             self.emit(Bytecode::ReserveScratchLocal(visible_slot), binding.range);
             visible_slots.push(visible_slot);
             deferred_visible_names.push(symbol);
+            binding_ids.push(binding.binding);
 
             let staging_slot = self.reserve_pack_scratch("$pattern_stage", binding.range)?;
             staging_slots.push(staging_slot);
@@ -139,6 +149,7 @@ impl<'vm> Compiler<'vm> {
             scope_start,
             visible_slots,
             deferred_visible_names,
+            binding_ids,
             staging_slots,
             temp_slots,
         })
@@ -214,7 +225,19 @@ impl<'vm> Compiler<'vm> {
         failures: &mut Vec<usize>,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
-        self.emit_executable_pattern_at_depth(pattern, value_slot, frame, failures, 0, range)
+        self.emit_executable_pattern_at_depth(pattern, value_slot, frame, failures, 0, range, None)
+    }
+
+    pub(crate) fn emit_executable_pattern_for_case(
+        &mut self,
+        pattern: &ExecutablePattern,
+        value_slot: u16,
+        frame: &PatternExecutionFrame,
+        failures: &mut Vec<usize>,
+        range: SourceRange,
+        case: &CasePatternAnchorContext,
+    ) -> Result<(), CompilerError> {
+        self.emit_executable_pattern_at_depth(pattern, value_slot, frame, failures, 0, range, Some(case))
     }
 
     fn emit_executable_pattern_at_depth(
@@ -225,6 +248,7 @@ impl<'vm> Compiler<'vm> {
         failures: &mut Vec<usize>,
         depth: usize,
         range: SourceRange,
+        case: Option<&CasePatternAnchorContext>,
     ) -> Result<(), CompilerError> {
         match pattern {
             ExecutablePattern::Wildcard => Ok(()),
@@ -276,6 +300,10 @@ impl<'vm> Compiler<'vm> {
 
                 for (idx, candidate) in candidates.iter().enumerate() {
                     let is_last = idx == candidate_count - 1;
+                    let case_candidate = (depth == 0)
+                        .then_some(case)
+                        .flatten()
+                        .filter(|case| candidates.len() == 1 && candidate.variant == case.variant);
                     let var_idx = self
                         .functions
                         .last_mut()
@@ -287,6 +315,19 @@ impl<'vm> Compiler<'vm> {
                     // Test IsVariant
                     self.emit(Bytecode::GetLocal(value_slot), range);
                     self.emit(Bytecode::IsVariant(var_idx), range);
+                    if let Some(case) = case_candidate {
+                        let ip = self.functions.last().unwrap().chunk.code.len() - 1;
+                        self.functions.last_mut().unwrap().chunk.register_case_provenance_anchor_at(
+                            ip,
+                            crate::chunk::CaseProvenanceAnchor {
+                                callable: case.callable.clone(),
+                                kind: crate::chunk::CaseProvenanceAnchorKind::VariantTest {
+                                    match_expression: case.match_expression,
+                                    arm_index: case.arm_index,
+                                },
+                            },
+                        )?;
+                    }
 
                     let next_candidate_or_fail = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
 
@@ -300,7 +341,24 @@ impl<'vm> Compiler<'vm> {
                         if let ExecutablePattern::Binding { binding_index, .. } = &field_proj.child {
                             if let Some(&stage_slot) = frame.staging_slots.get(*binding_index as usize) {
                                 self.emit(Bytecode::GetLocal(value_slot), range);
+                                let payload_ip = self.functions.last().unwrap().chunk.code.len();
                                 self.emit(Bytecode::GetVariantPayload(field_proj.slot), range);
+                                if let Some(case) = case_candidate
+                                    && let Some(&binding) = frame.binding_ids.get(*binding_index as usize)
+                                {
+                                    self.functions.last_mut().unwrap().chunk.register_case_provenance_anchor_at(
+                                        payload_ip,
+                                        crate::chunk::CaseProvenanceAnchor {
+                                            callable: case.callable.clone(),
+                                            kind: crate::chunk::CaseProvenanceAnchorKind::Payload {
+                                                match_expression: case.match_expression,
+                                                arm_index: case.arm_index,
+                                                binding,
+                                                field: field_proj.field_id.clone(),
+                                            },
+                                        },
+                                    )?;
+                                }
                                 self.emit(Bytecode::SetLocal(stage_slot), range);
                                 self.emit(Bytecode::Pop, range);
                             }
@@ -318,7 +376,7 @@ impl<'vm> Compiler<'vm> {
                         self.emit(Bytecode::SetLocal(child_temp), range);
                         self.emit(Bytecode::Pop, range);
 
-                        self.emit_executable_pattern_at_depth(&field_proj.child, child_temp, frame, &mut nested_failures, depth + 1, range)?;
+                        self.emit_executable_pattern_at_depth(&field_proj.child, child_temp, frame, &mut nested_failures, depth + 1, range, case)?;
                     }
 
                     if !is_last {
@@ -351,7 +409,7 @@ impl<'vm> Compiler<'vm> {
                     let is_last = idx == alt_count - 1;
                     let mut alt_failures = Vec::new();
 
-                    self.emit_executable_pattern_at_depth(alt, value_slot, frame, &mut alt_failures, depth, range)?;
+                    self.emit_executable_pattern_at_depth(alt, value_slot, frame, &mut alt_failures, depth, range, case)?;
 
                     if !is_last {
                         let succ_jump = self.emit_forward_jump(Bytecode::Jump, range);
@@ -392,7 +450,7 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::GetLocal(value_slot), range);
                     self.emit(Bytecode::GetDataComponent(*slot), range);
                     let temp = self.claim_pattern_temp_at_depth(frame, depth, "$product_child", range)?;
-                    self.emit_executable_pattern_at_depth(child, temp, frame, failures, depth + 1, range)?;
+                    self.emit_executable_pattern_at_depth(child, temp, frame, failures, depth + 1, range, case)?;
                 }
                 Ok(())
             }
@@ -403,11 +461,11 @@ impl<'vm> Compiler<'vm> {
                     match &entry.coordinate {
                         crate::modules::semantic_lowering::ExecutableTupleCoordinate::Positional { index } => {
                             let child = self.emit_element_temp_at_depth(frame, depth, value_slot, *index, range)?;
-                            self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 1, range)?;
+                            self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 1, range, case)?;
                         }
                         crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { label } => {
                             let child = self.emit_labeled_tuple_value_temp_at_depth(frame, depth, value_slot, label, failures, range)?;
-                            self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 2, range)?;
+                            self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 2, range, case)?;
                         }
                     }
                 }
@@ -418,11 +476,11 @@ impl<'vm> Compiler<'vm> {
                 self.emit_size_test(value_slot, elements.len(), rest.is_some(), failures, range)?;
                 for (index, element) in elements.iter().enumerate() {
                     let child = self.emit_element_temp_at_depth(frame, depth, value_slot, index, range)?;
-                    self.emit_executable_pattern_at_depth(element, child, frame, failures, depth + 1, range)?;
+                    self.emit_executable_pattern_at_depth(element, child, frame, failures, depth + 1, range, case)?;
                 }
                 if let Some(rest_pattern) = rest {
                     let child = self.emit_list_rest_temp_at_depth(frame, depth, value_slot, elements.len(), range)?;
-                    self.emit_executable_pattern_at_depth(rest_pattern, child, frame, failures, depth + 1, range)?;
+                    self.emit_executable_pattern_at_depth(rest_pattern, child, frame, failures, depth + 1, range, case)?;
                 }
                 Ok(())
             }
@@ -433,7 +491,7 @@ impl<'vm> Compiler<'vm> {
                     let option = self.emit_lookup_temp_at_depth(frame, depth, value_slot, key, range)?;
                     self.emit_option_test(option, true, failures, range)?;
                     let child = self.emit_option_value_temp_at_depth(frame, depth + 1, option, range)?;
-                    self.emit_executable_pattern_at_depth(child_pat, child, frame, failures, depth + 2, range)?;
+                    self.emit_executable_pattern_at_depth(child_pat, child, frame, failures, depth + 2, range, case)?;
                 }
                 Ok(())
             }
@@ -444,7 +502,7 @@ impl<'vm> Compiler<'vm> {
                     let option = self.emit_lookup_temp_at_depth(frame, depth, value_slot, key, range)?;
                     self.emit_option_test(option, true, failures, range)?;
                     let child = self.emit_option_value_temp_at_depth(frame, depth + 1, option, range)?;
-                    self.emit_executable_pattern_at_depth(child_pat, child, frame, failures, depth + 2, range)?;
+                    self.emit_executable_pattern_at_depth(child_pat, child, frame, failures, depth + 2, range, case)?;
                 }
                 Ok(())
             }
@@ -870,6 +928,7 @@ impl<'vm> Compiler<'vm> {
             scope_start,
             visible_slots,
             deferred_visible_names: Vec::new(),
+            binding_ids: spec.bindings.iter().map(|binding| binding.binding).collect(),
             staging_slots,
             temp_slots,
         };

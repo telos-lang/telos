@@ -38,7 +38,10 @@ impl<'vm> Compiler<'vm> {
         };
 
         let has_case_witness_use = self.lowering().is_some_and(|lowering| {
-            lowering.case_trait_invocations.values().any(|site| site.match_range == range)
+            lowering
+                .case_trait_invocations
+                .values()
+                .any(|site| site.match_range == range && site.callable == spec.callable && site.match_expression == spec.expression)
         });
         if has_case_witness_use && active_variant.is_some() {
             return Err(CompilerError::Message("case witness requires a materialized match scrutinee".into()));
@@ -98,8 +101,41 @@ impl<'vm> Compiler<'vm> {
             }
         }
 
-        // 1. Evaluate scrutinee exactly once and store in $match_scrutinee
-        self.compile_expr(*node.value)?;
+        // 1. Evaluate scrutinee exactly once and store in $match_scrutinee.
+        // The temporary witness scope lets the variable emitter attach the
+        // exact scrutinee BindingRead to its actual GetLocal instruction.
+        let scrutinee_anchor_arm = match node.value.as_ref() {
+            Expr::Var { range: scrutinee_range, .. }
+                if spec.scrutinee_expression.is_some()
+                    && spec.scrutinee_binding_read.is_some()
+                    && spec.scrutinee_range == Some(*scrutinee_range) =>
+            {
+                self.lowering().and_then(|lowering| {
+                    lowering
+                        .case_trait_invocations
+                        .values()
+                        .find(|site| {
+                            site.callable == spec.callable
+                                && site.match_expression == spec.expression
+                                && site.match_range == range
+                        })
+                        .map(|site| site.arm_index)
+                })
+            }
+            _ => None,
+        };
+        if let Some(arm_index) = scrutinee_anchor_arm {
+            self.functions
+                .last_mut()
+                .unwrap()
+                .case_witness_scopes
+                .push((range, arm_index, 0));
+            let compiled_scrutinee = self.compile_expr(*node.value);
+            self.functions.last_mut().unwrap().case_witness_scopes.pop();
+            compiled_scrutinee?;
+        } else {
+            self.compile_expr(*node.value)?;
+        }
         let scrutinee_slot = self.reserve_pack_scratch("$match_scrutinee", range)?;
         self.emit(Bytecode::SetLocal(scrutinee_slot), range);
         self.emit(Bytecode::Pop, range);
@@ -116,7 +152,29 @@ impl<'vm> Compiler<'vm> {
             let frame = self.setup_pattern_frame(&arm_spec.bindings, &arm_spec.pattern, arm.range)?;
 
             let mut failure_jumps = Vec::new();
-            self.emit_executable_pattern(&arm_spec.pattern, scrutinee_slot, &frame, &mut failure_jumps, arm.range)?;
+            let case_pattern = self.lowering().and_then(|lowering| {
+                let mut case_sites = lowering.case_trait_invocations.values().filter(|site| {
+                    site.callable == spec.callable
+                        && site.match_expression == spec.expression
+                        && site.match_range == range
+                        && site.arm_index == arm_spec.arm_index
+                });
+                let first = case_sites.next()?;
+                if case_sites.any(|site| site.variant != first.variant) {
+                    return None;
+                }
+                Some(super::patterns::CasePatternAnchorContext {
+                    callable: first.callable.clone(),
+                    match_expression: first.match_expression,
+                    arm_index: first.arm_index,
+                    variant: first.variant.clone(),
+                })
+            });
+            if let Some(case_pattern) = case_pattern.as_ref() {
+                self.emit_executable_pattern_for_case(&arm_spec.pattern, scrutinee_slot, &frame, &mut failure_jumps, arm.range, case_pattern)?;
+            } else {
+                self.emit_executable_pattern(&arm_spec.pattern, scrutinee_slot, &frame, &mut failure_jumps, arm.range)?;
+            }
 
             let arm_scratch_count = self.functions.last().unwrap().num_locals - frame.scope_start as usize;
 

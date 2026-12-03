@@ -676,6 +676,17 @@ pub struct ExecutableMatchArm {
 /// Match expression lowering specification.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MatchLoweringSpec {
+    /// Exact semantic owner of this match's executable lowering.
+    pub callable: CallableId,
+    /// Exact match expression identity within `callable`.
+    pub expression: telos_semantic::identity::ExpressionId,
+    /// Exact expression whose value is tested by this match, when checker
+    /// analysis retained that relation.
+    pub scrutinee_expression: Option<ExpressionId>,
+    pub scrutinee_range: Option<SourceRange>,
+    /// Direct binding identity when the exact scrutinee expression is a
+    /// checker-certified local binding read.
+    pub scrutinee_binding_read: Option<BindingId>,
     pub arms: Box<[ExecutableMatchArm]>,
 }
 
@@ -690,10 +701,37 @@ pub struct PatternSiteLoweringSpec {
 /// Case evidence attached to one exact source arm and operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CaseTraitInvocationSpec {
+    /// Exact semantic owner of the operation and its match.
+    pub callable: CallableId,
+    /// Exact operator expression identity within `callable`.
+    pub operation: telos_semantic::identity::ExpressionId,
+    pub operator: telos_semantic::checker::analysis::CaseTraitOperator,
+    /// Exact match expression identity within `callable`.
+    pub match_expression: telos_semantic::identity::ExpressionId,
     pub match_range: SourceRange,
     pub arm_index: u32,
     pub variant: telos_semantic::identity::VariantId,
+    pub constructor_parameter: telos_semantic::types::id::TypeParameterId,
+    pub trait_declaration: DeclarationId,
+    pub left: CaseTraitOperandSpec,
+    pub right: CaseTraitOperandSpec,
     pub invocation: TraitRequirementInvocationSpec,
+}
+
+/// Exact semantic operand identity and the only source producer profiles the
+/// compiler can attach directly to one instruction.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaseTraitOperandSpec {
+    pub expression: telos_semantic::identity::ExpressionId,
+    pub range: SourceRange,
+    pub producer: CaseTraitOperandProducer,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CaseTraitOperandProducer {
+    BindingRead { binding: BindingId },
+    CheckedCall { call: telos_semantic::identity::CallResolutionId, target: CallableId },
+    Unsupported,
 }
 
 /// Conditional inherent method invocation lowering specification.
@@ -2776,6 +2814,8 @@ pub enum ProjectionError {
     SlotOverflow(usize),
     #[error("non-proven match reached executable lowering for expression {0:?}")]
     NonProvenMatch(ExpressionId),
+    #[error("invalid case-trait lowering authority: {0}")]
+    InvalidCaseTraitInvocation(String),
     #[error("callable reference carried an invalid lowering specification")]
     InvalidCallableReferenceSpec,
     #[error("missing constructor metadata for variant {0:?}")]
@@ -3155,25 +3195,72 @@ pub(crate) fn project_case_trait_invocations(
         if caller.owner.module() != module {
             continue;
         }
-        for expression in analysis.expressions.values() {
+        if caller != &analysis.callable {
+            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                "executable analysis owner {:?} disagrees with its index owner {:?}",
+                analysis.callable, caller
+            )));
+        }
+        for (operation, expression) in analysis.expressions.iter() {
             let Some(selection) = &expression.case_trait_dispatch else {
                 continue;
             };
-            let owner = analysis
+            let match_analysis = analysis
                 .expressions
                 .get(&selection.match_expression)
                 .ok_or(ProjectionError::MissingSourceRange(selection.match_expression))?;
+            let left_analysis = analysis
+                .expressions
+                .get(&selection.left_expression)
+                .ok_or(ProjectionError::MissingSourceRange(selection.left_expression))?;
+            let right_analysis = analysis
+                .expressions
+                .get(&selection.right_expression)
+                .ok_or(ProjectionError::MissingSourceRange(selection.right_expression))?;
+            if [selection.match_expression, selection.left_expression, selection.right_expression]
+                .iter()
+                .any(|id| id.owner != operation.owner)
+            {
+                return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                    "operation {operation:?} and its match/operand references have different body owners"
+                )));
+            }
+            let project_operand = |expression_id: ExpressionId,
+                                   operand: &telos_semantic::checker::analysis::ExpressionAnalysis|
+             -> CaseTraitOperandSpec {
+                let producer = match (operand.binding_read, operand.call, operand.callable.as_ref()) {
+                    (Some(binding), None, _) => CaseTraitOperandProducer::BindingRead { binding },
+                    (None, Some(call), Some(target)) => CaseTraitOperandProducer::CheckedCall {
+                        call,
+                        target: target.clone(),
+                    },
+                    _ => CaseTraitOperandProducer::Unsupported,
+                };
+                CaseTraitOperandSpec {
+                    expression: expression_id,
+                    range: operand.range,
+                    producer,
+                }
+            };
             let spec = CaseTraitInvocationSpec {
-                match_range: owner.range,
+                callable: caller.clone(),
+                operation: *operation,
+                operator: selection.operator,
+                match_expression: selection.match_expression,
+                match_range: match_analysis.range,
                 arm_index: selection.arm_index,
                 variant: selection.variant.clone(),
+                constructor_parameter: selection.constructor_parameter,
+                trait_declaration: selection.trait_declaration.clone(),
+                left: project_operand(selection.left_expression, left_analysis),
+                right: project_operand(selection.right_expression, right_analysis),
                 invocation: TraitRequirementInvocationSpec {
                     requirement: selection.requirement.clone(),
                     requirement_slot: selection.slot,
                     call_environment_recipe: None,
                 },
             };
-            if projected.insert(expression.range, spec.clone()).is_some_and(|old| old != spec) {
+            if projected.insert(expression.range, spec).is_some() {
                 return Err(ProjectionError::AmbiguousLoweringSiteAttachment(
                     LoweringSite::for_expression(
                         source_id.clone(),
@@ -3912,7 +3999,38 @@ pub(crate) fn project_module_lowering_with_source(
                 None => return Err(ProjectionError::MissingSourceRange(*expr_id)),
             };
 
-            let spec = project_match_resolution(match_resolution, &analysis.bindings, snapshot, module, runtime_data_type_roots)?;
+            let (scrutinee_expression, scrutinee_range, scrutinee_binding_read) =
+                if let Some(scrutinee_expression) = match_resolution.scrutinee_expression {
+                    let scrutinee = analysis
+                        .expressions
+                        .get(&scrutinee_expression)
+                        .ok_or(ProjectionError::MissingSourceRange(scrutinee_expression))?;
+                    if scrutinee_expression.owner != expr_id.owner {
+                        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                            "match {expr_id:?} and its scrutinee {scrutinee_expression:?} have different body owners"
+                        )));
+                    }
+                    (
+                        Some(scrutinee_expression),
+                        Some(scrutinee.range),
+                        scrutinee.call.is_none().then_some(scrutinee.binding_read).flatten(),
+                    )
+                } else {
+                    (None, None, None)
+                };
+
+            let spec = project_match_resolution(
+                callable_id.clone(),
+                *expr_id,
+                scrutinee_expression,
+                scrutinee_range,
+                scrutinee_binding_read,
+                match_resolution,
+                &analysis.bindings,
+                snapshot,
+                module,
+                runtime_data_type_roots,
+            )?;
             let site = LoweringSite::new(source_id.clone(), range, LoweringSiteKind::Match);
 
             if matches.contains_key(&site) {
@@ -8332,12 +8450,23 @@ fn project_slot_repr_type(ty: TypeId, store: &TypeStore) -> crate::product::Prod
 }
 
 fn project_match_resolution<R, S, K>(
+    callable: CallableId,
+    expression: ExpressionId,
+    scrutinee_expression: Option<ExpressionId>,
+    scrutinee_range: Option<SourceRange>,
+    scrutinee_binding_read: Option<BindingId>,
     resolution: &telos_semantic::match_semantics::MatchResolution<R, S, K>,
     analysis_bindings: &telos_semantic::checker::analysis::BindingAnalysisIndex,
     snapshot: &SemanticSnapshot,
     viewer: &ModuleId,
     runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<MatchLoweringSpec, ProjectionError> {
+    if resolution.expression != expression {
+        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+            "match resolution identity {:?} disagrees with callable-local index {:?}",
+            resolution.expression, expression
+        )));
+    }
     if !matches!(resolution.exhaustiveness, telos_semantic::match_semantics::ExhaustivenessResult::Proven) {
         return Err(ProjectionError::NonProvenMatch(resolution.expression));
     }
@@ -8364,7 +8493,14 @@ fn project_match_resolution<R, S, K>(
         });
     }
 
-    Ok(MatchLoweringSpec { arms: arms.into_boxed_slice() })
+    Ok(MatchLoweringSpec {
+        callable,
+        expression,
+        scrutinee_expression,
+        scrutinee_range,
+        scrutinee_binding_read,
+        arms: arms.into_boxed_slice(),
+    })
 }
 
 fn project_pattern_site_resolution<R, S, K>(

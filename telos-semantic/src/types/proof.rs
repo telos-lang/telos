@@ -143,6 +143,7 @@ pub(crate) fn freeze_callable_proofs(
                 *expression,
                 MatchResolution {
                     expression: resolution.expression,
+                    scrutinee_expression: resolution.scrutinee_expression,
                     scrutinee: resolution.scrutinee.clone(),
                     initial_space: resolution.initial_space.clone(),
                     arms: arms.into_boxed_slice(),

@@ -69,6 +69,18 @@ pub(super) fn export_callable_proofs(
                     .expressions
                     .get(expression)
                     .ok_or_else(|| referential("callable match expression is absent from its owner"))?,
+                scrutinee_expression: wire::CallableMatchScrutineeExpressionV1(
+                    resolution
+                        .scrutinee_expression
+                        .map(|expression| {
+                            ordinals
+                                .expressions
+                                .get(&expression)
+                                .copied()
+                                .ok_or_else(|| referential("callable match scrutinee is absent from its owner"))
+                        })
+                        .transpose()?,
+                ),
                 scrutinee: export_type_knowledge(&resolution.scrutinee, types)?,
                 initial_space: export.space(&resolution.initial_space)?,
                 arms: resolution

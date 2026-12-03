@@ -673,7 +673,7 @@ impl<'vm> Compiler<'vm> {
         }
 
         let mut func = self.functions.pop().unwrap();
-        func.chunk.fuse_superinstructions();
+        func.chunk.fuse_superinstructions()?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -730,7 +730,7 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::Return, EmptySourceRange);
 
         let mut func = self.functions.pop().unwrap();
-        func.chunk.fuse_superinstructions();
+        func.chunk.fuse_superinstructions()?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,
@@ -803,7 +803,7 @@ impl<'vm> Compiler<'vm> {
 
         let name_sym = self.vm.heap.module(self.module).name_sym;
         let mut func = self.functions.pop().unwrap();
-        func.chunk.fuse_superinstructions();
+        func.chunk.fuse_superinstructions()?;
         func.chunk.source_id = self.source_id;
         let callable = Rc::new(Callable {
             chunk: func.chunk,

@@ -27,8 +27,8 @@ use telos_compiler_artifact::semantic::world::{
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
 
-/// Exact presence/count manifest for expression authority that belongs to the
-/// separate P7 proof/dispatch/specialization import stages.
+/// Exact presence/count manifest for expression authority reconstructed by
+/// the separate P7 proof, dispatch, specialization, and case-certificate stages.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ImportedExpressionDeferredAuthority {
     pub conditional_capability: bool,
@@ -36,6 +36,7 @@ pub struct ImportedExpressionDeferredAuthority {
     pub trait_dispatch_candidate_count: u32,
     pub contextual_realization: bool,
     pub call_specialization: bool,
+    pub case_trait_dispatch: bool,
 }
 
 impl ImportedExpressionDeferredAuthority {
@@ -45,6 +46,7 @@ impl ImportedExpressionDeferredAuthority {
             && self.trait_dispatch_candidate_count == 0
             && !self.contextual_realization
             && !self.call_specialization
+            && !self.case_trait_dispatch
     }
 }
 
@@ -141,19 +143,30 @@ pub(crate) fn reconstruct_callable_expression_bases(
         let mut expressions = allocations
             .vector::<ImportedCallableExpressionBase>(record.expressions.len())
             .map_err(ArtifactError::Allocation)?;
+        let case_trait_dispatches = record.case_trait_dispatches.rows();
+        let mut case_trait_dispatch_cursor = 0;
         for (index, expression) in record.expressions.iter().enumerate() {
             if usize::try_from(expression.ordinal).ok() != Some(index) {
                 return Err(invalid("callable expression rows are not dense and ordinal-sorted"));
+            }
+            let next_case_trait_ordinal = case_trait_dispatches.get(case_trait_dispatch_cursor).map(|dispatch| dispatch.expression);
+            let case_trait_dispatch = case_trait_dispatch_presence(next_case_trait_ordinal, expression.ordinal)?;
+            if case_trait_dispatch {
+                case_trait_dispatch_cursor += 1;
             }
             expressions.push(reconstruct_expression(
                 expression,
                 body,
                 expected_bindings.len(),
+                case_trait_dispatch,
                 static_definitions,
                 types,
                 owners,
                 allocations,
             )?);
+        }
+        if case_trait_dispatch_cursor != case_trait_dispatches.len() {
+            return Err(invalid("case-trait certificate references an absent callable expression"));
         }
         imported.push(ImportedCallableExpressionOwner {
             callable,
@@ -176,6 +189,7 @@ fn reconstruct_expression(
     expression: &CallableExpressionRowV1,
     body: BodyId,
     binding_count: usize,
+    case_trait_dispatch: bool,
     static_definitions: &ImportedStaticDefinitionAuthority,
     types: &ReconstructedTypeGraph,
     owners: &StableOwnerCatalog<'_>,
@@ -205,6 +219,7 @@ fn reconstruct_expression(
             .map_err(|_| invalid("trait dispatch candidate count exceeds u32"))?,
         contextual_realization: expression.contextual_realization.is_some(),
         call_specialization: expression.call_specialization.is_some(),
+        case_trait_dispatch,
     };
 
     Ok(ImportedCallableExpressionBase {
@@ -222,6 +237,16 @@ fn reconstruct_expression(
         binding_write,
         deferred,
     })
+}
+
+fn case_trait_dispatch_presence(next_ordinal: Option<u32>, expression_ordinal: u32) -> Result<bool, ArtifactError> {
+    match next_ordinal {
+        Some(next_ordinal) if next_ordinal < expression_ordinal => {
+            Err(invalid("case-trait certificate rows are not aligned with callable expression ordinals"))
+        }
+        Some(next_ordinal) => Ok(next_ordinal == expression_ordinal),
+        None => Ok(false),
+    }
 }
 
 fn expression_status(
@@ -289,4 +314,42 @@ fn source_range(range: &telos_compiler_artifact::module_world::SpanV1, family: &
 
 fn invalid(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ImportedExpressionDeferredAuthority, case_trait_dispatch_presence};
+
+    #[test]
+    fn case_trait_dispatch_presence_merges_by_expression_ordinal() {
+        let dispatch_ordinals = [1, 3];
+        let mut cursor = 0;
+        let mut present = Vec::new();
+        for expression_ordinal in 0..5 {
+            let next = dispatch_ordinals.get(cursor).copied();
+            let has_dispatch = case_trait_dispatch_presence(next, expression_ordinal).expect("sorted side table");
+            if has_dispatch {
+                cursor += 1;
+            }
+            present.push(has_dispatch);
+        }
+
+        assert_eq!(present, vec![false, true, false, true, false]);
+        assert_eq!(cursor, dispatch_ordinals.len());
+    }
+
+    #[test]
+    fn skipped_case_trait_dispatch_ordinal_is_rejected() {
+        assert!(case_trait_dispatch_presence(Some(1), 2).is_err());
+    }
+
+    #[test]
+    fn case_trait_dispatch_is_deferred_expression_authority() {
+        let authority = ImportedExpressionDeferredAuthority {
+            case_trait_dispatch: true,
+            ..ImportedExpressionDeferredAuthority::default()
+        };
+
+        assert!(!authority.is_empty());
+    }
 }

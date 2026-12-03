@@ -137,6 +137,102 @@ pub struct PortableVariantConstructionSiteV1 {
     pub construction: u32,
 }
 
+/// A case-local trait operation at one exact bytecode instruction.
+/// `operation` is the callable-local expression ordinal of the semantic
+/// certificate, not an index into a side table or semantic pool.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableCaseTraitSiteV1 {
+    pub instruction: u32,
+    pub operation: u32,
+}
+
+/// A producer instruction participating in the operand-provenance proof for a
+/// case-local trait operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableCaseProvenanceAnchorV1 {
+    pub instruction: u32,
+    pub kind: PortableCaseAnchorKindV1,
+}
+
+/// The semantic role verified for a case-provenance anchor.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum PortableCaseAnchorKindV1 {
+    VariantTest {
+        match_expression: u32,
+        arm: u32,
+    },
+    Payload {
+        match_expression: u32,
+        arm: u32,
+        binding: u32,
+        field: u32,
+    },
+    BindingRead {
+        expression: u32,
+    },
+    CheckedCall {
+        expression: u32,
+    },
+}
+
+impl PortableCaseAnchorKindV1 {
+    fn write(self, out: &mut BinaryWriter) {
+        match self {
+            Self::VariantTest { match_expression, arm } => {
+                out.write_u8(0);
+                out.write_u32(match_expression);
+                out.write_u32(arm);
+            }
+            Self::Payload {
+                match_expression,
+                arm,
+                binding,
+                field,
+            } => {
+                out.write_u8(1);
+                out.write_u32(match_expression);
+                out.write_u32(arm);
+                out.write_u32(binding);
+                out.write_u32(field);
+            }
+            Self::BindingRead { expression } => {
+                out.write_u8(2);
+                out.write_u32(expression);
+            }
+            Self::CheckedCall { expression } => {
+                out.write_u8(3);
+                out.write_u32(expression);
+            }
+        }
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        match input.reader.read_u8()? {
+            0 => Ok(Self::VariantTest {
+                match_expression: input.reader.read_u32()?,
+                arm: input.reader.read_u32()?,
+            }),
+            1 => Ok(Self::Payload {
+                match_expression: input.reader.read_u32()?,
+                arm: input.reader.read_u32()?,
+                binding: input.reader.read_u32()?,
+                field: input.reader.read_u32()?,
+            }),
+            2 => Ok(Self::BindingRead {
+                expression: input.reader.read_u32()?,
+            }),
+            3 => Ok(Self::CheckedCall {
+                expression: input.reader.read_u32()?,
+            }),
+            tag => Err(CodecError::InvalidTag {
+                type_name: "PortableCaseAnchorKindV1",
+                tag: u32::from(tag),
+            }
+            .into()),
+        }
+    }
+}
+
 const SEND_SITE_TAG_PROVEN: u8 = 0;
 const SEND_SITE_TAG_CHECKED: u8 = 1;
 
@@ -171,6 +267,12 @@ pub struct PortablePrototypeV1 {
     /// Variant-construction specialization rows, strictly sorted by
     /// instruction. Present from executable schema 13.
     pub variant_constructions: Vec<PortableVariantConstructionSiteV1>,
+    /// Exact case-local trait-operation authority rows, strictly sorted by
+    /// instruction. Present from executable schema 31.
+    pub case_trait_sites: Vec<PortableCaseTraitSiteV1>,
+    /// Operand-provenance producer anchors, strictly sorted by instruction.
+    /// Present from executable schema 31.
+    pub case_provenance_anchors: Vec<PortableCaseProvenanceAnchorV1>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -186,6 +288,8 @@ pub struct ExecutablePrototypeLimitsV1 {
     pub max_family_restriction_sites: usize,
     pub max_resolved_call_environments: usize,
     pub max_variant_constructions: usize,
+    pub max_case_trait_sites: usize,
+    pub max_case_provenance_anchors: usize,
     pub max_frame_slots: u32,
     pub max_string_bytes: usize,
 }
@@ -203,6 +307,8 @@ impl Default for ExecutablePrototypeLimitsV1 {
             max_family_restriction_sites: 1_000_000,
             max_resolved_call_environments: 1_000_000,
             max_variant_constructions: 1_000_000,
+            max_case_trait_sites: 1_000_000,
+            max_case_provenance_anchors: 1_000_000,
             max_frame_slots: 65_536,
             max_string_bytes: 16 * 1024 * 1024,
         }
@@ -314,12 +420,12 @@ fn write_string(s: &str, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
 }
 
 impl PortablePrototypeV1 {
-    pub(crate) fn validate_structure(&self, caps: &ExecutablePrototypeLimitsV1) -> Result<(), ArtifactError> {
-        validate_shape(self, caps)
+    pub(crate) fn validate_structure(&self, caps: &ExecutablePrototypeLimitsV1, schema: u32) -> Result<(), ArtifactError> {
+        validate_shape(self, caps, schema)
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V15)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V31)
     }
 
     /// Reports whether any proven send-site row requires executable schema 10.
@@ -359,6 +465,9 @@ impl PortablePrototypeV1 {
         }
         if schema < super::EXECUTABLE_SCHEMA_V13 && !self.variant_constructions.is_empty() {
             return Err(invalid("variant-construction rows require executable schema 13"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V31 && (!self.case_trait_sites.is_empty() || !self.case_provenance_anchors.is_empty()) {
+            return Err(invalid("case-trait site and provenance rows require executable schema 31"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V8
             && self
@@ -434,7 +543,7 @@ impl PortablePrototypeV1 {
             return Err(invalid("exact value type retention instructions require executable schema 9"));
         }
         let caps = ExecutablePrototypeLimitsV1::default();
-        validate_shape(self, &caps)?;
+        validate_shape(self, &caps, schema)?;
         validate_owner_string_limits(&self.owner, caps.max_string_bytes)?;
         let mut out = BinaryWriter::new();
         match &self.owner {
@@ -567,13 +676,25 @@ impl PortablePrototypeV1 {
                 out.write_u32(site.construction);
             }
         }
+        if schema >= super::EXECUTABLE_SCHEMA_V31 {
+            put_count(self.case_trait_sites.len(), &mut out)?;
+            for site in &self.case_trait_sites {
+                out.write_u32(site.instruction);
+                out.write_u32(site.operation);
+            }
+            put_count(self.case_provenance_anchors.len(), &mut out)?;
+            for anchor in &self.case_provenance_anchors {
+                out.write_u32(anchor.instruction);
+                anchor.kind.write(&mut out);
+            }
+        }
         Ok(out.into_vec())
     }
 
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V15)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V31)
     }
 
     pub(crate) fn decode_for_schema(
@@ -818,6 +939,32 @@ fn decode_inner(
     } else {
         Vec::new()
     };
+    let case_trait_sites = if schema >= super::EXECUTABLE_SCHEMA_V31 {
+        let count = count(&mut input.reader, caps.max_case_trait_sites, 8, "prototype case-trait sites")?;
+        let mut sites = input.allocations.vector(count)?;
+        for _ in 0..count {
+            sites.push(PortableCaseTraitSiteV1 {
+                instruction: input.reader.read_u32()?,
+                operation: input.reader.read_u32()?,
+            });
+        }
+        sites
+    } else {
+        Vec::new()
+    };
+    let case_provenance_anchors = if schema >= super::EXECUTABLE_SCHEMA_V31 {
+        let count = count(&mut input.reader, caps.max_case_provenance_anchors, 9, "prototype case provenance anchors")?;
+        let mut anchors = input.allocations.vector(count)?;
+        for _ in 0..count {
+            anchors.push(PortableCaseProvenanceAnchorV1 {
+                instruction: input.reader.read_u32()?,
+                kind: PortableCaseAnchorKindV1::read(&mut input)?,
+            });
+        }
+        anchors
+    } else {
+        Vec::new()
+    };
     if input.reader.has_remaining() {
         return Err(CodecError::CorruptedData("trailing prototype bytes".into()).into());
     }
@@ -844,8 +991,10 @@ fn decode_inner(
         family_restriction_sites,
         resolved_call_environments,
         variant_constructions,
+        case_trait_sites,
+        case_provenance_anchors,
     };
-    validate_shape(&row, caps)?;
+    validate_shape(&row, caps, schema)?;
     Ok(row)
 }
 fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1) -> bool {
@@ -862,7 +1011,40 @@ fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1) -
     )
 }
 
-fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1) -> Result<(), ArtifactError> {
+fn instruction_is_case_trait_site(instruction: &PortableInstructionV1) -> bool {
+    matches!(instruction, PortableInstructionV1::InvokeCaseTraitRequirement { .. })
+}
+
+fn instruction_accepts_case_anchor(anchor: &PortableCaseProvenanceAnchorV1, instruction: &PortableInstructionV1) -> bool {
+    match (anchor.kind, instruction) {
+        (PortableCaseAnchorKindV1::VariantTest { .. }, PortableInstructionV1::IsVariant { .. }) => true,
+        (PortableCaseAnchorKindV1::Payload { field, .. }, PortableInstructionV1::GetVariantPayload { operand0 }) => u32::from(*operand0) == field,
+        (PortableCaseAnchorKindV1::BindingRead { .. }, PortableInstructionV1::GetLocal { .. }) => true,
+        (
+            PortableCaseAnchorKindV1::CheckedCall { .. },
+            PortableInstructionV1::Invoke { .. }
+            | PortableInstructionV1::SuperSend { .. }
+            | PortableInstructionV1::InvokeLocal { .. }
+            | PortableInstructionV1::InvokeConst { .. }
+            | PortableInstructionV1::InvokeCompilerInternal { .. }
+            | PortableInstructionV1::InvokePack { .. }
+            | PortableInstructionV1::SuperSendPack { .. }
+            | PortableInstructionV1::TryInvokeExact { .. }
+            | PortableInstructionV1::InvokeResolvedAssociated { .. }
+            | PortableInstructionV1::InvokeAssociatedFamilyStatic { .. }
+            | PortableInstructionV1::InvokeAssociatedFamilyPack { .. }
+            | PortableInstructionV1::InvokeSubscriptSetPack { .. }
+            | PortableInstructionV1::InvokeConditional { .. }
+            | PortableInstructionV1::InvokeSpecialized { .. }
+            | PortableInstructionV1::InvokeTraitSelected { .. }
+            | PortableInstructionV1::InvokeTraitRequirement { .. }
+            | PortableInstructionV1::InvokeExistentialRequirement { .. },
+        ) => true,
+        _ => false,
+    }
+}
+
+fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1, schema: u32) -> Result<(), ArtifactError> {
     if row.code.len() > caps.max_code
         || row.constants.len() > caps.max_constants
         || row.upvalues.len() > caps.max_upvalues
@@ -874,6 +1056,8 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         || row.family_restriction_sites.len() > caps.max_family_restriction_sites
         || row.resolved_call_environments.len() > caps.max_resolved_call_environments
         || row.variant_constructions.len() > caps.max_variant_constructions
+        || row.case_trait_sites.len() > caps.max_case_trait_sites
+        || row.case_provenance_anchors.len() > caps.max_case_provenance_anchors
     {
         return Err(invalid("prototype count exceeds executable limit"));
     }
@@ -928,7 +1112,11 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     if row.resolved_call_environments.iter().any(|site| {
         !matches!(
             row.code.get(site.instruction as usize),
-            Some(PortableInstructionV1::InvokeResolvedAssociated { .. } | PortableInstructionV1::SuperSend { .. } | PortableInstructionV1::ConstructVariant { .. })
+            Some(
+                PortableInstructionV1::InvokeResolvedAssociated { .. }
+                    | PortableInstructionV1::SuperSend { .. }
+                    | PortableInstructionV1::ConstructVariant { .. }
+            )
         )
     }) {
         return Err(invalid(
@@ -950,6 +1138,52 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     }
     if row.variant_constructions.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
         return Err(invalid("prototype variant-construction rows must be strictly sorted by instruction"));
+    }
+    if schema >= super::EXECUTABLE_SCHEMA_V31 {
+        let has_case_rows = !row.case_trait_sites.is_empty() || !row.case_provenance_anchors.is_empty();
+        let has_case_opcode = row.code.iter().any(instruction_is_case_trait_site);
+        if (has_case_rows || has_case_opcode) && !matches!(&row.owner, PrototypeOwnerV1::Callable { .. }) {
+            return Err(invalid("case-trait metadata requires a callable-owned prototype"));
+        }
+        if row.case_trait_sites.iter().any(|site| site.instruction as usize >= row.code.len()) {
+            return Err(invalid("prototype case-trait site instruction is out of bounds"));
+        }
+        if row.case_trait_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
+            return Err(invalid("prototype case-trait sites must be strictly sorted by instruction"));
+        }
+        if row
+            .case_trait_sites
+            .iter()
+            .any(|site| !row.code.get(site.instruction as usize).is_some_and(instruction_is_case_trait_site))
+        {
+            return Err(invalid("prototype case-trait site is attached to a non-case-trait instruction"));
+        }
+        let mut site_rows = row.case_trait_sites.iter();
+        for (instruction, _) in row.code.iter().enumerate().filter(|(_, opcode)| instruction_is_case_trait_site(opcode)) {
+            let instruction = u32::try_from(instruction).map_err(|_| invalid("prototype case-trait instruction exceeds wire range"))?;
+            if site_rows.next().is_none_or(|site| site.instruction != instruction) {
+                return Err(invalid("prototype case-trait site rows must exactly cover case-trait instructions"));
+            }
+        }
+        if site_rows.next().is_some() {
+            return Err(invalid("prototype case-trait site rows must exactly cover case-trait instructions"));
+        }
+        if !row.case_provenance_anchors.is_empty() && row.case_trait_sites.is_empty() {
+            return Err(invalid("case-provenance anchors require at least one case-trait site"));
+        }
+        if row.case_provenance_anchors.iter().any(|anchor| anchor.instruction as usize >= row.code.len()) {
+            return Err(invalid("prototype case-provenance anchor instruction is out of bounds"));
+        }
+        if row.case_provenance_anchors.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
+            return Err(invalid("prototype case-provenance anchors must be unique and strictly sorted by instruction"));
+        }
+        if row.case_provenance_anchors.iter().any(|anchor| {
+            row.code
+                .get(anchor.instruction as usize)
+                .is_none_or(|instruction| !instruction_accepts_case_anchor(anchor, instruction))
+        }) {
+            return Err(invalid("prototype case-provenance anchor is attached to an incompatible instruction"));
+        }
     }
     if row.name.len() > caps.max_string_bytes
         || row

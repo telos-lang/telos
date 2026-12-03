@@ -13,10 +13,48 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use telos_common::range::SourceRange;
-use telos_semantic::identity::{DataConstructorId, VariantId};
+use telos_semantic::identity::{BindingId, CallableId, DataConstructorId, ExpressionId, VariantFieldId, VariantId};
 use telos_semantic::identity::{DeclarationId, DispatchSide};
 use telos_semantic::types::family::FamilyOperationShape;
 use telos_type_meta::StableTypeParameterRef;
+use telos_type_meta::identity::StableCallableRef;
+use telos_compiler_artifact::executable::prototype::{PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1};
+
+/// Native case-trait site metadata, retained with owner-bearing semantic IDs
+/// until capture relocates the operation into its callable-local ordinal.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaseTraitSite {
+    pub callable: CallableId,
+    pub operation: ExpressionId,
+}
+
+/// The semantic producer attached to one actual instruction in a chunk.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CaseProvenanceAnchorKind {
+    VariantTest {
+        match_expression: ExpressionId,
+        arm_index: u32,
+    },
+    Payload {
+        match_expression: ExpressionId,
+        arm_index: u32,
+        binding: BindingId,
+        field: VariantFieldId,
+    },
+    BindingRead {
+        expression: ExpressionId,
+    },
+    CheckedCall {
+        expression: ExpressionId,
+    },
+}
+
+/// Owner-qualified evidence for one producer instruction.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaseProvenanceAnchor {
+    pub callable: CallableId,
+    pub kind: CaseProvenanceAnchorKind,
+}
 
 /// Static-versus-checked boundary classification for an executable send site.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -819,6 +857,16 @@ pub struct Chunk {
     pub resolved_call_environments: HashMap<usize, u16>,
     /// Explicit boundary metadata keyed by the instruction index (`ip`) of a send.
     pub send_sites: HashMap<usize, ExecutableSendSite>,
+    /// Owner-bearing case-trait site rows keyed by the exact invocation instruction.
+    pub case_trait_sites: HashMap<usize, CaseTraitSite>,
+    /// Owner-bearing case provenance rows keyed by the exact producer instruction.
+    pub case_provenance_anchors: HashMap<usize, CaseProvenanceAnchor>,
+    /// Verified portable rows retained by artifact materialization for recapture.
+    /// Fresh compiler chunks leave these empty and use the native identity maps above.
+    pub portable_case_trait_sites: Vec<PortableCaseTraitSiteV1>,
+    pub portable_case_provenance_anchors: Vec<PortableCaseProvenanceAnchorV1>,
+    /// Portable prototype owner for retained rows; kept distinct from native `CallableId`.
+    pub portable_case_metadata_owner: Option<StableCallableRef>,
     /// Set when `send_sites` is authoritative for every send in this chunk:
     /// the chunk was materialized from an executable schema 10 artifact,
     /// which persists proven and checked rows. A send without a row is then
@@ -857,6 +905,11 @@ impl Chunk {
             variant_construction_caches: HashMap::new(),
             resolved_call_environments: HashMap::new(),
             send_sites: HashMap::new(),
+            case_trait_sites: HashMap::new(),
+            case_provenance_anchors: HashMap::new(),
+            portable_case_trait_sites: Vec::new(),
+            portable_case_provenance_anchors: Vec::new(),
+            portable_case_metadata_owner: None,
             send_sites_recorded: false,
             proxy_creation_sites: HashMap::new(),
             family_restriction_sites: HashMap::new(),
@@ -889,6 +942,38 @@ impl Chunk {
     /// Explicit boundary metadata for the send at `ip`, if published.
     pub fn send_site_at(&self, ip: usize) -> Option<&ExecutableSendSite> {
         self.send_sites.get(&ip)
+    }
+
+    /// Attaches exact semantic authority to a case-trait invocation instruction.
+    pub fn register_case_trait_site_at(&mut self, ip: usize, site: CaseTraitSite) -> Result<(), CompilerError> {
+        if self.case_trait_sites.contains_key(&ip) {
+            return Err(CompilerError::Message(format!("duplicate case-trait site metadata at instruction {ip}")));
+        }
+        if !matches!(self.code.get(ip), Some(Bytecode::InvokeCaseTraitRequirement { .. })) {
+            return Err(CompilerError::Message(format!("case-trait site metadata does not target a case-trait instruction at {ip}")));
+        }
+        self.case_trait_sites.insert(ip, site);
+        Ok(())
+    }
+
+    /// Attaches exact semantic producer authority to the instruction that emits it.
+    pub fn register_case_provenance_anchor_at(&mut self, ip: usize, anchor: CaseProvenanceAnchor) -> Result<(), CompilerError> {
+        if self.case_provenance_anchors.contains_key(&ip) {
+            return Err(CompilerError::Message(format!("duplicate case provenance anchor at instruction {ip}")));
+        }
+        let expected_opcode = match &anchor.kind {
+            CaseProvenanceAnchorKind::VariantTest { .. } => matches!(self.code.get(ip), Some(Bytecode::IsVariant(_))),
+            CaseProvenanceAnchorKind::Payload { .. } => matches!(self.code.get(ip), Some(Bytecode::GetVariantPayload(_))),
+            CaseProvenanceAnchorKind::BindingRead { .. } => matches!(self.code.get(ip), Some(Bytecode::GetLocal(_))),
+            CaseProvenanceAnchorKind::CheckedCall { .. } => {
+                matches!(self.code.get(ip), Some(Bytecode::Invoke(..) | Bytecode::InvokeSpecialized(..)))
+            }
+        };
+        if !expected_opcode {
+            return Err(CompilerError::Message(format!("case provenance anchor does not match its producer instruction at {ip}")));
+        }
+        self.case_provenance_anchors.insert(ip, anchor);
+        Ok(())
     }
 
     /// Boundary metadata the VM dispatches the send at `ip` with. A missing
@@ -979,19 +1064,53 @@ impl Chunk {
     /// `Invoke` directly, that entry point must keep finding a real `Invoke` there —
     /// so such a pair is skipped. The fallback is simply the unfused pair, which is
     /// correct, just not fast.
-    pub fn fuse_superinstructions(&mut self) {
+    pub fn fuse_superinstructions(&mut self) -> Result<(), CompilerError> {
         let targets = self.branch_targets();
+        // Validate metadata before changing code so an invalid side-table row
+        // cannot leave a partially fused chunk behind.
+        for p in 0..self.code.len().saturating_sub(1) {
+            if targets.contains(&(p + 1)) {
+                continue;
+            }
+            let Bytecode::Invoke(..) = self.code[p + 1] else { continue };
+            if !matches!(self.code[p], Bytecode::GetLocal(_) | Bytecode::Constant(_)) {
+                continue;
+            }
+            if let Some(anchor) = self.case_provenance_anchors.get(&(p + 1)) {
+                if !matches!(&anchor.kind, CaseProvenanceAnchorKind::CheckedCall { .. }) {
+                    return Err(CompilerError::Message(format!(
+                        "unexpected case provenance anchor on a fused Invoke at instruction {}",
+                        p + 1
+                    )));
+                }
+                if self.case_provenance_anchors.contains_key(&p) {
+                    return Err(CompilerError::Message(format!(
+                        "fused CheckedCall anchor collides with case provenance metadata at instruction {p}"
+                    )));
+                }
+            }
+        }
+
         for p in 0..self.code.len().saturating_sub(1) {
             if targets.contains(&(p + 1)) {
                 continue;
             }
             let Bytecode::Invoke(arity, selector) = self.code[p + 1] else { continue };
-            self.code[p] = match self.code[p] {
+            let fused = match self.code[p] {
                 Bytecode::GetLocal(slot) => Bytecode::InvokeLocal(slot, arity, selector),
                 Bytecode::Constant(idx) => Bytecode::InvokeConst(idx, arity, selector),
                 _ => continue,
             };
+            self.code[p] = fused;
+
+            // A CheckedCall anchor belongs to the call's actual executable
+            // instruction. The fused instruction now executes at `p`, while
+            // the original Invoke at `p + 1` is unreachable dead code.
+            if let Some(anchor) = self.case_provenance_anchors.remove(&(p + 1)) {
+                self.case_provenance_anchors.insert(p, anchor);
+            }
         }
+        Ok(())
     }
 
     /// Span of the instruction at `ip`, clamped to this chunk's bounds.
@@ -1073,6 +1192,14 @@ mod tests {
         chunk
     }
 
+    fn test_callable() -> CallableId {
+        CallableId::new(
+            DeclarationId::new(telos_modules::ModuleId::universe_root(), "Host".into()),
+            telos_common::selector::Selector::getter("run").unwrap(),
+            DispatchSide::Instance,
+        )
+    }
+
     /// Negative control: before clamping existed, `chunk.spans[ip]` on an
     /// out-of-range `ip` would panic — this fixture is worthless unless it can
     /// tell a clamped `span_at` from a panicking raw index. Confirmed by
@@ -1123,7 +1250,7 @@ mod tests {
     #[test]
     fn fuses_both_pair_shapes_in_place() {
         let mut chunk = chunk_of(&[Bytecode::GetLocal(3), Bytecode::Invoke(1, 7), Bytecode::Constant(4), Bytecode::Invoke(0, 9)]);
-        chunk.fuse_superinstructions();
+        chunk.fuse_superinstructions().expect("fusion should succeed");
 
         // The pair's head is rewritten and the `Invoke` stays put as dead code:
         // `code.len()` is unchanged, which is what keeps every jump offset and every
@@ -1136,12 +1263,78 @@ mod tests {
     }
 
     #[test]
+    fn moves_checked_call_anchor_to_the_fused_instruction() {
+        let mut chunk = chunk_of(&[Bytecode::GetLocal(2), Bytecode::Invoke(0, 8)]);
+        let anchor = CaseProvenanceAnchor {
+            callable: test_callable(),
+            kind: CaseProvenanceAnchorKind::CheckedCall {
+                expression: ExpressionId::new(telos_semantic::identity::BodyId(4), telos_semantic::identity::LocalExpressionId(9)),
+            },
+        };
+        chunk.register_case_provenance_anchor_at(1, anchor.clone()).unwrap();
+
+        chunk.fuse_superinstructions().expect("fusion should preserve anchor");
+
+        assert_eq!(chunk.code[0], Bytecode::InvokeLocal(2, 0, 8));
+        assert!(!chunk.case_provenance_anchors.contains_key(&1));
+        assert_eq!(chunk.case_provenance_anchors.get(&0), Some(&anchor));
+    }
+
+    #[test]
+    fn rejects_fusion_when_a_checked_call_anchor_collides() {
+        let mut chunk = chunk_of(&[Bytecode::GetLocal(2), Bytecode::Invoke(0, 8)]);
+        let callable = test_callable();
+        let expression = ExpressionId::new(telos_semantic::identity::BodyId(4), telos_semantic::identity::LocalExpressionId(9));
+        chunk
+            .register_case_provenance_anchor_at(
+                0,
+                CaseProvenanceAnchor {
+                    callable: callable.clone(),
+                    kind: CaseProvenanceAnchorKind::BindingRead { expression },
+                },
+            )
+            .unwrap();
+        chunk
+            .register_case_provenance_anchor_at(
+                1,
+                CaseProvenanceAnchor {
+                    callable,
+                    kind: CaseProvenanceAnchorKind::CheckedCall { expression },
+                },
+            )
+            .unwrap();
+
+        assert!(chunk.fuse_superinstructions().is_err());
+        assert_eq!(chunk.code[0], Bytecode::GetLocal(2));
+        assert!(chunk.case_provenance_anchors.contains_key(&0));
+        assert!(chunk.case_provenance_anchors.contains_key(&1));
+    }
+
+    #[test]
+    fn rejects_fusion_when_the_invoke_has_an_unexpected_anchor_kind() {
+        let mut chunk = chunk_of(&[Bytecode::GetLocal(2), Bytecode::Invoke(0, 8)]);
+        let anchor = CaseProvenanceAnchor {
+            callable: test_callable(),
+            kind: CaseProvenanceAnchorKind::VariantTest {
+                match_expression: ExpressionId::new(telos_semantic::identity::BodyId(4), telos_semantic::identity::LocalExpressionId(7)),
+                arm_index: 1,
+            },
+        };
+        // Simulate stale/corrupt side metadata bypassing the checked registration API.
+        chunk.case_provenance_anchors.insert(1, anchor.clone());
+
+        assert!(chunk.fuse_superinstructions().is_err());
+        assert_eq!(chunk.code[0], Bytecode::GetLocal(2));
+        assert_eq!(chunk.case_provenance_anchors.get(&1), Some(&anchor));
+    }
+
+    #[test]
     fn refuses_to_fuse_a_pair_whose_invoke_is_a_jump_target() {
         // `Jump(1)` at 0 lands on index 2 — the `Invoke`. Fusing would rewrite the
         // `GetLocal` at 1 and leave that entry point executing a *dead* instruction
         // with no receiver pushed. The pass must leave this pair alone.
         let mut chunk = chunk_of(&[Bytecode::Jump(1), Bytecode::GetLocal(0), Bytecode::Invoke(0, 5)]);
-        chunk.fuse_superinstructions();
+        chunk.fuse_superinstructions().expect("fusion should succeed");
 
         assert_eq!(chunk.code[1], Bytecode::GetLocal(0), "fused a pair reachable by a jump into its Invoke");
         assert_eq!(chunk.code[2], Bytecode::Invoke(0, 5));
@@ -1152,7 +1345,7 @@ mod tests {
         // `Loop(-3)` at 3 targets index 1, not the `Invoke` at 2 — so this pair is
         // fusible, and the guard must not be so conservative it refuses it.
         let mut chunk = chunk_of(&[Bytecode::Pop, Bytecode::GetLocal(0), Bytecode::Invoke(0, 5), Bytecode::Loop(-3)]);
-        chunk.fuse_superinstructions();
+        chunk.fuse_superinstructions().expect("fusion should succeed");
 
         assert_eq!(chunk.code[1], Bytecode::InvokeLocal(0, 0, 5));
     }

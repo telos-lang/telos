@@ -56,6 +56,157 @@ fn case_instantiation_hash_uses_semantic_payload_and_selected_case() {
     assert_ne!(digest(&left, &a), digest(&selected, &a));
 }
 
+fn case_trait_dispatch_fixture(parameter: crate::types::id::TypeParameterId) -> crate::checker::analysis::CaseTraitDispatch {
+    use crate::checker::analysis::CaseTraitOperator;
+    use crate::identity::{BodyId, DispatchSide, ExpressionId, LocalExpressionId, VariantId};
+    use crate::traits::TraitRequirementId;
+    use telos_common::selector::Selector;
+
+    let body = BodyId(19);
+    crate::checker::analysis::CaseTraitDispatch {
+        operator: CaseTraitOperator::GreaterThan,
+        match_expression: ExpressionId::new(body, LocalExpressionId(3)),
+        arm_index: 2,
+        variant: VariantId::new(declaration("Choice"), Selector::getter("greater").unwrap()),
+        constructor_parameter: parameter,
+        trait_declaration: declaration("OrdLike"),
+        requirement: TraitRequirementId {
+            owner: declaration("OrdLike"),
+            selector: Selector::getter("compare").unwrap(),
+            side: DispatchSide::Instance,
+        },
+        slot: 1,
+        left_expression: ExpressionId::new(body, LocalExpressionId(7)),
+        right_expression: ExpressionId::new(body, LocalExpressionId(8)),
+    }
+}
+
+fn case_trait_dispatch_digest(
+    expression_id: crate::identity::ExpressionId,
+    dispatch: crate::checker::analysis::CaseTraitDispatch,
+    store: &TypeStore,
+    range: telos_common::range::SourceRange,
+) -> u64 {
+    use crate::checker::analysis::ExpressionAnalysis;
+    use crate::types::evidence::{TypeKnowledge, UnknownReason};
+    use telos_common::range::SourceRange;
+
+    let mut expression = ExpressionAnalysis::ready(expression_id, range, TypeKnowledge::Unknown(UnknownReason::SyntaxError));
+    expression.case_trait_dispatch = Some(Box::new(dispatch));
+    let mut hasher = StableHasher::new();
+    hash_expression_analysis(
+        &expression_id,
+        &expression,
+        &[],
+        &PortableIdentity::new(store),
+        BodyCoordinateFingerprint::CallableRelative(SourceRange::new(range.start, range.end + 80)),
+        &mut hasher,
+    );
+    hasher.finish()
+}
+
+#[test]
+fn case_trait_dispatch_changes_expression_analysis_fingerprint_for_every_field() {
+    use crate::identity::{BodyId, LocalExpressionId};
+    use crate::types::id::KindId;
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use telos_common::range::SourceRange;
+    use telos_common::selector::Selector;
+
+    let mut store = TypeStore::new();
+    let parameter_owner = declaration("Choice");
+    let parameter = store.intern_type_parameter(TypeParameterData::new(
+        TypeParameterOwner::Declaration(parameter_owner.clone()),
+        0,
+        "T",
+        KindId::TYPE,
+    ));
+    let other_parameter = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(parameter_owner), 1, "U", KindId::TYPE));
+    let expression_id = crate::identity::ExpressionId::new(BodyId(19), LocalExpressionId(11));
+    let base = case_trait_dispatch_fixture(parameter);
+    let digest = |dispatch| case_trait_dispatch_digest(expression_id, dispatch, &store, SourceRange::new(100, 120));
+    let baseline = digest(base.clone());
+
+    let mut changed = base.clone();
+    changed.operator = crate::checker::analysis::CaseTraitOperator::LessThan;
+    assert_ne!(baseline, digest(changed), "operator kind must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.match_expression.local = LocalExpressionId(4);
+    assert_ne!(baseline, digest(changed), "match expression coordinate must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.arm_index += 1;
+    assert_ne!(baseline, digest(changed), "arm index must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.variant.selector = Selector::getter("less").unwrap();
+    assert_ne!(baseline, digest(changed), "variant identity must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.constructor_parameter = other_parameter;
+    assert_ne!(baseline, digest(changed), "constructor parameter identity must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.trait_declaration = declaration("OtherTrait");
+    assert_ne!(baseline, digest(changed), "trait declaration identity must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.requirement.selector = Selector::getter("compareTo").unwrap();
+    assert_ne!(baseline, digest(changed), "requirement identity must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.slot += 1;
+    assert_ne!(baseline, digest(changed), "generic evidence slot must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.left_expression.local = LocalExpressionId(9);
+    assert_ne!(baseline, digest(changed), "left expression coordinate must be fingerprinted");
+
+    let mut changed = base.clone();
+    changed.right_expression.local = LocalExpressionId(10);
+    assert_ne!(baseline, digest(changed), "right expression coordinate must be fingerprinted");
+
+    let moved_source = case_trait_dispatch_digest(expression_id, base, &store, SourceRange::new(500, 520));
+    assert_eq!(baseline, moved_source, "source ranges must not replace callable-local expression coordinates");
+}
+
+#[test]
+fn case_trait_dispatch_constructor_parameter_hash_is_portable_across_type_store_slots() {
+    use crate::identity::{BodyId, LocalExpressionId};
+    use crate::types::id::KindId;
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use telos_common::range::SourceRange;
+
+    let make = |pad: bool| {
+        let mut store = TypeStore::new();
+        if pad {
+            store.intern_type_parameter(TypeParameterData::new(
+                TypeParameterOwner::Declaration(declaration("AllocationDecoy")),
+                0,
+                "X",
+                KindId::TYPE,
+            ));
+        }
+        let parameter = store.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(declaration("Choice")),
+            0,
+            "T",
+            KindId::TYPE,
+        ));
+        let expression_id = crate::identity::ExpressionId::new(BodyId(19), LocalExpressionId(11));
+        let dispatch = case_trait_dispatch_fixture(parameter);
+        let raw_parameter = parameter;
+        let fingerprint = case_trait_dispatch_digest(expression_id, dispatch, &store, SourceRange::new(100, 120));
+        (raw_parameter, fingerprint)
+    };
+
+    let (left_parameter, left) = make(false);
+    let (right_parameter, right) = make(true);
+    assert_ne!(left_parameter, right_parameter, "fixture must shift the raw type-parameter slot");
+    assert_eq!(left, right, "portable constructor parameter identity must ignore its arena slot");
+}
+
 /// One operational program over `Int`: a constant, a type form, and a typed
 /// sequence. `pad` shifts every `TypeId` and `StaticValueRef` slot;
 /// `value` and `ty_name` are the semantic knobs a negative control turns.

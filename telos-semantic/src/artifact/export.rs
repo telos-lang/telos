@@ -1043,15 +1043,15 @@ use telos_compiler_artifact::semantic::world::{
     CallableDefinitionOriginV1, CallableDefinitionRecordV1, CallableExpressionRowV1, CallableExpressionStatusV1, CallableGeneratedBindingReasonV1,
     CallableInitializationStateV1, CallableParameterIdentityV1, CallableParameterV1 as PortableCallableParameter, CallableRefutationReasonV1,
     CallableRequirementIdentityV1, CallableSignatureRecordV1, CallableStaticArgumentBindingV1, CallableSuppressionCauseV1, CapturedAssociatedMemberV1,
-    CapturedBehavioralMemberV1, CaseRequirementResultV1, CaseRequirementStatusV1, ConditionalDispatchSelectionV1, ConformanceHeadRecordV1, ConformanceTargetV1,
-    ConstructorInitializationRecordV2, ConstructorParamFieldV1, CoveringImplParameterBindingV1, CoveringImplSubstitutionV1, DeclarationSurfaceRecordV1,
-    EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, EvidenceOriginV1, EvidenceSetV1, EvidenceStatusV1, ExactSelectorV1,
-    FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, InheritedRequirementContractV1, IntrinsicTypeOperationV1,
-    InvocationTargetV1, LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV2, ParameterContractV1, ParameterTupleSpecV1,
-    RaisesSpecV1, RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1, SelectorKindV1,
-    SelectorPatternSpecV1, SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, StoredPropertyBackingOriginV1, StoredPropertyFactV1,
-    TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1, TypeExprSpecV1, TypeKnowledgeV1,
-    TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
+    CapturedBehavioralMemberV1, CaseRequirementResultV1, CaseRequirementStatusV1, CaseTraitOperatorV1, ConditionalDispatchSelectionV1, ConformanceHeadRecordV1,
+    ConformanceTargetV1, ConstructorInitializationRecordV2, ConstructorParamFieldV1, CoveringImplParameterBindingV1, CoveringImplSubstitutionV1,
+    DeclarationSurfaceRecordV1, EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, EvidenceOriginV1, EvidenceSetV1,
+    EvidenceStatusV1, ExactSelectorV1, FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, InheritedRequirementContractV1,
+    IntrinsicTypeOperationV1, InvocationTargetV1, LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV2, ParameterContractV1,
+    ParameterTupleSpecV1, RaisesSpecV1, RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1,
+    SelectorKindV1, SelectorPatternSpecV1, SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, StoredPropertyBackingOriginV1,
+    StoredPropertyFactV1, TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1, TypeExprSpecV1,
+    TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableAssociatedStaticDomainDeclarationRef, StableCallableRef};
@@ -1236,6 +1236,61 @@ fn export_callable_requirement_identity(
             crate::identity::DispatchSide::Class => 1,
         },
     }
+}
+
+fn export_callable_case_trait_dispatches(
+    callable: &crate::identity::CallableId,
+    analysis: &crate::checker::analysis::CallableAnalysis,
+    ordinals: &CallableAnalysisOrdinalMap,
+    types: &TypeExportContext<'_>,
+) -> Result<Vec<telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1>, ArtifactError> {
+    use crate::checker::analysis::AnalysisStatus;
+    use crate::checker::causal::CausalInvalidity;
+    use telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1;
+
+    if analysis.callable != *callable || ordinals.owner != to_stable_callable_with_context(callable, types.identity_context()) {
+        return Err(referential("case-trait certificate export has a foreign callable owner"));
+    }
+    let expression_ordinal = |expression: &crate::identity::ExpressionId| {
+        ordinals
+            .expressions
+            .get(expression)
+            .copied()
+            .ok_or_else(|| referential("case-trait certificate references an expression outside its callable"))
+    };
+    let mut rows = Vec::new();
+    for (expression_id, expression) in &analysis.expressions {
+        let Some(dispatch) = expression.case_trait_dispatch.as_deref() else {
+            continue;
+        };
+        if expression.id != *expression_id || !matches!(expression.status, AnalysisStatus::Ready) || expression.causal_invalidity != CausalInvalidity::Clean {
+            return Err(referential("case-trait certificate operation is not a clean ready expression"));
+        }
+        rows.push(CallableCaseTraitDispatchV1 {
+            expression: expression_ordinal(expression_id)?,
+            operator: match dispatch.operator {
+                crate::checker::analysis::CaseTraitOperator::LessThan => CaseTraitOperatorV1::LessThan,
+                crate::checker::analysis::CaseTraitOperator::LessThanOrEqual => CaseTraitOperatorV1::LessThanOrEqual,
+                crate::checker::analysis::CaseTraitOperator::GreaterThan => CaseTraitOperatorV1::GreaterThan,
+                crate::checker::analysis::CaseTraitOperator::GreaterThanOrEqual => CaseTraitOperatorV1::GreaterThanOrEqual,
+                crate::checker::analysis::CaseTraitOperator::Compare => CaseTraitOperatorV1::Compare,
+            },
+            match_expression: expression_ordinal(&dispatch.match_expression)?,
+            arm_index: dispatch.arm_index,
+            variant: to_stable_variant_with_context(&dispatch.variant, types.identity_context()),
+            constructor_parameter: types.parameter(dispatch.constructor_parameter)?,
+            trait_declaration: to_stable_declaration_with_context(&dispatch.trait_declaration, types.identity_context()),
+            requirement: export_callable_requirement_identity(&dispatch.requirement, types.identity_context()),
+            slot: dispatch.slot,
+            left_expression: expression_ordinal(&dispatch.left_expression)?,
+            right_expression: expression_ordinal(&dispatch.right_expression)?,
+        });
+    }
+    rows.sort_unstable_by_key(|row| row.expression);
+    if rows.windows(2).any(|pair| pair[0].expression >= pair[1].expression) {
+        return Err(referential("case-trait certificates are not unique by operation expression"));
+    }
+    Ok(rows)
 }
 
 fn export_callable_associated_type_requirement_identity(
@@ -2305,6 +2360,68 @@ fn assign_local_ordinals<T: Copy + Ord>(ids: impl IntoIterator<Item = T>) -> Res
     Ok(output)
 }
 
+/// Canonical callable-local ordinals for body expression and binding identities.
+///
+/// Executable side-table producers use this read-only projection instead of
+/// independently reproducing semantic artifact identity ordering.
+#[derive(Clone, Debug)]
+pub struct CallableAnalysisIdentityOrdinals {
+    expressions: BTreeMap<crate::identity::ExpressionId, u32>,
+    bindings: BTreeMap<crate::identity::BindingId, u32>,
+}
+
+impl CallableAnalysisIdentityOrdinals {
+    pub fn expression(&self, id: crate::identity::ExpressionId) -> Option<u32> {
+        self.expressions.get(&id).copied()
+    }
+
+    pub fn expressions(&self) -> impl Iterator<Item = (crate::identity::ExpressionId, u32)> + '_ {
+        self.expressions.iter().map(|(id, ordinal)| (*id, *ordinal))
+    }
+
+    pub fn binding(&self, id: crate::identity::BindingId) -> Option<u32> {
+        self.bindings.get(&id).copied()
+    }
+
+    pub fn bindings(&self) -> impl Iterator<Item = (crate::identity::BindingId, u32)> + '_ {
+        self.bindings.iter().map(|(id, ordinal)| (*id, *ordinal))
+    }
+}
+
+/// Builds canonical body-local expression and binding ordinals for one
+/// callable analysis, with the same owner checks and ordering as semantic
+/// artifact export.
+pub fn callable_analysis_identity_ordinals(
+    callable: &crate::identity::CallableId,
+    analysis: &crate::checker::analysis::CallableAnalysis,
+) -> Result<CallableAnalysisIdentityOrdinals, ArtifactError> {
+    if analysis.callable != *callable {
+        return Err(referential("callable analysis table key does not match its owner"));
+    }
+    let body_ids = analysis
+        .expressions
+        .keys()
+        .map(|expression| expression.owner)
+        .collect::<std::collections::BTreeSet<_>>();
+    if body_ids.len() > 1 {
+        return Err(referential("callable analysis contains expression identities from multiple bodies"));
+    }
+    for (id, expression) in &analysis.expressions {
+        if id != &expression.id {
+            return Err(referential("callable expression map key disagrees with its owner record"));
+        }
+    }
+    for (id, binding) in &analysis.bindings {
+        if id != &binding.binding {
+            return Err(referential("callable binding map key disagrees with its owner record"));
+        }
+    }
+    Ok(CallableAnalysisIdentityOrdinals {
+        expressions: assign_local_ordinals(analysis.expressions.keys().copied())?,
+        bindings: assign_local_ordinals(analysis.bindings.keys().copied())?,
+    })
+}
+
 impl CallableAnalysisOrdinalMap {
     fn local_counts(&self) -> [usize; 7] {
         [
@@ -2327,32 +2444,13 @@ impl CallableAnalysisOrdinalMap {
         use crate::checker::causal::CausalInvalidity;
         use crate::explain::node::EvidenceRef;
 
-        if analysis.callable != *callable {
-            return Err(referential("callable analysis table key does not match its owner"));
-        }
         if !analysis.internal_incidents.is_empty() || matches!(analysis.status, CallableAnalysisStatus::InternalFailure(_)) {
             return Err(referential("canonical callable analysis cannot contain internal incidents"));
         }
-
-        let body_ids = analysis
-            .expressions
-            .keys()
-            .map(|expression| expression.owner)
-            .collect::<std::collections::BTreeSet<_>>();
-        if body_ids.len() > 1 {
-            return Err(referential("callable analysis contains expression identities from multiple bodies"));
-        }
+        let local_ordinals = callable_analysis_identity_ordinals(callable, analysis)?;
         for (id, expression) in &analysis.expressions {
-            if id != &expression.id {
-                return Err(referential("callable expression map key disagrees with its owner record"));
-            }
             if expression.call.is_some() {
                 return Err(referential("call-resolution handle has no canonical artifact owner"));
-            }
-        }
-        for (id, binding) in &analysis.bindings {
-            if id != &binding.binding {
-                return Err(referential("callable binding map key disagrees with its owner record"));
             }
         }
         for (id, node) in analysis.flow_graph.node_entries() {
@@ -2369,8 +2467,8 @@ impl CallableAnalysisOrdinalMap {
             }
         }
 
-        let expressions = assign_local_ordinals(analysis.expressions.keys().copied())?;
-        let bindings = assign_local_ordinals(analysis.bindings.keys().copied())?;
+        let expressions = local_ordinals.expressions;
+        let bindings = local_ordinals.bindings;
         let flow_nodes = assign_local_ordinals(analysis.flow_graph.node_ids().copied())?;
         let flow_edges = assign_local_ordinals(analysis.flow_graph.edge_ids().copied())?;
         let explanations = assign_local_ordinals(analysis.explanations.iter().map(|(id, _)| *id))?;
@@ -6165,10 +6263,14 @@ pub fn export_semantic_world_v4_scoped(
             });
         }
         observed_import_phases.sort_unstable_by_key(|phase| phase.binding);
-        callable_analyses.push(wire::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
+        let ordinals = CallableAnalysisOrdinalMap::new(callable, analysis, projection.identity_context())?;
+        let case_trait_dispatches = export_callable_case_trait_dispatches(callable, analysis, &ordinals, types)?;
+        let mut portable = wire::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
             record,
             observed_import_phases,
-        ));
+        );
+        portable.case_trait_dispatches.rows_mut().extend(case_trait_dispatches);
+        callable_analyses.push(portable);
     }
 
     let world = wire::SemanticWorldV4 {
@@ -8642,6 +8744,275 @@ mod package_owned_identity_tests {
         assert_eq!(imported_site.owner, crate::identity::SourceOwner::Callable(imported_owner));
         let start = source.find("first").unwrap();
         assert_eq!(local.formal_range, Some((start..start + "first".len()).into()));
+    }
+
+    #[test]
+    fn source_free_import_restores_case_trait_dispatch() {
+        use telos_compiler_artifact::semantic::world::SemanticWorldV4;
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("case_trait_round_trip").unwrap(),
+        ]));
+        let source: Arc<str> = Arc::from(
+            r#"
+trait EarlierOrder {
+    <=(_ other: Self) -> Bool
+    >=(_ other: Self) -> Bool
+}
+trait Marker { marked -> Bool }
+trait OrdLike |= EarlierOrder {
+    <(_ other: Self) -> Bool
+    >(_ other: Self) -> Bool
+}
+data Comparison<Y> where Y |= Marker {
+    Greater<X>(_ left: X, _ right: X) -> Comparison<Y>
+        where X |= Marker, X |= OrdLike, X |= OrdLike
+}
+fn greater<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
+    match comparison {
+        Comparison::Greater(left, right) => left > right
+    }
+}
+fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
+    match comparison {
+        Comparison::Greater(left, right) => left < right
+    }
+}
+"#,
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "semantic diagnostics: {:#?}", snapshot.diagnostics);
+        let native_case_dispatches = snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .filter(|expression| expression.case_trait_dispatch.is_some())
+            .count();
+        assert_eq!(native_case_dispatches, 2, "the fixture exercises two distinct requirement slots");
+        let native_operation = snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis.expressions.values().find(|expression| {
+                    expression
+                        .case_trait_dispatch
+                        .as_deref()
+                        .is_some_and(|dispatch| dispatch.operator == crate::checker::analysis::CaseTraitOperator::GreaterThan)
+                })
+            })
+            .expect("the checker must issue one case-local operation certificate");
+        let native_dispatch = native_operation.case_trait_dispatch.as_deref().unwrap();
+        assert_eq!(native_dispatch.operator, crate::checker::analysis::CaseTraitOperator::GreaterThan);
+
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0),
+            initialization_order: Vec::new(),
+            modules: Vec::new(),
+            semantic_rows: Vec::new(),
+            external_projects: Vec::new(),
+            external_modules: Vec::new(),
+            topology_fingerprint: 0,
+            availability_witnesses: Vec::new(),
+            bootstrap_modules: Vec::new(),
+            bootstrap_availability: Vec::new(),
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        world.validate(&limits).unwrap();
+        let callable_index = world
+            .callable_analyses
+            .iter()
+            .position(|record| !record.case_trait_dispatches.is_empty())
+            .expect("export one case-trait side-table row");
+        let reject = |mutant: SemanticWorldV4| assert!(mutant.validate(&limits).is_err());
+        for mutate in [
+            Box::new(|certificate: &mut telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1| certificate.expression = u32::MAX)
+                as Box<dyn Fn(&mut telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1)>,
+            Box::new(|certificate| certificate.match_expression = u32::MAX),
+            Box::new(|certificate| certificate.left_expression = u32::MAX),
+            Box::new(|certificate| certificate.right_expression = u32::MAX),
+            Box::new(|certificate| certificate.arm_index = u32::MAX),
+            Box::new(|certificate| certificate.variant.selector = "Other(_)".into()),
+            Box::new(|certificate| certificate.constructor_parameter = telos_compiler_artifact::semantic::type_store::ArtifactTypeParameterId(u32::MAX)),
+            Box::new(|certificate| certificate.trait_declaration.path = vec!["Other".into()].into_boxed_slice()),
+            Box::new(|certificate| certificate.requirement.selector = "<(_)".into()),
+            Box::new(|certificate| certificate.requirement.side = 1),
+            Box::new(|certificate| certificate.operator = telos_compiler_artifact::semantic::world::CaseTraitOperatorV1::LessThan),
+            Box::new(|certificate| certificate.slot = certificate.slot.saturating_add(1)),
+        ] {
+            let mut mutant = world.clone();
+            mutate(&mut mutant.callable_analyses[callable_index].case_trait_dispatches.rows_mut()[0]);
+            reject(mutant);
+        }
+        let mut duplicate = world.clone();
+        let certificate = duplicate.callable_analyses[callable_index].case_trait_dispatches.rows()[0].clone();
+        duplicate.callable_analyses[callable_index].case_trait_dispatches.rows_mut().push(certificate);
+        reject(duplicate);
+
+        let mut missing_local_conformance = world.clone();
+        let record = &mut missing_local_conformance.callable_analyses[callable_index];
+        let match_expression = record.case_trait_dispatches.rows()[0].match_expression;
+        let arm_index = record.case_trait_dispatches.rows()[0].arm_index;
+        let resolution = record
+            .match_resolutions
+            .iter_mut()
+            .find(|resolution| resolution.expression == match_expression)
+            .unwrap();
+        let arm = resolution.arms.iter_mut().find(|arm| arm.arm_index == arm_index).unwrap();
+        let telos_compiler_artifact::semantic::world::CallablePatternV1::Variant { candidates, .. } = &mut arm.pattern else {
+            panic!("fixture case is a top-level variant pattern");
+        };
+        candidates[0].case_instantiation.as_mut().unwrap().constraints.clear();
+        reject(missing_local_conformance);
+
+        let mut missing_case_instantiation = world.clone();
+        let record = &mut missing_case_instantiation.callable_analyses[callable_index];
+        let match_expression = record.case_trait_dispatches.rows()[0].match_expression;
+        let arm_index = record.case_trait_dispatches.rows()[0].arm_index;
+        let resolution = record
+            .match_resolutions
+            .iter_mut()
+            .find(|resolution| resolution.expression == match_expression)
+            .unwrap();
+        let arm = resolution.arms.iter_mut().find(|arm| arm.arm_index == arm_index).unwrap();
+        let telos_compiler_artifact::semantic::world::CallablePatternV1::Variant { candidates, .. } = &mut arm.pattern else {
+            panic!("fixture case is a top-level variant pattern");
+        };
+        candidates[0].case_instantiation = None;
+        reject(missing_case_instantiation);
+
+        let mut wrong_rigid_binding = world.clone();
+        let record = &mut wrong_rigid_binding.callable_analyses[callable_index];
+        let match_expression = record.case_trait_dispatches.rows()[0].match_expression;
+        let arm_index = record.case_trait_dispatches.rows()[0].arm_index;
+        let resolution = record
+            .match_resolutions
+            .iter_mut()
+            .find(|resolution| resolution.expression == match_expression)
+            .unwrap();
+        let arm = resolution.arms.iter_mut().find(|arm| arm.arm_index == arm_index).unwrap();
+        let telos_compiler_artifact::semantic::world::CallablePatternV1::Variant { candidates, .. } = &mut arm.pattern else {
+            panic!("fixture case is a top-level variant pattern");
+        };
+        candidates[0].case_instantiation.as_mut().unwrap().local_rigids[0].rigid = u32::MAX;
+        reject(wrong_rigid_binding);
+
+        let mut invalid_operand = world.clone();
+        let record = &mut invalid_operand.callable_analyses[callable_index];
+        let left_expression = record.case_trait_dispatches.rows()[0].left_expression;
+        record.expressions[left_expression as usize].status = telos_compiler_artifact::semantic::world::CallableExpressionStatusV1::Invalid { cause: 0 };
+        reject(invalid_operand);
+
+        let mut invalid_operation = world.clone();
+        let record = &mut invalid_operation.callable_analyses[callable_index];
+        let expression = record.case_trait_dispatches.rows()[0].expression;
+        record.expressions[expression as usize].causal_invalidity = telos_compiler_artifact::semantic::world::CallableCausalInvalidityV1::One { cause: 0 };
+        reject(invalid_operation);
+
+        let bytes = world.encode().unwrap();
+        let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).unwrap();
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
+        let imported_operation = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis.expressions.values().find(|expression| {
+                    expression
+                        .case_trait_dispatch
+                        .as_deref()
+                        .is_some_and(|dispatch| dispatch.operator == crate::checker::analysis::CaseTraitOperator::GreaterThan)
+                })
+            })
+            .expect("source-free import must restore the checked case-local authority");
+        let imported_dispatch = imported_operation.case_trait_dispatch.as_deref().unwrap();
+        let imported_case_dispatches = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .filter(|expression| expression.case_trait_dispatch.is_some())
+            .count();
+        assert_eq!(imported_case_dispatches, 2, "source-free import must restore every certificate");
+        assert_eq!(imported_operation.id.local, native_operation.id.local);
+        assert_eq!(imported_dispatch.operator, native_dispatch.operator);
+        assert_eq!(imported_dispatch.match_expression.local, native_dispatch.match_expression.local);
+        assert_eq!(imported_dispatch.arm_index, native_dispatch.arm_index);
+        assert_eq!(imported_dispatch.variant, native_dispatch.variant);
+        assert_eq!(imported_dispatch.trait_declaration, native_dispatch.trait_declaration);
+        assert_eq!(imported_dispatch.requirement, native_dispatch.requirement);
+        assert_eq!(imported_dispatch.slot, native_dispatch.slot);
+        assert_eq!(imported_dispatch.left_expression.local, native_dispatch.left_expression.local);
+        assert_eq!(imported_dispatch.right_expression.local, native_dispatch.right_expression.local);
+        let native_match = snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| analysis.match_resolutions.get(&native_dispatch.match_expression))
+            .expect("native match resolution belongs to the checked operation");
+        let imported_match = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| analysis.match_resolutions.get(&imported_dispatch.match_expression))
+            .expect("V49 import restores the exact match resolution");
+        assert!(native_match.scrutinee_expression.is_some(), "checked match retains its exact scrutinee expression");
+        assert_eq!(
+            imported_match.scrutinee_expression.map(|expression| expression.local),
+            native_match.scrutinee_expression.map(|expression| expression.local),
+            "V49 source-free import preserves the callable-local scrutinee identity"
+        );
+        let native_parameter = snapshot.store.type_parameter(native_dispatch.constructor_parameter);
+        let imported_parameter = imported.snapshot.store.type_parameter(imported_dispatch.constructor_parameter);
+        assert_eq!(imported_parameter.owner, native_parameter.owner);
+        assert_eq!(imported_parameter.index, native_parameter.index);
+
+        let native_less_operation = snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis.expressions.values().find(|expression| {
+                    expression
+                        .case_trait_dispatch
+                        .as_deref()
+                        .is_some_and(|dispatch| dispatch.operator == crate::checker::analysis::CaseTraitOperator::LessThan)
+                })
+            })
+            .expect("checker records the second direct requirement");
+        let native_less = native_less_operation.case_trait_dispatch.as_deref().unwrap();
+        let imported_less_operation = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis.expressions.values().find(|expression| {
+                    expression
+                        .case_trait_dispatch
+                        .as_deref()
+                        .is_some_and(|dispatch| dispatch.operator == crate::checker::analysis::CaseTraitOperator::LessThan)
+                })
+            })
+            .expect("source-free import restores the second direct requirement");
+        let imported_less = imported_less_operation.case_trait_dispatch.as_deref().unwrap();
+        assert_eq!(imported_less_operation.id.local, native_less_operation.id.local);
+        assert_eq!(imported_less.operator, native_less.operator);
+        assert_eq!(imported_less.match_expression.local, native_less.match_expression.local);
+        assert_eq!(imported_less.arm_index, native_less.arm_index);
+        assert_eq!(imported_less.variant, native_less.variant);
+        assert_eq!(imported_less.trait_declaration, native_less.trait_declaration);
+        assert_eq!(imported_less.requirement, native_less.requirement);
+        assert_eq!(imported_less.slot, native_less.slot);
+        assert_eq!(imported_less.left_expression.local, native_less.left_expression.local);
+        assert_eq!(imported_less.right_expression.local, native_less.right_expression.local);
     }
 
     #[test]

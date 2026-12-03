@@ -10,13 +10,13 @@ use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
 use telos_compiler_artifact::executable::module::{PortableBootstrapModuleV1, PortableBootstrapPlanV1, PortableModuleV1, PortableSourceMapV1};
 use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV2};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteKindV1, PortableSendSiteV2, PrototypeId, PrototypeOwnerV1,
-    RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
+    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortableCaseAnchorKindV1, PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1,
+    PortablePrototypeV1, PortableSendSiteKindV1, PortableSendSiteV2, PrototypeId, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
 };
 use telos_compiler_artifact::executable::semantic::{
     PortableCallEnvironmentV1, PortableConformanceSlotV1, PortableExistentialAlternativeV1, PortableExistentialEvidenceRecipeV1, PortableExistentialPackSpecV1,
-    PortableExistentialViewRecipeV1, PortableExistentialViewSlotV1, PortableSemanticPoolV1, PortableTraitInvocationV1, PortableTraitRequirementSlotV1,
-    PortableTraitRequirementV1, PortableTraitSelectionTargetV1,
+    PortableExistentialViewRecipeV1, PortableExistentialViewSlotV1, PortableSemanticPoolV1, PortableTraitInvocationV1, PortableTraitRequirementInvocationV1,
+    PortableTraitRequirementSlotV1, PortableTraitRequirementV1, PortableTraitSelectionTargetV1,
 };
 use telos_compiler_artifact::executable::staging::StagedExecutableSectionV1;
 use telos_compiler_artifact::module_world::SpanV1;
@@ -26,7 +26,7 @@ use telos_compiler_artifact::{
 };
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::{
-    StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef, StableModuleRef, StableProjectRef,
+    StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef, StableModuleRef, StableProjectRef, StableVariantRef,
 };
 
 fn module_ref() -> StableModuleRef {
@@ -128,6 +128,8 @@ fn image() -> ExecutableImageV1 {
             resolved_call_environments: Vec::new(),
             family_restriction_sites: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
         }],
         constants: Vec::new(),
         semantic_pools: vec![empty_semantic_pool()],
@@ -217,12 +219,212 @@ fn two_send_prototype() -> PortablePrototypeV1 {
     prototype
 }
 
+fn case_trait_prototype() -> PortablePrototypeV1 {
+    let mut prototype = two_send_prototype();
+    prototype.owner = PrototypeOwnerV1::Callable {
+        callable: dependency_callable(),
+    };
+    prototype.max_slots = 2;
+    prototype.code = vec![
+        PortableInstructionV1::GetLocal { operand0: 0 },
+        PortableInstructionV1::IsVariant { operand0: 0 },
+        PortableInstructionV1::GetVariantPayload { operand0: 0 },
+        PortableInstructionV1::GetLocal { operand0: 1 },
+        PortableInstructionV1::Invoke { operand0: 1, operand1: 0 },
+        PortableInstructionV1::InvokeCaseTraitRequirement {
+            slot: 0,
+            case_local: 0,
+            variant: 0,
+        },
+        PortableInstructionV1::Return {},
+    ];
+    prototype.spans = vec![SpanV1 { start: 0, end: 0 }; prototype.code.len()];
+    prototype.case_trait_sites = vec![PortableCaseTraitSiteV1 { instruction: 5, operation: 7 }];
+    prototype.case_provenance_anchors = vec![
+        PortableCaseProvenanceAnchorV1 {
+            instruction: 1,
+            kind: PortableCaseAnchorKindV1::VariantTest { match_expression: 3, arm: 0 },
+        },
+        PortableCaseProvenanceAnchorV1 {
+            instruction: 2,
+            kind: PortableCaseAnchorKindV1::Payload {
+                match_expression: 3,
+                arm: 0,
+                binding: 2,
+                field: 0,
+            },
+        },
+        PortableCaseProvenanceAnchorV1 {
+            instruction: 3,
+            kind: PortableCaseAnchorKindV1::BindingRead { expression: 8 },
+        },
+        PortableCaseProvenanceAnchorV1 {
+            instruction: 4,
+            kind: PortableCaseAnchorKindV1::CheckedCall { expression: 9 },
+        },
+    ];
+    prototype
+}
+
+fn case_trait_image() -> ExecutableImageV1 {
+    let mut image = image();
+    let mut prototype = case_trait_prototype();
+    prototype.code = vec![
+        PortableInstructionV1::InvokeCaseTraitRequirement {
+            slot: 0,
+            case_local: 0,
+            variant: 0,
+        },
+        PortableInstructionV1::Return {},
+    ];
+    prototype.spans = vec![SpanV1 { start: 0, end: 0 }; prototype.code.len()];
+    prototype.case_trait_sites = vec![PortableCaseTraitSiteV1 { instruction: 0, operation: 7 }];
+    prototype.case_provenance_anchors.clear();
+    image.prototypes.push(prototype);
+
+    let trait_owner = StableDeclarationRef {
+        module: module_ref(),
+        path: vec!["ProbeTrait".into()].into(),
+    };
+    image.semantic_pools[0].variant_targets.push(StableVariantRef {
+        owner: trait_owner.clone(),
+        selector: "Item".into(),
+    });
+    image.semantic_pools[0]
+        .trait_requirement_invocations
+        .push(PortableTraitRequirementInvocationV1 {
+            requirement: PortableTraitRequirementV1 {
+                owner: trait_owner,
+                selector: "compare".into(),
+                side: StableDispatchSide::Instance,
+            },
+            requirement_slot: 0,
+            call_environment: None,
+        });
+    image.compatibility = ExecutableCompatibilityV1::current_v31(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    image
+}
+
 #[test]
 fn prototype_send_sites_round_trip_proven_and_checked_rows() {
     let mut prototype = two_send_prototype();
     prototype.send_sites = vec![checked_site(0, 7), proven_site(1)];
     let bytes = prototype.encode().unwrap();
     assert_eq!(decode_prototype(&bytes).unwrap(), prototype);
+}
+
+#[test]
+fn prototype_case_sites_and_all_anchor_kinds_round_trip_in_v31() {
+    let prototype = case_trait_prototype();
+    let bytes = prototype.encode().unwrap();
+    assert_eq!(decode_prototype(&bytes).unwrap(), prototype);
+
+    let caps = ExecutablePrototypeLimitsV1 {
+        max_case_trait_sites: 0,
+        ..Default::default()
+    };
+    let mut budget = AllocationBudget::new(1024 * 1024);
+    assert!(PortablePrototypeV1::decode(&bytes, &ValidationLimits::default(), &caps, &mut budget).is_err());
+    assert_eq!(budget.requested(), 0, "failed case-site decode is transactional");
+
+    let caps = ExecutablePrototypeLimitsV1 {
+        max_case_provenance_anchors: 0,
+        ..Default::default()
+    };
+    let mut budget = AllocationBudget::new(1024 * 1024);
+    assert!(PortablePrototypeV1::decode(&bytes, &ValidationLimits::default(), &caps, &mut budget).is_err());
+    assert_eq!(budget.requested(), 0, "failed provenance-anchor decode is transactional");
+}
+
+#[test]
+fn v31_case_image_round_trips_and_v30_noncase_image_keeps_legacy_shape() {
+    let case_image = case_trait_image();
+    assert!(case_image.requires_executable_schema_v31());
+    let case_bytes = case_image.encode().unwrap();
+    let mut budget = AllocationBudget::new(8 * 1024 * 1024);
+    assert_eq!(
+        ExecutableImageV1::decode(&case_bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap(),
+        case_image
+    );
+
+    let mut legacy = image();
+    legacy.compatibility = ExecutableCompatibilityV1::current_v30(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let legacy_bytes = legacy.encode().unwrap();
+    let mut budget = AllocationBudget::new(8 * 1024 * 1024);
+    assert_eq!(
+        ExecutableImageV1::decode(&legacy_bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap(),
+        legacy
+    );
+}
+
+#[test]
+fn v30_case_opcode_or_metadata_cannot_be_admitted_after_downgrade() {
+    let mut with_rows = case_trait_image();
+    with_rows.compatibility = ExecutableCompatibilityV1::current_v30(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(with_rows.requires_executable_schema_v31());
+    assert!(with_rows.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+    assert!(with_rows.encode_unchecked().is_err(), "V30 cannot encode nonempty V31 rows");
+
+    let mut without_rows = case_trait_image();
+    without_rows.prototypes[1].case_trait_sites.clear();
+    without_rows.prototypes[1].case_provenance_anchors.clear();
+    without_rows.compatibility = ExecutableCompatibilityV1::current_v30(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(without_rows.requires_executable_schema_v31(), "the opcode alone prevents downgrade");
+    assert!(without_rows.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+
+    let mut bad_abi = case_trait_image();
+    bad_abi.compatibility.portable_bytecode_abi = 17;
+    assert!(bad_abi.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+}
+
+#[test]
+fn v31_case_rows_reject_bad_instruction_kinds_and_aggregate_caps() {
+    let mut missing_site = case_trait_prototype();
+    missing_site.case_trait_sites.clear();
+    assert!(missing_site.encode().is_err(), "every case opcode requires one site row");
+
+    let mut duplicate_site = case_trait_prototype();
+    let duplicate = duplicate_site.case_trait_sites[0];
+    duplicate_site.case_trait_sites.push(duplicate);
+    assert!(duplicate_site.encode().is_err(), "case site instruction keys must be unique");
+
+    let mut wrong_site = case_trait_prototype();
+    wrong_site.case_trait_sites[0].instruction = 0;
+    assert!(wrong_site.encode().is_err(), "a site cannot point at a non-case opcode");
+
+    let mut wrong_anchor = case_trait_prototype();
+    wrong_anchor.case_provenance_anchors[0].instruction = 6;
+    assert!(wrong_anchor.encode().is_err(), "VariantTest must point at IsVariant");
+
+    let mut wrong_payload = case_trait_prototype();
+    wrong_payload.case_provenance_anchors[1].kind = PortableCaseAnchorKindV1::Payload {
+        match_expression: 3,
+        arm: 0,
+        binding: 2,
+        field: 1,
+    };
+    assert!(wrong_payload.encode().is_err(), "payload field must match GetVariantPayload operand");
+
+    let case_image = case_trait_image();
+    let caps = ExecutableImageLimitsV1 {
+        max_total_case_trait_sites: 0,
+        ..Default::default()
+    };
+    assert!(case_image.validate_structure(&caps).is_err());
+    let caps = ExecutableImageLimitsV1 {
+        max_total_case_provenance_anchors: 0,
+        ..Default::default()
+    };
+    let mut anchored_image = case_trait_image();
+    anchored_image.prototypes[1] = case_trait_prototype();
+    let bytes = anchored_image.encode_unchecked().unwrap();
+    let mut budget = AllocationBudget::new(8 * 1024 * 1024);
+    assert!(ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &caps, &mut budget).is_err());
+    assert_eq!(budget.requested(), 0, "failed aggregate provenance-anchor decode is transactional");
+
+    let mut metadata_only = image();
+    metadata_only.prototypes[0].case_trait_sites = vec![PortableCaseTraitSiteV1 { instruction: 0, operation: 7 }];
+    assert!(metadata_only.requires_executable_schema_v31(), "metadata alone requires V31");
 }
 
 #[test]

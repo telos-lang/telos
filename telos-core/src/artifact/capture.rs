@@ -806,12 +806,22 @@ impl ExecutableImageCapture {
         })?;
         let needs_intrinsic_context = closure.needs_intrinsic_context;
         let callable = closure.callable;
-        if callable.chunk.code.iter().any(|instruction| matches!(instruction, crate::bytecode::Bytecode::InvokeCaseTraitRequirement { .. })) {
+        if callable
+            .chunk
+            .code
+            .iter()
+            .any(|instruction| matches!(instruction, crate::bytecode::Bytecode::InvokeCaseTraitRequirement { .. }))
+            || !callable.chunk.case_trait_sites.is_empty()
+            || !callable.chunk.case_provenance_anchors.is_empty()
+            || !callable.chunk.portable_case_trait_sites.is_empty()
+            || !callable.chunk.portable_case_provenance_anchors.is_empty()
+            || callable.chunk.portable_case_metadata_owner.is_some()
+        {
             return Err(ExecutableCaptureError::UnsupportedSemanticProduct {
                 module: stable_module,
                 owner: Box::new(owner),
                 family: "case trait invocation",
-                reason: "portable match-arm witness authority is not yet supported".into(),
+                reason: "portable case-trait site and operand provenance validation is not yet enabled".into(),
             });
         }
         let prototype_id =
@@ -843,6 +853,8 @@ impl ExecutableImageCapture {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
         });
         self.prototype_by_closure.insert(closure_ref, prototype_id);
 
@@ -856,12 +868,18 @@ impl ExecutableImageCapture {
             &callable.chunk.executable_semantics,
             &constants,
             crate::artifact::semantic::ChunkSideTables {
+                prototype_owner: Some(&owner),
+                portable_case_metadata_owner: callable.chunk.portable_case_metadata_owner.as_ref(),
                 send_sites: &callable.chunk.send_sites,
                 proxy_creation_sites: &callable.chunk.proxy_creation_sites,
                 family_restriction_sites: &callable.chunk.family_restriction_sites,
                 type_test_surfaces: &callable.chunk.type_test_surfaces,
                 resolved_call_environments: &callable.chunk.resolved_call_environments,
                 variant_constructions: &callable.chunk.variant_constructions,
+                case_trait_sites: &callable.chunk.case_trait_sites,
+                case_provenance_anchors: &callable.chunk.case_provenance_anchors,
+                portable_case_trait_sites: &callable.chunk.portable_case_trait_sites,
+                portable_case_provenance_anchors: &callable.chunk.portable_case_provenance_anchors,
             },
         )
         .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
@@ -880,6 +898,8 @@ impl ExecutableImageCapture {
             family_restriction_sites: projected_semantics.family_restriction_sites,
             resolved_call_environments: projected_semantics.resolved_call_environments,
             variant_constructions: projected_semantics.variant_constructions,
+            case_trait_sites: projected_semantics.case_trait_sites,
+            case_provenance_anchors: projected_semantics.case_provenance_anchors,
         };
         let mut projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
             .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
@@ -1454,7 +1474,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v30() {
+        self.image.compatibility = if self.image.requires_executable_schema_v31() {
+            ExecutableCompatibilityV1::current_v31(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v30() {
             ExecutableCompatibilityV1::current_v30(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v29() {
             ExecutableCompatibilityV1::current_v29(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)

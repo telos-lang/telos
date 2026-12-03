@@ -61,17 +61,31 @@ impl AnalysisStatus {
     }
 }
 
-/// Comprehensive analysis product for an analyzed expression.
-/// Lowering-only edge from an operator to a checked case-local trait slot.
+/// Checked semantic authority for a case-local trait operation.
+///
+/// Durable artifacts relocate its expression references to callable-local
+/// coordinates so source-free import can restore the certificate exactly.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum CaseTraitOperator {
+    LessThan,
+    LessThanOrEqual,
+    GreaterThan,
+    GreaterThanOrEqual,
+    Compare,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CaseTraitDispatch {
+    pub operator: CaseTraitOperator,
     pub match_expression: ExpressionId,
     pub arm_index: u32,
     pub variant: crate::identity::VariantId,
+    pub constructor_parameter: TypeParameterId,
+    pub trait_declaration: crate::identity::DeclarationId,
     pub requirement: crate::traits::TraitRequirementId,
     pub slot: u16,
-    pub constructor_parameter: u32,
-    pub trait_declaration: crate::identity::DeclarationId,
+    pub left_expression: ExpressionId,
+    pub right_expression: ExpressionId,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1301,6 +1315,7 @@ mod callable_analysis_table_tests {
         let knowledge = TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence);
         let resolution = MatchResolution {
             expression,
+            scrutinee_expression: None,
             scrutinee: knowledge.clone(),
             initial_space: PatternSpaceSummary::Empty,
             arms: vec![MatchArmResolution {

@@ -1,6 +1,9 @@
 //! Core-owned static validation that turns portable executable staging data
 //! into runtime authority tied to the already-loaded P7 compiler image.
 
+mod case_provenance;
+
+use case_provenance::validate_case_trait_sites;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -2034,79 +2037,6 @@ fn certify_static_getters(
         }
     }
     Ok(getters)
-}
-
-/// Re-certify every case-local requirement invocation against the exact
-/// checked expression retained in the semantic snapshot. The opcode operands
-/// are not authority: the expected variant and witness slot come from the
-/// checker-owned case dispatch product.
-fn validate_case_trait_sites(
-    image: &ExecutableImageV1,
-    snapshot: &telos_semantic::SemanticSnapshot,
-) -> Result<(), ExecutableValidationError> {
-    use telos_semantic::metadata::stable_identity::{from_stable_module, to_stable_variant};
-
-    if !image.requires_executable_schema_v30() {
-        return Ok(());
-    }
-
-    let mut by_module = BTreeMap::new();
-    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
-        if !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::InvokeCaseTraitRequirement { .. })) {
-            continue;
-        }
-        let stable_module = prototype_module(image, prototype_index)?;
-        let module = from_stable_module(stable_module).map_err(ExecutableValidationError::PackageAuthority)?;
-        let projected = if let Some(existing) = by_module.get(&module) {
-            existing
-        } else {
-            let sites = crate::modules::semantic_lowering::project_case_trait_invocations(&module, snapshot)
-                .map_err(|error| ExecutableValidationError::PackageAuthority(error.to_string()))?;
-            by_module.entry(module.clone()).or_insert(sites)
-        };
-        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
-
-        for (instruction, op) in prototype.code.iter().enumerate() {
-            let PortableInstructionV1::InvokeCaseTraitRequirement { slot, variant, .. } = op else {
-                continue;
-            };
-            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
-                prototype: prototype_index,
-                instruction,
-                operand: "case-local trait evidence",
-                detail: detail.to_owned(),
-            };
-            let span = &prototype.spans[instruction];
-            let span_start = usize::try_from(span.start).ok();
-            let span_end = usize::try_from(span.end).ok();
-            let matches = projected
-                .iter()
-                .filter(|(range, _)| span_start == Some(range.start) && span_end == Some(range.end))
-                .map(|(_, spec)| spec)
-                .collect::<Vec<_>>();
-            let [expected] = matches.as_slice() else {
-                return Err(invalid("no unique checked case-trait dispatch at instruction span"));
-            };
-            let portable_variant = pool
-                .variant_targets
-                .get(usize::from(*variant))
-                .ok_or_else(|| invalid("case variant target is absent"))?;
-            if portable_variant != &to_stable_variant(&expected.variant) {
-                return Err(invalid("case variant disagrees with checked match arm"));
-            }
-            let invocation = pool
-                .trait_requirement_invocations
-                .get(usize::from(*slot))
-                .ok_or_else(|| invalid("case trait requirement invocation is absent"))?;
-            if invocation.requirement_slot != expected.invocation.requirement_slot
-                || !trait_family_requirement_matches(&invocation.requirement, &expected.invocation.requirement)
-                || invocation.call_environment.is_some()
-            {
-                return Err(invalid("case trait requirement disagrees with checked case evidence"));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Authenticate a captured caller witness slot against the exact checked
@@ -8288,6 +8218,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
             spans: vec![],
         };
         let root = PortablePrototypeV1 {
@@ -8312,6 +8244,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
             spans: vec![],
         };
         let child = PortablePrototypeV1 {
@@ -8339,6 +8273,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
             spans: vec![],
         };
         let mut image = empty_image();
@@ -9015,6 +8951,40 @@ mod tests {
     }
 
     #[test]
+    fn case_provenance_admission_remains_closed_until_prerequisites_are_verified() {
+        use telos_compiler_artifact::executable::prototype::PortableCaseTraitSiteV1;
+
+        let snapshot = telos_semantic::SemanticSnapshot::new(
+            telos_semantic::WorkspaceId::from_raw(1),
+            telos_semantic::SemanticRevision::from_raw(1),
+            1,
+            Arc::new(telos_semantic::TypeStore::new()),
+            Arc::new(Default::default()),
+            Arc::new(Default::default()),
+            Arc::new(telos_semantic::SurfaceDispatchResolver::new()),
+            Arc::new(telos_semantic::CallableSignatureTable::new()),
+            Arc::new(telos_semantic::DeclarationTypeTable::new()),
+            Arc::new(telos_semantic::MapTypeHierarchy::new()),
+            Arc::new(Default::default()),
+            Arc::new(telos_modules::graph::SemanticGraph::default()),
+        );
+        let mut image = empty_image();
+        image.prototypes.push(probe_prototype(vec![PortableInstructionV1::Return {}]));
+        assert!(validate_case_trait_sites(&image, &snapshot).is_ok());
+
+        image.prototypes[0].code = vec![PortableInstructionV1::InvokeCaseTraitRequirement {
+            slot: 0,
+            case_local: 0,
+            variant: 0,
+        }];
+        assert!(matches!(validate_case_trait_sites(&image, &snapshot), Err(ExecutableValidationError::PackageAuthority(_))));
+
+        image.prototypes[0].code = vec![PortableInstructionV1::Return {}];
+        image.prototypes[0].case_trait_sites.push(PortableCaseTraitSiteV1 { instruction: 0, operation: 0 });
+        assert!(matches!(validate_case_trait_sites(&image, &snapshot), Err(ExecutableValidationError::PackageAuthority(_))));
+    }
+
+    #[test]
     fn fused_invokes_skip_dead_invoke_in_both_validator_traversals() {
         use PortableInstructionV1 as I;
         use telos_compiler_artifact::executable::prototype::{ParameterShapeV1, PrototypeId, SemanticPoolId, SourceMapId};
@@ -9057,6 +9027,8 @@ mod tests {
                 family_restriction_sites: Vec::new(),
                 resolved_call_environments: Vec::new(),
                 variant_constructions: Vec::new(),
+                case_trait_sites: Vec::new(),
+                case_provenance_anchors: Vec::new(),
                 spans: vec![],
             };
             validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
@@ -9109,6 +9081,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_pack_proto).unwrap_err();
@@ -9139,6 +9113,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_invoke_proto).unwrap_err();
@@ -9169,6 +9145,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_pack_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -9199,6 +9177,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_invoke_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -9531,6 +9511,8 @@ mod tests {
             family_restriction_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
             variant_constructions: Vec::new(),
+            case_trait_sites: Vec::new(),
+            case_provenance_anchors: Vec::new(),
         }
     }
 

@@ -84,6 +84,9 @@ pub(super) fn register_callable_analysis_roots(
     for expression in analysis.expressions.values() {
         roots.knowledge(&expression.knowledge)?;
         roots.analysis_status(&expression.status)?;
+        if let Some(dispatch) = expression.case_trait_dispatch.as_deref() {
+            roots.parameter(dispatch.constructor_parameter)?;
+        }
         if let Some(denotation) = &expression.denotation {
             roots.denotation(denotation)?;
         }
@@ -2396,6 +2399,7 @@ mod tests {
                 expression_id,
                 MatchResolution {
                     expression: expression_id,
+                    scrutinee_expression: None,
                     scrutinee: TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence),
                     initial_space: PatternSpaceSummary::Blocked(blocked()),
                     arms: vec![crate::match_semantics::MatchArmResolution {
@@ -3325,6 +3329,7 @@ mod tests {
                 match_expression,
                 MatchResolution {
                     expression: match_expression,
+                    scrutinee_expression: None,
                     scrutinee: TypeKnowledge::established(scrutinee, EvidenceOrigin::PatternDecomposition),
                     initial_space: PatternSpaceSummary::Union(
                         vec![

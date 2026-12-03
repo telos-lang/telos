@@ -1,7 +1,7 @@
 use super::support::*;
 use telos_common::selector::Selector;
 use telos_semantic::enum_semantics::VariantShape;
-use telos_semantic::identity::{DeclarationId, ModuleId, VariantId};
+use telos_semantic::identity::{DeclarationId, DispatchSide, ModuleId, VariantId};
 use telos_semantic::reflection::{EnumReflection, ExactCaseTypeReflection, VariantReflection};
 use telos_semantic::tooling::GeneratedMatchPlan;
 
@@ -162,7 +162,7 @@ class Build {
 
 #[test]
 fn comparison_on_opened_case_uses_its_bound_and_has_closed_result() {
-    let case = analyze_adt(r#"
+    let source = r#"
 trait OrdLike { >(_ other: Self) -> Bool }
 data Comparison {
     Greater<X>(_ left: X, _ right: X) -> Comparison where X |= OrdLike
@@ -174,15 +174,167 @@ class Compare {
         }
     }
 }
-"#);
+"#;
+    let case = analyze_adt(source);
     case.assert_no_diagnostics();
-    let selected = case.analysis.snapshot.callable_analyses.values()
-        .flat_map(|analysis| analysis.expressions.values())
-        .find_map(|expression| expression.case_trait_dispatch.as_ref())
+    let callable = case
+        .analysis
+        .snapshot
+        .callable_analyses
+        .values()
+        .find(|analysis| analysis.expressions.values().any(|expression| expression.case_trait_dispatch.is_some()))
+        .expect("Compare.greater analysis");
+    let operation = callable
+        .expressions
+        .values()
+        .find(|expression| expression.case_trait_dispatch.is_some())
         .expect("publish the case-owned requirement, not an ordinary operator send");
+    let selected = operation.case_trait_dispatch.as_ref().unwrap();
+    assert_eq!(selected.operator, telos_semantic::checker::analysis::CaseTraitOperator::GreaterThan);
     assert_eq!(selected.requirement.selector, Selector::decode(">(_)"));
     assert_eq!(selected.variant, case.variant_id("Comparison", Selector::decode("Greater(_,_)")));
     assert_eq!(selected.arm_index, 0);
+    assert_eq!(source.get(operation.range.start..operation.range.end), Some("left > right"));
+    assert_ne!(selected.left_expression, selected.right_expression);
+    let left = callable
+        .expressions
+        .values()
+        .find(|expression| expression.id == selected.left_expression)
+        .expect("left operand row");
+    let right = callable
+        .expressions
+        .values()
+        .find(|expression| expression.id == selected.right_expression)
+        .expect("right operand row");
+    assert_eq!(source.get(left.range.start..left.range.end), Some("left"));
+    assert_eq!(source.get(right.range.start..right.range.end), Some("right"));
+    let match_expression = callable
+        .expressions
+        .values()
+        .find(|expression| expression.id == selected.match_expression)
+        .expect("enclosing match row");
+    assert!(
+        source
+            .get(match_expression.range.start..match_expression.range.end)
+            .unwrap()
+            .starts_with("match comparison")
+    );
+
+    let expected_trait = DeclarationId::new(selected.variant.owner.module.clone(), "OrdLike".into());
+    assert_eq!(selected.trait_declaration, expected_trait);
+    assert_eq!(selected.requirement.owner, expected_trait);
+    assert_eq!(selected.requirement.side, DispatchSide::Instance);
+    let variant = case.analysis.snapshot.enum_semantics.variant_info(&selected.variant).unwrap();
+    let constructor = variant.constructor.as_ref().expect("variant constructor");
+    let signature = constructor.generic_signature.as_ref().expect("constructor generic signature");
+    assert!(signature.parameters.contains(&selected.constructor_parameter));
+    assert_eq!(case.analysis.snapshot.store.type_parameter(selected.constructor_parameter).name.as_ref(), "X");
+    let layout = telos_semantic::generic_evidence::GenericEvidenceLayout::build(&signature.constraints, &case.analysis.snapshot.trait_surfaces).unwrap();
+    let expected_slot = layout
+        .slots
+        .iter()
+        .find_map(|(key, slot)| (key.requirement == selected.requirement).then_some(*slot))
+        .expect("selected requirement has a deterministic constructor evidence slot");
+    assert_eq!(selected.slot, expected_slot);
+}
+
+fn assert_case_ordering_has_no_certificate(source: &str, reason: &str) {
+    let case = analyze_adt(source);
+    let certificates = case
+        .analysis
+        .snapshot
+        .callable_analyses
+        .values()
+        .flat_map(|analysis| analysis.expressions.values())
+        .filter(|expression| expression.case_trait_dispatch.is_some())
+        .count();
+    assert_eq!(certificates, 0, "case ordering must fail closed when {reason}");
+}
+
+#[test]
+fn case_local_ordering_authority_fails_closed_outside_its_proven_profile() {
+    assert_case_ordering_has_no_certificate(
+        r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Comparison { Greater<X, Y>(_ left: X, _ right: Y) -> Comparison where X |= OrdLike, Y |= OrdLike }
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison { Comparison::Greater(left, right) => left > right }
+}
+"#,
+        "the operands come from different opened rigids",
+    );
+
+    assert_case_ordering_has_no_certificate(
+        r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Comparison { Greater<X>(_ left: X, _ right: X) -> Comparison where X |= OrdLike }
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison {
+        Comparison::Greater(left, right) => {
+            let delayed = || { left > right }
+            delayed()
+        }
+    }
+}
+"#,
+        "the operation crosses a closure boundary",
+    );
+
+    assert_case_ordering_has_no_certificate(
+        r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Comparison { Greater<X>(_ left: X, _ right: X) -> Comparison }
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison { Comparison::Greater(left, right) => left > right }
+}
+"#,
+        "the case rigid has no local conformance",
+    );
+
+    assert_case_ordering_has_no_certificate(
+        r#"
+trait FirstOrder { >(_ other: Self) -> Bool }
+trait SecondOrder { >(_ other: Self) -> Bool }
+data Comparison { Greater<X>(_ left: X, _ right: X) -> Comparison where X |= FirstOrder, X |= SecondOrder }
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison { Comparison::Greater(left, right) => left > right }
+}
+"#,
+        "multiple trait requirements apply",
+    );
+
+    assert_case_ordering_has_no_certificate(
+        r#"
+trait WrongOrder { >(_ other: Int) -> Bool }
+data Comparison { Greater<X>(_ left: X, _ right: X) -> Comparison where X |= WrongOrder }
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison { Comparison::Greater(left, right) => left > right }
+}
+"#,
+        "the requirement argument is not Self",
+    );
+
+    assert_case_ordering_has_no_certificate(
+        r#"
+trait GenericOrder { ><T: Type>(_ other: T) -> Bool }
+data Comparison { Greater<X>(_ left: X, _ right: X) -> Comparison where X |= GenericOrder }
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison { Comparison::Greater(left, right) => left > right }
+}
+"#,
+        "the requirement is generic",
+    );
+
+    assert_case_ordering_has_no_certificate(
+        r#"
+trait WrongResult { >(_ other: Self) -> Int }
+data Comparison { Greater<X>(_ left: X, _ right: X) -> Comparison where X |= WrongResult }
+fn greater(_ comparison: Comparison) -> Bool {
+    match comparison { Comparison::Greater(left, right) => left > right }
+}
+"#,
+        "the requirement result is not Bool",
+    );
 }
 
 

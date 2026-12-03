@@ -3017,7 +3017,7 @@ fn hash_expression_analysis(
         conditional_capability,
         alternate_conditional_capability,
         trait_dispatch,
-        case_trait_dispatch: _, // Lowering-only, like the source attachment range.
+        case_trait_dispatch,
         trait_dispatch_candidates,
         contextual_realization,
         denotation,
@@ -3045,6 +3045,7 @@ fn hash_expression_analysis(
     hash_conditional_selected_call_capability(conditional_capability.as_ref(), identity, hasher);
     hash_conditional_selected_call_capability(alternate_conditional_capability.as_ref(), identity, hasher);
     hash_trait_dispatch_site(trait_dispatch.as_ref(), identity, hasher);
+    hash_case_trait_dispatch(case_trait_dispatch.as_deref(), identity, hasher);
     hash_contextual_realization(contextual_realization.as_deref(), identity, coordinates, hasher);
     match trait_dispatch_candidates.as_deref() {
         None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), hasher),
@@ -3146,6 +3147,34 @@ fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSi
             selection.requirement.hash(hasher);
         }
     }
+}
+
+/// Hashes durable case-local trait-operation authority using portable semantic
+/// identities and callable-local expression coordinates. Expression ranges
+/// are deliberately absent: they are source attachments, not authority.
+fn hash_case_trait_dispatch(dispatch: Option<&crate::checker::analysis::CaseTraitDispatch>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    let Some(dispatch) = dispatch else {
+        0u8.hash(hasher);
+        return;
+    };
+
+    1u8.hash(hasher);
+    match dispatch.operator {
+        crate::checker::analysis::CaseTraitOperator::LessThan => 0u8.hash(hasher),
+        crate::checker::analysis::CaseTraitOperator::LessThanOrEqual => 1u8.hash(hasher),
+        crate::checker::analysis::CaseTraitOperator::GreaterThan => 2u8.hash(hasher),
+        crate::checker::analysis::CaseTraitOperator::GreaterThanOrEqual => 3u8.hash(hasher),
+        crate::checker::analysis::CaseTraitOperator::Compare => 4u8.hash(hasher),
+    }
+    dispatch.match_expression.local.0.hash(hasher);
+    dispatch.arm_index.hash(hasher);
+    dispatch.variant.hash(hasher);
+    identity.type_parameter(dispatch.constructor_parameter).hash(hasher);
+    dispatch.trait_declaration.hash(hasher);
+    dispatch.requirement.hash(hasher);
+    dispatch.slot.hash(hasher);
+    dispatch.left_expression.local.0.hash(hasher);
+    dispatch.right_expression.local.0.hash(hasher);
 }
 
 fn hash_trait_dispatch_selection(selection: &crate::trait_dispatch::TraitDispatchSelection, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
@@ -3575,6 +3604,7 @@ fn hash_match_resolution<R: Hash, S: Hash, K: Hash>(
     hasher: &mut impl Hasher,
 ) {
     res.expression.hash(hasher);
+    res.scrutinee_expression.hash(hasher);
     hash_type_knowledge(&res.scrutinee, false, identity, hasher);
     hash_pattern_space_summary(&res.initial_space, identity, hasher);
     res.arms.len().hash(hasher);

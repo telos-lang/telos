@@ -6824,6 +6824,10 @@ fn case_ordering_requirement(
     if right.local_type.as_ref() != Some(&LocalType::Rigid(*rigid)) {
         return None;
     }
+    debug_assert!(left.expression_id.is_some(), "checked binary left operand has an expression identity");
+    debug_assert!(right.expression_id.is_some(), "checked binary right operand has an expression identity");
+    let left_expression = left.expression_id?;
+    let right_expression = right.expression_id?;
     let result_type = match op {
         BinaryOp::Compare => ctx.core_type(&ctx.core_ids.ordering.clone())?,
         BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual => {
@@ -6880,13 +6884,23 @@ fn case_ordering_requirement(
             return None;
         }
         selected = Some(super::analysis::CaseTraitDispatch {
+            operator: match op {
+                BinaryOp::LessThan => super::analysis::CaseTraitOperator::LessThan,
+                BinaryOp::LessThanOrEqual => super::analysis::CaseTraitOperator::LessThanOrEqual,
+                BinaryOp::GreaterThan => super::analysis::CaseTraitOperator::GreaterThan,
+                BinaryOp::GreaterThanOrEqual => super::analysis::CaseTraitOperator::GreaterThanOrEqual,
+                BinaryOp::Compare => super::analysis::CaseTraitOperator::Compare,
+                _ => return None,
+            },
             match_expression: active.match_expression,
             arm_index: active.arm_index,
             variant: variant.clone(),
+            constructor_parameter: parameter,
+            trait_declaration: trait_ref.declaration.clone(),
             requirement: requirement.clone(),
             slot: *slot,
-            constructor_parameter: ctx.store.type_parameter(parameter).index,
-            trait_declaration: trait_ref.declaration.clone(),
+            left_expression,
+            right_expression,
         });
     }
     selected.map(|selection| (selection, result_type))
@@ -9448,6 +9462,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
     };
     let resolution = crate::match_semantics::MatchResolution {
         expression: expr_id,
+        scrutinee_expression: scrutinee_typed.expression_id,
         scrutinee: scrutinee_typed.knowledge.clone(),
         initial_space,
         arms: arm_resolutions.into_boxed_slice(),

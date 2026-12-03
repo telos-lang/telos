@@ -83,6 +83,8 @@ pub const EXECUTABLE_SCHEMA_V28: u32 = 28;
 pub const EXECUTABLE_SCHEMA_V29: u32 = 29;
 /// Authenticated case-local trait requirement dispatch.
 pub const EXECUTABLE_SCHEMA_V30: u32 = 30;
+/// Executable case-trait invocation-site authority and operand provenance anchors.
+pub const EXECUTABLE_SCHEMA_V31: u32 = 31;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

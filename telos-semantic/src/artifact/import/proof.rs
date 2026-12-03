@@ -93,6 +93,9 @@ fn import_callable_proofs_parts(
             expression,
             native::MatchResolution {
                 expression,
+                scrutinee_expression: resolution.scrutinee_expression.0.map(|ordinal| {
+                    crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal))
+                }),
                 scrutinee: import.knowledge(&resolution.scrutinee)?,
                 initial_space: import.space(&resolution.initial_space)?,
                 arms: import.map_boxed(&resolution.arms, |import, arm| {
@@ -334,7 +337,11 @@ impl ProofImport<'_> {
                 left: self.local(left)?,
                 right: self.local(right)?,
             },
-            wire::CallableLocalConstraintV1::Conforms { subject, declaration, arguments } => LocalConstraint::Conforms {
+            wire::CallableLocalConstraintV1::Conforms {
+                subject,
+                declaration,
+                arguments,
+            } => LocalConstraint::Conforms {
                 subject: self.local(subject)?,
                 trait_ref: crate::types::rigid::LocalTraitRef {
                     declaration: import_stable_declaration_with_allocation_budget(declaration, self.allocations)?,

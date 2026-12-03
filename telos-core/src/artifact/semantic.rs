@@ -9,8 +9,9 @@ use telos_compiler_artifact::attribute::{
 };
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, PortableFamilyRestrictionSiteV1, PortableProxyCreationSiteV1, PortableResolvedCallEnvironmentSiteV1, PortableSendSiteKindV1,
-    PortableSendSiteV2, PortableVariantConstructionSiteV1,
+    ConstantId, PortableCaseAnchorKindV1, PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1, PortableFamilyRestrictionSiteV1,
+    PortableProxyCreationSiteV1, PortableResolvedCallEnvironmentSiteV1, PortableSendSiteKindV1, PortableSendSiteV2, PortableVariantConstructionSiteV1,
+    PrototypeOwnerV1,
 };
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
@@ -39,16 +40,24 @@ pub(crate) struct ProjectedSemanticPool {
     pub family_restriction_sites: Vec<PortableFamilyRestrictionSiteV1>,
     pub resolved_call_environments: Vec<PortableResolvedCallEnvironmentSiteV1>,
     pub variant_constructions: Vec<PortableVariantConstructionSiteV1>,
+    pub case_trait_sites: Vec<PortableCaseTraitSiteV1>,
+    pub case_provenance_anchors: Vec<PortableCaseProvenanceAnchorV1>,
 }
 
 /// Chunk-level side tables projected alongside the semantic pool.
 pub(crate) struct ChunkSideTables<'a> {
+    pub prototype_owner: Option<&'a PrototypeOwnerV1>,
+    pub portable_case_metadata_owner: Option<&'a telos_type_meta::identity::StableCallableRef>,
     pub send_sites: &'a std::collections::HashMap<usize, crate::chunk::ExecutableSendSite>,
     pub proxy_creation_sites: &'a std::collections::HashMap<usize, Arc<crate::chunk::ExecutableProxyCreationSpec>>,
     pub family_restriction_sites: &'a std::collections::HashMap<usize, Arc<crate::chunk::ExecutableFamilyRestrictionSpec>>,
     pub type_test_surfaces: &'a [Arc<crate::typing::membership::SurfaceTestSpec>],
     pub resolved_call_environments: &'a std::collections::HashMap<usize, u16>,
     pub variant_constructions: &'a std::collections::HashMap<usize, Arc<crate::modules::semantic_lowering::VariantConstructionLoweringSpec>>,
+    pub case_trait_sites: &'a std::collections::HashMap<usize, crate::chunk::CaseTraitSite>,
+    pub case_provenance_anchors: &'a std::collections::HashMap<usize, crate::chunk::CaseProvenanceAnchor>,
+    pub portable_case_trait_sites: &'a [PortableCaseTraitSiteV1],
+    pub portable_case_provenance_anchors: &'a [PortableCaseProvenanceAnchorV1],
 }
 
 pub(crate) fn project_semantic_pool(
@@ -59,12 +68,18 @@ pub(crate) fn project_semantic_pool(
     side_tables: ChunkSideTables<'_>,
 ) -> ProjectionResult<ProjectedSemanticPool> {
     let ChunkSideTables {
+        prototype_owner,
+        portable_case_metadata_owner,
         send_sites,
         proxy_creation_sites,
         family_restriction_sites,
         type_test_surfaces,
         resolved_call_environments,
         variant_constructions,
+        case_trait_sites,
+        case_provenance_anchors,
+        portable_case_trait_sites,
+        portable_case_provenance_anchors,
     } = side_tables;
     // Keep this exhaustive so every emitter-pool field gets an explicit
     // portable, reconstructed, or runtime-only disposition.
@@ -495,6 +510,15 @@ pub(crate) fn project_semantic_pool(
 
     let mut output = project.output;
     canonicalize_type_recipe_ids(&mut output)?;
+    let (portable_case_trait_sites, portable_case_provenance_anchors) = project_case_trait_metadata(
+        snapshot,
+        prototype_owner,
+        portable_case_metadata_owner,
+        case_trait_sites,
+        case_provenance_anchors,
+        portable_case_trait_sites,
+        portable_case_provenance_anchors,
+    )?;
     Ok(ProjectedSemanticPool {
         pool: output,
         send_sites: portable_send_sites,
@@ -502,7 +526,150 @@ pub(crate) fn project_semantic_pool(
         family_restriction_sites: portable_family_restriction_sites,
         resolved_call_environments: portable_resolved_call_environments,
         variant_constructions: portable_variant_constructions,
+        case_trait_sites: portable_case_trait_sites,
+        case_provenance_anchors: portable_case_provenance_anchors,
     })
+}
+
+fn project_case_trait_metadata(
+    snapshot: &SemanticSnapshot,
+    prototype_owner: Option<&PrototypeOwnerV1>,
+    portable_case_metadata_owner: Option<&telos_type_meta::identity::StableCallableRef>,
+    case_trait_sites: &std::collections::HashMap<usize, crate::chunk::CaseTraitSite>,
+    case_provenance_anchors: &std::collections::HashMap<usize, crate::chunk::CaseProvenanceAnchor>,
+    portable_case_trait_sites: &[PortableCaseTraitSiteV1],
+    portable_case_provenance_anchors: &[PortableCaseProvenanceAnchorV1],
+) -> ProjectionResult<(Vec<PortableCaseTraitSiteV1>, Vec<PortableCaseProvenanceAnchorV1>)> {
+    use telos_semantic::identity::ExpressionId;
+
+    let has_native_case_metadata = !case_trait_sites.is_empty() || !case_provenance_anchors.is_empty();
+    let has_portable_case_metadata = !portable_case_trait_sites.is_empty() || !portable_case_provenance_anchors.is_empty();
+    if has_native_case_metadata && (has_portable_case_metadata || portable_case_metadata_owner.is_some()) {
+        return fail("case_trait_sites", "native and transported portable case metadata overlap");
+    }
+    if !has_native_case_metadata && has_portable_case_metadata {
+        let Some(PrototypeOwnerV1::Callable { callable }) = prototype_owner else {
+            return fail("case_trait_sites", "transported case metadata requires an exact callable-owned prototype");
+        };
+        if portable_case_metadata_owner != Some(callable) {
+            return fail("case_trait_sites", "transported case metadata owner disagrees with its prototype owner");
+        }
+        return Ok((portable_case_trait_sites.to_vec(), portable_case_provenance_anchors.to_vec()));
+    }
+    if !has_native_case_metadata {
+        if portable_case_metadata_owner.is_some() {
+            return fail("case_trait_sites", "transported case metadata owner is present without case rows");
+        }
+        return Ok((Vec::new(), Vec::new()));
+    }
+
+    let native_owner = case_trait_sites
+        .values()
+        .next()
+        .map(|site| &site.callable)
+        .or_else(|| case_provenance_anchors.values().next().map(|anchor| &anchor.callable))
+        .expect("nonempty case metadata has an owner");
+    if case_trait_sites.values().any(|site| &site.callable != native_owner) || case_provenance_anchors.values().any(|anchor| &anchor.callable != native_owner) {
+        return fail("case_trait_sites", "case-trait site and anchor rows have different callable owners");
+    }
+    let Some(PrototypeOwnerV1::Callable { callable: expected_owner }) = prototype_owner else {
+        return fail("case_trait_sites", "case-trait metadata requires an exact callable-owned prototype");
+    };
+    if telos_semantic::metadata::stable_identity::to_stable_callable(native_owner) != *expected_owner {
+        return fail("case_trait_sites", "case-trait metadata owner disagrees with its prototype owner");
+    }
+
+    let mut matching_analyses = snapshot
+        .executable_analyses()
+        .filter(|(owner, analysis)| *owner == native_owner && analysis.callable == *native_owner);
+    let Some((_, analysis)) = matching_analyses.next() else {
+        return fail("case_trait_sites", "case-trait metadata owner has no executable semantic analysis");
+    };
+    if matching_analyses.next().is_some() {
+        return fail("case_trait_sites", "case-trait metadata owner has ambiguous executable semantic analyses");
+    }
+
+    let identity_ordinals =
+        telos_semantic::artifact::export::callable_analysis_identity_ordinals(native_owner, analysis).map_err(|error| SemanticProjectionError {
+            family: "case_trait_sites",
+            reason: format!("canonical callable identity ordinal projection failed: {error}"),
+        })?;
+    let expression_ordinal = |expression: ExpressionId, family| {
+        identity_ordinals.expression(expression).ok_or_else(|| SemanticProjectionError {
+            family,
+            reason: format!("expression {expression:?} is outside the owning callable analysis"),
+        })
+    };
+
+    let mut native_sites = case_trait_sites.iter().collect::<Vec<_>>();
+    native_sites.sort_by_key(|(instruction, _)| **instruction);
+    let mut portable_sites = Vec::with_capacity(native_sites.len());
+    for (&instruction, site) in native_sites {
+        let instruction = u32::try_from(instruction).map_err(|_| SemanticProjectionError {
+            family: "case_trait_sites",
+            reason: format!("case-trait instruction {instruction} exceeds u32"),
+        })?;
+        let operation = expression_ordinal(site.operation, "case_trait_sites")?;
+        if analysis
+            .expressions
+            .get(&site.operation)
+            .is_none_or(|expression| expression.case_trait_dispatch.is_none())
+        {
+            return fail(
+                "case_trait_sites",
+                format!("operation expression {operation} has no Patch-1 case-trait certificate"),
+            );
+        }
+        portable_sites.push(PortableCaseTraitSiteV1 { instruction, operation });
+    }
+
+    let mut native_anchors = case_provenance_anchors.iter().collect::<Vec<_>>();
+    native_anchors.sort_by_key(|(instruction, _)| **instruction);
+    let mut portable_anchors = Vec::with_capacity(native_anchors.len());
+    for (&instruction, anchor) in native_anchors {
+        let instruction = u32::try_from(instruction).map_err(|_| SemanticProjectionError {
+            family: "case_provenance_anchors",
+            reason: format!("case provenance instruction {instruction} exceeds u32"),
+        })?;
+        let kind = match &anchor.kind {
+            crate::chunk::CaseProvenanceAnchorKind::VariantTest { match_expression, arm_index } => PortableCaseAnchorKindV1::VariantTest {
+                match_expression: expression_ordinal(*match_expression, "case_provenance_anchors")?,
+                arm: *arm_index,
+            },
+            crate::chunk::CaseProvenanceAnchorKind::Payload {
+                match_expression,
+                arm_index,
+                binding,
+                field,
+            } => {
+                let binding = identity_ordinals.binding(*binding).ok_or_else(|| SemanticProjectionError {
+                    family: "case_provenance_anchors",
+                    reason: format!("binding {binding:?} is outside the owning callable analysis"),
+                })?;
+                PortableCaseAnchorKindV1::Payload {
+                    match_expression: expression_ordinal(*match_expression, "case_provenance_anchors")?,
+                    arm: *arm_index,
+                    binding,
+                    field: field.index,
+                }
+            }
+            crate::chunk::CaseProvenanceAnchorKind::BindingRead { expression } => {
+                let ordinal = expression_ordinal(*expression, "case_provenance_anchors")?;
+                if analysis.expressions.get(expression).is_none_or(|row| row.binding_read.is_none()) {
+                    return fail(
+                        "case_provenance_anchors",
+                        format!("binding-read expression {ordinal} has no exact binding identity"),
+                    );
+                }
+                PortableCaseAnchorKindV1::BindingRead { expression: ordinal }
+            }
+            crate::chunk::CaseProvenanceAnchorKind::CheckedCall { expression } => PortableCaseAnchorKindV1::CheckedCall {
+                expression: expression_ordinal(*expression, "case_provenance_anchors")?,
+            },
+        };
+        portable_anchors.push(PortableCaseProvenanceAnchorV1 { instruction, kind });
+    }
+    Ok((portable_sites, portable_anchors))
 }
 
 pub(crate) struct SemanticPoolProjector<'a> {
@@ -918,7 +1085,9 @@ fn rewrite_type_recipe_refs(
                             remap_type_recipe_id(&mut field.ty, remap)?;
                         }
                     }
-                    PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. } => {}
+                    PortableStaticTypeArgumentV1::DynamicType
+                    | PortableStaticTypeArgumentV1::ValueParameter { .. }
+                    | PortableStaticTypeArgumentV1::Value { .. } => {}
                 }
             }
         }
@@ -1364,27 +1533,51 @@ impl SemanticPoolProjector<'_> {
 
     fn family_variant_construction(&mut self, spec: &crate::modules::semantic_lowering::VariantConstructionLoweringSpec) -> ProjectionResult<u32> {
         let type_recipe = self.runtime_type_recipe(spec.type_recipe)?;
-        let row = PortableVariantConstructionV1 { variant: to_stable_variant(&spec.variant), arity: spec.arity, type_recipe };
-        let index = self.output.variant_constructions.iter().position(|existing| existing == &row).unwrap_or_else(|| {
-            self.output.variant_constructions.push(row);
-            self.output.variant_constructions.len() - 1
-        });
-        u32::try_from(index).map_err(|_| SemanticProjectionError { family: "variant_constructions", reason: "variant construction index exceeds u32".into() })
+        let row = PortableVariantConstructionV1 {
+            variant: to_stable_variant(&spec.variant),
+            arity: spec.arity,
+            type_recipe,
+        };
+        let index = self
+            .output
+            .variant_constructions
+            .iter()
+            .position(|existing| existing == &row)
+            .unwrap_or_else(|| {
+                self.output.variant_constructions.push(row);
+                self.output.variant_constructions.len() - 1
+            });
+        u32::try_from(index).map_err(|_| SemanticProjectionError {
+            family: "variant_constructions",
+            reason: "variant construction index exceeds u32".into(),
+        })
     }
 
     fn family_target(&mut self, target: &ExecutableFamilyTarget) -> ProjectionResult<PortableFamilyTargetV1> {
         Ok(match target {
-            ExecutableFamilyTarget::Singleton { variant, construction: Some(spec) } => PortableFamilyTargetV1::SpecializedSingleton {
-                variant: to_stable_variant(variant), construction: self.family_variant_construction(spec)?,
+            ExecutableFamilyTarget::Singleton {
+                variant,
+                construction: Some(spec),
+            } => PortableFamilyTargetV1::SpecializedSingleton {
+                variant: to_stable_variant(variant),
+                construction: self.family_variant_construction(spec)?,
             },
-            ExecutableFamilyTarget::Singleton { variant, construction: None } => PortableFamilyTargetV1::Singleton { variant: to_stable_variant(variant) },
+            ExecutableFamilyTarget::Singleton { variant, construction: None } => PortableFamilyTargetV1::Singleton {
+                variant: to_stable_variant(variant),
+            },
             ExecutableFamilyTarget::Behavioral { target } => PortableFamilyTargetV1::Behavioral {
                 target: self.invocation_target(target)?,
             },
-            ExecutableFamilyTarget::VariantConstructor { variant, construction: Some(spec) } => PortableFamilyTargetV1::SpecializedVariantConstructor {
-                variant: to_stable_variant(variant), construction: self.family_variant_construction(spec)?,
+            ExecutableFamilyTarget::VariantConstructor {
+                variant,
+                construction: Some(spec),
+            } => PortableFamilyTargetV1::SpecializedVariantConstructor {
+                variant: to_stable_variant(variant),
+                construction: self.family_variant_construction(spec)?,
             },
-            ExecutableFamilyTarget::VariantConstructor { variant, construction: None } => PortableFamilyTargetV1::VariantConstructor { variant: to_stable_variant(variant) },
+            ExecutableFamilyTarget::VariantConstructor { variant, construction: None } => PortableFamilyTargetV1::VariantConstructor {
+                variant: to_stable_variant(variant),
+            },
             ExecutableFamilyTarget::DataConstructor { constructor, construction } => PortableFamilyTargetV1::DataConstructor {
                 constructor: to_stable_declaration(&constructor.owner),
                 construction: self.ensure_data_construction(construction)?,
@@ -1626,7 +1819,10 @@ impl SemanticPoolProjector<'_> {
         pool: crate::typing::handle::MetadataPoolId,
         node: telos_type_meta::static_value::StaticValueNodeId,
     ) -> ProjectionResult<[u8; 32]> {
-        let entry = self.vm.typing_registry.get_pool(pool)
+        let entry = self
+            .vm
+            .typing_registry
+            .get_pool(pool)
             .and_then(|loaded| loaded.bundle.static_values.get(node.0 as usize))
             .ok_or_else(|| SemanticProjectionError {
                 family: "type_recipes",
@@ -1846,9 +2042,13 @@ impl SemanticPoolProjector<'_> {
                                 crate::typing::overlay::RuntimeStaticArgument::Value { pool, node } => {
                                     all_terms = false;
                                     portable_args.push(if let Some(parameter) = self.metadata_static_value_parameter(*pool, *node) {
-                                        PortableStaticTypeArgumentV1::ValueParameter { parameter: portable_type_parameter(&parameter) }
+                                        PortableStaticTypeArgumentV1::ValueParameter {
+                                            parameter: portable_type_parameter(&parameter),
+                                        }
                                     } else {
-                                        PortableStaticTypeArgumentV1::Value { digest: self.static_value_digest(*pool, *node)? }
+                                        PortableStaticTypeArgumentV1::Value {
+                                            digest: self.static_value_digest(*pool, *node)?,
+                                        }
                                     });
                                 }
                             }
@@ -2695,12 +2895,18 @@ mod type_recipe_canonicalization_tests {
             &source,
             &[],
             ChunkSideTables {
+                prototype_owner: None,
+                portable_case_metadata_owner: None,
                 send_sites: &std::collections::HashMap::new(),
                 proxy_creation_sites: &std::collections::HashMap::new(),
                 family_restriction_sites: &std::collections::HashMap::new(),
                 type_test_surfaces: &[],
                 resolved_call_environments: &std::collections::HashMap::new(),
                 variant_constructions: &std::collections::HashMap::new(),
+                case_trait_sites: &std::collections::HashMap::new(),
+                case_provenance_anchors: &std::collections::HashMap::new(),
+                portable_case_trait_sites: &[],
+                portable_case_provenance_anchors: &[],
             },
         )
         .expect_err("a source-only type recipe cannot be persisted");
@@ -2750,12 +2956,18 @@ mod type_recipe_canonicalization_tests {
             &source,
             &[],
             ChunkSideTables {
+                prototype_owner: None,
+                portable_case_metadata_owner: None,
                 send_sites: &std::collections::HashMap::new(),
                 proxy_creation_sites: &std::collections::HashMap::new(),
                 family_restriction_sites: &std::collections::HashMap::new(),
                 type_test_surfaces: &[],
                 resolved_call_environments: &std::collections::HashMap::new(),
                 variant_constructions: &std::collections::HashMap::new(),
+                case_trait_sites: &std::collections::HashMap::new(),
+                case_provenance_anchors: &std::collections::HashMap::new(),
+                portable_case_trait_sites: &[],
+                portable_case_provenance_anchors: &[],
             },
         )
         .unwrap();

@@ -57,6 +57,10 @@ pub type PatternSiteResolutionIndex<R = RigidTypeVariableId, S = RigidScopeId, K
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MatchResolution<R = RigidTypeVariableId, S = RigidScopeId, K = FieldKey> {
     pub expression: ExpressionId,
+    /// Exact source expression evaluated before pattern matching. Portable
+    /// case provenance uses this identity to authenticate the compiler's
+    /// scrutinee read; it is absent for legacy or incomplete products.
+    pub scrutinee_expression: Option<ExpressionId>,
     pub scrutinee: TypeKnowledge,
     pub initial_space: PatternSpaceSummary,
     pub arms: Box<[MatchArmResolution<R, S, K>]>,

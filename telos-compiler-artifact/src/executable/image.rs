@@ -53,6 +53,8 @@ pub struct ExecutableImageLimitsV1 {
     pub max_constants: usize,
     pub max_semantic_pools: usize,
     pub max_total_semantic_rows: usize,
+    pub max_total_case_trait_sites: usize,
+    pub max_total_case_provenance_anchors: usize,
     pub max_classes: usize,
     pub max_native_anchors: usize,
     pub max_primordial_roles: usize,
@@ -71,6 +73,8 @@ impl Default for ExecutableImageLimitsV1 {
             max_constants: 8_000_000,
             max_semantic_pools: 1_000_000,
             max_total_semantic_rows: 16_000_000,
+            max_total_case_trait_sites: 16_000_000,
+            max_total_case_provenance_anchors: 16_000_000,
             max_classes: 1_000_000,
             max_native_anchors: 100_000,
             max_primordial_roles: 10_000,
@@ -213,30 +217,56 @@ impl ExecutableImageV1 {
             .any(|instruction| matches!(instruction, PortableInstructionV1::InvokeCaseTraitRequirement { .. }))
             || self.semantic_pools.iter().any(|pool| {
                 pool.type_recipes.iter().any(|recipe| match recipe {
-                    PortableTypeRecipeV1::TypePack { .. }
-                    | PortableTypeRecipeV1::LabeledTypePack { .. }
-                    | PortableTypeRecipeV1::CompleteTypePack { .. } => true,
-                    PortableTypeRecipeV1::AppliedStatic { arguments, .. } => arguments
-                        .iter()
-                        .any(|argument| matches!(argument, PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. })),
+                    PortableTypeRecipeV1::TypePack { .. } | PortableTypeRecipeV1::LabeledTypePack { .. } | PortableTypeRecipeV1::CompleteTypePack { .. } => {
+                        true
+                    }
+                    PortableTypeRecipeV1::AppliedStatic { arguments, .. } => arguments.iter().any(|argument| {
+                        matches!(
+                            argument,
+                            PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. }
+                        )
+                    }),
                     _ => false,
                 })
             })
+    }
+
+    /// Reports whether any case-trait opcode or its proof metadata requires
+    /// executable schema 31.
+    pub fn requires_executable_schema_v31(&self) -> bool {
+        self.prototypes.iter().any(|prototype| {
+            !prototype.case_trait_sites.is_empty()
+                || !prototype.case_provenance_anchors.is_empty()
+                || prototype
+                    .code
+                    .iter()
+                    .any(|instruction| matches!(instruction, PortableInstructionV1::InvokeCaseTraitRequirement { .. }))
+        })
     }
 
     /// Reports whether direct variant construction carries a conformance environment.
     pub fn requires_executable_schema_v29(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
             prototype.resolved_call_environments.iter().any(|site| {
-                matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::ConstructVariant { .. }))
+                matches!(
+                    prototype.code.get(site.instruction as usize),
+                    Some(PortableInstructionV1::ConstructVariant { .. })
+                )
             })
         })
     }
 
     pub fn requires_executable_schema_v28(&self) -> bool {
-        self.semantic_pools.iter().flat_map(|pool| &pool.family_descriptors).flat_map(|descriptor| &descriptor.entries).any(|entry| {
-            matches!(&entry.target, PortableFamilyTargetV1::SpecializedSingleton { .. } | PortableFamilyTargetV1::SpecializedVariantConstructor { .. })
-        })
+        self.semantic_pools
+            .iter()
+            .flat_map(|pool| &pool.family_descriptors)
+            .flat_map(|descriptor| &descriptor.entries)
+            .any(|entry| {
+                matches!(
+                    &entry.target,
+                    PortableFamilyTargetV1::SpecializedSingleton { .. } | PortableFamilyTargetV1::SpecializedVariantConstructor { .. }
+                )
+            })
     }
 
     /// Reports whether proper-type intersection construction requires
@@ -526,8 +556,10 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V24 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V14,
             super::EXECUTABLE_SCHEMA_V25 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V15,
             super::EXECUTABLE_SCHEMA_V26 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V16,
-            super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17,
-            super::EXECUTABLE_SCHEMA_V30 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
+            super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => {
+                self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17
+            }
+            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -581,6 +613,11 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V31 && self.requires_executable_schema_v31() {
+            return Err(invalid(
+                "case-trait instructions and proof metadata require executable schema 31 and portable bytecode ABI 18",
+            ));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V30 && self.requires_executable_schema_v30() {
             return Err(invalid("case-local trait dispatch requires executable schema 30 and portable bytecode ABI 18"));
@@ -676,6 +713,22 @@ impl ExecutableImageV1 {
             .try_fold(0usize, |total, pool| total.checked_add(pool.row_count()?))
             .ok_or_else(|| invalid("total executable semantic row count overflow"))?;
         check_count(semantic_rows, caps.max_total_semantic_rows, "total executable semantic rows")?;
+        let case_trait_sites = self
+            .prototypes
+            .iter()
+            .try_fold(0usize, |total, row| total.checked_add(row.case_trait_sites.len()))
+            .ok_or_else(|| invalid("total executable case-trait site count overflow"))?;
+        check_count(case_trait_sites, caps.max_total_case_trait_sites, "total executable case-trait sites")?;
+        let case_provenance_anchors = self
+            .prototypes
+            .iter()
+            .try_fold(0usize, |total, row| total.checked_add(row.case_provenance_anchors.len()))
+            .ok_or_else(|| invalid("total executable case-provenance anchor count overflow"))?;
+        check_count(
+            case_provenance_anchors,
+            caps.max_total_case_provenance_anchors,
+            "total executable case-provenance anchors",
+        )?;
 
         require_strict_order(self.modules.iter().map(|row| &row.identity), "module rows")?;
         require_strict_order(self.source_maps.iter().map(|row| (&row.module, &row.logical_uri)), "source-map rows")?;
@@ -782,7 +835,7 @@ impl ExecutableImageV1 {
             }
         }
         for (index, prototype) in self.prototypes.iter().enumerate() {
-            prototype.validate_structure(&caps.prototypes)?;
+            prototype.validate_structure(&caps.prototypes, self.compatibility.executable_schema)?;
             self.source_map(prototype.source.0, "prototype source map")?;
             let semantic_pool = self.semantic_pool(prototype.semantics.0, "prototype semantic pool")?;
             for (instruction_index, instruction) in prototype.code.iter().enumerate() {
@@ -865,7 +918,10 @@ impl ExecutableImageV1 {
                     )));
                 };
                 if let Some(PortableInstructionV1::ConstructVariant { variant, .. }) = prototype.code.get(site.instruction as usize) {
-                    let target = semantic_pool.variant_targets.get(*variant as usize).ok_or_else(|| invalid("variant constructor evidence target is absent"))?;
+                    let target = semantic_pool
+                        .variant_targets
+                        .get(*variant as usize)
+                        .ok_or_else(|| invalid("variant constructor evidence target is absent"))?;
                     if !matches!(&environment.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) if owner == target)
                         || environment.callable.side != telos_type_meta::identity::StableDispatchSide::Class
                         || environment.callable.selector != target.selector
@@ -1314,6 +1370,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V28
             | super::EXECUTABLE_SCHEMA_V29
             | super::EXECUTABLE_SCHEMA_V30
+            | super::EXECUTABLE_SCHEMA_V31
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1331,6 +1388,8 @@ fn decode_inner(
     debit_items(&mut input, prototype_count, "executable prototypes")?;
     let mut prototypes = input.allocations.vector(prototype_count)?;
     let mut instruction_count = 0usize;
+    let mut case_trait_site_count = 0usize;
+    let mut case_provenance_anchor_count = 0usize;
     for _ in 0..prototype_count {
         let row_len = read_count(
             &mut input.reader,
@@ -1340,11 +1399,29 @@ fn decode_inner(
         let row_bytes = input.reader.read_slice(row_len)?;
         let mut row_caps = caps.prototypes;
         row_caps.max_code = row_caps.max_code.min(caps.max_total_instructions.saturating_sub(instruction_count));
+        row_caps.max_case_trait_sites = row_caps
+            .max_case_trait_sites
+            .min(caps.max_total_case_trait_sites.saturating_sub(case_trait_site_count));
+        row_caps.max_case_provenance_anchors = row_caps
+            .max_case_provenance_anchors
+            .min(caps.max_total_case_provenance_anchors.saturating_sub(case_provenance_anchor_count));
         let row = PortablePrototypeV1::decode_for_schema(row_bytes, common, &row_caps, input.allocations, schema)?;
         instruction_count = instruction_count
             .checked_add(row.code.len())
             .ok_or_else(|| invalid("total executable instruction count overflow"))?;
         check_count(instruction_count, caps.max_total_instructions, "total executable instructions")?;
+        case_trait_site_count = case_trait_site_count
+            .checked_add(row.case_trait_sites.len())
+            .ok_or_else(|| invalid("total executable case-trait site count overflow"))?;
+        check_count(case_trait_site_count, caps.max_total_case_trait_sites, "total executable case-trait sites")?;
+        case_provenance_anchor_count = case_provenance_anchor_count
+            .checked_add(row.case_provenance_anchors.len())
+            .ok_or_else(|| invalid("total executable case-provenance anchor count overflow"))?;
+        check_count(
+            case_provenance_anchor_count,
+            caps.max_total_case_provenance_anchors,
+            "total executable case-provenance anchors",
+        )?;
         prototypes.push(row);
     }
 
@@ -1953,7 +2030,9 @@ impl PortableSemanticPoolV1 {
                                     check_type_ref(&field.ty, type_len)?;
                                 }
                             }
-                            PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } | PortableStaticTypeArgumentV1::Value { .. } => {}
+                            PortableStaticTypeArgumentV1::DynamicType
+                            | PortableStaticTypeArgumentV1::ValueParameter { .. }
+                            | PortableStaticTypeArgumentV1::Value { .. } => {}
                         }
                     }
                 }
@@ -2242,7 +2321,9 @@ fn check_family_target(target: &PortableFamilyTargetV1, construction_len: usize,
         PortableFamilyTargetV1::Behavioral { target } => check_invocation_target(target, construction_len),
         PortableFamilyTargetV1::SpecializedSingleton { variant, construction }
         | PortableFamilyTargetV1::SpecializedVariantConstructor { variant, construction } => {
-            let row = variants.get(*construction as usize).ok_or_else(|| invalid("family variant construction reference is out of bounds"))?;
+            let row = variants
+                .get(*construction as usize)
+                .ok_or_else(|| invalid("family variant construction reference is out of bounds"))?;
             if &row.variant != variant || (matches!(target, PortableFamilyTargetV1::SpecializedSingleton { .. }) && row.arity != 0) {
                 return Err(invalid("family variant construction identity or singleton arity mismatch"));
             }

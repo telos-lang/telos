@@ -3243,6 +3243,35 @@ fn import_callable_requirement_identity_with_allocation_budget(
     Ok(crate::traits::TraitRequirementId { owner, selector, side })
 }
 
+fn import_callable_case_trait_dispatch(
+    row: &telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1,
+    body: crate::identity::BodyId,
+    relocation: &TypeRelocation,
+    allocations: &mut AllocationBudget,
+) -> Result<crate::checker::analysis::CaseTraitDispatch, ArtifactError> {
+    use crate::checker::analysis::{CaseTraitDispatch, CaseTraitOperator};
+    use telos_compiler_artifact::semantic::world::CaseTraitOperatorV1;
+
+    Ok(CaseTraitDispatch {
+        operator: match &row.operator {
+            CaseTraitOperatorV1::LessThan => CaseTraitOperator::LessThan,
+            CaseTraitOperatorV1::LessThanOrEqual => CaseTraitOperator::LessThanOrEqual,
+            CaseTraitOperatorV1::GreaterThan => CaseTraitOperator::GreaterThan,
+            CaseTraitOperatorV1::GreaterThanOrEqual => CaseTraitOperator::GreaterThanOrEqual,
+            CaseTraitOperatorV1::Compare => CaseTraitOperator::Compare,
+        },
+        match_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.match_expression)),
+        arm_index: row.arm_index,
+        variant: import_stable_variant_with_allocation_budget(&row.variant, allocations)?,
+        constructor_parameter: relocation.parameter(row.constructor_parameter)?,
+        trait_declaration: import_stable_declaration_with_allocation_budget(&row.trait_declaration, allocations)?,
+        requirement: import_callable_requirement_identity_with_allocation_budget(&row.requirement, allocations)?,
+        slot: row.slot,
+        left_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.left_expression)),
+        right_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.right_expression)),
+    })
+}
+
 #[expect(dead_code, reason = "unbudgeted adapter retained alongside the budgeted artifact importer")]
 fn import_callable_associated_type_requirement_identity(
     identity: &telos_compiler_artifact::semantic::world::CallableAssociatedTypeRequirementIdentityV1,
@@ -6588,10 +6617,23 @@ pub(super) fn import_callable_analysis_records(
         let mut specializations = specializations.into_iter().peekable();
         let mut denotations = denotations.expressions.into_iter().peekable();
         let mut expression_entries = child.vector(record.expressions.len()).map_err(allocation_error)?;
+        let case_trait_dispatches = record.case_trait_dispatches.rows();
+        let mut case_trait_dispatch_cursor = 0;
         for (((wire, fact), (_, status)), authority) in record.expressions.iter().zip(facts).zip(statuses).zip(dispatch) {
             if wire.ordinal != fact.ordinal || wire.ordinal != authority.ordinal {
                 return Err(referential("callable expression helper ordinals disagree"));
             }
+            let case_trait_dispatch = match case_trait_dispatches.get(case_trait_dispatch_cursor) {
+                Some(dispatch) if dispatch.expression < wire.ordinal => {
+                    return Err(referential("case-trait certificate rows are not aligned with callable expression ordinals"));
+                }
+                Some(dispatch) if dispatch.expression == wire.ordinal => {
+                    case_trait_dispatch_cursor += 1;
+                    let dispatch = import_callable_case_trait_dispatch(dispatch, body, relocation, &mut child)?;
+                    Some(child.boxed(dispatch).map_err(allocation_error)?)
+                }
+                _ => None,
+            };
             let id = ExpressionId::new(body, LocalExpressionId(wire.ordinal));
             expression_entries.push((
                 id,
@@ -6610,7 +6652,7 @@ pub(super) fn import_callable_analysis_records(
                     // alternate bilateral edge is a lowering-only product.
                     alternate_conditional_capability: None,
                     trait_dispatch: authority.trait_dispatch,
-                    case_trait_dispatch: None,
+                    case_trait_dispatch,
                     trait_dispatch_candidates: authority.trait_dispatch_candidates,
                     contextual_realization: authority.contextual_realization,
                     denotation: take_sparse(&mut denotations, wire.ordinal),
@@ -6627,6 +6669,9 @@ pub(super) fn import_callable_analysis_records(
                     caller_surface: None,
                 },
             ));
+        }
+        if case_trait_dispatch_cursor != case_trait_dispatches.len() {
+            return Err(referential("case-trait certificate references an absent callable expression"));
         }
         if specializations.next().is_some() || denotations.next().is_some() {
             return Err(referential("callable sparse expression authority references an absent expression"));

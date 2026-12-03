@@ -10,6 +10,7 @@ use super::error::CompilerError;
 use super::state::Local;
 use super::{Compiler, UnitKind};
 use telos_modules::ImportBindingId;
+use telos_semantic::identity::ExpressionId;
 
 /// Binding class for syntax that omits a receiver.
 pub(super) enum BareNameResolution {
@@ -22,6 +23,124 @@ pub(super) enum BareNameResolution {
 }
 
 impl<'vm> Compiler<'vm> {
+    fn active_case_trait_operand_for_range(
+        &self,
+        range: SourceRange,
+    ) -> Option<(
+        crate::modules::semantic_lowering::CaseTraitInvocationSpec,
+        crate::modules::semantic_lowering::CaseTraitOperandSpec,
+    )> {
+        let lowering = self.lowering()?;
+        let &(match_range, arm_index, _) = self.functions.last()?.case_witness_scopes.last()?;
+        let mut matching = lowering.case_trait_invocations.values().filter_map(|site| {
+            if site.match_range != match_range || site.arm_index != arm_index {
+                return None;
+            }
+            let mut operands = [&site.left, &site.right].into_iter().filter(|operand| operand.range == range);
+            let operand = operands.next()?;
+            if operands.next().is_some() {
+                return None;
+            }
+            let mut matches = lowering.matches.iter().filter(|(match_site, match_spec)| {
+                match_site.range == site.match_range
+                    && match_site.kind == crate::modules::semantic_lowering::LoweringSiteKind::Match
+                    && match_spec.callable == site.callable
+                    && match_spec.expression == site.match_expression
+            });
+            let _ = matches.next()?;
+            if matches.next().is_some() {
+                return None;
+            }
+            Some((site.clone(), operand.clone()))
+        });
+        let first = matching.next()?;
+        matching.next().is_none().then_some(first)
+    }
+
+    fn active_case_scrutinee_binding_read_for_range(&self, range: SourceRange) -> Option<(telos_semantic::identity::CallableId, ExpressionId)> {
+        let lowering = self.lowering()?;
+        let &(match_range, arm_index, _) = self.functions.last()?.case_witness_scopes.last()?;
+        let mut matching = lowering.case_trait_invocations.values().filter_map(|site| {
+            if site.match_range != match_range || site.arm_index != arm_index {
+                return None;
+            }
+            let mut matches = lowering.matches.iter().filter(|(match_site, match_spec)| {
+                match_site.range == site.match_range
+                    && match_site.kind == crate::modules::semantic_lowering::LoweringSiteKind::Match
+                    && match_spec.callable == site.callable
+                    && match_spec.expression == site.match_expression
+            });
+            let match_spec = matches.next()?.1;
+            if matches.next().is_some()
+                || match_spec.scrutinee_range != Some(range)
+                || match_spec.scrutinee_binding_read.is_none()
+            {
+                return None;
+            }
+            Some((site.callable.clone(), match_spec.scrutinee_expression?))
+        });
+        let first = matching.next()?;
+        matching.next().is_none().then_some(first)
+    }
+
+    /// Attaches a case operand's exact semantic read only when this variable
+    /// expression emitted a direct `GetLocal` instruction.
+    pub(crate) fn attach_case_binding_read_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
+        let operand_read = self
+            .active_case_trait_operand_for_range(range)
+            .filter(|(_, operand)| matches!(&operand.producer, crate::modules::semantic_lowering::CaseTraitOperandProducer::BindingRead { .. }))
+            .map(|(site, operand)| (site.callable, operand.expression));
+        let scrutinee_read = self.active_case_scrutinee_binding_read_for_range(range);
+        let Some((callable, expression)) = (match (operand_read, scrutinee_read) {
+            (Some(_), Some(_)) => None,
+            (Some(read), None) | (None, Some(read)) => Some(read),
+            (None, None) => None,
+        }) else {
+            return Ok(());
+        };
+        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        let Some(ip) = chunk.code.len().checked_sub(1) else {
+            return Ok(());
+        };
+        if !matches!(chunk.code.get(ip), Some(Bytecode::GetLocal(_))) {
+            return Ok(());
+        }
+        chunk.register_case_provenance_anchor_at(
+            ip,
+            crate::chunk::CaseProvenanceAnchor {
+                callable,
+                kind: crate::chunk::CaseProvenanceAnchorKind::BindingRead { expression },
+            },
+        )
+    }
+
+    /// Attaches a case operand's checked-call anchor to the actual direct
+    /// invocation instruction emitted for that operand.
+    fn attach_case_checked_call_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
+        let Some((site, operand)) = self.active_case_trait_operand_for_range(range) else {
+            return Ok(());
+        };
+        if !matches!(&operand.producer, crate::modules::semantic_lowering::CaseTraitOperandProducer::CheckedCall { .. }) {
+            return Ok(());
+        }
+        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        let Some(ip) = chunk.code.len().checked_sub(1) else {
+            return Ok(());
+        };
+        if !matches!(chunk.code.get(ip), Some(Bytecode::Invoke(..) | Bytecode::InvokeSpecialized(..))) {
+            return Ok(());
+        }
+        chunk.register_case_provenance_anchor_at(
+            ip,
+            crate::chunk::CaseProvenanceAnchor {
+                callable: site.callable,
+                kind: crate::chunk::CaseProvenanceAnchorKind::CheckedCall {
+                    expression: operand.expression,
+                },
+            },
+        )
+    }
+
     /// Emits `opcode` into the current function's chunk.
     pub(crate) fn emit(&mut self, opcode: Bytecode, range: SourceRange) {
         self.functions.last_mut().unwrap().chunk.add_instruction(opcode, range);
@@ -72,6 +191,7 @@ impl<'vm> Compiler<'vm> {
         };
         if emitted {
             self.attach_send_site_semantics(site);
+            self.attach_case_checked_call_if_present(range)?;
             // A generated-proxy creation send carries the compiler-certified
             // surface evidence its native reads from this exact instruction.
             if let Some(spec) = self.lowering().and_then(|lowering| lowering.proxy_creation_sites.get(&site)).cloned() {

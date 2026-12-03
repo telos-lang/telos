@@ -700,6 +700,14 @@ impl<'a> ExecutableMaterializer<'a> {
             super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
         chunk.executable_semantics = executable_semantics;
         chunk.type_test_surfaces = type_test_surfaces;
+        if !row.case_trait_sites.is_empty() || !row.case_provenance_anchors.is_empty() {
+            let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &row.owner else {
+                return Err(internal(format!("artifact prototype {} case metadata has no callable owner", id.0)));
+            };
+            chunk.portable_case_trait_sites = row.case_trait_sites.clone();
+            chunk.portable_case_provenance_anchors = row.case_provenance_anchors.clone();
+            chunk.portable_case_metadata_owner = Some(callable.clone());
+        }
         for site in &row.variant_constructions {
             let spec = variant_constructions.get(site.construction as usize).cloned().ok_or_else(|| {
                 internal(format!(

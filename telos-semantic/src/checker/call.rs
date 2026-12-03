@@ -4593,7 +4593,7 @@ fn discharge_generic_obligations_with_instantiation(
                         }
                         _ => instantiated_subject.clone(),
                     };
-                    let proof = crate::generic_evidence::query_generic_conformance_proof_with_structural(
+                    let normalized_proof = crate::generic_evidence::query_generic_conformance_proof_with_structural(
                         &proof_subject,
                         &proof_trait_ref,
                         Some(&evidence),
@@ -4606,6 +4606,37 @@ fn discharge_generic_obligations_with_instantiation(
                         Some(&mut ctx.store),
                         structural_ctx,
                     );
+                    // Generic assumptions are keyed by the instantiated source
+                    // contract. Projection normalization can change that key,
+                    // so recover only an explicit generic-parameter assumption
+                    // against the original instantiated proposition. Keep all
+                    // other normalized proof outcomes authoritative.
+                    let proof = if matches!(&normalized_proof, crate::generic_evidence::GenericConformanceProof::Missing) {
+                        let source_contract_proof = crate::generic_evidence::query_generic_conformance_proof_with_structural(
+                            &instantiated_subject,
+                            &instantiated_trait_ref,
+                            Some(&evidence),
+                            ctx.conformance_semantics.map(|cs| cs.conformance_index),
+                            ctx.conformance_semantics.map(|cs| cs.witness_plans),
+                            ctx.conformance_semantics.map(|cs| cs.trait_surfaces),
+                            ctx.conformance_semantics.map(|cs| cs.derived_conformance_rules),
+                            Some(ctx.declarations),
+                            Some(ctx.hierarchy.inner()),
+                            Some(&mut ctx.store),
+                            None,
+                        );
+                        match &source_contract_proof {
+                            crate::generic_evidence::GenericConformanceProof::Proven(
+                                crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed),
+                            ) if matches!(
+                                &assumed.origin,
+                                crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { .. }
+                            ) => source_contract_proof,
+                            _ => normalized_proof,
+                        }
+                    } else {
+                        normalized_proof
+                    };
                     let conformance_key = crate::generic_evidence::GenericConformanceKey::new(instantiated_subject.clone(), instantiated_trait_ref.clone());
                     ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
 
