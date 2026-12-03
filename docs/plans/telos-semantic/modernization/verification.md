@@ -1,0 +1,34 @@
+# Qualification and blockers
+
+## Evidence classes
+
+- Source-observed: branch declarations and existing fixtures inspected.
+- Structurally reviewed: candidate changes inspected through GitHub, not executed.
+- Parser-qualified: exact modified source parses with zero syntax diagnostics.
+- Semantic-qualified: compiler links the package against matching Universe and typechecks exact call sites.
+- Runtime-qualified: focused and full tests pass; differential outputs and performance compared.
+
+The first batch is structurally reviewed only. Previous local blocker was Universe semantic_model_version 1 versus compiler expected 2. Regenerate or select a compatible Universe in a local verification environment; no external files may be changed as part of this scoped GitHub work.
+
+## Feature qualification
+
+| Feature | Current evidence | Required probe |
+|---|---|---|
+| for | core fixture source | List iteration with early return, nested loops, mutation of separate builders |
+| find/any | Iterate declarations | first match, empty, no extra callbacks |
+| map/toList | Iter/Iterate declarations | eager materialization, order, shared allocator capture, empty list |
+| while let | known language form | worklist pop with nested pattern and exhaustion |
+| for let | not qualified on this branch | check effective grammar/spec and compiler, distinguish refutable filtering from irrefutable binding |
+| zip/indexed/fold | declarations | strict mismatch behavior, item binding, generic accumulator and evaluation order |
+| Eq/Hash | branch traits | nominal IDs, sum payload equality, collisions, immutable keys |
+
+## Gate before promotion
+
+1. Pin compiler and Universe artifacts, baseline and candidate revisions.
+2. Parse every staged Telos source/test module and record exact counts and diagnostics.
+3. Typecheck the entire staged package and tests. For failures record exact command, file/range, diagnostic and minimal independent reproduction; do not weaken typing or change production code in this workstream.
+4. Run all existing index, workspace, type, relation, substitution, signature and conformance suites, including new workspace input-order regression. Compare deterministic outputs to the pinned baseline.
+5. Profile parser corpus and larger packages: elapsed time, peak memory, allocations, iterator dispatch, interning and relation metrics. Separate compiler startup/artifact costs from package workloads. Report regressions, not just line-count reductions.
+6. For residual indexed loops record the reason; no arbitrary zero-loop target.
+
+A failed gate remains open. GitHub commits do not establish executed tests.

@@ -175,15 +175,7 @@ class TypeElaborator {
   }
 
   declaration(_ id: DeclarationId) -> Option<DeclarationHead> {
-    let mut index = 0
-    while index < _declarations.size {
-      const declaration = _declarations.at(index)
-      if declaration.id.raw == id.raw {
-        return Some(declaration)
-      }
-      index = index + 1
-    }
-    None
+    _declarations.find(where: |declaration| declaration.id.raw == id.raw)
   }
 
   elaborateName(_ syntax: TypeId, _ token: TokenIndex) -> Analysis<SemanticTypeId> {
@@ -374,9 +366,7 @@ class TypeElaborator {
               )
             }
 
-            let mut parameterIndex = 0
-            while parameterIndex < declaration.typeParameters.size {
-              const parameter = declaration.typeParameters.at(parameterIndex)
+            for parameter in declaration.typeParameters {
               if not (parameter.mode === TypeParameterMode::Single) {
                 return self.unsupported("generic pack application")
               }
@@ -406,8 +396,6 @@ class TypeElaborator {
                   return Analysis::Invalid(diagnostics)
                 }
               }
-
-              parameterIndex = parameterIndex + 1
             }
 
             match self.elaborateList(arguments) {
@@ -470,10 +458,8 @@ class TypeElaborator {
 
   elaborateList(_ source: List<TypeId>) -> Analysis<List<SemanticTypeId>> {
     const result = List<SemanticTypeId>()
-    let mut index = 0
-
-    while index < source.size {
-      match self.elaborate(source.at(index)) {
+    for item in source {
+      match self.elaborate(item) {
         Analysis::Ready(value) => {
           result.append(value)
         }
@@ -484,7 +470,6 @@ class TypeElaborator {
           return Analysis::Invalid(diagnostics)
         }
       }
-      index = index + 1
     }
 
     Analysis::Ready(result)
@@ -517,11 +502,7 @@ class TypeElaborator {
     _ source: List<RecordTypeField>,
   ) -> Analysis<List<RecordField>> {
     const result = List<RecordField>()
-    let mut index = 0
-
-    while index < source.size {
-      const field = source.at(index)
-
+    for field in source {
       match self.elaborateRecordKey(field.key) {
         Analysis::Ready(key) => {
           match self.elaborate(field.annotation) {
@@ -549,8 +530,6 @@ class TypeElaborator {
           return Analysis::Invalid(diagnostics)
         }
       }
-
-      index = index + 1
     }
 
     Analysis::Ready(result)
@@ -576,11 +555,9 @@ class TypeElaborator {
       CoreDeclarationRole::Bool,
     ]
     let keyType = _store.never
-    let mut index = 0
-
-    while index < roles.size {
+    for role in roles {
       match self.requiredCoreNominal(
-        roles.at(index),
+        role,
         "canonical FieldKey component",
       ) {
         Analysis::Ready(component) => {
@@ -593,7 +570,6 @@ class TypeElaborator {
           return Analysis::Invalid(diagnostics)
         }
       }
-      index = index + 1
     }
 
     Analysis::Ready(keyType)
@@ -710,10 +686,7 @@ class TypeElaborator {
     _ source: List<TypeId>,
   ) -> Analysis<List<TupleElement>> {
     const result = List<TupleElement>()
-    let mut index = 0
-
-    while index < source.size {
-      const syntax = source.at(index)
+    for syntax in source {
       const node = _input.parsed.arena.get(syntax)
 
       match node.value {
@@ -762,8 +735,6 @@ class TypeElaborator {
           }
         }
       }
-
-      index = index + 1
     }
 
     Analysis::Ready(result)
@@ -795,9 +766,7 @@ class TypeElaborator {
 
     match node.value {
       TypeSyntax::Tuple(elements) => {
-        let mut index = 0
-        while index < elements.size {
-          const syntax = elements.at(index)
+        for syntax in elements {
           const element = _input.parsed.arena.get(syntax)
 
           match element.value {
@@ -851,8 +820,6 @@ class TypeElaborator {
               }
             }
           }
-
-          index = index + 1
         }
 
         Analysis::Ready(result)

@@ -57,12 +57,10 @@ fn appendUniqueTarget(
   _ targets: List<SymbolTarget>,
   _ candidate: SymbolTarget,
 ) -> Unit {
-  let mut index = 0
-  while index < targets.size {
-    if targetEqual(targets.at(index), candidate) {
+  for existing in targets {
+    if targetEqual(existing, candidate) {
       return
     }
-    index = index + 1
   }
   targets.append(candidate)
 }
@@ -74,15 +72,12 @@ fn resolveOrigin(
   _ origin: BindingOrigin,
 ) -> Resolution {
   const matches = List<SymbolTarget>()
-  let mut index = 0
-  while index < bindings.size {
-    const binding = bindings.at(index)
+  for binding in bindings {
     if binding.name == name and
       binding.namespace === namespace and
       binding.origin === origin {
       appendUniqueTarget(matches, binding.target)
     }
-    index = index + 1
   }
 
   if matches.size == 0 {
@@ -113,10 +108,8 @@ fn mergeSameTier(
     (Resolution::Found(target), Resolution::Ambiguous(targets)) |
     (Resolution::Ambiguous(targets), Resolution::Found(target)) => {
       const merged = List<SymbolTarget>()
-      let mut index = 0
-      while index < targets.size {
-        appendUniqueTarget(merged, targets.at(index))
-        index = index + 1
+      for existing in targets {
+        appendUniqueTarget(merged, existing)
       }
       appendUniqueTarget(merged, target)
       if merged.size == 1 {

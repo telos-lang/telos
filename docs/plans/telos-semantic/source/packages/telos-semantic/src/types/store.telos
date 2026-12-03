@@ -95,11 +95,8 @@ export class TypeStore {
 
   frame(_ tag: String, _ parts: List<String>) -> String {
     let mut result = tag + "{"
-    let mut index = 0
-    while index < parts.size {
-      const part = parts.at(index)
+    for part in parts {
       result = result + part.byteCount.toString + ":" + part
-      index = index + 1
     }
     result + "}"
   }
@@ -148,14 +145,11 @@ export class TypeStore {
 
   tupleKey(_ shape: TupleType) -> String {
     const parts = List<String>()
-    let mut index = 0
-    while index < shape.elements.size {
-      const element = shape.elements.at(index)
+    for element in shape.elements {
       parts.append(self.frame("e", [
         self.labelKey(element.label),
         self.canonicalKey(element.elementType),
       ]))
-      index = index + 1
     }
     parts.append(self.frame("p", [
       self.tupleRemainderKey(shape.positionalRemainder),
@@ -168,15 +162,12 @@ export class TypeStore {
 
   callableKey(_ shape: CallableType) -> String {
     const parts = List<String>()
-    let mut index = 0
-    while index < shape.parameters.size {
-      const parameter = shape.parameters.at(index)
+    for parameter in shape.parameters {
       parts.append(self.frame("p", [
         self.labelKey(parameter.label),
         self.callableRestKey(parameter.rest),
         self.canonicalKey(parameter.parameterType),
       ]))
-      index = index + 1
     }
     parts.append(self.frame("r", [
       self.canonicalKey(shape.resultType),
@@ -220,15 +211,12 @@ export class TypeStore {
 
   rowKey(_ row: RecordRow) -> String {
     const parts = List<String>()
-    let mut index = 0
-    while index < row.fields.size {
-      const field = row.fields.at(index)
+    for field in row.fields {
       parts.append(self.frame("f", [
         self.fieldKey(field.key),
         self.fieldPresenceKey(field.presence),
         self.canonicalKey(field.fieldType),
       ]))
-      index = index + 1
     }
     parts.append(self.frame("tail", [self.rowTailKey(row.tail)]))
     self.frame("R", parts)
@@ -244,10 +232,8 @@ export class TypeStore {
       SemanticType::Nominal(declaration, arguments) => {
         const parts = List<String>()
         parts.append(declaration.raw.toString)
-        let mut index = 0
-        while index < arguments.size {
-          parts.append(self.canonicalKey(arguments.at(index)))
-          index = index + 1
+        for argument in arguments {
+          parts.append(self.canonicalKey(argument))
         }
         self.frame("O", parts)
       }
@@ -266,20 +252,16 @@ export class TypeStore {
 
       SemanticType::Union(members) => {
         const parts = List<String>()
-        let mut index = 0
-        while index < members.size {
-          parts.append(self.canonicalKey(members.at(index)))
-          index = index + 1
+        for member in members {
+          parts.append(self.canonicalKey(member))
         }
         self.frame("U", parts)
       }
 
       SemanticType::Intersection(members) => {
         const parts = List<String>()
-        let mut index = 0
-        while index < members.size {
-          parts.append(self.canonicalKey(members.at(index)))
-          index = index + 1
+        for member in members {
+          parts.append(self.canonicalKey(member))
         }
         self.frame("I", parts)
       }
@@ -337,22 +319,18 @@ export class TypeStore {
   }
 
   tupleShape(_ shape: TupleType) -> SemanticTypeId {
-    let mut index = 0
-    while index < shape.elements.size {
-      if shape.elements.at(index).elementType.raw == self.never.raw {
+    for element in shape.elements {
+      if element.elementType.raw == self.never.raw {
         return self.never
       }
-      index = index + 1
     }
     self.intern(SemanticType::Tuple(shape))
   }
 
   tuple(_ elements: List<SemanticTypeId>) -> SemanticTypeId {
     const semanticElements = List<TupleElement>()
-    let mut index = 0
-    while index < elements.size {
-      semanticElements.append(TupleElement(None, elements.at(index)))
-      index = index + 1
+    for element in elements {
+      semanticElements.append(TupleElement(None, element))
     }
     self.tupleShape(TupleType(
       semanticElements,
@@ -370,14 +348,12 @@ export class TypeStore {
     _ result: SemanticTypeId,
   ) -> SemanticTypeId {
     const semanticParameters = List<CallableParameter>()
-    let mut index = 0
-    while index < parameters.size {
+    for parameter in parameters {
       semanticParameters.append(CallableParameter(
         None,
-        parameters.at(index),
+        parameter,
         CallableRest::None,
       ))
-      index = index + 1
     }
     self.callableShape(CallableType(semanticParameters, result))
   }
@@ -391,10 +367,7 @@ export class TypeStore {
     _ tail: RecordRowTail,
   ) -> RecordRowFormation {
     const ordered = List<RecordField>()
-    let mut sourceIndex = 0
-
-    while sourceIndex < fields.size {
-      const candidate = fields.at(sourceIndex)
+    for candidate in fields {
       const candidateKey = self.fieldKey(candidate.key)
       let mut insertion = 0
 
@@ -415,7 +388,6 @@ export class TypeStore {
       }
 
       ordered.insert(candidate, at: insertion)
-      sourceIndex = sourceIndex + 1
     }
 
     RecordRowFormation::Formed(
@@ -469,12 +441,10 @@ export class TypeStore {
 
     match self.get(source) {
       SemanticType::Union(nested) => {
-        let mut index = 0
-        while index < nested.size {
-          if self.collectUnion(nested.at(index), members) {
+        for member in nested {
+          if self.collectUnion(member, members) {
             return true
           }
-          index = index + 1
         }
       }
       _ => {
@@ -514,12 +484,10 @@ export class TypeStore {
 
     match self.get(source) {
       SemanticType::Intersection(nested) => {
-        let mut index = 0
-        while index < nested.size {
-          if self.collectIntersection(nested.at(index), members) {
+        for member in nested {
+          if self.collectIntersection(member, members) {
             return true
           }
-          index = index + 1
         }
       }
       _ => {

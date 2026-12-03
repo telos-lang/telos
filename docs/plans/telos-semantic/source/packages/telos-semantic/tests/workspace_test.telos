@@ -6,6 +6,7 @@ from telos_semantic import (
   SemanticModuleKind,
   SemanticModulePath,
   PackageInput,
+  SemanticWorkspace,
   WorkspacePackageKind,
   WorkspaceDependency,
   WorkspacePackageInput,
@@ -200,5 +201,31 @@ fn runUnknownRoot() -> Unit {
 }
 
 suite.case("diagnoses unknown absolute import roots") || { runUnknownRoot() }
+
+fn runIndexAllTraversal() -> Unit {
+  const workspace = SemanticWorkspace()
+  const zeta = packageSource(PackageId(81), "zeta", ModuleId(810), "class Zeta")
+  const alpha = packageSource(PackageId(82), "alpha", ModuleId(820), "class Alpha")
+
+  if workspace.indexAll([]).size != 0 {
+    throw Error("indexAll must preserve empty input")
+  }
+
+  const result = workspace.indexAll([zeta, alpha])
+  if result.size != 2 or
+    result.at(0).modules.at(0).moduleId.raw != 810 or
+    result.at(1).modules.at(0).moduleId.raw != 820 {
+    throw Error("indexAll must preserve input order")
+  }
+
+  if result.at(0).declarations.at(0).id.raw ==
+    result.at(1).declarations.at(0).id.raw {
+    throw Error("indexAll must share the semantic identity allocator")
+  }
+}
+
+suite.case("indexAll preserves traversal order and shares identity allocation") || {
+  runIndexAllTraversal()
+}
 
 export suite

@@ -31,16 +31,7 @@ export class SemanticWorkspace {
 
   indexAll(_ inputs: List<PackageInput>) -> List<PackageIndex> {
     const allocator = SemanticIdAllocator()
-    const result = List<PackageIndex>()
-    let mut index = 0
-    while index < inputs.size {
-      result.append(indexPackageWithAllocator(
-        inputs.at(index),
-        allocator,
-      ))
-      index = index + 1
-    }
-    result
+    inputs.iter.map(|input| indexPackageWithAllocator(input, allocator)).toList
   }
 
   indexGraph(_ inputs: List<WorkspacePackageInput>) -> WorkspaceIndex {

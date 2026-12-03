@@ -8,7 +8,7 @@ All candidate source remains staged under `docs/plans/telos-semantic/source/pack
 
 ## Current staged inventory
 
-The staged package currently contains **48 Telos source/test files**.
+The staged package currently contains **63 Telos source/test files**.
 
 The last actually executed parser audit remains the earlier local checkpoint:
 
@@ -18,7 +18,11 @@ That executable audit predates workspace authority, parameter-domain derivation,
 
 Current GitHub-side work has received structural review only. No workflow/CI result is attached to the latest commits. The previous local semantic-check blocker also remains relevant until reverified: the checkout Universe artifact reported semantic_model_version 1 while the compiler expected 2.
 
-Therefore no claim is made that the current 48-file staged state parses or typechecks until command execution is available again.
+Therefore no claim is made that the current 63-file staged state parses or typechecks until command execution is available again.
+
+## Style modernization — M0/M1
+
+A GitHub tree inventory counted 63 Telos files (including tests). The first traversal batch changes seven central source modules: 76 explicit `while` statements become 18, using direct `for`, `find`, `any`, and eager materialization of `map`. Added a workspace regression for empty input, traversal order and shared allocator identity. See [modernization](modernization/README.md). Source changes are not locally compiled; no checkpoint certification follows from this refactor. Later conformance source is present in the tree; the older C1–C3 status below is not a fresh verification of that work.
 
 ## C1 — package/workspace semantic indexing
 

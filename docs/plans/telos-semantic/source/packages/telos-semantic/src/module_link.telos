@@ -57,14 +57,7 @@ fn containsBinding(
   _ bindings: List<ScopeBinding>,
   _ candidate: ScopeBinding,
 ) -> Bool {
-  let mut index = 0
-  while index < bindings.size {
-    if bindingEqual(bindings.at(index), candidate) {
-      return true
-    }
-    index = index + 1
-  }
-  false
+  bindings.any(where: |binding| bindingEqual(binding, candidate))
 }
 
 fn appendUnique(
@@ -80,10 +73,8 @@ fn appendUnique(
 
 fn copyBindings(_ source: List<ScopeBinding>) -> List<ScopeBinding> {
   const result = List<ScopeBinding>()
-  let mut index = 0
-  while index < source.size {
-    result.append(source.at(index))
-    index = index + 1
+  for item in source {
+    result.append(item)
   }
   result
 }
@@ -92,60 +83,28 @@ fn moduleInputForId(
   _ input: PackageInput,
   _ moduleId: ModuleId,
 ) -> Option<ModuleInput> {
-  let mut index = 0
-  while index < input.modules.size {
-    const candidate = input.modules.at(index)
-    if candidate.id.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  input.modules.find(where: |candidate| candidate.id.raw == moduleId.raw)
 }
 
 fn moduleForId(
   _ modules: List<ModuleIndex>,
   _ moduleId: ModuleId,
 ) -> Option<ModuleIndex> {
-  let mut index = 0
-  while index < modules.size {
-    const candidate = modules.at(index)
-    if candidate.moduleId.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  modules.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
 }
 
 fn moduleForPath(
   _ modules: List<ModuleIndex>,
   _ path: String,
 ) -> Option<ModuleIndex> {
-  let mut index = 0
-  while index < modules.size {
-    const candidate = modules.at(index)
-    if candidate.path.display == path {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  modules.find(where: |candidate| candidate.path.display == path)
 }
 
 fn surfaceForId(
   _ surfaces: List<ModuleSurface>,
   _ moduleId: ModuleId,
 ) -> Option<ModuleSurface> {
-  let mut index = 0
-  while index < surfaces.size {
-    const candidate = surfaces.at(index)
-    if candidate.moduleId.raw == moduleId.raw {
-      return Some(candidate)
-    }
-    index = index + 1
-  }
-  None
+  surfaces.find(where: |candidate| candidate.moduleId.raw == moduleId.raw)
 }
 
 fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
@@ -158,9 +117,7 @@ fn targetForDirective(
   _ source: ItemId,
   _ modules: List<ModuleIndex>,
 ) -> Option<ModuleIndex> {
-  let mut index = 0
-  while index < importer.dependencies.size {
-    const dependency = importer.dependencies.at(index)
+  for dependency in importer.dependencies {
     if dependency.source.raw == source.raw {
       match dependency.target {
         ModuleDependencyTarget::External(_) => return None
@@ -168,7 +125,6 @@ fn targetForDirective(
           return moduleForPath(modules, path.display)
       }
     }
-    index = index + 1
   }
   None
 }
@@ -218,9 +174,7 @@ fn appendSelectionFromSurface(
   }
 
   let mut matched = false
-  let mut index = 0
-  while index < surface.bindings.size {
-    const exported = surface.bindings.at(index)
+  for exported in surface.bindings {
     if exported.name == sourceName {
       appendUnique(destination, ScopeBinding(
         publishedName,
@@ -230,7 +184,6 @@ fn appendSelectionFromSurface(
       ))
       matched = true
     }
-    index = index + 1
   }
 
   if not matched {
@@ -278,9 +231,7 @@ fn appendLocalExportSelection(
   ]
 
   let mut matched = false
-  let mut index = 0
-  while index < namespaces.size {
-    const namespace = namespaces.at(index)
+  for namespace in namespaces {
     match resolveLocal(root, sourceName, namespace) {
       Resolution::Missing => {}
 
@@ -305,7 +256,6 @@ fn appendLocalExportSelection(
         matched = true
       }
     }
-    index = index + 1
   }
 
   if not matched {
@@ -321,14 +271,11 @@ fn appendLocalExportSelection(
 
 fn initialSurfaces(_ modules: List<ModuleIndex>) -> List<ModuleSurface> {
   const result = List<ModuleSurface>()
-  let mut index = 0
-  while index < modules.size {
-    const moduleIndex = modules.at(index)
+  for moduleIndex in modules {
     result.append(ModuleSurface(
       moduleIndex.moduleId,
       copyBindings(moduleIndex.exports),
     ))
-    index = index + 1
   }
   result
 }
@@ -356,29 +303,24 @@ fn linkOne(
   const root = importer.scopes.at(0)
   const bindings = copyBindings(root.bindings)
 
-  let mut directiveIndex = 0
-  while directiveIndex < importer.directives.size {
-    const use = importer.directives.at(directiveIndex)
-
+  for use in importer.directives {
     match use.directive {
       ModuleDirective::SelectiveImport(_, selections) => {
         match targetForDirective(importer, use.source, modules) {
           Some(target) => {
             match surfaceForId(surfaces, target.moduleId) {
               Some(surface) => {
-                let mut selectionIndex = 0
-                while selectionIndex < selections.size {
+                for selection in selections {
                   appendSelectionFromSurface(
                     sourceInput,
                     importer,
                     target,
                     surface,
-                    selections.at(selectionIndex),
+                    selection,
                     bindings,
                     diagnostics,
                     reportMissing,
                   )
-                  selectionIndex = selectionIndex + 1
                 }
               }
               None => {}
@@ -410,8 +352,6 @@ fn linkOne(
       ModuleDirective::Reexport(_, _) |
       ModuleDirective::Expose(_) => {}
     }
-
-    directiveIndex = directiveIndex + 1
   }
 
   const scopes = List<Scope>()
@@ -445,17 +385,15 @@ fn linkAll(
   _ reportMissing: Bool,
 ) -> List<ModuleIndex> {
   const result = List<ModuleIndex>()
-  let mut index = 0
-  while index < modules.size {
+  for moduleIndex in modules {
     result.append(linkOne(
       input,
-      modules.at(index),
+      moduleIndex,
       modules,
       surfaces,
       diagnostics,
       reportMissing,
     ))
-    index = index + 1
   }
   result
 }
@@ -474,24 +412,18 @@ fn deriveSurface(
   }
 
   const bindings = copyBindings(moduleIndex.exports)
-  let mut directiveIndex = 0
-
-  while directiveIndex < moduleIndex.directives.size {
-    const use = moduleIndex.directives.at(directiveIndex)
-
+  for use in moduleIndex.directives {
     match use.directive {
       ModuleDirective::Export(selections) => {
-        let mut selectionIndex = 0
-        while selectionIndex < selections.size {
+        for selection in selections {
           appendLocalExportSelection(
             sourceInput,
             moduleIndex,
-            selections.at(selectionIndex),
+            selection,
             bindings,
             diagnostics,
             reportMissing,
           )
-          selectionIndex = selectionIndex + 1
         }
       }
 
@@ -500,19 +432,17 @@ fn deriveSurface(
           Some(target) => {
             match surfaceForId(surfaces, target.moduleId) {
               Some(surface) => {
-                let mut selectionIndex = 0
-                while selectionIndex < selections.size {
+                for selection in selections {
                   appendSelectionFromSurface(
                     sourceInput,
                     moduleIndex,
                     target,
                     surface,
-                    selections.at(selectionIndex),
+                    selection,
                     bindings,
                     diagnostics,
                     reportMissing,
                   )
-                  selectionIndex = selectionIndex + 1
                 }
               }
               None => {}
@@ -539,8 +469,6 @@ fn deriveSurface(
       ModuleDirective::WholeImport(_, _) |
       ModuleDirective::SelectiveImport(_, _) => {}
     }
-
-    directiveIndex = directiveIndex + 1
   }
 
   ModuleSurface(moduleIndex.moduleId, bindings)
@@ -555,17 +483,15 @@ fn deriveAllSurfaces(
   _ reportMissing: Bool,
 ) -> List<ModuleSurface> {
   const result = List<ModuleSurface>()
-  let mut index = 0
-  while index < linkedModules.size {
+  for linkedModule in linkedModules {
     result.append(deriveSurface(
       input,
-      linkedModules.at(index),
+      linkedModule,
       rawModules,
       surfaces,
       diagnostics,
       reportMissing,
     ))
-    index = index + 1
   }
   result
 }
@@ -576,12 +502,10 @@ fn surfaceEqual(_ left: ModuleSurface, _ right: ModuleSurface) -> Bool {
     return false
   }
 
-  let mut index = 0
-  while index < left.bindings.size {
-    if not containsBinding(right.bindings, left.bindings.at(index)) {
+  for binding in left.bindings {
+    if not containsBinding(right.bindings, binding) {
       return false
     }
-    index = index + 1
   }
   true
 }

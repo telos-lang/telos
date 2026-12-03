@@ -14,3 +14,17 @@
 12. **Comments explain authority and invariants.** Do not narrate obvious control flow.
 13. **Tests encode laws.** Prefer reflexivity, idempotence, commutativity and coherence tests where semantics define them.
 14. **Optimize after measuring.** Instrument first; accelerate measured hot paths without changing semantic contracts.
+
+## Idiomatic Telos
+
+- Prefer direct `for item in source` for traversal. Do not manufacture an index unless position is part of the algorithm. Use `while let` for a stateful pull/worklist and `while` for convergence or index-sensitive mutation.
+- Prefer `find(where: ...)`, `any(where: ...)`, `all(where: ...)`, `iter.map`, `filterMap`, `flatMap` and folds when their evaluation order and short-circuit behavior fit. Materialize exactly once where the return contract is eager. Avoid `List.toList` as a copying operation (it returns self).
+- Keep nominal identity comparison at the identity boundary. Change raw comparisons only after confirming derived or explicit Eq/Hash semantics; do not use Dynamic to bypass generic constraints.
+- Distinguish sequence order from set membership. Preserve precedence, first-match and first-blocked behavior, diagnostic order, and identity allocation order.
+- Compose Analysis and relation results with domain-specific operations. Do not turn incomplete proof rules into refutations or eagerly consume recursive proof obligations.
+- Prefer typed indexes and immutable published products when measured; isolate mutable builders. Separate structural interning identity from deterministic serialized fingerprints.
+- Use concise expressions and selector labels when they communicate semantic roles. Do not introduce abstraction layers solely to demonstrate language features.
+- A compiler workaround requires a minimal reproduction, affected source location, expected semantics, and removal criteria. Unqualified syntax such as refutable `for let` is not silently introduced.
+- Review every new indexed traversal and every new raw-identity comparison. The acceptance criterion is justified semantics, not a zero-while metric.
+
+See [modernization workstream](../modernization/README.md) for the staged implementation and qualification gates.

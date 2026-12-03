@@ -93,6 +93,10 @@ The first useful version is a whole-package semantic index. It loads parsed modu
 14. [Verification matrix](verification/matrix.md)
 15. [Candidate source](source/README.md)
 
+## Source modernization
+
+Follow [the modernization workstream](modernization/README.md) alongside the semantic checkpoints. New feature work must use idiomatic, typed Telos rather than propagate mechanical indexed traversal. All changes remain staged here until the existing promotion gates pass.
+
 ## Completion definition
 
 The promoted package must build deterministic semantic products from parser input, elaborate the supported type surface, perform canonical relations and inference without representation leaks, check the selected executable subset, emit stable diagnostics, update incrementally with bounded invalidation, and analyze itself plus representative large packages. Unsupported semantics, blocked queries and genuine disagreements must remain distinguishable. Resource exhaustion may block a fact but never manufacture one.

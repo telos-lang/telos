@@ -57,30 +57,21 @@ impl PackageIndex {
     let mut scopeCount = 0
     let mut bindingCount = 0
     let mut syntaxDiagnosticCount = 0
-    let mut moduleIndex = 0
-
-    while moduleIndex < self.modules.size {
-      const module = self.modules.at(moduleIndex)
+    for module in self.modules {
       scopeCount = scopeCount + module.scopes.size
       syntaxDiagnosticCount =
         syntaxDiagnosticCount + module.syntaxDiagnostics
 
-      let mut scopeIndex = 0
-      while scopeIndex < module.scopes.size {
+      for scope in module.scopes {
         bindingCount =
-          bindingCount + module.scopes.at(scopeIndex).bindings.size
-        scopeIndex = scopeIndex + 1
+          bindingCount + scope.bindings.size
       }
-
-      moduleIndex = moduleIndex + 1
     }
 
     let mut surfaceBindingCount = 0
-    let mut surfaceIndex = 0
-    while surfaceIndex < self.surfaces.size {
+    for surface in self.surfaces {
       surfaceBindingCount =
-        surfaceBindingCount + self.surfaces.at(surfaceIndex).bindings.size
-      surfaceIndex = surfaceIndex + 1
+        surfaceBindingCount + surface.bindings.size
     }
 
     PackageIndexMetrics(
@@ -124,15 +115,12 @@ fn moduleLess(_ left: ModuleInput, _ right: ModuleInput) -> Bool {
 
 fn orderedModules(_ source: List<ModuleInput>) -> List<ModuleInput> {
   const result = List<ModuleInput>()
-  let mut index = 0
-  while index < source.size {
-    const candidate = source.at(index)
+  for candidate in source {
     let mut insertion = 0
     while insertion < result.size and not moduleLess(candidate, result.at(insertion)) {
       insertion = insertion + 1
     }
     result.insert(candidate, at: insertion)
-    index = index + 1
   }
   result
 }
@@ -142,28 +130,17 @@ fn duplicateModule(
   _ moduleId: ModuleId,
   _ path: SemanticModulePath,
 ) -> Bool {
-  let mut index = 0
-  while index < modules.size {
-    const existing = modules.at(index)
-    if existing.moduleId == moduleId or existing.path.display == path.display {
-      return true
-    }
-    index = index + 1
-  }
-  false
+  modules.any(where: |existing| existing.moduleId == moduleId or existing.path.display == path.display)
 }
 
 fn moduleForPath(
   _ modules: List<ModuleIndex>,
   _ path: SemanticModulePath,
 ) -> Option<ModuleId> {
-  let mut index = 0
-  while index < modules.size {
-    const candidate = modules.at(index)
+  for candidate in modules {
     if candidate.path.display == path.display {
       return Some(candidate.moduleId)
     }
-    index = index + 1
   }
   None
 }
@@ -172,10 +149,8 @@ fn appendDeclarations(
   _ destination: List<DeclarationHead>,
   _ source: List<DeclarationHead>,
 ) -> Unit {
-  let mut index = 0
-  while index < source.size {
-    destination.append(source.at(index))
-    index = index + 1
+  for item in source {
+    destination.append(item)
   }
 }
 
@@ -183,10 +158,8 @@ fn appendDiagnostics(
   _ destination: List<SemanticDiagnostic>,
   _ source: List<SemanticDiagnostic>,
 ) -> Unit {
-  let mut index = 0
-  while index < source.size {
-    destination.append(source.at(index))
-    index = index + 1
+  for item in source {
+    destination.append(item)
   }
 }
 
@@ -195,14 +168,8 @@ fn resolveLocalDependencies(
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> List<PackageDependencyEdge> {
   const edges = List<PackageDependencyEdge>()
-  let mut moduleIndex = 0
-
-  while moduleIndex < modules.size {
-    const importer = modules.at(moduleIndex)
-    let mut dependencyIndex = 0
-
-    while dependencyIndex < importer.dependencies.size {
-      const dependency = importer.dependencies.at(dependencyIndex)
+  for importer in modules {
+    for dependency in importer.dependencies {
       match dependency.target {
         ModuleDependencyTarget::External(_) => {}
         ModuleDependencyTarget::Local(path) => {
@@ -225,10 +192,7 @@ fn resolveLocalDependencies(
           }
         }
       }
-      dependencyIndex = dependencyIndex + 1
     }
-
-    moduleIndex = moduleIndex + 1
   }
 
   edges
@@ -247,10 +211,7 @@ export fn indexPackageWithAllocator(
   const diagnostics = List<SemanticDiagnostic>()
   const ordered = orderedModules(input.modules)
 
-  let mut index = 0
-  while index < ordered.size {
-    const moduleInput = ordered.at(index)
-
+  for moduleInput in ordered {
     if duplicateModule(rawModules, moduleInput.id, moduleInput.path) {
       diagnostics.append(SemanticDiagnostic(
         DiagnosticCode("semantic.module.duplicate"),
@@ -264,7 +225,6 @@ export fn indexPackageWithAllocator(
     rawModules.append(moduleIndex)
     appendDeclarations(declarations, moduleIndex.declarations)
     appendDiagnostics(diagnostics, moduleIndex.diagnostics)
-    index = index + 1
   }
 
   const localDependencies = resolveLocalDependencies(rawModules, diagnostics)
