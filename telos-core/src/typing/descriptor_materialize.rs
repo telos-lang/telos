@@ -633,6 +633,11 @@ fn runtime_plan_with_binder(
                         result: Box::new(runtime_plan_with_binder(vm, return_type, binder_owner, next)?),
                     })
                 }
+                RuntimeOverlayTypeNode::TypePack(_)
+                | RuntimeOverlayTypeNode::LabeledTypePack(_)
+                | RuntimeOverlayTypeNode::CompleteTypePack { .. } => Err(MaterializeError::UnsupportedRuntimeType(
+                    "type-pack terms are higher-kinded and have no proper TypeDescriptor case".into(),
+                )),
                 RuntimeOverlayTypeNode::TypeLambda { .. } => Err(MaterializeError::UnsupportedRuntimeType(
                     "type-level lambdas have no canonical TypeDescriptor case".into(),
                 )),
