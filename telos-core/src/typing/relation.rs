@@ -1652,6 +1652,15 @@ impl<'a> RuntimeTypes<'a> {
         self.store.record_row_checked(fields, tail).ok()
     }
 
+    fn static_value_argument(&mut self, pool: MetadataPoolId, node: StaticValueNodeId) -> Option<StaticArgument> {
+        let value = self.static_value(pool, node)?;
+        let argument = self.store.value_argument(&self.value_store, value).ok()?;
+        if let StaticArgument::Value(paired) = argument {
+            self.reverse_values.entry(paired).or_insert((pool, node));
+        }
+        Some(argument)
+    }
+
     fn static_arg(&mut self, pool: MetadataPoolId, argument: &StaticArgumentRef) -> Option<StaticArgument> {
         let child = |node| RuntimeTypeRef::Base { pool, node };
         match argument {
@@ -1659,10 +1668,7 @@ impl<'a> RuntimeTypes<'a> {
             StaticArgumentRef::RecordRow(row) => self.record_row(pool, row.clone()).map(StaticArgument::RecordRow),
             StaticArgumentRef::GeneralRecordRow(row) => self.general_record_row(pool, row.clone()).map(StaticArgument::RecordRow),
             StaticArgumentRef::DynamicType => Some(StaticArgument::DynamicType),
-            StaticArgumentRef::Value(val) => {
-                let val_ref = self.static_value(pool, *val)?;
-                self.store.value_argument(&self.value_store, val_ref).ok()
-            }
+            StaticArgumentRef::Value(val) => self.static_value_argument(pool, *val)
         }
     }
 
@@ -1671,10 +1677,7 @@ impl<'a> RuntimeTypes<'a> {
             RuntimeStaticArgument::Term(ty) => self.ty(*ty).map(StaticArgument::Term),
             RuntimeStaticArgument::RecordRow(row) => self.overlay_record_row(row.clone()).map(StaticArgument::RecordRow),
             RuntimeStaticArgument::DynamicType => Some(StaticArgument::DynamicType),
-            RuntimeStaticArgument::Value { pool, node } => {
-                let val_ref = self.static_value(*pool, *node)?;
-                self.store.value_argument(&self.value_store, val_ref).ok()
-            }
+            RuntimeStaticArgument::Value { pool, node } => self.static_value_argument(*pool, *node)
         }
     }
 

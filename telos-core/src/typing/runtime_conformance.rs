@@ -30,7 +30,7 @@ use crate::error::{PhResult, RuntimeError};
 use crate::heap::{ClassId, Heap, ObjRef};
 use crate::typing::conformance_environment::{RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot};
 use crate::typing::context::TypingContextData;
-use crate::typing::environment::{RuntimeTypeEnvironment, RuntimeTypeEnvironmentId};
+use crate::typing::environment::{RuntimeStaticValueRef, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId};
 use crate::typing::handle::RuntimeTypeRef;
 use crate::typing::inspect;
 use crate::typing::overlay::RuntimeTypeOverlaySink;
@@ -296,6 +296,7 @@ pub(crate) fn specialize_callable_ref_environment(
     };
 
     let mut stable_bindings: Vec<(StableTypeParameterRef, RuntimeTypeRef)> = Vec::new();
+    let mut stable_value_bindings: Vec<(StableTypeParameterRef, RuntimeStaticValueRef)> = Vec::new();
     if bind_callable_generics {
         if callable_params.len() != callable_generics.len() {
             return Err(RuntimeError::Message(format!("{context_label}: fixed type arguments do not match the selected arm binder")).into());
@@ -337,7 +338,11 @@ pub(crate) fn specialize_callable_ref_environment(
 
         let artifact_authority = vm.typing_registry.artifact_receiver_authority();
         let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
-        let owner_result: PhResult<(Vec<(StableTypeParameterRef, RuntimeTypeRef)>, Option<RuntimeTypeRef>)> = {
+        let owner_result: PhResult<(
+            Vec<(StableTypeParameterRef, RuntimeTypeRef)>,
+            Vec<(StableTypeParameterRef, RuntimeStaticValueRef)>,
+            Option<RuntimeTypeRef>,
+        )> = {
             let metadata = snapshot_opt.is_none().then(|| RuntimeMetadataHierarchy::get(&vm.runtime_typing_context, &vm.typing_registry));
             let mut adapter = match metadata {
                 Some(baseline) => RuntimeTypes::from_metadata_hierarchy(&vm.runtime_typing_context, &vm.typing_registry, baseline),
@@ -367,7 +372,9 @@ pub(crate) fn specialize_callable_ref_environment(
 
             let recv_id = adapter.ty(recv_ty);
             let mut extra_bindings: Vec<(StableTypeParameterRef, RuntimeTypeRef)> = Vec::new();
+            let mut extra_value_bindings: Vec<(StableTypeParameterRef, RuntimeStaticValueRef)> = Vec::new();
             let mut type_id_bindings: HashMap<TypeParameterId, TypeId> = HashMap::new();
+            let mut value_id_bindings = HashMap::new();
 
             if let (Some(recv_id), Some(owner_decl_ref)) = (recv_id, owner_decl_ref) {
                 let target_decl_id = adapter
@@ -430,6 +437,9 @@ pub(crate) fn specialize_callable_ref_environment(
                                 }
                                 type_id_bindings.insert(param_id, ty_id);
                             }
+                            for (&param_id, &value_id) in spec.environment.value_bindings.iter() {
+                                value_id_bindings.insert(param_id, value_id);
+                            }
                         }
                         Err(reason @ (ReceiverSpecializationFailure::TargetNotReachable | ReceiverSpecializationFailure::UnsupportedReceiver)) => {
                             return Err(RuntimeError::Message(format!(
@@ -459,6 +469,9 @@ pub(crate) fn specialize_callable_ref_environment(
                                 if let Some(&bound) = type_id_bindings.get(&decl_param) {
                                     type_id_bindings.insert(impl_param, bound);
                                 }
+                                if let Some(&bound) = value_id_bindings.get(&decl_param) {
+                                    value_id_bindings.insert(impl_param, bound);
+                                }
                             }
                         } else if let CallableDefinitionOrigin::InherentImpl(source_impl) = &def.origin {
                             let mut matched = HashMap::new();
@@ -483,6 +496,15 @@ pub(crate) fn specialize_callable_ref_environment(
                         extra_bindings.push((param_ref, ty_ref));
                     }
                 }
+                for (param_id, value_id) in value_id_bindings {
+                    let param_ref = adapter
+                        .stable_parameter(param_id)
+                        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: value-bound owner parameter has no stable identity")))?;
+                    let (pool, node) = adapter
+                        .runtime_static_value_ref(value_id)
+                        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: value-bound owner parameter has no durable runtime value identity")))?;
+                    extra_value_bindings.push((param_ref, RuntimeStaticValueRef { pool, node }));
+                }
             }
 
             // If `recv_ty` is an unsaturated generic class object (e.g. `Box.make`),
@@ -500,9 +522,9 @@ pub(crate) fn specialize_callable_ref_environment(
             if let Some(view) = metadata_view {
                 specialization_edges = view.queried_edges.into_inner();
             }
-            Ok((extra_bindings, next_self))
+            Ok((extra_bindings, extra_value_bindings, next_self))
         };
-        let (extra_bindings, next_self) = owner_result?;
+        let (extra_bindings, extra_value_bindings, next_self) = owner_result?;
         let overlay_delta = overlay.finish();
         if !overlay_delta.is_empty() {
             vm.runtime_typing_context.overlay.commit_type_delta(overlay_delta);
@@ -513,9 +535,28 @@ pub(crate) fn specialize_callable_ref_environment(
                 stable_bindings.push((param_ref, ty_ref));
             }
         }
+        for (param_ref, value_ref) in extra_value_bindings {
+            if stable_bindings.iter().any(|(existing, _)| existing == &param_ref) {
+                return Err(RuntimeError::Internal(format!(
+                    "{context_label}: parameter has conflicting type and static-value runtime bindings"
+                ))
+                .into());
+            }
+            match stable_value_bindings.iter().find(|(existing, _)| existing == &param_ref) {
+                Some((_, existing)) if *existing != value_ref => {
+                    return Err(RuntimeError::Internal(format!(
+                        "{context_label}: parameter has conflicting static-value runtime bindings"
+                    ))
+                    .into());
+                }
+                Some(_) => {}
+                None => stable_value_bindings.push((param_ref, value_ref)),
+            }
+        }
     }
 
-    let mut type_env = RuntimeTypeEnvironment::new(stable_bindings);
+    let mut type_env = RuntimeTypeEnvironment::new_with_values(stable_bindings, stable_value_bindings)
+        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: runtime parameter has conflicting binding categories")))?;
     if let Some(self_ty) = self_type_binding {
         type_env = type_env.with_self_type(Some(self_ty));
     }

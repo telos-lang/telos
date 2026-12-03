@@ -397,6 +397,25 @@ fn reify_runtime_plan(vm: &mut VM, plan: &RuntimePlan) -> Outcome<Value> {
     result
 }
 
+/// Materializes one exact durable static value from an installed metadata pool.
+pub(crate) fn materialize_runtime_static_value(
+    vm: &mut VM,
+    value: crate::typing::environment::RuntimeStaticValueRef,
+) -> Outcome<Value> {
+    let loaded = vm.typing_registry.get_pool(value.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+    let plan = crate::typing::descriptor_plan::plan_static_value_node(&loaded.bundle, value.node)?;
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle: &loaded.bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .static_value(&plan);
+    vm.stack.truncate(rooted);
+    result
+}
+
 /// Canonical top type used by erased/unparameterized reflection contracts.
 pub(crate) fn reify_top_descriptor(vm: &mut VM) -> Outcome<Value> {
     reify_descriptor_plan(vm, &DescriptorPlan::Top)

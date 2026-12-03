@@ -5809,14 +5809,21 @@ impl VM {
                         .last()
                         .map(|frame| frame.type_environment)
                         .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY);
-                    let runtime_type = self
+                    let (static_value, runtime_type) = self
                         .runtime_type_environments
                         .get(environment_id)
-                        .and_then(|environment| environment.get(&parameter))
-                        .ok_or_else(|| RuntimeError::Internal(format!("no active runtime type binding for {parameter:?}")))?;
-                    let class = crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, runtime_type)
-                        .ok_or_else(|| RuntimeError::Internal(format!("runtime type binding for {parameter:?} has no nominal class object")))?;
-                    self.stack.push(crate::value::Value::obj(class));
+                        .map(|environment| (environment.get_value(&parameter), environment.get(&parameter)))
+                        .unwrap_or((None, None));
+                    if let Some(static_value) = static_value {
+                        let value = crate::typing::descriptor_materialize::materialize_runtime_static_value(self, static_value)?;
+                        self.stack.push(value);
+                    } else {
+                        let runtime_type = runtime_type
+                            .ok_or_else(|| RuntimeError::Internal(format!("no active runtime binding for {parameter:?}")))?;
+                        let class = crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, runtime_type)
+                            .ok_or_else(|| RuntimeError::Internal(format!("runtime type binding for {parameter:?} has no nominal class object")))?;
+                        self.stack.push(crate::value::Value::obj(class));
+                    }
                 }
                 Bytecode::LoadCallKeySelector(index) => {
                     let parameter = callable.chunk.executable_semantics.type_parameter_class_receiver(index).clone();

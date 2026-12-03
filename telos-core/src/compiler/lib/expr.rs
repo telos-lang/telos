@@ -2347,6 +2347,17 @@ impl<'vm> Compiler<'vm> {
                             }
                             return Ok(());
                         }
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticValueParameter { parameter } => {
+                            let index = self
+                                .functions
+                                .last_mut()
+                                .expect("compiler always has an active function")
+                                .chunk
+                                .executable_semantics
+                                .add_type_parameter_class_receiver(parameter, range)?;
+                            self.emit(Bytecode::LoadTypeParameterClass(index), range);
+                            return Ok(());
+                        }
                         crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter, recipe } => {
                             if self.is_class_side_receiver || recipe.is_none() {
                                 let index = self
@@ -2947,6 +2958,16 @@ impl<'vm> Compiler<'vm> {
                                 type_annotation.range,
                             )?;
                         }
+                    }
+                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticValueParameter { parameter }) => {
+                        let index = self
+                            .functions
+                            .last_mut()
+                            .expect("compiler always has an active function")
+                            .chunk
+                            .executable_semantics
+                            .add_type_parameter_class_receiver(parameter, type_annotation.range)?;
+                        self.emit(Bytecode::LoadTypeParameterClass(index), type_annotation.range);
                     }
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter, recipe }) => {
                         if self.is_class_side_receiver || recipe.is_none() {

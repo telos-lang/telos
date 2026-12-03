@@ -87,9 +87,16 @@ impl crate::vm::VM {
         let arguments = parameters
             .iter()
             .map(|parameter| {
-                env.get(parameter)
-                    .map(crate::typing::overlay::RuntimeStaticArgument::Term)
-                    .ok_or_else(|| RuntimeError::Internal(format!("generic construction has no binding for {parameter:?}")))
+                if let Some(bound) = env.get(parameter) {
+                    return Ok(crate::typing::overlay::RuntimeStaticArgument::Term(bound));
+                }
+                if let Some(value) = env.get_value(parameter) {
+                    return Ok(crate::typing::overlay::RuntimeStaticArgument::Value {
+                        pool: value.pool,
+                        node: value.node,
+                    });
+                }
+                Err(RuntimeError::Internal(format!("generic construction has no binding for {parameter:?}")))
             })
             .collect::<Result<Vec<_>, _>>()?;
         let exact = self

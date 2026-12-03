@@ -177,9 +177,15 @@ pub enum RuntimeTypeFormValueSpec {
         declaration: DeclarationId,
         recipe: Option<RuntimeTypeRecipe>,
     },
-    /// Stable runtime parameter identity. In class-side receiver position this
-    /// resolves to the nominal class object bound to `parameter`; in ordinary
-    /// value position it reifies the exact bound runtime type via `recipe`.
+    /// A generic parameter classified by a static value domain. Runtime
+    /// execution loads the exact static value binding, never a TypeDescriptor
+    /// approximation of the value.
+    StaticValueParameter {
+        parameter: telos_type_meta::StableTypeParameterRef,
+    },
+    /// Stable proper-type runtime parameter identity. In class-side receiver
+    /// position this resolves to the nominal class object bound to `parameter`;
+    /// in ordinary value position it reifies the exact bound runtime type.
     TypeParameter {
         parameter: telos_type_meta::StableTypeParameterRef,
         recipe: Option<RuntimeTypeRecipe>,
@@ -6426,13 +6432,15 @@ fn project_type_form_values(
                     .export_type_parameter(*parameter);
                     match stable {
                         Ok(stable) => {
-                            projected.insert(
-                                expression.range,
+                            let spec = if snapshot.store.type_parameter(*parameter).value_classifier.is_some() {
+                                RuntimeTypeFormValueSpec::StaticValueParameter { parameter: stable }
+                            } else {
                                 RuntimeTypeFormValueSpec::TypeParameter {
                                     parameter: stable,
                                     recipe: recipe_for_form(),
-                                },
-                            );
+                                }
+                            };
+                            projected.insert(expression.range, spec);
                         }
                         Err(_) => {
                             projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });

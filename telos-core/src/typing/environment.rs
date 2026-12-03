@@ -1,10 +1,11 @@
 //! Runtime type recipe and compact environment registry (LANG005.C1.P3 Task 21).
 
-use crate::typing::handle::RuntimeTypeRef;
+use crate::typing::handle::{MetadataPoolId, RuntimeTypeRef};
 use std::collections::HashMap;
 use std::sync::Arc;
 use telos_type_meta::StableTypeParameterRef;
 use telos_type_meta::identity::StableCallableRef;
+use telos_type_meta::static_value::StaticValueNodeId;
 
 /// A runtime type recipe representing either a closed type or a generic template type.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -49,11 +50,23 @@ impl RuntimeTypeEnvironmentId {
     pub const EMPTY: Self = Self(0);
 }
 
+/// Exact durable static-value binding carried alongside proper-type bindings.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeStaticValueRef {
+    pub pool: MetadataPoolId,
+    pub node: StaticValueNodeId,
+}
+
 /// A compact, immutable generic substitution environment.
+///
+/// Proper-type and static-value bindings are separate lanes. A parameter may
+/// never be present in both lanes.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeTypeEnvironment {
     /// Canonical parameter -> runtime type bindings, kept sorted by parameter identity.
     pub bindings: Box<[(StableTypeParameterRef, RuntimeTypeRef)]>,
+    /// Canonical parameter -> exact durable static-value bindings.
+    pub value_bindings: Box<[(StableTypeParameterRef, RuntimeStaticValueRef)]>,
     /// Specialized dynamic `Self` receiver type when active.
     pub self_type: Option<RuntimeTypeRef>,
 }
@@ -63,8 +76,28 @@ impl RuntimeTypeEnvironment {
         bindings.sort_by(|(a, _), (b, _)| a.cmp(b));
         Self {
             bindings: bindings.into_boxed_slice(),
+            value_bindings: Box::new([]),
             self_type: None,
         }
+    }
+
+    pub fn new_with_values(
+        mut bindings: Vec<(StableTypeParameterRef, RuntimeTypeRef)>,
+        mut value_bindings: Vec<(StableTypeParameterRef, RuntimeStaticValueRef)>,
+    ) -> Option<Self> {
+        bindings.sort_by(|(a, _), (b, _)| a.cmp(b));
+        value_bindings.sort_by(|(a, _), (b, _)| a.cmp(b));
+        if bindings
+            .iter()
+            .any(|(parameter, _)| value_bindings.binary_search_by(|(other, _)| other.cmp(parameter)).is_ok())
+        {
+            return None;
+        }
+        Some(Self {
+            bindings: bindings.into_boxed_slice(),
+            value_bindings: value_bindings.into_boxed_slice(),
+            self_type: None,
+        })
     }
 
     pub fn with_self_type(mut self, self_type: Option<RuntimeTypeRef>) -> Self {
@@ -76,8 +109,15 @@ impl RuntimeTypeEnvironment {
         self.bindings.binary_search_by(|(p, _)| p.cmp(param)).ok().map(|idx| self.bindings[idx].1)
     }
 
+    pub fn get_value(&self, param: &StableTypeParameterRef) -> Option<RuntimeStaticValueRef> {
+        self.value_bindings
+            .binary_search_by(|(p, _)| p.cmp(param))
+            .ok()
+            .map(|idx| self.value_bindings[idx].1)
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.bindings.is_empty() && self.self_type.is_none()
+        self.bindings.is_empty() && self.value_bindings.is_empty() && self.self_type.is_none()
     }
 
     /// Adds one late ground binding without overwriting compiler-projected
@@ -86,6 +126,9 @@ impl RuntimeTypeEnvironment {
     /// An identical existing binding is accepted idempotently. A conflicting
     /// binding fails closed. New bindings retain canonical parameter order.
     pub(crate) fn with_binding_checked(&self, parameter: StableTypeParameterRef, value: RuntimeTypeRef) -> Option<Self> {
+        if self.get_value(&parameter).is_some() {
+            return None;
+        }
         let mut bindings = self.bindings.to_vec();
         match bindings.binary_search_by(|(existing, _)| existing.cmp(&parameter)) {
             Ok(index) => {
@@ -97,6 +140,28 @@ impl RuntimeTypeEnvironment {
         }
         Some(Self {
             bindings: bindings.into_boxed_slice(),
+            value_bindings: self.value_bindings.clone(),
+            self_type: self.self_type,
+        })
+    }
+
+    pub(crate) fn with_value_binding_checked(
+        &self,
+        parameter: StableTypeParameterRef,
+        value: RuntimeStaticValueRef,
+    ) -> Option<Self> {
+        if self.get(&parameter).is_some() {
+            return None;
+        }
+        let mut value_bindings = self.value_bindings.to_vec();
+        match value_bindings.binary_search_by(|(existing, _)| existing.cmp(&parameter)) {
+            Ok(index) if value_bindings[index].1 != value => return None,
+            Ok(_) => {}
+            Err(index) => value_bindings.insert(index, (parameter, value)),
+        }
+        Some(Self {
+            bindings: self.bindings.clone(),
+            value_bindings: value_bindings.into_boxed_slice(),
             self_type: self.self_type,
         })
     }
@@ -118,6 +183,7 @@ impl Default for RuntimeTypeEnvironmentRegistry {
     fn default() -> Self {
         let empty_env = Arc::new(RuntimeTypeEnvironment {
             bindings: Box::new([]),
+            value_bindings: Box::new([]),
             self_type: None,
         });
         let mut interner = HashMap::new();
