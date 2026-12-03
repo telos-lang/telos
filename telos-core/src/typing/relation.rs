@@ -1325,7 +1325,11 @@ impl<'a> RuntimeTypes<'a> {
     /// Interns only the declaration parameters required to specialize one
     /// owner. Supertype templates intern any additional parameters lazily as
     /// they are traversed.
-    pub(crate) fn intern_declaration_parameters(&mut self, declaration: &StableDeclarationRef) -> Option<()> {
+    pub(crate) fn intern_declaration_parameters(
+        &mut self,
+        declaration: &StableDeclarationRef,
+        snapshot: Option<&telos_semantic::SemanticSnapshot>,
+    ) -> Option<()> {
         let metadata = self.registry.lookup_declaration_metadata(declaration)?;
         let loaded = self.registry.get_pool(metadata.pool)?;
         let record = loaded.bundle.declarations.get(metadata.record.0 as usize)?;
@@ -1333,6 +1337,35 @@ impl<'a> RuntimeTypes<'a> {
             return Some(());
         };
         let parameters = loaded.bundle.generic_signatures.get(signature_id.0 as usize)?.parameters.clone();
+        if let Some(snapshot) = snapshot {
+            let owner = self.declaration(declaration)?;
+            if snapshot.declarations.get(&owner).is_some() {
+                let signature = snapshot.declarations.generic_signature(&owner)?;
+                if signature.parameters.len() != parameters.len() {
+                    return None;
+                }
+                for (parameter, &id) in parameters.iter().zip(signature.parameters.iter()) {
+                    let &(pool, index) = self.parameter_records.get(parameter)?;
+                    let record = self.registry.get_pool(pool)?.bundle.parameters.get(index)?.clone();
+                    let expected_owner = self.parameter_owner(&parameter.owner)?;
+                    let kind = self.kind(pool, record.kind)?;
+                    let data = self.store.try_type_parameter(id)?;
+                    if data.owner != expected_owner
+                        || data.index != parameter.index
+                        || data.name != record.name
+                        || data.kind != kind
+                        || data.variance != Self::variance(record.variance)
+                        || data.mode != Self::parameter_mode(record.mode)
+                        || self.store.find_type_parameter_id(&expected_owner, parameter.index) != Some(id)
+                    {
+                        return None;
+                    }
+                    self.parameter_memo.insert(parameter.clone(), id);
+                    self.reverse_parameters.insert(id, parameter.clone());
+                }
+                return Some(());
+            }
+        }
         for parameter in parameters.iter() {
             self.intern_parameter(parameter)?;
         }

@@ -915,16 +915,114 @@ record!(CallableAssociatedResolutionV1 {
     kind: CallableAssociatedResolutionKindV1,
 });
 
-tagged!(CallableAssociatedResolutionKindV1 {
-    0 => ExactValue { member: AssociatedMemberV1, value_type: ArtifactTypeId },
-    1 => StaticInvoke {
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CallableAssociatedResolutionKindV1 {
+    ExactValue {
+        member: AssociatedMemberV1,
+        value_type: ArtifactTypeId,
+    },
+    StaticInvoke {
         member: AssociatedMemberV1,
         target: InvocationTargetV1,
         result_type: ArtifactTypeId,
-        argument_mapping: Option<Vec<u32>>
+        argument_mapping: Option<Vec<u32>>,
     },
-    2 => VariantSlotRead { variant: StableVariantRef, index: u32, value_type: ArtifactTypeId },
-});
+    VariantSlotRead {
+        variant: StableVariantRef,
+        index: u32,
+        value_type: ArtifactTypeId,
+    },
+    DataExpansionField {
+        logical_index: u32,
+        value_type: ArtifactTypeId,
+    },
+}
+
+impl Wire for CallableAssociatedResolutionKindV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::ExactValue { member, value_type } => {
+                out.write_u8(0);
+                member.write(out)?;
+                value_type.write(out)
+            }
+            Self::StaticInvoke {
+                member,
+                target,
+                result_type,
+                argument_mapping,
+            } => {
+                out.write_u8(1);
+                member.write(out)?;
+                target.write(out)?;
+                result_type.write(out)?;
+                argument_mapping.write(out)
+            }
+            Self::VariantSlotRead { variant, index, value_type } => {
+                out.write_u8(2);
+                variant.write(out)?;
+                index.write(out)?;
+                value_type.write(out)
+            }
+            Self::DataExpansionField { logical_index, value_type } => {
+                out.write_u8(3);
+                logical_index.write(out)?;
+                value_type.write(out)
+            }
+        }
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(match input.reader.read_u8()? {
+                0 => Self::ExactValue {
+                    member: AssociatedMemberV1::read(input)?,
+                    value_type: ArtifactTypeId::read(input)?,
+                },
+                1 => Self::StaticInvoke {
+                    member: AssociatedMemberV1::read(input)?,
+                    target: InvocationTargetV1::read(input)?,
+                    result_type: ArtifactTypeId::read(input)?,
+                    argument_mapping: Option::<Vec<u32>>::read(input)?,
+                },
+                2 => Self::VariantSlotRead {
+                    variant: StableVariantRef::read(input)?,
+                    index: u32::read(input)?,
+                    value_type: ArtifactTypeId::read(input)?,
+                },
+                3 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V47) => Self::DataExpansionField {
+                    logical_index: u32::read(input)?,
+                    value_type: ArtifactTypeId::read(input)?,
+                },
+                _ => return Err(crate::CodecError::CorruptedData("invalid CallableAssociatedResolutionKindV1 tag for semantic-world schema".into()).into()),
+            })
+        })
+    }
+}
+
+fn closed_pack_field_is_valid(
+    owner: &StableDeclarationRef,
+    family: Option<&AssociatedFamilyIdentityV1>,
+    owner_form: &crate::semantic::type_store::TypeV1,
+    logical_index: u32,
+    value_type: ArtifactTypeId,
+) -> bool {
+    use crate::semantic::type_store::{TupleRemainderV1, TypeV1};
+    let project_is_universe = matches!(&owner.module.project, StableProjectRef::Builtin { namespace, version }
+        if namespace.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.namespace
+            && version.as_ref() == telos_common::identity::BUILTIN_UNIVERSE.version);
+    let TypeV1::Pack { pack } = owner_form else { return false };
+    project_is_universe
+        && owner.module.path.iter().map(AsRef::as_ref).eq(["pack"])
+        && owner.path.iter().map(AsRef::as_ref).eq(["Pack"])
+        && family.is_none()
+        && matches!(pack.positionals, TupleRemainderV1::None)
+        && matches!(pack.labeled, TupleRemainderV1::None)
+        && pack
+            .elements
+            .get(logical_index as usize)
+            .is_some_and(|element| element.label.is_some() && element.ty == value_type)
+}
 
 tagged!(CallableFamilyMemberKindV1 {
     0 => Value,
@@ -3513,6 +3611,24 @@ impl SemanticWorldValidationView<'_> {
                         }
                         self.validate_denotation_type(*value_type)?;
                     }
+                    CallableAssociatedResolutionKindV1::DataExpansionField { logical_index, value_type } => {
+                        let form = self
+                            .type_graph
+                            .types
+                            .get(resolution.owner_form.0 as usize)
+                            .ok_or_else(|| invalid("Pack field owner type is unavailable"))?;
+                        if !closed_pack_field_is_valid(&resolution.lookup_owner, resolution.family.as_ref(), &form.form, *logical_index, *value_type) {
+                            return Err(invalid("data expansion field lacks closed labeled Pack authority"));
+                        }
+                        if !analysis
+                            .expressions
+                            .get(resolution.expression as usize)
+                            .is_some_and(|expression| matches!(expression.knowledge, TypeKnowledgeV1::Known { ty, .. } if ty == *value_type))
+                        {
+                            return Err(invalid("Pack field projection disagrees with expression type authority"));
+                        }
+                        self.validate_denotation_type(*value_type)?;
+                    }
                     CallableAssociatedResolutionKindV1::StaticInvoke {
                         member,
                         target,
@@ -4736,7 +4852,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V44: u32 = 44;
 pub const SEMANTIC_WORLD_SCHEMA_V45: u32 = 45;
 /// Scoped conformance obligations on callable local proof constraints.
 pub const SEMANTIC_WORLD_SCHEMA_V46: u32 = 46;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V46;
+/// Closed labeled Pack field projections in callable analyses.
+pub const SEMANTIC_WORLD_SCHEMA_V47: u32 = 47;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V47;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -8088,7 +8206,9 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                         CallableAssociatedResolutionKindV1::StaticInvoke { argument_mapping, .. } => {
                             total.checked_add(argument_mapping.as_ref().map_or(0, Vec::len))
                         }
-                        CallableAssociatedResolutionKindV1::ExactValue { .. } | CallableAssociatedResolutionKindV1::VariantSlotRead { .. } => Some(total),
+                        CallableAssociatedResolutionKindV1::ExactValue { .. }
+                        | CallableAssociatedResolutionKindV1::VariantSlotRead { .. }
+                        | CallableAssociatedResolutionKindV1::DataExpansionField { .. } => Some(total),
                     })
             })
             .and_then(|total| {
@@ -8640,6 +8760,84 @@ fn is_record_row_kind(kind: &crate::semantic::type_store::KindV1) -> bool {
         kind,
         crate::semantic::type_store::KindV1::RecordRow | crate::semantic::type_store::KindV1::Row { .. }
     )
+}
+
+#[cfg(test)]
+mod pack_field_wire_tests {
+    use super::*;
+    use crate::semantic::type_store::{TupleElementV1, TupleRemainderV1, TupleV1, TypeV1};
+
+    #[test]
+    fn pack_field_tag_requires_v47() {
+        let row = CallableAssociatedResolutionKindV1::DataExpansionField {
+            logical_index: 2,
+            value_type: ArtifactTypeId(5),
+        };
+        let mut writer = BinaryWriter::new();
+        row.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        for schema in [SEMANTIC_WORLD_SCHEMA_V46, SEMANTIC_WORLD_SCHEMA_V47] {
+            let mut allocations = AllocationBudget::new(1024);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut allocations,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let result = CallableAssociatedResolutionKindV1::read(&mut input);
+            if schema == SEMANTIC_WORLD_SCHEMA_V46 {
+                assert!(result.is_err());
+            } else {
+                assert_eq!(result.unwrap(), row);
+            }
+        }
+    }
+
+    #[test]
+    fn pack_field_authority_rejects_malformed_rows() {
+        let owner = StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
+                    version: telos_common::identity::BUILTIN_UNIVERSE.version.into(),
+                },
+                path: Box::new(["pack".into()]),
+            },
+            path: Box::new(["Pack".into()]),
+        };
+        let mut pack = TupleV1 {
+            elements: vec![TupleElementV1 {
+                label: Some("label".into()),
+                ty: ArtifactTypeId(2),
+            }],
+            positionals: TupleRemainderV1::None,
+            labeled: TupleRemainderV1::None,
+        };
+        let valid = |owner: &StableDeclarationRef, family, pack: &TupleV1, index, ty| {
+            closed_pack_field_is_valid(owner, family, &TypeV1::Pack { pack: pack.clone() }, index, ty)
+        };
+        assert!(valid(&owner, None, &pack, 0, ArtifactTypeId(2)));
+        assert!(!valid(&owner, None, &pack, 1, ArtifactTypeId(2)));
+        assert!(!valid(&owner, None, &pack, 0, ArtifactTypeId(3)));
+        let mut wrong_owner = owner.clone();
+        wrong_owner.module.path = Box::new(["other".into()]);
+        assert!(!valid(&wrong_owner, None, &pack, 0, ArtifactTypeId(2)));
+        let family = AssociatedFamilyIdentityV1 {
+            owner: owner.clone(),
+            selector: TypeMemberSelectorV1::Subscript,
+        };
+        assert!(!valid(&owner, Some(&family), &pack, 0, ArtifactTypeId(2)));
+        pack.elements[0].label = None;
+        assert!(!valid(&owner, None, &pack, 0, ArtifactTypeId(2)));
+        pack.elements[0].label = Some("label".into());
+        pack.positionals = TupleRemainderV1::Unconstrained;
+        assert!(!valid(&owner, None, &pack, 0, ArtifactTypeId(2)));
+        pack.positionals = TupleRemainderV1::None;
+        pack.labeled = TupleRemainderV1::Unconstrained;
+        assert!(!valid(&owner, None, &pack, 0, ArtifactTypeId(2)));
+    }
 }
 
 #[cfg(test)]

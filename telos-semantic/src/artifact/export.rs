@@ -3149,6 +3149,19 @@ fn export_callable_analysis_record(
                     value_type: types.ty(*value_type)?,
                 }
             }
+            crate::checker::associated::AssociatedResolutionKind::DataExpansionField { logical_index, value_type } => {
+                let valid = match store.get(resolution.owner_form) {
+                    crate::types::store::TypeData::Pack(pack) => pack.is_closed()
+                        && pack.elements.get(*logical_index as usize).is_some_and(|element| element.label.is_some() && element.ty == *value_type),
+                    _ => false,
+                };
+                if !valid || resolution.family.is_some() || resolution.lookup_owner.module.project != telos_modules::ProjectIdentity::Universe
+                    || resolution.lookup_owner.name.as_ref() != "Pack"
+                {
+                    return Err(referential("data expansion field is outside the closed labeled Pack portable profile"));
+                }
+                wire::CallableAssociatedResolutionKindV1::DataExpansionField { logical_index: *logical_index, value_type: types.ty(*value_type)? }
+            }
             crate::checker::associated::AssociatedResolutionKind::StaticInvoke {
                 member,
                 target,

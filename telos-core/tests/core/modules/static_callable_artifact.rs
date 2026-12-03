@@ -1022,6 +1022,51 @@ System.print(runtime.visible)
 }
 
 #[test]
+fn labeled_pack_field_executes_from_source_denied_package() {
+    use telos_compiler_artifact::semantic::world::CallableAssociatedResolutionKindV1;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "packfield",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+fn currency() -> String {
+    let arguments = Pack(7, currency: "USD")
+    arguments.currency
+}
+System.print(currency())
+"#,
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build package with labeled Pack projection");
+    let world = semantic_world(&artifact.bytes, &limits);
+    assert!(
+        world
+            .callable_analyses
+            .iter()
+            .flat_map(|analysis| &analysis.associated_resolutions)
+            .any(|resolution| { matches!(resolution.kind, CallableAssociatedResolutionKindV1::DataExpansionField { logical_index: 1, .. }) }),
+        "portable callable analysis must retain the labeled slot"
+    );
+    std::fs::remove_dir_all(provider.join("src")).expect("deny package sources");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load package without sources");
+    let mut vm = universe.new_vm().expect("canonical Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute source-denied Pack projection");
+    assert_eq!(captured.bytes(), b"USD\n");
+}
+
+#[test]
 fn nominal_product_patterns_execute_from_source_denied_provider() {
     use telos_compiler_artifact::semantic::world::CallablePatternV1;
     let limits = ValidationLimits::default();

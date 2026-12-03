@@ -6021,6 +6021,10 @@ pub(super) fn import_callable_resolution_authority(
                 field: crate::identity::VariantFieldId::new(import_stable_variant_with_allocation_budget(variant, importer.allocations)?, *index),
                 value_type: relocation.ty(*value_type)?,
             },
+            wire::CallableAssociatedResolutionKindV1::DataExpansionField { logical_index, value_type } => AssociatedResolutionKind::DataExpansionField {
+                logical_index: *logical_index,
+                value_type: relocation.ty(*value_type)?,
+            },
             wire::CallableAssociatedResolutionKindV1::StaticInvoke {
                 member,
                 target,

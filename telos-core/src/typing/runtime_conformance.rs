@@ -41,6 +41,23 @@ use crate::vm::VM;
 
 struct UnlimitedSpecializationControl;
 
+/// Prefer the exact callable definition over a pool snapshot that only carries
+/// its public signature. The metadata-only path remains available when no
+/// installed snapshot contains either product.
+fn callable_semantic_snapshot<'a>(
+    registry: &'a RuntimeTypingRegistry,
+    pool: crate::typing::handle::MetadataPoolId,
+    callable: Option<&CallableId>,
+) -> Option<&'a std::sync::Arc<SemanticSnapshot>> {
+    let callable = callable?;
+    let preferred = registry.snapshot_for_pool(pool);
+    preferred
+        .filter(|s| s.callable_definitions.contains_key(callable))
+        .or_else(|| registry.semantic_snapshots().find(|s| s.callable_definitions.contains_key(callable)))
+        .or_else(|| preferred.filter(|s| s.callable_signatures.get(callable).is_some()))
+        .or_else(|| registry.semantic_snapshots().find(|s| s.callable_signatures.get(callable).is_some()))
+}
+
 impl SpecializationControl for UnlimitedSpecializationControl {
     fn is_cancelled(&self) -> bool {
         false
@@ -329,24 +346,8 @@ pub(crate) fn specialize_callable_ref_environment(
             _ => None,
         };
 
-        // The selected callable's metadata pool is the primary semantic
-        // authority. Falling back to an arbitrary installed snapshot first can
-        // pair a synthetic/package receiver with (for example) the Universe
-        // snapshot: declaration specialization may still succeed through
-        // durable metadata, but callable-owned inherent-body context is then
-        // absent and covering impl parameters never receive their bindings.
         let callable_identity = RuntimeTypes::callable_identity(&vm.typing_registry, &record.callable);
-        let snapshot_opt = vm.typing_registry.snapshot_for_pool(pool).cloned().or_else(|| {
-            callable_identity.as_ref().and_then(|callable| {
-                vm.typing_registry
-                    .semantic_snapshots()
-                    .find(|snapshot| {
-                        snapshot.callable_definitions.contains_key(callable)
-                            || snapshot.callable_signatures.get(callable).is_some()
-                    })
-                    .cloned()
-            })
-        });
+        let snapshot_opt = callable_semantic_snapshot(&vm.typing_registry, pool, callable_identity.as_ref()).cloned();
 
         let artifact_authority = vm.typing_registry.artifact_receiver_authority();
         let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
@@ -362,7 +363,7 @@ pub(crate) fn specialize_callable_ref_environment(
             };
             if let Some(owner) = owner_decl_ref.as_ref() {
                 adapter
-                    .intern_declaration_parameters(owner)
+                    .intern_declaration_parameters(owner, snapshot_opt.as_deref())
                     .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: owner generic parameter metadata is unavailable")))?;
             }
             // Snapshot hierarchy and store are one retained semantic world.
@@ -473,11 +474,32 @@ pub(crate) fn specialize_callable_ref_environment(
                             Some(authority) => authority.snapshot_for_module(callable_id.module()),
                             None => snapshot_opt.as_deref(),
                         }
+                        && let Some(definition) = snapshot.callable_definitions.get(callable_id)
+                        && matches!(definition.origin, CallableDefinitionOrigin::InherentImpl(_))
+                        && definition.inherent_body_context.is_none()
+                    {
+                        return Err(RuntimeError::Internal(format!("{context_label}: inherent callable body context is unavailable")).into());
+                    }
+                    if let Some(callable_id) = callable_id.as_ref()
+                        && let Some(snapshot) = match artifact_authority {
+                            Some(authority) => authority.snapshot_for_module(callable_id.module()),
+                            None => snapshot_opt.as_deref(),
+                        }
                         && let Some(def) = snapshot.callable_definitions.get(callable_id)
                         && let Some(ctx) = &def.inherent_body_context
                     {
                         if let Some(covering) = &ctx.covering {
                             for (&impl_param, &decl_param) in &covering.impl_to_decl {
+                                let declaration_parameter = adapter.store.type_parameter(decl_param);
+                                let published = snapshot.declarations.generic_signature(&target_decl_id)
+                                    .and_then(|signature| signature.parameters.get(declaration_parameter.index as usize))
+                                    .copied();
+                                if declaration_parameter.owner != TypeParameterOwner::Declaration(target_decl_id.clone())
+                                    || published != Some(decl_param)
+                                    || adapter.store.find_type_parameter_id(&declaration_parameter.owner, declaration_parameter.index) != Some(decl_param)
+                                {
+                                    return Err(RuntimeError::Internal(format!("{context_label}: covering impl declaration parameter disagrees with snapshot authority")).into());
+                                }
                                 if let Some(&bound) = type_id_bindings.get(&decl_param) {
                                     type_id_bindings.insert(impl_param, bound);
                                 }
@@ -729,17 +751,7 @@ pub(crate) fn resolve_runtime_conformance_environment(
     };
 
     let callable_identity = RuntimeTypes::callable_identity(&vm.typing_registry, &stable_callable);
-    let snapshot_opt = vm.typing_registry.snapshot_for_pool(callable_ref.pool).cloned().or_else(|| {
-        callable_identity.as_ref().and_then(|callable| {
-            vm.typing_registry
-                .semantic_snapshots()
-                .find(|snapshot| {
-                    snapshot.callable_definitions.contains_key(callable)
-                        || snapshot.callable_signatures.get(callable).is_some()
-                })
-                .cloned()
-        })
-    });
+    let snapshot_opt = callable_semantic_snapshot(&vm.typing_registry, callable_ref.pool, callable_identity.as_ref()).cloned();
 
     let receiver_evidence_id = receiver
         .and_then(|val| vm.unwrap_existential(val).as_obj())
@@ -1203,11 +1215,7 @@ fn monomorphic_declaration_owner_needs_runtime_specialization(
     let Some(callable) = stable_callable_id_without_type_adapter(vm, &record.callable) else {
         return true;
     };
-    let snapshot = vm.typing_registry.snapshot_for_pool(pool).or_else(|| {
-        vm.typing_registry
-            .semantic_snapshots()
-            .find(|snapshot| snapshot.callable_signatures.get(&callable).is_some())
-    });
+    let snapshot = callable_semantic_snapshot(&vm.typing_registry, pool, Some(&callable));
     snapshot
         .and_then(|snapshot| snapshot.callable_definitions.get(&callable))
         .and_then(|definition| definition.inherent_body_context.as_ref())
@@ -1247,16 +1255,7 @@ pub(crate) fn method_requires_runtime_environment(vm: &VM, receiver: Value, leaf
                 }
             }
             let callable_identity = stable_callable_id_without_type_adapter(vm, &record.callable);
-            if let Some(snapshot) = vm.typing_registry.snapshot_for_pool(callable_ref.pool).or_else(|| {
-                callable_identity.as_ref().and_then(|callable| {
-                    vm.typing_registry
-                        .semantic_snapshots()
-                        .find(|snapshot| {
-                            snapshot.callable_definitions.contains_key(callable)
-                                || snapshot.callable_signatures.get(callable).is_some()
-                        })
-                })
-            }) {
+            if let Some(snapshot) = callable_semantic_snapshot(&vm.typing_registry, callable_ref.pool, callable_identity.as_ref()) {
                 // Only an identity lookup is needed here. Constructing a full
                 // runtime type adapter interns metadata for every installed
                 // package, turning ordinary method calls into whole-world work.
