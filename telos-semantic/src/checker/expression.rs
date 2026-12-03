@@ -6824,7 +6824,13 @@ fn case_ordering_requirement(
     if right.local_type.as_ref() != Some(&LocalType::Rigid(*rigid)) {
         return None;
     }
-    let bool_type = ctx.core_type(&ctx.core_ids.bool_.clone())?;
+    let result_type = match op {
+        BinaryOp::Compare => ctx.core_type(&ctx.core_ids.ordering.clone())?,
+        BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual => {
+            ctx.core_type(&ctx.core_ids.bool_.clone())?
+        }
+        _ => return None,
+    };
     let active = ctx.active_case_witness.as_ref()?;
     if active.closure_depth != ctx.closure_capture_depth() {
         return None;
@@ -6867,7 +6873,7 @@ fn case_ordering_requirement(
             Some(TypeTerm::SelfType(term)) => term.owner == requirement.owner,
             _ => false,
         };
-        if signature.generics.is_some() || !same_subject || signature.declared_return.canonical_type() != Some(bool_type) {
+        if signature.generics.is_some() || !same_subject || signature.declared_return.canonical_type() != Some(result_type) {
             continue;
         }
         if selected.is_some() {
@@ -6883,7 +6889,7 @@ fn case_ordering_requirement(
             trait_declaration: trait_ref.declaration.clone(),
         });
     }
-    selected.map(|selection| (selection, bool_type))
+    selected.map(|selection| (selection, result_type))
 }
 
 #[inline(never)]
@@ -7444,7 +7450,10 @@ fn synthesize_binding_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binary
 }
 
 fn is_case_ordering_operator(op: &BinaryOp) -> bool {
-    matches!(op, BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual)
+    matches!(
+        op,
+        BinaryOp::Compare | BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual
+    )
 }
 
 fn analyze_binary_operand(
