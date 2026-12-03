@@ -812,6 +812,10 @@ fn portable_type_recipe_key(
                         append_recipe_key_debug(&mut key, tail);
                     }
                     PortableStaticTypeArgumentV1::DynamicType => key.push(2),
+                    PortableStaticTypeArgumentV1::ValueParameter { parameter } => {
+                        key.push(3);
+                        append_recipe_key_debug(&mut key, parameter);
+                    }
                 }
             }
         }
@@ -910,7 +914,7 @@ fn rewrite_type_recipe_refs(
                             remap_type_recipe_id(&mut field.ty, remap)?;
                         }
                     }
-                    PortableStaticTypeArgumentV1::DynamicType => {}
+                    PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } => {}
                 }
             }
         }
@@ -1593,6 +1597,26 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
+    fn metadata_static_value_parameter(
+        &self,
+        pool: crate::typing::handle::MetadataPoolId,
+        node: telos_type_meta::static_value::StaticValueNodeId,
+    ) -> Option<telos_type_meta::generic::StableTypeParameterRef> {
+        use telos_type_meta::static_value::StaticValueNode;
+        use telos_type_meta::type_node::TypeNode;
+
+        let loaded = self.vm.typing_registry.get_pool(pool)?;
+        let value = &loaded.bundle.static_values.get(node.0 as usize)?.node;
+        let ty = match value {
+            StaticValueNode::StaticTerm(ty) | StaticValueNode::Type(ty) => *ty,
+            _ => return None,
+        };
+        match &loaded.bundle.types.get(ty.0 as usize)?.form {
+            TypeNode::Parameter(parameter) => Some(parameter.clone()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn runtime_type_recipe(&mut self, recipe: RuntimeTypeRecipe) -> ProjectionResult<PortableRuntimeTypeRecipeV1> {
         Ok(match recipe {
             RuntimeTypeRecipe::Closed(ty) => PortableRuntimeTypeRecipeV1::Closed {
@@ -1680,11 +1704,14 @@ impl SemanticPoolProjector<'_> {
                                         );
                                     }
                                     telos_type_meta::type_node::StaticArgumentRef::DynamicType => PortableStaticTypeArgumentV1::DynamicType,
-                                    telos_type_meta::type_node::StaticArgumentRef::Value(_) => {
-                                        return fail(
-                                            "type_recipes",
-                                            "generic runtime template contains a static value argument that the executable recipe cannot represent",
-                                        );
+                                    telos_type_meta::type_node::StaticArgumentRef::Value(value) => {
+                                        let parameter = self.metadata_static_value_parameter(pool, *value).ok_or_else(|| SemanticProjectionError {
+                                            family: "type_recipes",
+                                            reason: "generic runtime template contains a non-parameter static value argument that the executable recipe cannot represent".into(),
+                                        })?;
+                                        PortableStaticTypeArgumentV1::ValueParameter {
+                                            parameter: portable_type_parameter(&parameter),
+                                        }
                                     }
                                 })
                             })
@@ -1791,6 +1818,12 @@ impl SemanticPoolProjector<'_> {
                                 crate::typing::overlay::RuntimeStaticArgument::DynamicType => {
                                     all_terms = false;
                                     portable_args.push(PortableStaticTypeArgumentV1::DynamicType);
+                                }
+                                crate::typing::overlay::RuntimeStaticArgument::ValueParameter(parameter) => {
+                                    all_terms = false;
+                                    portable_args.push(PortableStaticTypeArgumentV1::ValueParameter {
+                                        parameter: portable_type_parameter(parameter),
+                                    });
                                 }
                                 crate::typing::overlay::RuntimeStaticArgument::Value { .. } => {
                                     return fail(

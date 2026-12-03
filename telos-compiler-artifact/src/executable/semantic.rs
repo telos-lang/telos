@@ -88,6 +88,7 @@ tagged!(PortableStaticTypeArgumentV1 {
     0 => Term { ty: PortableTypeRecipeId },
     1 => RecordRow { fields: Vec<PortableRecordTypeFieldV1>, tail: Option<PortableTypeParameterRefV1> },
     2 => DynamicType,
+    3 => ValueParameter { parameter: PortableTypeParameterRefV1 },
 });
 
 tagged!(PortableRuntimeTypeRecipeV1 {

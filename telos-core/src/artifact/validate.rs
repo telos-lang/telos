@@ -7225,7 +7225,7 @@ fn validate_executable_attribute_section(
                                 check_type_id(&field.ty, "attribute semantic_pool.type_recipes", row)?;
                             }
                         }
-                        PortableStaticTypeArgumentV1::DynamicType => {}
+                        PortableStaticTypeArgumentV1::DynamicType | PortableStaticTypeArgumentV1::ValueParameter { .. } => {}
                     }
                 }
             }

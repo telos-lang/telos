@@ -956,6 +956,9 @@ impl<'a> SemanticPoolRelocator<'a> {
                 tail: tail.as_ref().map(type_parameter).transpose()?,
             }),
             portable::PortableStaticTypeArgumentV1::DynamicType => RuntimeStaticArgument::DynamicType,
+            portable::PortableStaticTypeArgumentV1::ValueParameter { parameter } => {
+                RuntimeStaticArgument::ValueParameter(type_parameter(&parameter)?)
+            }
         })
     }
 
