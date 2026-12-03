@@ -1994,30 +1994,56 @@ fn opened_nominal_argument_result(
 ) -> Option<crate::types::rigid::LocalType> {
     use crate::types::rigid::LocalType;
     use crate::types::store::TypeData;
-    let [argument] = arguments else { return None };
-    let [formal_parameter] = signature.parameters.as_slice() else { return None };
-    let [(actual, LocalType::Applied { origin: local_origin, arguments: local_arguments })] = local_types else { return None };
-    let [LocalType::Rigid(rigid)] = local_arguments.as_ref() else { return None };
-    if matches!(argument, ApplicationArgument::Expansion { .. }) || formal_parameter.is_rest() {
+
+    // Expansion/rest matching does not retain a one-to-one formal carrier, so
+    // only transport a local rigid through ordinary fixed arguments.
+    if arguments.iter().any(|argument| matches!(argument, ApplicationArgument::Expansion { .. })) {
         return None;
     }
+
     let TypeData::Parameter(binder) = ctx.store.get(signature.return_type.ty()?) else { return None };
     if !signature.generics.as_ref()?.parameters.contains(binder) {
         return None;
     }
-    let TypeData::Applied { origin: formal_origin, arguments: formal_arguments } = ctx.store.get(formal_parameter.ty.ty()?) else { return None };
-    let TypeData::Applied { origin: actual_origin, .. } = ctx.store.get(*actual) else { return None };
-    if formal_origin != actual_origin || local_origin.as_ref() != &LocalType::Canonical(*formal_origin) {
-        return None;
+
+    // A result binder may be carried by one invariant nominal parameter even
+    // when the callable has additional unrelated parameters, e.g.
+    // `evaluate<T>(OrderExpr<T>, on: Order) -> T`. The old unary-only shape
+    // discarded the opened GADT rigid at exactly these calls.
+    let mut opened = None;
+    for formal_parameter in &signature.parameters {
+        if formal_parameter.is_rest() {
+            continue;
+        }
+        let Some(formal_ty) = formal_parameter.ty.ty() else { continue };
+        let TypeData::Applied { origin: formal_origin, arguments: formal_arguments } = ctx.store.get(formal_ty) else { continue };
+        let [formal] = formal_arguments.as_ref() else { continue };
+        if !matches!(formal.as_type_id(), Some(formal) if matches!(ctx.store.get(formal), TypeData::Parameter(parameter) if parameter == binder)) {
+            continue;
+        }
+
+        let TypeData::Nominal { declaration } = ctx.store.get(*formal_origin) else { continue };
+        let [coordinate] = ctx.declarations.generic_signature(declaration)?.parameters.as_ref() else { continue };
+        if ctx.store.type_parameter(*coordinate).variance != crate::types::variance::Variance::Invariant {
+            continue;
+        }
+
+        for (actual, local_type) in local_types {
+            let LocalType::Applied { origin: local_origin, arguments: local_arguments } = local_type else { continue };
+            let [LocalType::Rigid(rigid)] = local_arguments.as_ref() else { continue };
+            let TypeData::Applied { origin: actual_origin, .. } = ctx.store.get(*actual) else { continue };
+            if actual_origin != formal_origin || local_origin.as_ref() != &LocalType::Canonical(*formal_origin) {
+                continue;
+            }
+            match opened {
+                Some(existing) if existing != *rigid => return None,
+                Some(_) => {}
+                None => opened = Some(*rigid),
+            }
+        }
     }
-    let TypeData::Nominal { declaration } = ctx.store.get(*formal_origin) else { return None };
-    let [coordinate] = ctx.declarations.generic_signature(declaration)?.parameters.as_ref() else { return None };
-    if ctx.store.type_parameter(*coordinate).variance != crate::types::variance::Variance::Invariant {
-        return None;
-    }
-    let [formal] = formal_arguments.as_ref() else { return None };
-    matches!(ctx.store.get(formal.as_type_id()?), TypeData::Parameter(parameter) if parameter == binder)
-        .then_some(LocalType::Rigid(*rigid))
+
+    opened.map(LocalType::Rigid)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
