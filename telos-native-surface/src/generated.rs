@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 561usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 562usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -1361,6 +1361,57 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         kind: NativeMemberKind::Getter,
         abi: PrimitiveAbi::Value,
         return_shape: NativeReturnShape::Instance("MethodTable"),
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Behavior,
+                side: NativeDispatch::Instance,
+                selector: "frozenFamily(_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Known(&[::telos_native_meta::NativeEffect::Reflection]),
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Captures an immutable exact-selector method-family snapshot.\n\n The snapshot is deliberately represented by the existing `MethodFamilyObject`:\n it retains frozen method bindings and therefore never reacquires behavior\n after publication changes.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Shape,
+        return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
@@ -9441,7 +9492,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Known(&[::telos_native_meta::NativeEffect::Reflection]),
             flow: ::telos_native_meta::ReturnFlowSpec::Value,
             termination: TerminationSpec::Unknown,
             since: None,
