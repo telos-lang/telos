@@ -1,5 +1,3 @@
-@!documentation("Descriptor-only discovery of ATTR001 command registrations.")
-
 from universe.attribute import PublishedRegistration, RegistrationTargetIdentity
 from universe.collection.indexed_dict import IndexedDict
 from universe.module import Module
@@ -40,9 +38,9 @@ class CommandCatalog {
   _descriptors: List<CommandDescriptor>
   _byName: IndexedDict<String, CommandDescriptor>
 
-  Self.discover(_ module: Module) -> CommandCatalog {
+  Self.discover(_ mod: Module) -> CommandCatalog {
     let registrations =
-      module.attributeRegistrations<CommandKey, CommandMetadata>()
+      mod.attributeRegistrations<CommandKey, CommandMetadata>()
     let descriptors = List<CommandDescriptor>()
 
     for registration in collectRegistrations(registrations) {

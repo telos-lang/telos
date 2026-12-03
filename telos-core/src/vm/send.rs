@@ -1130,6 +1130,21 @@ impl VM {
                     .map_err(crate::error::VmDriveError::classify)?;
                 }
             }
+        } else {
+            let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
+            let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
+            let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
+            if (is_checked_site || is_source_closure) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
+                let receiver_ty = crate::typing::runtime_conformance::value_receiver_runtime_type(self, receiver);
+                let supplement = crate::typing::runtime_conformance::specialize_callable_environment(
+                    self, leaf, Some(receiver_ty), &[], false, "method activation",
+                ).map_err(crate::error::VmDriveError::classify)?;
+                let projected = self.runtime_type_environments.get(type_environment)
+                    .ok_or_else(|| RuntimeError::Internal("method activation: projected type environment is unavailable".into()))?;
+                let merged = projected.merge_checked(&supplement.type_env)
+                    .ok_or_else(|| RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()))?;
+                type_environment = self.runtime_type_environments.intern(merged);
+            }
         }
         if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. })) {
             self.check_checked_entry_arguments(method, selector, receiver_idx, arity, type_environment)?;

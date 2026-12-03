@@ -50,7 +50,7 @@ export fn constantDecoder<T>(_ value: T) -> Decoder<T> {
   Decoder<T>(|_| { Result::Ok(value) })
 }
 
-export fn decode2<A, B, R>(_ a: Decoder<A>, _ b: Decoder<B>, using combine: (A, B) -> R) -> Decoder<R> {
+export fn decode<A, B, R>(_ a: Decoder<A>, _ b: Decoder<B>, using combine: (A, B) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
     let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
     let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
@@ -58,7 +58,7 @@ export fn decode2<A, B, R>(_ a: Decoder<A>, _ b: Decoder<B>, using combine: (A, 
   })
 }
 
-export fn decode3<A, B, C, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, using combine: (A, B, C) -> R) -> Decoder<R> {
+export fn decode<A, B, C, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, using combine: (A, B, C) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
     let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
     let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
@@ -67,7 +67,7 @@ export fn decode3<A, B, C, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>,
   })
 }
 
-export fn decode4<A, B, C, D, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>, using combine: (A, B, C, D) -> R) -> Decoder<R> {
+export fn decode<A, B, C, D, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>, using combine: (A, B, C, D) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
     let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
     let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
@@ -77,7 +77,7 @@ export fn decode4<A, B, C, D, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<
   })
 }
 
-export fn decode5<A, B, C, D, E, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>, _ e: Decoder<E>, using combine: (A, B, C, D, E) -> R) -> Decoder<R> {
+export fn decode<A, B, C, D, E, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>, _ e: Decoder<E>, using combine: (A, B, C, D, E) -> R) -> Decoder<R> {
   Decoder<R>(|matches| {
     let av = match a.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
     let bv = match b.run(matches) { Result::Ok(value) => value Result::Error(error) => return Result::Error(error) }
@@ -88,7 +88,7 @@ export fn decode5<A, B, C, D, E, R>(_ a: Decoder<A>, _ b: Decoder<B>, _ c: Decod
   })
 }
 
-export fn decode6<A, B, C, D, E, F, R>(
+export fn decode<A, B, C, D, E, F, R>(
   _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>,
   _ d: Decoder<D>, _ e: Decoder<E>, _ f: Decoder<F>,
   using combine: (A, B, C, D, E, F) -> R,
@@ -104,7 +104,7 @@ export fn decode6<A, B, C, D, E, F, R>(
   })
 }
 
-export fn decode7<A, B, C, D, E, F, G, R>(
+export fn decode<A, B, C, D, E, F, G, R>(
   _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>,
   _ d: Decoder<D>, _ e: Decoder<E>, _ f: Decoder<F>, _ g: Decoder<G>,
   using combine: (A, B, C, D, E, F, G) -> R,
@@ -121,7 +121,7 @@ export fn decode7<A, B, C, D, E, F, G, R>(
   })
 }
 
-export fn decode8<A, B, C, D, E, F, G, H, R>(
+export fn decode<A, B, C, D, E, F, G, H, R>(
   _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>,
   _ e: Decoder<E>, _ f: Decoder<F>, _ g: Decoder<G>, _ h: Decoder<H>,
   using combine: (A, B, C, D, E, F, G, H) -> R,

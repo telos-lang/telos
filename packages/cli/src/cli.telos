@@ -6,7 +6,7 @@ from .decoder import Decoder
 from .error import CliError
 from .help import renderHelp
 from .schema import CliSchema, CommandSpec, OptionSpec, PositionalSpec
-from .scanner import ScanResult, SpecialRequest, scan
+from .scanner import ScanResult, SpecialRequest, scan()
 
 data CliOutcome<T> {
   Value(_ value: T)

@@ -120,6 +120,22 @@ impl RuntimeTypeEnvironment {
         self.bindings.is_empty() && self.value_bindings.is_empty() && self.self_type.is_none()
     }
 
+    pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+        let mut merged = self.clone();
+        for (parameter, value) in &supplement.bindings {
+            merged = merged.with_binding_checked(parameter.clone(), *value)?;
+        }
+        for (parameter, value) in &supplement.value_bindings {
+            merged = merged.with_value_binding_checked(parameter.clone(), *value)?;
+        }
+        merged.self_type = match (merged.self_type, supplement.self_type) {
+            (Some(left), Some(right)) if left != right => return None,
+            (Some(value), _) | (_, Some(value)) => Some(value),
+            (None, None) => None,
+        };
+        Some(merged)
+    }
+
     /// Adds one late ground binding without overwriting compiler-projected
     /// environment authority.
     ///
@@ -2531,6 +2547,27 @@ mod tests {
         assert_eq!(value_env.with_value_binding_checked(parameter.clone(), value), Some(value_env.clone()));
         let other = RuntimeStaticValueRef { pool: MetadataPoolId(2), node: StaticValueNodeId(4) };
         assert!(value_env.with_value_binding_checked(parameter, other).is_none());
+    }
+
+    #[test]
+    fn runtime_environment_merge_preserves_and_checks_all_coordinates() {
+        let (_, parameter, other) = row_test_bundle();
+        let ty = RuntimeTypeRef::Overlay(crate::typing::handle::RuntimeOverlayTypeId(1));
+        let different_ty = RuntimeTypeRef::Overlay(crate::typing::handle::RuntimeOverlayTypeId(2));
+        let value = RuntimeStaticValueRef { pool: MetadataPoolId(2), node: StaticValueNodeId(3) };
+        let different_value = RuntimeStaticValueRef { pool: MetadataPoolId(2), node: StaticValueNodeId(4) };
+        let projected = RuntimeTypeEnvironment::new_with_values(vec![], vec![(parameter.clone(), value)]).unwrap();
+        let supplement = RuntimeTypeEnvironment::new_with_values(vec![], vec![(other.clone(), value)]).unwrap().with_self_type(Some(ty));
+        let merged = projected.merge_checked(&supplement).unwrap();
+        assert_eq!(merged.get_value(&parameter), Some(value));
+        assert_eq!(merged.get_value(&other), Some(value));
+        assert_eq!(merged.self_type, Some(ty));
+        assert_eq!(merged.merge_checked(&merged), Some(merged.clone()));
+        assert!(merged.merge_checked(&RuntimeTypeEnvironment::new(vec![(parameter.clone(), ty)])).is_none());
+        assert!(merged.merge_checked(&RuntimeTypeEnvironment::new_with_values(vec![], vec![(parameter, different_value)]).unwrap()).is_none());
+        assert!(merged.merge_checked(&RuntimeTypeEnvironment::new(vec![]).with_self_type(Some(different_ty))).is_none());
+        let typed = RuntimeTypeEnvironment::new(vec![(other.clone(), ty)]);
+        assert!(typed.merge_checked(&RuntimeTypeEnvironment::new(vec![(other, different_ty)])).is_none());
     }
 
     #[test]
