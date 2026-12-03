@@ -38,6 +38,49 @@ fn assert_variant_name(vm: &VM, value: Value, name: &str) {
 }
 
 #[test]
+fn exact_variant_descriptor_is_distinct_from_its_sum() {
+    let (result, _) = eval_source(
+        r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.reflect.structural import StructuralObservation
+
+data Offering {
+  Physical(_ value: Int)
+  Digital
+}
+let root = TypeDescriptor.reflect<Offering>()
+let exact = TypeDescriptor(of: Offering::Physical(7))
+let different = exact != root
+let is_variant = match exact {
+  TypeDescriptor::Variant(_, _) => true
+  _ => false
+}
+let exact_is_variant = match exact {
+  TypeDescriptor::Variant(sum, _) => sum == root
+  _ => false
+}
+let root_is_sum = match root.structural(viewedFrom: __module__) {
+  StructuralObservation::Sum(_, _) => true
+  _ => false
+}
+let exact_is_product = match exact.structural(viewedFrom: __module__) {
+  StructuralObservation::Product(_, _) => true
+  _ => false
+}
+let mut res = 0
+if different { res = res + 1 }
+if exact_is_variant { res = res + 2 }
+if root_is_sum { res = res + 4 }
+if exact_is_product { res = res + 8 }
+if is_variant { res = res + 16 }
+"#,
+        "res",
+    )
+    .expect("exact-case reflection succeeds");
+    assert_eq!(result, Value::int(31), "descriptor distinction, variant sum, root sum, product, variant");
+}
+
+#[test]
 fn native_method_reflection_reports_native_metadata() {
     let (result, vm) = eval_source(
         r#"

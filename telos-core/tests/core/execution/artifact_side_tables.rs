@@ -435,6 +435,38 @@ System.print(woven.deposit("a", amount: 3))
 }
 
 #[test]
+fn exact_variant_descriptor_survives_source_denied_artifact() {
+    let (_, _, output) = run_from_artifact(
+        "exact_descriptor_pkg",
+        r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.reflect.structural import StructuralObservation
+
+data Offering {
+  Physical(_ value: Int)
+  Digital
+}
+let root = TypeDescriptor.reflect<Offering>()
+let exact = TypeDescriptor(of: Offering::Physical(7))
+System.print(exact != root)
+System.print(match exact {
+  TypeDescriptor::Variant(sum, _) => sum == root
+  _ => false
+})
+System.print(match root.structural(viewedFrom: __module__) {
+  StructuralObservation::Sum(_, _) => true
+  _ => false
+})
+System.print(match exact.structural(viewedFrom: __module__) {
+  StructuralObservation::Product(_, _) => true
+  _ => false
+})
+"#,
+    );
+    assert_eq!(output, "true\ntrue\ntrue\ntrue\n");
+}
+
+#[test]
 fn variant_construction_specializations_survive_artifact() {
     let (_, image, output) = run_from_artifact(
         "variant_spec_pkg",

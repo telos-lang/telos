@@ -2263,6 +2263,25 @@ pub fn type_descriptor_of(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhR
         } else {
             crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, enum_desc.root_class)
         };
+        // A construction recipe may already retain the exact case rather than
+        // the enclosing sum. The public Variant descriptor wraps the sum once.
+        let sum_handle = match sum_handle {
+            crate::typing::RuntimeTypeRef::Base { pool, node } => {
+                match vm.typing_registry.get_pool(pool).and_then(|loaded| loaded.bundle.types.get(node.0 as usize)) {
+                    Some(entry) => match &entry.form {
+                        telos_type_meta::type_node::TypeNode::ExactCase { enum_type, .. } => {
+                            crate::typing::RuntimeTypeRef::Base { pool, node: *enum_type }
+                        }
+                        _ => sum_handle,
+                    },
+                    None => sum_handle,
+                }
+            }
+            crate::typing::RuntimeTypeRef::Overlay(id) => match vm.runtime_typing_context.overlay.type_node(id) {
+                Some(crate::typing::overlay::RuntimeOverlayTypeNode::ExactCase { enum_type, .. }) => *enum_type,
+                _ => sum_handle,
+            },
+        };
         let rooted = vm.stack.len();
         let result = (|| -> PhResult<Value> {
             let sum_desc = crate::typing::descriptor_materialize::reify_runtime_type(vm, sum_handle)
