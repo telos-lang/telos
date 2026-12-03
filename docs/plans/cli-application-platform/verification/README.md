@@ -205,3 +205,34 @@ workspace relevant Rust tests     PASS
 ~~~
 
 Derivation/registered-command/static-tooling gates are required only for the corresponding higher-level feature readiness claims.
+
+
+## Expanded verification gates
+
+### C0 package truth
+
+Verify the manifest uses the specified default tests root or explicit `tests`, the root overloaded decoder export agrees with builder/tests/docs, and the runtime target truly executes.
+
+### C1 native launch storage
+
+On Unix, construct invalid-UTF-8 `OsString` values and prove C1 stores them losslessly before any guest projection. Verify two VMs remain isolated.
+
+### C2 source/native agreement
+
+In addition to guest behavior, run the repository's native-floor/source-descriptor census. Assert exact descriptor return types `List<String>` and `List<Bytes>`. If Windows exact encoding is unresolved, record C2 as platform-incomplete rather than assuming parity.
+
+### C3/C4 delimiter ownership
+
+Add parser-level `OsString` tests proving host `--` is consumed and guest `--help`/non-UTF8 data remain untouched. Then separately verify runtime observation through C2.
+
+### C6 termination classification
+
+Tests must prove requested exit is not reported as `VmDriveError::{Guest,Resource,Fatal}`, is not catchable by `on`, follows the chosen `ensure` rule, performs reactor/resource shutdown exactly once, and does not terminate the in-process Rust test runner.
+
+### C8 artifact authority
+
+Test tag 12 round-trip, schema-version rejection, capability-without-section, section-without-capability, allocation/depth limits, deterministic bytes, and source-free readback.
+
+### Documentation consistency gate
+
+Before each implementation handoff, compare README/STATUS/DECISIONS/QUESTIONS/checkpoints/implementation dependency statements. The canonical core DAG is always `C0 -> C1 -> {C2,C3,C4} -> C5 -> C6` unless an accepted architecture change explicitly revises it.

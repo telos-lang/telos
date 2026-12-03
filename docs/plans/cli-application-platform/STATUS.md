@@ -4,7 +4,7 @@
 
 Repository: telos-lang/telos  
 Branch: feat/const-data  
-Revalidated remote HEAD: 3f210ffd76401c35e1b8e3635461a210cabba6e1
+Revalidated source HEAD: c4a9498eea37fbfab478afa6788c94e05dc7827f
 
 The branch advanced after the first CLI planning commit due unrelated semantic-optimization planning. Revalidation confirmed the existing CLI plan and the relevant CLI/runtime source blobs were unchanged.
 
@@ -16,7 +16,7 @@ The branch advanced after the first CLI planning commit due unrelated semantic-o
 | library host independence | correct | Cli<T>.parse accepts explicit List<String> |
 | test source | present | files live directly under packages/cli/tests |
 | test manifest | inconsistent | Archon.toml names tests/runtime/src, which is absent |
-| decoder public API | inconsistent | decoder.telos exports overloaded decode; builder imports decode2...decode8 |
+| decoder public API | inconsistent, preferred repair identified | decoder.telos defines overloaded decode and package root explicitly imports/exports `decode(...)`; builder/tests/docs still use numbered names |
 | scanner semantic cost | unresolved on remote | remote scanner still contains one large scan body |
 | manual CliArguments | implemented | Self.cli -> Cli<Self> |
 | CLI derivation | absent | accepted derivation pipeline does not know CliArguments |
@@ -60,7 +60,13 @@ Command::Run reuses Common, which is also used for build/check. C4 should introd
 
 System.exit must not call std::process::exit inside a VM primitive. Telos VMs run embedded inside Archon, tests, and tooling. Guest exit must terminate the guest execution and be mapped by the host to process status.
 
-### B5 — derivation authority is not settled
+### B5 — runtime exit control plane is not settled
+
+The current VM already separates ordinary guest failure, host resource termination, and fatal faults through `VmDriveError::{Guest, Resource, Fatal}`. Guest-language control transfers are separately represented by `Transfer::{Returned, Raise, NonLocalReturn, OperatorDecline}`.
+
+A valid `System.exit(n)` is neither a catchable guest error nor a resource/fatal failure. C6 therefore requires an explicit non-catchable execution-termination design and an amendment/clarification to the still-proposed process decision before implementation.
+
+### B6 — derivation authority is not settled
 
 telos-ast/src/derivation.rs currently recognizes Init, Enum, Eq, and Hash. ATTR001 explicitly does not grant attributes authority to synthesize nominal conformances. C7 therefore begins with a language/compiler authority decision.
 
@@ -73,3 +79,13 @@ Derivation, registered command invocation, persisted schemas, completion scripts
 **C0 only.**
 
 Do not begin runtime argv integration while the remote package still has a manifest/API inconsistency. Once C0 passes, C1-C5 can proceed independently of derivation and command registration.
+
+
+## Additional verified implementation facts
+
+- `telos-cli::execute` already accepts `IntoIterator<Item = OsString>`; exact guest argv is lost only when `RunArgs.program_args` narrows the post-`--` tail to `Vec<String>`.
+- `packages/universe/src/system.telos` can import `Bytes` from `universe.collections.bytes`.
+- Native list construction already uses `VM::alloc_string_value` / `Heap::alloc_list`; exact byte values use `Heap::alloc_bytes(BytesObject::from_vec(...))`.
+- `LoadedPackageArtifact::install_into` returns `VmDriveResult<()>`, so C6 must account for that boundary explicitly.
+- Runtime shutdown hooks already exist as `Reactor::shutdown` and `ResourceTable::drain`; C6 should compose those owners rather than invent parallel shutdown machinery.
+- Artifact section tags currently end at `TEST_ENTRIES = 11`. If C8's dedicated section is approved, the planned next tag is `CLI_SCHEMA = 12`; the recommended header capability is the next free bit, `1 << 8`, with symmetric capability/section validation.

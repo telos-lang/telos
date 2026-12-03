@@ -98,3 +98,49 @@ No argv on Common, no Vec<String>, no post-delimiter clap interpretation, no CLI
 ## Exit criteria
 
 Run has a dedicated argument type, both run branches transport exact argv, test/bench behavior remains unchanged, and --help after the delimiter reaches the guest.
+
+
+## C4 revision clarification — preserve run-specific type ownership
+
+The preferred structural change is still `Command::Run(RunArgs)`, not a `program_args` field on `Common`:
+
+~~~rust
+use std::ffi::OsString;
+
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    #[command(flatten)]
+    pub common: Common,
+
+    #[arg(last = true, value_name = "ARGS")]
+    pub program_args: Vec<OsString>,
+}
+~~~
+
+### Internal factoring
+
+Do not duplicate the large package/workspace resolution path. If `act` needs run-specific state, prefer a private typed intent:
+
+~~~rust
+enum ExecutionIntent<'a> {
+    Check,
+    Build,
+    Run { program_args: &'a [OsString] },
+}
+~~~
+
+Map that intent to the existing `BuildAction` only where the builder requires it. This keeps guest argv impossible for check/build by type rather than by convention.
+
+### Canonical VM run seam
+
+Thread `ProgramLaunchContext` through:
+
+~~~text
+run_program
+  -> run_program_with_events
+    -> run_program_supervised
+~~~
+
+Set it immediately after `toolchain.universe.new_vm()` and before `loaded.install_into`. Existing test/bench callers explicitly pass `ProgramLaunchContext::default()`.
+
+Archon has many test/benchmark `run_program` callers. Let the Rust compiler enumerate every call site after the signature change; do not add a hidden default inside `run_program` that could silently discard real run arguments.

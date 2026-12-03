@@ -1,84 +1,154 @@
-# SBUD-005 — Reuse flow-invariant semantic work across probes
+# SBUD-005 — Reuse exact flow-invariant semantic work across fixed-point probes
 
 Priority: **P1**  
-State: OPEN  
+State: OPEN / measure after SBUD-003  
 Depends on: SBUD-003  
-Coordinates: SBUD-004, SBUD-006, OPT-006
+Coordinates: SBUD-004; consumes SCO-003/SCO-007 and OPT-006 mechanisms
 
-## Problem
+## Objective
 
-Even before the full CFG worklist migration, repeated loop probes can redo expensive semantic work whose relevant inputs are unchanged. A safe query-local memo can remove much of that cost. However, caching a whole TypedExpression by ExpressionId is unsound because Telos analysis is flow-sensitive.
+Avoid redoing expensive semantic subproblems when a loop probe sees the same semantic inputs as a previous probe.
 
-## Candidate reuse domains
+This ticket does **not** authorize a new global memo system. It defines how loop stabilization consumes existing/planned query-local reuse mechanisms without violating flow sensitivity or resource semantics.
 
-Prioritize operations with explicit, stable semantic inputs:
+## Why whole-expression caching is unsound
 
-1. call candidate/resolution and generic inference for unchanged receiver, arguments, expected type and evidence;
-2. type relations for identical normalized operand pair + relation mode + hierarchy/evidence authority;
-3. projection normalization for identical type/projection + evidence/substitution/authority;
-4. conformance proof for identical exact goal + proof authority;
-5. match domain decomposition for an unchanged scrutinee type and declaration/enum/data authority;
-6. static specialization/environment closure where query-purity markers permit it.
+The same source expression can have different semantic inputs across flow states:
 
-## Key design rule
-
-A memo key must include every fact that can alter the semantic result.
-
-For a call-site memo, for example, inputs may include:
-
-- expression/call-site identity;
-- receiver TypeKnowledge/local refinement;
-- argument knowledge and labels/packs;
+- receiver refinement;
+- argument refinement;
+- initialization knowledge;
+- mutable binding versions;
 - expected type;
-- generic evidence/substitution identity;
-- dispatch/callable signature authority generations;
-- evaluation phase.
+- generic evidence;
+- branch proof assumptions;
+- exact Self / conformance environment.
 
-Flow-sensitive facts that change must invalidate the entry.
+Therefore this is forbidden:
 
-Do not key only by ExpressionId or source range.
+~~~text
+ExpressionId -> TypedExpression
+~~~
 
-## Scope
+as a general probe memo.
 
-Start with **ephemeral per-callable-query** memoization. This avoids inventing a second incremental cache and allows ordinary SemanticDb dependencies to remain the cross-revision authority.
+## Reuse domains and owner
 
-Cross-query/shared memoization is out of scope until dependency provenance and memory bounds are explicit.
+| Reusable subproblem | Implementation owner | SBUD requirement |
+|---|---|---|
+| subtype/assignability | SCO-003/004 | key includes relation mode + exact semantic authority; terminal states preserved |
+| substitution/projection | SCO-007 | key includes substitution/binder/evidence context |
+| call/generic inference | SCO-001 + OPT-006 | key includes receiver/args/expected/evidence and candidate authority |
+| conformance proof | OPT-006 / existing generic evidence | only authority-compatible definitive results |
+| coverage domain decomposition | SBUD-007 | exact subject/declaration authority |
+| flow transfer | SBUD-004 | reuse only when input fixpoint key and transfer dependencies match |
 
-## Publication and diagnostics
-
-Memo entries created during speculative probes may contain reusable semantic computations but may not directly publish:
-
-- diagnostics,
-- final ExpressionAnalysis rows,
-- final PatternSiteResolution,
-- final call/dispatch identity products.
-
-The final pass must publish using stable source identity and exact current dependencies.
-
-When diagnostics depend on provenance, preserve/merge the origin data required to produce the same final explanation.
+SBUD-005 connects these to loop probes; it does not duplicate their internal cache.
 
 ## Resource semantics
 
-A memo hit should charge the cost of validating/reusing the memo according to the budget policy selected after SBUD-003 measurements. It must never grant free unbounded traversal, and cache state must not change semantic outcomes.
+A memo hit must not silently reset or bypass the root hard ledger.
 
-Do not copy SEMA010's cold-fallback budget rule mechanically; query-semantic memo semantics must be designed for QueryBudget. Reuse the principle that cached and cold execution cannot disagree on terminal semantic classification.
+Initial rule:
 
-## Source anchors
+- cache construction work is charged normally;
+- cache lookup/validation has explicit attributable work if material;
+- reused definitive semantic facts do not need to replay all original search work merely to consume the same quota again;
+- cache state may reduce cost, but not alter semantic truth.
 
-- **checker/context.rs::run_flow_probe**
-- **checker/expression.rs** loop evaluate_step closures
-- **checker/call.rs**
-- **checker/inference.rs**
-- **types/relation.rs**
-- **types/projection.rs**
-- **generic_evidence.rs**
-- **checker/coverage/domain.rs / usefulness.rs**
-- **types/outcome.rs::activity_marker** for query-purity observation where applicable
+This differs from SEMA010 guest-execution replay semantics. Do not mechanically copy static fuel replay rules into semantic query memoization.
+
+## Exact key requirements
+
+### Relation
+
+At least:
+
+- normalized operands;
+- relation kind/direction;
+- hierarchy/proof authority;
+- relevant local assumptions.
+
+### Call/inference
+
+At least:
+
+- call-site identity;
+- receiver knowledge/local type;
+- argument knowledge, labels and pack shape;
+- expected type;
+- generic/evidence environment;
+- candidate-set authority/fingerprint;
+- evaluation phase.
+
+### Projection
+
+At least:
+
+- input type/projection;
+- normalization mode;
+- substitution;
+- current exact evidence;
+- conformance/witness/trait-surface authority.
+
+## Negative-result policy
+
+Do not durable-cache “missing/refuted” merely because one incomplete search failed.
+
+A negative result is reusable only if the algorithm proves the search authority was complete for the exact key.
+
+Never cache:
+
+- Cancelled;
+- BudgetExceeded;
+- InternalFailure
+
+as semantic proof results.
+
+Blocked/recursive outcomes require explicit algorithm-specific policy.
+
+## Publication isolation
+
+Probe memo entries cannot directly publish:
+
+- diagnostics;
+- ExpressionAnalysis;
+- PatternSiteResolution;
+- call-boundary products;
+- derivation/explanation IDs.
+
+The final pass may reuse the semantic computation and reconstruct/publish source-owned products.
+
+## Memory policy
+
+Start with per-callable-query ephemeral memo scope. Release it when callable analysis ends.
+
+Record:
+
+- entry count;
+- peak entries;
+- hit/miss;
+- retained scratch bytes if measurable.
+
+Promote cross-query only through SemanticDb dependency authority, not ad-hoc process-global tables.
+
+## Verification
+
+Use loop fixtures where:
+
+1. flow state reaches the same semantic key repeatedly — expect hits;
+2. receiver refinement changes — expect call/relation miss;
+3. expected type changes — expect inference miss;
+4. conformance candidate set changes — expect proof miss;
+5. branch assumption changes — expect proof/relation miss;
+6. mutable local changes but unrelated expression inputs do not — only affected memo entries invalidate.
+
+On scanner, report work saved by category independently of SBUD-004 block-transfer savings.
 
 ## Acceptance
 
-- On the monolithic scanner, repeated probes show materially fewer inference/relation/projection/coverage units without changing loop-pass count.
-- A flow refinement that changes receiver/argument knowledge invalidates the relevant call memo.
-- Mutable binding writes, expected-type changes, generic evidence changes and conformance changes have negative tests proving no stale reuse.
-- Query-local memo size is bounded and released when callable analysis completes.
-- Cold and memoized final semantic products match exactly.
+- No unsafe ExpressionId-only cache.
+- Reuse consumes existing SCO/OPT cache implementations.
+- Flow-sensitive changes invalidate exact affected entries.
+- Cache cannot turn exhausted/blocked work into proof.
+- Per-callable memo memory is bounded and measured.

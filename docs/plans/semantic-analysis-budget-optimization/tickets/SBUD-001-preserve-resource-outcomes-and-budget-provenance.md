@@ -1,102 +1,194 @@
-# SBUD-001 — Preserve resource outcomes and exact budget provenance
+# SBUD-001 — Preserve resource outcomes and exact budget provenance end-to-end
 
 Priority: **P0 correctness**  
 State: OPEN  
 Depends on: none  
-Coordinates: SBUD-002, SBUD-003
+Coordinates: SBUD-002, SBUD-011
 
-## Problem
+## Objective
 
-Resource exhaustion is represented accurately in many low-level outcome types, but two current paths lose correctness-critical information.
+Establish one invariant across semantic suboperations, expressions, callable analysis and SemanticDb:
 
-First, **telos-semantic/src/types/row_solver.rs:451-468** defines RecordRowSolver<TypeId>::unify as a convenience API that creates a fresh QueryBudget/CancellationToken and maps:
+> `Cancelled`, `BudgetExceeded(report)` and internal operational failure remain operational terminal states until the query driver handles them. They never become semantic mismatch, generic `Blocked`, or a fabricated budget report.
 
-~~~text
-ControlFailure::Cancelled
-ControlFailure::Budget(_)
+## Verified defects
+
+### A. Row solver collapses resource failure to semantic mismatch
+
+`telos-semantic/src/types/row_solver.rs::RecordRowSolver<TypeId>::unify` creates fresh control and maps:
+
+~~~rust
+Err(ControlFailure::Cancelled | ControlFailure::Budget(_))
+    => Err(RecordRowFailure::KindMismatch)
 ~~~
 
-to:
+This can turn inability to finish into a false semantic rejection.
 
-~~~text
-RecordRowFailure::KindMismatch
+### B. Callable status drops the report
+
+`checker/analysis.rs::CallableAnalysisStatus` contains only the marker:
+
+~~~rust
+BudgetExceeded
 ~~~
 
-A resource failure is not proof that two rows have incompatible kinds. This conversion can manufacture a semantic rejection.
+while expression `AnalysisStatus` carries `BudgetExceeded(BudgetReport)`.
 
-Second, callable-level budget provenance is lost. **checker/analysis.rs::CallableAnalysisStatus** stores only BudgetExceeded with no report. **checker/body.rs** can receive a concrete BudgetReport while analyzing statements or expression bodies, but **db/query.rs:6680+** reconstructs:
+### C. Body finalization does not have a complete terminal mapping
+
+`CheckingContext::record_terminal_status` records non-ready status, including budget/cancel.
+
+But body/finalization code repeatedly special-cases only `InternalFailure`, and `finalize_with_normal_returns` maps unsettled publication with any other terminal to `Blocked`.
+
+There is no single authoritative mapping:
 
 ~~~text
-BudgetReport(Steps, budget.max_steps, budget.max_steps)
+expression terminal
+  -> callable terminal
+  -> query terminal
 ~~~
 
-instead of returning the originating report.
+### D. DB reconstructs the report
 
-The result is a diagnostic that identifies a generic step-limit failure but not the actual budget dimension or used count that caused the callable to stop.
+`db/query.rs::query_callable_body_with_requirement` constructs:
 
-## Required implementation
+~~~rust
+BudgetReport::new(BudgetKind::Steps, budget.max_steps, budget.max_steps)
+~~~
 
-### 1. Preserve resource terminal classes
+for a budgeted callable.
 
-Audit every conversion from controlled solver/relation/projection results into domain errors. At minimum fix RecordRowSolver<TypeId>::unify so Cancelled and BudgetExceeded remain distinct terminal outcomes.
+This loses:
 
-Preferred direction: replace the convenience Result<(), RecordRowFailure> API with an outcome that can represent:
+- original BudgetKind;
+- exact `used`;
+- source/work site;
+- whether the budget terminal originated from relation/inference/coverage/etc.
 
-- Solved/success,
-- semantic row rejection,
-- Cancelled,
-- BudgetExceeded(BudgetReport),
-- InternalFailure where applicable.
+Because `charge_step` fails only for `used > limit`, current `used == limit` output is demonstrably synthetic.
 
-If source compatibility requires a narrow wrapper, keep the controlled API authoritative and make the narrow wrapper unavailable to semantic checker paths that need sound outcome distinction.
+## Required design
 
-### 2. Preserve the originating BudgetReport
+### 1. Define a callable operational terminal sidecar
 
-Do not reconstruct a generic report at the DB boundary.
+Preferred direction:
 
-Preferred designs, in order:
+~~~rust
+struct ObservedCallableAnalysis {
+    analysis: CallableAnalysis,
+    observations: ...,
+    control: AnalysisControlReport,
+}
 
-1. Add an operational sidecar to ObservedCallableAnalysis carrying the exact terminal control report while leaving canonical CallableAnalysisStatus compact.
-2. Alternatively, carry BudgetReport in CallableAnalysisStatus::BudgetExceeded if fingerprint/publication rules can prove that operational thresholds will not contaminate semantic product identity.
+enum AnalysisControlTerminal {
+    None,
+    Cancelled { ... },
+    BudgetExceeded { report: BudgetReport, ... },
+    InternalFailure { ... },
+}
+~~~
 
-The sidecar is preferred because query budget policy is operational; changing a resource threshold should not by itself alter the semantic fingerprint of a completed result.
+Exact private names are flexible.
 
-### 3. Preserve source/phase attribution
+Do **not** automatically put usage counters into `CallableAnalysis` fingerprints.
 
-When the checker first observes the terminal resource failure, retain:
+### 2. Centralize terminal precedence
 
-- BudgetReport,
-- current query/callable,
-- semantic work category when SBUD-003 is available,
-- source range or expression/statement identity,
-- loop/probe scope if present.
+Introduce one helper used by body analysis/finalization so every path agrees.
 
-### 4. Maintain fail-closed behavior
+Required properties:
 
-Budget exhaustion must still prevent incomplete callable analysis from publication. The fix is not permission to continue and synthesize Unknown as if analysis completed.
+- `InternalFailure` never degrades to Blocked;
+- BudgetExceeded never degrades to Blocked;
+- Cancelled never degrades to Blocked;
+- source invalidity remains distinct from resource terminal;
+- if several operational terminals arise, precedence is deterministic and documented.
+
+### 3. Make row solver return a controlled outcome
+
+The authoritative row API must be able to return:
+
+~~~text
+Solved
+Rejected(RecordRowFailure)
+Cancelled
+BudgetExceeded(BudgetReport)
+InternalFailure, if applicable
+~~~
+
+Keep a bool/Result convenience wrapper only for callers that explicitly accept lossy policy; authoritative checker/inference code must not use it.
+
+### 4. Preserve first failing report
+
+The actual low-level report should survive to `QueryOutcome::BudgetExceeded`.
+
+If later cleanup work also hits a limit, do not overwrite the original authoritative stop reason unless the resource model explicitly defines otherwise.
+
+### 5. Diagnostic policy
+
+A resource terminal may produce an analysis diagnostic/presentation, but it must not emit source diagnostics such as:
+
+- kind mismatch;
+- incompatible initializer;
+- unsatisfied generic constraint;
+- invalid enum requirement.
 
 ## Source anchors
 
-- **telos-semantic/src/types/outcome.rs** — BudgetReport, BudgetKind, BlockReason::BudgetExceeded, RelationOutcome::BudgetExceeded.
-- **telos-semantic/src/checker/analysis.rs:20-31** — expression AnalysisStatus already carries BudgetReport.
-- **checker/analysis.rs:711-720** — callable status loses it.
-- **checker/body.rs:575-583 and 689-697** — concrete report is available at callable-body charge sites.
-- **telos-semantic/src/db/query.rs:6680-6692** — report reconstruction.
-- **telos-semantic/src/types/row_solver.rs:451-468** — resource terminal collapsed to KindMismatch.
-- **telos-semantic/src/diagnostic_presentation.rs** and **presentation.rs** — presentation already distinguishes budget/cancel outcomes.
+- `types/outcome.rs::{BudgetReport,BudgetKind,QueryBudget}`
+- `types/row_solver.rs::RecordRowSolver<TypeId>::unify`
+- `checker/analysis.rs::{AnalysisStatus,CallableAnalysisStatus}`
+- `checker/context.rs::record_terminal_status`
+- `checker/context.rs::finalize_with_normal_returns`
+- `checker/body.rs::ObservedCallableAnalysis`
+- `checker/body.rs` statement/expression budget stops
+- `db/query.rs::query_callable_body_with_requirement`
+
+## Exact implementation sequence
+
+1. Add tests that expose current row/callable terminal loss before changing types.
+2. Add operational sidecar/report plumbing from CheckingContext/body to DB.
+3. Replace ad-hoc callable terminal checks with central promotion.
+4. Fix row outcome API and migrate authoritative consumers.
+5. Remove DB report reconstruction.
+6. Update presentation/metrics to read exact report.
+7. Add negative tests proving resource terminals do not produce semantic rejection diagnostics.
 
 ## Tests
 
-1. Force row unification to exhaust a zero-step budget. Assert the result is BudgetExceeded, never KindMismatch.
-2. Cancel row solving. Assert Cancelled remains distinct.
-3. Force a callable to exhaust a non-Steps local dimension where possible; verify the exact report reaches the query boundary.
-4. Force Steps exhaustion at used = limit + 1 and verify the original used value is retained rather than rewritten to max/max.
-5. Verify a budgeted/cancelled candidate does not replace the last-known-good snapshot.
-6. Verify diagnostics/presentation preserve stable classification and source location.
+### Report exactness
+
+With `QueryBudget::new(0)`, the first charged step should yield:
+
+~~~text
+BudgetReport { kind: Steps, limit: 0, used: 1 }
+~~~
+
+and that exact report must reach the query outcome.
+
+With limit 10,000, a direct charge exhaustion regression must preserve `used > 10000`, not rewrite it to 10,000.
+
+### Nested expression terminal
+
+Force a relation/inference operation inside a body expression to exhaust before the next top-level body charge. Assert:
+
+- expression status is BudgetExceeded;
+- callable status/query outcome is BudgetExceeded;
+- exact report preserved;
+- no completed callable product publishes.
+
+### Sequence publication interaction
+
+Force a budget terminal while deferred publication is unsettled. Assert the callable remains BudgetExceeded rather than generic Blocked.
+
+### Row solver
+
+Zero budget and cancellation each retain their own terminal class.
 
 ## Acceptance
 
-- No operational terminal state is converted into semantic mismatch in audited semantic code.
-- QueryOutcome::BudgetExceeded contains the originating report.
-- Callable failure diagnostics can identify the exact originating source site once SBUD-003 lands.
-- Existing fail-closed publication and last-known-good snapshot tests continue to pass.
+- No audited operational terminal becomes semantic mismatch.
+- No callable query fabricates `BudgetReport(Steps,max,max)`.
+- Exact terminal cause is available to SBUD-003 attribution.
+- Completed semantic product fingerprints remain independent of incidental usage counts.
+- Last-known-good/fail-closed publication behavior remains intact.

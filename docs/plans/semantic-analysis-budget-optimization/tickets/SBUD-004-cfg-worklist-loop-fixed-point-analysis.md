@@ -1,98 +1,173 @@
-# SBUD-004 — Replace whole-loop source replay with CFG dirty-worklist fixed-point analysis
+# SBUD-004 — Replace whole-loop source replay with executable CFG dirty-worklist fixed points
 
-Priority: **P0-P1**  
+Priority: **P0–P1**  
 State: OPEN  
 Depends on: SBUD-002, SBUD-003  
 Coordinates: SBUD-005, SBUD-008
 
-## Problem
+## Objective
 
-Current loop fixed-point solving re-executes source semantic analysis rather than propagating already-formed transfer work over changed abstract states.
+Make cyclic flow convergence reprocess only transfer units whose abstract input changed, instead of recursively re-running the entire loop's source semantic analysis on every fixed-point round.
 
-Key anchors:
+## Verified current behavior
 
-- **checker/loop_analysis.rs:6** — MAX_LOOP_FIXPOINT_ITERATIONS = 8.
-- **loop_analysis.rs:35-116** — solve_loop_header repeatedly invokes probe_iteration, joins backedges and widens the header.
-- **checker/expression.rs::synthesize_while_expr** — evaluate_step re-analyzes condition and body on every probe, then performs a final real pass.
-- **checker/expression.rs** while-let follows the same pattern.
-- **checker/statement.rs::Statement::For** uses the same fixed-point engine.
-- **checker/context.rs::run_flow_probe** isolates speculative products but shares resource control.
-- **checker/flow/graph.rs** already models LoopHeader, BackEdge, Continue, Break and Join nodes.
-- **checker/flow/state.rs::fixpoint_key** already removes incidental versions/explanation IDs from convergence equality.
+`checker/loop_analysis.rs::solve_loop_header` repeatedly invokes a source-level callback.
 
-This architecture is sound enough for publication isolation but expensive for large/nested loops.
+For ordinary `while`, the callback:
 
-## Target architecture
+- re-analyzes condition expression;
+- computes condition split;
+- analyzes body;
+- records breaks/continues/backedges.
 
-Use the existing FlowGraph as the cyclic topology and make fixed-point iteration operate on dirty flow nodes/blocks.
+`for` and `while let` follow the same architecture.
 
-Each transfer unit retains:
+Nested loops therefore re-enter their own solvers during outer probes.
 
-- input FlowState key;
-- output FlowState;
-- semantic dependencies needed to transfer;
-- successor edges.
+## Existing graph substrate
 
-Conceptually:
+`checker/flow/graph.rs::FlowGraph` already owns topology:
+
+- Entry/Exit;
+- Statement;
+- BranchCondition;
+- LoopHeader;
+- Join;
+- Throw/Unreachable;
+- BackEdge/Break/Continue/Return/Throw edges.
+
+Reuse it.
+
+### Important limitation
+
+The current graph is **not** an executable transfer graph.
+
+A node stores graph kind/range/edge IDs. It does not contain a reusable semantic transfer closure/payload and does not provide a complete stable mapping from every nested flow node to the source AST operation needed for checker execution.
+
+Therefore the first implementation step is an attachment layer, conceptually:
 
 ~~~text
-worklist = changed entry blocks
+FlowNodeId
+  -> FlowTransferSource
+       Statement source identity / expression source identity / synthetic join
+~~~
 
-while block = worklist.pop():
-    input = join(predecessor outputs)
-    input = widen_at_loop_header_if_needed(input)
+Do not create a second CFG solely to solve this.
 
-    if input.fixpoint_key == cached_input:
+## Target solver
+
+Conceptual form:
+
+~~~text
+initialize entry state
+enqueue entry successors
+
+while node = worklist.pop():
+    input = join/preprocess predecessor outputs
+
+    if node is loop header:
+        input = widen(preheader + backedges)
+
+    key = input.fixpoint_key()
+    if key == cached_input[node]:
         continue
 
-    output = transfer(block, input)
+    output = execute_transfer(node, input)
 
-    if output changed:
-        cache output
+    if output.fixpoint_key() != cached_output[node]:
+        cache input/output
         enqueue successors
 ~~~
 
-At a loop header, join the preheader plus reachable backedges and apply existing widening semantics. Continue/break edges remain explicit CFG edges.
+The actual transfer result also needs abrupt-control lanes and operational terminal status.
 
-## Two-phase publication model
+## Stabilization versus publication
 
-Preserve the strongest property of the current probes:
+### Stabilization pass
 
-### Stabilization phase
+May compute/cache:
 
-- no final expression/call/pattern publication;
-- no final diagnostics from speculative paths;
-- compute stable block input/output flow states;
-- reuse semantic subanalysis only under exact keys.
+- abstract flow state;
+- relation/inference/projection results under exact keys;
+- branch predicate transfer;
+- coverage/domain facts needed for transfer.
 
-### Final publication phase
+Must not publish final:
 
-Traverse reachable blocks once using the stable inputs and publish canonical products. Reuse exact results from SBUD-005 when safe.
+- diagnostics;
+- expression analysis rows;
+- call resolutions;
+- pattern-site products;
+- stable derivation/explanation IDs.
 
-Do not publish probe-local expression IDs, binding IDs or pattern products as final authority.
+### Authoritative pass
 
-## Correctness constraints
+After flow input states are stable, traverse reachable source transfers once and publish final products. Reuse exact cached semantic computations when inputs match.
 
-- Break/continue/return/throw reachability must match current semantics.
-- Positive loop-condition facts must be discarded on break/exit exactly as current control helpers require.
-- While-let and for pattern bindings remain iteration-local.
-- Widening remains conservative; exhausted convergence weakens unstable facts rather than inventing precision.
-- Diagnostics and lowering products from the final pass must agree with cold pre-optimization semantics.
+## Bounded relation requirement
 
-## Implementation steps
+The new transfer engine must not call current `FlowState::join_with_hierarchy` in a way that reaches the unbounded `check_knowledge_against_type`.
 
-1. Instrument existing loop probes with SBUD-003 and capture baseline.
-2. Factor one explicit block-transfer interface over FlowState without changing behavior.
-3. Route plain while through CFG worklist first; retain legacy solver behind a test-only comparison path during migration.
-4. Add while-let, including pattern-resolution publication isolation.
-5. Add runtime for.
-6. Handle finite static for separately; it has exact-row semantics and SBUD-009 grant policy.
-7. Remove legacy source-loop replay only after parity tests prove the new solver.
+SBUD-011/002 must provide a control-aware reconciliation path first.
+
+## FlowGraph changes
+
+Expected additions may include:
+
+- stable transfer attachment/index keyed by `FlowNodeId`;
+- explicit source identity for branch/loop conditions;
+- efficient predecessor/successor scheduling;
+- optional block grouping when one statement-node-per-source-operation is too granular.
+
+Keep serialized/artifact CFG semantics stable unless an intentional schema change is separately approved. Transfer attachments may remain source/checker-local and need not be artifact data.
+
+## Migration sequence
+
+1. Add SBUD-003 metrics to legacy solver.
+2. Add transfer-source mapping to existing FlowGraph.
+3. Implement transfer executor for acyclic/simple nodes.
+4. Implement a new worklist solver for plain `while` behind a test comparison path.
+5. Add break/continue/return/throw.
+6. Add `while let` and refutable pattern setup.
+7. Add runtime `for`.
+8. Handle finite static `for` with SBUD-009 grant semantics.
+9. Remove legacy loop source replay only after parity.
+
+## Correctness invariants
+
+- same reachable/unreachable paths;
+- same initialization states;
+- same persistent binding contracts;
+- same branch facts/proofs;
+- same loop widening conservatism;
+- same break/continue exit facts;
+- same return/throw facts;
+- no speculative diagnostic publication;
+- operational terminals preserved.
+
+## Performance invariants
+
+After migration:
+
+- unchanged input key means no transfer rerun;
+- a change in one loop-carried binding should not force unrelated blocks to re-run;
+- nested loops should be re-entered only when their effective input state changes;
+- final publication does not repeat full stabilization work.
+
+## Tests
+
+- legacy-vs-worklist semantic parity on existing loop suite;
+- one changing vs many unchanged bindings;
+- nested loop where inner input is invariant across outer convergence;
+- break/continue/return/throw;
+- while-let pattern binding;
+- GADT/predicate refinement in loops;
+- cancellation/budget during stabilization;
+- scanner regression.
 
 ## Acceptance
 
-- Original unsplit scanner compiles under normal policy.
-- Single-loop cost grows approximately with changed block transfers, not full body re-analysis per convergence round.
-- Nested loop depth does not multiply invariant semantic work by every enclosing probe count.
-- Existing loop correctness tests, GADT/pattern tests and unreachable diagnostics remain identical.
-- Cold and retained-session results have matching authoritative semantic fingerprints.
+- Original scanner-shaped fixture completes under normal policy after required prerequisite fixes.
+- Structural counters show block-local reprocessing rather than full-source replay.
+- No new CFG source of truth is introduced.
+- Cold and retained-session semantic products remain equivalent.

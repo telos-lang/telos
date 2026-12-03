@@ -65,3 +65,26 @@ telos-cli, Archon, tests, and future embedders install argv through one telos-co
 ## P — C0 evidence precedes integration claims
 
 Cross-layer runtime work cannot obscure package-local manifest/API failures.
+
+
+## Q — `OsString` storage is not a portable byte ABI
+
+The launch context may store `OsString`, but exact guest bytes are defined by the process specification, not by Rust implementation details. Unix and Windows projection rules must be explicit.
+
+## R — valid exit is neither catchable error nor VM failure
+
+`System.exit(n)` for a valid status cannot become `RuntimeError::Raise`, `Transfer::Raise`, `VmDriveError::Resource`, or `VmDriveError::Fatal`.
+
+The executable boundary must distinguish requested exit from `VmDriveError`. Invalid status input may still raise an ordinary argument error before termination begins.
+
+## S — process shutdown reuses runtime owners
+
+Exit shutdown uses existing reactor/resource owners (`Reactor::shutdown`, `ResourceTable::drain`, leak reporting). No second CLI-specific shutdown subsystem is introduced.
+
+## T — optional artifact authority is symmetric
+
+If `TeloscCapabilities::CLI_SCHEMA` is set, a `CLI_SCHEMA` section must exist. If the section exists, the capability must be set. Unknown/mismatched schema versions fail before tooling trusts the product.
+
+## U — checkpoint dependencies are a DAG
+
+C2, C3, and C4 are independent children of C1. C5 requires all three. Documentation and implementation must not accidentally serialize these sibling patches.

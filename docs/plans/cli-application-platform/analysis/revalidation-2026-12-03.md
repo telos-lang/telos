@@ -4,7 +4,7 @@
 
 This audit re-read the live feat/const-data branch before expanding the CLI plan.
 
-Revalidated HEAD: 3f210ffd76401c35e1b8e3635461a210cabba6e1
+Initial revalidated HEAD: 3f210ffd76401c35e1b8e3635461a210cabba6e1
 
 The intervening branch changes were unrelated semantic-optimization planning. Relevant CLI/runtime source blobs and the first CLI plan remained unchanged.
 
@@ -161,3 +161,18 @@ derivation authority:
 artifact schema:
   telos-compiler-artifact/src/section.rs
 ~~~
+
+
+## Follow-up whole-plan revalidation
+
+A second live-branch audit was performed at source baseline `c4a9498eea37fbfab478afa6788c94e05dc7827f`. Intervening commits were unrelated semantic-optimization documentation; the relevant CLI/runtime source contracts remained unchanged.
+
+The follow-up additionally verified:
+
+- package root explicitly exports overloaded `decode(...)`;
+- `telos-cli::execute` already accepts `OsString`, isolating the lossy narrowing to `RunArgs.program_args`;
+- `VmDriveError` is a failure-only host plane and `Transfer` is a separate guest control plane;
+- `LoadedPackageArtifact::install_into` returns `VmDriveResult<()>`;
+- reactor/resource shutdown owners already exist;
+- `System.leakReport`/Bytes primitives provide concrete List/String/Bytes allocation precedents;
+- artifact tags end at 11 and capability bits at `1 << 7`, making tag 12 / bit `1 << 8` the next available recommended slots for C8.

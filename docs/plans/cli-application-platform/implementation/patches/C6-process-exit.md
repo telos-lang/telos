@@ -2,145 +2,197 @@
 
 ## Objective
 
-Give Telos CLI applications conventional process behavior without allowing guest code to terminate an embedding Rust process unconditionally.
+Give Telos programs conventional process termination while keeping embedded VMs safe and preserving the runtime's existing error classifications.
 
-## Architectural requirement
+## Hard prerequisite: amend/ratify the process contract
 
-Do **not** implement System.exit by calling std::process::exit inside telos-core.
+The proposed process record already specifies:
 
-A VM may run inside Archon, telos, the in-process test harness, documentation/tooling, or another embedder. Guest exit must terminate the current guest execution and return control to the host with a typed requested status.
+- integral exit status `0..255`;
+- invalid values raise;
+- reactor shutdown;
+- resource-table drain;
+- leak reporting.
 
-## Recommended semantic model
+Before implementation it must additionally specify:
 
-At the executable drive boundary preserve three outcomes:
+- embedded VMs return requested exit to the process-owning host rather than calling OS exit themselves;
+- whether language-level `ensure` blocks execute;
+- valid exit is non-catchable by `Block.on`;
+- output flush/report ordering;
+- behavior of pending fibers/futures during shutdown.
 
-~~~text
-Completed
-RequestedExit(code)
-RuntimeFailure(error)
+## Current runtime control architecture
+
+The existing host-facing failure plane is:
+
+~~~rust
+pub enum VmDriveError {
+    Guest(PhError),
+    Resource(VmResourceTermination),
+    Fatal(FatalVmFault),
+}
 ~~~
 
-The concrete Rust shape may be a ProgramTermination enum plus Result, or a dedicated variant inside an existing drive-control type. The key requirement is that RequestedExit is not flattened into a generic runtime error.
+The guest control plane separately contains:
 
-## Step 1 — ratify process semantics
+~~~rust
+pub enum Transfer {
+    Returned(Value),
+    Raise(PhError),
+    NonLocalReturn { /* ... */ },
+    OperatorDecline { /* ... */ },
+}
+~~~
 
-Before code, settle:
+A valid `System.exit(2)` is not a catchable `Raise`, not resource exhaustion/cancellation, and not a fatal VM fault.
 
-- valid status range, proposed 0..255;
-- whether out-of-range values raise a guest argument/type error;
-- scheduler/reactor shutdown behavior;
-- resource-table drain and leak reporting;
-- behavior of pending futures/fibers;
-- whether requested exit 0 is distinguishable internally from normal completion;
-- stderr/stdout flush guarantees.
+## Architectural target
 
-Record these in the owning process/runtime specification.
+At the executable boundary, preserve a non-error requested-exit outcome conceptually equivalent to:
 
-## Step 2 — add Universe surface
+~~~rust
+pub struct VmExitStatus(u8);
 
-In packages/universe/src/system.telos add the accepted class-side selector, expected conceptually as:
+pub enum VmExecutionOutcome<T> {
+    Completed(T),
+    Exit(VmExitStatus),
+}
+
+pub type VmExecutionResult<T> =
+    Result<VmExecutionOutcome<T>, VmDriveError>;
+~~~
+
+These are recommended names, not existing APIs. The private internal carrier used to unwind Rust frames may differ. What is mandatory is the semantic distinction at the executable/host boundary.
+
+## Exact source owners
+
+~~~text
+packages/universe/src/system.telos
+telos-core/src/primitive/system.rs
+telos-core/src/error.rs
+telos-core/src/vm/control.rs
+telos-core/src/vm/fatal.rs
+telos-core/src/modules/package_executable.rs
+telos-core/src/reactor/mod.rs
+telos-core/src/resource.rs
+telos-core/src/primitive/resource.rs
+telos-cli/src/input.rs / lib.rs
+archon/src/cli.rs
+~~~
+
+## 1. Add the Telos source surface
+
+Expected shape:
 
 ~~~telos
 native Self.exit(_ code: Int) -> Never
 ~~~
 
-Use the actual accepted bottom/termination signature if different.
+The native descriptor should likewise advertise `Never`/`flow = never`, following existing Never-returning primitives. The process decision remains the authority for selector spelling and validation behavior.
 
-## Step 3 — implement a controlled primitive
+## 2. Validate before entering termination
 
-In telos-core/src/primitive/system.rs:
+The primitive first validates that the argument is an integral Int in `0..=255`. Invalid input remains an ordinary guest argument/type error and must not mark the VM exited.
 
-1. validate the Int and range;
-2. perform or initiate required VM shutdown bookkeeping;
-3. return the internal requested-exit control signal;
-4. do not format it as an Error value;
-5. do not kill the process.
+After validation succeeds, the path becomes non-catchable process termination.
 
-The primitive descriptor must follow the current native registry architecture.
+## 3. Introduce the execution-stop carrier deliberately
 
-## Step 4 — propagate the signal through the VM
+Current primitive/drive APIs return `PhResult`/`VmDriveResult`, which encode errors. Do not hide valid exit in `RuntimeError::Raise`, `FatalVmFault`, a string sentinel, or a fake resource failure.
 
-Audit every layer between a native primitive return and executable completion.
+Design the smallest internal stop carrier necessary to propagate requested exit through native invocation and VM drive. If that requires generalizing a shared result type, let the Rust compiler enumerate and update every affected call site.
 
-The requested status must survive through:
+## 4. Evolve the executable boundary
+
+`LoadedPackageArtifact::install_into(&mut VM)` currently returns `VmDriveResult<()>`. That cannot represent successful requested exit.
+
+Preferred semantic result:
 
 ~~~text
-VM drive/control
-LoadedPackageArtifact::install_into or its successor
-telos-cli::run_package
-archon::run_program_supervised
+Ok(Completed(()))
+Ok(Exit(status))
+Err(VmDriveError)
 ~~~
 
-If install_into currently returns only a generic VmDriveError, introduce the smallest typed extension that preserves the distinction without turning every ordinary call site into process-aware code.
+Either change `install_into` to the execution-result shape or introduce a process-execution wrapper that owns this distinction. Do not make every low-level send process-aware unless propagation actually requires it.
 
-A clean direction is to make the top-level executable drive layer understand ProgramTermination while ordinary message sends remain unaware of process exit.
+Archon's current `ProgramFailure::{Load, Drive}` remains a failure classifier; requested exit should be returned separately, not added as a failure variant.
 
-## Step 5 — map termination in telos-cli
+## 5. Reuse existing shutdown owners
 
-Top-level behavior:
+Use:
+
+~~~text
+Reactor::shutdown
+ResourceTable::drain
+ResourceTable::leaks_detail / existing leak-report rendering
+~~~
+
+Specify exact ordering in the accepted process contract and guarantee exactly-once execution. Do not create a CLI-specific shutdown subsystem.
+
+## 6. Decide `ensure` semantics explicitly
+
+Two coherent choices exist:
+
+1. immediate process-style termination: no language `ensure` unwind, then runtime shutdown;
+2. structured non-catchable unwind that runs `ensure` while bypassing `on` handlers.
+
+Choose one normatively. Do not accidentally inherit `Transfer::Raise` behavior.
+
+## 7. Host mappings
+
+### telos
 
 ~~~text
 Completed        -> ExitCode::SUCCESS
-RequestedExit(n) -> ExitCode::from(n)
-RuntimeFailure   -> existing runtime failure classification
+Exit(n)          -> ExitCode::from(n)
+VmDriveError     -> existing runtime failure classification
 ~~~
 
-Do not remap RequestedExit to CliError::runtime.
+### Archon
 
-## Step 6 — map termination in Archon
+`archon run` preserves the guest-selected status. A deliberate nonzero exit must not be rendered as `ArchonError::Run` unless the product deliberately chooses an informational diagnostic separate from failure classification.
 
-archon run must preserve the guest-selected status.
+### In-process embedders/tests
 
-The internal run API should return a typed result that distinguishes:
+They receive the typed exit outcome and continue running. No runtime primitive calls `std::process::exit`.
+
+## 8. CLI policy after runtime support
+
+An ordinary `packages/cli` helper may later map:
 
 ~~~text
-load failure
-runtime drive failure
-requested guest exit
-normal completion
+Help / Version -> stdout + success
+CliError       -> stderr + System.exit(2)   (if status 2 is accepted)
+Value(T)       -> application callback
 ~~~
 
-Archon should not print a runtime-failure diagnostic for a deliberate nonzero guest exit unless product UX explicitly requires one.
+This helper is policy, not VM functionality.
 
-## Step 7 — keep tests in-process safe
+## Required tests
 
-A unit test invoking System.exit must receive a returned termination outcome. It must never kill cargo test or Archon's test harness.
-
-## Step 8 — optional packages/cli runner helper
-
-Only after runtime exit works, consider an ordinary Telos helper that maps:
-
-~~~text
-CliOutcome::Help       -> stdout, success
-CliOutcome::Version    -> stdout, success
-CliError               -> stderr, System.exit(usage status)
-CliOutcome::Value(T)   -> application callback
-~~~
-
-This helper is ergonomic policy, not a required part of Cli<T>.
-
-## Required subprocess matrix
-
-| Case | Expected status |
-|---|---:|
-| normal completion | 0 |
-| System.exit(0) | 0 |
-| System.exit(2) | 2 |
-| CLI help | 0 |
-| CLI version | 0 |
-| CLI usage failure | agreed usage code, recommended 2 |
-| runtime fault | runtime failure class, not usage code merely because CLI is present |
-
-Also assert stdout/stderr placement and absence of duplicate diagnostics.
+- invalid negative and >255 statuses raise without entering exit state;
+- `exit(0)` and normal completion remain distinguishable internally if the chosen API exposes that distinction;
+- valid exit is not catchable by `Block.on`;
+- chosen `ensure` semantics are pinned;
+- reactor shutdown occurs exactly once;
+- resource drain/leak reporting occurs exactly once and in the specified order;
+- an exited VM cannot resume guest entry under the chosen lifecycle model;
+- in-process Rust tests survive `System.exit(2)` and observe status 2;
+- `telos` and Archon map identical guest statuses identically;
+- help/version remain 0; usage failures use the accepted usage status; runtime faults remain runtime failures.
 
 ## Forbidden shortcuts
 
-- std::process::exit inside the primitive;
-- encoding status in host variables;
-- throwing Error("exit N");
-- collapsing all nonzero guest statuses into one ArchonError code;
-- bypassing normal resource/shutdown obligations.
+- `std::process::exit` inside `telos-core`;
+- `RuntimeError::Raise` for valid exit;
+- `FatalVmFault` for valid exit;
+- status encoded in host variables;
+- generic `Error("exit N")`;
+- remapping every nonzero guest exit to one host error code;
+- skipping required runtime shutdown owners.
 
 ## Exit criteria
 
-The VM remains embedding-safe, requested status survives every run layer, shutdown semantics are honored, and subprocess tests prove exact status propagation through both telos and Archon.
+C6 is complete when requested exit is a non-error, non-catchable execution outcome; the accepted shutdown/ensure contract is implemented exactly once; embedded VMs survive it; and both process-owning drivers preserve exact status.

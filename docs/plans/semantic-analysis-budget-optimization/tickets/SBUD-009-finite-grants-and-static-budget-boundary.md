@@ -1,92 +1,136 @@
-# SBUD-009 — Formalize finite work grants and preserve the static-evaluation budget boundary
+# SBUD-009 — Make finite grants idempotent and preserve the StaticEvalBudget boundary
 
-Priority: **P0-P1 policy**  
+Priority: **P0 resource correctness**  
 State: OPEN  
 Depends on: SBUD-002  
-Coordinates: SEMA010, SBUD-003
+Coordinates: SEMA010, SBUD-003, SBUD-012
 
-## Problem
+## Verified defect — grant depends on probe count
 
-QueryBudget::grant_steps currently increases max_steps using saturating addition. The main production use is finite exact static iteration in **checker/statement.rs**, which grants a fixed number of semantic steps per known item before unrolling.
-
-The concept is valid: a known finite table should not consume the entire baseline callable allowance simply because its exact cardinality is large. However, a grant that increases the only hard cap can defeat resource safety.
-
-Separately, static execution already has a dedicated StaticEvalBudget established by SEMA010. Some checker/type-formation paths create fresh QueryBudget/CancellationToken values while invoking static evaluation. The ownership boundary must be explicit.
-
-## Required policy
-
-### Parent hard ceiling versus local allowance
-
-Replace “grant increases the only cap” with:
+`checker/statement.rs` defines:
 
 ~~~text
-hard parent ceiling: never increased by nested work
-local query allowance: may be extended for proven finite extent
-algorithm-local limits: remain independent
+STATIC_ITERATION_STEPS_PER_ITEM = 128
 ~~~
 
-A grant may increase the local allowance up to the remaining hard authority. It cannot mint hard capacity.
+The finite exact `for` path calls `control.grant_steps(exact_items.len() * 128)` **inside** the loop `evaluate_step` closure.
 
-### Grant provenance
+That closure is invoked by:
 
-Record:
+- each fixed-point probe;
+- possible convergence-exhaustion handling;
+- final real pass.
 
-- grant reason;
-- source site;
-- finite extent;
-- per-item formula;
-- amount requested;
-- amount available/accepted.
+One static iteration site can therefore enlarge `max_steps` repeatedly according to convergence behavior.
 
-Avoid silent saturating promotion to effectively unlimited work.
+This makes resource availability non-deterministically coupled to analysis algorithm replay.
 
-### Static exact iteration
+## Required grant semantics
 
-Audit **checker/statement.rs::Statement::For** finite-exact path.
+A finite grant is local fairness allowance, not hard capacity.
 
-Requirements:
+Properties:
 
-- prove extent before granting;
-- use checked arithmetic for cost derivation;
-- do not grant again redundantly on every fixed-point probe if the policy is intended per semantic instance;
-- charge actual item work consistently;
-- retain cancellation checkpoints.
+1. one grant per semantic static-iteration instance;
+2. repeated application of same grant key is a no-op;
+3. checked arithmetic;
+4. root hard ceiling never increases;
+5. root cancellation shared;
+6. grant event attributable;
+7. exact item count/extent must already be proven.
 
-### StaticEvalBudget boundary
+## Grant identity
 
-SEMA010 owns guest execution:
+Use a stable semantic key derived from available static iteration identity, likely including:
 
-- fuel;
-- semantic bytes;
-- residuals;
-- call depth;
-- cache-independent resource semantics.
+- body/callable;
+- source iteration expression;
+- `StaticIterationPathStep` for nested exact rows.
 
-QueryBudget continues to own type/semantic reasoning performed around static execution. The two budgets may share a root cancellation/resource authority but must remain separately reported.
+Do not key only by transient probe iteration.
 
-Do not reclassify guest loops as QueryBudget.steps.
+If the grant can safely be computed once before entering `solve_loop_header`, prefer that simpler placement. Nested exact-row semantics still need distinct semantic instance handling.
 
-## Source anchors
+## Current `grant_steps` behavior to retire
 
-- **types/outcome.rs:153-162** — grant_steps.
-- **checker/context.rs:142-145** — control grant wrapper.
-- **checker/statement.rs** finite exact iteration, STATIC_ITERATION_STEPS_PER_ITEM and grant call.
-- **checker/context.rs:3379-3394** — internal static evaluation with fresh query budget/cancel.
-- **telos-semantic/src/static_eval/budget.rs** — established guest budget.
-- **docs/implementation/SEMA010-static-evaluation-budget/** — normative completed architecture.
+`QueryBudget::grant_steps` directly saturating-adds to `max_steps`.
+
+Under the target architecture:
+
+~~~text
+root hard limit          unchanged
+query local allowance    may increase once
+grant registry           records site/key
+~~~
+
+Overflow must return/record resource exhaustion, not saturate toward `u64::MAX`.
+
+## Static guest boundary
+
+SEMA010 remains authoritative for static guest execution.
+
+### StaticEvalBudget owns
+
+- guest fuel;
+- semantic allocation bytes;
+- static call depth;
+- guest residual construction.
+
+### Query resource authority owns
+
+- semantic/type reasoning surrounding static evaluation;
+- projection/relations/inference invoked as compiler semantics;
+- query-level cancellation/authority.
+
+`StaticEvaluator` currently carries both an ambient `QueryBudget` and its own `StaticEvalBudget`. Preserve the conceptual separation.
+
+## Residual accounting
+
+`StaticResidualStore` accepts a generic `ResidualBudget` implemented by both QueryBudget and StaticEvalBudget.
+
+Verified static evaluator paths pass `self.static_budget`.
+
+SBUD-012 must classify remaining query-backed residual users. Do not remove the abstraction until caller inventory proves it unnecessary.
+
+## Structural reflection
+
+`StructuralReflectionProjector` can be constructed with or without a StaticEvalBudget/cancellation.
+
+Audit every guest static-evaluation construction to ensure `.with_budget(...)` or equivalent root static control is attached. Standalone reflection services may intentionally be separate roots; document them.
 
 ## Tests
 
-- Large finite exact iteration cannot exceed root hard authority through grant_steps.
-- Grant arithmetic overflow fails closed instead of saturating to unlimited.
-- Repeated loop probes do not multiply grants incorrectly.
-- Cancellation propagates through static semantic and guest execution.
-- Static guest fuel exhaustion and semantic query-step exhaustion remain distinct reports.
-- Memoized and cold static execution retain SEMA010 parity.
+### Probe-independent grant
+
+Force one exact static loop to converge in different probe counts. Assert identical grant amount/count.
+
+### Nested exact rows
+
+Distinct `StaticIterationPathStep` instances can receive distinct local grants; repeated probes of each cannot.
+
+### Hard ceiling
+
+Choose finite extent whose local requested allowance exceeds remaining hard capacity. Work must stop at hard authority.
+
+### Overflow
+
+Huge extent/cost multiplication fails closed with a resource terminal.
+
+### Static boundary
+
+Independently force:
+
+- Query semantic step exhaustion;
+- StaticFuel exhaustion;
+- StaticSemanticBytes exhaustion;
+- StaticCallDepth exhaustion;
+- static residual exhaustion.
+
+Reports must preserve distinct dimensions/authority.
 
 ## Acceptance
 
-- No nested semantic operation can enlarge the root hard ceiling.
-- Finite grants remain available as a fairness mechanism under explicit, bounded policy.
-- StaticEvalBudget remains the sole guest-computation authority.
-- Grant behavior is visible in SBUD-003 diagnostics and metrics.
+- Fixed-point replay cannot multiply allowance.
+- Finite grants cannot increase hard capacity.
+- Static guest resource semantics remain unchanged from SEMA010.
+- Grant metrics appear in SBUD-003 output.

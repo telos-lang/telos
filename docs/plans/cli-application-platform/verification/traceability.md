@@ -70,3 +70,20 @@ A planning-only revision is verified structurally by:
 - reading the resulting branch/files back.
 
 This structural verification does not substitute for compiler/runtime tests, which require implementation changes and an execution environment.
+
+
+## Additional traceability rows
+
+| Requirement | Owning patch | Evidence |
+|---|---|---|
+| overloaded decoder is the canonical package API | C0 | root `.telos` export + builder/tests compile for arities 2-8 |
+| tests development world uses real root | C0 | manifest spec/default + executed test target |
+| host-native argv survives before guest projection | C1/C3/C4 | `OsString` invalid-UTF8 Unix tests |
+| Rust internal OsString representation is not used as ABI | C2 | platform-specific projection tests/spec references |
+| native descriptors match System source | C2 | floor/source census and exact generic return types |
+| requested exit is non-error execution termination | C6 | no Guest/Resource/Fatal classification; host observes status |
+| requested exit is non-catchable | C6 | `Block.on` negative test |
+| exit `ensure` semantics are explicit | C6 | accepted rule + focused test |
+| runtime shutdown owners reused exactly once | C6 | reactor/resource instrumentation tests |
+| CLI_SCHEMA tag/capability are symmetric | C8 | malformed container tests in both directions |
+| CLI_SCHEMA uses bounded shared allocation budget | C8 | over-limit decode tests |

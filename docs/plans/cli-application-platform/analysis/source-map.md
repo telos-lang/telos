@@ -88,3 +88,37 @@ Recommended C8 owners:
 - container/payload reader integration;
 - compiler artifact capture/export;
 - telos inspect readers.
+
+
+## Additional source owners verified in the consistency pass
+
+### Process exit/control
+
+| File | Current owner | C6 relevance |
+|---|---|---|
+| `telos-core/src/error.rs` | `VmDriveError::{Guest,Resource,Fatal}` | existing host-facing failure plane; do not misclassify valid exit |
+| `telos-core/src/vm/control.rs` | `Transfer` and ensure/on control activations | defines catchable/non-local guest control behavior |
+| `telos-core/src/vm/fatal.rs` | `VmLifecycle`, terminal fatal authority | precedent for non-resumable VM state, but requested exit is not fatal |
+| `telos-core/src/modules/package_executable.rs` | `LoadedPackageArtifact::install_into -> VmDriveResult<()>` | executable boundary that cannot currently express non-error exit |
+| `telos-core/src/reactor/mod.rs` | `Reactor::shutdown` | required shutdown owner |
+| `telos-core/src/resource.rs` | `ResourceTable::drain`, `leaks_detail` | required resource shutdown/report owner |
+| `telos-core/src/primitive/resource.rs` | `System.leakReport` native presentation | existing leak-report/list construction precedent |
+
+### Native argv projection
+
+| File | Current owner | C2 relevance |
+|---|---|---|
+| `telos-core/src/primitive/system.rs` | System native methods | add descriptor-backed args/argsBytes |
+| `telos-core/src/primitive/bytes.rs` | `BytesObject::from_vec` use | exact Bytes allocation precedent |
+| `packages/universe/src/collections/bytes.telos` | source Bytes type | import path is `universe.collections.bytes` |
+
+### Static CLI artifact
+
+| File | Current owner | C8 relevance |
+|---|---|---|
+| `telos-compiler-artifact/src/section.rs` | known section tags through 11 | add CliSchema/tag 12 |
+| `telos-compiler-artifact/src/header.rs` | capability bits through 1<<7 | recommended CLI_SCHEMA bit 1<<8 |
+| `telos-compiler-artifact/src/container.rs` | known schema checks and capability/section validation | add CLI schema validation |
+| `telos-compiler-artifact/src/lib.rs` | section codec module exports | export new cli_schema module |
+| `telos-compiler-artifact/src/limits.rs` | global container limits | keep CLI-specific limits section-local |
+| `telos-core/src/modules/package_artifact.rs` | optional presentation emission pattern | model optional CLI_SCHEMA emission here |

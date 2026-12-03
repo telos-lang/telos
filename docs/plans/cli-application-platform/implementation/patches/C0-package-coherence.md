@@ -127,3 +127,39 @@ test path                    exists
 semantic budget              not exhausted
 status docs                  updated with evidence
 ~~~
+
+
+## C0 revision clarification — decoder API direction
+
+The earlier source mismatch is no longer treated as a 50/50 naming choice. `packages/cli/src/.telos` already imports and exports `decode(...)`, while `decoder.telos` defines the overloaded family. That is strong evidence that overloaded `decode` is the intended public API.
+
+Perform this repair first:
+
+~~~telos
+// packages/cli/src/builder.telos
+from .decoder import Decoder, constantDecoder, decode(...)
+~~~
+
+Replace `decode2(...)` through `decode8(...)` with `decode(...)`. Update `decoder_test.telos` and sweep README/docs for numbered helper claims. Only reverse direction if an executed compiler check proves that the existing overload import/export surface cannot resolve; preserve that diagnostic as evidence.
+
+## Exact first-diff inventory
+
+~~~text
+packages/cli/Archon.toml
+  remove stale: path = "tests/runtime/src"
+  rely on the specified default tests root (or explicitly use path = "tests")
+
+packages/cli/src/builder.telos
+  decode2...decode8 imports/calls -> decode(...)
+
+packages/cli/tests/decoder_test.telos
+  numbered import/call -> overloaded decode(...)
+
+packages/cli README/docs
+  describe the API that actually compiles
+
+packages/cli/src/scanner.telos
+  edit only if semantic-budget evidence requires decomposition
+~~~
+
+Verification order is manifest repair -> `archon check` -> budget refactor only if required -> `archon test` -> final `archon check` -> update status with exact HEAD/output.
