@@ -329,12 +329,24 @@ pub(crate) fn specialize_callable_ref_environment(
             _ => None,
         };
 
-        let snapshot_opt = vm
-            .typing_registry
-            .semantic_snapshots()
-            .next()
-            .cloned()
-            .or_else(|| vm.typing_registry.snapshot_for_pool(pool).cloned());
+        // The selected callable's metadata pool is the primary semantic
+        // authority. Falling back to an arbitrary installed snapshot first can
+        // pair a synthetic/package receiver with (for example) the Universe
+        // snapshot: declaration specialization may still succeed through
+        // durable metadata, but callable-owned inherent-body context is then
+        // absent and covering impl parameters never receive their bindings.
+        let callable_identity = RuntimeTypes::callable_identity(&vm.typing_registry, &record.callable);
+        let snapshot_opt = vm.typing_registry.snapshot_for_pool(pool).cloned().or_else(|| {
+            callable_identity.as_ref().and_then(|callable| {
+                vm.typing_registry
+                    .semantic_snapshots()
+                    .find(|snapshot| {
+                        snapshot.callable_definitions.contains_key(callable)
+                            || snapshot.callable_signatures.get(callable).is_some()
+                    })
+                    .cloned()
+            })
+        });
 
         let artifact_authority = vm.typing_registry.artifact_receiver_authority();
         let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
@@ -716,12 +728,18 @@ pub(crate) fn resolve_runtime_conformance_environment(
         (record.callable.clone(), has_callable, owner_has_sig)
     };
 
-    let snapshot_opt = vm
-        .typing_registry
-        .semantic_snapshots()
-        .next()
-        .cloned()
-        .or_else(|| vm.typing_registry.snapshot_for_pool(callable_ref.pool).cloned());
+    let callable_identity = RuntimeTypes::callable_identity(&vm.typing_registry, &stable_callable);
+    let snapshot_opt = vm.typing_registry.snapshot_for_pool(callable_ref.pool).cloned().or_else(|| {
+        callable_identity.as_ref().and_then(|callable| {
+            vm.typing_registry
+                .semantic_snapshots()
+                .find(|snapshot| {
+                    snapshot.callable_definitions.contains_key(callable)
+                        || snapshot.callable_signatures.get(callable).is_some()
+                })
+                .cloned()
+        })
+    });
 
     let receiver_evidence_id = receiver
         .and_then(|val| vm.unwrap_existential(val).as_obj())
@@ -1228,16 +1246,21 @@ pub(crate) fn method_requires_runtime_environment(vm: &VM, receiver: Value, leaf
                     return true;
                 }
             }
-            if let Some(snapshot) = vm
-                .typing_registry
-                .semantic_snapshots()
-                .next()
-                .or_else(|| vm.typing_registry.snapshot_for_pool(callable_ref.pool))
-            {
+            let callable_identity = stable_callable_id_without_type_adapter(vm, &record.callable);
+            if let Some(snapshot) = vm.typing_registry.snapshot_for_pool(callable_ref.pool).or_else(|| {
+                callable_identity.as_ref().and_then(|callable| {
+                    vm.typing_registry
+                        .semantic_snapshots()
+                        .find(|snapshot| {
+                            snapshot.callable_definitions.contains_key(callable)
+                                || snapshot.callable_signatures.get(callable).is_some()
+                        })
+                })
+            }) {
                 // Only an identity lookup is needed here. Constructing a full
                 // runtime type adapter interns metadata for every installed
                 // package, turning ordinary method calls into whole-world work.
-                if let Some(cid) = stable_callable_id_without_type_adapter(vm, &record.callable) {
+                if let Some(cid) = callable_identity {
                     if snapshot
                         .callable_definitions
                         .get(&cid)
