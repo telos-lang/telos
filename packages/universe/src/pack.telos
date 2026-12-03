@@ -4,6 +4,7 @@
 //! and complete argument lists or tuple projections.
 
 from universe.tuple import CompleteTypePack
+from universe.diagnostic.argument import IndexError
 
 /// Heterogeneous pack of elements.
 export intrinsic data Pack<***Es>(***Es)
@@ -39,6 +40,26 @@ impl<***Es> Pack<***Es> {
   labeledSize -> Int = self.rawLabeledSize
   size -> Int = self.rawPositionalSize + self.rawLabeledSize
   isEmpty -> Bool = self.size == 0
+
+  /// Retrieves a positional element by index; negative indices count from the end.
+  ///
+  /// Integer indexing addresses only the positional lane. Labeled entries retain
+  /// their independent labels and are not flattened into positional offsets.
+  ///
+  /// @param index Zero-based positional index, or a negative index relative to the positional lane's end.
+  /// @returns The positional element at `index`.
+  /// @raises IndexError — When the positional index is out of range.
+  [_ index: Int] -> Dynamic {
+    let len = self.rawPositionalSize
+    let mut i = index
+    if i < 0 {
+      i = len + i
+    }
+    if i >= 0 and i < len {
+      return self.rawPositionalAt(i)
+    }
+    throw IndexError("Pack positional index out of range")
+  }
 
   positionalView -> PositionalPackView<Dynamic> {
     if self.rawPositionalSize == 0 {
