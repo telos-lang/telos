@@ -15,3 +15,5 @@ Scope buckets preserve binding encounter order. Declared > local/external import
 ## Qualification
 
 Compile all changed constructors and public consumers (including standalone tests). Compare exact binding and diagnostic products against baseline; include duplicate IDs/paths, imports and reexports, missing targets, empty modules, cycles and ambiguous names in distinct namespaces. Verify scope builder and returned copy mutation cannot change lookup. Verify shared DAG normalization of singleton and absorbing sets without requesting expanded serialization. Profile bucket/index allocation versus repeated queries and repeated linking rounds; no runtime speedup claimed.
+
+Seventh pass supersedes the earlier external/prelude scan limitation for workspace semantic consumers. See [alias worklists](alias-worklists.md). The standalone List-based resolver remains for compatibility; full dependency-driven module linking is still pending.

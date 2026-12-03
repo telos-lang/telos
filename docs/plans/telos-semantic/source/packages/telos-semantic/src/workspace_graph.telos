@@ -7,7 +7,7 @@ from telos_parser import (
   TokenIndex,
 )
 from universe.collection import BTreeMap, FrozenList
-from .identity import PackageId, ModuleId
+from .identity import PackageId, ModuleId, DeclarationId
 from .source import (
   SemanticModulePath,
   PackageInput,
@@ -24,6 +24,7 @@ from .symbol import (
   SymbolTarget,
   BindingOrigin,
   ScopeBinding,
+  BindingIndex,
   DeclarationHead,
   DeclarationIndex,
   ModuleDependencyTarget,
@@ -87,6 +88,8 @@ export class WorkspaceIndex {
   _declarations: DeclarationIndex
   _packageById: IndexedDict<Int, WorkspacePackageIndex>
   _packageByModule: IndexedDict<Int, WorkspacePackageIndex>
+  _bindingIndexes: IndexedDict<Int, IndexedDict<Int, BindingIndex>>
+  _emptyBindings: BindingIndex
 
   init Self(
     _ packages: List<WorkspacePackageIndex>,
@@ -101,6 +104,21 @@ export class WorkspaceIndex {
     )
     _packageById = IndexedDict<Int, WorkspacePackageIndex>()
     _packageByModule = IndexedDict<Int, WorkspacePackageIndex>()
+    _bindingIndexes = IndexedDict<Int, IndexedDict<Int, BindingIndex>>()
+    _emptyBindings = BindingIndex([])
+    for overlay in _externalBindings {
+      const modules = match _bindingIndexes.get(overlay.packageId.raw) {
+        Some(value) => value
+        None => {
+          const value = IndexedDict<Int, BindingIndex>()
+          _bindingIndexes.insert(value, for: overlay.packageId.raw)
+          value
+        }
+      }
+      if not modules.hasKey(overlay.moduleId.raw) {
+        modules.insert(BindingIndex(overlay.bindings.toList), for: overlay.moduleId.raw)
+      }
+    }
     for workspacePackage in _packages {
       const id = workspacePackage.index.packageId.raw
       if not _packageById.hasKey(id) {
@@ -147,18 +165,13 @@ export class WorkspaceIndex {
 
   declaration(_ id: DeclarationId) -> Option<DeclarationHead> = _declarations.get(id)
 
-  bindingsFor(
-    _ packageId: PackageId,
-    _ moduleId: ModuleId,
-  ) -> List<ScopeBinding> {
-    for candidate in _externalBindings {
-      if candidate.packageId.raw == packageId.raw and
-        candidate.moduleId.raw == moduleId.raw {
-        return candidate.bindings.toList
-      }
-    }
-    []
-  }
+  bindingIndexFor(_ packageId: PackageId, _ moduleId: ModuleId) -> BindingIndex =
+    _bindingIndexes.get(packageId.raw)
+      .flatMap(|modules| modules.get(moduleId.raw))
+      .unwrapOr(_emptyBindings)
+
+  bindingsFor(_ packageId: PackageId, _ moduleId: ModuleId) -> List<ScopeBinding> =
+    self.bindingIndexFor(packageId, moduleId).bindings.toList
 
   packageIndex(_ packageId: PackageId) -> Option<WorkspacePackageIndex> =
     _packageById.get(packageId.raw)

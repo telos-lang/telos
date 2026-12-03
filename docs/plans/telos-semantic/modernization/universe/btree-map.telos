@@ -11,6 +11,8 @@ export native class BTreeMap<K, V> is Object {
   native insertIfAbsent(_ value: V, for key: K) -> Bool
   native insert(_ value: V, for key: K) -> Option<V>
   native remove(_ key: K) -> Option<V>
+  /// Removes and returns the least key's entry, or None when empty.
+  native popFirst -> Option<(key: K, value: V)>
   internal native rawIter -> BTreeMapIter<K, V>
   iter -> BTreeMapIter<K, V> = self.rawIter
   native values -> BTreeMapValuesIter<K, V>

@@ -49,10 +49,10 @@ export fn typeElaborationAuthorityFor(
   _ moduleId: ModuleId,
 ) -> TypeElaborationAuthority {
   TypeElaborationAuthority(
-    workspace.bindingsFor(packageId, moduleId),
-    workspaceAuthority.preludeBindings,
+    external: workspace.bindingIndexFor(packageId, moduleId),
+    prelude: workspaceAuthority.preludeIndex,
     workspaceAuthority.core,
     typeAuthority.parameterDomains,
-    typeAuthority.aliases,
+    lookup: |id| typeAuthority.aliases.template(id),
   )
 }

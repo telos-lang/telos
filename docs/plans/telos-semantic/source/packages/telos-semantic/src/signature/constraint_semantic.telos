@@ -30,7 +30,7 @@ from ..symbol import (
   SymbolTarget,
   Resolution,
   ModuleIndex,
-  resolveVisible(_, _, _, _, _),
+  resolveVisibleIndexed(_, _, _, _, _),
 )
 from ..workspace_graph import (
   WorkspacePackageIndex,
@@ -194,10 +194,10 @@ fn resolveTypeName(
   _ authority: TypeElaborationAuthority,
   _ name: String,
 ) -> Resolution {
-  resolveVisible(
+  resolveVisibleIndexed(
     moduleIndex.scopes.at(0),
-    authority.externalBindings,
-    authority.preludeBindings,
+    authority.externalIndex,
+    authority.preludeIndex,
     name,
     SymbolNamespace::Type,
   )

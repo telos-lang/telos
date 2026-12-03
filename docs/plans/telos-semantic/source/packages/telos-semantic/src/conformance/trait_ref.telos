@@ -29,7 +29,7 @@ from ..symbol import (
   SymbolTarget,
   Resolution,
   ModuleIndex,
-  resolveVisible(_, _, _, _, _),
+  resolveVisibleIndexed(_, _, _, _, _),
 )
 from ..workspace_graph import WorkspaceIndex
 from ..types.store import TypeStore
@@ -95,10 +95,10 @@ fn resolveOrigin(
 
     TypeSyntax::Name(token) => {
       const name = tokenText(input, token)
-      match resolveVisible(
+      match resolveVisibleIndexed(
         moduleIndex.scopes.at(0),
-        authority.externalBindings,
-        authority.preludeBindings,
+        authority.externalIndex,
+        authority.preludeIndex,
         name,
         SymbolNamespace::Type,
       ) {

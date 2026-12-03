@@ -3,6 +3,7 @@
 //! Alias indexing records semantic owner identity plus source body provenance.
 //! It does not eagerly expand aliases or copy parser syntax.
 
+from universe.collection import FrozenList
 from telos_parser import (
   Item,
   StaticDefinitionBody,
@@ -39,9 +40,27 @@ export data TypeAliasEntry(
   _ result: Analysis<TypeAliasDefinition>,
 )
 
-export data TypeAliasAuthority(
-  _ entries: List<TypeAliasEntry>,
-)
+export class TypeAliasAuthority {
+  _entries: FrozenList<TypeAliasEntry>
+  _byId: IndexedDict<Int, Analysis<TypeAliasDefinition>>
+
+  init Self(_ entries: List<TypeAliasEntry>) {
+    _entries = FrozenList<TypeAliasEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<TypeAliasDefinition>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
+  }
+
+  entries -> List<TypeAliasEntry> = _entries.toList
+
+  definition(_ declaration: DeclarationId) -> Analysis<TypeAliasDefinition> =
+    _byId.get(declaration.raw).unwrapOr(Analysis::Blocked(
+      AnalysisBlock::MissingAuthority("type alias definition"),
+    ))
+}
 
 export data TypeAliasTemplate(
   _ declaration: DeclarationId,
@@ -54,28 +73,26 @@ export data TypeAliasTemplateEntry(
   _ result: Analysis<TypeAliasTemplate>,
 )
 
-export data TypeAliasTemplateAuthority(
-  _ entries: List<TypeAliasTemplateEntry>,
-)
+export class TypeAliasTemplateAuthority {
+  _entries: FrozenList<TypeAliasTemplateEntry>
+  _byId: IndexedDict<Int, Analysis<TypeAliasTemplate>>
 
-impl TypeAliasTemplateAuthority {
-  template(_ declaration: DeclarationId) -> Analysis<TypeAliasTemplate> {
-    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
-      .map(|entry| entry.result)
-      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
-        "type alias template",
-      )))
+  init Self(_ entries: List<TypeAliasTemplateEntry>) {
+    _entries = FrozenList<TypeAliasTemplateEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<TypeAliasTemplate>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.declaration.raw) {
+        _byId.insert(entry.result, for: entry.declaration.raw)
+      }
+    }
   }
-}
 
-impl TypeAliasAuthority {
-  definition(_ declaration: DeclarationId) -> Analysis<TypeAliasDefinition> {
-    self.entries.find(where: |entry| entry.declaration.raw == declaration.raw)
-      .map(|entry| entry.result)
-      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
-        "type alias definition",
-      )))
-  }
+  entries -> List<TypeAliasTemplateEntry> = _entries.toList
+
+  template(_ declaration: DeclarationId) -> Analysis<TypeAliasTemplate> =
+    _byId.get(declaration.raw).unwrapOr(Analysis::Blocked(
+      AnalysisBlock::MissingAuthority("type alias template"),
+    ))
 }
 
 fn parameterIds(

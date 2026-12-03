@@ -30,17 +30,13 @@ export data ScopeBinding(
   _ origin: BindingOrigin,
 )
 
-/// Scope products are immutable values. Builders create replacement scopes
-/// when linking imports rather than mutating a published Scope.
-export class Scope {
-  _id: ScopeId
-  _parent: Option<ScopeId>
+/// Immutable binding inventory indexed by visible spelling. Namespace and
+/// provenance remain independent filters, not part of spelling identity.
+export class BindingIndex {
   _bindings: FrozenList<ScopeBinding>
   _byName: IndexedDict<String, List<ScopeBinding>>
 
-  init Self(_ id: ScopeId, _ parent: Option<ScopeId>, _ bindings: List<ScopeBinding>) {
-    _id = id
-    _parent = parent
+  init Self(_ bindings: List<ScopeBinding>) {
     _bindings = FrozenList<ScopeBinding>(bindings)
     _byName = IndexedDict<String, List<ScopeBinding>>()
     for binding in _bindings {
@@ -54,12 +50,34 @@ export class Scope {
     }
   }
 
-  id -> ScopeId = _id
-  parent -> Option<ScopeId> = _parent
   bindings -> FrozenList<ScopeBinding> = _bindings
 
+  resolve(_ name: String, _ namespace: SymbolNamespace, _ origin: BindingOrigin) -> Resolution {
+    match _byName.get(name) {
+      Some(bucket) => resolveOrigin(bucket, name, namespace, origin)
+      None => Resolution::Missing
+    }
+  }
+}
+
+/// Immutable lexical scope, distinct from external and prelude overlays.
+export class Scope {
+  _id: ScopeId
+  _parent: Option<ScopeId>
+  _index: BindingIndex
+
+  init Self(_ id: ScopeId, _ parent: Option<ScopeId>, _ bindings: List<ScopeBinding>) {
+    _id = id
+    _parent = parent
+    _index = BindingIndex(bindings)
+  }
+
+  id -> ScopeId = _id
+  parent -> Option<ScopeId> = _parent
+  bindings -> FrozenList<ScopeBinding> = _index.bindings
+
   resolve(_ name: String, _ namespace: SymbolNamespace, _ origin: BindingOrigin) -> Resolution =
-    resolveOrigin(_byName.get(name).unwrapOr([]), name, namespace, origin)
+    _index.resolve(name, namespace, origin)
 }
 
 export data Resolution {
@@ -210,4 +228,29 @@ export fn resolveVisible(
     namespace,
     BindingOrigin::Prelude,
   )
+}
+
+/// Reuse published overlay indexes without rebuilding or copying bindings.
+export fn resolveVisibleIndexed(
+  _ scope: Scope,
+  _ externalBindings: BindingIndex,
+  _ preludeBindings: BindingIndex,
+  _ name: String,
+  _ namespace: SymbolNamespace,
+) -> Resolution {
+  const declared = scope.resolve(name, namespace, BindingOrigin::Declared)
+  match declared {
+    Resolution::Missing => {}
+    _ => return declared
+  }
+
+  const localImports = scope.resolve(name, namespace, BindingOrigin::Imported)
+  const externalImports = externalBindings.resolve(name, namespace, BindingOrigin::Imported)
+  const imported = mergeSameTier(localImports, externalImports)
+  match imported {
+    Resolution::Missing => {}
+    _ => return imported
+  }
+
+  preludeBindings.resolve(name, namespace, BindingOrigin::Prelude)
 }

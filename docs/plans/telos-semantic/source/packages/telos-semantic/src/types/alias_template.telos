@@ -3,6 +3,7 @@
 //! Source alias definitions are elaborated into canonical semantic templates
 //! under a monotone fixpoint. Alias cycles never recurse through parser syntax.
 
+from universe.collection import BTreeMap
 from ..identity import DeclarationId
 from ..query import AnalysisBlock, Analysis
 from ..symbol import DeclarationHead
@@ -34,19 +35,28 @@ fn declarationFor(
   workspace.declaration(declarationId)
 }
 
-fn readyTemplate(
-  _ entries: List<TypeAliasTemplateEntry>,
-  _ declaration: DeclarationId,
-) -> Option<TypeAliasTemplate> {
-  for entry in entries {
-    if entry.declaration.raw == declaration.raw {
-      match entry.result {
-        Analysis::Ready(template) => return Some(template)
-        _ => return None
+/// Query-local probe. Alias lookup is fail-fast in both name and application
+/// elaboration; the first missing template is the dependency to await.
+class AliasLookupProbe {
+  _ready: IndexedDict<Int, TypeAliasTemplate>
+  mut _missing: Option<DeclarationId>
+
+  init Self(_ ready: IndexedDict<Int, TypeAliasTemplate>) {
+    _ready = ready
+    _missing = None
+  }
+
+  missing -> Option<DeclarationId> = _missing
+
+  lookup(_ id: DeclarationId) -> Analysis<TypeAliasTemplate> {
+    match _ready.get(id.raw) {
+      Some(template) => Analysis::Ready(template)
+      None => {
+        if _missing.isNone { _missing = Some(id) }
+        Analysis::Blocked(AnalysisBlock::MissingAuthority("type alias template"))
       }
     }
   }
-  None
 }
 
 fn formTemplate(
@@ -54,7 +64,7 @@ fn formTemplate(
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
   _ parameterDomains: TypeParameterDomainAuthority,
-  _ aliases: TypeAliasTemplateAuthority,
+  _ lookup: (DeclarationId) -> Analysis<TypeAliasTemplate>,
   _ definition: TypeAliasDefinition,
 ) -> Analysis<TypeAliasTemplate> {
   const declaration = match declarationFor(
@@ -100,14 +110,11 @@ fn formTemplate(
   }
 
   const authority = TypeElaborationAuthority(
-    workspace.bindingsFor(
-      definition.packageId,
-      definition.moduleId,
-    ),
-    workspaceAuthority.preludeBindings,
+    external: workspace.bindingIndexFor(definition.packageId, definition.moduleId),
+    prelude: workspaceAuthority.preludeIndex,
     workspaceAuthority.core,
     parameterDomains,
-    aliases,
+    lookup: lookup,
   )
 
   elaborateTypeIndexed(
@@ -121,32 +128,15 @@ fn formTemplate(
   ).map(|body| TypeAliasTemplate(definition.declaration, definition.parameters, body))
 }
 
-fn appendReady(
-  _ destination: List<TypeAliasTemplateEntry>,
-  _ declaration: DeclarationId,
-  _ result: Analysis<TypeAliasTemplate>,
-) -> Bool {
-  match result {
-    Analysis::Ready(template) => {
-      destination.append(TypeAliasTemplateEntry(
-        declaration,
-        Analysis::Ready(template),
-      ))
-      true
-    }
-    _ => false
-  }
-}
-
 fn finalEntry(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
   _ parameterDomains: TypeParameterDomainAuthority,
-  _ ready: List<TypeAliasTemplateEntry>,
+  _ ready: IndexedDict<Int, TypeAliasTemplate>,
   _ sourceEntry: TypeAliasEntry,
 ) -> TypeAliasTemplateEntry {
-  match readyTemplate(ready, sourceEntry.declaration) {
+  match ready.get(sourceEntry.declaration.raw) {
     Some(template) => {
       TypeAliasTemplateEntry(
         sourceEntry.declaration,
@@ -176,7 +166,9 @@ fn finalEntry(
               workspaceAuthority,
               store,
               parameterDomains,
-              TypeAliasTemplateAuthority(ready),
+              |id| ready.get(id.raw).map(|template| Analysis::Ready(template)).unwrapOr(
+                Analysis::Blocked(AnalysisBlock::MissingAuthority("type alias template")),
+              ),
               definition,
             ),
           )
@@ -185,11 +177,9 @@ fn finalEntry(
   }
 }
 
-/// Elaborates transparent alias bodies into canonical semantic templates.
-///
-/// At most one additional dependency layer can become ready per round, so
-/// alias-count + 1 rounds are sufficient for every acyclic alias graph. Any
-/// unresolved strongly connected component remains Blocked.
+/// Elaborates transparent aliases with dependency-directed retries. Queues
+/// retain the old source-order, round-based visibility of ready templates:
+/// an awakened later ordinal runs this round, an earlier one next round.
 export fn buildTypeAliasTemplateAuthorityWithDomains(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
@@ -197,46 +187,74 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
   _ parameterDomains: TypeParameterDomainAuthority,
 ) -> TypeAliasTemplateAuthority {
   const source = buildTypeAliasAuthority(workspace)
-  const ready = List<TypeAliasTemplateEntry>()
+  const ready = IndexedDict<Int, TypeAliasTemplate>()
+  const waiting = IndexedDict<Int, List<(ordinal: Int, definition: TypeAliasDefinition)>>()
+  let mut current = BTreeMap<Int, TypeAliasDefinition>(by: |left, right| left <=> right)
 
-  let mut round = 0
-  let mut progress = true
-  while round <= source.entries.size and progress {
-    progress = false
+  for let Ready(definition) at ordinal in source.entries.iter.map(|entry| entry.result) {
+    current.insert(definition, for: ordinal)
+  }
 
-    const candidates = source.entries.iter
-      .map(|entry| (entry.declaration, entry.result))
+  for _ in 0..=source.entries.size {
+    if current.size == 0 { break }
+    const next = BTreeMap<Int, TypeAliasDefinition>(by: |left, right| left <=> right)
 
-    for let (declaration, Ready(definition)) in candidates {
-      if readyTemplate(ready, declaration).isNone {
+    while let Some(candidate) = current.popFirst {
+      const definition = candidate.value
+      if not ready.hasKey(definition.declaration.raw) {
+        const probe = AliasLookupProbe(ready)
         const formed = formTemplate(
           workspace,
           workspaceAuthority,
           store,
           parameterDomains,
-          TypeAliasTemplateAuthority(ready),
+          |id| probe.lookup(id),
           definition,
         )
-        if appendReady(ready, declaration, formed) {
-          progress = true
+        match formed {
+          Ready(template) => {
+            ready.insert(template, for: definition.declaration.raw)
+            if let Some(dependents) = waiting.get(definition.declaration.raw) {
+              waiting.remove(definition.declaration.raw)
+              for dependent in dependents {
+                if dependent.ordinal > candidate.key {
+                  current.insert(dependent.definition, for: dependent.ordinal)
+                } else {
+                  next.insert(dependent.definition, for: dependent.ordinal)
+                }
+              }
+            }
+          }
+
+          Blocked(_) => {
+            if let Some(dependency) = probe.missing {
+              const dependent = (ordinal: candidate.key, definition: definition)
+              match waiting.get(dependency.raw) {
+                Some(dependents) => { dependents.append(dependent) }
+                None => {
+                  waiting.insert([dependent], for: dependency.raw)
+                  ()
+                }
+              }
+            }
+          }
+
+          Invalid(_) => {}
         }
       }
     }
-
-    round = round + 1
+    current = next
   }
 
-  const entries = List<TypeAliasTemplateEntry>()
-  for entry in source.entries {
-    entries.append(finalEntry(
-      workspace,
-      workspaceAuthority,
-      store,
-      parameterDomains,
-      ready,
-      entry,
-    ))
-  }
+  // Preserve source publication order and the previous final diagnostic pass.
+  const entries = source.entries.iter.map(|entry| finalEntry(
+    workspace,
+    workspaceAuthority,
+    store,
+    parameterDomains,
+    ready,
+    entry,
+  )).toList
 
   TypeAliasTemplateAuthority(entries)
 }

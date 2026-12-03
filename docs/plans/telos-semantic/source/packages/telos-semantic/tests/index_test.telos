@@ -6,6 +6,8 @@ from telos_semantic import (
   DeclarationId,
   Scope,
   ScopeBinding,
+  BindingIndex,
+  resolveVisibleIndexed(_, _, _, _, _),
   BindingOrigin,
   resolveVisible(_, _, _, _, _),
   ModuleId,
@@ -664,6 +666,47 @@ fn runScopeSnapshot() -> Unit {
 
 suite.case("snapshots indexed scopes and preserves namespace, precedence and ambiguity order") || {
   runScopeSnapshot()
+}
+
+fn runIndexedOverlayIsolation() -> Unit {
+  const local = Scope(ScopeId(9), None, [
+    ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(1)), BindingOrigin::Imported),
+  ])
+  const source: List<ScopeBinding> = [
+    ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(2)), BindingOrigin::Imported),
+    ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(3)), BindingOrigin::Imported),
+  ]
+  const external = BindingIndex(source)
+  const prelude = BindingIndex([
+    ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(4)), BindingOrigin::Prelude),
+  ])
+  source.clear
+  const copy = external.bindings.toList
+  copy.clear
+  match resolveVisibleIndexed(local, external, prelude, "X", SymbolNamespace::Type) {
+    Ambiguous(targets) => {
+      if targets.size != 2 { throw Error("indexed overlay ambiguity") }
+      for target in targets, raw in [1, 2] {
+        match target {
+          SymbolTarget::Declaration(id) => {
+            if id.raw != raw { throw Error("indexed overlay ordering") }
+          }
+          _ => { throw Error("unexpected overlay target") }
+        }
+      }
+    }
+    _ => { throw Error("indexed overlay lost candidate") }
+  }
+  match resolveVisibleIndexed(local, external, prelude, "Y", SymbolNamespace::Type) {
+    Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != 3 { throw Error("indexed overlay precedence") }
+    }
+    _ => { throw Error("indexed overlay fallback") }
+  }
+}
+
+suite.case("reuses immutable overlay indexes and retains imported ambiguity order") || {
+  runIndexedOverlayIsolation()
 }
 
 export suite

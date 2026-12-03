@@ -191,3 +191,7 @@ Compact local child-ID interning keys, lazy legacy canonical rendering, FrozenLi
 ### Sixth modernization pass
 
 Scope, ModuleIndex, PackageIndex, ModuleSurface and external module binding publication now use FrozenList; local resolution uses indexed name buckets. Module-link source/path and previous-round surface directories replace repeated whole-inventory searches. Union/intersection deduplicate immediate canonical IDs before legacy ordering, avoiding expanded keys for absorbing and singleton cases. Full dependency worklists, deep nested authority immutability and nontrivial DAG-aware ordering remain open. No executable qualification.
+
+### Seventh modernization pass
+
+Reusable BindingIndex for external/prelude and local authority, private alias/domain lookup indexes, and dependency-directed alias retries are staged. Alias scheduler uses candidate BTreeMap.popFirst; publication order and final diagnostic pass retained. WorkspaceAuthority and TypeElaborationAuthority are class products, and indexed elaboration uses a typed template lookup. Module dependency worklists, full DAG-aware ordering, deep ownership and executable qualification remain open. See modernization/alias-worklists.md.

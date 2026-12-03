@@ -3,6 +3,7 @@
 //! Declaration indexing retains syntax/provenance only. This subsystem resolves
 //! classifier terms under the owning module's visible environment.
 
+from universe.collection import FrozenList
 from telos_parser import (
   TypeId,
   TypeSyntax,
@@ -32,7 +33,7 @@ from ..symbol import (
   SymbolTarget,
   Resolution,
   ModuleIndex,
-  resolveVisible(_, _, _, _, _),
+  resolveVisibleIndexed(_, _, _, _, _),
 )
 from ..workspace_graph import (
   WorkspacePackageIndex,
@@ -59,18 +60,26 @@ export data TypeParameterDomainEntry(
   _ result: Analysis<TypeParameterDomain>,
 )
 
-export data TypeParameterDomainAuthority(
-  _ entries: List<TypeParameterDomainEntry>,
-)
+export class TypeParameterDomainAuthority {
+  _entries: FrozenList<TypeParameterDomainEntry>
+  _byId: IndexedDict<Int, Analysis<TypeParameterDomain>>
 
-impl TypeParameterDomainAuthority {
-  domain(_ parameter: TypeParameterId) -> Analysis<TypeParameterDomain> {
-    self.entries.find(where: |entry| entry.parameter.raw == parameter.raw)
-      .map(|entry| entry.result)
-      .unwrapOr(Analysis::Blocked(AnalysisBlock::MissingAuthority(
-        "generic parameter domain",
-      )))
+  init Self(_ entries: List<TypeParameterDomainEntry>) {
+    _entries = FrozenList<TypeParameterDomainEntry>(entries)
+    _byId = IndexedDict<Int, Analysis<TypeParameterDomain>>()
+    for entry in _entries {
+      if not _byId.hasKey(entry.parameter.raw) {
+        _byId.insert(entry.result, for: entry.parameter.raw)
+      }
+    }
   }
+
+  entries -> List<TypeParameterDomainEntry> = _entries.toList
+
+  domain(_ parameter: TypeParameterId) -> Analysis<TypeParameterDomain> =
+    _byId.get(parameter.raw).unwrapOr(Analysis::Blocked(
+      AnalysisBlock::MissingAuthority("generic parameter domain"),
+    ))
 }
 
 fn tokenText(
@@ -110,15 +119,15 @@ fn resolveClassifierName(
   _ parameter: TypeParameterHead,
   _ name: String,
 ) -> Analysis<TypeParameterDomain> {
-  const external = workspace.bindingsFor(
+  const external = workspace.bindingIndexFor(
     workspacePackage.index.packageId,
     declaration.moduleId,
   )
 
-  match resolveVisible(
+  match resolveVisibleIndexed(
     moduleIndex.scopes.at(0),
     external,
-    authority.preludeBindings,
+    authority.preludeIndex,
     name,
     SymbolNamespace::Type,
   ) {

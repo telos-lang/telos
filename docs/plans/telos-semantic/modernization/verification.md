@@ -52,3 +52,7 @@ Apply U5 FrozenList and revised Arena bounds. Compile the new immutable shape si
 ## Sixth-pass gates
 
 Requalify Scope class and FrozenList publication signatures in package/module/surface products, including all direct constructor and standalone List adapter callers. Execute scope snapshot/precedence/ambiguity-order tests, import/reexport and duplicate diagnostics, and shared-DAG degenerate normalization. Compare complete module link products for every round in cyclic and acyclic graphs; profile directories and scopes. See [publication and lookup](publication-and-lookup.md). Existing for-let and U1–U5 dependencies remain.
+
+## Seventh-pass gates
+
+Apply BTreeMap.popFirst plus prior U1–U5 and refutable iteration requirements. Compile class/constructor migrations, typed alias lookup closure capture and indexed resolver call sites. Differentially qualify alias worklist and overlay authority using [alias worklists](alias-worklists.md); measure attempts and actual runtime index costs. No local execution evidence.

@@ -4,6 +4,7 @@
 //! adapter. This layer resolves those locators to declarations already indexed
 //! in the workspace; it never manufactures semantic identities from spellings.
 
+from universe.collection import FrozenList
 from .identity import DeclarationId, ModuleId
 from .source import SemanticModulePath
 from .diagnostic import (
@@ -20,6 +21,7 @@ from .symbol import (
   SymbolTarget,
   BindingOrigin,
   ScopeBinding,
+  BindingIndex,
   ModuleIndex,
 )
 from .workspace_graph import (
@@ -93,11 +95,22 @@ impl CoreDeclarationAuthority {
   }
 }
 
-export data WorkspaceAuthority(
-  _ preludeBindings: List<ScopeBinding>,
-  _ core: CoreDeclarationAuthority,
-  _ diagnostics: List<SemanticDiagnostic>,
-)
+export class WorkspaceAuthority {
+  _prelude: BindingIndex
+  _core: CoreDeclarationAuthority
+  _diagnostics: FrozenList<SemanticDiagnostic>
+
+  init Self(_ preludeBindings: List<ScopeBinding>, _ core: CoreDeclarationAuthority, _ diagnostics: List<SemanticDiagnostic>) {
+    _prelude = BindingIndex(preludeBindings)
+    _core = core
+    _diagnostics = FrozenList<SemanticDiagnostic>(diagnostics)
+  }
+
+  preludeIndex -> BindingIndex = _prelude
+  preludeBindings -> List<ScopeBinding> = _prelude.bindings.toList
+  core -> CoreDeclarationAuthority = _core
+  diagnostics -> List<SemanticDiagnostic> = _diagnostics.toList
+}
 
 fn universePackage(
   _ workspace: WorkspaceIndex,

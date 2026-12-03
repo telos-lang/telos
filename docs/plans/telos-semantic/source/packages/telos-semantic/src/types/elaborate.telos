@@ -33,10 +33,11 @@ from ..symbol import (
   SymbolNamespace,
   SymbolTarget,
   ScopeBinding,
+  BindingIndex,
   Scope,
   Resolution,
   ModuleIndex,
-  resolveVisible(_, _, _, _, _),
+  resolveVisibleIndexed(_, _, _, _, _),
 )
 from .type import (
   TupleRemainder,
@@ -73,13 +74,51 @@ data TypeApplicationTarget {
   Alias(_ template: TypeAliasTemplate)
 }
 
-export data TypeElaborationAuthority(
-  _ externalBindings: List<ScopeBinding>,
-  _ preludeBindings: List<ScopeBinding>,
-  _ core: CoreDeclarationAuthority,
-  _ parameterDomains: TypeParameterDomainAuthority,
-  _ aliases: TypeAliasTemplateAuthority,
-)
+/// Read-only elaboration authority. A query-local alias lookup can observe
+/// missing templates during formation; published callers use a frozen index.
+export class TypeElaborationAuthority {
+  _external: BindingIndex
+  _prelude: BindingIndex
+  _core: CoreDeclarationAuthority
+  _parameterDomains: TypeParameterDomainAuthority
+  _lookup: (DeclarationId) -> Analysis<TypeAliasTemplate>
+
+  init Self(
+    _ externalBindings: List<ScopeBinding>,
+    _ preludeBindings: List<ScopeBinding>,
+    _ core: CoreDeclarationAuthority,
+    _ parameterDomains: TypeParameterDomainAuthority,
+    _ aliases: TypeAliasTemplateAuthority,
+  ) {
+    _external = BindingIndex(externalBindings)
+    _prelude = BindingIndex(preludeBindings)
+    _core = core
+    _parameterDomains = parameterDomains
+    _lookup = |id| aliases.template(id)
+  }
+
+  init Self(
+    external external: BindingIndex,
+    prelude prelude: BindingIndex,
+    _ core: CoreDeclarationAuthority,
+    _ parameterDomains: TypeParameterDomainAuthority,
+    lookup lookup: (DeclarationId) -> Analysis<TypeAliasTemplate>,
+  ) {
+    _external = external
+    _prelude = prelude
+    _core = core
+    _parameterDomains = parameterDomains
+    _lookup = lookup
+  }
+
+  externalIndex -> BindingIndex = _external
+  preludeIndex -> BindingIndex = _prelude
+  externalBindings -> List<ScopeBinding> = _external.bindings.toList
+  preludeBindings -> List<ScopeBinding> = _prelude.bindings.toList
+  core -> CoreDeclarationAuthority = _core
+  parameterDomains -> TypeParameterDomainAuthority = _parameterDomains
+  template(_ id: DeclarationId) -> Analysis<TypeAliasTemplate> = _lookup.call(id)
+}
 
 export fn emptyTypeElaborationAuthority() -> TypeElaborationAuthority {
   TypeElaborationAuthority(
@@ -143,10 +182,10 @@ class TypeElaborator {
   rootScope -> Scope = _moduleIndex.scopes.at(0)
 
   resolveTypeName(_ name: String) -> Resolution {
-    resolveVisible(
+    resolveVisibleIndexed(
       self.rootScope,
-      _authority.externalBindings,
-      _authority.preludeBindings,
+      _authority.externalIndex,
+      _authority.preludeIndex,
       name,
       SymbolNamespace::Type,
     )
@@ -236,7 +275,7 @@ class TypeElaborator {
               }
 
               DeclarationKind::Type => {
-                match _authority.aliases.template(declaration.id) {
+                match _authority.template(declaration.id) {
                   Ready(template) =>
                     Analysis::Ready(template.body)
                   Blocked(reason) =>
@@ -331,7 +370,7 @@ class TypeElaborator {
               }
 
               DeclarationKind::Type => {
-                match _authority.aliases.template(declaration.id) {
+                match _authority.template(declaration.id) {
                   Ready(template) =>
                     TypeApplicationTarget::Alias(template)
                   Blocked(reason) =>

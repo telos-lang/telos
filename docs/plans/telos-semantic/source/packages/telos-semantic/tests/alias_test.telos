@@ -271,4 +271,49 @@ suite.case("elaborates generic alias applications through canonical substitution
   runGenericAliasApplication()
 }
 
+fn runDependencyDirectedAliases() -> Unit {
+  const workspace = workspaceFor(
+    "type Root = (Left, Right)\n" +
+    "type Left = Base\n" +
+    "type Right = Base\n" +
+    "type Base = ()\n" +
+    "type Loop = Loop\n" +
+    "type Bad = UnknownType\n" +
+    "type Dependent = Bad",
+  )
+  const store = TypeStore()
+  const templates = buildTypeAliasTemplateAuthority(workspace, emptyAuthority(), store)
+  const heads = workspace.packages.at(0).index.declarations
+  const base = templates.template(heads.at(3).id).readyValue.unwrap.body
+  const expected = store.tuple([base, base])
+  if not store.same(templates.template(heads.at(0).id).readyValue.unwrap.body, expected) or
+    not store.same(templates.template(heads.at(1).id).readyValue.unwrap.body, base) or
+    not store.same(templates.template(heads.at(2).id).readyValue.unwrap.body, base) {
+    throw Error("diamond alias dependency resolution")
+  }
+  match templates.template(heads.at(4).id) {
+    Blocked(_) => {}
+    _ => { throw Error("self cycle must remain blocked") }
+  }
+  match templates.template(heads.at(5).id) {
+    Invalid(_) => {}
+    _ => { throw Error("invalid alias diagnostic must survive publication") }
+  }
+  match templates.template(heads.at(6).id) {
+    Blocked(_) => {}
+    _ => { throw Error("invalid dependency must not become ready") }
+  }
+  const entries = templates.entries
+  if entries.size != heads.size { throw Error("alias publication count") }
+  for entry in entries, head in heads {
+    if entry.declaration.raw != head.id.raw { throw Error("alias publication order") }
+  }
+  entries.clear
+  if templates.entries.size != heads.size { throw Error("alias publication aliases exported copy") }
+}
+
+suite.case("wakes alias dependencies in source order and preserves unresolved products") || {
+  runDependencyDirectedAliases()
+}
+
 export suite
