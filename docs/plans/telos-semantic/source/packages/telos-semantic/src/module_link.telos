@@ -1,6 +1,6 @@
 //! Local package module-surface fixpoint and lexical import linking.
 
-from universe.collection import FrozenList
+from universe.collection import BTreeMap, FrozenList
 from telos_parser import (
   ItemId,
   ModuleDirective,
@@ -98,17 +98,59 @@ class LinkDirectory {
 /// publishes a partially derived round.
 class SurfaceDirectory {
   _byId: IndexedDict<Int, ModuleSurface>
+  _firstOrdinal: IndexedDict<Int, Int>
 
   init Self(_ surfaces: List<ModuleSurface>) {
     _byId = IndexedDict<Int, ModuleSurface>()
-    for surface in surfaces {
+    _firstOrdinal = IndexedDict<Int, Int>()
+    for surface at ordinal in surfaces {
       if not _byId.hasKey(surface.moduleId.raw) {
         _byId.insert(surface, for: surface.moduleId.raw)
+        _firstOrdinal.insert(ordinal, for: surface.moduleId.raw)
       }
     }
   }
 
   get(_ id: ModuleId) -> Option<ModuleSurface> = _byId.get(id.raw)
+
+  /// Only mutate at a round barrier, after all derivations have completed.
+  publish(_ ordinal: Int, _ surface: ModuleSurface) -> Unit {
+    if _firstOrdinal.get(surface.moduleId.raw).unwrap == ordinal {
+      _byId.insert(surface, for: surface.moduleId.raw)
+    }
+  }
+}
+
+/// Conservative reverse dependency directory, including identity-only edges.
+class LinkDependents {
+  _byTarget: IndexedDict<Int, List<Int>>
+
+  init Self(_ modules: List<ModuleIndex>, _ directory: LinkDirectory) {
+    _byTarget = IndexedDict<Int, List<Int>>()
+    for importer at ordinal in modules {
+      const seen = IndexedDict<Int, Bool>()
+      for let Local(path) in importer.dependencies.iter.map(|dependency| dependency.target) {
+        if let Some(target) = directory.module(path.display) {
+          if not seen.hasKey(target.moduleId.raw) {
+            seen.insert(true, for: target.moduleId.raw)
+            match _byTarget.get(target.moduleId.raw) {
+              Some(bucket) => { bucket.append(ordinal) }
+              None => {
+                _byTarget.insert([ordinal], for: target.moduleId.raw)
+                ()
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  schedule(_ target: ModuleId, _ queue: BTreeMap<Int, Bool>) -> Unit {
+    if let Some(dependents) = _byTarget.get(target.raw) {
+      for ordinal in dependents { queue.insertIfAbsent(true, for: ordinal) }
+    }
+  }
 }
 
 fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
@@ -505,73 +547,67 @@ fn surfaceEqual(_ left: ModuleSurface, _ right: ModuleSurface) -> Bool {
   true
 }
 
-fn surfacesEqual(
-  _ left: List<ModuleSurface>,
-  _ right: List<ModuleSurface>,
-) -> Bool {
-  if left.size != right.size {
+/// Stronger than historical convergence: order and provenance can affect consumers.
+fn surfaceSnapshotEqual(_ left: ModuleSurface, _ right: ModuleSurface) -> Bool {
+  if left.moduleId.raw != right.moduleId.raw or left.bindings.size != right.bindings.size {
     return false
   }
-
-  for leftSurface in left, rightSurface in right {
-    if not surfaceEqual(leftSurface, rightSurface) {
-      return false
-    }
+  for l in left.bindings, r in right.bindings {
+    if not bindingEqual(l, r) or not (l.origin === r.origin) { return false }
   }
   true
 }
 
-/// Computes module exports/imports as a monotone package-local fixpoint.
-///
-/// The maximum useful propagation depth cannot exceed the number of modules:
-/// each round can move a binding across at least one additional module edge.
+/// Dependency-directed synchronous surface propagation. Preserve the prior
+/// bounded-round convergence predicate and full final diagnostic pass.
+/// Explicit exports of imported names can become ambiguous, so this is not
+/// a general monotone set-union solver.
 export fn linkSemanticModules(
   _ input: PackageInput,
   _ rawModules: List<ModuleIndex>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> ModuleLinkResult {
   const directory = LinkDirectory(input, rawModules)
-  let mut surfaces = initialSurfaces(rawModules)
+  const dependents = LinkDependents(rawModules, directory)
+  const surfaces = initialSurfaces(rawModules)
+  const previous = SurfaceDirectory(surfaces)
   const scratch = List<SemanticDiagnostic>()
+  let mut current = BTreeMap<Int, Bool>(by: |left, right| left <=> right)
+
+  for _ at ordinal in rawModules { current.insert(true, for: ordinal) }
 
   for _ in 0..=rawModules.size {
-    const previous = SurfaceDirectory(surfaces)
-    const linked = linkAll(
-      directory,
-      rawModules,
-      previous,
-      scratch,
-      false,
-    )
-    const next = deriveAllSurfaces(
-      directory,
-      linked,
-      previous,
-      scratch,
-      false,
-    )
+    const changes = List<(ordinal: Int, surface: ModuleSurface)>()
+    let mut equivalent = true
 
-    if surfacesEqual(surfaces, next) {
-      surfaces = next
-      const stabilized = SurfaceDirectory(surfaces)
-      const finalModules = linkAll(
-        directory,
-        rawModules,
-        stabilized,
-        diagnostics,
-        true,
-      )
-      const finalSurfaces = deriveAllSurfaces(
-        directory,
-        finalModules,
-        stabilized,
-        diagnostics,
-        true,
-      )
+    // All reads use the prior round. Do not publish inside this loop.
+    while let Some(candidate) = current.popFirst {
+      const ordinal = candidate.key
+      const linked = linkOne(directory, rawModules.at(ordinal), previous, scratch, false)
+      const derived = deriveSurface(directory, linked, previous, scratch, false)
+      const old = surfaces.at(ordinal)
+      if not surfaceEqual(old, derived) { equivalent = false }
+      if not surfaceSnapshotEqual(old, derived) {
+        changes.append((ordinal: ordinal, surface: derived))
+      }
+    }
+
+    const next = BTreeMap<Int, Bool>(by: |left, right| left <=> right)
+    for change in changes {
+      surfaces.at(change.ordinal, put: change.surface)
+      previous.publish(change.ordinal, change.surface)
+      dependents.schedule(change.surface.moduleId, next)
+    }
+
+    // Preserve set-based convergence even when ordering or origin changed.
+    // The final pass observes the newly published snapshot.
+    if equivalent {
+      const finalModules = linkAll(directory, rawModules, previous, diagnostics, true)
+      const finalSurfaces = deriveAllSurfaces(directory, finalModules, previous, diagnostics, true)
       return ModuleLinkResult(finalModules, finalSurfaces)
     }
 
-    surfaces = next
+    current = next
   }
 
   diagnostics.append(SemanticDiagnostic(
@@ -582,7 +618,7 @@ export fn linkSemanticModules(
   ))
 
   ModuleLinkResult(
-    linkAll(directory, rawModules, SurfaceDirectory(surfaces), diagnostics, true),
+    linkAll(directory, rawModules, previous, diagnostics, true),
     surfaces,
   )
 }
