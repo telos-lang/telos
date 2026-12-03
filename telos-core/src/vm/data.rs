@@ -546,9 +546,26 @@ impl VM {
 
     /// Loads an exact specialization-local product slot without interpreting
     /// its index as a declaration component ordinal.
+    ///
+    /// Closed first-class Packs use the same logical product coordinate:
+    /// positionals precede labeled entries in their canonical shape. This lets
+    /// semantic Pack-label projection bypass selector dispatch without adding a
+    /// second representation-specific bytecode.
     pub fn get_data_product_slot(&self, receiver: Value, logical_index: u32) -> Result<Value, RuntimeError> {
         if receiver.as_data_singleton().is_some() {
             return Err(RuntimeError::Internal("data singleton has no components".into()));
+        }
+
+        if let Some(view) = self.pack_view_value(receiver) {
+            let index = logical_index as usize;
+            let positional_len = view.positional_len();
+            return if index < positional_len {
+                view.get_positional(index)
+                    .ok_or_else(|| RuntimeError::Internal("unknown exact Pack positional product slot".into()))
+            } else {
+                view.get_labeled_value(index - positional_len)
+                    .ok_or_else(|| RuntimeError::Internal("unknown exact Pack labeled product slot".into()))
+            };
         }
 
         if let Some(obj_ref) = receiver.as_obj()
@@ -583,7 +600,7 @@ impl VM {
         }
 
         Err(RuntimeError::Type {
-            expected: "data object",
+            expected: "data object or Pack",
             found: receiver.type_name(),
         })
     }
