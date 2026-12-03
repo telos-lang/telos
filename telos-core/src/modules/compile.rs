@@ -715,11 +715,19 @@ fn runtime_type_root_for_static_argument(
     use telos_semantic::types::{id::KindId, store::StaticArgument};
 
     let kind = validate_static_argument_kind(store, parameter, argument, callable)?;
-    // Proper types and type constructors (`F: Type -> Type`) are runtime
-    // type terms: a constructor binding lets a template such as `FR<R>`
-    // ground at run time by substituting the applied origin. Rows and
-    // static values have no runtime type-environment slot.
-    let is_type_term_kind = kind == KindId::TYPE || matches!(store.get_kind(kind), telos_semantic::types::kind::KindData::Arrow { .. });
+    // Proper types, type constructors, and first-class pack representations
+    // are runtime type terms. A pack-kinded binder such as `*Ts` must retain
+    // its exact TypePack/LabeledTypePack/CompleteTypePack value in the call
+    // environment just like `T: Type`; otherwise an already-solved source
+    // call is forced back through Dynamic-G inference, which deliberately
+    // rejects higher-kinded binders. Rows and static values have no runtime
+    // type-environment slot.
+    let is_type_term_kind = kind == KindId::TYPE
+        || matches!(
+            store.get_kind(kind),
+            telos_semantic::types::kind::KindData::Arrow { .. }
+                | telos_semantic::types::kind::KindData::PackRepr { .. }
+        );
     if !is_type_term_kind {
         return Ok(None);
     }
