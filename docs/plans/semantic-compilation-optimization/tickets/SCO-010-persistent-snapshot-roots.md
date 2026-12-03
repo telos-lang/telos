@@ -1,14 +1,14 @@
-# SCO-010 — Eliminate whole-map materialization during ordinary semantic snapshot publication
+# SCO-010 — Attribute and eliminate whole-map semantic snapshot publication
 
 Priority: **P0/P1**  
-State: **OPEN / source-confirmed**  
-Parent: OPT-005  
-Primary source: `telos-semantic/src/session.rs`, `telos-semantic/src/snapshot.rs` and table/root types used by `SemanticSnapshot`  
-Depends on: SCO-014.
+State: **OPEN / source-confirmed, attribution incomplete by design**  
+Parent: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md)  
+Primary sources: `telos-semantic/src/session.rs`, `snapshot.rs`  
+Prerequisite: SCO-014. Coordinate SCO-016.
 
-## Problem
+## Verified source fact
 
-Semantic recomputation is already dependency-local, but publication still records a fixed whole-map cost:
+At publication end `session.rs` records:
 
 ```rust
 stats.snapshot_full_map_materializations += 8;
@@ -16,109 +16,99 @@ stats.snapshot_roots_replaced += 8;
 stats.type_store_snapshot_deep_copies = 0;
 ```
 
-The source comment explicitly says several `BTreeMap` roots are still frozen wholesale while persistent-root migration remains incomplete.
+The surrounding comment says “several BTreeMap roots” are still frozen wholesale.
 
-This introduces an `O(workspace)` latency/memory floor even when only one body/product changed.
+**Important:** the source does not enumerate eight named roots. The counter is a coarse observational placeholder. Do not interpret it as proof that exactly eight physical map copies occur.
 
-## First implementation task: identify the eight roots
+## Phase 0 — replace estimate with attribution
 
-Before changing representation, instrument/name every root counted by `snapshot_full_map_materializations`. Replace the aggregate-only increment with root-specific counters or a documented list.
+Before changing representation:
 
-For each root record:
-- current mutable construction type;
-- snapshot field type;
-- whether old snapshot root could be pointer-reused;
-- expected update granularity;
-- whether consumers require ordered iteration;
-- artifact serialization requirements.
+1. identify each actual whole-map/root materialization in snapshot construction;
+2. give it a stable metric name/category;
+3. record element count copied/materialized;
+4. identify source ownership and update granularity;
+5. distinguish:
+   - whole map clone/copy;
+   - building a new map from all query products;
+   - shallow Arc clone;
+   - new small derived table;
+   - required diagnostic/presentation rebuild.
 
-## Recommended migration strategy
+After this, remove the hard-coded `+= 8` and increment counters at actual sites.
 
-Do not rewrite all snapshot tables simultaneously. Migrate one root at a time to one of:
+## Candidate roots visible in publication
 
-### Persistent map root
+The snapshot builder assigns many roots, including signatures, declarations, hierarchy, diagnostics, semantic graph, field/constructor products, conformance products, source/formal/data/enum/static/trait tables, structure shards, module function tables/routes, attribute tables and testing products.
 
-Use an immutable/persistent map where updates share unchanged structure.
+Not all are necessarily part of the current “8”; attribution decides which matter.
 
-### Module/declaration sharding
+## Root classification
 
-Represent:
+For each expensive root choose one:
+
+### Retain previous Arc unchanged
+When no relevant product changed.
+
+### Persistent map
+For sparse key updates with ordered/deterministic requirements.
+
+### Module/declaration shard
+For naturally owner-local data:
 
 ```text
 Arc<Map<ModuleId, Arc<ModuleShard>>>
 ```
 
-and replace only changed module shards. This is often simpler and more memory-predictable than persistent maps for semantically module-owned data.
+### Query-backed index/view
+If the snapshot is redundantly flattening already-Arc-owned query products.
 
-### Existing query-product-backed views
+## Change frontier
 
-If a snapshot table merely flattens data already owned by query products, consider keeping a stable index of product arcs instead of copying values into another full map.
+Do not compare entire maps to discover changes. Use existing data:
 
-## Publication algorithm
+- revision recomputed/revalidated keys;
+- `product_changes`;
+- changed modules/shards;
+- exact semantic contribution deltas.
 
-For each migrated root:
+Map those events to root-local key changes.
 
-1. determine exact changed keys/modules from semantic worklists/product changes;
-2. if no relevant change, `Arc::clone` previous root;
-3. if changed, clone/update only the persistent root path or changed shard;
-4. publish new root;
-5. increment `snapshot_roots_retained/replaced` accurately.
+## Diagnostics/presentation caution
 
-Avoid rebuilding a full table by iterating every ready query key at freeze time.
+Source/span-only edits may leave executable facts unchanged but still require:
 
-## Correctness/lifetime constraints
+- diagnostics map updates;
+- presentation source updates;
+- documentation/source index changes.
 
-- snapshots remain immutable;
-- previous snapshots remain valid for LSP readers;
-- failed/cancelled transaction must not publish partially updated roots;
-- deterministic iteration/serialization preserved;
-- root sharing must not accidentally retain obsolete workspace generations indefinitely;
-- diagnostics/source-span updates remain visible even if executable facts are reused;
-- canonical immutable authority remains separate from workspace overlay authority.
+Persistent roots must not turn semantic reuse into stale editor data.
 
-## Memory trade-off
+## Retention risk
 
-Persistent roots can reduce copying but increase retention if old snapshots stay referenced. Measure:
-- live root nodes;
-- retained snapshot count;
-- peak RSS;
-- bytes retained after LSP publication turnover.
+Persistent roots share structure across old snapshots. Measure:
 
-If necessary, LSP publication may retain only a bounded number of snapshots, but that policy is outside this ticket unless current code already owns it.
+- snapshot roots retained/replaced;
+- live root nodes/entries;
+- number of simultaneously referenced snapshots;
+- RSS after repeated LSP edits.
+
+Do not optimize copying by retaining unbounded history.
 
 ## Tests
 
-For each migrated root:
+After attribution:
+- exact named materialization counters.
 
-- no-change update -> pointer identity retained;
-- unrelated body edit -> root retained if semantically unrelated;
-- relevant key edit -> root replaced, unrelated shard pointers retained;
-- removal -> old key absent;
-- failed publication -> previous root remains current;
-- concurrent LSP reader can hold old snapshot safely;
-- cold snapshot equals incremental snapshot semantically.
+After migration:
+- no-op -> previous root pointer reused;
+- body-only edit -> unrelated roots/shards reused;
+- relevant table edit -> only relevant path/shard replaced;
+- deletion removes key;
+- cancelled update leaves previous snapshot current;
+- old LSP reader remains valid;
+- cold/incremental snapshot semantic equivalence.
 
-Add a focused test that asserts ordinary body-only update yields:
+## Closure
 
-```text
-snapshot_full_map_materializations == 0
-```
-
-after all eight roots migrate.
-
-## Acceptance
-
-Final ticket closure requires:
-
-- aggregate full-map materialization count zero for no-op/comment/private-body ordinary updates;
-- changed root count matches actual semantic frontier;
-- unchanged roots retained by pointer identity;
-- cold/incremental snapshot equivalence;
-- no type-store deep copies introduced;
-- memory retention measured and bounded.
-
-## Non-goals
-
-- compact `QueryId` graph (SCO-013);
-- lowering incrementality (SCO-011);
-- changing language-visible snapshot semantics.
+The final goal is **zero actual whole-workspace map materializations** on no-op/comment/private-body ordinary updates, not merely setting a counter to zero.

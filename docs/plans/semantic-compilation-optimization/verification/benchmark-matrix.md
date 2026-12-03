@@ -1,110 +1,181 @@
 # Verification and benchmark matrix
 
-## General rule
+## Evidence hierarchy
 
-Every optimization must compare **semantic correctness first, structural work second, wall time/memory third**. A faster wrong answer, fast failure, or budget increase is not an optimization.
+1. semantic/resource correctness;
+2. structural work invariant;
+3. allocation/memory;
+4. matched release latency.
 
-## Edit classes
+A speedup does not compensate for a collapsed cancellation/budget outcome or stale semantic product.
 
-| Edit/workload | Expected semantic behavior |
+## Coordination with semantic budget qualification
+
+This workspace does not duplicate SBUD verification.
+
+Use:
+- [SBUD-001](../../semantic-analysis-budget-optimization/tickets/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md) for resource-terminal correctness;
+- [SBUD-003](../../semantic-analysis-budget-optimization/tickets/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md) for charged-work attribution;
+- [SBUD-010](../../semantic-analysis-budget-optimization/tickets/SBUD-010-scaling-regression-and-qualification.md) for large-function/budget scaling.
+
+SCO tests add algorithmic locality/allocation/incrementality assertions.
+
+## Incremental edit matrix
+
+| Scenario | Expected |
 |---|---|
-| No-op retained update | zero provider recomputation |
-| Comment/span-only edit | executable semantics unchanged; presentation/diagnostic spans update as required |
-| Private body edit, same inferred contract | owning body rechecks; unrelated bodies/signatures/proofs remain reused |
-| Body edit changing inferred public result | exact dependent signature/interface closure updates |
-| Public signature edit | affected importers and call sites revalidate |
-| Generic constraint edit | exact generic/proof consumers update |
-| Add/remove conformance | candidate/proof/dispatch dependents update |
-| Field/default/init lifecycle edit | constructor and exact lifecycle consumers update |
-| Static constant edit | static consumers update; unrelated bodies remain reused |
-| Module add/remove/import edit | exact topology/interface closure updates |
-| Failed/cancelled edit | no partial current snapshot publication |
+| no-op retained | no provider recomputation |
+| comment/span | executable facts reused; presentation provenance updated |
+| private body same contract | owning checker/lowering frontier only |
+| inferred public contract change | exact dependent closure |
+| public signature | exact import/call closure |
+| generic constraint | exact inference/proof consumers |
+| conformance add/remove | candidate/proof/dispatch consumers incl. negative-proof authority |
+| constructor lifecycle | exact constructor consumers |
+| static constant | static consumers |
+| module add/remove/import | topology/interface closure |
+| cancelled/budgeted/failed | no partial authoritative publication |
 
-## Solver stress matrix
+Compare each final incremental state against a fresh cold build.
 
-- generic chains with 10/100/1,000+ constraints;
-- alias-heavy inference;
-- lower/upper-bound fan-in;
-- repeated equivalent subtype obligations;
-- nested union/intersection relations;
-- tuple/pack/labeled-pack relations;
-- open/closed record rows;
-- long row alias chains;
-- type-lambda/projection substitution;
-- associated-type/conformance-heavy calls.
+## Inference
 
-## Required counters
+Workloads:
+- chain;
+- sparse island with 10/100/1000 unrelated constraints;
+- diamond;
+- alias/provenance stress;
+- row/projection residual wakeup.
 
-### Inference
+Counters:
+- generated/evaluated/requeued constraints;
+- duplicate enqueue prevention;
+- queue peak;
+- representative hops;
+- provenance entries examined/moved;
+- bound relation requests.
 
-- constraints generated;
-- constraints evaluated;
-- constraint requeues;
-- maximum queue length;
-- variable mutations;
-- alias/union operations;
-- lower/upper bound insertions;
-- fallback/full-scan count (target zero in normal solver).
+Also verify exact budget/cancellation outcomes under tight limits via SBUD.
 
-### Relation
+## Relations
 
-- top-level relation requests;
-- unique pair/mode computations;
-- memo hits;
-- memo misses;
-- recursive in-progress hits;
-- stable result inserts;
-- scratch allocations or equivalent proxy counters;
-- relation steps charged.
+- repeated identical pair;
+- shared union/intersection DAG;
+- 1k tuple;
+- labeled/variadic pack;
+- callable variance;
+- recursive relation;
+- cancellation/budget.
 
-### Row solving
+Counters:
+- requests;
+- unique computations;
+- memo hit/miss/in-progress;
+- non-cacheable terminals;
+- TypeData operand clones;
+- lane/obligation temp elements;
+- steps.
 
-- normalization requests/hits;
-- row checkpoint count;
-- undo entries;
-- rollback count;
-- lacks lookup/probe count;
-- full solver clones (target zero after SCO-005).
+## Rows
 
-### Publication/lowering
+- failing speculative solve after mutation;
+- 1k fields;
+- heavy differences;
+- many lacks;
+- substitution-tail chains;
+- repeated normalization.
 
-- snapshot full-map materializations;
-- roots retained/replaced;
-- executable modules rebuilt/reused;
-- callable/module lowering products recomputed/reused;
-- runtime-root/call-environment products recomputed/reused.
+Counters:
+- whole solver clones;
+- checkpoint/undo;
+- rolled-back fresh vars/substitutions/lacks;
+- normalization hit/miss;
+- fields copied;
+- lacks entries examined;
+- shape temp elements;
+- output equations.
 
-### Memory
+Budget/cancellation must remain distinct from semantic mismatch per SBUD-001.
 
-When an allocation-counting build is enabled:
+## Rewriting / TypeStore
 
-- allocated bytes by major phase;
-- allocation count;
-- peak live bytes or phase RSS;
-- retained semantic product bytes where measurable.
+- irrelevant nonempty substitution on large tree;
+- one changed leaf;
+- repeated rewrite;
+- large structural interner repeated hit;
+- historical parameter revert after 100k unrelated parameters.
 
-## Correctness oracle
+Counters:
+- nodes visited;
+- relevance skip;
+- memo hit;
+- child copies;
+- parents rebuilt;
+- interner hit/miss/deep key copy;
+- historical scan entries.
 
-For every incremental scenario:
+## Semantic DB transaction
 
-1. run retained/incremental update;
-2. run a fresh cold analysis/build of the same final sources;
-3. compare diagnostics and stable semantic/artifact projections that are expected to be deterministic;
-4. execute relevant tests where runtime semantics are affected.
+Large scheduler/dirty sets + tiny successful/failing mutation.
 
-Do not compare ephemeral local IDs across independently constructed stores unless the architecture guarantees stability. Compare stable fingerprints/serialized forms/behavior instead.
+Target after SCO-016:
+- transaction setup independent of unchanged set sizes;
+- exact rollback.
 
-## Performance qualification
+## Snapshot
 
-Use the existing optimization workspace protocol and observability infrastructure. For wall-time claims use matched release builds, isolated artifacts/state, pinned source/toolchain/Universe fingerprints and multiple successful trials. Debug timings are diagnostic only.
+First replace hard-coded eight with actual named events.
+
+Then 10k+ workspace:
+- no-op;
+- comment;
+- private body;
+- signature;
+- deletion.
+
+Target after SCO-010:
+- zero actual whole-workspace materializations on no-op/comment/private-body;
+- pointer reuse for unrelated roots/shards.
+
+## Lowering
+
+Multi-module program:
+- edit one body;
+- interface edit;
+- environment/trait evidence edit.
+
+Target after SCO-011:
+- unrelated module lowering execution = zero;
+- rebuilt/reused counts reflect reality;
+- cold/incremental executable semantics equal.
+
+## Persistence
+
+Restart:
+- unchanged;
+- unrelated edit;
+- candidate/hierarchy change;
+- producer/schema change;
+- deletion;
+- corruption.
+
+Reuse fails closed.
+
+## Parallelism
+
+Only after readiness gates:
+- 1/2/4 workers;
+- randomized completion;
+- cancellation/failure;
+- memory cap;
+- chain vs broad frontier.
+
+Deterministic outputs + bounded memory required.
+
+## Wall-time protocol
+
+Follow OPT-010: release build, exact source/toolchain/Universe identity, isolated state, successful complete runs, multiple trials, median/range, phase separation.
 
 ## Ticket closure
 
-A ticket is CLOSED only when:
-
-- all ticket-specific tests pass;
-- cold-vs-incremental equivalence is demonstrated where relevant;
-- structural target counters meet the stated invariant;
-- no budget was simply increased;
-- performance evidence is recorded if the ticket claims throughput/memory improvement;
-- parent optimization ticket/status is updated.
+Link implementation commit, tests, structural before/after, memory evidence, timing if claimed, limitations, and parent/SBUD status where applicable.

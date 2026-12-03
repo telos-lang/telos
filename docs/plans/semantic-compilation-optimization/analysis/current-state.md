@@ -1,80 +1,190 @@
-# Current-state audit
+# Current-state analysis
 
-Audit base: `feat/const-data@7633aed0b02751e8645f6ce86c323e309b3857ce`.
+Audit branch: `feat/const-data`  
+Production-source revision: `7633aed0b02751e8645f6ce86c323e309b3857ce`
 
-## What is already optimized
+A compare against planning head `6a1f594bfb4e6fcd7b37b5c804f8128548b36c10` shows no production-source changes; the findings below remain current.
 
-Telos already has the prerequisites of a serious incremental compiler:
+## Executive assessment
 
-- `SemanticDb` maintains typed query states, products, dependency fingerprints, reverse dependencies, revision-local recompute/revalidation sets, dirty-current state, transaction rollback and last-known-good products.
-- Query identities are fine-grained across modules, declarations, signatures, bodies, fields, traits, conformance, names/routes, static products and verification products.
-- Source edits can recompute a provider and preserve downstream products when the provider republishes the same semantic fingerprint.
-- `SemanticWorkspaceSession` retains structure shards and maintains targeted reverse dependency structures for generic headers, alias contracts, declaration signatures and other semantic relationships.
-- `TypeStore` separates immutable/frozen canonical authority from persistent local overlays. Snapshot publication records zero type-store deep copies at its publication seam.
-- Cross-process incremental state includes structural query products/evidence and a persisted incremental dependency graph.
-- The LSP owns a retained semantic session, cancellation epochs, latest-wins coalescing and immutable snapshot publication.
-- Package build infrastructure distinguishes unchanged, reassembled, relowered, incremental and cold dispositions.
+Telos is already architected as a fine-grained incremental compiler. The remaining optimization problem is not coarse invalidation. It is **work amplification inside a small invalidation frontier** plus **coarse work after semantic analysis**.
 
-The optimization problem is therefore not “add caching”. It is to remove repeated work **inside** the remaining query computation and to make post-semantic compilation as incremental as the semantic graph.
-
-## Confirmed work amplification
-
-### Inference
-
-`checker/inference.rs` contains a bounded fixed-point loop that clones the complete constraint vector for a round, clones term maps, materializes representative vectors, clones lower/upper-bound vectors and performs repeated relation checks. The session already records variable-to-constraint indices, which can become the watcher graph for a dirty worklist.
-
-### Relations
-
-`types/relation.rs` creates a fresh visited set per top-level bounded relation. The visited set represents only the current recursion stack; completed subjudgments are not retained as a memo. Recursive checking clones `TypeData` for both sides and tuple/pack comparison builds temporary lane/obligation vectors.
-
-### Row solver
-
-`types/row_solver.rs` normalizes through temporary field vectors and per-normalization seen sets. Transactional unification is implemented using `self.clone()` and commit-by-replacement. `lacks` constraints are retained in a linear collection.
-
-### Type rewriting and interning
-
-`types/substitution.rs` frequently maps children into new `Vec`/`Box<[T]>` structures even when a substitution does not affect a subtree. `types/store.rs::intern_with_kind` constructs an owned key using `data.clone()` before determining whether the canonical value is already interned. Type-parameter interning can search historical parameter IDs linearly to recover a previous semantic binder identity.
-
-### Snapshot publication
-
-`session.rs` explicitly records:
-
-```rust
-stats.snapshot_full_map_materializations += 8;
-stats.snapshot_roots_replaced += 8;
-stats.type_store_snapshot_deep_copies = 0;
-```
-
-The comment states that several `BTreeMap` roots are still frozen wholesale. This creates a workspace-sized floor even when semantic recomputation is tiny.
-
-### Lowering
-
-`telos-core/src/modules/compile.rs::project_analyzed_with_projection` builds runtime-root collections and call/trait environment recipes by walking executable semantic analyses, then invokes `project_module_lowering_with_source` for each runtime module. Incremental Universe/package machinery can reuse semantic evidence, but semantic edits still lead to coarse executable reprojection.
-
-### Cross-process reuse
-
-The persistence policy is intentionally conservative. Structural products persist; open-world/session-sensitive body/proof/dispatch products remain non-persistable. Correctness is favored over aggressive replay, but restart builds therefore cannot yet reach retained-session reuse levels.
-
-## Architectural conclusion
-
-The compiler currently resembles:
+The current shape is:
 
 ```text
-precise semantic invalidation
-        -> small query frontier
-        -> locally expensive solver/relation operations
-        -> several whole-map publication steps
-        -> coarse runtime lowering
+precise invalidation
+  -> relatively small semantic frontier
+  -> locally broad fixed-point/checking work
+  -> allocation-heavy structural traversal
+  -> coarse snapshot materialization
+  -> coarse runtime projection/lowering
 ```
 
 The target is:
 
 ```text
-precise semantic invalidation
-        -> small query frontier
-        -> worklist/memoized allocation-light checking
-        -> persistent-root snapshot delta
-        -> dependency-local lowering delta
+precise invalidation
+  -> small semantic frontier
+  -> event-driven + memoized checking
+  -> allocation-light canonical traversal
+  -> persistent snapshot root delta
+  -> dependency-local lowering delta
 ```
 
-No language feature needs to be removed to reach that architecture.
+## Existing strengths that must be preserved
+
+### Fine-grained semantic identity
+
+`QueryKind::ALL` contains 52 query families. They distinguish parsing/interfaces, declaration and trait surfaces, conformance/dispatch, callable definition/signature/body/control/effects/contracts, verification, static products, names/exports/routes, and other semantic products.
+
+This gives the compiler enough semantic granularity to avoid module-wide invalidation.
+
+### Dependency fingerprints and early cutoff
+
+`SemanticDb` validates local dependencies against current product fingerprints. Recomputing a product to the same fingerprint can preserve dependents rather than forcing their provider execution. Removed products still invalidate reverse closure because no replacement fingerprint exists.
+
+### Transactionality
+
+Semantic updates execute under a database transaction plus workspace/session state restoration. Failure/cancellation can restore prior query/product state and retained store/snapshot roots.
+
+### Persistent TypeStore
+
+The store has frozen canonical authority plus persistent local overlays. The publication seam explicitly reports `type_store_snapshot_deep_copies = 0`.
+
+### Incremental semantic session
+
+The session retains module semantic structure shards, exact-name/public-route state, generic-header and alias reverse dependencies, body products, and product fingerprints across revisions.
+
+### Build/incremental artifact protocol
+
+The compiler tracks source fingerprints, producer fingerprints, persisted query graphs, and build dispositions. The foundation exists to extend reuse into lowering and restart scenarios.
+
+## Confirmed local cost defects
+
+### 1. Inference is scheduled by repeated global rounds
+
+`InferenceSession::propagate_with_control`:
+
+- clones `self.constraints`;
+- visits every constraint;
+- calls `propagate_subtype_edges`;
+- clones `var_terms`;
+- builds a representative vector from every variable;
+- clones lower/upper bounds during reconciliation;
+- builds another representative vector to validate solved bounds;
+- repeats while any change occurred.
+
+The session already carries `variable_constraint_indices`, but that map is populated during successful constraint evaluation, not at constraint insertion. It cannot simply be renamed into the scheduler watcher graph.
+
+### 2. Inference dense IDs are stored sparsely
+
+`InferVarId` values are allocated from `next_var_index` and appended to `variables`, yet substitutions, bounds, aliases, terms and watcher/provenance structures use multiple HashMaps. `find_var` follows HashMap aliases; several metadata operations search `variables.iter().find(... id ...)`.
+
+Alias merging also rebuilds complete `bound_origins` and `bound_roles` maps using `std::mem::take`, even though only one representative changes.
+
+### 3. Relation recursion discards completed work
+
+`check_subtype_impl` inserts `(sub, sup)` into `visited`, computes recursively, then removes the pair. This prevents immediate recursion cycles but does not reuse a completed proof/refutation.
+
+It also clones both canonical `TypeData` nodes before dispatch.
+
+Ordered tuple/pack checking constructs two vectors of references for positional/labeled lanes and a separate `Vec<(TypeId, TypeId)>` of obligations.
+
+### 4. Row solver copies global state for local speculation
+
+`RecordRowSolver` currently owns exactly:
+
+```rust
+next_var: u32,
+allocated: Vec<RecordRowVarId>,
+substitutions: HashMap<RecordRowVarId, RecordRowTerm<V>>,
+lacks: Vec<RecordRowLacks>,
+```
+
+`unify` and `solve_many` clone the entire solver to get atomic failure semantics.
+
+Normalization creates a fresh HashSet and starts with `term.fields.to_vec()`, recursively extending fields from substitutions. `lacks` membership/propagation repeatedly scans the vector.
+
+Shape unification additionally builds `field_equations`, `only_left`, and `only_right` vectors.
+
+### 5. Substitution clones before it knows whether anything changes
+
+`TypeSubstitution::apply_with_arena` starts with:
+
+```rust
+match store.get(ty).clone() {
+```
+
+It then maps many structural child arrays into new Vec/Box values, including `Applied`, `StaticApplication`, union/intersection, tuple, callable, family and projection cases.
+
+A substitution that does not affect a subtree can therefore still traverse and allocate substantially.
+
+### 6. Interner hit path constructs an owned structural key
+
+`TypeStore::intern_with_kind` forms:
+
+```rust
+let key = (data.clone(), kind);
+```
+
+before frozen-prefix or local interner lookup.
+
+### 7. Historical binder recovery can scan the entire parameter arena
+
+`intern_type_parameter` first checks the current owner/index entry, then falls back to:
+
+```rust
+(0..self.parameter_count() as u32)
+    .map(TypeParameterId)
+    .find(...)
+```
+
+to reselect prior semantic history.
+
+### 8. Semantic DB transaction start still has global-copy behavior
+
+The query/product undo journal is largely per-key, but `SemanticDbUndoJournal::new` clones:
+
+- `db.scheduler`;
+- `db.dirty_current`.
+
+The existing perf layer already records scheduler snapshot entries, confirming this is recognized as measurable work.
+
+### 9. Snapshot materialization counter is coarse
+
+Publication currently executes:
+
+```rust
+stats.snapshot_full_map_materializations += 8;
+stats.snapshot_roots_replaced += 8;
+```
+
+The surrounding comment calls these observational counters for BTreeMap roots frozen wholesale. It does **not** map each unit of eight to a named root. The first optimization step is attribution, not assuming an exact root inventory.
+
+### 10. Executable lowering is coarser than semantic analysis
+
+`compile.rs` repeatedly filters `semantic.executable_analyses()` by module while collecting runtime roots. Later it loops runtime modules and calls `project_module_lowering_with_source`.
+
+The Universe incremental path records all linked modules as rebuilt after canonical re-lowering. BuildStats already has `executable_modules_rebuilt` and `executable_modules_reused`; the missing piece is a product-level reuse boundary.
+
+### 11. Cross-process reuse is intentionally conservative
+
+`canonical_query_persistence` classifies callable bodies, checked static bodies, generic conformance, conformance dispatch, effective witness routes, and trait dispatch buckets as `OpenWorld`.
+
+`incremental_query_persistence` maps OpenWorld/Unsupported to `SessionOnly`. This is correct until complete authority/evidence slices exist.
+
+## Optimization principle
+
+Every change should move one cost from “proportional to all local/global state” toward “proportional to changed or observed state.”
+
+Examples:
+
+| Current | Target |
+|---|---|
+| all constraints × rounds | dirty constraints × actual changes |
+| relation requests × duplicate subgraphs | unique canonical relation pairs |
+| whole row solver per attempt | changed row entries per attempt |
+| whole provenance map per alias union | provenance owned by merged representatives |
+| whole scheduler/dirty set per transaction | changed membership only |
+| whole snapshot map | changed persistent root/shard |
+| all runtime modules | affected runtime modules |

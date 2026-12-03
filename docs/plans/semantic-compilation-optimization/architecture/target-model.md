@@ -1,121 +1,275 @@
 # Target architecture
 
-## 1. Checker-local execution context
+## Design objective
 
-Each callable/proof analysis should own a bounded scratch context that contains reusable local computation state:
+The system should make cost proportional to **changed semantic facts and actually observed dependencies**.
+
+The target is not one giant cache. It is a hierarchy of bounded local mechanisms:
+
+```text
+SemanticDb invalidation
+    ↓
+checker/query-local scratch
+    ├─ inference worklist
+    ├─ relation memo
+    ├─ substitution memo
+    └─ row rollback/normalization state
+    ↓
+semantic product publication
+    ↓
+persistent snapshot roots
+    ↓
+incremental lowering products
+    ↓
+artifact reassembly
+```
+
+## 1. Checker scratch ownership
+
+A callable/proof provider may own reusable scratch for its lifetime:
 
 ```rust
 struct CheckerScratch {
     relation: RelationContext,
     substitution: SubstitutionContext,
-    // scratch vectors/sets reused between operations
 }
 ```
 
-This state is not a semantic product. It exists to prevent repeated allocation/computation during one query and is discarded at query completion.
+Scratch is never persisted as semantic authority. It is discarded after the query/provider completes.
 
-## 2. Worklist inference
+Benefits:
 
-Replace round-based global scanning with event-driven scheduling:
+- trivial invalidation;
+- bounded memory;
+- no revision-key design required;
+- natural reuse across many inference constraints in the same body/proof.
 
-```text
-VarSlot mutation
-    -> watcher list
-    -> enqueue ConstraintId if not already queued
-    -> evaluate constraint
-    -> mutate zero or more VarSlots
-    -> enqueue their watchers
+## 2. Event-driven inference
+
+### Constraint arena
+
+Constraints remain stably indexed:
+
+```rust
+#[repr(transparent)]
+struct ConstraintId(u32);
 ```
 
-The queue reaches a fixed point when empty. Budget charging tracks actual constraint evaluations/requeues, not synthetic full rounds.
+Insertion performs complete variable observation indexing.
 
-## 3. Dense solver state
+### Variable state
+
+A future dense shape:
 
 ```rust
 struct VarSlot {
+    metadata: InferenceVariable,
     parent: InferVarId,
-    rank_or_size: u32,
     substitution: Option<TypeId>,
-    static_value: Option<StaticValueId>,
-    lower: SmallVec<[TypeId; 2]>,
-    upper: SmallVec<[TypeId; 2]>,
-    term: Option<InferenceTerm>,
+    value_substitution: Option<StaticValueId>,
+    lower_bounds: Vec<TypeId>,
+    upper_bounds: Vec<TypeId>,
+    deferred_term: Option<InferenceTerm>,
+    watchers: Vec<ConstraintId>,
     version: u32,
 }
 ```
 
-Use maps only for genuinely sparse/non-dense identities.
+Do not adopt inline-small-vector types without checking crate dependencies and observed cardinalities. A plain Vec is acceptable in the first correctness patch.
+
+### Scheduling
+
+```text
+constraint insertion
+  -> index observed vars
+  -> enqueue once
+
+variable/bound/alias/term mutation
+  -> increment version
+  -> enqueue watchers if not already queued
+
+queue empty
+  -> local fixed point
+```
+
+Subtype edges and row equations can use separate dirty queues initially if folding them into the same arena obscures provenance.
+
+## 3. Local provenance ownership
+
+Bound origins/roles should no longer be globally rekeyed when representatives merge. A representative should own or reference only its own provenance bucket.
+
+Candidate models:
+
+- bucket on VarSlot;
+- stable-original-var provenance + representative resolution on lookup;
+- small-to-large bucket merge.
+
+The chosen model should preserve exact diagnostic constraint/origin lookup.
 
 ## 4. Relation context
+
+Initial state machine:
 
 ```rust
 enum RelationMemo {
     InProgress,
     Proven,
     Refuted(RelationFailureCompact),
-    StableBlocked(BlockReason),
 }
 ```
 
-Key by the semantically relevant relation mode and canonical operands. Operational outcomes such as cancellation/budget exhaustion are never committed as proof results.
-
-## 5. Row solver journal
-
-Row mutations are journaled:
+Algorithm:
 
 ```text
-checkpoint
-  mutate aliases/substitutions/lacks
-  success -> discard journal range
-  failure -> undo journal range
+lookup
+  definitive hit -> return
+  InProgress -> existing recursive-fixpoint behavior
+  absent -> insert InProgress -> compute
+    Proven/Refuted -> store definitive result
+    anything else -> remove entry and return without caching
 ```
 
-Normalization caches use variable versions/solver epoch so rollback cannot expose stale normal forms.
+The key includes canonical operands plus any relation mode/flags that change semantics.
 
-## 6. Persistent snapshot roots
+## 5. Canonical structural traversal
 
-Snapshot fields that are currently rebuilt as whole B-trees migrate to persistent/sharded roots. Publication compares changed semantic products and reuses old roots by pointer identity whenever possible.
+Relation and substitution should avoid owning a full cloned node solely to permit recursive mutable-store calls.
 
-## 7. Incremental lowering graph
+Preferred sequence:
 
-Desired product decomposition:
+1. borrow canonical node briefly;
+2. extract compact scalar IDs/metadata needed by the branch;
+3. release borrow;
+4. recurse/intern;
+5. rebuild only when a child actually changed.
+
+For large child arrays, consider stable arena handles or two-pass traversal before copying the entire array.
+
+## 6. Row transactions
+
+Current row mutable state is journaled directly.
+
+Example undo entries:
+
+```rust
+enum RowUndo<V> {
+    FreshVar {
+        previous_next_var: u32,
+        previous_allocated_len: usize,
+    },
+    Substitution {
+        var: RecordRowVarId,
+        previous: Option<RecordRowTerm<V>>,
+    },
+    LacksPush {
+        previous_len: usize,
+    },
+    NormalizationVersion {
+        var: RecordRowVarId,
+        previous: u32,
+    },
+}
+```
+
+Exact variants can be compressed—for append-only Vec state, storing prior lengths at checkpoint may be enough.
+
+Nested checkpoints should either be supported deliberately or rejected by invariant.
+
+## 7. Row normalization/indexing
+
+A later slot/index representation may add:
+
+```rust
+struct RowVarState {
+    version: u32,
+    lacks: Vec<FieldKey>,
+    cached_normal_form: Option<CachedNormalForm>,
+}
+```
+
+Do not add a union-find parent field unless the solver representation actually changes to require one.
+
+## 8. Semantic DB delta transaction
+
+Most query/product rollback is already per-key. Extend that model to scheduler/dirty membership.
+
+Example:
+
+```rust
+struct MembershipUndo {
+    key: QueryKey,
+    was_present: bool,
+}
+```
+
+Record first mutation per key, then invert on rollback. A scheduler `clear` path needs either a specialized snapshot or a logged drain; measure actual mutation patterns before choosing.
+
+## 9. Persistent snapshot roots
+
+Snapshot publication should know which semantic tables changed. For each root:
 
 ```text
-CallableBody/Analysis
-   -> CallableRuntimeRoots
-   -> CallEnvironmentProduct(call-site/callable)
-   -> CallableLowering
-   -> ModuleLowering
-   -> ExecutableModule
-   -> Package artifact assembly
+no relevant product change -> Arc::clone(previous_root)
+changed subset -> replace affected shard/path only
 ```
 
-A module-level product is allowed to rebuild from changed children, but unrelated modules must reuse their executable product.
+Module/declaration sharding is often preferable to a generic persistent map if ownership is naturally module-scoped.
 
-## 8. Persistence authority
+The hard-coded “8” counter must be replaced by real named materialization accounting before migration decisions.
 
-Cross-process products carry:
+## 10. Incremental lowering
 
-- producer/schema authority;
-- canonical/frozen store lineage;
-- exact input fingerprint;
-- exact dependency product fingerprints;
-- world-sensitive roots such as candidate-catalog/hierarchy fingerprints where applicable.
+First-stage product graph:
 
-Persisted data is advisory until validated by the current process.
+```text
+Semantic module inputs
+  -> ModuleRuntimeRoots
+  -> ModuleEnvironmentRecipes
+  -> ModuleLoweringSemantics
+  -> ExecutableModule
+```
 
-## 9. Internal compact identities
+A stable `ModuleLoweringInputFingerprint` covers every semantic/link/producer input actually observed by `project_module_lowering_with_source`.
 
-Long term, `SemanticDb` may intern typed `QueryKey` values into dense `QueryId` values for hot dependency storage. Public/debug/serialization boundaries remain typed and deterministic.
+Only after module-level reuse is measured should callable-level lowering be introduced.
 
-## 10. Parallel execution
+## 11. Persistence authority
 
-Parallelism is a final layer, not a workaround for repeated work. Eligible tasks must have:
+Persisted body/proof values require:
 
-- immutable inputs;
-- explicit dependencies;
-- bounded local scratch;
-- deterministic publication;
-- no unsynchronized canonical-ID allocation whose order affects durable identity.
+- current producer/schema;
+- valid canonical store lineage or stable relocation;
+- input fingerprint;
+- dependency product fingerprints;
+- candidate/hierarchy/world fingerprints where relevant;
+- safe decode/resource limits.
 
-Prefer parallelism across independent callable/module/proof/lowering products after the above conditions hold.
+Persisted values are advisory until revalidated.
+
+## 12. Compact QueryId
+
+If measured useful:
+
+```rust
+struct QueryId(u32);
+
+struct QueryInterner {
+    key_to_id: HashMap<QueryKey, QueryId>,
+    id_to_key: Vec<QueryKey>,
+}
+```
+
+Use QueryId only in hot process-local graph storage. Typed QueryKey remains the semantic/debug/persistence boundary.
+
+## 13. Parallel execution
+
+Parallelism must consume immutable/published inputs and produce independently commit-able outputs.
+
+First candidate: module lowering after SCO-011.
+
+Checker/proof parallelism needs a deterministic canonical TypeStore plan such as:
+
+- task-local ephemeral types followed by deterministic canonical merge; or
+- a canonicalization service with ordering independent of task completion.
+
+A global mutex around TypeStore is not the target architecture.

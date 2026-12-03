@@ -1,147 +1,138 @@
-# SCO-011 — Make executable lowering dependency-local and incrementally reusable
+# SCO-011 — Make runtime projection and module lowering incrementally reusable
 
 Priority: **P1**  
 State: **OPEN / source-confirmed**  
-Parents: OPT-016, OPT-024; coordinated with OPT-005  
-Primary sources: `telos-core/src/modules/compile.rs`, `telos-core/src/modules/semantic_lowering.rs`, package/Universe incremental build code  
-Depends on: SCO-014 and preferably SCO-010.
+Parents: [OPT-016](../../optimization/tickets/OPT-016-package-build-scheduling-and-incrementality.md), [OPT-024](../../optimization/tickets/OPT-024-package-owned-semantic-incremental-reconstruction.md)  
+Primary sources: `telos-core/src/modules/compile.rs`, `semantic_lowering.rs`, incremental build paths  
+Prerequisites: SCO-014; preferably SCO-010.
 
-## Problem
+## Verified source behavior
 
-Semantic analysis can already reuse fine-grained products, but executable projection is substantially coarser. `ProgramCompiler::project_analyzed_with_projection` re-walks executable semantic analyses to construct runtime type roots, data/route roots, call environments, trait environments, conformance slots and forward recipes. It then invokes `project_module_lowering_with_source` for every runtime module.
+### Runtime-root collection
+`ProgramCompiler::project_analyzed_with_projection` contains multiple loops of the form:
 
-As a result, a one-callable semantic delta can still trigger broad runtime reprojection.
-
-The package build engine recognizes `Unchanged`, `Reassembled`, `Relowered`, `Incremental`, and cold modes, but changed-source semantic incrementality does not yet imply changed-module-only lowering.
-
-## Goal
-
-Make lowering products obey the same principle as semantic products:
-
-> a product is recomputed only when one of the semantic/linking/runtime-authority fingerprints it actually observed changes.
-
-## Proposed product decomposition
-
-Start with module-level products, then split hot subproducts only if measurement justifies it.
-
-### Required minimum
-
-```text
-ModuleRuntimeRoots(ModuleId)
-ModuleCallEnvironments(ModuleId)
-ModuleTraitEnvironments(ModuleId)
-ModuleLowering(ModuleId)
-ExecutableModule(ModuleId)
+```rust
+analyzed.semantic
+    .executable_analyses()
+    .filter(|(callable, _)| callable.owner.module() == id)
 ```
 
-### Optional finer products
+for runtime-root/route/type-test/environment extraction.
 
-```text
-CallableRuntimeRoots(CallableId)
-CallEnvironment(CallSiteId, CallableId)
-CallableLowering(CallableId)
-AttributeForwardRecipes(Callable/Publication)
+### Module lowering
+Later every runtime module reaches:
+
+```rust
+project_module_lowering_with_source(...)
 ```
 
-Do not explode the graph into millions of tiny products without measuring metadata overhead.
+### Lowering implementation
+`project_module_lowering_with_source` itself scans `snapshot.executable_analyses()` and filters by module while constructing a large `ModuleLoweringSemantics`.
 
-## Fingerprint design
+### Build accounting
+`BuildStats` already has rebuilt/reused executable-module counts. Universe re-lowering currently records rebuilt count as all linked modules.
 
-A `ModuleLowering` fingerprint must include only semantically relevant inputs, which may include:
+Semantic query reuse therefore does not yet imply lowering reuse.
 
-- linked module/interface fingerprint;
-- compile mode;
-- exact executable callable analyses owned by the module;
-- runtime root products;
-- call/conditional-call environment recipes;
-- runtime trait environments;
-- attribute/forward publication products;
-- type-store stable/canonical identities referenced by those products;
-- stable identity/publishing context needed for metadata/export;
-- lowering producer fingerprint/schema.
+## First target: module-level reuse
 
-It must **not** depend on the whole semantic snapshot generation number if all observed products are otherwise unchanged.
+Do **not** begin with callable-level lowering fragmentation.
 
-## Product location
+Define:
 
-Two implementation directions are acceptable:
+```text
+ModuleLoweringInputFingerprint(ModuleId)
+    -> Arc<ModuleLoweringSemantics>
+```
 
-1. add lowering products to a compiler-owned incremental database adjacent to semantic DB; or
-2. extend semantic/compiler product infrastructure with lowering query kinds while keeping ownership clear.
+A retained compilation session keeps prior module lowering products.
 
-Do not put VM/runtime mutable state into `SemanticDb`. Lowering belongs to compiler executable projection, but it should consume semantic product fingerprints.
+If the exact input fingerprint matches, reuse by Arc identity.
 
-## First implementation slice: module lowering cache
+## Fingerprint derivation
 
-Before introducing fine-grained callable lowering:
+Audit every input to `project_module_lowering_with_source`:
 
-1. compute a stable `ModuleLoweringInputFingerprint`;
-2. retain/recover prior `Arc<ModuleLoweringSemantics>` for the module in a retained compilation session;
-3. if fingerprint unchanged, reuse by pointer identity;
-4. otherwise reproject that module only.
+- module identity;
+- semantic snapshot products actually read;
+- project universe/link facts;
+- runtime type roots;
+- runtime data roots;
+- runtime call environment recipes;
+- conditional call environment recipes;
+- source program where lowering depends on syntax/ranges;
+- compile/lowering mode;
+- producer/schema/stable-identity context.
 
-This alone should make a body edit in module A avoid lowering unrelated module B.
+Do not hash the whole `SemanticSnapshot` or generation number.
 
-## Package cross-process slice
+If a snapshot table is accessed globally but only a module slice matters, derive a module-scoped dependency fingerprint.
 
-After retained-session module reuse works, persist sufficient executable module/lowering products in the package artifact or incremental sidecar:
+## Runtime-root product split
 
-- validate producer/schema/source/dependency authority;
-- map stable module identities to prior executable products;
-- reuse only modules whose complete lowering input fingerprint matches;
-- rebuild changed modules;
-- deterministically reassemble artifact.
+Recommended first decomposition:
 
-Coordinate with OPT-024 package-owned semantic reconstruction.
+```text
+ModuleRuntimeTypeRoots
+ModuleRuntimeDataRoots
+ModuleRouteRoots
+ModuleEnvironmentRecipes
+ModuleLoweringSemantics
+ExecutableModule
+```
 
-## Runtime-root extraction
+These can initially be fields of one retained `ModuleProjectionProduct` if separate query infrastructure would be overkill.
 
-Current code repeatedly scans `snapshot.executable_analyses()` filtered by module in several loops. Consolidate runtime-root extraction so each module's analyses are traversed once per recomputation. If separate semantic concepts need different collectors, share one module-owned iteration rather than repeatedly filtering the whole executable-analysis map.
+## Avoid repeated executable-analysis scans
 
-## Determinism
+Build/retain a module -> executable analyses index or iterate module analyses once and feed all collectors.
 
-- product reuse must not alter stable root key ordering;
-- reused/rebuilt module mix must serialize identically to a cold build for semantically identical final inputs;
-- module build order must not affect stable identity or metadata pool assignment;
-- if global metadata pool numbering currently depends on whole-program traversal, split stable logical identity from container-local numbering before reusing modules.
+Do not optimize by copying all analyses into another full map each compile. Reuse existing module ownership/shards where possible.
+
+## Reassembly and global metadata
+
+Before cross-module executable reuse, audit whether global metadata pool numbering/indices depend on whole-program traversal order.
+
+If they do, split:
+
+- stable semantic/logical IDs;
+- container-local numbering assigned deterministically during final assembly.
+
+A reused module must not embed stale global ordinal assumptions.
+
+## Incremental package path
+
+After retained-session reuse is correct:
+
+1. persist module lowering input fingerprints;
+2. validate prior artifact/producer/dependency authority;
+3. recover reusable module lowering/executable sections;
+4. rebuild changed modules;
+5. deterministically reassemble.
+
+This integrates with OPT-024 package-owned semantic reconstruction.
 
 ## Tests
 
-Retained session:
-- no change -> zero module lowering recomputation;
-- body edit in A -> A relowered, unrelated B reused;
-- edit changes call environment only -> owning module relowered;
-- public signature affects importer B -> exact affected modules relowered;
-- compile mode change -> all products whose semantics differ invalidated;
-- attribute/trait evidence change -> exact lowering consumers invalidated.
+- no-op retained compile -> all module lowering reused;
+- body edit A -> A only, unrelated B/C reused;
+- public signature A -> affected importer modules relower;
+- call environment/trait evidence change -> exact owning/consumer module;
+- source-only change whose lowering uses ranges -> correct module invalidation;
+- producer/lowering mode -> required invalidation;
+- global metadata stable under reused/rebuilt mixture;
+- cold vs retained executable behavior;
+- cross-process prior missing/corrupt -> safe fallback.
 
-Cross-process:
-- cold build vs incremental changed-body artifact semantic/byte equivalence where deterministic;
-- producer fingerprint change -> safe relower/cold path;
-- dependency interface change -> exact module invalidation;
-- corrupted/missing prior lowering product -> explicit fallback, no partial reuse.
+## Metrics
 
-## Counters
-
-- module lowering requests/recomputed/reused;
+- executable analyses visited by module;
+- module projection fingerprint requests;
+- module lowering recomputed/reused;
+- runtime-root/environment products recomputed/reused;
 - executable modules rebuilt/reused;
-- runtime analyses visited per module;
-- runtime root products recomputed/reused;
-- call environment products recomputed/reused;
-- lowering bytes allocated/serialized.
+- lowering allocated bytes.
 
-## Acceptance
+## Closure
 
-- local body edit no longer relowers every runtime module;
-- no-op retained compile reuses all module lowering products;
-- affected-module count matches semantic dependency closure;
-- cold and incremental executable behavior/artifact semantics agree;
-- deterministic output preserved;
-- package BuildStats reports meaningful rebuilt/reused executable counts rather than treating all modules as rebuilt after an incremental semantic update.
-
-## Non-goals
-
-- parallel module lowering (SCO-015);
-- changing runtime semantics;
-- bypassing semantic correctness checks;
-- broad artifact-container redesign unless required for reusable module sections.
+A body-local change must not invoke module lowering for unrelated runtime modules, and BuildStats must reflect actual reused executable modules rather than counting the entire program rebuilt.

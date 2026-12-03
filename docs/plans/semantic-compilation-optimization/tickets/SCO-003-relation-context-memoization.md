@@ -1,173 +1,67 @@
-# SCO-003 — Add query-local relation memoization with explicit in-progress state
+# SCO-003 — Add query-local memoization for definitive type-relation outcomes
 
 Priority: **P0**  
 State: **OPEN / source-confirmed**  
-Parent: OPT-006  
-Primary source: `telos-semantic/src/types/relation.rs`  
-Dependencies: SCO-014. Integrates strongly with SCO-001 and SCO-004.
+Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
+Budget sibling: [SBUD-006](../../semantic-analysis-budget-optimization/tickets/SBUD-006-inference-relation-projection-proof-work.md)  
+Primary sources: `types/relation.rs`, `types/outcome.rs`  
+Prerequisite: SCO-014.
 
-## Problem
+## Verified behavior
 
-Top-level subtype/relation checks currently allocate a fresh cycle-tracking `HashSet`. The set prevents recursive loops while a pair is active, but the pair is removed after the recursive branch completes. Therefore it is **cycle detection, not result memoization**.
+Relation recursion uses a fresh active `visited` set per top-level relation and removes the pair when complete. It prevents cycles but does not reuse completed proofs.
 
-Repeated structural judgments inside one checker query may recompute the same pair many times, especially with:
-
-- unions/intersections;
-- callable variance;
-- tuple/pack comparisons;
-- generic applications;
-- projections;
-- inference bound reconciliation;
-- repeated candidate/proof checks.
-
-Inference can multiply this cost because many constraints request semantically identical relations.
-
-## Recommended design
-
-Introduce a reusable relation execution context:
+## Initial memo
 
 ```rust
-struct RelationContext {
-    memo: HashMap<RelationKey, RelationMemo>,
-    // reusable scratch owned by SCO-004 may live here
-}
-
-#[derive(Hash, Eq, PartialEq)]
-struct RelationKey {
-    sub: TypeId,
-    sup: TypeId,
-    mode: RelationModeKey,
-}
-
 enum RelationMemo {
     InProgress,
     Proven,
     Refuted(RelationFailureCompact),
-    StableBlocked(BlockReason),
 }
 ```
 
-The exact relation-mode key must capture every semantic input that changes the meaning of the relation. If current relation APIs include flags/modes beyond subtype direction, include them explicitly.
+Cache only definitive canonical outcomes initially.
 
-## Scope
+Do not cache:
+- Blocked;
+- DynamicBoundary;
+- Cancelled;
+- BudgetExceeded;
+- InternalFailure.
 
-Start **query-local**:
+This matches SBUD-006's requirement not to turn blocked/resource states into durable negatives.
 
-- one callable-body checker query;
-- one inference session;
-- one conformance/proof provider where repeated relation work is known.
+## Key
 
-Do not immediately make this a `SemanticDb` product or session-global cache. Query-local scope gives simple invalidation: all memo entries die when the semantic query finishes.
+Canonical operands + exact relation mode/flags. If proof/hierarchy authority can differ inside the scope, include its immutable identity or keep the context inside one frozen checker/provider scope.
 
-## Evaluation algorithm
+## Algorithm
 
-```text
-request key
-  -> memo Proven/Refuted/StableBlocked => reuse
-  -> memo InProgress => recursive fixpoint handling
-  -> absent:
-       insert InProgress
-       compute
-       if definitive -> replace with final memo
-       if operational terminal -> remove key
-       return
-```
+Absent -> insert InProgress -> compute.
 
-### Outcomes that must not be persisted in the memo
+Proven/Refuted -> replace with definitive entry.
 
-- cancellation;
-- query budget exhaustion;
-- transient provider failure;
-- any result whose validity depends on mutable solver facts not included in the key.
+Any other terminal -> remove InProgress and return uncached.
 
-If relations involving unresolved inference variables currently pass through this engine, either:
-1. keep those calls outside completed-result memoization; or
-2. include a stable inference variable version/epoch in the key.
+InProgress hit preserves existing recursive-fixpoint behavior.
 
-Prefer memoizing canonical `TypeId` judgments first.
+## Budget contract
 
-## Failure representation
+Memo hits should not re-charge recursive relation work that is not performed. The memo lookup itself may have a small explicit work charge only if SBUD-003 policy chooses to account for it; do not independently invent weighting in this ticket.
 
-Do not store a large diagnostic tree per memo entry unless required. Use a compact refutation reason sufficient to reconstruct or return the semantic result. If callers need source-specific diagnostics, memoize the relation truth/failure class and attach caller context separately.
+Cancellation/budget must never leave a completed semantic entry.
 
-## Hierarchy/conformance authority
+## Integration
 
-The relation engine observes hierarchy and potentially other semantic authority. Query-local scope assumes those inputs are immutable for the duration of the query. Document/assert this. If a later session-global cache is proposed, its key must include hierarchy/conformance epochs/fingerprints.
+Retain one RelationContext across repeated inference bound checks/provider operations where semantic authority is immutable.
 
-## API direction
+## Tests/metrics
 
-Prefer:
+Repeated proven/refuted pair, shared DAG, recursion, blocked/dynamic, cancellation, budget, relation-mode separation, inference reuse.
 
-```rust
-impl RelationContext {
-    fn check_subtype(
-        &mut self,
-        store: &mut TypeStore,
-        hierarchy: &Hierarchy,
-        sub: TypeId,
-        sup: TypeId,
-        budget: &mut QueryBudget,
-        cancel: &CancellationToken,
-    ) -> RelationOutcome
-}
-```
+Counters: requests, hit/miss/in-progress, definitive inserts, uncached terminal outcomes, peak entries, unique computations.
 
-Callers that perform many relations should retain one context rather than calling a stateless helper that allocates a new set.
+## Closure
 
-Keep compatibility wrappers temporarily:
-
-```rust
-pub fn is_subtype(...) -> bool {
-    let mut cx = RelationContext::new();
-    cx.is_subtype(...)
-}
-```
-
-Then migrate hot callers.
-
-## Integration with inference
-
-SCO-001's inference session should own one `RelationContext` for canonical bound checks. This is a high-value integration because repeated reconciliation currently invokes fresh subtype checks.
-
-Do not cache outcomes involving a candidate bound until all semantically relevant canonical operands are stable.
-
-## Counters
-
-Add:
-
-- relation requests;
-- memo hits;
-- memo misses;
-- in-progress recursive hits;
-- proven inserts;
-- refuted inserts;
-- stable-blocked inserts;
-- memo peak entries;
-- operational outcomes not cached.
-
-## Tests
-
-- same pair requested twice -> provider/recursive steps execute once;
-- repeated refuted pair -> refutation reused;
-- recursive type pair -> `InProgress` preserves existing fixpoint behavior;
-- cancelled first request -> second request computes normally;
-- budget-exceeded request -> no reusable entry remains;
-- union/intersection DAG with repeated shared subpair -> memo hit observed;
-- inference bound reconciliation reuses repeated canonical pair;
-- no behavior difference in diagnostic/proof result.
-
-## Acceptance
-
-- current recursion protection remains correct;
-- completed canonical relation pairs are reused within the intended scope;
-- repeated pair stress fixture shows relation steps scale with unique pair/mode count, not total duplicate requests;
-- no cancellation/budget result is cached;
-- memo lifetime is bounded to the checker/query unless separately justified;
-- all existing relation/inference/conformance tests pass.
-
-## Non-goals
-
-- cross-process relation cache;
-- revision-global hierarchy cache;
-- changing subtype semantics;
-- eliminating TypeData clones/scratch allocation (SCO-004).
+Cost scales with unique definitive canonical pair/mode computations within the context, with exact resource/terminal semantics preserved.

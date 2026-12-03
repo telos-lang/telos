@@ -1,94 +1,94 @@
-# SCO-009 — Index historical type-parameter semantic identities
+# SCO-009 — Index historical type-parameter semantic identity
 
 Priority: **P1**  
 State: **OPEN / source-confirmed**  
-Parents: OPT-005 / OPT-006  
-Primary source: `telos-semantic/src/types/store.rs::intern_type_parameter`  
-Depends on: SCO-014; may follow SCO-008.
+Parents: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md), [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
+Primary source: `telos-semantic/src/types/store.rs::intern_type_parameter`
 
-## Problem
+## Verified source behavior
 
-Type-parameter interning must preserve a subtle but important invariant: if a declaration's binder meaning changes and later returns to a previously observed semantic meaning, the store should recover the historical `TypeParameterId` rather than minting a duplicate identity.
+`intern_type_parameter` must preserve historical binder identity:
 
-The current fallback can search the entire historical parameter arena to find a matching owner/index/semantics. In a long-lived LSP process with many revisions, this makes an otherwise local binder update proportional to all historical type parameters.
+1. current owner/index lookup;
+2. if semantic fields match, reuse current ID;
+3. otherwise scan all historical parameters:
+   ```rust
+   (0..self.parameter_count() as u32)
+       .map(TypeParameterId)
+       .find(...)
+   ```
+4. if an old semantic meaning matches, reselect it;
+5. otherwise allocate new immutable history.
 
-## Recommended index
+This behavior is intentional and tested. The cost model is the problem.
 
-Add a semantic-history index:
+## Semantic key
+
+Create one canonical key that exactly matches `same_parameter_semantics` plus owner/index:
 
 ```rust
 struct TypeParameterSemanticKey {
     owner: TypeParameterOwner,
     index: u32,
-    semantics: TypeParameterSemanticFingerprint,
+    semantic: TypeParameterSemanticFingerprint,
 }
 ```
 
-mapping to `TypeParameterId`.
+Do not hand-maintain two independent definitions. Refactor `same_parameter_semantics` to compare the same canonical semantic projection used by the key.
 
-The semantic fingerprint/equality must cover exactly the fields used by `same_parameter_semantics`, for example:
-- name where semantically relevant;
-- kind/classifier;
-- variance;
-- mode;
-- value classifier;
-- other binder semantics currently compared.
+Potential fields include kind, variance, mode, classifier/value-classifier and any other current semantic field. Verify exact struct at implementation time.
 
-Source span/location must not be included if current behavior updates source metadata while preserving semantic identity.
+Source span/location must remain excluded if source-only changes currently preserve ID.
 
-## Authority
+## Index ownership
 
-Both frozen and local historical parameters must be discoverable:
+Need lookup across:
 
-- frozen prefix may expose a sorted semantic index or be searched once when constructing the local history index;
-- local insertions update the overlay index.
+- frozen prefix history;
+- local overlay history.
 
-Avoid eagerly materializing a huge local map if a frozen store can provide efficient binary search by semantic key. Measure expected size.
+Options:
 
-## Source update behavior
+### Frozen sorted index
+Build/encode a sorted semantic-key -> TypeParameterId index.
 
-Current code may update the source location for a selected local historical ID. Preserve that behavior without changing semantic key identity.
+### Local overlay index
+Persistent/local map for parameters added after fork.
 
-If the selected ID is frozen/immutable, source location authority should remain consistent with current semantics; do not mutate frozen storage.
+### Lazy composite index
+Build a process-local index on first historical lookup from frozen/local arenas, then update incrementally.
 
-## Implementation sequence
+Choose based on artifact size and lookup frequency.
 
-1. Define one canonical `TypeParameterSemanticKey::from_data` so key semantics cannot drift from `same_parameter_semantics`.
-2. Add tests asserting key equality iff `same_parameter_semantics` for representative cases.
-3. Build lookup index for new local parameters.
-4. Support frozen-prefix history lookup.
-5. Replace global `0..parameter_count()` fallback scan.
-6. Add debug assertion that no semantically duplicate ID is inserted.
-7. Remove now-dead scan code.
+## Current-key index compatibility
+
+Keep `parameter_to_id` semantics for “current owner/index meaning” separate from semantic-history lookup if necessary. The two questions differ:
+
+- what binder is current for this owner/index?
+- has this exact meaning ever existed?
+
+## Source metadata update
+
+Current code can update source information on selected local history entries. Preserve that behavior. Frozen history is immutable.
 
 ## Tests
 
-- same current semantics -> current ID;
-- changed semantics -> new ID;
-- revert to historical semantics -> original historical ID;
-- same owner/index but different variance/mode/classifier -> distinct ID;
-- source-only update -> same ID;
-- frozen historical binder -> recovered correctly after resume;
-- 100k historical parameters synthetic lookup -> indexed lookup count constant/logarithmic.
+- same current meaning -> same ID;
+- changed meaning -> new ID;
+- revert -> exact original ID;
+- repeated toggling does not mint duplicates;
+- source-only movement -> same ID;
+- frozen-resume history selection;
+- same owner/index but differing semantic field -> distinct ID;
+- 100k unrelated historical parameters do not increase semantic-history lookup work.
 
-## Counters
+## Metrics
 
-- history lookups;
-- history hits;
-- frozen index probes;
-- full parameter scans (target zero);
-- history-index entries/bytes if measurable.
+- semantic-history lookups/hits;
+- frozen/local index probes;
+- full arena scan entries examined;
+- index entries/bytes.
 
-## Acceptance
+## Closure
 
-- no linear full-parameter scan in normal historical re-selection;
-- exact historical identity behavior preserved;
-- source metadata behavior preserved;
-- resumed/canonical baseline tests remain green;
-- long-session synthetic lookup scales independently of unrelated historical parameter count.
-
-## Non-goals
-
-- garbage-collecting historical parameter IDs;
-- changing stable binder identity semantics;
-- compacting all TypeStore indexes.
+Normal historical re-selection performs no linear `0..parameter_count()` scan, while all current resume/binder identity tests remain unchanged.

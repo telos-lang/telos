@@ -1,101 +1,110 @@
-# SCO-008 — Avoid owned structural-key construction on TypeStore interner hits
+# SCO-008 — Avoid deep owned-key construction on TypeStore interner hits
 
 Priority: **P1**  
 State: **OPEN / source-confirmed**  
-Parents: OPT-005 / OPT-006  
+Parents: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md), [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/store.rs`  
-Related: `telos-semantic/src/types/overlay.rs`
+Related: `types/overlay.rs`
 
-## Problem
+## Verified source behavior
 
-Type interning currently forms an owned key using a clone of `TypeData` before probing frozen/local interners in hot paths such as `intern_with_kind`. For structural variants, that clone may copy boxed slices or other heap-backed payloads even when the exact canonical type already exists.
+`TypeStore::intern_with_kind` normalizes ConstInt, then forms:
 
-An interner hit should be cheaper than constructing another owned representation of the object being looked up.
+```rust
+let key = (data.clone(), kind);
+```
+
+before checking:
+
+1. frozen prefix;
+2. local `type_to_id`.
+
+For a structural TypeData, a canonical hit can therefore pay ownership/copy cost before discovering the value already exists.
+
+By contrast, `find_type_parameter_id` already contains a targeted optimization to avoid cloning a potentially allocating owner when the local overlay is empty. That is a useful design precedent.
 
 ## Goal
 
-Provide lookup-before-owning behavior:
+Make hit cost depend on comparing existing canonical structure, not constructing a second deep owned representation.
+
+Conceptually:
 
 ```rust
-if let Some(id) = store.lookup_type(&data, kind) {
+if let Some(id) = self.find_existing_type(&data, kind) {
     return id;
 }
-store.insert_new_type(data, kind)
+self.insert_new_type(data, kind)
 ```
 
-where the hit path avoids a deep structural clone.
+## Design alternatives
 
-## Design options
+### A. Borrowed heterogeneous lookup
 
-### Option A — borrowed-key lookup
+Best if the backing map can support borrowed keys with identical Eq/Hash semantics.
 
-If the chosen hash map supports an equivalent borrowed key/hash API, define a borrowed key view whose `Hash`/`Eq` semantics match `(TypeData, KindId)`.
+Challenge: local overlay uses persistent map infrastructure, so verify whether heterogeneous lookup is available without replacing that architecture.
 
-This is ideal but may be awkward with `im::HashMap`.
+### B. Structural hash index
 
-### Option B — precomputed structural hash + collision verification
-
-Maintain an index:
+Compute a hash from borrowed TypeData + kind, then lookup candidate TypeIds by hash and verify equality against arena nodes.
 
 ```text
-(structural_hash, kind) -> one or more TypeId candidates
+(hash, kind) -> small candidate list
 ```
 
-Then compare the borrowed incoming `TypeData` against existing arena nodes. Only clone/own on miss.
+Collision verification is mandatory.
 
-The hash must be deterministic for process-local lookup but need not be a stable artifact fingerprint unless reused for that purpose.
+### C. Variant-specific canonical keys
 
-### Option C — variant-specific interners
+For hot variants composed mostly of canonical child IDs, define compact keys:
 
-For the hottest structural variants (application, union/intersection, tuple, callable, pack), provide constructor-specific keys composed primarily of canonical IDs and compact metadata, avoiding a recursive `TypeData` clone.
+- Applied: origin + static arguments;
+- Union/Intersection: canonical member IDs;
+- Tuple/Callable: child IDs + labels/remainders;
+- Pack/family forms as measured.
 
-Start with measured hot variants rather than redesigning every variant at once.
+This can avoid general recursive TypeData ownership on the lookup path.
 
-## Frozen prefix
+## Required measurement before broad rewrite
 
-The solution must retain fast lookup against the frozen canonical prefix. Artifact-loaded frozen structures should not require allocating a local persistent map just to query them.
+SCO-014 should count interning by coarse TypeData variant:
 
-## Overlay behavior
+- request;
+- frozen hit;
+- local hit;
+- miss/new node;
+- estimated cloned child count on hit.
 
-`PersistentHashMapOverlay` intentionally keeps empty local maps unallocated. Preserve this property.
+Implement the least invasive design for the variants causing real copy volume.
 
-## Hash/identity invariants
+## Frozen-prefix constraint
 
-- equality must remain semantic equality currently used by interning;
-- no duplicate canonical node for the same `(TypeData, KindId)` meaning;
-- returning to a previously interned meaning must return its canonical ID;
-- hash collisions must be verified by full equality;
-- deterministic serialized type identity must not depend on randomized iteration.
+A frozen artifact-backed store must remain cheap:
 
-## Implementation sequence
+- querying frozen data must not allocate an empty local persistent overlay;
+- stable IDs remain unchanged;
+- collision/index structures must be built/persisted efficiently or lazily.
 
-1. Instrument interner request/hit/miss by major `TypeData` variant.
-2. Count cloned child elements/bytes on current hit path if possible.
-3. Prototype borrowed/hashed lookup for the top 2–3 structural variants.
-4. Add duplicate-ID invariant tests.
-5. Extend to additional variants only where measured.
-6. Remove unconditional `data.clone()` on the common hit path.
+## Identity invariants
+
+- same `(TypeData, KindId)` meaning -> same TypeId;
+- no duplicate canonical nodes;
+- historical immutable nodes retain original denotation;
+- kind remains part of identity;
+- deterministic artifact identity does not depend on randomized map iteration;
+- ConstInt normalization happens before lookup exactly as today.
 
 ## Tests
 
-- repeated interning returns same ID;
-- frozen-prefix hit does not create local overlay allocation;
-- local-overlay hit returns same ID;
-- hash collision test if a secondary hash index is used;
-- large union/tuple/pack repeated intern workload;
-- resumed session reselects prior canonical meaning;
-- serialization/fingerprint tests unchanged.
+- repeated hit same ID;
+- frozen-prefix hit;
+- local-overlay hit;
+- empty overlay remains unmaterialized;
+- large union/tuple/static application repeated hit;
+- collision handling if hash index used;
+- fork/resume identity;
+- canonical serialization/fingerprint unchanged.
 
-## Acceptance
+## Closure
 
-- structural interner hit path does not require cloning the complete recursive `TypeData`;
-- no duplicate canonical nodes;
-- frozen/local lookup semantics unchanged;
-- allocation/copy counters improve on repeated structural interning fixture;
-- no regression to artifact-loaded empty-overlay behavior.
-
-## Non-goals
-
-- changing `TypeId` width/format;
-- replacing the persistent store architecture;
-- broad arena compaction.
+The common structural interner hit path must no longer deep-clone the complete TypeData merely to construct a lookup key, and any auxiliary index memory must be measured against saved allocation/copy work.

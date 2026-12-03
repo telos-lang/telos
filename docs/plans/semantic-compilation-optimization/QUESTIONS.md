@@ -1,43 +1,95 @@
 # Open questions
 
-Ordered by leverage.
+Only questions that materially affect architecture or implementation order belong here.
 
-## Q1 — What is the dominant current semantic cost on large, successful packages?
+## Q1 — What currently dominates successful retained edit latency?
 
-The source shows work amplification, but relative impact across inference, relations, publication, static evaluation and lowering must be measured on current successful workloads. Use SCO-014 before changing priority based on intuition.
+Source inspection proves several scaling defects, but it does not rank their current wall-time contribution. SCO-014 should produce phase/work counters for:
 
-## Q2 — What exact `TypeData` access pattern allows recursive relation checking without cloning?
+- inference;
+- relation;
+- row solving;
+- snapshot publication;
+- lowering.
 
-Options include variant-specific borrowed accessors, lightweight copied headers plus borrowed child slices, or extracting child IDs before recursive mutation. The chosen design must satisfy Rust aliasing rules without hidden heap clones.
+Do not reorder the program based on intuition after those measurements exist.
 
-## Q3 — Which inference constraints can be processed monotonically and which require explicit requeue after union/alias/bound changes?
+## Q2 — What is the minimal complete watcher dependency of each InferenceConstraint variant?
 
-SCO-001 must catalogue every mutation that can make another constraint newly solvable. A worklist that misses a wake-up is a correctness bug.
+A constraint can observe direct `InferenceTerm::Var` nodes, variables nested inside structural terms, projection state, row equations, and bounds created during evaluation. SCO-001 needs a precise function:
 
-## Q4 — Can row normalization be memoized by solver epoch without retaining stale alias/substitution state?
+```text
+constraint -> observed inference variables / secondary queues
+```
 
-Likely yes with per-variable version/epoch numbers, but this must be designed together with rollback checkpoints.
+The watcher graph must be complete before the full-scan fallback can be removed.
 
-## Q5 — Which snapshot maps currently account for the eight full materializations?
+## Q3 — Should subtype-edge propagation become part of the same worklist?
 
-SCO-010 should name each one precisely at implementation time and migrate one root at a time so retained/published ownership stays clear.
+`propagate_with_control` currently runs `propagate_subtype_edges` once per global round after all constraints. The first worklist patch may retain a separate dirty-edge queue. Folding subtype edges into the constraint arena may simplify scheduling, but only if provenance/diagnostics remain clear.
 
-## Q6 — What is the minimal sound fingerprint for executable lowering products?
+## Q4 — What relation outcomes are safely memoizable beyond Proven/Refuted?
 
-A module-lowering key should not depend on the whole semantic snapshot. It must include exact callable analyses, runtime type roots, call/trait environments, linked interface/materialization facts, compile mode and metadata identity dependencies actually observed.
+`BlockReason` includes unresolved dependencies, recursive fixpoints, inference non-convergence, reflection/native boundaries, and budget-like states. The initial design intentionally does not memoize Blocked/DynamicBoundary outcomes. A later extension needs an outcome-by-outcome authority proof.
 
-## Q7 — Which open-world queries can become cross-process persistent first?
+## Q5 — What TypeStore borrowing/view design removes clone pressure without fighting mutable interning?
 
-Likely callable bodies with exact observed query dependencies are simpler than generic conformance/dispatch proof products. Persistence work should be staged from least world-sensitive to most.
+Both relation and substitution currently use `store.get(id).clone()` because recursion may need `&mut TypeStore`. Candidate designs:
 
-## Q8 — Does compact `QueryId` representation materially improve performance before million-query scale?
+- short borrow + copy canonical child IDs;
+- immutable frozen/arena view separated from mutable interner;
+- stable arena slice/range handles;
+- two-phase “inspect then mutate” helpers.
 
-Do not assume. Measure memory/key-comparison costs first.
+Choose the least invasive safe design first.
 
-## Q9 — At what point does parsing become the next latency floor?
+## Q6 — Can inference representative merges avoid path compression initially?
 
-Incremental parsing is intentionally outside the active ticket set. Revisit only after semantic publication and lowering are change-proportional and parser time is a material fraction of edit latency.
+Current `find_var` walks a HashMap alias chain and does not compress. SCO-002 can switch to dense parents. Path compression is desirable, but only after ensuring no rollback/provenance rule needs historical parent structure.
 
-## Q10 — What concurrency unit is deterministic and sufficiently pure?
+## Q7 — What is the best ownership model for bound provenance?
 
-Potential units: independent callable bodies, module SCCs, proof SCCs, lowering modules. The answer depends on canonical store mutation ownership after SCO-001–SCO-011.
+SCO-017 needs to replace global-map rekeying. Candidate models:
+
+- provenance vectors/maps stored directly on the representative slot;
+- stable original-variable provenance plus representative lookup at read time;
+- per-variable provenance buckets merged small-to-large.
+
+The design must preserve diagnostic constraint/origin lookup and role de-duplication.
+
+## Q8 — How much row shape allocation remains after the rollback journal?
+
+SCO-018 should measure field-equation and left/right-difference element counts separately. If payload-equation ownership requires a returned vector, only eliminate the avoidable difference buffers rather than forcing an overcomplicated iterator API.
+
+## Q9 — Which snapshot structures are actually responsible for the coarse “8” counter?
+
+The current code does not say. SCO-010 must attribute real materialization sites before choosing persistent-map versus sharded-root migration. The answer may be more or fewer than eight physical copies.
+
+## Q10 — Can SemanticDb scheduler rollback be represented as an operation journal?
+
+SCO-016 should inspect scheduler mutation sites. If scheduler changes are only insert/remove/clear, a compact inverse-operation log or “remember key previous membership once” journal can replace a full BTreeSet clone.
+
+Likewise `dirty_current` should use per-key prior-membership journaling.
+
+## Q11 — What is the minimal sound ModuleLoweringInputFingerprint?
+
+The fingerprint must include all semantic/link/runtime facts that affect emitted module lowering but exclude unrelated workspace generation. Source inspection should enumerate every `project_module_lowering_with_source` input and every snapshot table it reads.
+
+## Q12 — What open-world evidence primitive should be persisted first?
+
+SCO-012 should not assume callable bodies are automatically the easiest value. The current canonical policy marks body/proof/dispatch OpenWorld and candidate catalogs Unsupported. A likely sequence is:
+
+1. persist enough evidence to authenticate the observed open-world slice;
+2. then persist selected values whose dependencies are fully represented.
+
+## Q13 — Is QueryKey graph representation actually a material cost?
+
+SCO-013 is evidence-gated. If provider/checker/lowering time dominates and DB memory is modest, defer compact IDs.
+
+## Q14 — What concurrency unit is deterministic without TypeStore mutation contention?
+
+Likely first target: module lowering after SCO-011. Callable checking/proof parallelism requires a more explicit canonicalization strategy.
+
+## Q15 — When should incremental parsing be reconsidered?
+
+Only once successful edit profiles show parsing is a material residual latency floor after semantic and lowering work become delta-proportional.

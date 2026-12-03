@@ -1,51 +1,99 @@
 # Decisions
 
-## D1 — Preserve the existing SemanticDb architecture
+These decisions are implementation constraints for this planning workspace. Language semantics remain owned by `docs/spec/`.
 
-**Decision:** optimize within the current query/fingerprint/dependency model. Do not introduce a second incremental engine.
+## D1 — Keep SemanticDb; optimize its hot representation and transaction mechanics
 
-Reason: query granularity, dependency fingerprints, reverse indexing, early cut-off, transactionality, immutable snapshots and persisted evidence are already strong and correctness-oriented.
+The current database already has the right semantic architecture: fine query identities, dependency fingerprints, reverse dependencies, red/green reuse, current-revision validation, and rollback. SCO-013/SCO-016 may change internal representation and journaling, but no second incremental engine should be introduced.
 
-## D2 — Use scoped caches before revision-global caches
+## D2 — Instrument before claiming structural wins
 
-Relation, substitution and normalization memoization should begin at semantic-query or checker-session scope. This avoids difficult revision invalidation and bounds memory naturally. Promote a cache to session scope only after measured repeated cross-query work justifies the additional authority key.
+SCO-014 is P0-0. Existing counters are reused and extended. Every optimization ticket must have a counter or deterministic structural assertion that demonstrates the intended work disappeared.
 
-## D3 — Dense IDs get dense storage
+Wall time is secondary evidence because it is noisier and can hide work migration.
 
-`InferVarId`, future `ConstraintId`, and eventually internal `QueryId` are numeric arena identities. Prefer indexed vectors/slot tables and compact small vectors over hash maps keyed by those IDs.
+## D3 — Dense IDs use indexed state
 
-## D4 — Worklists replace repeated fixed-point full scans
+`InferVarId`, `ConstraintId`, row-variable IDs, and potentially local `QueryId` are arena-like identities. Dense, query-local state should prefer indexed vectors/slots and epoch markers over HashMaps keyed by those IDs.
 
-The inference solver should converge because changed facts enqueue affected constraints, not because every round rescans every constraint. Iteration caps remain as safety/budget mechanisms, not as the scheduling algorithm.
+This does **not** imply replacing sparse provenance maps whose key domain is genuinely composite.
 
-## D5 — Cycle detection and relation memoization are distinct semantics but one context
+## D4 — Inference convergence is event-driven
 
-The relation context should represent an `InProgress` state for recursive-cycle detection and completed `Proven/Refuted/StableBlocked` results for reuse. Cancellation, budget exhaustion and transient failure must not become reusable proofs.
+The solver should terminate a propagation phase because its dirty queue is empty, not because another full scan returned `changed == false`.
 
-## D6 — Canonical types are traversed by view, not by cloning recursive data
+Existing budget/cancellation semantics remain. Budget accounting should follow actual constraint/solver work after the scheduler changes.
 
-Do not abandon canonical interning. Reduce lookup/traversal allocation by borrowed views, compact children access, scratch reuse and changed-child reconstruction.
+## D5 — Watcher registration happens at constraint creation or explicit indexing, not only after successful evaluation
 
-## D7 — Transactional row solving uses an undo log, not whole-state cloning
+The current `variable_constraint_indices` is populated during propagation after evaluating a constraint. It is useful diagnostic provenance, but it is not sufficient as-is for a complete scheduler watcher graph.
 
-Speculative row unification should checkpoint mutable state and roll back changed entries on failure. Correct atomic behavior is mandatory.
+SCO-001 must explicitly index all variables a new constraint observes when the constraint is inserted, or run a deterministic one-time indexing phase before queue execution.
 
-## D8 — Snapshot publication becomes persistent-root based
+## D6 — Relation memoization initially caches only definitive outcomes
 
-The existing eight full map materializations are transitional. The target ordinary edit path must share unchanged roots by pointer identity and replace only changed shards/maps.
+Initial `RelationContext` result memoization should cache:
 
-## D9 — Lowering is an incremental product graph
+- `Proven`;
+- `Refuted`.
 
-Semantic reuse is insufficient if every semantic edit triggers whole runtime projection. Runtime root sets, call environments, callable/module lowering and executable module products should gain stable fingerprints and reuse boundaries.
+It should use `InProgress` internally for recursion-cycle detection.
 
-## D10 — Persistence follows proof authority
+Do **not** initially memoize:
 
-Do not mark body/proof/dispatch products cross-process persistent merely because they serialize. First record all world-sensitive dependencies (candidate catalog, hierarchy, surfaces, producer/schema authority, etc.); then allow revalidation.
+- `Blocked`;
+- `DynamicBoundary`;
+- `Cancelled`;
+- `BudgetExceeded`;
+- `InternalFailure`.
 
-## D11 — Determinism is a hard constraint on parallelism
+Some blocked/dynamic outcomes may later prove cacheable under a stronger key, but the first patch should optimize obvious duplicate canonical proof work without expanding semantic risk.
 
-Canonical type IDs, stable artifact identities, diagnostics and serialized output must remain deterministic. Parallel semantic execution must not race canonical-store insertion in a way that makes stable output depend on scheduling.
+## D7 — Query-local caches precede revision-global caches
 
-## D12 — Measurement precedes representation-wide rewrites
+Relation, substitution, projection, and normalization memoization starts in checker/query-local scratch. This gives trivial invalidation and bounded lifetime. Promotion to retained-session caches requires measured cross-query duplication and explicit semantic epochs/fingerprints.
 
-Before replacing the semantic DB's B-tree query graph with dense IDs, measure graph memory, key comparison/cloning cost and query count distribution. SCO-013 is intentionally P2.
+## D8 — Canonical type traversal is view-based, not clone-based
+
+Canonical interning remains central. Relation/substitution code should borrow or copy only canonical child IDs/compact metadata needed for recursion and reconstruct only when a child actually changes.
+
+Unsafe pointer-based borrowing is not an accepted default solution.
+
+## D9 — Row transactional state matches the actual solver
+
+The audited row solver owns:
+
+- `next_var`;
+- `allocated`;
+- `substitutions`;
+- `lacks`.
+
+The rollback design must journal those actual mutations. Do not add union-find parent/rank infrastructure merely because it is common in other row solvers.
+
+If later row alias representation changes, update the journal design then.
+
+## D10 — Inference provenance must not require global rekeying on union
+
+The current alias merge rebuilds complete `bound_origins` and `bound_roles` maps to replace one representative ID. SCO-017 should change provenance ownership/indexing so merging two inference representatives costs proportional to their local provenance, not all inference provenance.
+
+## D11 — Snapshot “8 materializations” is an estimate, not a named-root inventory
+
+The hard-coded `+= 8` is an observational placeholder. SCO-010 must first replace it with actual named counters or directly measured materialization events. Do not create architecture around an unverified assumption that exactly eight specific roots exist.
+
+## D12 — Lowering becomes an incremental product graph
+
+Semantic reuse is incomplete if a local edit relowers all runtime modules. Stable module-level lowering input fingerprints are the first target; callable-level lowering products are added only where module-level reuse is insufficient.
+
+## D13 — Persistence follows explicit world authority
+
+`CallableBody`, `GenericConformance`, dispatch and checked static bodies are OpenWorld today. Moving them to persisted value reuse requires complete, validated dependency/evidence closure. Negative proofs require candidate-universe authority.
+
+## D14 — QueryId is process-local unless explicitly canonicalized
+
+If SCO-013 interns rich `QueryKey` into compact `QueryId`, the integer ID is an implementation detail. Persistence/debugging must round-trip through typed QueryKey and deterministic ordering.
+
+## D15 — Parallelism is last-mile latency optimization
+
+Parallelism comes after work removal. First target immutable-input stages such as independent module lowering. Do not put one mutex around TypeStore and call the system parallel.
+
+Any worker design must preserve deterministic artifacts, cancellation atomicity, and a bounded memory envelope.

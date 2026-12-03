@@ -1,137 +1,103 @@
-# SCO-014 — Add allocation/work observability required to qualify semantic optimizations
+# SCO-014 — Add structural/allocation observability for semantic optimization closure
 
-Priority: **P0**  
-State: **OPEN / measurement gap confirmed**  
-Parent: OPT-010  
-Primary sources: `telos-observability/*`, semantic DB/checker/type-store counters, compiler phase instrumentation  
-Blocks/feeds: every other SCO ticket.
+Priority: **P0-0**  
+State: **OPEN / existing observability framework verified**  
+Parent: [OPT-010](../../optimization/tickets/OPT-010-observability-and-performance-qualification.md)  
+Sibling coordination: [SBUD-003](../../semantic-analysis-budget-optimization/tickets/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md)
 
-## Problem
+## Ownership boundary
 
-Telos already has strong performance counters for query lifecycle, relation steps, inference sessions, provider wall time, invalidation and several build phases. The remaining optimization program, however, specifically targets allocation pressure and work amplification that current counters do not fully expose.
+SCO-014 owns **algorithmic structural counters and allocation/memory evidence**.
 
-Without these metrics, a patch can reduce wall time on one fixture while increasing retained memory or merely shifting work between phases.
+SBUD-003 owns **QueryBudget charge attribution** by work kind, callable/source range, loop/probe scope, and exhaustion diagnostics.
 
-## Required instrumentation
+Use one observability substrate. If a counter represents both needs, define it once and consume it from both plans.
 
-Use the existing observability framework. Do not create a parallel telemetry subsystem.
+## Verified existing metrics
+
+Existing PerfCounter already includes query lifecycle, TypeStore fork/mutation, semantic update/undo, scheduler snapshot entries, relation steps, and generic inference generated/visited/solve counters.
+
+Extend rather than replace.
+
+## Required structural counters
 
 ### Inference
-
-Add counters/gauges for:
-- constraints generated;
-- constraints evaluated;
-- constraints requeued;
+- evaluated constraints;
+- requeues;
 - duplicate enqueue prevented;
-- max worklist length;
-- inference variables created;
-- variable semantic mutations;
-- lower/upper bound insertions;
-- full constraint-vector clones (temporary migration counter; target zero);
-- full var-term/bound clones if measurable.
+- queue peak;
+- variable mutations;
+- representative hops;
+- metadata linear scans;
+- whole provenance entries rebuilt/moved;
+- local provenance bucket merge entries.
 
-### Relation
+SBUD-003 separately attributes the corresponding charged work units.
 
-- requests;
-- unique computations;
-- memo hit/miss/in-progress hit;
-- memo peak entries;
-- full `TypeData` recursive clones (migration counter);
-- temporary obligation/lane allocations or element counts;
-- relation steps.
+### Relations
+- memo hit/miss/in-progress;
+- definitive inserts;
+- non-cacheable terminal outcomes;
+- memo peak;
+- recursive TypeData clones;
+- lane/obligation temporary elements.
 
-### Row solver
-
-- checkpoints/commits/rollbacks;
+### Rows
+- whole solver clones;
+- checkpoint/commit/rollback;
 - undo entries;
-- whole solver clones (target zero);
-- normalization requests/hits/misses;
-- fields copied during normalization;
-- lacks lookups/scans.
+- rolled-back fresh vars;
+- normalization hit/miss;
+- fields copied;
+- lacks entries examined;
+- row shape temp elements/output equations.
 
-### Substitution/interner
+### Rewriting/TypeStore
+- substitution relevance skips/memo hits/nodes visited/parents rebuilt;
+- child elements copied;
+- interner hit/miss by coarse variant;
+- structural hit-path key-copy proxy;
+- historical parameter scan entries.
 
-- substitution requests/memo hits/relevance fast-path;
-- structural nodes rebuilt;
-- child elements allocated/copied;
-- TypeStore intern requests/hits/misses by coarse variant;
-- interner hit-path owned key clones;
-- historical parameter full scans.
+### DB/snapshot/lowering
+- scheduler/dirty transaction snapshot and membership-undo entries;
+- actual named snapshot materialization events + element counts;
+- roots retained/replaced;
+- module lowering recompute/reuse;
+- executable analyses visited;
+- executable modules rebuilt/reused.
 
-### Publication/lowering
+## Metric design
 
-- snapshot full-map materializations by named root;
-- snapshot roots retained/replaced;
-- module/callable lowering recomputed/reused;
-- executable modules rebuilt/reused;
-- analyses visited during runtime-root extraction.
+- monotonic counters for work;
+- gauges/distributions for live/peak/cardinality;
+- no per-QueryKey metric names;
+- detailed identity in optional trace records;
+- transitional “should reach zero” counters are acceptable.
 
-## Allocation bytes
+## Allocation evidence
 
-Add a test/perf feature with a counting allocator or allocator hooks capable of phase-scoped:
-- allocation count;
-- allocated bytes;
-- deallocated bytes if available;
-- peak outstanding bytes if practical.
+Use feature-gated counting allocator or profiler plus structural element counters.
 
-This must be off by default and low-enough overhead for controlled benchmarks. Do not depend on allocator instrumentation for normal release execution.
-
-If a counting global allocator would interfere with existing tooling, use an external profiler plus structural element counters. Exact byte attribution is preferable but not mandatory for every unit test.
-
-## Phase ownership
-
-Counters should be attributable to at least:
-- parse/link;
-- semantic structure;
+Desired phase scopes:
 - checker/inference/relation;
-- snapshot freeze/publication;
-- lowering;
-- artifact encode/validation.
+- row/substitution;
+- snapshot publication;
+- lowering.
 
-Avoid double-counting nested phase spans in aggregate reports.
+Do not use instrumented allocator timings as normal release timing if overhead is significant.
 
-## Benchmark harness
+## Harness
 
-Add or extend a dedicated semantic optimization perf harness with deterministic synthetic workloads:
-- constraint chain/diamond;
-- repeated subtype DAG;
-- large union/intersection;
-- row normalization/rollback;
-- substitution tree;
-- 10k declaration local edit;
+Deterministic scenarios from the verification matrix should emit machine-readable counters:
+- inference sparse island;
+- repeated relation DAG;
+- failed row transaction;
+- irrelevant substitution tree;
+- large DB tiny transaction;
+- 10k snapshot local edit;
 - multi-module lowering local edit.
 
-The harness should print machine-readable counters plus a concise human summary.
+## Closure
 
-## Regression assertions
-
-Unit tests may assert exact zero/nonzero structural counters when deterministic:
-- no full inference scan/clone after SCO-001;
-- no full row solver clone after SCO-005;
-- no full snapshot map materialization after SCO-010;
-- unrelated module lowering recompute zero after SCO-011.
-
-Do not assert noisy wall time in unit tests.
-
-## Release evidence
-
-For performance claims, follow OPT-010:
-- exact revision/toolchain/Universe/input fingerprints;
-- successful complete runs only;
-- matched cold/warm state;
-- multiple trials;
-- wall/user/sys/RSS and relevant structural counters.
-
-## Acceptance
-
-- every P0/P1 SCO optimization has a directly relevant structural counter;
-- allocation-heavy tickets can demonstrate before/after element/byte reductions;
-- instrumentation overhead is measured and acceptable in its enabled mode;
-- normal production builds do not retain unbounded per-event telemetry;
-- no second observability framework is introduced.
-
-## Non-goals
-
-- competitive public benchmarking;
-- making telemetry always-on at high detail;
-- replacing profilers with counters.
+Every P0/P1 SCO ticket has a direct structural counter/proxy, no duplicate SBUD telemetry exists, and observability overhead is measured/bounded.

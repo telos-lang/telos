@@ -1,108 +1,112 @@
-# SCO-013 — Intern semantic QueryKey values into compact QueryId graph storage
+# SCO-013 — Compact SemanticDb hot graph storage behind process-local QueryId
 
-Priority: **P2**  
-State: **OPEN / measure first**  
-Parent: OPT-005  
-Primary sources: `telos-semantic/src/db/mod.rs`, `db/key.rs`, `db/dependency.rs`, `db/scheduler.rs`  
-Depends on: SCO-014. Do not start until query graph memory/key costs are measured.
+Priority: **P2 / measure first**  
+State: **OPEN / representation cost not yet proven dominant**  
+Parent: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md)  
+Primary sources: `telos-semantic/src/db/key.rs`, `db/mod.rs`, `db/dependency.rs`, `db/scheduler.rs`  
+Prerequisite: SCO-014 evidence.
 
-## Problem
+## Verified source context
 
-The semantic DB hot structures use `BTreeMap<QueryKey, ...>` and `BTreeSet<QueryKey>`. `QueryKey` is a rich typed enum whose variants can contain module IDs, declarations, callables, selectors and strings.
+At this revision:
 
-This is excellent for readability and deterministic ordering, but it means dependency traversal/scheduling can pay:
-- repeated rich-key comparisons;
-- key clones;
-- tree-node allocation;
-- logarithmic lookup with pointer-heavy traversal;
-- duplicated typed key storage across maps/sets/edges.
+- `QueryKind::ALL` contains 52 families;
+- `QueryScheduler` owns `BTreeSet<QueryKey>`;
+- `SemanticDb` uses rich QueryKey values in query-state/product/index structures;
+- scheduler `pop_next` clones the minimum QueryKey before removing it.
 
-For large workspaces with hundreds of thousands or millions of query products, compact IDs may materially reduce memory and CPU.
+Typed QueryKey is excellent semantic/debug representation. The open question is whether storing/comparing it throughout hot graph structures becomes a meaningful memory/CPU cost at large scale.
 
-## Gate: prove this matters
+## Measurement gate
 
-Before implementation, record:
-- total query count by kind;
-- total dependency edge count;
-- average/max dependencies;
-- estimated/observed bytes in query-state maps, dependency maps and scheduler;
-- rich-key clone/comparison counters if practical;
-- percentage of semantic time in DB lookup/scheduler/index code.
+Before coding, measure at representative large workspace sizes:
 
-If costs are small compared with providers, defer this ticket.
+- live query count by kind;
+- dependency edge count;
+- reverse edge count;
+- average/max key size where estimable;
+- scheduler peak entries;
+- B-tree node/entry memory where profiler permits;
+- QueryKey clone/comparison counts or time proxy;
+- fraction of semantic time in DB/index/scheduler versus providers.
 
-## Target model
+If this is not material, defer the ticket.
+
+## Target separation
+
+```text
+typed semantic identity: QueryKey
+process-local storage identity: QueryId(u32)
+```
+
+Potential interner:
 
 ```rust
-#[repr(transparent)]
-struct QueryId(u32);
-
 struct QueryInterner {
     key_to_id: HashMap<QueryKey, QueryId>,
     id_to_key: Vec<QueryKey>,
 }
 ```
 
-Hot storage becomes conceptually:
+Hot structures can migrate incrementally:
 
-```rust
-states: Vec<QueryState>
-products: Vec<Option<Arc<SemanticProduct>>>
-dependencies: Vec<SmallVec<[DependencyEdgeId; 4]>>
-reverse: Vec<SmallVec<[QueryId; 4]>>
-dirty: DenseBitSet
-scheduled: DenseBitSet
-```
+1. scheduler;
+2. dependency/reverse edges;
+3. dirty/revision membership;
+4. query state/product slot indexing.
 
-Do not require this exact representation in one patch. The first step can intern keys while retaining maps keyed by `QueryId`.
+Do not require a one-patch conversion.
 
-## Determinism
+## Persistence boundary
 
-QueryId allocation order is process-local and **must not become serialized semantic identity** unless allocation is explicitly canonicalized.
+QueryId must **not** become persisted semantic identity.
 
-Serialization/persistence should:
-- emit typed `QueryKey` values in canonical order;
-- resolve local QueryIds back to typed keys;
-- rebuild process-local IDs on load.
+Persisted incremental graph:
 
-Diagnostics/debug APIs should present `QueryKey`, not opaque integers.
+- serializes typed QueryKey or another stable typed key;
+- reconstructs local QueryIds after load;
+- remains deterministic independent of insertion/allocation order.
 
-## Transaction journal
+## Ordering
 
-SCO-013 must preserve `SemanticDbUndoJournal` semantics. Dense vectors can simplify undo, but product/state mutations still require exact rollback. Do not trade allocation performance for coarse full-vector snapshots.
+Current scheduler ordering is QueryKey BTree ordering. A numeric QueryId queue would change order if IDs follow insertion.
 
-## Module ownership index
+Preserve current deterministic ordering explicitly. Options:
 
-`query_keys_by_module` can become module -> compact QueryId list/set. Retire/purge operations should avoid reconstructing full keys except at boundaries.
+- maintain scheduler priority keyed by canonical QueryKey order while edge storage uses QueryId;
+- canonical priority tuple precomputed per QueryId;
+- allocate IDs in canonical order only at frozen boundaries, not dynamic runtime.
 
-## Scheduler
+Do not assume provider order is irrelevant until tests prove it.
 
-A deterministic scheduler over QueryIds cannot simply use numeric allocation order. If canonical priority/order is semantically/test-visible, maintain:
-- a priority tuple derived from QueryKey; or
-- bucketed kind priority + stable typed ordering for ties.
+## Transaction integration
 
-Do not silently change provider order if convergence/diagnostics depend on it.
+SCO-016 may alter scheduler/dirty journaling. Coordinate representation changes so neither ticket creates a second temporary architecture.
+
+Dense QueryId membership enables efficient:
+
+- bitsets;
+- epoch arrays;
+- indexed undo records.
+
+But transaction correctness comes first.
+
+## Debuggability
+
+All tracing/diagnostic/tooling surfaces should render QueryKey. QueryId can appear as supplemental local diagnostic ID but must not replace readable semantic identity.
 
 ## Tests
 
-- interner roundtrip QueryKey <-> QueryId;
-- no duplicate IDs for equal keys;
-- purge/retire dependency cleanup;
+- equal QueryKey -> same QueryId;
+- round-trip;
+- dynamic insertion/removal;
+- dependency invalidation;
+- scheduler deterministic order;
 - transaction rollback;
-- incremental graph serialization roundtrip independent of local ID assignment;
-- deterministic diagnostics/artifact output across different query allocation orders;
-- large synthetic graph memory benchmark.
+- persisted graph produced with one insertion order loads under another;
+- artifact/diagnostics deterministic;
+- large graph memory benchmark.
 
-## Acceptance
+## Closure
 
-- measured graph memory or DB CPU improves enough to justify complexity;
-- typed external APIs/debugging remain available;
-- persisted format does not depend on ephemeral QueryId;
-- no correctness/determinism regressions;
-- transaction/cancellation semantics preserved.
-
-## Non-goals
-
-- redesigning semantic query granularity;
-- changing QueryKey semantic identity;
-- using QueryId as stable artifact identity.
+Only implement broadly if measured DB representation cost justifies complexity. Success requires reduced graph memory/lookup cost without changing typed semantics, persistence, or deterministic scheduling.

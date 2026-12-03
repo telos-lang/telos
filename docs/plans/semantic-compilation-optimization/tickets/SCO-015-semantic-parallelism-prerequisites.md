@@ -1,119 +1,116 @@
-# SCO-015 — Prepare deterministic bounded semantic parallelism
+# SCO-015 — Introduce deterministic bounded compiler-internal parallelism only after locality work
 
-Priority: **P2 / deferred until locality work lands**  
-State: **OPEN / serial architecture confirmed**  
-Parents: OPT-016, OPT-023 where package scheduling overlaps  
-Primary sources: `telos-semantic/src/db/scheduler.rs`, `session.rs`, checker/provider code, compiler lowering  
-Depends on: SCO-001–SCO-011 substantially complete and SCO-014 evidence.
+Priority: **P2 / deferred**  
+State: **OPEN / serial scheduler source-confirmed**  
+Primary sources: `telos-semantic/src/db/scheduler.rs`, semantic provider/session code, lowering code  
+Coordinates with: [OPT-016](../../optimization/tickets/OPT-016-package-build-scheduling-and-incrementality.md) and package scheduler [OPT-023](../../optimization/tickets/OPT-023-package-dag-bounded-parallel-scheduler.md)  
+Prerequisites: SCO-014 plus major P0/P1 locality work.
 
-## Problem
+## Scope clarification
 
-Semantic query execution is predominantly serial. `QueryScheduler` is a deterministic `BTreeSet<QueryKey>` worklist, and LSP background execution moves work off the request thread but does not execute independent semantic queries in parallel.
+OPT-023 concerns package-DAG scheduling. This ticket concerns **compiler-internal semantic/lowering tasks inside one package/workspace**.
 
-Parallelism can reduce latency on large affected frontiers, but applying it now would risk:
-- multiplying allocation pressure;
-- racing canonical TypeStore mutation;
-- nondeterministic ID assignment/artifact output;
-- increased peak RSS;
-- complicated cancellation/transaction semantics.
+They must coordinate worker budgets to avoid:
 
-This ticket therefore defines prerequisites and a safe staged design rather than authorizing immediate threading.
+```text
+package workers × semantic workers × Rust build workers
+```
 
-## Readiness gates
+oversubscription.
 
-Do not implement worker parallelism until:
+## Verified current state
 
-1. inference/relation hot loops are work-efficient (SCO-001–004);
-2. row/substitution hot allocation is reduced (SCO-005–007);
-3. snapshot publication is delta-based (SCO-010);
-4. lowering has reusable module/product boundaries (SCO-011);
-5. memory/allocator counters exist (SCO-014);
-6. providers selected for parallel execution can run from immutable inputs with bounded local scratch.
+`QueryScheduler` is:
 
-## Candidate parallel units
+```rust
+BTreeSet<QueryKey>
+```
 
-Rank by expected safety:
+and `pop_next` takes the next canonical key. It is a deterministic serial worklist.
 
-### A. Independent module lowering
+The LSP runs analysis on a background worker and supports cancellation/latest-wins behavior, but that does not mean semantic provider execution itself is parallel.
 
-After SCO-011, independent `ModuleLowering` recomputations are strong candidates because semantic snapshots are immutable inputs and output can be committed in deterministic module order.
+## Hard readiness gates
 
-### B. Independent callable bodies
+Do not begin general semantic workers until:
 
-Potentially valuable, but many body providers may intern canonical types. Requires a deterministic canonical-store strategy.
+- SCO-001–004 remove major repeated checker work;
+- SCO-005–007 reduce local allocation pressure;
+- SCO-010 removes coarse publication copying;
+- SCO-011 provides module lowering product boundaries;
+- SCO-014 measures memory and task work.
 
-### C. Proof/conformance SCCs
+Otherwise parallelism risks making inefficient work happen concurrently.
 
-Parallelize only distinct SCCs whose candidate/hierarchy inputs are immutable and whose proof outputs do not require order-dependent mutation.
+## Recommended first target: module lowering
 
-### D. Module semantic SCCs
+After SCO-011, independent ModuleLoweringSemantics tasks have:
 
-Higher-level option if query/provider dependencies can be partitioned cleanly.
+- immutable semantic snapshot inputs;
+- module-scoped output;
+- obvious deterministic commit order.
 
-## Canonical TypeStore problem
+This avoids the hardest canonical TypeStore mutation problem.
 
-Do not put one mutex around the mutable TypeStore and call the design complete. That can serialize hot paths while adding contention.
+## Semantic provider parallelism constraints
 
-Preferred directions:
+Callable/proof providers may create canonical types. Naively sharing `&mut TypeStore` behind a mutex can:
 
-### Worker-local ephemeral construction + deterministic merge
+- serialize the hot part;
+- introduce lock contention;
+- make ID assignment scheduling-dependent if ordering changes.
 
-Workers operate against immutable/frozen store plus task-local interned candidates. Results are merged/canonicalized at a deterministic commit boundary.
+Possible future architectures:
 
-### Deterministic canonicalization service
+### Task-local ephemeral store delta
+Worker reads immutable frozen/current base, creates local structural candidates, then deterministic merge/rebind at commit.
 
-Workers submit structural keys; a dedicated deterministic allocator assigns IDs according to canonical ordering/commit sequence independent of OS scheduling.
+### Canonicalization service
+Workers request canonical structural keys; service assigns identities according to a deterministic policy independent of OS completion order.
 
-Both are substantial designs. Start parallelism with stages that do not need new canonical IDs where possible, especially lowering.
+Both require significant proof and are not prerequisites for module-lowering parallelism.
 
-## Scheduling model
+## Scheduler requirements
 
-Use bounded ready queues based on explicit dependency completion. Required properties:
+- explicit ready/dependency tracking;
+- bounded worker count;
+- optional memory budget;
+- duplicate task suppression;
+- cancellation propagation;
+- coherent commit boundary;
+- deterministic output ordering;
+- failure blocks dependents and preserves prior snapshot;
+- no cross-task mutable diagnostic order dependence.
 
-- maximum worker count;
-- optional memory-budget cap;
-- latest-wins cancellation for LSP;
-- no duplicate execution of same query/product;
-- deterministic publication ordering;
-- failure blocks dependents but does not corrupt unrelated completed products;
-- transaction boundary commits a coherent snapshot only.
+## Determinism tests
 
-## Memory policy
+Run same source repeatedly under:
 
-Parallel speedup is rejected if peak RSS increases beyond the explicit budget without an approved trade-off. Record:
-- worker count;
+- 1 worker;
+- 2 workers;
+- 4 workers;
+- injected/randomized completion delays.
+
+Compare:
+
+- semantic fingerprints;
+- diagnostics ordering/content;
+- module lowering stable representations;
+- artifact bytes where deterministic;
+- runtime behavior.
+
+## Memory acceptance
+
+Report:
+
 - per-worker scratch peak;
-- total allocation bytes;
+- total allocations;
 - peak RSS;
-- critical-path time;
-- throughput.
+- latency;
+- task parallelism achieved.
 
-The default worker count should not simply equal logical CPUs if semantic tasks are memory-heavy.
+A speedup that blows past the chosen memory envelope is not automatically acceptable.
 
-## Tests
+## Closure
 
-- deterministic output across 1/2/4 workers and repeated schedules;
-- injected randomized task completion order;
-- cancellation while workers active;
-- provider failure with dependent tasks;
-- no duplicate provider execution;
-- no partial snapshot publication;
-- lowering output byte/semantic equality;
-- memory-bound scheduler behavior;
-- single dependency chain does not spawn useless parallel work.
-
-## Acceptance
-
-A first parallel implementation should target one safe layer, preferably module lowering, and demonstrate:
-- deterministic results;
-- bounded memory;
-- measurable latency improvement on a genuinely parallel frontier;
-- no regression on single-chain workloads;
-- correct cancellation/failure atomicity.
-
-## Non-goals
-
-- parallelizing every query;
-- nondeterministic canonical ID assignment;
-- using parallelism to compensate for repeated/full-scan work;
-- package DAG scheduling already owned by OPT-023 except where compiler-internal worker coordination matters.
+First implementation should parallelize one safe layer and demonstrate deterministic results, bounded memory, cancellation/failure correctness, and real latency improvement on a broad independent frontier without regressing chain workloads.

@@ -1,127 +1,94 @@
-# SCO-006 — Cache row normalization and index lacks constraints
+# SCO-006 — Make row normalization reusable and lacks lookup variable-local
 
 Priority: **P0/P1**  
 State: **OPEN / source-confirmed**  
-Parent: OPT-006  
+Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/row_solver.rs`  
-Depends on: SCO-014; should land after SCO-005 so cache/version state can participate in rollback correctly.
+Order: after SCO-005 transaction semantics; coordinate SCO-018.
 
-## Problem
+## Verified source behavior
 
-Row normalization repeatedly follows substitutions/aliases, allocates a fresh seen set, copies fields into temporary vectors, expands tails, and reconstructs/canonicalizes a result. `lacks` constraints are also retained in a representation that can require repeated linear scanning.
+`normalize_term`:
 
-These costs are acceptable for tiny rows but become multiplicative when row constraints are revisited during generic inference or structural relation solving.
+- allocates a new `HashSet<RecordRowVarId>`;
+- copies `term.fields.to_vec()`;
+- recursively follows substitutions;
+- extends the field vector with normalized substituted fields.
 
-## Target properties
+`add_lacks`, `propagate_lack_alias`, and `propagate_lacks` scan `self.lacks` linearly. `propagate_lacks` additionally allocates a temporary `Vec<FieldKey>`.
 
-- normalization of an unchanged row variable within one solver epoch should be reusable;
-- resolving a row alias/substitution should invalidate only affected cached normal forms;
-- a `lacks(var, field)` lookup should be direct/indexed rather than scanning all constraints;
-- rollback from SCO-005 must restore cache/version authority correctly;
-- canonical field ordering and duplicate/conflict semantics remain unchanged.
+The current solver has no separate alias parent map; aliases are represented through substitution tails.
 
-## Recommended design
+## Stage 1 — direct lacks index
 
-### Per-variable versions
+Because `RecordRowVarId` is dense, add variable-indexed lacks ownership or an auxiliary index.
 
-Give each row variable a monotonically changing semantic version:
-
-```rust
-struct RowVarSlot {
-    parent: RowVarId,
-    substitution: Option<RecordRowTerm>,
-    version: u32,
-    lacks: SmallVec<[FieldKey; 4]>,
-}
-```
-
-Any mutation that can change the variable's normalized meaning increments the representative version.
-
-### Normalization memo
-
-Use a solver-local cache keyed by:
+Simplest acceptable shape:
 
 ```text
-(RowVarId representative, version)
+Vec<Vec<FieldKey>>
 ```
 
-or store:
+with canonical ordering/de-duplication if required.
 
-```rust
-struct CachedRowNormalForm {
-    version: u32,
-    value: RecordRowTerm,
-}
-```
+If FieldKey counts are large, a set may be warranted; measure before choosing.
 
-on the representative slot.
+Maintain compatibility with any flat serialized/debug view only at boundaries.
 
-Do not cache a normal form that depends on another variable without either:
-- recording dependent versions, or
-- invalidating/waking dependents when that variable changes.
+## Stage 2 — normalization versioning
 
-A simple first implementation may cache only fully closed/ground normal forms and measure benefit before implementing dependency-aware open-tail caching.
+A substitution mutation changes the meaning of a row variable. Maintain a version/epoch per variable or representative tail.
 
-## Allocation strategy
+Cache only when validity is obvious.
 
-Normalization should avoid rebuilding if the input is already canonical/normalized. Add fast paths:
+Safe initial strategy:
 
-1. no substitution/tail expansion -> borrow/return existing canonical shape;
-2. one alias hop -> resolve representative without field copy;
-3. expansion that adds no fields -> preserve existing field storage where ownership permits;
-4. only allocate a new field vector when actual concatenation/merge is required.
+- cache fully normalized closed rows;
+- cache simple unresolved-tail result with the exact substitution-version chain fingerprint;
+- or conservatively cache only direct variable normalizations whose transitive substitution versions are recorded.
 
-Use scratch storage reused by the solver rather than a new `HashSet`/vector per call when cycle detection is needed.
+Do not return stale normal forms after rollback. SCO-005 must journal version/cache changes or invalidation state.
 
-## Lacks index
+## Stage 3 — allocation fast paths
 
-Replace linear `Vec<RecordRowLacks>` membership with variable-indexed storage:
+- if term has no variable tail/substitution expansion, return/clone with minimal work;
+- reuse cycle-detection scratch rather than allocating a HashSet per call;
+- do not copy fixed fields until an expansion actually requires concatenation;
+- if normalization makes no semantic change, preserve existing canonical row identity where the surrounding API supports it.
 
-```rust
-Vec<SmallVec<[FieldKey; N]>>
-```
+## Substitution-chain compression
 
-or a set per representative if measured cardinality is high. Because `RowVarId` is dense, prefer indexed ownership.
+Do not introduce hidden union-find assumptions. A safe optimization may rewrite a variable substitution to its normalized tail only if:
 
-When representatives merge:
-- merge lacks sets;
-- detect conflicts against known fields immediately;
-- wake/validate affected row constraints;
-- journal changes for SCO-005 rollback.
+- semantics are unchanged;
+- rollback journals the rewrite;
+- lacks propagation remains correct;
+- occurs/cycle behavior remains correct.
 
-## Required tests
+Treat as optional after cache wins are measured.
 
-- repeated normalization without mutation -> cache hit;
-- mutation increments version and invalidates cached form;
-- alias merge invalidates/redirects normalization authority;
-- open-tail normalization with dependent tail mutation;
-- recursive row cycle behavior;
-- lacks insertion duplicate;
-- lacks conflict after later field introduction;
-- lacks merge across aliases;
-- rollback restores prior lacks/cache/version state;
-- 1,000-field/1,000-constraint synthetic scaling.
+## Tests
 
-## Counters
+- repeated normalization unchanged -> hit/reduced copied fields;
+- substitution mutation invalidates;
+- open tail dependent mutation invalidates;
+- cycle handling unchanged;
+- lacks duplicate;
+- lacks conflict introduced later;
+- lacks propagation through substitution-tail alias;
+- rollback restores cache/version/lacks index;
+- 1k unrelated lacks entries do not affect lookup for one variable.
+
+## Metrics
 
 - normalization requests/hits/misses;
-- field elements copied during normalization;
-- seen-set scratch growth;
+- fields copied;
+- cycle-scratch allocations/growth;
 - lacks lookups;
-- lacks linear scans (target zero after migration);
-- normalization cache peak entries.
+- lacks entries examined;
+- temporary propagated-field elements;
+- cache entries/peak.
 
-## Acceptance
+## Closure
 
-- repeated unchanged normalization does not repeat full tail traversal/copy;
-- lacks lookup is indexed by row variable/representative;
-- rollback is exact;
-- row semantics and deterministic field ordering unchanged;
-- memory retained by cache is bounded by solver-local state;
-- synthetic row workload demonstrates reduced copied-field count and/or allocation bytes.
-
-## Non-goals
-
-- cross-query row normalization cache;
-- changing canonical record-row representation in `TypeStore`;
-- altering row-polymorphism semantics.
+Repeated unchanged normalization should avoid full recursive traversal/copy, and lacks lookup should depend on one variable's own constraints rather than total solver lacks state.

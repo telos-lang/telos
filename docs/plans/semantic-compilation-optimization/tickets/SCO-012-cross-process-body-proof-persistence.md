@@ -1,129 +1,118 @@
-# SCO-012 — Safely extend cross-process persistence to checked bodies and proof products
+# SCO-012 — Extend cross-process semantic persistence only with complete open-world authority
 
 Priority: **P1/P2**  
-State: **OPEN / design limit confirmed**  
-Parents: OPT-005, OPT-024  
-Primary sources: `telos-semantic/src/incremental/policy.rs`, `telos-semantic/src/canonical_image.rs`, query product serialization/fingerprinting, package incremental graph code  
-Depends on: SCO-014; should follow stable retained-session behavior for SCO-001–SCO-011.
+State: **OPEN / design limit source-confirmed**  
+Parents: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md), [OPT-024](../../optimization/tickets/OPT-024-package-owned-semantic-incremental-reconstruction.md)  
+Primary sources: `telos-semantic/src/canonical_image.rs`, `incremental/policy.rs`, persisted query graph/image code
 
-## Problem
+## Verified current policy
 
-The compiler already persists structural semantic products and incremental dependency evidence, but several expensive products remain intentionally session-only/open-world, including callable bodies, generic conformance, conformance dispatch, effective witness routes, trait dispatch buckets and checked static bodies.
+`CanonicalQueryPersistence::OpenWorld` currently includes:
 
-This is the correct conservative choice today. However, it means a compiler restart cannot achieve the same reuse level as a long-lived LSP/semantic session.
+- GenericConformance;
+- ConformanceDispatch;
+- EffectiveWitnessRoute;
+- TraitDispatchBucket;
+- CallableBody;
+- CheckedStaticBody.
 
-## Principle
+`incremental_query_persistence` maps OpenWorld and Unsupported families to `SessionOnly`.
 
-Do **not** persist a product because it can be serialized. Persist it only when every semantic authority that can change the result is represented as a revalidatable dependency.
+The policy comment explicitly says open-world bodies/proofs/dispatch stay session-only until sound evidence slices exist.
 
-The objective is to convert “open world” assumptions into explicit world fingerprints.
+This is a correctness boundary, not an accidental missing optimization.
 
-## Recommended staging
+## Correct staging
 
-### Stage 1 — checked callable body
+The first draft suggested callable body value persistence as an obvious first stage. Verification shows that assumption is too strong because a callable body may observe session-only/open-world proof/candidate facts.
 
-This is likely the lowest-risk expensive product.
+New sequence:
 
-A persisted body product must record:
-- source/body input fingerprint;
-- callable declaration/signature/contract fingerprint;
-- exact linked-name/public-export/candidate-set dependencies observed;
-- field/constructor/static dependencies observed;
-- conformance/proof dependencies observed;
-- relevant type-store/canonical authority version;
-- semantic producer/schema.
+### Stage A — dependency-authority audit
+For each target query kind, enumerate every observed dependency family and classify whether its evidence can survive process restart.
 
-On resume, dependencies must be current or recursively revalidated before body reuse.
+A target cannot move to ValueAndEvidence if one semantically relevant dependency is unverifiable.
 
-### Stage 2 — checked static body
+### Stage B — persist missing world evidence
+Candidate examples:
 
-Add static evaluator/program authority:
-- static definition fingerprint;
-- exact static dependencies;
-- evaluator/language producer fingerprint;
-- any resource-limit-sensitive semantics that affect result.
-
-### Stage 3 — generic conformance/proof
-
-A proof must record world-sensitive roots such as:
-- exact subject/trait ref;
-- trait surface;
 - candidate catalog fingerprint;
-- hierarchy edges/fingerprint relevant to candidate applicability;
-- associated type plans/surfaces;
-- antecedent proofs/evidence;
-- negative-proof authority.
+- trait surface;
+- relevant hierarchy edge set/fingerprint;
+- imported/public name candidate set;
+- conformance head/admission set;
+- negative-proof world authority;
+- static evaluator/definition authority.
 
-A negative proof is reusable only if the candidate universe it ruled over is proven unchanged.
+The evidence primitive may persist without persisting its typed value.
 
-### Stage 4 — dispatch/effective witness route
+### Stage C — checked body value
+Promote CallableBody only when its full observed dependency closure is revalidatable.
 
-Persist only after selection candidate-set and proof authority are explicit and stable.
+### Stage D — checked static body
+Add static evaluation authority/resource semantics.
 
-## Persistence classification
+### Stage E — generic proof/dispatch
+Promote negative proofs and selection routes only when candidate-universe closure is explicit.
 
-Extend `IncrementalQueryPersistence` policy deliberately:
+## Value vs evidence distinction
 
-- `ValueAndEvidence`: serialized value + dependencies sufficient for direct validated reuse;
-- `EvidenceOnly`: dependencies/fingerprint survive but value must be reconstructed;
-- `SessionOnly`: world authority is still incomplete.
+Use the existing policy:
 
-Every promoted query kind needs a short proof in code comments/tests explaining why its dependency closure is sufficient.
+- `EvidenceOnly`: enough to validate dependents but recompute value;
+- `ValueAndEvidence`: typed value itself can be safely reused;
+- `SessionOnly`: cannot validate across restart.
 
-## Stable identity and TypeStore lineage
+Some current Unsupported families may first become EvidenceOnly before any OpenWorld value moves.
 
-Persisted products may reference canonical `TypeId`-like identities. Reuse is valid only if:
-- IDs are from the validated frozen/canonical lineage expected by the resumed store; or
-- the product is relocated/rebound through stable serialized type identity.
+## Negative proof rule
 
-Never reuse raw workspace-local IDs across an unrelated store.
+A cached “no conformance/candidate applies” result is valid only if the complete relevant candidate universe is unchanged.
 
-## Security/integrity
+Recording only the winner/failed candidate list observed in the previous process is insufficient if a newly added candidate could now apply.
 
-The persisted graph/artifact is not semantic authority until:
-- content digest validates;
-- producer/schema matches;
-- canonical artifact authority validates;
-- dependencies revalidate.
+## Type identity / relocation
 
-Malformed or incompatible state must produce a safe cold fallback, not partially trusted semantics.
+Persisted typed values may contain TypeIds and semantic IDs. Reuse requires:
 
-## Tests
+- validated frozen/canonical store lineage; or
+- explicit stable relocation into current canonical store.
 
-For each promoted query kind:
+Never deserialize raw workspace-local IDs into a semantically unrelated store.
 
-- restart process/session with unchanged inputs -> validated reuse;
-- body-only unrelated edit -> reuse remains;
-- exact dependency edit -> product invalidates;
-- candidate catalog add/remove -> generic negative proof invalidates;
-- hierarchy change -> relevant proof invalidates;
-- producer/schema change -> product rejected;
-- corrupted sidecar/product -> fallback;
-- source deletion -> retired query cannot resurrect;
-- cold vs resumed diagnostics/semantic fingerprints equal.
+## Failure mode
 
-## Counters
+Any mismatch or incomplete authority yields:
 
-- persisted entries by query kind;
+- explicit reuse rejection reason;
+- safe recomputation/cold fallback;
+- no partial product publication.
+
+## Tests by promoted family
+
+- restart unchanged -> reuse;
+- unrelated edit -> reuse;
+- exact dependency edit -> invalidate;
+- new conformance candidate -> prior negative proof invalidates;
+- removed candidate -> selection invalidates;
+- hierarchy change;
+- producer/schema change;
+- source removal/retirement;
+- malformed/corrupt persisted data;
+- cold/resumed semantic diagnostics and behavior equal.
+
+## Metrics
+
+- persisted evidence/value entries by kind;
 - resume candidates;
 - validated reuse;
 - dependency mismatch;
-- incompatible producer/schema;
-- decode/rebind failure;
-- value reconstruction count;
-- cold fallback reason.
+- missing evidence authority;
+- producer/schema rejection;
+- relocation/decode rejection;
+- fallback reason;
+- disk bytes.
 
-## Acceptance
+## Closure
 
-A query kind may move out of `SessionOnly` only when:
-- its complete semantic authority is explicit;
-- adversarial invalidation tests exist;
-- restart reuse and cold-build equivalence are demonstrated;
-- malformed/stale state fails closed;
-- memory/disk size impact is measured.
-
-## Non-goals
-
-- persisting arbitrary checker scratch/memos;
-- treating incremental evidence as trusted without validation;
-- maximizing persistence rate at the expense of correctness.
+No query family changes persistence class without a written dependency-authority proof plus adversarial invalidation tests. Reuse rate is secondary to soundness.

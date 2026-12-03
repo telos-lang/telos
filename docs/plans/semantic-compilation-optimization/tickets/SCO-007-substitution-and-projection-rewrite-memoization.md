@@ -1,122 +1,152 @@
-# SCO-007 — Make substitution/materialization relevance-aware and memoized
+# SCO-007 — Make substitution and projection rewriting relevance-aware
 
 Priority: **P1**  
 State: **OPEN / source-confirmed**  
-Parent: OPT-006  
-Primary sources: `telos-semantic/src/types/substitution.rs`, related instantiation/projection materialization code  
-Depends on: SCO-014; benefits from SCO-008.
+Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
+Primary source: `telos-semantic/src/types/substitution.rs`  
+Prerequisite: SCO-014. Benefits from SCO-008.
 
-## Problem
+## Verified source behavior
 
-Structural substitution/materialization frequently traverses canonical type trees and reconstructs child arrays using `collect::<Vec<_>>()` / `into_boxed_slice()` even when:
-- the substitution domain does not occur in the subtree;
-- every child materializes to the same canonical ID;
-- the same `(TypeId, substitution)` pair is rewritten repeatedly within one query.
-
-With type lambdas, projections, packs, unions/intersections and associated-type-heavy code, this can become a large allocation multiplier.
-
-## Target architecture
-
-Introduce a query-local rewrite context:
+`TypeSubstitution::apply_with_arena` first checks only whether the substitution itself is empty, then executes:
 
 ```rust
-struct SubstitutionContext {
-    memo: HashMap<SubstitutionMemoKey, TypeId>,
-    // reusable scratch buffers as appropriate
-}
+match store.get(ty).clone() {
+```
+
+For a non-empty substitution, even a subtree containing no relevant parameter may:
+
+- clone its full canonical `TypeData`;
+- recurse through children;
+- collect new Vecs/boxed slices;
+- reintern/reconstruct a semantically identical node.
+
+Verified structural branches include:
+
+- `Applied`;
+- `StaticApplication`;
+- `ExactCase`;
+- `Union`;
+- `Intersection`;
+- `Tuple`;
+- `Record`;
+- Surface forms;
+- `Callable`;
+- `Family`;
+- `AssociatedProjection`;
+- `TypeMemberProjection`.
+
+## Goal
+
+Turn substitution into a change-aware tree rewrite:
+
+```text
+irrelevant subtree -> return original TypeId
+repeated same rewrite -> memo result
+children unchanged -> return original TypeId
+children changed -> allocate/intern only changed parent
+```
+
+## Phase A — query-local memo identity
+
+A memo key must not hash an arbitrary substitution map on every lookup.
+
+Give one immutable substitution instance a local identity:
+
+```rust
+struct LocalSubstitutionId(u32);
 
 struct SubstitutionMemoKey {
     ty: TypeId,
-    substitution_id: LocalSubstitutionId,
-    mode: RowMaterializationMode,
+    substitution: LocalSubstitutionId,
+    mode: SubstitutionModeKey,
 }
 ```
 
-The substitution identity must be immutable for the context lifetime. Do not hash a mutable map on every lookup. Give the active substitution a stable local identity/fingerprint when constructed.
+If one `TypeSubstitution` object is immutable during its use, the object/context itself can own the memo and omit explicit ID.
 
-## Relevance fast path
+Include row/projection/materialization mode if the same TypeId can rewrite differently under mode.
 
-Add or derive a compact free-parameter summary for canonical types.
+## Phase B — relevance summary
 
-Possible staged approach:
+A canonical type should expose whether it may contain a parameter from the substitution domain.
 
-### Stage 1
-For common variants, directly inspect whether children contain any parameter owner/index in the substitution domain and early-return the original `TypeId`.
+Safe staged design:
 
-### Stage 2
-Cache a canonical `FreeVariableSummary` per `TypeId`:
+1. build a compact domain summary for the active substitution;
+2. compute/cache a free-parameter summary per canonical TypeId;
+3. if summaries cannot intersect -> return original ID.
 
-```rust
-struct FreeVariableSummary {
-    // compact representation chosen from measured owner/index distribution
-}
-```
+False positives are acceptable. False negatives are correctness bugs.
 
-Then:
+Binder-aware summary rules are mandatory for type lambdas and nested binders.
 
-```rust
-if !summary.may_intersect(substitution.domain_summary()) {
-    return ty;
-}
-```
+## Phase C — changed-child reconstruction
 
-A false positive is acceptable; false negative is not.
+For every structural branch:
 
-## Changed-child reconstruction
+1. walk child IDs;
+2. rewrite;
+3. track whether any child/argument changed;
+4. if unchanged, return original `ty`;
+5. allocate output child storage only if needed;
+6. intern changed parent.
 
-For structural variants:
+When output allocation cannot be deferred because of borrow constraints, use reusable scratch and still avoid final reconstruction when no child changed.
 
-1. visit children;
-2. track `changed |= new_child != old_child`;
-3. if no child changed and no binder metadata changed, return original `TypeId`;
-4. only then allocate/rebuild and intern a new structural node.
+## Phase D — remove dispatch clone
 
-Do not allocate the output vector before knowing it is needed where practical. For small arities, a stack/small buffer may be useful.
+SCO-007 shares the same borrowing problem as SCO-004. Do not leave `store.get(ty).clone()` as the permanent dispatcher after relevance/memo work.
 
-## Binder correctness
+Preferred design: inspect variant + compact child IDs without cloning recursive payload, release borrow, then recurse.
 
-Type lambdas/generic binders require capture-avoidance and owner-sensitive parameter semantics. Relevance summaries must respect binder scope. A parameter shadowed/rebound inside a nested binder must not be treated as a free variable of the outer substitution.
+## Projection-specific rule
 
-## Projection behavior
+Associated/type-member projection rewriting may depend on semantic authority beyond pure syntactic parameter substitution. Keep two concepts distinct:
 
-Associated projections may normalize/materialize based on semantic authority beyond pure syntactic substitution. Separate:
-- pure structural substitution memo;
-- projection resolution memo keyed by the exact projection + semantic authority inputs.
+- structural substitution memo;
+- projection normalization/resolution cache.
 
-Do not make an unresolved/blocked projection permanently memoized after cancellation/budget exhaustion.
+Do not cache a projection result that is Blocked/Cancelled/BudgetExceeded as if it were a stable substitution result.
+
+## Free-variable summary representation
+
+Do not immediately store an unbounded set per TypeId. Candidate hierarchy:
+
+- no free parameters;
+- one parameter/owner;
+- small compact sorted IDs;
+- bloom/bit summary with conservative false positives;
+- shared immutable set only for large cases.
+
+Measure actual parameter fanout.
 
 ## Tests
 
-- irrelevant substitution returns identical `TypeId`;
-- relevant substitution changes only affected branch;
-- unchanged parent with unchanged children preserves ID;
-- repeated same rewrite hits memo;
-- union/intersection/tuple/callable/pack/labeled-pack/application/family variants;
-- nested type lambda capture avoidance;
-- associated projection with changed environment;
-- row materialization modes produce distinct memo keys;
-- cancellation/budget terminal is not cached as successful rewrite.
+- empty substitution -> original ID;
+- nonempty but irrelevant -> original ID without child traversal after summary warmup;
+- one changed leaf -> unchanged sibling branches preserve IDs;
+- repeated same rewrite -> memo hit;
+- Applied/StaticApplication;
+- union/intersection;
+- tuple/callable;
+- family;
+- associated/type-member projection;
+- nested binder capture avoidance;
+- row materialization mode separation;
+- cancellation/blocked projection not memoized as success.
 
-## Counters
+## Metrics
 
-- substitution requests;
-- relevance fast-path returns;
-- memo hits/misses;
-- structural nodes visited;
-- child arrays allocated;
-- rebuilt nodes whose result interns to an existing ID;
-- projection normalization requests/hits.
+- requests;
+- memo hit/miss;
+- relevance skips;
+- canonical nodes visited;
+- TypeData recursive clones;
+- child elements copied;
+- parents rebuilt;
+- rebuilt parent returning an already-existing ID.
 
-## Acceptance
+## Closure
 
-- irrelevant substitution cost is near constant after summary lookup;
-- repeated identical rewrite within one query reuses result;
-- unchanged structural nodes preserve original canonical ID without rebuilding;
-- canonical type semantics and binder correctness unchanged;
-- allocation bytes decrease on type-lambda/pack-heavy synthetic fixture.
-
-## Non-goals
-
-- global permanent substitution cache;
-- changing type identity semantics;
-- persistence of rewrite caches across revisions.
+A large tree with a nonempty but irrelevant substitution must become approximately O(summary lookup), and one-leaf rewrites must allocate only the changed path rather than all structural child arrays.
