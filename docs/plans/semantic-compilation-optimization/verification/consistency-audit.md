@@ -7,53 +7,98 @@ Branch: `feat/const-data`
 
 Initial production audit: `7633aed0b02751e8645f6ce86c323e309b3857ce`.
 
-Planning/source-equivalence verification reached `13e506349b56f29be342d47864d6dc4cf85e6abe`.
+Planning/source-equivalence verification reached parent planning head `13e506349b56f29be342d47864d6dc4cf85e6abe`. The deepening commit `c4a9498eea37fbfab478afa6788c94e05dc7827f` modifies only this documentation workspace.
 
-All intervening changed files are under `docs/`. Production Rust/Telos source is unchanged, so source anchors remain current.
+GitHub comparison from the production audit revision through `c4a9498…` reports **zero non-`docs/` files changed**. Production Rust/Telos source is unchanged, so source anchors remain current at this verification boundary.
 
 ## Corrections from the first SCO draft
 
 ### Instrumentation order
-SCO-014 is P0-0 everywhere.
+
+SCO-014 is P0-0 everywhere and precedes structural optimization claims.
 
 ### Snapshot attribution
-The hard-coded `+= 8` is a coarse estimate, not an identified eight-root inventory.
+
+The hard-coded `snapshot_full_map_materializations += 8` is a coarse observational estimate, not an identified inventory of eight roots. SCO-010 now requires actual named materialization-site attribution before representation migration.
 
 ### Row journal structure
-Current RecordRowSolver has next_var/allocated/substitutions/lacks; union-find parent/rank guidance was removed.
+
+Current `RecordRowSolver` owns `next_var`, `allocated`, `substitutions`, and `lacks`. Generic union-find parent/rank guidance was removed.
 
 ### Relation memo
-Initial cache stores definitive Proven/Refuted only. Blocked/DynamicBoundary/resource/internal terminals remain non-cached.
+
+Initial result memoization stores definitive `Proven` and `Refuted` outcomes only. `Blocked`, `DynamicBoundary`, cancellation, budget exhaustion, and internal failure remain uncached.
 
 ### Inference watcher graph
-Current variable_constraint_indices is populated after evaluation; SCO-001 now requires explicit insertion/pre-solve watcher indexing.
+
+Current `variable_constraint_indices` is populated after constraint evaluation. SCO-001 now requires watcher registration at insertion or an explicit complete pre-solve indexing pass.
 
 ### Parallelism ownership
-SCO-015 is compiler-internal; OPT-023 is package-DAG scheduling.
 
-## Additional issues isolated
+SCO-015 is compiler-internal semantic/lowering parallelism. OPT-023 remains package-DAG scheduling; the two coordinate worker budgets but do not duplicate ownership.
 
-- SCO-016: scheduler + dirty_current transaction snapshots.
-- SCO-017: global bound provenance rebuild on alias union.
-- SCO-018: row shape proportional temporary vectors.
+## Additional issues isolated during verification
 
-## Reconciliation with concurrent semantic-budget plan
+- **SCO-016** — `SemanticDbUndoJournal::new` clones the scheduler and `dirty_current` at transaction start.
+- **SCO-017** — inference variable union rebuilds complete `bound_origins` and `bound_roles` maps even when only one representative changes.
+- **SCO-018** — row shape unification allocates `field_equations`, `only_left`, and `only_right` proportional temporary vectors.
 
-A concurrent documentation commit added `docs/plans/semantic-analysis-budget-optimization/`.
+These findings raised the focused ticket count from 15 to 18.
 
-No production source changed, but planning ownership needed reconciliation.
+## Reconciliation with semantic-analysis-budget-optimization
+
+A concurrent documentation commit added `docs/plans/semantic-analysis-budget-optimization/`. No production source changed, but planning ownership required reconciliation.
 
 Resolved boundary:
 
-- SBUD-001: resource outcome correctness/provenance.
-- SBUD-002: budget authority/scope.
-- SBUD-003: QueryBudget work-kind/source attribution.
-- SBUD-004/005: loop/CFG replay and probe reuse.
-- SBUD-006: budget-oriented umbrella for inference/relation/projection repetition.
-- SCO-001/002/017: concrete inference scheduler/state/provenance implementation.
-- SCO-003/004: concrete relation memo/traversal.
-- SCO-005/006/018: row performance mechanics; must preserve SBUD-001 outcome semantics.
-- SCO-014: structural/allocation counters only; no duplicate QueryBudget attribution.
+- **SBUD-001** — resource outcome correctness and exact BudgetReport provenance.
+- **SBUD-002** — budget authority/scope and fresh-budget escape control.
+- **SBUD-003** — QueryBudget work-kind/source/loop attribution.
+- **SBUD-004/005** — loop/CFG fixed-point replay and probe-local semantic reuse.
+- **SBUD-006** — budget-oriented umbrella for inference/relation/projection/proof repetition.
+- **SCO-001/002/017** — concrete inference scheduling/state/provenance implementation.
+- **SCO-003/004** — concrete relation memo/traversal implementation.
+- **SCO-005/006/018** — concrete row transaction/normalization/shape-allocation implementation, preserving SBUD-001 terminal semantics.
+- **SCO-014** — structural/allocation counters only; it does not duplicate SBUD-003 QueryBudget attribution.
+
+## Post-write structural verification
+
+Repository checks after `c4a9498…` confirmed:
+
+- workspace root contains `README.md`, `STATUS.md`, `DECISIONS.md`, `QUESTIONS.md`, `analysis/`, `architecture/`, `tickets/`, and `verification/`;
+- the ticket directory contains a contiguous `SCO-001` through `SCO-018` sequence;
+- focused ticket count is exactly **18**;
+- rewritten tickets contain no obsolete `StableBlocked` memo design;
+- row tickets no longer describe nonexistent row union-find parent/rank state;
+- SCO-010 consistently treats “8” as an estimate requiring attribution;
+- production-source comparison remains clean.
+
+## Relative-link verification
+
+A repository-tree-backed Markdown link check was run over:
+
+- 8 workspace-level/support documents;
+- SCO-001 through SCO-008;
+- SCO-009 through SCO-016;
+- SCO-017, SCO-018, the ticket register, and the consistency audit.
+
+**Result: 28 documents checked, 0 unresolved relative links.**
+
+The final SCO-014 revision adds only already-verified links to OPT-010 and SBUD-003.
+
+## Ticket-shape verification
+
+Every SCO ticket now has:
+
+- priority;
+- state;
+- source ownership/anchors;
+- implementation direction;
+- correctness constraints;
+- verification/tests;
+- closure/acceptance criteria.
+
+SCO-014 was the only outlier in the first structural pass; it was corrected to include explicit primary sources and instrumentation verification tests.
 
 ## Parent mapping
 
@@ -65,4 +110,13 @@ Resolved boundary:
 
 ## Remaining implementation-time verification
 
-Static planning verification does not replace compilation/tests, release profiling, allocation evidence, cold/incremental parity, or parser/HTTP/Ecom package qualification.
+This audit is static/source-grounded planning verification. It does not replace:
+
+- Rust/Telos compilation;
+- unit/integration/package tests;
+- release-mode profiling;
+- allocation profiling;
+- cold-vs-incremental semantic/artifact parity;
+- parser/HTTP/Ecom qualification.
+
+Those remain explicit ticket closure gates.
