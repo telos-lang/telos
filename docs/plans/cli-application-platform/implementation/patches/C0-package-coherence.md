@@ -29,15 +29,16 @@ packages/cli/README.md
 
 ## Step 1 — reconcile the test world
 
-Recommended minimal change: retain the existing physical test layout and change the manifest to:
+The authoritative package-model specification states that a tests development world defaults to path = "tests". Because this package's checked-in test root is already packages/cli/tests, the exact preferred repair is to remove the stale path override:
 
 ~~~toml
 [tests]
 namespace = "cli_tests"
-path = "tests"
 ~~~
 
-Do not move the whole test tree merely to satisfy a stale path unless current package conventions require tests/runtime/src. Verify tests/.telos and tests/main.telos still establish cli_tests.main.
+Keeping an explicit path = "tests" is semantically equivalent but redundant.
+
+Do not move the test tree to tests/runtime/src: the manifest path is the stale side of the mismatch. Verify tests/.telos and tests/main.telos still establish cli_tests.main, then let Archon resolve the development world from the default tests root.
 
 ## Step 2 — normalize the decoder API
 

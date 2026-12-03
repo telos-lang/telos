@@ -14,7 +14,9 @@ The intervening branch changes were unrelated semantic-optimization planning. Re
 
 packages/cli/Archon.toml declares tests/runtime/src, while checked-in tests remain directly under packages/cli/tests and that nested directory does not exist.
 
-C0 must reconcile manifest and layout before claiming executable package tests.
+The authoritative package-model specification confirms that [tests].path defaults to "tests". Therefore the preferred C0 repair is to remove the stale path override (or explicitly set path = "tests"); moving the existing test tree is unnecessary.
+
+C0 must make that repair before claiming executable package tests.
 
 ### Decoder naming mismatch remains
 
