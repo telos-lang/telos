@@ -226,10 +226,8 @@ class ModuleIndexer {
     const components = List<String>()
     const keep = base.components.size - ascend
 
-    let mut index = 0
-    while index < keep {
-      components.append(base.components.at(index))
-      index = index + 1
+    for component in base.components.iter.take(keep) {
+      components.append(component)
     }
 
     const suffix = self.pathComponents(path)
@@ -300,9 +298,7 @@ class ModuleIndexer {
     _ parameters: List<GenericParameter>,
   ) -> List<TypeParameterHead> {
     const result = List<TypeParameterHead>()
-    let mut ordinal = 0
-    while ordinal < parameters.size {
-      const parameter = parameters.at(ordinal)
+    for parameter at ordinal in parameters {
       result.append(TypeParameterHead(
         _allocator.nextTypeParameter(),
         owner,
@@ -314,7 +310,6 @@ class ModuleIndexer {
         self.parameterConstraintTerms(parameter),
         parameter.span,
       ))
-      ordinal = ordinal + 1
     }
     result
   }
@@ -329,21 +324,14 @@ class ModuleIndexer {
   }
 
   conflicts(_ name: String, _ namespaces: List<SymbolNamespace>) -> Bool {
-    for binding in _bindings {
-      let mut j = 0
-      while j < namespaces.size {
-        if binding.name == name and binding.namespace === namespaces.at(j) {
-          return true
-        }
-        j = j + 1
-      }
-    }
-    false
+    _bindings.any(where: |binding|
+      binding.name == name and namespaces.any(where: |namespace| binding.namespace === namespace)
+    )
   }
 
   bind(_ head: DeclarationHead) -> Unit {
     match head.declarationName {
-      DeclarationName::Named(name) => {
+      Named(name) => {
         const namespaces = declarationNamespaces(head.declarationKind)
         if self.conflicts(name, namespaces) {
           _diagnostics.append(SemanticDiagnostic(
@@ -367,7 +355,7 @@ class ModuleIndexer {
           }
         }
       }
-      DeclarationName::Anonymous => {}
+      Anonymous => {}
     }
   }
 
@@ -454,7 +442,7 @@ class ModuleIndexer {
     _ head: DeclarationHead,
   ) -> Unit {
     match head.declarationName {
-      DeclarationName::Named(name) => {
+      Named(name) => {
         bindings.append(ScopeBinding(
           name,
           SymbolNamespace::Member,
@@ -462,7 +450,7 @@ class ModuleIndexer {
           BindingOrigin::Declared,
         ))
       }
-      DeclarationName::Anonymous => {}
+      Anonymous => {}
     }
   }
 
@@ -648,10 +636,7 @@ class ModuleIndexer {
         if declaration.variants.size != 0 {
           const scope = _allocator.nextScope()
           const bindings = List<ScopeBinding>()
-          let mut ordinal = 0
-
-          while ordinal < declaration.variants.size {
-            const variant = declaration.variants.at(ordinal)
+          for variant at ordinal in declaration.variants {
             const name = self.tokenText(variant.name)
             const variantId = _allocator.nextDeclaration()
             const variantHead = DeclarationHead(
@@ -674,7 +659,6 @@ class ModuleIndexer {
               SymbolTarget::Declaration(variantId),
               BindingOrigin::Declared,
             ))
-            ordinal = ordinal + 1
           }
 
           _nestedScopes.append(Scope(

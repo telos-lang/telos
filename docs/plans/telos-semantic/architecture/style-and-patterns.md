@@ -28,3 +28,7 @@
 - Review every new indexed traversal and every new raw-identity comparison. The acceptance criterion is justified semantics, not a zero-while metric.
 
 See [modernization workstream](../modernization/README.md) for the staged implementation and qualification gates.
+
+### Native iteration and sum syntax
+
+Prefer `for item at index in items` to artificial counters, and `for left in lhs, right in rhs` to paired indexing after validating equal lengths. Use bounded ranges for genuine index intervals, `while let` for optional pulls, and ordinary `for` with `if let` for refutable element filtering until the requested for-let grammar is qualified. Use contextual bare variants in exact typed patterns and result positions; keep explicit owners when inference needs them. For ordered mutable indexes choose a tree-based collection where sorted insertion/search is material; do not replace a linear scan with repeated sorting. See [language idioms](../modernization/language-idioms.md) and [Universe candidates](../modernization/universe/README.md).

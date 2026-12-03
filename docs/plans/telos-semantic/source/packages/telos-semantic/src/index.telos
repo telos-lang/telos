@@ -76,22 +76,8 @@ impl PackageIndex {
   }
 }
 
-fn pathLess(_ left: String, _ right: String) -> Bool {
-  const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
-  let mut index = 0
-  while index < shared {
-    const leftByte = left.byte(at: index).unwrap
-    const rightByte = right.byte(at: index).unwrap
-    if leftByte < rightByte {
-      return true
-    }
-    if leftByte > rightByte {
-      return false
-    }
-    index = index + 1
-  }
-  left.byteCount < right.byteCount
-}
+fn pathLess(_ left: String, _ right: String) -> Bool =
+  left.compareBytes(right) === Ordering::Less
 
 fn moduleLess(_ left: ModuleInput, _ right: ModuleInput) -> Bool {
   const leftPath = left.path.display
@@ -102,17 +88,8 @@ fn moduleLess(_ left: ModuleInput, _ right: ModuleInput) -> Bool {
   pathLess(leftPath, rightPath)
 }
 
-fn orderedModules(_ source: List<ModuleInput>) -> List<ModuleInput> {
-  const result = List<ModuleInput>()
-  for candidate in source {
-    let mut insertion = 0
-    while insertion < result.size and not moduleLess(candidate, result.at(insertion)) {
-      insertion = insertion + 1
-    }
-    result.insert(candidate, at: insertion)
-  }
-  result
-}
+fn orderedModules(_ source: List<ModuleInput>) -> List<ModuleInput> =
+  source.sorted(by: |left, right| moduleLess(left, right))
 
 fn duplicateModule(
   _ modules: List<ModuleIndex>,
@@ -138,8 +115,8 @@ fn resolveLocalDependencies(
   for importer in modules {
     for dependency in importer.dependencies {
       match dependency.target {
-        ModuleDependencyTarget::External(_) => {}
-        ModuleDependencyTarget::Local(path) => {
+        External(_) => {}
+        Local(path) => {
           match moduleForPath(modules, path) {
             Some(target) => {
               edges.append(PackageDependencyEdge(

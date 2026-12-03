@@ -112,8 +112,8 @@ fn targetForDirective(
   for dependency in importer.dependencies {
     if dependency.source.raw == source.raw {
       match dependency.target {
-        ModuleDependencyTarget::External(_) => return None
-        ModuleDependencyTarget::Local(path) =>
+        External(_) => return None
+        Local(path) =>
           return moduleForPath(modules, path.display)
       }
     }
@@ -225,9 +225,9 @@ fn appendLocalExportSelection(
   let mut matched = false
   for namespace in namespaces {
     match resolveLocal(root, sourceName, namespace) {
-      Resolution::Missing => {}
+      Missing => {}
 
-      Resolution::Found(target) => {
+      Found(target) => {
         appendUnique(destination, ScopeBinding(
           publishedName,
           namespace,
@@ -237,7 +237,7 @@ fn appendLocalExportSelection(
         matched = true
       }
 
-      Resolution::Ambiguous(_) => {
+      Ambiguous(_) => {
         report(
           diagnostics,
           reportMissing,
@@ -506,12 +506,10 @@ fn surfacesEqual(
     return false
   }
 
-  let mut index = 0
-  while index < left.size {
-    if not surfaceEqual(left.at(index), right.at(index)) {
+  for leftSurface in left, rightSurface in right {
+    if not surfaceEqual(leftSurface, rightSurface) {
       return false
     }
-    index = index + 1
   }
   true
 }
@@ -526,10 +524,9 @@ export fn linkSemanticModules(
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> ModuleLinkResult {
   let mut surfaces = initialSurfaces(rawModules)
-  let mut rounds = 0
   const scratch = List<SemanticDiagnostic>()
 
-  while rounds <= rawModules.size {
+  for _ in 0..=rawModules.size {
     const linked = linkAll(
       input,
       rawModules,
@@ -567,7 +564,6 @@ export fn linkSemanticModules(
     }
 
     surfaces = next
-    rounds = rounds + 1
   }
 
   diagnostics.append(SemanticDiagnostic(

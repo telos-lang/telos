@@ -1,0 +1,39 @@
+//! Proposed standard-library interface, not an implemented native class.
+//! Merge into the owning Universe collection module and implement storage,
+//! native bindings and exact typed iteration before semantic qualification.
+
+export native class BTreeMap<K, V> is Object {
+  /// Comparator must define a total order; Equal is key equivalence.
+  native Self(by compare: (K, K) -> Ordering) -> BTreeMap<K, V>
+  native size -> Int
+  native get(_ key: K) -> Option<V>
+  /// First value wins; false means an equivalent key was already present.
+  native insertIfAbsent(_ value: V, for key: K) -> Bool
+  native insert(_ value: V, for key: K) -> Option<V>
+  native remove(_ key: K) -> Option<V>
+  internal native rawIter -> BTreeMapIter<K, V>
+  iter -> BTreeMapIter<K, V> = self.rawIter
+  native values -> BTreeMapValuesIter<K, V>
+}
+
+export native class BTreeMapIter<K, V> is Object {
+  native next -> Option<(key: K, value: V)>
+}
+
+export native class BTreeMapValuesIter<K, V> is Object {
+  native next -> Option<V>
+}
+
+impl<K, V> Iter for BTreeMapIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K, V> Iter for BTreeMapValuesIter<K, V> {
+  type Item = V
+}
+
+impl<K, V> Iterate for BTreeMap<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = BTreeMapIter<K, V>
+  iter -> BTreeMapIter<K, V> = self.rawIter
+}

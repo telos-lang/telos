@@ -36,3 +36,7 @@ All modernization batches are structurally reviewed only. The candidate now inte
 6. For residual indexed loops record the reason; no arbitrary zero-loop target.
 
 A failed gate remains open. GitHub commits do not establish executed tests.
+
+## Third-pass gates
+
+Qualify native indexed/parallel lanes, range numeric conversion, contextual variant ownership and nested matches. Current parser does not support the requested for-let-equals form; record this separately from source bugs. Apply candidate Universe additions U1–U3, including actual BTreeMap runtime/storage implementation and exports, before compiling candidate semantic source. Compare exact diagnostic order for packages with duplicate IDs and namespaces, modules sharing IDs across packages, rows with duplicate fields, canonical allocation-independent union/intersection order, and stable equal-key package/module sorting. Measure comparison count, allocations, small-map overhead, and duplicate-heavy output costs. Do not report speedups without runtime evidence.

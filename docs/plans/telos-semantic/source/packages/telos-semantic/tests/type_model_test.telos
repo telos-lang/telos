@@ -2,6 +2,12 @@ from testkit import Suite
 from telos_semantic import (
   DeclarationId,
   TypeStore,
+  RecordField,
+  RecordFieldPresence,
+  RecordRowTail,
+  RecordRowFormation,
+  RecordRowFormationError,
+  SemanticFieldKey,
 )
 
 let suite = Suite("telos-semantic.type-store")
@@ -86,5 +92,40 @@ fn runAllocationIndependentOrder() -> Unit {
 }
 
 suite.case("orders canonical members independently of allocation order") || { runAllocationIndependentOrder() }
+
+fn runOrderedRows() -> Unit {
+  const store = TypeStore()
+  const z = RecordField(SemanticFieldKey::Symbol("z"), store.any, RecordFieldPresence::Required)
+  const a = RecordField(SemanticFieldKey::Symbol("a"), store.any, RecordFieldPresence::Required)
+  const first = store.recordRow([z, a], RecordRowTail::Closed)
+  const second = store.recordRow([a, z], RecordRowTail::Closed)
+  match (first, second) {
+    (RecordRowFormation::Formed(left), RecordRowFormation::Formed(right)) => {
+      if left.raw != right.raw { throw Error("row insertion order changed canonical identity") }
+      const fields = store.getRow(left).fields
+      if fields.size != 2 { throw Error("row field count") }
+      match fields.at(0).key {
+        Symbol(name) => {
+          if name != "a" { throw Error("row byte-key order") }
+        }
+      }
+    }
+    _ => { throw Error("valid row rejected") }
+  }
+  match store.recordRow([z, a, z, a], RecordRowTail::Closed) {
+    Invalid(RecordRowFormationError::DuplicateField(key)) => {
+      match key {
+        Symbol(name) => {
+          if name != "z" { throw Error("first duplicate must be reported") }
+        }
+      }
+    }
+    _ => { throw Error("duplicate row field accepted") }
+  }
+}
+
+suite.case("orders record rows and reports first duplicate field") || {
+  runOrderedRows()
+}
 
 export suite

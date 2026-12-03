@@ -48,16 +48,16 @@ where I |= Iterate, <I as Iterate>::Item == Relation
   let mut firstBlocked: Option<RelationBlock> = None
   for relation in source {
     match relation {
-      Relation::Proven => {}
-      Relation::Refuted => return Relation::Refuted
-      Relation::Blocked(reason) => {
+      Proven => {}
+      Refuted => return Refuted
+      Blocked(reason) => {
         if firstBlocked.isNone { firstBlocked = Some(reason) }
       }
     }
   }
   match firstBlocked {
-    Some(reason) => Relation::Blocked(reason)
-    None => Relation::Proven
+    Some(reason) => Blocked(reason)
+    None => Proven
   }
 }
 
@@ -72,9 +72,9 @@ where I |= Iterate, <I as Iterate>::Item == Relation
   let mut firstBlocked: Option<RelationBlock> = None
   for relation in source {
     match relation {
-      Relation::Proven => return Relation::Proven
-      Relation::Refuted => {}
-      Relation::Blocked(reason) => {
+      Proven => return Proven
+      Refuted => {}
+      Blocked(reason) => {
         if firstBlocked.isNone { firstBlocked = Some(reason) }
       }
     }
@@ -178,27 +178,25 @@ class RelationEngine {
     _ sups: List<SemanticTypeId>,
   ) -> Relation {
     if subs.size != sups.size {
-      return Relation::Refuted
+      return Refuted
     }
 
     let mut firstBlocked: Option<RelationBlock> = None
-    let mut index = 0
-    while index < subs.size {
-      match self.subtype(subs.at(index), sups.at(index)) {
-        Relation::Proven => {}
-        Relation::Refuted => return Relation::Refuted
-        Relation::Blocked(reason) => {
+    for sub in subs, sup in sups {
+      match self.subtype(sub, sup) {
+        Proven => {}
+        Refuted => return Refuted
+        Blocked(reason) => {
           if firstBlocked.isNone {
             firstBlocked = Some(reason)
           }
         }
       }
-      index = index + 1
     }
 
     match firstBlocked {
-      Some(reason) => Relation::Blocked(reason)
-      None => Relation::Proven
+      Some(reason) => Blocked(reason)
+      None => Proven
     }
   }
 
@@ -237,12 +235,12 @@ class RelationEngine {
     _ supId: SemanticTypeId,
   ) -> Relation {
     const subShape = match _store.get(subId) {
-      SemanticType::Tuple(shape) => shape
-      _ => { return Relation::Refuted }
+      Tuple(shape) => shape
+      _ => { return Refuted }
     }
     const supShape = match _store.get(supId) {
-      SemanticType::Tuple(shape) => shape
-      _ => { return Relation::Refuted }
+      Tuple(shape) => shape
+      _ => { return Refuted }
     }
 
     if not (subShape.positionalRemainder === TupleRemainder::None) or
@@ -253,23 +251,18 @@ class RelationEngine {
     }
 
     if subShape.elements.size != supShape.elements.size {
-      return Relation::Refuted
+      return Refuted
     }
 
     const subTypes = List<SemanticTypeId>()
     const supTypes = List<SemanticTypeId>()
-    let mut index = 0
-    while index < subShape.elements.size {
-      const subElement = subShape.elements.at(index)
-      const supElement = supShape.elements.at(index)
-
+    for subElement in subShape.elements, supElement in supShape.elements {
       if subElement.label != supElement.label {
-        return Relation::Refuted
+        return Refuted
       }
 
       subTypes.append(subElement.elementType)
       supTypes.append(supElement.elementType)
-      index = index + 1
     }
 
     self.allSubtype(subTypes, supTypes)
@@ -280,23 +273,20 @@ class RelationEngine {
     _ supId: SemanticTypeId,
   ) -> Relation {
     const subShape = match _store.get(subId) {
-      SemanticType::Callable(shape) => shape
-      _ => { return Relation::Refuted }
+      Callable(shape) => shape
+      _ => { return Refuted }
     }
     const supShape = match _store.get(supId) {
-      SemanticType::Callable(shape) => shape
-      _ => { return Relation::Refuted }
+      Callable(shape) => shape
+      _ => { return Refuted }
     }
 
     if subShape.parameters.size != supShape.parameters.size {
-      return Relation::Refuted
+      return Refuted
     }
 
     let mut firstBlocked: Option<RelationBlock> = None
-    let mut index = 0
-    while index < subShape.parameters.size {
-      const subParameter = subShape.parameters.at(index)
-      const supParameter = supShape.parameters.at(index)
+    for subParameter in subShape.parameters, supParameter in supShape.parameters {
 
       if not (subParameter.rest === CallableRest::None) or
         not (supParameter.rest === CallableRest::None) {
@@ -312,23 +302,22 @@ class RelationEngine {
         supParameter.parameterType,
         subParameter.parameterType,
       ) {
-        Relation::Proven => {}
-        Relation::Refuted => return Relation::Refuted
-        Relation::Blocked(reason) => {
+        Proven => {}
+        Refuted => return Refuted
+        Blocked(reason) => {
           if firstBlocked.isNone {
             firstBlocked = Some(reason)
           }
         }
       }
 
-      index = index + 1
     }
 
     // Function results are covariant.
     match self.subtype(subShape.resultType, supShape.resultType) {
-      Relation::Proven => {}
-      Relation::Refuted => return Relation::Refuted
-      Relation::Blocked(reason) => {
+      Proven => {}
+      Refuted => return Refuted
+      Blocked(reason) => {
         if firstBlocked.isNone {
           firstBlocked = Some(reason)
         }
@@ -336,8 +325,8 @@ class RelationEngine {
     }
 
     match firstBlocked {
-      Some(reason) => Relation::Blocked(reason)
-      None => Relation::Proven
+      Some(reason) => Blocked(reason)
+      None => Proven
     }
   }
 
@@ -355,17 +344,17 @@ class RelationEngine {
         subDeclaration,
         subArguments,
       ) {
-        Analysis::Ready(Some(parent)) => {
+        Ready(Some(parent)) => {
           return self.subtype(parent, target)
         }
 
-        Analysis::Ready(None) => {}
+        Ready(None) => {}
 
-        Analysis::Blocked(reason) => {
+        Blocked(reason) => {
           return Relation::Blocked(relationBlock(reason))
         }
 
-        Analysis::Invalid(_) => {
+        Invalid(_) => {
           return Relation::Blocked(
             RelationBlock::MissingAuthority(
               "valid instantiated superclass",
@@ -385,7 +374,7 @@ class RelationEngine {
 
       if _authority.hierarchyComplete(subDeclaration) and
         _authority.declaration(supDeclaration).isSome {
-        return Relation::Refuted
+        return Refuted
       }
 
       return Relation::Blocked(
@@ -407,29 +396,24 @@ class RelationEngine {
         }
 
         let mut firstBlocked: Option<RelationBlock> = None
-        let mut index = 0
-        while index < declaration.typeParameters.size {
-          const parameter = declaration.typeParameters.at(index)
+        for parameter in declaration.typeParameters, subArgument in subArguments, supArgument in supArguments {
           if not (parameter.mode === TypeParameterMode::Single) {
             return self.blocked("generic pack variance")
           }
 
-          const subArgument = subArguments.at(index)
-          const supArgument = supArguments.at(index)
-
           match parameter.variance {
-            TypeParameterVariance::Invariant => {
+            Invariant => {
               if _store.canonicalKey(subArgument) !=
                 _store.canonicalKey(supArgument) {
-                return Relation::Refuted
+                return Refuted
               }
             }
 
-            TypeParameterVariance::Covariant => {
+            Covariant => {
               match self.subtype(subArgument, supArgument) {
-                Relation::Proven => {}
-                Relation::Refuted => return Relation::Refuted
-                Relation::Blocked(reason) => {
+                Proven => {}
+                Refuted => return Refuted
+                Blocked(reason) => {
                   if firstBlocked.isNone {
                     firstBlocked = Some(reason)
                   }
@@ -437,11 +421,11 @@ class RelationEngine {
               }
             }
 
-            TypeParameterVariance::Contravariant => {
+            Contravariant => {
               match self.subtype(supArgument, subArgument) {
-                Relation::Proven => {}
-                Relation::Refuted => return Relation::Refuted
-                Relation::Blocked(reason) => {
+                Proven => {}
+                Refuted => return Refuted
+                Blocked(reason) => {
                   if firstBlocked.isNone {
                     firstBlocked = Some(reason)
                   }
@@ -450,12 +434,11 @@ class RelationEngine {
             }
           }
 
-          index = index + 1
         }
 
         match firstBlocked {
-          Some(reason) => Relation::Blocked(reason)
-          None => Relation::Proven
+          Some(reason) => Blocked(reason)
+          None => Proven
         }
       }
     }
@@ -467,7 +450,7 @@ class RelationEngine {
     }
 
     if _store.canonicalKey(sub) == _store.canonicalKey(sup) {
-      return Relation::Proven
+      return Proven
     }
 
     const subNode = _store.get(sub)
@@ -483,10 +466,10 @@ class RelationEngine {
         return self.blocked("error-recovery type relation")
 
       (SemanticType::Never, _) =>
-        return Relation::Proven
+        return Proven
 
       (_, SemanticType::Any) =>
-        return Relation::Proven
+        return Proven
 
       (SemanticType::Parameter(_), _) |
       (_, SemanticType::Parameter(_)) =>
@@ -513,7 +496,7 @@ class RelationEngine {
         return self.callableSubtype(sub, sup)
 
       (SemanticType::Nominal(subDeclaration, subArguments),
-       SemanticType::Nominal(supDeclaration, supArguments)) =>
+       Nominal(supDeclaration, supArguments)) =>
         return self.nominalSubtype(
           subDeclaration,
           subArguments,
@@ -579,7 +562,7 @@ export fn equivalent(
   }
 
   if store.canonicalKey(left) == store.canonicalKey(right) {
-    return Relation::Proven
+    return Proven
   }
 
   Relation::Blocked(

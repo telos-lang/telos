@@ -1,6 +1,7 @@
 //! Canonical semantic type and record-row storage.
 
 from universe.text import StringBuilder
+from universe.collection import BTreeMap
 from ..identity import (
   DeclarationId,
   SemanticTypeId,
@@ -115,23 +116,6 @@ export class TypeStore {
     result.toString
   }
 
-  stringLess(_ left: String, _ right: String) -> Bool {
-    const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
-    let mut index = 0
-    while index < shared {
-      const leftByte = left.byte(at: index).unwrap
-      const rightByte = right.byte(at: index).unwrap
-      if leftByte < rightByte {
-        return true
-      }
-      if leftByte > rightByte {
-        return false
-      }
-      index = index + 1
-    }
-    left.byteCount < right.byteCount
-  }
-
   labelKey(_ label: Option<String>) -> String {
     match label {
       None => "0"
@@ -141,19 +125,19 @@ export class TypeStore {
 
   tupleRemainderKey(_ remainder: TupleRemainder) -> String {
     match remainder {
-      TupleRemainder::None => "0"
-      TupleRemainder::Unconstrained => "1"
-      TupleRemainder::Typed(elementType) =>
+      None => "0"
+      Unconstrained => "1"
+      Typed(elementType) =>
         self.frame("2", [self.canonicalKey(elementType)])
     }
   }
 
   callableRestKey(_ rest: CallableRest) -> String {
     match rest {
-      CallableRest::None => "0"
-      CallableRest::Positional => "1"
-      CallableRest::Labeled => "2"
-      CallableRest::Complete => "3"
+      None => "0"
+      Positional => "1"
+      Labeled => "2"
+      Complete => "3"
     }
   }
 
@@ -238,12 +222,12 @@ export class TypeStore {
 
   nodeKey(_ node: SemanticType) -> String {
     match node {
-      SemanticType::Any => "A"
-      SemanticType::Never => "N"
-      SemanticType::Dynamic => "D"
-      SemanticType::Error => "E"
+      Any => "A"
+      Never => "N"
+      Dynamic => "D"
+      Error => "E"
 
-      SemanticType::Nominal(declaration, arguments) => {
+      Nominal(declaration, arguments) => {
         const parts = List<String>()
         parts.append(declaration.raw.toString)
         for argument in arguments {
@@ -252,19 +236,19 @@ export class TypeStore {
         self.frame("O", parts)
       }
 
-      SemanticType::Parameter(parameter) =>
+      Parameter(parameter) =>
         self.frame("P", [parameter.raw.toString])
 
-      SemanticType::Tuple(shape) =>
+      Tuple(shape) =>
         self.tupleKey(shape)
 
-      SemanticType::Callable(shape) =>
+      Callable(shape) =>
         self.callableKey(shape)
 
-      SemanticType::Record(row) =>
+      Record(row) =>
         self.frame("R@", [self.rowCanonicalKey(row)])
 
-      SemanticType::Union(members) => {
+      Union(members) => {
         const parts = List<String>()
         for member in members {
           parts.append(self.canonicalKey(member))
@@ -272,7 +256,7 @@ export class TypeStore {
         self.frame("U", parts)
       }
 
-      SemanticType::Intersection(members) => {
+      Intersection(members) => {
         const parts = List<String>()
         for member in members {
           parts.append(self.canonicalKey(member))
@@ -280,7 +264,7 @@ export class TypeStore {
         self.frame("I", parts)
       }
 
-      SemanticType::Existential(requirement) =>
+      Existential(requirement) =>
         self.frame("X", [self.canonicalKey(requirement)])
     }
   }
@@ -366,41 +350,17 @@ export class TypeStore {
     self.callableShape(CallableType(semanticParameters, result))
   }
 
-  fieldLess(_ left: RecordField, _ right: RecordField) -> Bool {
-    self.stringLess(self.fieldKey(left.key), self.fieldKey(right.key))
-  }
-
   recordRow(
     _ fields: List<RecordField>,
     _ tail: RecordRowTail,
   ) -> RecordRowFormation {
-    const ordered = List<RecordField>()
+    const ordered = BTreeMap<String, RecordField>(by: |left, right| left.compareBytes(right))
     for candidate in fields {
-      const candidateKey = self.fieldKey(candidate.key)
-      let mut insertion = 0
-
-      while insertion < ordered.size {
-        const existing = ordered.at(insertion)
-        const existingKey = self.fieldKey(existing.key)
-
-        if existingKey == candidateKey {
-          return RecordRowFormation::Invalid(
-            RecordRowFormationError::DuplicateField(candidate.key),
-          )
-        }
-
-        if self.fieldLess(candidate, existing) {
-          break
-        }
-        insertion = insertion + 1
+      if not ordered.insertIfAbsent(candidate, for: self.fieldKey(candidate.key)) {
+        return Invalid(RecordRowFormationError::DuplicateField(candidate.key))
       }
-
-      ordered.insert(candidate, at: insertion)
     }
-
-    RecordRowFormation::Formed(
-      self.internRow(RecordRow(ordered, tail)),
-    )
+    Formed(self.internRow(RecordRow(ordered.values.toList, tail)))
   }
 
   record(_ row: RecordRowId) -> SemanticTypeId {
@@ -411,34 +371,17 @@ export class TypeStore {
     self.intern(SemanticType::Existential(requirement))
   }
 
-  keyLess(_ left: SemanticTypeId, _ right: SemanticTypeId) -> Bool {
-    self.stringLess(self.canonicalKey(left), self.canonicalKey(right))
-  }
-
   insertOrderedUnique(
-    _ destination: List<SemanticTypeId>,
+    _ destination: BTreeMap<String, SemanticTypeId>,
     _ candidate: SemanticTypeId,
   ) -> Unit {
-    const key = self.canonicalKey(candidate)
-    let mut index = 0
-    while index < destination.size {
-      const existing = destination.at(index)
-      const existingKey = self.canonicalKey(existing)
-      if existingKey == key {
-        return
-      }
-      if self.keyLess(candidate, existing) {
-        destination.insert(candidate, at: index)
-        return
-      }
-      index = index + 1
-    }
-    destination.append(candidate)
+    destination.insertIfAbsent(candidate, for: self.canonicalKey(candidate))
+    ()
   }
 
   collectUnion(
     _ source: SemanticTypeId,
-    _ members: List<SemanticTypeId>,
+    _ members: BTreeMap<String, SemanticTypeId>,
   ) -> Bool {
     if source.raw == self.any.raw {
       return true
@@ -448,7 +391,7 @@ export class TypeStore {
     }
 
     match self.get(source) {
-      SemanticType::Union(nested) => {
+      Union(nested) => {
         for member in nested {
           if self.collectUnion(member, members) {
             return true
@@ -466,7 +409,7 @@ export class TypeStore {
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> SemanticTypeId {
-    const members = List<SemanticTypeId>()
+    const members = BTreeMap<String, SemanticTypeId>(by: |left, right| left.compareBytes(right))
     if self.collectUnion(left, members) or self.collectUnion(right, members) {
       return self.any
     }
@@ -474,14 +417,14 @@ export class TypeStore {
       return self.never
     }
     if members.size == 1 {
-      return members.at(0)
+      return members.values.next.unwrap
     }
-    self.intern(SemanticType::Union(members))
+    self.intern(SemanticType::Union(members.values.toList))
   }
 
   collectIntersection(
     _ source: SemanticTypeId,
-    _ members: List<SemanticTypeId>,
+    _ members: BTreeMap<String, SemanticTypeId>,
   ) -> Bool {
     if source.raw == self.never.raw {
       return true
@@ -491,7 +434,7 @@ export class TypeStore {
     }
 
     match self.get(source) {
-      SemanticType::Intersection(nested) => {
+      Intersection(nested) => {
         for member in nested {
           if self.collectIntersection(member, members) {
             return true
@@ -509,7 +452,7 @@ export class TypeStore {
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> SemanticTypeId {
-    const members = List<SemanticTypeId>()
+    const members = BTreeMap<String, SemanticTypeId>(by: |left, right| left.compareBytes(right))
     if self.collectIntersection(left, members) or
       self.collectIntersection(right, members) {
       return self.never
@@ -518,8 +461,8 @@ export class TypeStore {
       return self.any
     }
     if members.size == 1 {
-      return members.at(0)
+      return members.values.next.unwrap
     }
-    self.intern(SemanticType::Intersection(members))
+    self.intern(SemanticType::Intersection(members.values.toList))
   }
 }

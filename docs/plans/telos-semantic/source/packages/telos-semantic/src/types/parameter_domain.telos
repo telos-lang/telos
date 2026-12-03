@@ -126,7 +126,7 @@ fn resolveClassifierName(
     name,
     SymbolNamespace::Type,
   ) {
-    Resolution::Missing => {
+    Missing => {
       invalidDomain(
         declaration,
         parameter,
@@ -135,7 +135,7 @@ fn resolveClassifierName(
       )
     }
 
-    Resolution::Ambiguous(_) => {
+    Ambiguous(_) => {
       invalidDomain(
         declaration,
         parameter,
@@ -144,7 +144,7 @@ fn resolveClassifierName(
       )
     }
 
-    Resolution::Found(SymbolTarget::Module(_)) => {
+    Found(SymbolTarget::Module(_)) => {
       invalidDomain(
         declaration,
         parameter,
@@ -153,7 +153,7 @@ fn resolveClassifierName(
       )
     }
 
-    Resolution::Found(SymbolTarget::Declaration(classifier)) => {
+    Found(SymbolTarget::Declaration(classifier)) => {
       if authority.core.hasRole(
         classifier,
         CoreDeclarationRole::TypeClassifier,
@@ -179,7 +179,7 @@ fn resolveClassification(
   const node = input.parsed.arena.get(syntax)
 
   match node.value {
-    TypeSyntax::Group(inner) => {
+    Group(inner) => {
       resolveClassification(
         workspace,
         authority,
@@ -192,7 +192,7 @@ fn resolveClassification(
       )
     }
 
-    TypeSyntax::Name(token) => {
+    Name(token) => {
       resolveClassifierName(
         workspace,
         authority,
@@ -229,13 +229,13 @@ fn deriveParameterDomain(
   }
 
   match parameter.constraintKind {
-    TypeParameterConstraintKind::None => {
+    None => {
       // Current Telos generic semantics give a single unclassified binder the
       // proper-type domain. Pack defaults are intentionally blocked above.
       Analysis::Ready(TypeParameterDomain::ProperType)
     }
 
-    TypeParameterConstraintKind::Classification => {
+    Classification => {
       if parameter.constraintTerms.size != 1 {
         return Analysis::Blocked(AnalysisBlock::Unsupported(
           "multi-term generic parameter classification",
@@ -254,9 +254,9 @@ fn deriveParameterDomain(
       )
     }
 
-    TypeParameterConstraintKind::Subtype |
-    TypeParameterConstraintKind::Equivalent |
-    TypeParameterConstraintKind::Conformance => {
+    Subtype |
+    Equivalent |
+    Conformance => {
       // These relations constrain an otherwise proper-type binder. Their
       // obligations are checked by later relation/conformance authority.
       Analysis::Ready(TypeParameterDomain::RestrictedProperType(
@@ -277,22 +277,14 @@ export fn buildTypeParameterDomainAuthority(
 ) -> TypeParameterDomainAuthority {
   const entries = List<TypeParameterDomainEntry>()
 
-  let mut packageIndex = 0
-  while packageIndex < workspace.packages.size {
-    const workspacePackage = workspace.packages.at(packageIndex)
-
-    let mut modulePosition = 0
-    while modulePosition < workspacePackage.index.modules.size {
-      const moduleIndex = workspacePackage.index.modules.at(modulePosition)
+  for workspacePackage in workspace.packages {
+    for moduleIndex in workspacePackage.index.modules {
       const input = match workspace.moduleInput(
         workspacePackage.index.packageId,
         moduleIndex.moduleId,
       ) {
         Some(value) => value
-        None => {
-          modulePosition = modulePosition + 1
-          continue
-        }
+        None => { continue }
       }
 
       for declaration in moduleIndex.declarations {
@@ -312,10 +304,7 @@ export fn buildTypeParameterDomainAuthority(
         }
       }
 
-      modulePosition = modulePosition + 1
     }
-
-    packageIndex = packageIndex + 1
   }
 
   TypeParameterDomainAuthority(entries)

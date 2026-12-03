@@ -158,11 +158,7 @@ export fn buildTypeAliasAuthority(
   const entries = List<TypeAliasEntry>()
 
   for workspacePackage in workspace.packages {
-    let mut declarationIndex = 0
-    while declarationIndex < workspacePackage.index.declarations.size {
-      const declaration = workspacePackage.index.declarations.at(
-        declarationIndex,
-      )
+    for declaration in workspacePackage.index.declarations {
 
       if declaration.declarationKind === DeclarationKind::Type {
         entries.append(TypeAliasEntry(
@@ -174,8 +170,6 @@ export fn buildTypeAliasAuthority(
           ),
         ))
       }
-
-      declarationIndex = declarationIndex + 1
     }
   }
 

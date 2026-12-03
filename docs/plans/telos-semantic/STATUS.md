@@ -175,3 +175,7 @@ After that:
 - add storage/type-member signature products;
 - start conformance proof authority;
 - then move toward C4 solver-local inference.
+
+### Native iteration and ordered structures
+
+Third pass stages native indexed/parallel for lanes, bare variants in typed contexts, stable sorting and byte ordering proposals, and ordered BTreeMap builders. The BTreeMap interface is not implemented in production Universe. Candidate semantic source requires U1–U3 before executable qualification. For-let-equals is not supported by the observed parser; see modernization/language-idioms.md. No runtime timing or compiler pass is claimed.

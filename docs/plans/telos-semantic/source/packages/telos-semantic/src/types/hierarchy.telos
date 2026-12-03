@@ -110,13 +110,11 @@ impl HierarchyIndex {
         }
 
         const entries = List<TypeSubstitutionEntry>()
-        let mut index = 0
-        while index < edge.parameters.size {
+        for parameter in edge.parameters, argument in arguments {
           entries.append(TypeSubstitutionEntry(
-            edge.parameters.at(index),
-            arguments.at(index),
+            parameter,
+            argument,
           ))
-          index = index + 1
         }
 
         match substituteTypeComplete(
@@ -124,9 +122,9 @@ impl HierarchyIndex {
           edge.supertype,
           TypeSubstitution(entries),
         ) {
-          Analysis::Ready(value) => Analysis::Ready(Some(value))
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Ready(value) => Analysis::Ready(Some(value))
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
     }
@@ -166,9 +164,9 @@ fn publishSuperclass(
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> Unit {
   match result {
-    Analysis::Ready(supertype) => {
+    Ready(supertype) => {
       match store.get(supertype) {
-        SemanticType::Nominal(_, _) => {
+        Nominal(_, _) => {
           edges.append(NominalSupertypeEdge(
             declaration.id,
             parameterIds(declaration),
@@ -186,14 +184,14 @@ fn publishSuperclass(
       }
     }
 
-    Analysis::Blocked(reason) => {
+    Blocked(reason) => {
       blocked.append(HierarchyBlock(
         declaration.id,
         reason,
       ))
     }
 
-    Analysis::Invalid(values) => {
+    Invalid(values) => {
       appendDiagnostics(diagnostics, values)
       blocked.append(HierarchyBlock(
         declaration.id,

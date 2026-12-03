@@ -180,7 +180,7 @@ class TypeElaborator {
     }
 
     match self.resolveTypeName(name) {
-      Resolution::Missing => {
+      Missing => {
         self.invalid(
           syntax,
           "semantic.type.unknown_name",
@@ -188,7 +188,7 @@ class TypeElaborator {
         )
       }
 
-      Resolution::Ambiguous(_) => {
+      Ambiguous(_) => {
         self.invalid(
           syntax,
           "semantic.type.ambiguous_name",
@@ -196,7 +196,7 @@ class TypeElaborator {
         )
       }
 
-      Resolution::Found(SymbolTarget::Declaration(declarationId)) => {
+      Found(SymbolTarget::Declaration(declarationId)) => {
         match self.specialCoreType(declarationId) {
           Some(value) => return Analysis::Ready(value)
           None => {}
@@ -234,11 +234,11 @@ class TypeElaborator {
 
               DeclarationKind::Type => {
                 match _authority.aliases.template(declaration.id) {
-                  Analysis::Ready(template) =>
+                  Ready(template) =>
                     Analysis::Ready(template.body)
-                  Analysis::Blocked(reason) =>
+                  Blocked(reason) =>
                     Analysis::Blocked(reason)
-                  Analysis::Invalid(diagnostics) =>
+                  Invalid(diagnostics) =>
                     Analysis::Invalid(diagnostics)
                 }
               }
@@ -255,7 +255,7 @@ class TypeElaborator {
         }
       }
 
-      Resolution::Found(SymbolTarget::Module(_)) => {
+      Found(SymbolTarget::Module(_)) => {
         self.invalid(
           syntax,
           "semantic.type.module_not_type",
@@ -273,11 +273,11 @@ class TypeElaborator {
     const subjectNode = _input.parsed.arena.get(subject)
 
     match subjectNode.value {
-      TypeSyntax::Group(inner) => {
+      Group(inner) => {
         return self.elaborateApplication(syntax, inner, arguments)
       }
 
-      TypeSyntax::Name(token) => {
+      Name(token) => {
         const name = self.tokenText(token)
 
         match self.parameterNamed(name) {
@@ -288,7 +288,7 @@ class TypeElaborator {
         }
 
         match self.resolveTypeName(name) {
-          Resolution::Missing => {
+          Missing => {
             return self.invalid(
               syntax,
               "semantic.type.unknown_name",
@@ -296,7 +296,7 @@ class TypeElaborator {
             )
           }
 
-          Resolution::Ambiguous(_) => {
+          Ambiguous(_) => {
             return self.invalid(
               syntax,
               "semantic.type.ambiguous_name",
@@ -304,7 +304,7 @@ class TypeElaborator {
             )
           }
 
-          Resolution::Found(SymbolTarget::Declaration(declarationId)) => {
+          Found(SymbolTarget::Declaration(declarationId)) => {
             const declaration = match self.declaration(declarationId) {
               None => {
                 return self.invalid(
@@ -329,11 +329,11 @@ class TypeElaborator {
 
               DeclarationKind::Type => {
                 match _authority.aliases.template(declaration.id) {
-                  Analysis::Ready(template) =>
+                  Ready(template) =>
                     TypeApplicationTarget::Alias(template)
-                  Analysis::Blocked(reason) =>
+                  Blocked(reason) =>
                     return Analysis::Blocked(reason)
-                  Analysis::Invalid(diagnostics) =>
+                  Invalid(diagnostics) =>
                     return Analysis::Invalid(diagnostics)
                 }
               }
@@ -363,9 +363,9 @@ class TypeElaborator {
               }
 
               match _authority.parameterDomains.domain(parameter.id) {
-                Analysis::Ready(TypeParameterDomain::ProperType) => {}
+                Ready(TypeParameterDomain::ProperType) => {}
 
-                Analysis::Ready(TypeParameterDomain::StaticValue(_)) => {
+                Ready(TypeParameterDomain::StaticValue(_)) => {
                   return self.unsupported(
                     "static-value generic parameter application",
                   )
@@ -379,18 +379,18 @@ class TypeElaborator {
                   )
                 }
 
-                Analysis::Blocked(reason) => {
+                Blocked(reason) => {
                   return Analysis::Blocked(reason)
                 }
 
-                Analysis::Invalid(diagnostics) => {
+                Invalid(diagnostics) => {
                   return Analysis::Invalid(diagnostics)
                 }
               }
             }
 
             match self.elaborateList(arguments) {
-              Analysis::Ready(types) => {
+              Ready(types) => {
                 match target {
                   TypeApplicationTarget::Nominal(targetDeclaration) =>
                     return Analysis::Ready(
@@ -407,13 +407,11 @@ class TypeElaborator {
                     }
 
                     const entries = List<TypeSubstitutionEntry>()
-                    let mut index = 0
-                    while index < template.parameters.size {
+                    for parameter in template.parameters, argument in types {
                       entries.append(TypeSubstitutionEntry(
-                        template.parameters.at(index),
-                        types.at(index),
+                        parameter,
+                        argument,
                       ))
-                      index = index + 1
                     }
 
                     return substituteTypeComplete(
@@ -425,15 +423,15 @@ class TypeElaborator {
                 }
               }
 
-              Analysis::Blocked(reason) =>
+              Blocked(reason) =>
                 return Analysis::Blocked(reason)
 
-              Analysis::Invalid(diagnostics) =>
+              Invalid(diagnostics) =>
                 return Analysis::Invalid(diagnostics)
             }
           }
 
-          Resolution::Found(SymbolTarget::Module(_)) => {
+          Found(SymbolTarget::Module(_)) => {
             return self.invalid(
               syntax,
               "semantic.type.module_not_type",
@@ -479,9 +477,9 @@ class TypeElaborator {
     const result = List<RecordField>()
     for field in source {
       match self.elaborateRecordKey(field.key) {
-        Analysis::Ready(key) => {
+        Ready(key) => {
           match self.elaborate(field.annotation) {
-            Analysis::Ready(fieldType) => {
+            Ready(fieldType) => {
               result.append(RecordField(
                 key,
                 fieldType,
@@ -490,18 +488,18 @@ class TypeElaborator {
                   else RecordFieldPresence::Required,
               ))
             }
-            Analysis::Blocked(reason) => {
+            Blocked(reason) => {
               return Analysis::Blocked(reason)
             }
-            Analysis::Invalid(diagnostics) => {
+            Invalid(diagnostics) => {
               return Analysis::Invalid(diagnostics)
             }
           }
         }
-        Analysis::Blocked(reason) => {
+        Blocked(reason) => {
           return Analysis::Blocked(reason)
         }
-        Analysis::Invalid(diagnostics) => {
+        Invalid(diagnostics) => {
           return Analysis::Invalid(diagnostics)
         }
       }
@@ -535,13 +533,13 @@ class TypeElaborator {
         role,
         "canonical FieldKey component",
       ) {
-        Analysis::Ready(component) => {
+        Ready(component) => {
           keyType = _store.union(keyType, component)
         }
-        Analysis::Blocked(reason) => {
+        Blocked(reason) => {
           return Analysis::Blocked(reason)
         }
-        Analysis::Invalid(diagnostics) => {
+        Invalid(diagnostics) => {
           return Analysis::Invalid(diagnostics)
         }
       }
@@ -558,29 +556,29 @@ class TypeElaborator {
 
       Some(RecordTypeRemainder::Open) => {
         match self.defaultFieldKey {
-          Analysis::Ready(keyType) =>
+          Ready(keyType) =>
             Analysis::Ready(RecordRowTail::Anonymous(
               AnonymousRecordRemainder::Unconstrained(keyType),
             ))
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
 
       Some(RecordTypeRemainder::TypedValue(value)) => {
         match self.defaultFieldKey {
-          Analysis::Ready(keyType) => {
+          Ready(keyType) => {
             match self.elaborate(value) {
-              Analysis::Ready(valueType) =>
+              Ready(valueType) =>
                 Analysis::Ready(RecordRowTail::Anonymous(
                   AnonymousRecordRemainder::Typed(keyType, valueType),
                 ))
-              Analysis::Blocked(reason) => Analysis::Blocked(reason)
-              Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+              Blocked(reason) => Analysis::Blocked(reason)
+              Invalid(diagnostics) => Analysis::Invalid(diagnostics)
             }
           }
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
 
@@ -591,29 +589,29 @@ class TypeElaborator {
 
       Some(RecordTypeRemainder::TypedKey(key)) => {
         match self.elaborate(key) {
-          Analysis::Ready(keyType) =>
+          Ready(keyType) =>
             Analysis::Ready(RecordRowTail::Anonymous(
               AnonymousRecordRemainder::Unconstrained(keyType),
             ))
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
 
       Some(RecordTypeRemainder::Typed(key, value)) => {
         match self.elaborate(key) {
-          Analysis::Ready(keyType) => {
+          Ready(keyType) => {
             match self.elaborate(value) {
-              Analysis::Ready(valueType) =>
+              Ready(valueType) =>
                 Analysis::Ready(RecordRowTail::Anonymous(
                   AnonymousRecordRemainder::Typed(keyType, valueType),
                 ))
-              Analysis::Blocked(reason) => Analysis::Blocked(reason)
-              Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+              Blocked(reason) => Analysis::Blocked(reason)
+              Invalid(diagnostics) => Analysis::Invalid(diagnostics)
             }
           }
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
     }
@@ -631,11 +629,11 @@ class TypeElaborator {
     _ remainder: Option<RecordTypeRemainder>,
   ) -> Analysis<SemanticTypeId> {
     match self.elaborateRecordFields(fields) {
-      Analysis::Ready(semanticFields) => {
+      Ready(semanticFields) => {
         match self.elaborateRecordTail(remainder) {
-          Analysis::Ready(tail) => {
+          Ready(tail) => {
             match _store.recordRow(semanticFields, tail) {
-              RecordRowFormation::Formed(row) =>
+              Formed(row) =>
                 Analysis::Ready(_store.record(row))
 
               RecordRowFormation::Invalid(
@@ -648,12 +646,12 @@ class TypeElaborator {
                 )
             }
           }
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
-      Analysis::Blocked(reason) => Analysis::Blocked(reason)
-      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      Blocked(reason) => Analysis::Blocked(reason)
+      Invalid(diagnostics) => Analysis::Invalid(diagnostics)
     }
   }
 
@@ -665,32 +663,32 @@ class TypeElaborator {
       const node = _input.parsed.arena.get(syntax)
 
       match node.value {
-        TypeSyntax::LabeledArgument(name, value) => {
+        LabeledArgument(name, value) => {
           match self.elaborate(value) {
-            Analysis::Ready(elementType) => {
+            Ready(elementType) => {
               result.append(TupleElement(
                 Some(self.tokenText(name)),
                 elementType,
               ))
             }
-            Analysis::Blocked(reason) => {
+            Blocked(reason) => {
               return Analysis::Blocked(reason)
             }
-            Analysis::Invalid(diagnostics) => {
+            Invalid(diagnostics) => {
               return Analysis::Invalid(diagnostics)
             }
           }
         }
 
-        TypeSyntax::PackRemainder(_, _) |
-        TypeSyntax::Expansion(_, _) => {
+        PackRemainder(_, _) |
+        Expansion(_, _) => {
           return Analysis::Blocked(
             AnalysisBlock::Unsupported("tuple pack remainder elaboration"),
           )
         }
 
-        TypeSyntax::NamedArgument(_, _) |
-        TypeSyntax::MemberNameArgument(_) => {
+        NamedArgument(_, _) |
+        MemberNameArgument(_) => {
           return Analysis::Blocked(
             AnalysisBlock::Unsupported("static tuple argument elaboration"),
           )
@@ -698,13 +696,13 @@ class TypeElaborator {
 
         _ => {
           match self.elaborate(syntax) {
-            Analysis::Ready(elementType) => {
+            Ready(elementType) => {
               result.append(TupleElement(None, elementType))
             }
-            Analysis::Blocked(reason) => {
+            Blocked(reason) => {
               return Analysis::Blocked(reason)
             }
-            Analysis::Invalid(diagnostics) => {
+            Invalid(diagnostics) => {
               return Analysis::Invalid(diagnostics)
             }
           }
@@ -721,15 +719,15 @@ class TypeElaborator {
     // Unit is the source alias Tuple<>. Empty tuple syntax therefore forms the
     // structural empty tuple directly; no nominal Unit node is introduced.
     match self.elaborateTupleElements(elements) {
-      Analysis::Ready(semanticElements) => {
+      Ready(semanticElements) => {
         Analysis::Ready(_store.tupleShape(TupleType(
           semanticElements,
           TupleRemainder::None,
           TupleRemainder::None,
         )))
       }
-      Analysis::Blocked(reason) => Analysis::Blocked(reason)
-      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      Blocked(reason) => Analysis::Blocked(reason)
+      Invalid(diagnostics) => Analysis::Invalid(diagnostics)
     }
   }
 
@@ -740,38 +738,38 @@ class TypeElaborator {
     const node = _input.parsed.arena.get(source)
 
     match node.value {
-      TypeSyntax::Tuple(elements) => {
+      Tuple(elements) => {
         for syntax in elements {
           const element = _input.parsed.arena.get(syntax)
 
           match element.value {
-            TypeSyntax::LabeledArgument(name, value) => {
+            LabeledArgument(name, value) => {
               match self.elaborate(value) {
-                Analysis::Ready(parameterType) => {
+                Ready(parameterType) => {
                   result.append(CallableParameter(
                     Some(self.tokenText(name)),
                     parameterType,
                     CallableRest::None,
                   ))
                 }
-                Analysis::Blocked(reason) => {
+                Blocked(reason) => {
                   return Analysis::Blocked(reason)
                 }
-                Analysis::Invalid(diagnostics) => {
+                Invalid(diagnostics) => {
                   return Analysis::Invalid(diagnostics)
                 }
               }
             }
 
-            TypeSyntax::PackRemainder(_, _) |
-            TypeSyntax::Expansion(_, _) => {
+            PackRemainder(_, _) |
+            Expansion(_, _) => {
               return Analysis::Blocked(
                 AnalysisBlock::Unsupported("callable pack parameter elaboration"),
               )
             }
 
-            TypeSyntax::NamedArgument(_, _) |
-            TypeSyntax::MemberNameArgument(_) => {
+            NamedArgument(_, _) |
+            MemberNameArgument(_) => {
               return Analysis::Blocked(
                 AnalysisBlock::Unsupported("static callable parameter elaboration"),
               )
@@ -779,17 +777,17 @@ class TypeElaborator {
 
             _ => {
               match self.elaborate(syntax) {
-                Analysis::Ready(parameterType) => {
+                Ready(parameterType) => {
                   result.append(CallableParameter(
                     None,
                     parameterType,
                     CallableRest::None,
                   ))
                 }
-                Analysis::Blocked(reason) => {
+                Blocked(reason) => {
                   return Analysis::Blocked(reason)
                 }
-                Analysis::Invalid(diagnostics) => {
+                Invalid(diagnostics) => {
                   return Analysis::Invalid(diagnostics)
                 }
               }
@@ -802,7 +800,7 @@ class TypeElaborator {
 
       _ => {
         match self.elaborate(source) {
-          Analysis::Ready(parameterType) => {
+          Ready(parameterType) => {
             result.append(CallableParameter(
               None,
               parameterType,
@@ -810,8 +808,8 @@ class TypeElaborator {
             ))
             Analysis::Ready(result)
           }
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
     }
@@ -822,20 +820,20 @@ class TypeElaborator {
     _ result: TypeId,
   ) -> Analysis<SemanticTypeId> {
     match self.elaborateCallableParameters(parameters) {
-      Analysis::Ready(semanticParameters) => {
+      Ready(semanticParameters) => {
         match self.elaborate(result) {
-          Analysis::Ready(resultType) => {
+          Ready(resultType) => {
             Analysis::Ready(_store.callableShape(CallableType(
               semanticParameters,
               resultType,
             )))
           }
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
-      Analysis::Blocked(reason) => Analysis::Blocked(reason)
-      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      Blocked(reason) => Analysis::Blocked(reason)
+      Invalid(diagnostics) => Analysis::Invalid(diagnostics)
     }
   }
 
@@ -845,20 +843,20 @@ class TypeElaborator {
     _ union: Bool,
   ) -> Analysis<SemanticTypeId> {
     match self.elaborate(left) {
-      Analysis::Ready(leftType) => {
+      Ready(leftType) => {
         match self.elaborate(right) {
-          Analysis::Ready(rightType) => {
+          Ready(rightType) => {
             const result = if union
               then _store.union(leftType, rightType)
               else _store.intersection(leftType, rightType)
             Analysis::Ready(result)
           }
-          Analysis::Blocked(reason) => Analysis::Blocked(reason)
-          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+          Blocked(reason) => Analysis::Blocked(reason)
+          Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
-      Analysis::Blocked(reason) => Analysis::Blocked(reason)
-      Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+      Blocked(reason) => Analysis::Blocked(reason)
+      Invalid(diagnostics) => Analysis::Invalid(diagnostics)
     }
   }
 
@@ -866,55 +864,55 @@ class TypeElaborator {
     const node = _input.parsed.arena.get(syntax)
 
     match node.value {
-      TypeSyntax::Name(token) => self.elaborateName(syntax, token)
+      Name(token) => self.elaborateName(syntax, token)
 
-      TypeSyntax::Group(inner) => self.elaborate(inner)
+      Group(inner) => self.elaborate(inner)
 
-      TypeSyntax::Tuple(elements) =>
+      Tuple(elements) =>
         self.elaborateTuple(elements)
 
-      TypeSyntax::Union(left, right) =>
+      Union(left, right) =>
         self.elaborateBinary(left, right, true)
 
-      TypeSyntax::Intersection(left, right) =>
+      Intersection(left, right) =>
         self.elaborateBinary(left, right, false)
 
-      TypeSyntax::Error =>
+      Error =>
         Analysis::Ready(_store.error)
 
-      TypeSyntax::Application(subject, arguments) =>
+      Application(subject, arguments) =>
         self.elaborateApplication(syntax, subject, arguments)
 
-      TypeSyntax::Callable(parameters, result) =>
+      Callable(parameters, result) =>
         self.elaborateCallable(parameters, result)
 
-      TypeSyntax::Record(fields, remainder) =>
+      Record(fields, remainder) =>
         self.elaborateRecord(syntax, fields, remainder)
 
-      TypeSyntax::Existential(_) =>
+      Existential(_) =>
         self.unsupported("existential type elaboration")
 
-      TypeSyntax::Associated(_, _) |
-      TypeSyntax::SubscriptProjection(_, _) |
-      TypeSyntax::MemberProjection(_, _, _) |
-      TypeSyntax::QualifiedProjection(_, _, _) =>
+      Associated(_, _) |
+      SubscriptProjection(_, _) |
+      MemberProjection(_, _, _) |
+      QualifiedProjection(_, _, _) =>
         self.unsupported("type projection elaboration")
 
-      TypeSyntax::InferenceHole =>
+      InferenceHole =>
         self.unsupported("inference-hole elaboration")
 
-      TypeSyntax::Lambda(_, _) |
-      TypeSyntax::Protocol(_, _) =>
+      Lambda(_, _) |
+      Protocol(_, _) =>
         self.unsupported("higher-kinded/structural type elaboration")
 
-      TypeSyntax::StaticExpression(_) |
-      TypeSyntax::StaticLiteral(_) |
-      TypeSyntax::MemberNameArgument(_) |
-      TypeSyntax::NamedArgument(_, _) |
-      TypeSyntax::LabeledArgument(_, _) |
-      TypeSyntax::PackRemainder(_, _) |
-      TypeSyntax::Expansion(_, _) |
-      TypeSyntax::ExactCase(_, _) =>
+      StaticExpression(_) |
+      StaticLiteral(_) |
+      MemberNameArgument(_) |
+      NamedArgument(_, _) |
+      LabeledArgument(_, _) |
+      PackRemainder(_, _) |
+      Expansion(_, _) |
+      ExactCase(_, _) =>
         self.unsupported("static or pack type elaboration")
     }
   }

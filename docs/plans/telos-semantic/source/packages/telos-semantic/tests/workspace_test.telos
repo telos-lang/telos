@@ -41,23 +41,17 @@ fn externalTypeBinding(
   _ moduleId: ModuleId,
   _ name: String,
 ) -> Option<telos_semantic.DeclarationId> {
-  let mut index = 0
-  while index < bindings.size {
-    const moduleBindings = bindings.at(index)
+  for moduleBindings in bindings {
     if moduleBindings.moduleId.raw == moduleId.raw {
-      let mut bindingIndex = 0
-      while bindingIndex < moduleBindings.bindings.size {
-        const binding = moduleBindings.bindings.at(bindingIndex)
+      for binding in moduleBindings.bindings {
         if binding.name == name and binding.namespace === SymbolNamespace::Type {
           match binding.target {
-            SymbolTarget::Declaration(declaration) => return Some(declaration)
-            SymbolTarget::Module(_) => {}
+            Declaration(declaration) => return Some(declaration)
+            Module(_) => {}
           }
         }
-        bindingIndex = bindingIndex + 1
       }
     }
-    index = index + 1
   }
   None
 }
@@ -226,6 +220,41 @@ fn runIndexAllTraversal() -> Unit {
 
 suite.case("indexAll preserves traversal order and shares identity allocation") || {
   runIndexAllTraversal()
+}
+
+fn runDuplicatePairOrder() -> Unit {
+  const alpha = WorkspacePackageInput(
+    packageSource(PackageId(91), "alpha", ModuleId(910), "class Alpha"),
+    "duplicate", WorkspacePackageKind::Package, [],
+  )
+  const beta = WorkspacePackageInput(
+    packageSource(PackageId(91), "beta", ModuleId(910), "class Beta"),
+    "duplicate", WorkspacePackageKind::Package, [],
+  )
+  const gamma = WorkspacePackageInput(
+    packageSource(PackageId(92), "gamma", ModuleId(910), "class Gamma"),
+    "duplicate", WorkspacePackageKind::Package, [],
+  )
+  const result = indexWorkspace([alpha, beta, gamma])
+  const expected = [
+    "semantic.workspace.duplicate_package_id",
+    "semantic.workspace.duplicate_namespace",
+    "semantic.workspace.duplicate_namespace",
+    "semantic.workspace.duplicate_namespace",
+    "semantic.workspace.duplicate_module_id",
+    "semantic.workspace.duplicate_module_id",
+    "semantic.workspace.duplicate_module_id",
+  ]
+  const actual = result.diagnostics.iter.map(|diagnostic| diagnostic.code.value)
+    .filter(|code| expected.any(where: |candidate| candidate == code)).toList
+  if actual.size != expected.size { throw Error("duplicate pair count") }
+  for left in actual, right in expected {
+    if left != right { throw Error("duplicate diagnostic pair ordering") }
+  }
+}
+
+suite.case("preserves duplicate-pair multiplicity and diagnostic order") || {
+  runDuplicatePairOrder()
 }
 
 export suite

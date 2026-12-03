@@ -98,13 +98,13 @@ impl SemanticConstraintAuthority {
     let mut conformances = 0
     for entry in self.entries {
       match entry.result {
-        Analysis::Ready(SemanticConstraint::Conformance(_, _)) => {
+        Ready(SemanticConstraint::Conformance(_, _)) => {
           ready = ready + 1
           conformances = conformances + 1
         }
-        Analysis::Ready(_) => ready = ready + 1
-        Analysis::Blocked(_) => blocked = blocked + 1
-        Analysis::Invalid(_) => invalid = invalid + 1
+        Ready(_) => ready = ready + 1
+        Blocked(_) => blocked = blocked + 1
+        Invalid(_) => invalid = invalid + 1
       }
     }
 
@@ -215,7 +215,7 @@ fn classifierTarget(
   const node = input.parsed.arena.get(syntax)
 
   match node.value {
-    TypeSyntax::Group(inner) =>
+    Group(inner) =>
       classifierTarget(
         input,
         moduleIndex,
@@ -225,7 +225,7 @@ fn classifierTarget(
         inner,
       )
 
-    TypeSyntax::Name(token) => {
+    Name(token) => {
       const name = tokenText(input, token)
       match resolveTypeName(
         input,
@@ -233,10 +233,10 @@ fn classifierTarget(
         authority,
         name,
       ) {
-        Resolution::Found(SymbolTarget::Declaration(target)) =>
+        Found(SymbolTarget::Declaration(target)) =>
           Analysis::Ready(target)
 
-        Resolution::Found(SymbolTarget::Module(_)) =>
+        Found(SymbolTarget::Module(_)) =>
           Analysis::Invalid([
             SemanticDiagnostic(
               DiagnosticCode("semantic.constraint.module_classifier"),
@@ -249,7 +249,7 @@ fn classifierTarget(
             ),
           ])
 
-        Resolution::Missing =>
+        Missing =>
           Analysis::Invalid([
             SemanticDiagnostic(
               DiagnosticCode("semantic.constraint.unknown_classifier"),
@@ -262,7 +262,7 @@ fn classifierTarget(
             ),
           ])
 
-        Resolution::Ambiguous(_) =>
+        Ambiguous(_) =>
           Analysis::Invalid([
             SemanticDiagnostic(
               DiagnosticCode("semantic.constraint.ambiguous_classifier"),
@@ -337,9 +337,9 @@ fn formOne(
         authority,
         source,
       ) {
-        Analysis::Ready(value) => value
-        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+        Ready(value) => value
+        Blocked(reason) => return Analysis::Blocked(reason)
+        Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
 
       match formTraitRequirement(
@@ -353,13 +353,13 @@ fn formOne(
         authority,
         term,
       ) {
-        Analysis::Ready(requirement) =>
+        Ready(requirement) =>
           Analysis::Ready(SemanticConstraint::Conformance(
             subject,
             requirement,
           ))
-        Analysis::Blocked(reason) => Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        Blocked(reason) => Analysis::Blocked(reason)
+        Invalid(diagnostics) => Analysis::Invalid(diagnostics)
       }
     }
 
@@ -373,9 +373,9 @@ fn formOne(
         authority,
         source,
       ) {
-        Analysis::Ready(value) => value
-        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+        Ready(value) => value
+        Blocked(reason) => return Analysis::Blocked(reason)
+        Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
 
       match elaborateType(
@@ -387,10 +387,10 @@ fn formOne(
         authority,
         term,
       ) {
-        Analysis::Ready(upper) =>
+        Ready(upper) =>
           Analysis::Ready(SemanticConstraint::Subtype(lower, upper))
-        Analysis::Blocked(reason) => Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        Blocked(reason) => Analysis::Blocked(reason)
+        Invalid(diagnostics) => Analysis::Invalid(diagnostics)
       }
     }
 
@@ -404,9 +404,9 @@ fn formOne(
         authority,
         source,
       ) {
-        Analysis::Ready(value) => value
-        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
+        Ready(value) => value
+        Blocked(reason) => return Analysis::Blocked(reason)
+        Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
 
       match elaborateType(
@@ -418,17 +418,17 @@ fn formOne(
         authority,
         term,
       ) {
-        Analysis::Ready(right) =>
+        Ready(right) =>
           Analysis::Ready(SemanticConstraint::Equivalent(left, right))
-        Analysis::Blocked(reason) => Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        Blocked(reason) => Analysis::Blocked(reason)
+        Invalid(diagnostics) => Analysis::Invalid(diagnostics)
       }
     }
 
     ConstraintRelationKind::Classification => {
       const node = input.parsed.arena.get(source.subject)
       const parameter = match node.value {
-        TypeSyntax::Name(token) => {
+        Name(token) => {
           match parameterNamed(
             parameters,
             tokenText(input, token),
@@ -462,13 +462,13 @@ fn formOne(
         authority,
         term,
       ) {
-        Analysis::Ready(classifier) =>
+        Ready(classifier) =>
           Analysis::Ready(SemanticConstraint::Classification(
             parameter,
             classifier,
           ))
-        Analysis::Blocked(reason) => Analysis::Blocked(reason)
-        Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        Blocked(reason) => Analysis::Blocked(reason)
+        Invalid(diagnostics) => Analysis::Invalid(diagnostics)
       }
     }
   }
@@ -508,10 +508,8 @@ fn appendSources(
     declaration.moduleId,
   )
 
-  let mut sourceIndex = 0
   let mut ordinal = 0
-  while sourceIndex < sources.size {
-    const source = sources.at(sourceIndex)
+  for source in sources {
 
     if source.terms.size == 0 {
       destination.append(SemanticConstraintEntry(
@@ -542,7 +540,6 @@ fn appendSources(
       }
     }
 
-    sourceIndex = sourceIndex + 1
   }
 }
 
@@ -558,7 +555,7 @@ export fn buildSemanticConstraintAuthority(
 
   for entry in signatures.functions.entries {
     match entry.result {
-      Analysis::Ready(signature) => {
+      Ready(signature) => {
         appendSources(
           workspace,
           workspaceAuthority,
@@ -575,7 +572,7 @@ export fn buildSemanticConstraintAuthority(
 
   for entry in signatures.members.entries {
     match entry.result {
-      Analysis::Ready(signature) => {
+      Ready(signature) => {
         appendSources(
           workspace,
           workspaceAuthority,

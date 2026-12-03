@@ -6,6 +6,7 @@ from telos_parser import (
   ModuleSelection,
   TokenIndex,
 )
+from universe.collection import BTreeMap
 from .identity import PackageId, ModuleId
 from .source import (
   SemanticModulePath,
@@ -166,22 +167,8 @@ impl WorkspaceIndex {
   }
 }
 
-fn stringLess(_ left: String, _ right: String) -> Bool {
-  const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
-  let mut index = 0
-  while index < shared {
-    const leftByte = left.byte(at: index).unwrap
-    const rightByte = right.byte(at: index).unwrap
-    if leftByte < rightByte {
-      return true
-    }
-    if leftByte > rightByte {
-      return false
-    }
-    index = index + 1
-  }
-  left.byteCount < right.byteCount
-}
+fn stringLess(_ left: String, _ right: String) -> Bool =
+  left.compareBytes(right) === Ordering::Less
 
 fn packageLess(
   _ left: WorkspacePackageInput,
@@ -195,18 +182,8 @@ fn packageLess(
 
 fn orderedPackages(
   _ source: List<WorkspacePackageInput>,
-) -> List<WorkspacePackageInput> {
-  const result = List<WorkspacePackageInput>()
-  for candidate in source {
-    let mut insertion = 0
-    while insertion < result.size and
-      not packageLess(candidate, result.at(insertion)) {
-      insertion = insertion + 1
-    }
-    result.insert(candidate, at: insertion)
-  }
-  result
-}
+) -> List<WorkspacePackageInput> =
+  source.sorted(by: |left, right| packageLess(left, right))
 
 fn packageForId(
   _ packages: List<WorkspacePackageIndex>,
@@ -359,14 +336,12 @@ fn externalBindingsForModule(
     }
   }
 
-  let mut index = 0
-  while index < moduleIndex.dependencies.size {
-    const dependency = moduleIndex.dependencies.at(index)
+  for dependency in moduleIndex.dependencies {
 
     match dependency.target {
-      ModuleDependencyTarget::Local(_) => {}
+      Local(_) => {}
 
-      ModuleDependencyTarget::External(written) => {
+      External(written) => {
         match targetPackageForWrittenRoot(
           importerPackage,
           packages,
@@ -470,7 +445,6 @@ fn externalBindingsForModule(
       }
     }
 
-    index = index + 1
   }
 
   ExternalModuleBindings(
@@ -480,22 +454,33 @@ fn externalBindingsForModule(
   )
 }
 
+/// Validate in original input order. Grouping avoids scanning unrelated pairs;
+/// sorted candidate positions preserve the previous pair-wise diagnostic order.
 fn validateWorkspacePackages(
   _ inputs: List<WorkspacePackageInput>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> Unit {
-  let mut universeCount = 0
-  let mut index = 0
+  const indexedInputs = List<(position: Int, input: WorkspacePackageInput)>()
+  for input at position in inputs {
+    indexedInputs.append((position: position, input: input))
+  }
+  const byId = indexedInputs.group(by: |entry| entry.input.source.id.raw)
+  const byNamespace = indexedInputs.group(by: |entry| entry.input.namespace)
+  const universeCount = inputs.count(where: |input| input.packageKind === WorkspacePackageKind::Universe)
 
-  while index < inputs.size {
-    const candidate = inputs.at(index)
-    if candidate.packageKind === WorkspacePackageKind::Universe {
-      universeCount = universeCount + 1
+  for candidate at index in inputs {
+    // Merge the two sets of matching positions, keeping diagnostics for both
+    // reasons at a shared position in the established ID-then-namespace order.
+    const positions = BTreeMap<Int, Bool>(by: |left, right| left <=> right)
+    for entry in byId.get(candidate.source.id.raw).unwrap {
+      if entry.position > index { positions.insertIfAbsent(true, for: entry.position) }
+    }
+    for entry in byNamespace.get(candidate.namespace).unwrap {
+      if entry.position > index { positions.insertIfAbsent(true, for: entry.position) }
     }
 
-    let mut otherIndex = index + 1
-    while otherIndex < inputs.size {
-      const other = inputs.at(otherIndex)
+    for entry in positions {
+      const other = inputs.at(entry.key)
       if candidate.source.id.raw == other.source.id.raw {
         diagnostics.append(SemanticDiagnostic(
           DiagnosticCode("semantic.workspace.duplicate_package_id"),
@@ -512,45 +497,27 @@ fn validateWorkspacePackages(
           DiagnosticLocation::Package,
         ))
       }
-      otherIndex = otherIndex + 1
     }
-
-    index = index + 1
   }
 
-  let mut packageIndex = 0
-  while packageIndex < inputs.size {
-    const leftModules = inputs.at(packageIndex).source.modules
-    let mut leftIndex = 0
-    while leftIndex < leftModules.size {
-      const left = leftModules.at(leftIndex)
-
-      let mut otherPackageIndex = packageIndex
-      while otherPackageIndex < inputs.size {
-        const rightModules = inputs.at(otherPackageIndex).source.modules
-        let mut rightIndex = if otherPackageIndex == packageIndex
-          then leftIndex + 1
-          else 0
-
-        while rightIndex < rightModules.size {
-          const right = rightModules.at(rightIndex)
-          if left.id.raw == right.id.raw {
-            diagnostics.append(SemanticDiagnostic(
-              DiagnosticCode("semantic.workspace.duplicate_module_id"),
-              DiagnosticSeverity::Error,
-              "module identity is not unique across the workspace generation",
-              DiagnosticLocation::Module(right.id),
-            ))
-          }
-          rightIndex = rightIndex + 1
-        }
-
-        otherPackageIndex = otherPackageIndex + 1
+  const modules = inputs.iter.flatMap(|input| input.source.modules).toList
+  const indexedModules = List<(position: Int, input: ModuleInput)>()
+  for input at position in modules {
+    indexedModules.append((position: position, input: input))
+  }
+  const byModuleId = indexedModules.group(by: |entry| entry.input.id.raw)
+  for left at index in modules {
+    for entry in byModuleId.get(left.id.raw).unwrap {
+      if entry.position > index {
+        const right = entry.input
+        diagnostics.append(SemanticDiagnostic(
+          DiagnosticCode("semantic.workspace.duplicate_module_id"),
+          DiagnosticSeverity::Error,
+          "module identity is not unique across the workspace generation",
+          DiagnosticLocation::Module(right.id),
+        ))
       }
-
-      leftIndex = leftIndex + 1
     }
-    packageIndex = packageIndex + 1
   }
 
   if universeCount > 1 {
@@ -573,21 +540,16 @@ export fn indexWorkspace(
   const ordered = orderedPackages(inputs)
   const packages = List<WorkspacePackageIndex>()
 
-  let mut index = 0
-  while index < ordered.size {
-    const input = ordered.at(index)
+  for input in ordered {
     const packageIndex = indexPackageWithAllocator(
       input.source,
       allocator,
     )
     packages.append(WorkspacePackageIndex(input, packageIndex))
-    index = index + 1
   }
 
   const externalBindings = List<ExternalModuleBindings>()
-  index = 0
-  while index < packages.size {
-    const workspacePackage = packages.at(index)
+  for workspacePackage in packages {
     for module in workspacePackage.index.modules {
       externalBindings.append(externalBindingsForModule(
         workspacePackage,
@@ -596,7 +558,6 @@ export fn indexWorkspace(
         diagnostics,
       ))
     }
-    index = index + 1
   }
 
   WorkspaceIndex(packages, externalBindings, diagnostics)

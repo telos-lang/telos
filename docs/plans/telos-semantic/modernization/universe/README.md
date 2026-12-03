@@ -22,3 +22,16 @@ Existing List.toList returns self, so it cannot implement copy directly; iter.to
 - Evaluate type inference for nominal generic data and verify no untyped dispatch.
 
 These are candidate source definitions, not certified library functionality. If equivalent operations already exist in a different module, use the canonical operation instead of introducing a duplicate. No new syntax required.
+
+## U2 — Stable ordering
+
+- [List.sorted(by:)](list-extensions.telos): stable merge-sort candidate, independent copy, O(n log n) comparisons. Comparator is a strict weak order, ties choose left. Initial source draft favors clarity; optimize scratch storage and bulk copy in a qualified implementation. Verify integer midpoint, empty/singleton cases, equal keys, stability, and no mutation of source. Used for module/package ordering.
+- [String.compareBytes](string-ordering.telos): unsigned byte lexicographic total order, independent of locale; prefix sorts before extension. Used for canonical keys and source path order. Qualify Int conversion of integral Range items, UTF-8 multibyte, embedded NUL and empty strings.
+
+## U3 — BTreeMap<K,V>
+
+[Candidate interface](btree-map.telos). Export from universe.collection. This is an intentionally unimplemented native interface, not an existing standard type. An efficient mutable ordered map is preferable to repeated sorted List insertion for record rows and wide unions/intersections. A comparator rather than a new String Ord instance preserves the exact prior byte ordering. Use a native or optimized source implementation with bounded B-tree node fanout (choose via benchmarks); comparator Equal is key equivalence. No arbitrary Dynamic exposure, and no sorting by hash or generation-local ID.
+
+Implementation requirements: O(log n) lookup/insertion/removal in key comparisons, O(n) ascending traversal, first-wins insertIfAbsent, exact typed entry/value cursors, fresh independent iterators, sticky exhaustion; reject mutation during live cursor traversal or document snapshot semantics. No callbacks during node relocation; comparator calls only for search; reject Unordered rather than interpreting it as equality. Use mutation versioning, GC rooting of keys/values/comparator and exception-safe insertion. Do not expose partial splits. Root and interior splits, leaf traversal, deletion/rebalancing, duplicate insert, negative/empty/Unicode keys, comparator exceptions, GC and cursor invalidation tests required. Benchmark small collections (where a List may be faster), broad rows/unions and duplicate-heavy inputs. The semantic draft consumes only insertIfAbsent, size, ascending values, and ascending entry iteration.
+
+Workspace duplicate validation uses grouped indexed products and an ordered position map to preserve diagnostic pair ordering while avoiding comparisons against unrelated packages/modules. Worst-case duplicate-heavy work remains output-sensitive. Verify group preserves source order, duplicate diagnostics are ID then namespace for each pair, and no duplicate pairs are emitted twice.

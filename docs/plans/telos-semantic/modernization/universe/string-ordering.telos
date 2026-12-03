@@ -1,0 +1,19 @@
+//! Candidate addition to Universe's owning String module.
+//! Compare unsigned UTF-8 bytes, not locale, Unicode normalization or code points.
+
+impl String {
+  compareBytes(_ other: String) -> Ordering {
+    const shared = if self.byteCount < other.byteCount
+      then self.byteCount else other.byteCount
+    for offset in 0..shared {
+      const index = Int(offset)
+      const left = self.byte(at: index).unwrap
+      const right = other.byte(at: index).unwrap
+      if left < right { return Less }
+      if left > right { return Greater }
+    }
+    if self.byteCount < other.byteCount { return Less }
+    if self.byteCount > other.byteCount { return Greater }
+    Equal
+  }
+}

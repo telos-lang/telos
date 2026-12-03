@@ -59,16 +59,14 @@ fn sameTraitRef(
     return false
   }
 
-  let mut index = 0
-  while index < left.arguments.size {
+  for leftArgument in left.arguments, rightArgument in right.arguments {
     if not sameType(
       store,
-      left.arguments.at(index),
-      right.arguments.at(index),
+      leftArgument,
+      rightArgument,
     ) {
       return false
     }
-    index = index + 1
   }
   true
 }
@@ -114,15 +112,9 @@ fn candidateCouldTargetTrait(
   _ candidate: ImplementationConformance,
   _ requirement: TraitRequirementRef,
 ) -> Bool {
-  let mut index = 0
-  while index < candidate.requirements.size {
-    if candidate.requirements.at(index).declaration.raw ==
-      requirement.declaration.raw {
-      return true
-    }
-    index = index + 1
-  }
-  false
+  candidate.requirements.any(where: |candidateRequirement|
+    candidateRequirement.declaration.raw == requirement.declaration.raw
+  )
 }
 
 fn exactImplementationEvidence(
@@ -138,23 +130,14 @@ fn exactImplementationEvidence(
   let mut genericCouldMatch = false
   for entry in implementations.entries {
     match entry.result {
-      Analysis::Ready(candidate) => {
+      Ready(candidate) => {
         if candidateCouldTargetTrait(candidate, requirement) {
           if candidate.parameters.size != 0 {
             genericCouldMatch = true
           } else if sameType(store, candidate.target, subject) {
-            let mut requirementIndex = 0
-            let mut matched = false
-            while requirementIndex < candidate.requirements.size {
-              if sameTraitRef(
-                store,
-                candidate.requirements.at(requirementIndex),
-                requirement,
-              ) {
-                matched = true
-              }
-              requirementIndex = requirementIndex + 1
-            }
+            const matched = candidate.requirements.any(where: |candidateRequirement|
+              sameTraitRef(store, candidateRequirement, requirement)
+            )
 
             if matched {
               if candidate.constraints.size != 0 {
@@ -188,11 +171,11 @@ fn exactImplementationEvidence(
                     }
                   }
 
-                  Analysis::Blocked(reason) => {
+                  Blocked(reason) => {
                     return ConformanceProof::Blocked(reason)
                   }
 
-                  Analysis::Invalid(_) => {
+                  Invalid(_) => {
                     if incomplete.isNone {
                       incomplete = Some(candidate.declaration)
                     }
@@ -204,13 +187,13 @@ fn exactImplementationEvidence(
         }
       }
 
-      Analysis::Blocked(_) => {
+      Blocked(_) => {
         // A blocked candidate may still be relevant to this trait. Candidate
         // formation does not publish enough target identity to disprove that.
         genericCouldMatch = true
       }
 
-      Analysis::Invalid(_) => {}
+      Invalid(_) => {}
     }
   }
 
