@@ -896,6 +896,31 @@ impl<'a> SemanticPoolRelocator<'a> {
                 let class = class.as_ref().map(|class| resolve_class(self.vm, class)).transpose()?;
                 self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::SelfType(class))
             }
+            portable::PortableTypeRecipeV1::TypePack { elements } => {
+                let elements = elements.into_iter().map(|element| self.type_recipe(element)).collect::<PhResult<Vec<_>>>()?;
+                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::TypePack(elements.into_boxed_slice()))
+            }
+            portable::PortableTypeRecipeV1::LabeledTypePack { labels, elements } => {
+                if labels.len() != elements.len() {
+                    return Err(internal("artifact labeled type-pack recipe label/value arity mismatch"));
+                }
+                let elements = labels
+                    .into_iter()
+                    .zip(elements)
+                    .map(|(label, element)| {
+                        Ok(crate::typing::overlay::RuntimeLabeledTypePackElement {
+                            label: label.into_boxed_str(),
+                            element: self.type_recipe(element)?,
+                        })
+                    })
+                    .collect::<PhResult<Vec<_>>>()?;
+                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::LabeledTypePack(elements.into_boxed_slice()))
+            }
+            portable::PortableTypeRecipeV1::CompleteTypePack { positionals, labeled } => {
+                let positionals = self.type_recipe(positionals)?;
+                let labeled = self.type_recipe(labeled)?;
+                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled })
+            }
             portable::PortableTypeRecipeV1::AppliedStatic { origin, arguments } => {
                 let origin = self.type_recipe(origin)?;
                 let arguments = arguments

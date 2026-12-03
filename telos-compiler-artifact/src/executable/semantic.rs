@@ -51,6 +51,9 @@ tagged!(PortableTypeRecipeV1 {
     13 => Special { name: String },
     14 => SelfType { class: Option<StableClassRefV1> },
     15 => AppliedStatic { origin: PortableTypeRecipeId, arguments: Vec<PortableStaticTypeArgumentV1> },
+    16 => TypePack { elements: Vec<PortableTypeRecipeId> },
+    17 => LabeledTypePack { labels: Vec<String>, elements: Vec<PortableTypeRecipeId> },
+    18 => CompleteTypePack { positionals: PortableTypeRecipeId, labeled: PortableTypeRecipeId },
 });
 
 tagged!(PortableKindRecipeV1 {

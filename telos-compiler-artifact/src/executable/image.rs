@@ -211,6 +211,16 @@ impl ExecutableImageV1 {
             .iter()
             .flat_map(|prototype| &prototype.code)
             .any(|instruction| matches!(instruction, PortableInstructionV1::InvokeCaseTraitRequirement { .. }))
+            || self.semantic_pools.iter().any(|pool| {
+                pool.type_recipes.iter().any(|recipe| {
+                    matches!(
+                        recipe,
+                        PortableTypeRecipeV1::TypePack { .. }
+                            | PortableTypeRecipeV1::LabeledTypePack { .. }
+                            | PortableTypeRecipeV1::CompleteTypePack { .. }
+                    )
+                })
+            })
     }
 
     /// Reports whether direct variant construction carries a conformance environment.
@@ -1772,6 +1782,12 @@ impl PortableSemanticPoolV1 {
                 PortableTypeRecipeV1::RecordKeys { fields } => add(fields.len())?,
                 PortableTypeRecipeV1::Callable { parameters, .. } => add(parameters.len())?,
                 PortableTypeRecipeV1::TypeLambda { parameters, .. } => add(parameters.len())?,
+                PortableTypeRecipeV1::TypePack { elements } => add(elements.len())?,
+                PortableTypeRecipeV1::LabeledTypePack { labels, elements } => {
+                    add(labels.len())?;
+                    add(elements.len())?;
+                }
+                PortableTypeRecipeV1::CompleteTypePack { .. } => {}
                 PortableTypeRecipeV1::AppliedStatic { arguments, .. } => {
                     add(arguments.len())?;
                     for argument in arguments {

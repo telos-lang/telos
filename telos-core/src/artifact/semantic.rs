@@ -751,6 +751,38 @@ fn portable_type_recipe_key(
             key.push(14);
             append_recipe_key_debug(&mut key, class);
         }
+        PortableTypeRecipeV1::TypePack { elements } => {
+            key.push(16);
+            key.extend_from_slice(&(elements.len() as u64).to_be_bytes());
+            for element in elements {
+                append_recipe_key_part(
+                    &mut key,
+                    &portable_type_recipe_key(recipes, kind_recipes, *element, memo, active, kind_memo, active_kinds, depth + 1)?,
+                );
+            }
+        }
+        PortableTypeRecipeV1::LabeledTypePack { labels, elements } => {
+            key.push(17);
+            append_recipe_key_debug(&mut key, labels);
+            key.extend_from_slice(&(elements.len() as u64).to_be_bytes());
+            for element in elements {
+                append_recipe_key_part(
+                    &mut key,
+                    &portable_type_recipe_key(recipes, kind_recipes, *element, memo, active, kind_memo, active_kinds, depth + 1)?,
+                );
+            }
+        }
+        PortableTypeRecipeV1::CompleteTypePack { positionals, labeled } => {
+            key.push(18);
+            append_recipe_key_part(
+                &mut key,
+                &portable_type_recipe_key(recipes, kind_recipes, *positionals, memo, active, kind_memo, active_kinds, depth + 1)?,
+            );
+            append_recipe_key_part(
+                &mut key,
+                &portable_type_recipe_key(recipes, kind_recipes, *labeled, memo, active, kind_memo, active_kinds, depth + 1)?,
+            );
+        }
         PortableTypeRecipeV1::AppliedStatic { origin, arguments } => {
             key.push(15);
             append_recipe_key_part(
@@ -858,6 +890,15 @@ fn rewrite_type_recipe_refs(
                 remap_kind_recipe_id(&mut parameter.kind, kind_remap)?;
             }
             remap_type_recipe_id(body, remap)?;
+        }
+        PortableTypeRecipeV1::TypePack { elements } | PortableTypeRecipeV1::LabeledTypePack { elements, .. } => {
+            for element in elements {
+                remap_type_recipe_id(element, remap)?;
+            }
+        }
+        PortableTypeRecipeV1::CompleteTypePack { positionals, labeled } => {
+            remap_type_recipe_id(positionals, remap)?;
+            remap_type_recipe_id(labeled, remap)?;
         }
         PortableTypeRecipeV1::AppliedStatic { origin, arguments } => {
             remap_type_recipe_id(origin, remap)?;
@@ -1790,6 +1831,23 @@ impl SemanticPoolProjector<'_> {
                             "runtime intersection types require a versioned executable type-recipe representation",
                         );
                     }
+                    crate::typing::overlay::RuntimeOverlayTypeNode::TypePack(elements) => PortableTypeRecipeV1::TypePack {
+                        elements: elements
+                            .iter()
+                            .map(|element| self.type_recipe(*element, depth + 1, preserve_parameter_identity))
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                    },
+                    crate::typing::overlay::RuntimeOverlayTypeNode::LabeledTypePack(elements) => PortableTypeRecipeV1::LabeledTypePack {
+                        labels: elements.iter().map(|element| element.label.to_string()).collect(),
+                        elements: elements
+                            .iter()
+                            .map(|element| self.type_recipe(element.element, depth + 1, preserve_parameter_identity))
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                    },
+                    crate::typing::overlay::RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled } => PortableTypeRecipeV1::CompleteTypePack {
+                        positionals: self.type_recipe(positionals, depth + 1, preserve_parameter_identity)?,
+                        labeled: self.type_recipe(labeled, depth + 1, preserve_parameter_identity)?,
+                    },
                     crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
                         let mut positionals = Vec::new();
                         let mut labels = Vec::new();
