@@ -6,6 +6,7 @@
 from universe.reflect.attribute import DeclarationMetadata
 from universe.reflect.dynamic_route import MethodTable
 from universe.reflect.routes import DynamicMethod, MethodDescriptor
+from universe.callable.legacy_family import MethodFamily
 from universe.diagnostic.method_acquisition_error import MethodAcquisitionError
 from universe.selector import Selector
 from universe.collection.list import List
@@ -43,6 +44,12 @@ export primitive abstract base class Behavior is Object {
   ///
   /// @param selector — The selector to bind.
   native >>(_ selector: Selector) -> Option<Object>
+
+  /// Captures an immutable snapshot of this behavior's effective method
+  /// implementation for the exact selector.
+  ///
+  /// Later method publication does not alter the captured family.
+  native frozenFamily(_ selector: Selector) -> MethodFamily
 
   /// Returns all metadata attributes attached to this behavior.
   attributes -> List<Any> = rawAttributes

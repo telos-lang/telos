@@ -203,6 +203,46 @@ fn behavior_extract_as(
     }
 }
 
+/// Captures an immutable exact-selector method-family snapshot.
+///
+/// The snapshot is deliberately represented by the existing `MethodFamilyObject`:
+/// it retains frozen method bindings and therefore never reacquires behavior
+/// after publication changes.
+#[telos_native_macros::primitive(Behavior, "frozenFamily(_)", abi = shape, effects = [reflection])]
+pub fn behavior_frozen_family_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+    let behavior = expect_class(vm, &receiver)?;
+    let spec = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
+        signature: "frozenFamily",
+        expected: 1,
+        found: args.positional_count(),
+    })?;
+    let selector = if let Some(selector) = vm.decode_selector_value(spec) {
+        selector
+    } else if let Some(symbol) = spec.symbol_value() {
+        telos_common::selector::Selector::try_decode_exact(vm.resolve_symbol(symbol)).map_err(|_| RuntimeError::Type {
+            expected: "Selector",
+            found: spec.type_name(),
+        })?
+    } else {
+        return Err(RuntimeError::Type {
+            expected: "Selector",
+            found: spec.type_name(),
+        }
+        .into());
+    };
+    let pattern = telos_common::selector::SelectorPattern::exact(&selector);
+    let pattern_object = crate::heap::SelectorPatternObject::compile(pattern, &mut vm.interner);
+    let pattern_ref = vm.heap.alloc(Object::SelectorPattern(Box::new(pattern_object)));
+    let rooted = vm.stack.len();
+    vm.stack.push(Value::obj(pattern_ref));
+    let result = (|| -> PhResult<Value> {
+        let family = vm.capture_method_family(behavior, pattern_ref, args.caller_authority())?;
+        Ok(Value::obj(vm.heap.alloc(Object::MethodFamily(Box::new(family)))))
+    })();
+    vm.stack.truncate(rooted);
+    Ok(CallOutcome::Returned(result?))
+}
+
 /// Signature: `Class::allocate()` — allocates a bare instance of the receiver class.
 #[telos_native_macros::primitive(
     Class,

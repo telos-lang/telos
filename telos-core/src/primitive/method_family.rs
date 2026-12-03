@@ -102,15 +102,51 @@ pub fn method_family_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -
 /// # Errors
 ///
 /// Propagates the same type and arity errors as [`method_family_method_for`].
-#[telos_native_macros::primitive(MethodFamily, "methodFor(_)", abi = shape)]
+#[telos_native_macros::primitive(MethodFamily, "methodFor(_)", abi = shape, effects = [reflection])]
 pub fn method_family_method_for_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
-    let selector = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
+    let selector_value = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "methodFor",
         expected: 1,
         found: args.positional_count(),
     })?;
-    let value = method_family_method_for_as(vm, &receiver, &[selector], args.caller_authority())?;
-    Ok(CallOutcome::Returned(value))
+    let selector = vm
+        .selector_value_symbol(selector_value)
+        .or_else(|| selector_value.symbol_value())
+        .ok_or_else(|| RuntimeError::Type {
+            expected: "Selector",
+            found: selector_value.type_name(),
+        })?;
+    let family_id = expect_method_family(vm, &receiver)?;
+    let (method, source_behavior) = {
+        let family = vm.heap.method_family(family_id);
+        let method = family
+            .exact_methods
+            .get(&selector)
+            .map(|binding| binding.head())
+            .or_else(|| {
+                family
+                    .rest_candidates
+                    .iter()
+                    .find(|binding| vm.heap.method(binding.head()).signature.selector == selector)
+                    .map(|binding| binding.head())
+            });
+        (method, family.source_behavior)
+    };
+    let Some(method) = method else {
+        return Ok(CallOutcome::Returned(vm.none_value()));
+    };
+    let authority = args.caller_authority();
+    if vm.authorize_method_access_as(method, authority.0, authority.1).is_err() {
+        return Ok(CallOutcome::Returned(vm.none_value()));
+    }
+    let dynamic = crate::primitive::route_reflection::alloc_snapshot_dynamic_method(
+        vm,
+        method,
+        selector,
+        authority,
+        source_behavior,
+    )?;
+    Ok(CallOutcome::Returned(dynamic.wrap_some()?))
 }
 
 fn method_family_method_for_as(

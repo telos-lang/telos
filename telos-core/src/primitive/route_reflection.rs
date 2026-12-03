@@ -180,6 +180,28 @@ fn alloc_dynamic_method(
     )
 }
 
+/// Reifies one captured snapshot binding as an exact `DynamicMethod` handle.
+///
+/// `selector` is the exact selector requested from the family; the declaration
+/// route remains the captured method's source route. The source behavior supplies
+/// the holder bound, so later publication cannot widen or replace this handle.
+pub(crate) fn alloc_snapshot_dynamic_method(
+    vm: &mut VM,
+    method: ObjRef,
+    selector: crate::interner::Symbol,
+    authority: (Option<ClassId>, RuntimeAccessOrigin),
+    source_behavior: ClassId,
+) -> PhResult<Value> {
+    let route = dispatch_route_for_method(vm, method)?;
+    let receiver_type = crate::typing::runtime_conformance::class_behavior_runtime_type(vm, source_behavior);
+    let rooted = vm.stack.len();
+    vm.stack.push(route);
+    let handle = alloc_dynamic_method(vm, method, route, selector, authority, receiver_type);
+    vm.stack.push(handle);
+    vm.stack.truncate(rooted);
+    Ok(handle)
+}
+
 /// Observes a captured logical arm set (canonical order, route head excluded).
 /// The descriptor pack is built once; later queries allocate no handles.
 #[allow(unused)]
