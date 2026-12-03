@@ -1,18 +1,12 @@
 @!documentation("Manual construction of validated typed Cli<T> parsers and command groups.")
 
 from .binding import OptionBinding, ArgumentBinding
-from .cli import Cli, group, versionedGroup
+from .cli import Cli, group(_,_,_), versionedGroup(_,_,_,_)
 from .constraint import CliConstraint
 from .decoder import (
   Decoder,
-  constantDecoder,
-  decode2,
-  decode3,
-  decode4,
-  decode5,
-  decode6,
-  decode7,
-  decode8
+  constantDecoder(_),
+  decode(...),
 )
 from .schema import CliSchema, CommandSpec, OptionSpec, PositionalSpec
 
@@ -75,42 +69,42 @@ class CliBuilder {
     _ a: Decoder<A>,
     _ b: Decoder<B>,
     using combine: (A, B) -> R,
-  ) -> Cli<R> = self.build(decode2(a, b, using: combine))
+  ) -> Cli<R> = self.build(decode(a, b, using: combine))
 
   build3<A, B, C, R>(
     _ a: Decoder<A>,
     _ b: Decoder<B>,
     _ c: Decoder<C>,
     using combine: (A, B, C) -> R,
-  ) -> Cli<R> = self.build(decode3(a, b, c, using: combine))
+  ) -> Cli<R> = self.build(decode(a, b, c, using: combine))
 
   build4<A, B, C, D, R>(
     _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>,
     using combine: (A, B, C, D) -> R,
-  ) -> Cli<R> = self.build(decode4(a, b, c, d, using: combine))
+  ) -> Cli<R> = self.build(decode(a, b, c, d, using: combine))
 
   build5<A, B, C, D, E, R>(
     _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>, _ e: Decoder<E>,
     using combine: (A, B, C, D, E) -> R,
-  ) -> Cli<R> = self.build(decode5(a, b, c, d, e, using: combine))
+  ) -> Cli<R> = self.build(decode(a, b, c, d, e, using: combine))
 
   build6<A, B, C, D, E, F, R>(
     _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>,
     _ d: Decoder<D>, _ e: Decoder<E>, _ f: Decoder<F>,
     using combine: (A, B, C, D, E, F) -> R,
-  ) -> Cli<R> = self.build(decode6(a, b, c, d, e, f, using: combine))
+  ) -> Cli<R> = self.build(decode(a, b, c, d, e, f, using: combine))
 
   build7<A, B, C, D, E, F, G, R>(
     _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>,
     _ d: Decoder<D>, _ e: Decoder<E>, _ f: Decoder<F>, _ g: Decoder<G>,
     using combine: (A, B, C, D, E, F, G) -> R,
-  ) -> Cli<R> = self.build(decode7(a, b, c, d, e, f, g, using: combine))
+  ) -> Cli<R> = self.build(decode(a, b, c, d, e, f, g, using: combine))
 
   build8<A, B, C, D, E, F, G, H, R>(
     _ a: Decoder<A>, _ b: Decoder<B>, _ c: Decoder<C>, _ d: Decoder<D>,
     _ e: Decoder<E>, _ f: Decoder<F>, _ g: Decoder<G>, _ h: Decoder<H>,
     using combine: (A, B, C, D, E, F, G, H) -> R,
-  ) -> Cli<R> = self.build(decode8(a, b, c, d, e, f, g, h, using: combine))
+  ) -> Cli<R> = self.build(decode(a, b, c, d, e, f, g, h, using: combine))
 }
 
 class CliGroupBuilder<T> {

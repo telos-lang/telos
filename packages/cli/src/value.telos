@@ -91,16 +91,37 @@ export fn choiceValue(_ choices: List<String>) -> ValueParser<String> {
 
   ValueParser<String>(metavar, |source| {
     for choice in allowed {
-      if source == choice { return Result::Ok(source) }
+      if source == choice { return Result<String, String>::Ok(source) }
     }
-    Result::Error("expected one of " + allowed.join(", "))
+    Result<String, String>::Error("expected one of " + allowed.join(", "))
   })
 }
 
-export fn stringValue() -> ValueParser<String> = cliValue<String>()
-export fn intValue() -> ValueParser<Int> = cliValue<Int>()
-export fn floatValue() -> ValueParser<Float> = cliValue<Float>()
-export fn boolValue() -> ValueParser<Bool> = cliValue<Bool>()
+export fn stringValue() -> ValueParser<String> = ValueParser<String>("TEXT", |source| { Result::Ok(source) })
+export fn intValue() -> ValueParser<Int> {
+  ValueParser<Int>("INT", |source| {
+    match Int.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.message)
+    }
+  })
+}
+export fn floatValue() -> ValueParser<Float> {
+  ValueParser<Float>("NUMBER", |source| {
+    match Float.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.message)
+    }
+  })
+}
+export fn boolValue() -> ValueParser<Bool> {
+  ValueParser<Bool>("BOOL", |source| {
+    match Bool.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.message)
+    }
+  })
+}
 
 impl CliValue for String {
   Self.parseCli(_ source: String) -> Result<String, String> = Result::Ok(source)
@@ -127,17 +148,6 @@ impl CliValue for Float {
   }
 
   Self.cliValueName -> String = "NUMBER"
-}
-
-impl CliValue for Bool {
-  Self.parseCli(_ source: String) -> Result<Bool, String> {
-    match Bool.parse(source) {
-      Result::Ok(value) => Result::Ok(value)
-      Result::Error(error) => Result::Error(error.message)
-    }
-  }
-
-  Self.cliValueName -> String = "BOOL"
 }
 
 export CliValue

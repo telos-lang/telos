@@ -169,7 +169,7 @@ fn repeatedDecoder<T>(
     for raw in matches.values(key) {
       match parseValue(long, raw, parser) {
         Result::Ok(value) => out.append(value)
-        Result::Error(error) => return Result::Error(error)
+        Result::Error(error) => return Result<List<T>, CliError>::Error(error)
       }
     }
     Result::Ok(out)
@@ -223,7 +223,7 @@ export fn rest<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> Ar
     for raw in matches.values(key) {
       match parseValue(name, raw, parser) {
         Result::Ok(value) => out.append(value)
-        Result::Error(error) => return Result::Error(error)
+        Result::Error(error) => return Result<List<T>, CliError>::Error(error)
       }
     }
     Result::Ok(out)

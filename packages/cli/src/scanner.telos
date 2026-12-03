@@ -63,6 +63,145 @@ fn shortAttachedValue(_ body: String, _ start: Int) -> String {
   attached
 }
 
+fn longOptionValue(
+  _ args: List<String>,
+  _ startingIndex: Int,
+  _ attached: Option<String>,
+  _ optionName: String,
+) -> Result<(value: String, index: Int), CliError> {
+  match attached {
+    Option::Some(value) => Result::Ok((value: value, index: startingIndex))
+    Option::None => {
+      if startingIndex + 1 >= args.size {
+        return Result::Error(CliError::MissingOptionValue(optionName))
+      }
+      Result::Ok((value: args.at(startingIndex + 1), index: startingIndex + 1))
+    }
+  }
+}
+
+fn scanLongOption(
+  _ schema: CliSchema,
+  _ args: List<String>,
+  _ matches: RawMatches,
+  _ startingIndex: Int,
+  _ token: String,
+) -> Result<Int, CliError> {
+  let body = token.byteSlice(2, token.byteCount)
+  let parts = longParts(body)
+  let spec = match schema.option(long: parts.name) {
+    Option::Some(value) => value
+    Option::None => return Result::Error(CliError::UnknownOption(token))
+  }
+
+  let mut index = startingIndex
+  let supplied = match spec.mode {
+    OptionMode::Flag => parts.attached
+    OptionMode::Value => {
+      match longOptionValue(args, index, parts.attached, spec.long) {
+        Result::Ok(value) => {
+          index = value.index
+          Some(value.value)
+        }
+        Result::Error(error) => return Result::Error(error)
+      }
+    }
+  }
+
+  match addOption(matches, spec, supplied) {
+    Result::Ok(_) => ()
+    Result::Error(error) => return Result::Error(error)
+  }
+  Result::Ok(index + 1)
+}
+
+fn scanShortOptions(
+  _ schema: CliSchema,
+  _ args: List<String>,
+  _ matches: RawMatches,
+  _ startingIndex: Int,
+  _ token: String,
+) -> Result<Option<Int>, CliError> {
+  let body = token.byteSlice(1, token.byteCount)
+  let mut offset = 0
+  let mut index = startingIndex
+
+  while offset < body.byteCount {
+    let short = body.byteSlice(offset, offset + 1)
+    if short == "h" {
+      return Result::Ok(None)
+    }
+
+    let spec = match schema.option(short: short) {
+      Option::Some(value) => value
+      Option::None => return Result::Error(CliError::UnknownOption("-" + short))
+    }
+
+    match spec.mode {
+      OptionMode::Flag => {
+        match addOption(matches, spec, None) {
+          Result::Ok(_) => ()
+          Result::Error(error) => return Result::Error(error)
+        }
+        offset = offset + 1
+      }
+      OptionMode::Value => {
+        let next = offset + 1
+        let supplied =
+          if next < body.byteCount {
+            shortAttachedValue(body, next)
+          } else {
+            if index + 1 >= args.size {
+              return Result::Error(CliError::MissingOptionValue(spec.long))
+            }
+            index = index + 1
+            args.at(index)
+          }
+
+        match addOption(matches, spec, Some(supplied)) {
+          Result::Ok(_) => ()
+          Result::Error(error) => return Result::Error(error)
+        }
+        offset = body.byteCount
+      }
+    }
+  }
+
+  Result::Ok(Some(index + 1))
+}
+
+fn scanPositional(
+  _ schema: CliSchema,
+  _ args: List<String>,
+  _ matches: RawMatches,
+  _ startingPositionalIndex: Int,
+  _ startingIndex: Int,
+  _ token: String,
+) -> Result<(positionalIndex: Int, index: Int), CliError> {
+  let positional = match schema.positional(at: startingPositionalIndex) {
+    Option::Some(value) => value
+    Option::None => return Result::Error(CliError::UnexpectedArgument(token))
+  }
+
+  let mut positionalIndex = startingPositionalIndex
+  let mut index = startingIndex
+  match positional.mode {
+    PositionalMode::Rest => {
+      while index < args.size {
+        matches.add(args.at(index), for: positional.key)
+        index = index + 1
+      }
+    }
+    _ => {
+      matches.add(token, for: positional.key)
+      positionalIndex = positionalIndex + 1
+      index = index + 1
+    }
+  }
+
+  Result::Ok((positionalIndex: positionalIndex, index: index))
+}
+
 export fn scan(
   _ schema: CliSchema,
   _ args: List<String>,
@@ -92,103 +231,28 @@ export fn scan(
     }
 
     if optionsEnabled and token.startsWith("--") {
-      let body = token.byteSlice(2, token.byteCount)
-      let parts = longParts(body)
-      let spec = match schema.option(long: parts.name) {
-        Option::Some(value) => value
-        Option::None => return Result::Error(CliError::UnknownOption(token))
-      }
-
-      let supplied = match spec.mode {
-        OptionMode::Flag => parts.attached
-        OptionMode::Value => {
-          match parts.attached {
-            Option::Some(value) => Some(value)
-            Option::None => {
-              if index + 1 >= args.size {
-                return Result::Error(CliError::MissingOptionValue(spec.long))
-              }
-              index = index + 1
-              Some(args.at(index))
-            }
-          }
-        }
-      }
-
-      match addOption(matches, spec, supplied) {
-        Result::Ok(_) => ()
+      match scanLongOption(schema, args, matches, index, token) {
+        Result::Ok(nextIndex) => index = nextIndex
         Result::Error(error) => return Result::Error(error)
       }
-      index = index + 1
       continue
     }
 
     if optionsEnabled and token.startsWith("-") and token != "-" {
-      let body = token.byteSlice(1, token.byteCount)
-      let mut offset = 0
-
-      while offset < body.byteCount {
-        let short = body.byteSlice(offset, offset + 1)
-        if short == "h" {
-          return Result::Ok(ScanResult::Special(SpecialRequest::Help))
-        }
-
-        let spec = match schema.option(short: short) {
-          Option::Some(value) => value
-          Option::None => return Result::Error(CliError::UnknownOption("-" + short))
-        }
-
-        match spec.mode {
-          OptionMode::Flag => {
-            match addOption(matches, spec, None) {
-              Result::Ok(_) => ()
-              Result::Error(error) => return Result::Error(error)
-            }
-            offset = offset + 1
-          }
-          OptionMode::Value => {
-            let next = offset + 1
-            let supplied =
-              if next < body.byteCount {
-                shortAttachedValue(body, next)
-              } else {
-                if index + 1 >= args.size {
-                  return Result::Error(CliError::MissingOptionValue(spec.long))
-                }
-                index = index + 1
-                args.at(index)
-              }
-
-            match addOption(matches, spec, Some(supplied)) {
-              Result::Ok(_) => ()
-              Result::Error(error) => return Result::Error(error)
-            }
-            offset = body.byteCount
-          }
-        }
+      match scanShortOptions(schema, args, matches, index, token) {
+        Result::Ok(Some(nextIndex)) => index = nextIndex
+        Result::Ok(None) => return Result::Ok(ScanResult::Special(SpecialRequest::Help))
+        Result::Error(error) => return Result::Error(error)
       }
-
-      index = index + 1
       continue
     }
 
-    let positional = match schema.positional(at: positionalIndex) {
-      Option::Some(value) => value
-      Option::None => return Result::Error(CliError::UnexpectedArgument(token))
-    }
-
-    match positional.mode {
-      PositionalMode::Rest => {
-        while index < args.size {
-          matches.add(args.at(index), for: positional.key)
-          index = index + 1
-        }
+    match scanPositional(schema, args, matches, positionalIndex, index, token) {
+      Result::Ok(position) => {
+        positionalIndex = position.positionalIndex
+        index = position.index
       }
-      _ => {
-        matches.add(token, for: positional.key)
-        positionalIndex = positionalIndex + 1
-        index = index + 1
-      }
+      Result::Error(error) => return Result::Error(error)
     }
   }
 

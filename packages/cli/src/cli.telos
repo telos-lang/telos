@@ -1,12 +1,12 @@
 @!documentation("Primary typed command-line parser abstraction.")
 
-from .completion import CompletionItem, completionItems
+from .completion import CompletionItem, completionItems(_)
 from .constraint import CliConstraint
 from .decoder import Decoder
 from .error import CliError
-from .help import renderHelp
+from .help import renderHelp(_,_)
 from .schema import CliSchema, CommandSpec, OptionSpec, PositionalSpec
-from .scanner import ScanResult, SpecialRequest, scan()
+from .scanner import ScanResult, SpecialRequest, scan(_,_)
 
 data CliOutcome<T> {
   Value(_ value: T)
