@@ -772,12 +772,6 @@ fn relower_full_universe_telosc_with_capture_policy(
             let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
             eprintln!("provider fixture: rejected call environment {pool}:{row}, callable {:?}", environment.map(|row| &row.callable));
         }
-        #[cfg(test)]
-        if let (Some(image), ExecutableValidationError::UnknownSemanticCallable { pool, recipe }) = (&fixture_image, &error) {
-            eprintln!("provider fixture: rejected type recipe {pool}:{recipe}: {:?}; users: {:?}",
-                image.semantic_pools.get(*pool).and_then(|pool| pool.type_recipes.get(*recipe)),
-                image.prototypes.iter().filter(|prototype| prototype.semantics.0 as usize == *pool).map(|prototype| &prototype.owner).collect::<Vec<_>>());
-        }
         TeloscArtifactError::GeneratedExecutableValidation(error.into())
     })?;
 
@@ -2546,7 +2540,7 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         .expect("capture and admit the generic carrier case through the formal image");
         assert!(canonical.formal_image().sources().is_empty());
         let image = decode_executable(&built.bytes, &limits);
-        let prototype = image.prototypes.iter().find(|prototype| {
+        let (prototype_index, prototype) = image.prototypes.iter().enumerate().find(|(_, prototype)| {
             matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().starts_with("carrierCaseGreater("))
         }).expect("captured carrier case callable");
         assert!(!prototype.case_trait_sites.is_empty());
@@ -2557,6 +2551,25 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
                 .filter(|anchor| matches!(anchor.kind, Anchor::CheckedCall { .. }))
                 .count(),
             2
+        );
+
+        // Use the same hostile cases as package admission, but exercise the
+        // ordinary compiler-captured formal Universe image and its P7 authority.
+        let view = canonical.compiler_image_view().expect("canonical compiler view");
+        crate::artifact::validate::exercise_carrier_case_hostile_matrix(
+            &image,
+            prototype_index,
+            view.formal.snapshot(),
+            |label, corrupt| {
+                let result = crate::artifact::validate::validate_executable_image(
+                    Arc::new(corrupt),
+                    view.linked.as_program(),
+                    view.formal,
+                    view.metadata,
+                    &ExecutableImageLimitsV1::default(),
+                );
+                assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
+            },
         );
 
         let scratch = tempfile::tempdir().expect("artifact scratch directory");
