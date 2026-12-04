@@ -553,10 +553,16 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause)
                 }
             } else if let Some(param_ty) = ctx.resolve_type_parameter(value) {
-                // A kinded static parameter denotes a type-level entity, not
-                // an inhabitant of that entity. Preserve the denotation for
-                // class-side conformance lookup.
-                let classifier = if ctx.current_static_body_owner.is_some() {
+                // Value-classified parameters evaluate to inhabitants of their
+                // classifier. Keep the parameter denotation for reification:
+                // lowering uses it to load the owner-qualified runtime value.
+                let value_classifier = match ctx.store.get(param_ty) {
+                    TypeData::Parameter(parameter) => ctx.store.type_parameter(*parameter).value_classifier,
+                    _ => None,
+                };
+                let classifier = if let Some(classifier) = value_classifier {
+                    classifier
+                } else if ctx.current_static_body_owner.is_some() {
                     ctx.store.type_form(ctx.store.kind_of(param_ty))
                 } else {
                     param_ty

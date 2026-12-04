@@ -210,6 +210,60 @@ fn native_checked_call_transfer_preserves_case_ordering_through_exact_generic_ca
     assert_eq!(context_bindings[0], context_bindings[1], "both calls pass the same local context binding");
 }
 
+fn assert_immutable_case_call_results(body: &str, operation_text: &str) {
+    let source = SOURCE.replace(
+        "Pair::Paired(left, right) => project(left, on: context) > project(right, on: context)",
+        &format!("Pair::Paired(left, right) => {{\n                {body}\n            }}"),
+    );
+    let case = analyze_adt(&source);
+    case.assert_no_diagnostics();
+    let compare = comparison_analysis(&case, operation_text);
+    let dispatch = unique_expression(&case, compare, operation_text)
+        .case_trait_dispatch
+        .as_ref()
+        .expect("case-local ordering authority");
+    for text in ["project(left, on: context)", "project(right, on: context)"] {
+        let call = unique_expression(&case, compare, text);
+        let transfer = call.checked_case_call_transfer.as_ref().expect("exact producer transfer");
+        assert_eq!(transfer.target, project_target(&case));
+        assert_eq!(transfer.match_expression, dispatch.match_expression);
+        assert_eq!(transfer.arm_index, dispatch.arm_index);
+        assert_eq!(transfer.variant, dispatch.variant);
+        assert_eq!(transfer.constructor_parameter, dispatch.constructor_parameter);
+    }
+}
+
+#[test]
+fn one_immutable_case_call_result_retains_its_exact_producer_and_case_subject() {
+    assert_immutable_case_call_results(
+        "let first = project(left, on: context)\n                first > project(right, on: context)",
+        "first > project(right, on: context)",
+    );
+}
+
+#[test]
+fn two_immutable_case_call_results_retain_their_exact_producers_and_case_subject() {
+    assert_immutable_case_call_results(
+        "let first = project(left, on: context)\n                let second = project(right, on: context)\n                first > second",
+        "first > second",
+    );
+}
+
+#[test]
+fn overwritten_mutable_case_call_result_has_no_case_trait_authority() {
+    let source = SOURCE.replace(
+        "Pair::Paired(left, right) => project(left, on: context) > project(right, on: context)",
+        "Pair::Paired(left, right) => {\n                let mut first = project(left, on: context)\n                first = project(right, on: context)\n                first > project(right, on: context)\n            }",
+    );
+    let case = analyze_adt(&source);
+    let operation_text = "first > project(right, on: context)";
+    let compare = comparison_analysis(&case, operation_text);
+    assert!(
+        unique_expression(&case, compare, operation_text).case_trait_dispatch.is_none(),
+        "an overwritten mutable result must not acquire case-trait authority"
+    );
+}
+
 #[test]
 fn native_checked_call_transfer_fails_closed_for_rest_formal() {
     let case = analyze_adt(REST_SOURCE);

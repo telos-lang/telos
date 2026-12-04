@@ -4,7 +4,7 @@ from hypothesis.property.property import Property
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
 from testkit import test, TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
-from testkit.assertions import expect(_), expectEqual(_, _)
+from testkit.assertions import expect(_, message), expectEqual(_, _)
 from .foundation import EntityId, ProductKey, WarehouseKey, Piece, Quantity
 from .inventory import StockBalance
 from .fiscal import Rate, Rounding
@@ -37,6 +37,48 @@ fn roundTrip(_ units: Int) -> Bool {
   }
 }
 
+fn requireGeneratedSuccess(_ result: PropertyResult<Int>) -> Unit {
+  match result {
+    Passed(statistics) => {
+      expectEqual(statistics.validExamples, 100)
+      expectEqual(statistics.discardedExamples, 0)
+    }
+    Falsified(value, failure, _, _) =>
+      expect(false, message: "property falsified for " + value.toString + ": " + failure.message)
+    Flaky(value, _, _) =>
+      expect(false, message: "property replay was unstable for " + value.toString)
+    GaveUp(reason, _, _) => expect(false, message: "property gave up: " + reason)
+    Errored(reason, _) => expect(false, message: "property execution error: " + reason)
+  }
+}
+
+@test
+fn stockRoundTripBoundaries() -> Unit {
+  expectEqual(roundTrip(0), true)
+  expectEqual(roundTrip(1), true)
+  expectEqual(roundTrip(1000000), true)
+}
+
+@test
+fn signedFiscalRoundingBoundaries() -> Unit {
+  let rate = Rate.basisPoints(1750)
+  expectEqual(rate.apply(20, rounding: Rounding::HalfEven), 4)
+  expectEqual(rate.apply(-20, rounding: Rounding::HalfEven), -4)
+  expectEqual(rate.apply(60, rounding: Rounding::HalfEven), 10)
+  expectEqual(rate.apply(-60, rounding: Rounding::HalfEven), -10)
+}
+
+@test
+fn generatedIntegerExecution() -> Unit {
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    property: |value: Int| { true },
+    identity: #executionProbe,
+  )
+  let settings = Settings.with(maxExamples: 100, maxDiscards: 0, maxShrinkEvaluations: 500, maxAcceptedShrinks: 100)
+  requireGeneratedSuccess(Property.checkInContext(specification: spec, settings: settings, context: deterministicContext("execution-probe")))
+}
+
 @test
 fn generatedStockRoundTrips() -> Unit {
   let spec = PropertySpec<Int, IntStrategy>(
@@ -45,10 +87,7 @@ fn generatedStockRoundTrips() -> Unit {
     identity: #stockRoundTrip,
   )
   let settings = Settings.with(maxExamples: 100, maxDiscards: 0, maxShrinkEvaluations: 500, maxAcceptedShrinks: 100)
-  match Property.checkInContext(specification: spec, settings: settings, context: deterministicContext("stock")) {
-    Passed(statistics) => expectEqual(statistics.validExamples, 100)
-    _ => expect(false)
-  }
+  requireGeneratedSuccess(Property.checkInContext(specification: spec, settings: settings, context: deterministicContext("stock")))
 }
 
 @test
@@ -62,8 +101,5 @@ fn generatedSignedFiscalRounding() -> Unit {
     identity: #signedRounding,
   )
   let settings = Settings.with(maxExamples: 100, maxDiscards: 0, maxShrinkEvaluations: 500, maxAcceptedShrinks: 100)
-  match Property.checkInContext(specification: spec, settings: settings, context: deterministicContext("rounding")) {
-    Passed(statistics) => expectEqual(statistics.validExamples, 100)
-    _ => expect(false)
-  }
+  requireGeneratedSuccess(Property.checkInContext(specification: spec, settings: settings, context: deterministicContext("rounding")))
 }

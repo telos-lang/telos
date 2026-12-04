@@ -152,6 +152,27 @@ fn value_binding_is_not_dynamic_and_survives_nested_type_application() {
 }
 
 #[test]
+fn value_classified_parameter_is_checked_as_its_classifier_in_module_call() {
+    let fixture = Fixture::new(
+        r#"
+const data PermissionKind { Read, Write }
+fn permits(_ permission: PermissionKind) -> Bool { true }
+data Permission<P: PermissionKind>()
+impl<P: PermissionKind> Permission<P> {
+  Self.issue() -> Bool { permits(P) }
+}
+"#,
+    );
+    let issue = fixture.callable("Permission", "issue", DispatchSide::Class);
+    let parameter = fixture.expression(issue, "P");
+    assert_eq!(parameter.knowledge.ty(), Some(fixture.ty("PermissionKind")));
+    let call = fixture.expression(issue, "permits(P)");
+    assert!(matches!(call.status, AnalysisStatus::Ready), "call status: {:?}", call.status);
+    assert!(call.callable.as_ref().is_some_and(|target| target.is_module_function()));
+    fixture.assert_no_error_diagnostics();
+}
+
+#[test]
 fn direct_generic_receiver_specializes_member_contract() {
     let fixture = Fixture::new(
         r#"

@@ -75,9 +75,19 @@ fn remap_trait_invocation(spec: &mut crate::modules::semantic_lowering::TraitInv
     }
 }
 
+fn remap_trait_requirement_invocation(
+    spec: &mut crate::modules::semantic_lowering::TraitRequirementInvocationSpec,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    if let Some(recipe) = &mut spec.call_environment_recipe {
+        remap_call_environment_recipe(recipe, pool_id);
+    }
+}
+
 fn remap_for_requirement(requirement: &mut crate::modules::semantic_lowering::ForIterationRequirementSpec, pool_id: crate::typing::MetadataPoolId) {
-    if let crate::modules::semantic_lowering::ForIterationRequirementSpec::Selected(spec) = requirement {
-        remap_trait_invocation(spec, pool_id);
+    match requirement {
+        crate::modules::semantic_lowering::ForIterationRequirementSpec::Selected(spec) => remap_trait_invocation(spec, pool_id),
+        crate::modules::semantic_lowering::ForIterationRequirementSpec::Requirement(spec) => remap_trait_requirement_invocation(spec, pool_id),
     }
 }
 
@@ -448,6 +458,12 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     for spec in lowering.trait_invocations.values_mut() {
         remap_trait_invocation(spec, pool_id);
     }
+    for spec in lowering.trait_requirement_invocations.values_mut() {
+        remap_trait_requirement_invocation(spec, pool_id);
+    }
+    for spec in lowering.case_trait_invocations.values_mut() {
+        remap_trait_requirement_invocation(&mut spec.invocation, pool_id);
+    }
     for spec in lowering.callable_references.values_mut() {
         remap_callable_reference_data_recipes(spec, pool_id);
         match spec {
@@ -455,12 +471,14 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
                 conditional_members,
                 trait_invocation,
                 pattern_trait_invocations,
+                pattern_assumed_invocations,
                 ..
             }
             | crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeUnboundFamily {
                 conditional_members,
                 trait_invocation,
                 pattern_trait_invocations,
+                pattern_assumed_invocations,
                 ..
             } => {
                 for member in conditional_members.iter_mut() {
@@ -474,6 +492,12 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
                 for (_, invocation) in pattern_trait_invocations.iter_mut() {
                     remap_trait_invocation(invocation, pool_id);
                 }
+                for (_, invocation) in pattern_assumed_invocations.iter_mut() {
+                    remap_trait_requirement_invocation(invocation, pool_id);
+                }
+            }
+            crate::modules::semantic_lowering::CallableReferenceLoweringSpec::MakeAssumedFamily { invocation } => {
+                remap_trait_requirement_invocation(invocation, pool_id);
             }
             _ => {}
         }
@@ -1869,6 +1893,47 @@ mod tests {
             source_only,
             "source-only exact metadata must never alias a P7 node by numeric index"
         );
+    }
+
+    #[test]
+    fn trait_requirement_call_environment_uses_the_installed_module_pool() {
+        use crate::modules::semantic_lowering::{LoweringSite, LoweringSiteKind, ModuleLoweringSemantics, TraitRequirementInvocationSpec};
+        use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+        use telos_common::{range::SourceRange, selector::Selector};
+        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
+        use telos_semantic::traits::TraitRequirementId;
+        use telos_type_meta::{StableTypeParameterOwnerRef, StableTypeParameterRef, type_node::TypeNodeId};
+
+        let module = telos_modules::ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "Strategy".into());
+        let selector = Selector::try_decode_exact("draw(drawData)").expect("selector");
+        let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+        let stable_callable = telos_semantic::metadata::stable_identity::to_stable_callable(&callable);
+        let parameter = StableTypeParameterRef { owner: StableTypeParameterOwnerRef::Callable(stable_callable.clone()), index: 0 };
+        let site = LoweringSite::new(
+            telos_modules::SourceId("test".into()),
+            SourceRange { start: 0, end: 1 },
+            LoweringSiteKind::TraitRequirementInvoke,
+        );
+        let mut lowering = ModuleLoweringSemantics::new(module);
+        lowering.trait_requirement_invocations.insert(site.clone(), TraitRequirementInvocationSpec {
+            requirement: TraitRequirementId { owner, selector, side: DispatchSide::Instance },
+            requirement_slot: 0,
+            call_environment_recipe: Some(Arc::new(RuntimeCallEnvironmentRecipe {
+                callable: stable_callable,
+                bindings: Box::new([(parameter, RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(0), node: TypeNodeId(204),
+                }))]),
+                conformance_slots: Box::new([]),
+            })),
+        });
+
+        remap_lowering_metadata_pool(&mut lowering, MetadataPoolId(3));
+
+        let recipe = lowering.trait_requirement_invocations[&site].call_environment_recipe.as_ref().expect("recipe");
+        assert_eq!(recipe.bindings[0].1, RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+            pool: MetadataPoolId(3), node: TypeNodeId(204),
+        }));
     }
 
     #[test]
