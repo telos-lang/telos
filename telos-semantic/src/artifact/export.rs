@@ -9501,15 +9501,30 @@ class Compare {
         world.validate(&limits).unwrap();
         let owner = world.callable_analyses.iter().position(|analysis| !analysis.checked_case_calls.0.is_empty())
             .expect("carrier fixture exports checked-call evidence");
-        for mutation in 0..5 {
+        for mutation in 0..9 {
             let mut hostile = world.clone();
-            let transfer = &mut hostile.callable_analyses[owner].checked_case_calls.0[0];
+            let analysis = &mut hostile.callable_analyses[owner];
+            let transfer = &mut analysis.checked_case_calls.0[0];
             match mutation {
                 0 => transfer.target.selector = "wrong(_)".into(),
                 1 => transfer.binder.0 = u32::MAX,
                 2 => transfer.constructor_parameter.0 = u32::MAX,
                 3 => transfer.arguments[1].formal_index = transfer.arguments[0].formal_index,
                 4 => transfer.carrier_argument_index = u32::MAX,
+                5 => transfer.arguments[1].expression = transfer.arguments[0].expression,
+                6 => transfer.arm_index = transfer.arm_index.wrapping_add(1),
+                7 => transfer.match_expression = u32::MAX,
+                8 => {
+                    // Keep the exact target, binder, case certificate and
+                    // specialization. Substitute the independently typed
+                    // context's result knowledge for the checked call's
+                    // case-relative return: the persisted relation must fail.
+                    let call = transfer.expression as usize;
+                    let context = transfer.arguments[1].expression as usize;
+                    let wrong_result = analysis.expressions[context].knowledge.clone();
+                    assert_ne!(analysis.expressions[call].knowledge, wrong_result);
+                    analysis.expressions[call].knowledge = wrong_result;
+                }
                 _ => unreachable!(),
             }
             assert!(hostile.validate(&limits).is_err(), "hostile V51 transfer mutation {mutation} must be rejected");
