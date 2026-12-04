@@ -451,6 +451,58 @@ let result = box.render("!")
     assert_eq!(named(&vm, module, "result").to_string(&vm), "user!");
 }
 
+/// The call contributes U, while receiver specialization contributes the
+/// conditional impl's T. Both distinct witness slots must be usable at entry.
+#[test]
+fn projected_method_activation_completes_receiver_and_method_evidence() {
+    let source = r#"
+trait Printable {
+  print -> String
+}
+
+class LeftItem {
+  init Self() {}
+}
+
+class RightItem {
+  init Self() {}
+}
+
+impl Printable for LeftItem {
+  print -> String { "left" }
+}
+
+impl Printable for RightItem {
+  print -> String { "right" }
+}
+
+data Box<T>(_ value: T)
+
+impl<T> Box<T> where T |= Printable {
+  render<U>(_ other: U) -> String where U |= Printable {
+    self.value.print + ":" + other.print
+  }
+}
+
+let box = Box(LeftItem())
+let result = box.render(RightItem())
+let reverse = Box(RightItem()).render(LeftItem())
+let repeated = box.render(RightItem())
+"#;
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(std::sync::Arc::from(source)),
+    ).expect("conditional generic method lowering");
+    let lowering = &program.modules[&program.entry].lowering;
+    assert!(!lowering.conditional_invocations.is_empty(), "fixture must exercise conditional dispatch");
+    assert!(!lowering.trait_requirement_invocations.is_empty(), "fixture must execute checked witness slots");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("projected call and receiver evidence must compose before activation");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(named(&vm, module, "result").to_string(&vm), "left:right");
+    assert_eq!(named(&vm, module, "reverse").to_string(&vm), "right:left");
+    assert_eq!(named(&vm, module, "repeated").to_string(&vm), "left:right");
+}
+
 #[test]
 fn p4_conditional_bound_family_preserves_captured_conformance_environment() {
     let source = r#"
