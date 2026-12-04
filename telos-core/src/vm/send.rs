@@ -5019,6 +5019,75 @@ mod tests {
     }
 
     #[test]
+    fn escaped_assumed_family_does_not_forward_acquiring_receiver_self() {
+        let source = r#"
+trait Tagged {
+    tag(_ value: Int) -> Int
+}
+class First {
+    init Self() {}
+}
+impl Tagged for First {
+    tag(_ value: Int) -> Int { value + 10 }
+}
+class Second {
+    init Self() {}
+}
+impl Tagged for Second {
+    tag(_ value: Int) -> Int { value + 20 }
+}
+class Capture {
+    init Self() {}
+    make<T>(_ value: T) -> Dynamic where T |= Tagged { &value.tag(_) }
+}
+let capture = Capture()
+let first = First()
+let second = Second()
+let firstFamily = capture.make(first)
+let secondFamily = capture.make(second)
+"#;
+        let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(
+            crate::modules::compile::EntrySelection::Inline(Arc::from(source)),
+        ).expect("escaped assumed Family fixture compiles");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("escaped assumed Families survive acquisition frames");
+        let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+        let get = |vm: &VM, name: &str| {
+            let symbol = vm.interner.find(name).expect("fixture symbol");
+            vm.heap.module(module).get(symbol).expect("fixture binding")
+        };
+        let capture = get(&vm, "capture");
+        let capture_type = crate::typing::runtime_conformance::value_receiver_runtime_type(&mut vm, capture);
+        let first = get(&vm, "firstFamily");
+        let second = get(&vm, "secondFamily");
+        for (family, receiver_name) in [(first, "first"), (second, "second")] {
+            let receiver = get(&vm, receiver_name);
+            let receiver_type = crate::typing::runtime_conformance::value_receiver_runtime_type(&mut vm, receiver);
+            let Object::Family(object) = vm.heap.get(family.as_obj().unwrap()) else { panic!("assumed Family object") };
+            assert_eq!(object.receiver, receiver);
+            let Some(crate::heap::TraitFamilyDispatch::Assumed {
+                slot, caller_type_environment, caller_conformance_environment, ..
+            }) = object.trait_dispatch.as_deref() else { panic!("fixture must use assumed dispatch") };
+            let caller = vm.runtime_type_environments.get(*caller_type_environment).expect("retained caller bindings");
+            let caller_self = caller.self_type.expect("acquisition must retain a receiver-relative Self");
+            assert!(!caller.bindings.is_empty(), "generic evidence survives the acquisition");
+            assert!(crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, caller_self, capture_type));
+            assert!(!crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, caller_self, receiver_type));
+            let witness = vm.runtime_conformance_environments.slot(*caller_conformance_environment, *slot).expect("retained witness");
+            assert_eq!(witness.type_environment, crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                "fixture must exercise the empty-witness caller-binding fallback");
+        }
+        // Dynamic activation supplies no projected call environment; the
+        // witness's intentionally empty type lane must not inherit Capture's
+        // Self when the bound First/Second receiver is specialized.
+        vm.force_gc();
+        let call = vm.get_or_intern("call(_)");
+        for (family, expected) in [(first, 11), (second, 21), (first, 11)] {
+            assert_eq!(vm.send_dynamic(family, call, &[Value::int(1)]).expect("escaped assumed Family activates"), Value::int(expected));
+        }
+    }
+
+    #[test]
     fn trait_derived_exact_family_observes_live_detached_conformance_replacement() {
         let source = r#"
 trait Tagged {
