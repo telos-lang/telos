@@ -2415,20 +2415,12 @@ impl VM {
         let (type_environment, method_conf_env) = if let Some(recipe) = spec.call_environment_recipe.as_deref() {
             self.compose_trait_requirement_environments_in_world(&slot_entry, binding.head(), recipe, conformance_environment, &dispatch_world)?
         } else {
-            let type_environment = if slot_entry.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
-                slot_entry.type_environment
-            } else {
-                self.frames
-                    .last()
-                    .map(|frame| frame.type_environment)
-                    .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY)
-            };
-            let method_conf_env = if slot_entry.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
-                slot_entry.conformance_environment
-            } else {
-                conformance_environment
-            };
-            (type_environment, method_conf_env)
+            // A materialized witness slot owns the invocation environments of
+            // that witness. EMPTY is a complete statement that the witness has
+            // no local type/evidence payload; it is not a request to inherit
+            // the enclosing frame. In particular, caller Self is activation-
+            // relative and must never leak into a different witness receiver.
+            (slot_entry.type_environment, slot_entry.conformance_environment)
         };
         self.call_world_binding_with_selector_as_and_environments(
             &receiver,

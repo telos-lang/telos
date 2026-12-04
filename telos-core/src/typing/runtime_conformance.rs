@@ -557,16 +557,24 @@ pub(crate) fn specialize_callable_ref_environment(
                 }
             }
 
-            // If `recv_ty` is an unsaturated generic class object (e.g. `Box.make`),
-            // keep `self_type` unset unless concrete so `Self` isn't falsely grounded.
-            let next_self = match recv_id {
-                Some(id) if adapter.store.contains_any_type_parameter(id) => None,
-                Some(id)
-                    if matches!(adapter.store.get(id), TypeData::Nominal { declaration } | TypeData::ClassObject { declaration }
-                        if adapter.store.find_type_parameter_id(&TypeParameterOwner::Declaration(declaration.clone()), 0).is_some()) =>
-                {
-                    None
+            // Self belongs to the current activation receiver. A receiver
+            // that still contains parameters, or a bare nominal/class-object
+            // form for a generic declaration, is not an exact applied receiver
+            // and therefore cannot ground Self. Use declaration metadata as
+            // the authority for genericity rather than temporary TypeStore
+            // parameter interning, which is representation-local.
+            let receiver_is_unsaturated_generic = recv_id.is_some_and(|id| match adapter.store.get(id) {
+                TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => {
+                    let signature = snapshot_opt
+                        .as_ref()
+                        .and_then(|snapshot| snapshot.declarations.generic_signature(declaration))
+                        .or_else(|| metadata_view.as_ref().and_then(|view| view.declarations.generic_signature(declaration)));
+                    signature.is_some_and(|signature| !signature.parameters.is_empty())
                 }
+                _ => false,
+            });
+            let next_self = match recv_id {
+                Some(id) if adapter.store.contains_any_type_parameter(id) || receiver_is_unsaturated_generic => None,
                 _ => Some(recv_ty),
             };
             if let Some(view) = metadata_view {
