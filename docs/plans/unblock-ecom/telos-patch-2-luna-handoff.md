@@ -9,6 +9,23 @@ plan: telos-patch-2-luna-implementation-plan.md
 
 # Patch 2 handoff
 
+## Current continuation — post-V51 source changes, 2026-12-04
+
+This continuation starts from `6075003d5986f7a4a6f0f584f4fb4bc6cd71604b`.
+The working tree adds checked-call case-local and variant anchors to
+executable artifacts, composes runtime conformance environments during
+activation, and changes production capture to preserve case-bearing callables
+for shared validation. `git diff --check` passed. No compiler, formatter,
+artifact build, focused test, or Ecom query ran for this delivery.
+
+The capture change is ahead of the gate order recorded below: package and
+formal admission parity, the hostile-artifact matrix, and source-denied
+execution remain unverified. Patch 3 runtime composition also remains
+unverified. Treat this commit as an implementation handoff, not gate
+acceptance. Run the listed focused gates before relying on case-bearing
+production artifacts; if a required gate fails, keep capture fail-closed and
+resolve the failure before accepting the change.
+
 ## Current continuation — static GitHub implementation, 2026-12-04
 
 **This section supersedes conflicting status, schema and next-action statements

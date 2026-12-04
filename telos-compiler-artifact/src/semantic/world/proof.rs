@@ -813,7 +813,7 @@ fn derive_case_trait_slot(
     parameter: ArtifactTypeParameterId,
     trait_declaration: &StableDeclarationRef,
     requirement: &CallableRequirementIdentityV1,
-) -> Result<u16, ArtifactError> {
+) -> Result<Option<u16>, ArtifactError> {
     use crate::semantic::type_store::TypeV1;
 
     let parameter_type_index = proof_world
@@ -841,7 +841,14 @@ fn derive_case_trait_slot(
         .and_then(|constructor| constructor.generic_signature.as_ref())
         .ok_or_else(|| invalid("case-trait variant has no constructor generic signature"))?;
 
-    let keys = portable_generic_evidence_layout(owner_signature.into_iter().chain(std::iter::once(constructor_signature)), proof_world.trait_surfaces);
+    let keys = match portable_generic_evidence_layout(
+        owner_signature.into_iter().chain(std::iter::once(constructor_signature)),
+        proof_world.trait_surfaces,
+        Some(proof_world.structural),
+    )? {
+        Some(keys) => keys,
+        None => return Ok(None),
+    };
     keys.iter()
         .position(|(subject, trait_ref, slot_requirement)| {
             matches!(subject, crate::semantic::aggregates::TypeTermV1::Canonical { ty } if *ty == parameter_type)
@@ -850,7 +857,7 @@ fn derive_case_trait_slot(
                 && slot_requirement == requirement
         })
         .ok_or_else(|| invalid("case-trait requirement is absent from the portable evidence layout"))
-        .and_then(|slot| u16::try_from(slot).map_err(|_| invalid("case-trait evidence slot exceeds u16 capacity")))
+        .and_then(|slot| u16::try_from(slot).map(Some).map_err(|_| invalid("case-trait evidence slot exceeds u16 capacity")))
 }
 
 type PortableEvidenceKey = (
@@ -862,7 +869,8 @@ type PortableEvidenceKey = (
 fn portable_generic_evidence_layout<'a>(
     signatures: impl IntoIterator<Item = &'a GenericSignatureV1>,
     surfaces: Option<&[TraitSurfaceRecordV1]>,
-) -> Vec<PortableEvidenceKey> {
+    structural: Option<StructuralValidationAuthority<'_>>,
+) -> Result<Option<Vec<PortableEvidenceKey>>, ArtifactError> {
     use crate::semantic::aggregates::GenericConstraintV1;
 
     let mut keys = Vec::new();
@@ -873,6 +881,12 @@ fn portable_generic_evidence_layout<'a>(
             };
             let surface_index = surfaces.and_then(|surfaces| surfaces.binary_search_by(|surface| surface.declaration.cmp(&trait_ref.declaration)).ok());
             let Some(surface_index) = surface_index else {
+                if structural.is_some_and(|authority| authority.is_upstream(&trait_ref.declaration)) {
+                    // An upstream trait surface is not published in a package's
+                    // local world; defer slot-index derivation to composed import
+                    // and executable admission where prefix surfaces are loaded.
+                    return Ok(None);
+                }
                 continue;
             };
             let surface = &surfaces.expect("surface index came from this table")[surface_index];
@@ -884,7 +898,7 @@ fn portable_generic_evidence_layout<'a>(
             }
         }
     }
-    keys
+    Ok(Some(keys))
 }
 
 /// Exposes the validator's layout construction to cross-crate parity tests.
@@ -893,7 +907,9 @@ pub fn case_evidence_layout_for_test<'a>(
     signatures: impl IntoIterator<Item = &'a GenericSignatureV1>,
     surfaces: &[TraitSurfaceRecordV1],
 ) -> Vec<(crate::semantic::aggregates::TypeTermV1, crate::semantic::aggregates::TraitRefV1, CallableRequirementIdentityV1)> {
-    portable_generic_evidence_layout(signatures, Some(surfaces))
+    portable_generic_evidence_layout(signatures, Some(surfaces), None)
+        .expect("local test surfaces")
+        .unwrap_or_default()
 }
 
 fn validate_case_trait_dispatch(
@@ -960,8 +976,13 @@ fn validate_case_trait_dispatch(
         .structural
         .variant_contracts()
         .iter()
-        .find(|variant| variant.variant == certificate.variant)
-        .ok_or_else(|| invalid("case-trait variant is absent from structural authority"))?;
+        .find(|variant| variant.variant == certificate.variant);
+    let Some(variant_contract) = variant_contract else {
+        if proof_world.structural.is_upstream(&certificate.variant.owner) {
+            return Ok(());
+        }
+        return Err(invalid("case-trait variant is absent from structural authority"));
+    };
     let constructor_signature = variant_contract
         .constructor
         .as_ref()
@@ -988,11 +1009,19 @@ fn validate_case_trait_dispatch(
     let surfaces = proof_world
         .trait_surfaces
         .ok_or_else(|| invalid("case-trait validation has no trait surfaces"))?;
-    let surface = surfaces
+    let Some(surface) = surfaces
         .binary_search_by(|surface| surface.declaration.cmp(&certificate.trait_declaration))
         .ok()
         .map(|index| &surfaces[index])
-        .ok_or_else(|| invalid("case-trait declaration has no portable trait surface"))?;
+    else {
+        // A package may open a case constrained by an upstream trait (such as
+        // Universe's Eq or PartialOrd). Composed semantic import and executable
+        // admission verify the surface and evidence slot against the prefix.
+        if proof_world.structural.is_upstream(&certificate.trait_declaration) {
+            return Ok(());
+        }
+        return Err(invalid("case-trait declaration has no portable trait surface"));
+    };
     if !trait_surface_reaches_owner(surface, &certificate.requirement.owner) {
         return Err(invalid("case-trait requirement is not reachable through its selected trait surface"));
     }
@@ -1003,14 +1032,14 @@ fn validate_case_trait_dispatch(
         .get(certificate.expression as usize)
         .ok_or_else(|| invalid("case-trait operation expression is absent"))?;
     validate_case_trait_requirement_profile(&proof_world, certificate, member, operation)?;
-    let expected_slot = derive_case_trait_slot(
+    if let Some(expected_slot) = derive_case_trait_slot(
         &proof_world,
         &certificate.variant,
         certificate.constructor_parameter,
         &certificate.trait_declaration,
         &certificate.requirement,
-    )?;
-    if certificate.slot != expected_slot {
+    )? && certificate.slot != expected_slot
+    {
         return Err(invalid("case-trait evidence slot disagrees with the portable generic evidence layout"));
     }
     Ok(())
@@ -1075,19 +1104,24 @@ fn validate_proof_graph_entries(check: &mut ProofValidator<'_>, graph: ProofGrap
                 check.variant(variant)?;
                 let parameter = check.parameter(*parameter)?;
                 if let Some(parameter) = parameter {
-                    let constructor_owns_parameter = world
+                    let local_variant = world
                         .structural
                         .variant_contracts()
                         .iter()
-                        .find(|row| &row.variant == variant)
-                        .and_then(|row| row.constructor.as_ref())
-                        .and_then(|constructor| constructor.generic_signature.as_ref())
-                        .is_some_and(|signature| {
-                            signature.parameters.contains(match &rigid.origin {
-                                CallableRigidOriginV1::VariantParameter { parameter, .. } => parameter,
-                                _ => unreachable!(),
-                            })
-                        });
+                        .find(|row| &row.variant == variant);
+                    let constructor_owns_parameter = match local_variant {
+                        Some(row) => row
+                            .constructor
+                            .as_ref()
+                            .and_then(|constructor| constructor.generic_signature.as_ref())
+                            .is_some_and(|signature| {
+                                signature.parameters.contains(match &rigid.origin {
+                                    CallableRigidOriginV1::VariantParameter { parameter, .. } => parameter,
+                                    _ => unreachable!(),
+                                })
+                            }),
+                        None => world.structural.is_upstream(&variant.owner),
+                    };
                     if parameter.kind != rigid.kind || !constructor_owns_parameter {
                         return Err(invalid("callable proof rigid origin is not a parameter of its variant constructor"));
                     }

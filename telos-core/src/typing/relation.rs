@@ -1208,7 +1208,7 @@ impl<'a> RuntimeTypes<'a> {
         registry.runtime_module_identity(module).cloned().or_else(|| from_stable_module(module).ok())
     }
 
-    fn declaration_identity(registry: &RuntimeTypingRegistry, declaration: &StableDeclarationRef) -> Option<DeclarationId> {
+    pub(crate) fn declaration_identity(registry: &RuntimeTypingRegistry, declaration: &StableDeclarationRef) -> Option<DeclarationId> {
         let [name] = declaration.path.as_ref() else { return None };
         let module = Self::module_identity(registry, &declaration.module)?;
         Some(DeclarationId::new(module, name.clone()))
@@ -1282,12 +1282,19 @@ impl<'a> RuntimeTypes<'a> {
         Some(telos_semantic::traits::AssociatedTypeRequirementId::new(owner, req.index))
     }
 
-    pub(crate) fn parameter_owner(&self, owner: &StableTypeParameterOwnerRef) -> Option<TypeParameterOwner> {
+    pub(crate) fn parameter_owner_identity(registry: &RuntimeTypingRegistry, owner: &StableTypeParameterOwnerRef) -> Option<TypeParameterOwner> {
         match owner {
-            StableTypeParameterOwnerRef::Declaration(declaration) => self.declaration(declaration).map(TypeParameterOwner::Declaration),
-            StableTypeParameterOwnerRef::Callable(callable) => self.callable(callable).map(TypeParameterOwner::Callable),
-            StableTypeParameterOwnerRef::Impl(implementation) => self.impl_id(implementation).map(TypeParameterOwner::Impl),
+            StableTypeParameterOwnerRef::Declaration(declaration) => Self::declaration_identity(registry, declaration).map(TypeParameterOwner::Declaration),
+            StableTypeParameterOwnerRef::Callable(callable) => Self::callable_identity(registry, callable).map(TypeParameterOwner::Callable),
+            StableTypeParameterOwnerRef::Impl(implementation) => {
+                let module = Self::module_identity(registry, &implementation.module)?;
+                Some(TypeParameterOwner::Impl(ImplId::new(module, ImplLocalId(implementation.local_id))))
+            }
         }
+    }
+
+    pub(crate) fn parameter_owner(&self, owner: &StableTypeParameterOwnerRef) -> Option<TypeParameterOwner> {
+        Self::parameter_owner_identity(self.registry, owner)
     }
 
     fn variance(variance: VarianceRef) -> Variance {
@@ -1330,7 +1337,26 @@ impl<'a> RuntimeTypes<'a> {
         declaration: &StableDeclarationRef,
         snapshot: Option<&telos_semantic::SemanticSnapshot>,
     ) -> Option<()> {
-        let metadata = self.registry.lookup_declaration_metadata(declaration)?;
+        let Some(metadata) = self.registry.lookup_declaration_metadata(declaration) else {
+            if let Some(snapshot) = snapshot
+                && let Some(owner) = self.declaration(declaration)
+                && let Some(surface) = snapshot.trait_surfaces.get(&owner)
+            {
+                if let Some(signature) = surface.generic_signature.as_ref() {
+                    for &id in signature.parameters.iter() {
+                        let data = self.store.try_type_parameter(id)?;
+                        let param_ref = telos_type_meta::StableTypeParameterRef {
+                            owner: telos_type_meta::StableTypeParameterOwnerRef::Declaration(declaration.clone()),
+                            index: data.index,
+                        };
+                        self.parameter_memo.insert(param_ref.clone(), id);
+                        self.reverse_parameters.insert(id, param_ref);
+                    }
+                }
+                return Some(());
+            }
+            return None;
+        };
         let loaded = self.registry.get_pool(metadata.pool)?;
         let record = loaded.bundle.declarations.get(metadata.record.0 as usize)?;
         let Some(signature_id) = record.generic_signature else {

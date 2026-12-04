@@ -78,9 +78,18 @@ impl<'vm> Compiler<'vm> {
         let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
         let recipe = self.lowering()
             .and_then(|lowering| lowering.call_environment_recipes.get(&site))
-            .filter(|recipe| !recipe.conformance_slots.is_empty()
-                && matches!(recipe.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(_))
-                && recipe.callable.side == telos_type_meta::identity::StableDispatchSide::Class)
+            .filter(|recipe| {
+                matches!(recipe.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(_))
+                    && recipe.callable.side == telos_type_meta::identity::StableDispatchSide::Class
+                    && (!recipe.conformance_slots.is_empty()
+                        || recipe.bindings.iter().any(|(parameter, _)| {
+                            matches!(
+                                &parameter.owner,
+                                telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(owner)
+                                    if owner == &recipe.callable
+                            )
+                        }))
+            })
             .cloned();
         if let Some(recipe) = recipe {
             let chunk = &mut self.functions.last_mut().expect("active compiler function").chunk;

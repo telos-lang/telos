@@ -1273,9 +1273,11 @@ impl VM {
                     _ => None,
                 };
                 let merged = projected
-                    .merge_checked_with(&supplement.type_env, |left, right| {
-                        crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right)
-                    })
+                    .merge_checked_with_values(
+                        &supplement.type_env,
+                        |left, right| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
+                        |left, right| crate::typing::identity::equivalent_values(&self.runtime_typing_context, &self.typing_registry, left, right),
+                    )
                     .ok_or_else(|| {
                         RuntimeError::Internal(match self_conflict {
                             Some((projected, receiver)) => format!(

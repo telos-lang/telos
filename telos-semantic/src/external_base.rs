@@ -621,6 +621,136 @@ impl ExternalSemanticSessionSeed {
         &self.modules
     }
 
+    /// Composes a read-only runtime proof snapshot across already validated
+    /// immutable artifact generations anchored on `anchor.store`.
+    pub fn compose_artifact_prefix_snapshot(
+        anchor: &Arc<crate::snapshot::SemanticSnapshot>,
+        generations: &[Arc<crate::snapshot::SemanticSnapshot>],
+    ) -> Arc<crate::snapshot::SemanticSnapshot> {
+        if generations.len() <= 1 {
+            return Arc::clone(anchor);
+        }
+        let mut declarations = DeclarationTypeTable::new();
+        let mut hierarchy = MapTypeHierarchy::new();
+        let mut dispatch = SurfaceDispatchResolver::new();
+        let mut callable_signatures = CallableSignatureTable::new();
+        let mut callable_definitions = crate::parent_map::ParentMap::default();
+        let mut conformance_index = ConformanceIndex::new();
+        let mut conformance_witness_plans = ConformanceWitnessPlans::default();
+        let mut derived_conformance_rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
+        let mut trait_headers = TraitHeaderTable::new();
+        let mut trait_surfaces = TraitSurfaceTable::new();
+        let mut type_aliases = TypeAliasTable::new();
+        let mut enum_semantics = EnumSemanticTable::new();
+        let mut conditional_dispatch: BTreeMap<crate::impls::InherentImplTarget, crate::impls::ConditionalInherentMemberSet> = BTreeMap::new();
+
+        for generation in generations {
+            for (owner, info) in generation.declarations.iter() {
+                declarations.insert(info.clone());
+                if let Some(template) = generation.hierarchy.supertype_template(owner) {
+                    hierarchy.insert_template(template.clone());
+                }
+            }
+            for declaration in generation.declarations.algebraic_static_capability_declarations() {
+                if let Some(capability) = generation.declarations.algebraic_static_capability(declaration) {
+                    declarations.register_algebraic_static_capability(declaration.clone(), capability);
+                }
+            }
+            for declaration in generation.declarations.intrinsic_static_domain_declarations() {
+                if let Some(kind) = generation.declarations.intrinsic_static_domain_kind(declaration) {
+                    declarations.register_imported_intrinsic_static_domain(declaration.clone(), kind);
+                }
+            }
+            for declaration in generation.declarations.intrinsic_type_owner_declarations() {
+                if let Some(owner) = generation.declarations.intrinsic_type_owner(declaration) {
+                    let _ = declarations.try_register_intrinsic_type_owner(declaration.clone(), owner);
+                }
+            }
+            for (owner, superclass) in generation.hierarchy.iter_superclasses() {
+                hierarchy.insert(owner.clone(), superclass.clone());
+            }
+            for (owner, policy) in generation.hierarchy.iter_inheritance_policies() {
+                hierarchy.insert_inheritance_policy(owner.clone(), *policy);
+            }
+            for (ty, owner) in generation.dispatch.type_declarations().iter() {
+                dispatch.register_type(*ty, owner.clone());
+            }
+            for (impl_id, domain) in generation.dispatch.inherent_impl_domains().iter() {
+                dispatch.register_inherent_impl_domain(impl_id.clone(), Arc::clone(domain));
+            }
+            for (owner, surface) in generation.dispatch.surfaces().iter() {
+                dispatch.register_surface(owner.clone(), surface.clone());
+            }
+            for (_, route) in generation.dispatch.effective_routes().iter() {
+                dispatch.register_effective_route((**route).clone());
+            }
+            for (target, members) in generation.dispatch.conditional_members().iter() {
+                let composed = conditional_dispatch
+                    .entry(target.clone())
+                    .or_insert_with(|| crate::impls::ConditionalInherentMemberSet::new(Some(target.clone())));
+                for member in &members.members {
+                    if !composed
+                        .members
+                        .iter()
+                        .any(|existing| existing.impl_id == member.impl_id && existing.callable == member.callable)
+                    {
+                        composed.members.push(member.clone());
+                    }
+                }
+            }
+            for (_, signature) in generation.callable_signatures.iter() {
+                callable_signatures.insert(signature.clone());
+            }
+            for (callable, definition) in generation.callable_definitions.iter() {
+                callable_definitions.insert(callable.clone(), definition.clone());
+            }
+            for (_, alias) in generation.type_aliases.iter() {
+                type_aliases.insert(alias.clone());
+            }
+            for (_, header) in generation.trait_headers.iter() {
+                trait_headers.insert(Arc::clone(header));
+            }
+            for (_, surface) in generation.trait_surfaces.iter() {
+                trait_surfaces.insert(Arc::clone(surface));
+            }
+            for (_, info) in generation.enum_semantics.enums.iter() {
+                enum_semantics.insert_enum(Arc::clone(info));
+            }
+            for (_, info) in generation.enum_semantics.variants.iter() {
+                enum_semantics.insert_variant(Arc::clone(info));
+            }
+            for (_, contribution) in generation.conformance_index.iter() {
+                conformance_index.insert(contribution.clone());
+            }
+            for (impl_id, plan) in generation.conformance_witness_plans.iter() {
+                conformance_witness_plans.insert(impl_id.clone(), Arc::clone(plan));
+            }
+            for rule in generation.derived_conformance_rules.iter() {
+                derived_conformance_rules.insert((**rule).clone());
+            }
+        }
+        for (target, members) in conditional_dispatch {
+            dispatch.register_conditional_members(target, Arc::new(members));
+        }
+        let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build(&conformance_index, &trait_surfaces);
+
+        let mut snapshot = (**anchor).clone();
+        snapshot.declarations = Arc::new(declarations);
+        snapshot.hierarchy = Arc::new(hierarchy);
+        snapshot.dispatch = Arc::new(dispatch);
+        snapshot.callable_signatures = Arc::new(callable_signatures);
+        snapshot.callable_definitions = Arc::new(callable_definitions);
+        snapshot.conformance_index = Arc::new(conformance_index);
+        snapshot.conformance_witness_plans = Arc::new(conformance_witness_plans);
+        snapshot.derived_conformance_rules = Arc::new(derived_conformance_rules);
+        snapshot.trait_dispatch_index = Arc::new(trait_dispatch_index);
+        snapshot.trait_headers = Arc::new(trait_headers);
+        snapshot.trait_surfaces = Arc::new(trait_surfaces);
+        snapshot.type_aliases = Arc::new(type_aliases);
+        snapshot.enum_semantics = Arc::new(enum_semantics);
+        Arc::new(snapshot)
+    }
+
     pub fn trait_surfaces(&self) -> &TraitSurfaceTable {
         &self.trait_surfaces
     }

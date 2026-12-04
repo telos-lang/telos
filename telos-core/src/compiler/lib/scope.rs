@@ -170,6 +170,14 @@ impl<'vm> Compiler<'vm> {
         let Some(ip) = ip else {
             return Err(CompilerError::Message("checked case-call transfer has no unique resolved invocation instruction".into()));
         };
+        let case_local = self
+            .functions
+            .last()
+            .unwrap()
+            .case_witness_scopes
+            .iter()
+            .find_map(|&(owner, arm, slot)| (owner == site.match_range && arm == site.arm_index).then_some(slot))
+            .ok_or_else(|| CompilerError::Message("checked case-call use is outside its matching arm".into()))?;
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let Some(Bytecode::InvokeResolvedAssociated { target, .. }) = chunk.code.get(ip) else {
             return Err(CompilerError::Message("checked case-call transfer is not attached to an exact resolved invocation".into()));
@@ -181,12 +189,15 @@ impl<'vm> Compiler<'vm> {
         if callable != &transfer.target {
             return Err(CompilerError::Message("checked case-call transfer target disagrees with the emitted invocation target".into()));
         }
+        let variant = chunk.executable_semantics.add_variant_target(&transfer.variant, range)?;
         chunk.register_case_provenance_anchor_at(
             ip,
             crate::chunk::CaseProvenanceAnchor {
                 callable: site.callable,
                 kind: crate::chunk::CaseProvenanceAnchorKind::CheckedCall {
                     expression: operand.expression,
+                    case_local,
+                    variant,
                 },
             },
         )

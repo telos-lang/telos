@@ -952,6 +952,310 @@ impl TypeGraphV1 {
         Ok(())
     }
 
+    /// Reports whether `root` transitively mentions `target` anywhere in this
+    /// validated type graph.
+    pub fn contains_parameter(&self, root: ArtifactTypeId, target: ArtifactTypeParameterId) -> bool {
+        use std::collections::BTreeSet;
+        enum Work {
+            Type(ArtifactTypeId),
+            Row(ArtifactRecordRowId),
+            Family(ArtifactFamilyTypeId),
+            Lambda(ArtifactTypeLambdaId),
+            Scoped(ArtifactScopedTypeId),
+        }
+
+        let mut work = vec![Work::Type(root)];
+        let mut seen_types = BTreeSet::new();
+        let mut seen_rows = BTreeSet::new();
+        let mut seen_families = BTreeSet::new();
+        let mut seen_lambdas = BTreeSet::new();
+        let mut seen_scoped = BTreeSet::new();
+
+        while let Some(item) = work.pop() {
+            match item {
+                Work::Type(id) => {
+                    if !seen_types.insert(id) {
+                        continue;
+                    }
+                    let Some(entry) = self.types.get(id.0 as usize) else {
+                        continue;
+                    };
+                    match &entry.form {
+                        TypeV1::Parameter { parameter } => {
+                            if *parameter == target {
+                                return true;
+                            }
+                        }
+                        TypeV1::Never
+                        | TypeV1::Unit
+                        | TypeV1::Any
+                        | TypeV1::ClassObject { .. }
+                        | TypeV1::Nominal { .. }
+                        | TypeV1::SelfType { .. }
+                        | TypeV1::ConstInt { .. }
+                        | TypeV1::BoundType { .. }
+                        | TypeV1::TypeForm { .. }
+                        | TypeV1::Exact { .. }
+                        | TypeV1::StaticDomainForm { .. }
+                        | TypeV1::SurfaceSelf { .. } => {}
+                        TypeV1::Applied { origin, arguments } => {
+                            work.push(Work::Type(*origin));
+                            for arg in arguments {
+                                match arg {
+                                    StaticArgumentV1::Term { term } => work.push(Work::Type(*term)),
+                                    StaticArgumentV1::RecordRow { row } => work.push(Work::Row(*row)),
+                                    StaticArgumentV1::DynamicType | StaticArgumentV1::Value { .. } => {}
+                                }
+                            }
+                        }
+                        TypeV1::ExactCase { enum_type, .. } => work.push(Work::Type(*enum_type)),
+                        TypeV1::Union { members }
+                        | TypeV1::Intersection { members }
+                        | TypeV1::TypePack { members }
+                        | TypeV1::TypePackConcat { members }
+                        | TypeV1::LabeledTypePackConcat { members } => {
+                            work.extend(members.iter().copied().map(Work::Type));
+                        }
+                        TypeV1::Tuple { tuple: value } | TypeV1::Pack { pack: value } => {
+                            work.extend(value.elements.iter().map(|e| Work::Type(e.ty)));
+                            for rem in [&value.positionals, &value.labeled] {
+                                if let TupleRemainderV1::Typed { ty } = rem {
+                                    work.push(Work::Type(*ty));
+                                }
+                            }
+                        }
+                        TypeV1::Record { row } => work.push(Work::Row(*row)),
+                        TypeV1::Surface { row } | TypeV1::SurfaceRow { row } | TypeV1::RecursiveSurface { row } => {
+                            for entry in &row.entries {
+                                work.extend(entry.arms.iter().map(|arm| Work::Type(arm.signature)));
+                            }
+                            for rest in &row.rest_entries {
+                                work.extend(rest.arms.iter().map(|arm| Work::Type(arm.signature)));
+                            }
+                            match &row.tail {
+                                SurfaceRowTailV1::Closed | SurfaceRowTailV1::Open => {}
+                                SurfaceRowTailV1::Parameter { parameter } => {
+                                    if *parameter == target {
+                                        return true;
+                                    }
+                                }
+                                SurfaceRowTailV1::Projection { ty } => work.push(Work::Type(*ty)),
+                            }
+                        }
+                        TypeV1::LabeledTypePack { members } => {
+                            work.extend(members.iter().map(|m| Work::Type(m.ty)));
+                        }
+                        TypeV1::CompleteTypePack { positionals, labeled }
+                        | TypeV1::TupleFromPacks { positionals, labeled }
+                        | TypeV1::PackFromPacks { positionals, labeled } => {
+                            work.push(Work::Type(*positionals));
+                            work.push(Work::Type(*labeled));
+                        }
+                        TypeV1::CallableFromPacks { positionals, labeled, result } => {
+                            work.push(Work::Type(*positionals));
+                            work.push(Work::Type(*labeled));
+                            work.push(Work::Type(*result));
+                        }
+                        TypeV1::Callable { callable } => {
+                            work.extend(callable.parameters.iter().map(|p| Work::Type(p.ty)));
+                            work.push(Work::Type(callable.result));
+                        }
+                        TypeV1::Family { family } => work.push(Work::Family(*family)),
+                        TypeV1::Lambda { lambda } => work.push(Work::Lambda(*lambda)),
+                        TypeV1::StaticApplication { arguments, .. } => {
+                            work.extend(arguments.iter().copied().map(Work::Type));
+                        }
+                        TypeV1::StaticApplicationArgs { arguments, .. } | TypeV1::StaticData { arguments, .. } => {
+                            for arg in arguments {
+                                match arg {
+                                    StaticArgumentV1::Term { term } => work.push(Work::Type(*term)),
+                                    StaticArgumentV1::RecordRow { row } => work.push(Work::Row(*row)),
+                                    StaticArgumentV1::DynamicType | StaticArgumentV1::Value { .. } => {}
+                                }
+                            }
+                        }
+                        TypeV1::AssociatedProjection { projection } => {
+                            work.push(Work::Type(projection.subject));
+                            work.extend(projection.trait_arguments.iter().copied().map(Work::Type));
+                        }
+                        TypeV1::Existential { trait_arguments, associated, .. } => {
+                            work.extend(trait_arguments.iter().copied().map(Work::Type));
+                            work.extend(associated.iter().map(|b| Work::Type(b.ty)));
+                        }
+                        TypeV1::TypeMemberProjection { projection } => {
+                            match &projection.subject {
+                                ProjectionSubjectV1::Type { ty } => work.push(Work::Type(*ty)),
+                                ProjectionSubjectV1::RecordRow { row } => work.push(Work::Row(*row)),
+                            }
+                            for arg in &projection.arguments {
+                                match arg {
+                                    TypeMemberArgumentV1::Type { ty } => work.push(Work::Type(*ty)),
+                                    TypeMemberArgumentV1::RecordRow { row } => work.push(Work::Row(*row)),
+                                    TypeMemberArgumentV1::ConstInt { .. } | TypeMemberArgumentV1::SelectorPattern { .. } => {}
+                                }
+                            }
+                        }
+                    }
+                }
+                Work::Row(id) => {
+                    if !seen_rows.insert(id) {
+                        continue;
+                    }
+                    let Some(row) = self.rows.get(id.0 as usize) else {
+                        continue;
+                    };
+                    work.extend(row.fields.iter().map(|f| Work::Type(f.ty)));
+                    match &row.tail {
+                        RowTailV1::Closed => {}
+                        RowTailV1::Unconstrained { key_type } => work.push(Work::Type(*key_type)),
+                        RowTailV1::Typed { key_type, value_type } => {
+                            work.push(Work::Type(*key_type));
+                            work.push(Work::Type(*value_type));
+                        }
+                        RowTailV1::Parameter { parameter } => {
+                            if *parameter == target {
+                                return true;
+                            }
+                        }
+                        RowTailV1::Projection { ty } => work.push(Work::Type(*ty)),
+                    }
+                }
+                Work::Family(id) => {
+                    if !seen_families.insert(id) {
+                        continue;
+                    }
+                    if let Some(family) = self.families.get(id.0 as usize) {
+                        work.extend(family.members.iter().map(|m| Work::Type(m.ty)));
+                    }
+                }
+                Work::Lambda(id) => {
+                    if !seen_lambdas.insert(id) {
+                        continue;
+                    }
+                    if let Some(lambda) = self.lambdas.get(id.0 as usize) {
+                        work.push(Work::Scoped(lambda.body));
+                    }
+                }
+                Work::Scoped(id) => {
+                    if !seen_scoped.insert(id) {
+                        continue;
+                    }
+                    let Some(node) = self.scoped.get(id.0 as usize) else {
+                        continue;
+                    };
+                    match node {
+                        ScopedTypeV1::Bound { .. } | ScopedTypeV1::SurfaceSelf { .. } => {}
+                        ScopedTypeV1::Free { ty } => work.push(Work::Type(*ty)),
+                        ScopedTypeV1::Applied { origin, arguments } => {
+                            work.push(Work::Scoped(*origin));
+                            work.extend(arguments.iter().copied().map(Work::Scoped));
+                        }
+                        ScopedTypeV1::Union { members }
+                        | ScopedTypeV1::TypePack { members }
+                        | ScopedTypeV1::TypePackConcat { members }
+                        | ScopedTypeV1::LabeledTypePackConcat { members } => {
+                            work.extend(members.iter().copied().map(Work::Scoped));
+                        }
+                        ScopedTypeV1::Tuple { elements } => {
+                            work.extend(elements.iter().map(|e| Work::Scoped(e.ty)));
+                        }
+                        ScopedTypeV1::Record { fields } => {
+                            work.extend(fields.iter().map(|f| Work::Scoped(f.ty)));
+                        }
+                        ScopedTypeV1::OpenRecord { row } | ScopedTypeV1::RecordRow { row } => {
+                            work.extend(row.fields.iter().map(|f| Work::Scoped(f.ty)));
+                            match &row.tail {
+                                ScopedRowTailV1::Closed | ScopedRowTailV1::Bound { .. } => {}
+                                ScopedRowTailV1::Parameter { parameter } => {
+                                    if *parameter == target {
+                                        return true;
+                                    }
+                                }
+                                ScopedRowTailV1::Unconstrained { key_type } => work.push(Work::Scoped(*key_type)),
+                                ScopedRowTailV1::Typed { key_type, value_type } => {
+                                    work.push(Work::Scoped(*key_type));
+                                    work.push(Work::Scoped(*value_type));
+                                }
+                                ScopedRowTailV1::Projection { ty } => work.push(Work::Type(*ty)),
+                            }
+                        }
+                        ScopedTypeV1::Callable { callable } => {
+                            work.extend(callable.parameters.iter().map(|p| Work::Scoped(p.ty)));
+                            work.push(Work::Scoped(callable.result));
+                        }
+                        ScopedTypeV1::Pack { pack } => {
+                            work.extend(pack.elements.iter().map(|e| Work::Scoped(e.ty)));
+                            for rem in [&pack.positionals, &pack.labeled] {
+                                if let ScopedRemainderV1::Typed { ty } = rem {
+                                    work.push(Work::Scoped(*ty));
+                                }
+                            }
+                        }
+                        ScopedTypeV1::LabeledTypePack { members } => {
+                            work.extend(members.iter().map(|m| Work::Scoped(m.ty)));
+                        }
+                        ScopedTypeV1::CompleteTypePack { positionals, labeled }
+                        | ScopedTypeV1::TupleFromPacks { positionals, labeled }
+                        | ScopedTypeV1::PackFromPacks { positionals, labeled } => {
+                            work.push(Work::Scoped(*positionals));
+                            work.push(Work::Scoped(*labeled));
+                        }
+                        ScopedTypeV1::CallableFromPacks { positionals, labeled, result } => {
+                            work.push(Work::Scoped(*positionals));
+                            work.push(Work::Scoped(*labeled));
+                            work.push(Work::Scoped(*result));
+                        }
+                        ScopedTypeV1::PackProjection { subject, .. } => work.push(Work::Scoped(*subject)),
+                        ScopedTypeV1::Lambda { lambda } => work.push(Work::Lambda(*lambda)),
+                        ScopedTypeV1::StaticApplication { arguments, .. } => {
+                            work.extend(arguments.iter().copied().map(Work::Scoped));
+                        }
+                        ScopedTypeV1::StaticApplicationArgs { arguments, .. } => {
+                            for arg in arguments {
+                                match arg {
+                                    ScopedStaticArgumentV1::Term { ty } => work.push(Work::Scoped(*ty)),
+                                    ScopedStaticArgumentV1::RecordRow { row } => work.push(Work::Row(*row)),
+                                    ScopedStaticArgumentV1::DynamicType | ScopedStaticArgumentV1::Value { .. } => {}
+                                }
+                            }
+                        }
+                        ScopedTypeV1::TypeMemberProjection { projection } => {
+                            match projection.subject {
+                                ScopedProjectionSubjectV1::Type { ty } => work.push(Work::Scoped(ty)),
+                                ScopedProjectionSubjectV1::RecordRow { row } => work.push(Work::Scoped(row)),
+                            }
+                            for arg in &projection.arguments {
+                                match arg {
+                                    ScopedTypeMemberArgumentV1::Type { ty } => work.push(Work::Scoped(*ty)),
+                                    ScopedTypeMemberArgumentV1::RecordRow { row } => work.push(Work::Scoped(*row)),
+                                    ScopedTypeMemberArgumentV1::ConstInt { .. } | ScopedTypeMemberArgumentV1::SelectorPattern { .. } => {}
+                                }
+                            }
+                        }
+                        ScopedTypeV1::Surface { row } | ScopedTypeV1::SurfaceRow { row } | ScopedTypeV1::RecursiveSurface { row } => {
+                            for entry in &row.entries {
+                                work.extend(entry.arms.iter().map(|arm| Work::Scoped(arm.signature)));
+                            }
+                            for entry in &row.rest_entries {
+                                work.extend(entry.arms.iter().map(|arm| Work::Scoped(arm.signature)));
+                            }
+                            match &row.tail {
+                                ScopedSurfaceRowTailV1::Closed | ScopedSurfaceRowTailV1::Open | ScopedSurfaceRowTailV1::Bound { .. } => {}
+                                ScopedSurfaceRowTailV1::Parameter { parameter } => {
+                                    if *parameter == target {
+                                        return true;
+                                    }
+                                }
+                                ScopedSurfaceRowTailV1::Projection { ty } => work.push(Work::Scoped(*ty)),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// Rejects structural cycles across all graph-local reference families.
     pub fn validate_graph_cycles(&self, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
         let families = [

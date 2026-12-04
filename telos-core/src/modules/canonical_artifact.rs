@@ -732,7 +732,12 @@ pub(crate) fn relower_full_universe_telosc(
     compiler_bytes: &[u8],
     limits: &ValidationLimits,
 ) -> Result<BuiltUniverseTelosc, TeloscArtifactError> {
-    relower_full_universe_telosc_with_capture_policy(canonical, compiler_bytes, limits, crate::artifact::capture::CaseCapturePolicy::Reject)
+    relower_full_universe_telosc_with_capture_policy(
+        canonical,
+        compiler_bytes,
+        limits,
+        crate::artifact::capture::CaseCapturePolicy::PreserveForValidation,
+    )
 }
 
 fn relower_full_universe_telosc_with_capture_policy(
@@ -747,10 +752,16 @@ fn relower_full_universe_telosc_with_capture_policy(
     let compiler_view = TeloscContainerView::parse(compiler_bytes, limits)?;
     let metadata_bytes = encode_universe_metadata(view.metadata, limits)?;
     let (staged, executable_attributes) = match policy {
-        crate::artifact::capture::CaseCapturePolicy::Reject => crate::artifact::capture::capture_canonical_universe_executable_with_attributes(canonical),
-        #[cfg(test)]
         crate::artifact::capture::CaseCapturePolicy::PreserveForValidation => {
+            crate::artifact::capture::capture_canonical_universe_executable_with_attributes(canonical)
+        }
+        #[cfg(test)]
+        crate::artifact::capture::CaseCapturePolicy::Reject => {
             crate::artifact::capture::capture_canonical_universe_executable_with_attributes_for_test(canonical, policy)
+        }
+        #[cfg(not(test))]
+        crate::artifact::capture::CaseCapturePolicy::Reject => {
+            return Err(TeloscArtifactError::Capability("case-trait capture is rejected by policy"));
         }
     }
     .map_err(TeloscArtifactError::from)?;

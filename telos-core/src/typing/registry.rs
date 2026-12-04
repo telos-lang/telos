@@ -46,11 +46,22 @@ pub(crate) struct RuntimeCallableSpecializationKey {
 pub(crate) struct ArtifactReceiverAuthority {
     pub(crate) anchor: Arc<telos_semantic::SemanticSnapshot>,
     pub(crate) owners: HashMap<telos_modules::ProjectIdentity, Arc<telos_semantic::SemanticSnapshot>>,
+    pub(crate) generations: Box<[Arc<telos_semantic::SemanticSnapshot>]>,
+    pub(crate) composed: Arc<OnceLock<Arc<telos_semantic::SemanticSnapshot>>>,
 }
 
 impl ArtifactReceiverAuthority {
     pub(crate) fn snapshot_for_module(&self, module: &telos_modules::ModuleId) -> Option<&telos_semantic::SemanticSnapshot> {
         self.owners.get(&module.project).map(Arc::as_ref)
+    }
+
+    /// Lazily composes the validated artifact prefix into one coherent
+    /// `SemanticSnapshot` anchored on `self.anchor.store` so cross-package
+    /// conformance proofs, trait surfaces, associated projections, and
+    /// trait-default layouts see both upstream traits and downstream impls.
+    pub(crate) fn composed_snapshot(&self) -> &Arc<telos_semantic::SemanticSnapshot> {
+        self.composed
+            .get_or_init(|| telos_semantic::ExternalSemanticSessionSeed::compose_artifact_prefix_snapshot(&self.anchor, &self.generations))
     }
 }
 
@@ -302,6 +313,7 @@ impl RuntimeTypingRegistry {
     pub(crate) fn publish_artifact_receiver_authority(&mut self, authority: ArtifactReceiverAuthority) -> Result<(), &'static str> {
         if !self.semantic_snapshots().next().is_some_and(|snapshot| Arc::ptr_eq(snapshot, &authority.anchor))
             || authority.owners.values().any(|owner| !self.semantic_snapshots().any(|installed| Arc::ptr_eq(installed, owner)))
+            || authority.generations.iter().any(|generation| !self.semantic_snapshots().any(|installed| Arc::ptr_eq(installed, generation)))
         {
             return Err("artifact receiver authority is not an installed snapshot prefix");
         }
@@ -324,6 +336,27 @@ impl RuntimeTypingRegistry {
 
     pub fn snapshot_for_pool(&self, id: MetadataPoolId) -> Option<&Arc<telos_semantic::SemanticSnapshot>> {
         self.get_pool(id).and_then(|loaded| loaded.semantic_snapshot.as_ref())
+    }
+
+    /// Reports whether `parameter` is a Type-kinded value-classified binder
+    /// (e.g. `C: Currency`, `D: Dimension`) according to loaded semantic
+    /// authority.
+    pub(crate) fn parameter_is_value_classified(&self, parameter: &StableTypeParameterRef) -> bool {
+        let Some(owner) = crate::typing::relation::RuntimeTypes::parameter_owner_identity(self, &parameter.owner) else {
+            return false;
+        };
+        if let Some(authority) = self.artifact_receiver_authority()
+            && let Some(id) = authority.anchor.store.find_type_parameter_id(&owner, parameter.index)
+        {
+            return authority.anchor.store.type_parameter(id).value_classifier.is_some();
+        }
+        let preferred = self.parameter_records.get(parameter).and_then(|&(pool, _)| self.snapshot_for_pool(pool));
+        for snapshot in preferred.into_iter().chain(self.semantic_snapshots()) {
+            if let Some(id) = snapshot.store.find_type_parameter_id(&owner, parameter.index) {
+                return snapshot.store.type_parameter(id).value_classifier.is_some();
+            }
+        }
+        false
     }
 
     pub fn register_nominal_binding(&mut self, decl: StableDeclarationRef, class: ClassId) {

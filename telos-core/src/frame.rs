@@ -134,6 +134,8 @@ pub struct CallFrame {
     pub(crate) foreign_receiver_guard: Option<ForeignReceiverGuard>,
     /// Compact identifier for the active generic runtime type substitution environment.
     pub type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+    /// Constructor type bindings opened by unpacking a generic/existential ADT case in this frame.
+    pub case_type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
     /// Compact active conformance environment for trait-default calls.
     pub conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     /// If this frame was invoked via an existential requirement that erases `Self` to `any Tr`,
@@ -159,6 +161,7 @@ impl CallFrame {
             home_frame_token: None,
             foreign_receiver_guard: None,
             type_environment: crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+            case_type_environment: crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
             erases_self_result_with_evidence: None,
             checked_return: None,

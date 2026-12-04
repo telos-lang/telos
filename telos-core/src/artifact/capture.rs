@@ -110,13 +110,14 @@ pub enum ExecutableCaptureError {
 
 /// Capture-time policy for semantic case-trait bytecode.
 ///
-/// Production capture always uses [`CaseCapturePolicy::Reject`]. Tests may
-/// preserve compiler-emitted case rows so the ordinary validator can decide
-/// whether the artifact has exact provenance authority.
+/// Production publication routes (`relower_full_universe_telosc` and
+/// `build_full_package_telosc`) preserve compiler-emitted case rows for
+/// fail-closed executable provenance validation (`validate_case_trait_sites`)
+/// before admitting or writing any artifact bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CaseCapturePolicy {
+    #[allow(dead_code)]
     Reject,
-    #[cfg(test)]
     PreserveForValidation,
 }
 
@@ -259,7 +260,7 @@ pub(crate) struct ExecutableImageCapture {
 
 impl ExecutableImageCapture {
     pub(crate) fn new(canonical: &dyn CaptureSource) -> Self {
-        Self::new_with_case_capture_policy(canonical, CaseCapturePolicy::Reject)
+        Self::new_with_case_capture_policy(canonical, CaseCapturePolicy::PreserveForValidation)
     }
 
     pub(crate) fn new_with_case_capture_policy(canonical: &dyn CaptureSource, case_capture_policy: CaseCapturePolicy) -> Self {
@@ -845,6 +846,7 @@ impl ExecutableImageCapture {
             .any(|instruction| matches!(instruction, crate::bytecode::Bytecode::InvokeCaseTraitRequirement { .. }))
             || !callable.chunk.case_trait_sites.is_empty()
             || !callable.chunk.case_provenance_anchors.is_empty()
+            || !callable.chunk.case_checked_call_contexts.is_empty()
             || !callable.chunk.portable_case_trait_sites.is_empty()
             || !callable.chunk.portable_case_provenance_anchors.is_empty()
             || callable.chunk.portable_case_metadata_owner.is_some();
@@ -2544,9 +2546,9 @@ mod tests {
 
 #[cfg(test)]
 mod case_capture_policy_tests {
-    use super::{ExecutableCaptureError, capture_canonical_universe_executable};
     use std::sync::Arc;
     use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
+    use telos_type_meta::AllocationBudget;
 
     fn direct_case_provider() -> UniverseSourceProvider {
         let module = ModuleId::universe(ModulePath::from_components(vec![
@@ -2575,20 +2577,29 @@ export fn captureCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
     }
 
     #[test]
-    fn production_capture_rejects_case_bearing_callables() {
+    fn production_capture_preserves_validated_case_bearing_callables() {
         let provider = direct_case_provider();
         let canonical = crate::modules::canonical_universe::build_canonical_universe_program_with_provider(&provider)
             .expect("case-bearing canonical Universe product builds");
 
-        // This public capture route must keep the production rejection policy;
-        // PreserveForValidation remains confined to its cfg(test) fixture path.
-        let error = capture_canonical_universe_executable(&canonical).expect_err("production capture must reject case-bearing callables");
-        match error {
-            ExecutableCaptureError::UnsupportedSemanticProduct { family, reason, .. } => {
-                assert_eq!(family, "case trait invocation");
-                assert_eq!(reason, "portable case-trait site and operand provenance validation is not yet enabled");
-            }
-            other => panic!("production capture returned an unexpected error: {other:?}"),
-        }
+        // Ordinary production capture preserves case-trait sites and provenance
+        // anchors, and the resulting image must pass full formal executable
+        // validation (including fail-closed callable-local provenance proof).
+        let (staged, _) = super::capture_canonical_universe_executable_with_attributes(&canonical)
+            .expect("production capture preserves supported case-bearing callables");
+        let limits = telos_compiler_artifact::ValidationLimits::default();
+        let executable_limits = telos_compiler_artifact::executable::image::ExecutableImageLimitsV1::default();
+        let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
+        let image = Arc::new(
+            telos_compiler_artifact::executable::image::ExecutableImageV1::decode(staged.payload(), &limits, &executable_limits, &mut budget)
+                .expect("captured case-bearing image decodes"),
+        );
+        assert!(
+            image.prototypes.iter().any(|prototype| !prototype.case_trait_sites.is_empty()),
+            "captured image retains case-trait site metadata"
+        );
+        let view = canonical.compiler_image_view().expect("canonical compiler view");
+        crate::artifact::validate::validate_executable_image(image, view.linked.as_program(), view.formal, view.metadata, &executable_limits)
+            .expect("production-captured case-bearing image passes formal admission");
     }
 }

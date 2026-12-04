@@ -865,7 +865,11 @@ impl VM {
         specialization: Option<RuntimeSumSpecializationId>,
     ) -> Result<Value, RuntimeError> {
         self.construct_variant_value_with_evidence(
-            variant, payload, specialization, crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            variant,
+            payload,
+            specialization,
+            crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
         )
     }
 
@@ -874,6 +878,7 @@ impl VM {
         variant: RuntimeVariantId,
         payload: Vec<Value>,
         specialization: Option<RuntimeSumSpecializationId>,
+        constructor_type_environment: crate::typing::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> Result<Value, RuntimeError> {
         let variant_desc = self
@@ -887,6 +892,18 @@ impl VM {
             .enum_descriptor(variant_desc.enum_id)
             .cloned()
             .ok_or_else(|| RuntimeError::Internal(format!("unknown runtime enum {}", variant_desc.enum_id.raw())))?;
+
+        if constructor_type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+            let Some(type_env) = self.runtime_type_environments.get(constructor_type_environment) else {
+                return Err(RuntimeError::Internal("unknown variant constructor type environment".into()));
+            };
+            if type_env.self_type.is_some() {
+                return Err(RuntimeError::Internal("variant constructor type environment cannot carry Self".into()));
+            }
+            if enum_desc.representation != crate::adt::RuntimeAdtRepresentation::General || variant_desc.shape == RuntimeVariantShape::Singleton {
+                return Err(RuntimeError::Internal("variant representation cannot retain constructor type bindings".into()));
+            }
+        }
 
         if conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
             if self.runtime_conformance_environments.get(conformance_environment).is_none() {
@@ -962,6 +979,7 @@ impl VM {
                     .ok_or_else(|| RuntimeError::Internal("unknown variant layout".into()))?;
                 let storage = crate::product::ProductStorage::from_values(layout_id, layout, &payload).map_err(|e| RuntimeError::Internal(e.into()))?;
                 let mut case = crate::heap::AdtCaseObject::new_with_specialization(variant, storage, specialization);
+                case.constructor_type_environment = constructor_type_environment;
                 case.conformance_environment = conformance_environment;
                 Ok(Value::obj(self.heap.alloc(crate::heap::Object::AdtCase(Box::new(case)))))
             }

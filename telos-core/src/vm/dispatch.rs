@@ -2948,6 +2948,65 @@ impl VM {
         self.materialize_type_bindings(&recipe.bindings)
     }
 
+    /// Instantiates a checked case call's type bindings against the caller
+    /// environment augmented with the exact opened case's constructor type
+    /// bindings. Fails closed if the case carries no constructor bindings,
+    /// carries an invalid `Self`, conflicts with the caller environment, or
+    /// leaves any binding ungrounded.
+    pub(super) fn materialize_call_environment_with_case_bindings(
+        &mut self,
+        recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        case_type_environment: crate::typing::RuntimeTypeEnvironmentId,
+    ) -> Result<crate::typing::RuntimeTypeEnvironmentId, RuntimeError> {
+        let caller_id = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        let caller_env = self
+            .runtime_type_environments
+            .get(caller_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal(format!("missing caller runtime type environment {}", caller_id.0)))?;
+        let case_env = self
+            .runtime_type_environments
+            .get(case_type_environment)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal(format!("missing opened-case constructor type environment {}", case_type_environment.0)))?;
+        if case_env.self_type.is_some() || case_env.bindings.is_empty() {
+            return Err(RuntimeError::Internal(
+                "opened case lacks exact constructor type bindings for checked case call".into(),
+            ));
+        }
+        let merged = caller_env
+            .merge_checked_with_values(
+                &case_env,
+                |left, right| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
+                |left, right| crate::typing::identity::equivalent_values(&self.runtime_typing_context, &self.typing_registry, left, right),
+            )
+            .ok_or_else(|| RuntimeError::Internal("caller and opened-case constructor type environments conflict".into()))?;
+        if recipe.bindings.is_empty() {
+            return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        }
+        let mut materialized = Vec::with_capacity(recipe.bindings.len());
+        for (parameter, type_recipe) in recipe.bindings.iter().cloned() {
+            crate::perf_counter!(telos_observability::PerfCounter::RuntimeTypeRecipeInstantiations, 1);
+            let ty = crate::typing::instantiate_ground_type_recipe(
+                type_recipe,
+                &merged,
+                &mut self.runtime_typing_context,
+                &self.typing_registry,
+            )
+            .ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "checked case-call type recipe could not be grounded for parameter {parameter:?}, recipe {type_recipe:?}"
+                ))
+            })?;
+            materialized.push((parameter, ty));
+        }
+        Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(materialized)))
+    }
+
     fn super_send_environments(
         &mut self,
         callable: &Callable,
@@ -2968,15 +3027,67 @@ impl VM {
         ))
     }
 
+    fn record_active_case_type_environment(
+        &mut self,
+        case_env_id: crate::typing::RuntimeTypeEnvironmentId,
+    ) -> Result<(), RuntimeError> {
+        let Some(current_id) = self.frames.last().map(|frame| frame.case_type_environment) else {
+            return Ok(());
+        };
+        if current_id == case_env_id {
+            return Ok(());
+        }
+        let next_id = if current_id == crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+            case_env_id
+        } else {
+            let current = self
+                .runtime_type_environments
+                .get(current_id)
+                .cloned()
+                .ok_or_else(|| RuntimeError::Internal(format!("missing frame case type environment {}", current_id.0)))?;
+            let opened = self
+                .runtime_type_environments
+                .get(case_env_id)
+                .cloned()
+                .ok_or_else(|| RuntimeError::Internal(format!("missing opened case type environment {}", case_env_id.0)))?;
+            self.runtime_type_environments.intern(current.merge_case_bindings(&opened))
+        };
+        if let Some(frame) = self.frames.last_mut() {
+            frame.case_type_environment = next_id;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn active_caller_type_environment(&mut self) -> Result<crate::typing::RuntimeTypeEnvironmentId, RuntimeError> {
+        let Some(frame) = self.frames.last() else {
+            return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        };
+        let base_id = frame.type_environment;
+        let case_id = frame.case_type_environment;
+        if case_id == crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+            return Ok(base_id);
+        }
+        if base_id == crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+            return Ok(case_id);
+        }
+        let base = self
+            .runtime_type_environments
+            .get(base_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal(format!("missing caller runtime type environment {}", base_id.0)))?;
+        let case_env = self
+            .runtime_type_environments
+            .get(case_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal(format!("missing caller case runtime type environment {}", case_id.0)))?;
+        Ok(self.runtime_type_environments.intern(base.merge_case_bindings(&case_env)))
+    }
+
     fn materialize_type_bindings(
         &mut self,
         bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRecipe)],
     ) -> Result<crate::typing::RuntimeTypeEnvironmentId, RuntimeError> {
-        let parent_id = self
-            .frames
-            .last()
-            .map(|frame| frame.type_environment)
-            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        let parent_id = self.active_caller_type_environment()?;
         self.materialize_type_bindings_against(bindings, parent_id)
     }
 
@@ -3007,8 +3118,15 @@ impl VM {
             crate::perf_counter!(telos_observability::PerfCounter::RuntimeBindingRecipeCacheMisses, 1);
         }
         let mut materialized = Vec::with_capacity(bindings.len());
+        let mut materialized_values = Vec::new();
         for (parameter, type_recipe) in bindings.iter().cloned() {
             crate::perf_counter!(telos_observability::PerfCounter::RuntimeTypeRecipeInstantiations, 1);
+            if let Some(value_ref) = crate::typing::environment::instantiate_static_value_recipe(type_recipe, parent, &self.typing_registry)
+                && self.typing_registry.parameter_is_value_classified(&parameter)
+            {
+                materialized_values.push((parameter, value_ref));
+                continue;
+            }
             let ty =
                 crate::typing::instantiate_type_recipe(type_recipe, parent, &mut self.runtime_typing_context, &self.typing_registry).ok_or_else(|| {
                     RuntimeError::Internal(format!(
@@ -3018,7 +3136,9 @@ impl VM {
                 })?;
             materialized.push((parameter, ty));
         }
-        let result = self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(materialized));
+        let env = crate::typing::RuntimeTypeEnvironment::new_with_values(materialized, materialized_values)
+            .ok_or_else(|| RuntimeError::Internal("generic call-entry bindings alias type and static-value lanes".into()))?;
+        let result = self.runtime_type_environments.intern(env);
         if closed {
             self.runtime_type_environments.cache_closed_binding_recipe(self.typing_registry.binding_recipe_epoch(), bindings, result);
         }
@@ -5003,20 +5123,36 @@ impl VM {
                         .adt_registry
                         .variant_by_semantic(variant_id)
                         .ok_or_else(|| crate::error::RuntimeError::Internal("unregistered variant".into()))?;
-                    let conformance_environment = if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip) {
-                        let owner = crate::typing::relation::RuntimeTypes::callable_identity(&self.typing_registry, &recipe.callable);
-                        let expected = telos_semantic::identity::CallableId::variant_constructor(variant_id.clone());
-                        if owner.as_ref() != Some(&expected) || recipe.conformance_slots.is_empty() {
-                            return Err(RuntimeError::Internal("variant constructor evidence has the wrong owner or no slots".into()).into());
-                        }
-                        let capture = self.capture_dispatch_world();
-                        self.materialize_conformance_environment_in_world(recipe, &capture)?
-                    } else {
-                        crate::typing::RuntimeConformanceEnvironmentId::EMPTY
-                    };
+                    let (constructor_type_environment, conformance_environment) =
+                        if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
+                            let owner = crate::typing::relation::RuntimeTypes::callable_identity(&self.typing_registry, &recipe.callable);
+                            let expected = telos_semantic::identity::CallableId::variant_constructor(variant_id.clone());
+                            if owner.as_ref() != Some(&expected) || (recipe.conformance_slots.is_empty() && recipe.bindings.is_empty()) {
+                                return Err(RuntimeError::Internal("variant constructor evidence has the wrong owner or no evidence".into()).into());
+                            }
+                            let constructor_type_environment = self.materialize_call_environment(&recipe)?;
+                            let conformance_environment = if recipe.conformance_slots.is_empty() {
+                                crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+                            } else {
+                                let capture = self.capture_dispatch_world();
+                                self.materialize_conformance_environment_in_world(&recipe, &capture)?
+                            };
+                            (constructor_type_environment, conformance_environment)
+                        } else {
+                            (
+                                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                            )
+                        };
                     let argc = arity as usize;
                     let payload: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
-                    let val = self.construct_variant_value_with_evidence(runtime_var_id, payload, specialization, conformance_environment)?;
+                    let val = self.construct_variant_value_with_evidence(
+                        runtime_var_id,
+                        payload,
+                        specialization,
+                        constructor_type_environment,
+                        conformance_environment,
+                    )?;
                     self.stack.push(val);
                 }
                 Bytecode::Data(spec_idx) => {
@@ -5292,7 +5428,30 @@ impl VM {
                     };
                     if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
                         self.validate_specialized_call(&recipe, method_head)?;
-                        let type_environment = self.materialize_call_environment(&recipe)?;
+                        let type_environment = if let Some(case_ctx) = callable.chunk.case_checked_call_context_at(ip) {
+                            let semantics = &callable.chunk.executable_semantics;
+                            let expected = self
+                                .adt_registry
+                                .variant_by_semantic(semantics.variant_target(case_ctx.variant))
+                                .ok_or_else(|| RuntimeError::Internal("unknown checked-call case witness variant".into()))?;
+                            let index = stack_offset + usize::from(case_ctx.case_local);
+                            let case = self
+                                .stack
+                                .get(index)
+                                .filter(|_| index < receiver_idx)
+                                .and_then(|value| value.as_obj())
+                                .and_then(|object| self.heap.try_get(object));
+                            let Some(crate::heap::Object::AdtCase(case)) = case else {
+                                return Err(RuntimeError::Internal("checked-call case witness operand is not a live heap case".into()).into());
+                            };
+                            if case.variant != expected {
+                                return Err(RuntimeError::Internal("checked-call case witness variant does not match the checked arm".into()).into());
+                            }
+                            let case_type_env = case.constructor_type_environment;
+                            self.materialize_call_environment_with_case_bindings(&recipe, case_type_env)?
+                        } else {
+                            self.materialize_call_environment(&recipe)?
+                        };
                         let conformance_environment = self.materialize_conformance_environment_in_world(&recipe, &dispatch_world)?;
                         if recipe.bindings.is_empty() {
                             self.call_world_binding_with_selector_as_and_environments(
@@ -5492,6 +5651,13 @@ impl VM {
                 }
                 Bytecode::GetVariantPayload(slot) => {
                     let val = self.pop()?;
+                    if let Some(obj) = val.as_obj()
+                        && let Object::AdtCase(case) = self.heap.get(obj)
+                        && case.constructor_type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY
+                    {
+                        let case_env_id = case.constructor_type_environment;
+                        self.record_active_case_type_environment(case_env_id)?;
+                    }
                     let payload_val = self.case_payload_at(val, slot as usize)?;
                     self.stack.push(payload_val);
                 }

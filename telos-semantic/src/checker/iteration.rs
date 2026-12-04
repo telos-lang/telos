@@ -458,7 +458,7 @@ pub(crate) fn record_known_invalid_positional_expansion(
     source_range: SourceRange,
 ) {
     let Some(source_expression) = source_expression else { return };
-    if matches!(ctx.store.get(source_type), TypeData::Unit | TypeData::Tuple(_)) {
+    if matches!(ctx.store.get(source_type), TypeData::Unit | TypeData::Tuple(_) | TypeData::Pack(_)) {
         return;
     }
     ctx.known_invalid_positional_expansions

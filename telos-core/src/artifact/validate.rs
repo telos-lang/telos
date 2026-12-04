@@ -8007,18 +8007,18 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
 
     let prototype = &image.prototypes[prototype_index];
     let mut calls = prototype.case_provenance_anchors.iter().enumerate().filter_map(|(index, anchor)| {
-        if let A::CheckedCall { expression } = anchor.kind {
-            Some((index, anchor.instruction as usize, expression))
+        if let A::CheckedCall { expression, case_local, variant } = anchor.kind {
+            Some((index, anchor.instruction as usize, expression, case_local, variant))
         } else {
             None
         }
     }).collect::<Vec<_>>();
-    calls.sort_by_key(|(_, instruction, _)| *instruction);
-    let [(left_anchor, left_call, left_expression), (_, right_call, right_expression)] = calls.as_slice() else {
+    calls.sort_by_key(|(_, instruction, _, _, _)| *instruction);
+    let [(left_anchor, left_call, left_expression, left_case_local, left_variant), (_, right_call, right_expression, _, _)] = calls.as_slice() else {
         panic!("carrier fixture must have exactly two checked call anchors");
     };
-    let (left_anchor, left_call, left_expression, right_call, right_expression) =
-        (*left_anchor, *left_call, *left_expression, *right_call, *right_expression);
+    let (left_anchor, left_call, left_expression, left_case_local, left_variant, right_call, right_expression) =
+        (*left_anchor, *left_call, *left_expression, *left_case_local, *left_variant, *right_call, *right_expression);
     let I::InvokeResolvedAssociated { target, arity: 2 } = prototype.code[left_call] else {
         panic!("carrier fixture must invoke the fixed two-argument target");
     };
@@ -8071,6 +8071,8 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
         ("wrong context local", "case binding read"),
         ("swapped actual arguments", "case checked call"),
         ("substituted checked expression", "case checked call"),
+        ("wrong checked-call case local", "case checked call"),
+        ("wrong checked-call variant", "case checked call"),
         ("wrong case arm", "case variant test"),
         ("unrelated operation expression", "case operation"),
     ] {
@@ -8107,7 +8109,30 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
                 p.case_provenance_anchors[carrier_anchor].instruction = carrier_read as u32;
                 p.case_provenance_anchors[context_anchor].instruction = context_read as u32;
             }
-            "substituted checked expression" => p.case_provenance_anchors[left_anchor].kind = A::CheckedCall { expression: right_expression },
+            "substituted checked expression" => p.case_provenance_anchors[left_anchor].kind = A::CheckedCall {
+                expression: right_expression,
+                case_local: left_case_local,
+                variant: left_variant,
+            },
+            "wrong checked-call case local" => {
+                let wrong_local = if left_case_local == 1 { 2 } else { 1 };
+                p.case_provenance_anchors[left_anchor].kind = A::CheckedCall {
+                    expression: left_expression,
+                    case_local: wrong_local,
+                    variant: left_variant,
+                };
+            }
+            "wrong checked-call variant" => {
+                let mut wrong_variant = pool.variant_targets[usize::from(left_variant)].clone();
+                wrong_variant.selector = "WrongCase(_)".into();
+                let wrong_index = u16::try_from(pool.variant_targets.len()).expect("variant target index");
+                pool.variant_targets.push(wrong_variant);
+                p.case_provenance_anchors[left_anchor].kind = A::CheckedCall {
+                    expression: left_expression,
+                    case_local: left_case_local,
+                    variant: wrong_index,
+                };
+            }
             "wrong case arm" => {
                 let A::VariantTest { match_expression, arm } = p.case_provenance_anchors[test_anchor].kind else { unreachable!() };
                 p.case_provenance_anchors[test_anchor].kind = A::VariantTest { match_expression, arm: arm.wrapping_add(1) };
@@ -9562,7 +9587,12 @@ class Compare {
                     });
                 }
                 prototype.case_provenance_anchors.push(PortableCaseProvenanceAnchorV1 {
-                    instruction, kind: A::CheckedCall { expression: ordinals.expression(expression).unwrap() },
+                    instruction,
+                    kind: A::CheckedCall {
+                        expression: ordinals.expression(expression).unwrap(),
+                        case_local: 1,
+                        variant: 0,
+                    },
                 });
                 prototype.resolved_call_environments.push(PortableResolvedCallEnvironmentSiteV1 { instruction, environment: 0 });
             }

@@ -27,6 +27,44 @@ pub fn equivalent(context: &TypingContextData, registry: &RuntimeTypingRegistry,
     .types(left, right)
 }
 
+/// Exact identity of two durable static-value terms across metadata pools.
+pub fn equivalent_values(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    left: crate::typing::environment::RuntimeStaticValueRef,
+    right: crate::typing::environment::RuntimeStaticValueRef,
+) -> bool {
+    let mut cmp = Comparison {
+        context,
+        registry,
+        types: HashMap::new(),
+    };
+    let mut left_values = Vec::new();
+    let mut left_memo = HashMap::new();
+    let mut left_types = Vec::new();
+    let mut push_left = |ty| {
+        left_types.push(ty);
+        TypeNodeId(left_types.len() as u32 - 1)
+    };
+    let Some(left_root) = cmp.localize_value(left.pool, left.node, &mut left_values, &mut left_memo, &mut push_left) else {
+        return false;
+    };
+    let mut right_values = Vec::new();
+    let mut right_memo = HashMap::new();
+    let mut right_types = Vec::new();
+    let mut push_right = |ty| {
+        right_types.push(ty);
+        TypeNodeId(right_types.len() as u32 - 1)
+    };
+    let Some(right_root) = cmp.localize_value(right.pool, right.node, &mut right_values, &mut right_memo, &mut push_right) else {
+        return false;
+    };
+    left_root == right_root
+        && left_values == right_values
+        && left_types.len() == right_types.len()
+        && left_types.into_iter().zip(right_types).all(|(l, r)| cmp.types(l, r))
+}
+
 struct Comparison<'a> {
     context: &'a TypingContextData,
     registry: &'a RuntimeTypingRegistry,

@@ -925,7 +925,7 @@ impl ExecutableImageV1 {
                     if !matches!(&environment.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) if owner == target)
                         || environment.callable.side != telos_type_meta::identity::StableDispatchSide::Class
                         || environment.callable.selector != target.selector
-                        || environment.conformance_slots.is_empty()
+                        || (environment.conformance_slots.is_empty() && environment.bindings.is_empty())
                     {
                         return Err(invalid("variant constructor evidence has the wrong owner or no slots"));
                     }
@@ -937,6 +937,21 @@ impl ExecutableImageV1 {
                         "prototype row {index} variant-construction row references absent construction {}",
                         site.construction
                     )));
+                }
+            }
+            for anchor in &prototype.case_provenance_anchors {
+                if let crate::executable::prototype::PortableCaseAnchorKindV1::CheckedCall { case_local, variant, .. } = anchor.kind {
+                    if u32::from(case_local) >= prototype.max_slots {
+                        return Err(invalid(format!(
+                            "prototype row {index} checked-call anchor case_local {case_local} exceeds max_slots {}",
+                            prototype.max_slots
+                        )));
+                    }
+                    if usize::from(variant) >= semantic_pool.variant_targets.len() {
+                        return Err(invalid(format!(
+                            "prototype row {index} checked-call anchor references absent variant target {variant}"
+                        )));
+                    }
                 }
             }
             // Schema 12 persists the surface table; older images predate it and

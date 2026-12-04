@@ -913,6 +913,27 @@ impl<'a> ExecutableMaterializer<'a> {
                 .map_err(|error| internal(format!("artifact prototype {} instruction {index}: {error}", id.0)))?;
             chunk.add_instruction(opcode, span);
         }
+        for anchor in &row.case_provenance_anchors {
+            if let telos_compiler_artifact::executable::prototype::PortableCaseAnchorKindV1::CheckedCall {
+                case_local,
+                variant,
+                ..
+            } = anchor.kind
+            {
+                if usize::from(variant) >= chunk.executable_semantics.variant_targets.len() {
+                    return Err(internal(format!(
+                        "artifact prototype {} checked-call anchor references absent variant target {variant}",
+                        id.0
+                    )));
+                }
+                chunk
+                    .register_case_checked_call_context_at(
+                        anchor.instruction as usize,
+                        crate::chunk::CaseCheckedCallContext { case_local, variant },
+                    )
+                    .map_err(|error| internal(format!("artifact prototype {} invalid checked-call context: {error}", id.0)))?;
+            }
+        }
         if self.vm.heap.module(module).sources.is_empty() {
             self.vm.heap.module_mut(module).push_source(Arc::new(String::new()));
         }

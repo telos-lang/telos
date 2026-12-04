@@ -707,7 +707,7 @@ fn validate_static_argument_kind(
 }
 
 fn runtime_type_root_for_static_argument(
-    store: &telos_semantic::types::store::TypeStore,
+    store: &mut telos_semantic::types::store::TypeStore,
     parameter: telos_semantic::types::id::TypeParameterId,
     argument: telos_semantic::types::store::StaticArgument,
     callable: &telos_semantic::identity::CallableId,
@@ -715,13 +715,10 @@ fn runtime_type_root_for_static_argument(
     use telos_semantic::types::{id::KindId, store::StaticArgument};
 
     let kind = validate_static_argument_kind(store, parameter, argument, callable)?;
-    // Proper types, type constructors, and first-class pack representations
-    // are runtime type terms. A pack-kinded binder such as `*Ts` must retain
-    // its exact TypePack/LabeledTypePack/CompleteTypePack value in the call
-    // environment just like `T: Type`; otherwise an already-solved source
-    // call is forced back through Dynamic-G inference, which deliberately
-    // rejects higher-kinded binders. Rows and static values have no runtime
-    // type-environment slot.
+    // Proper types, type constructors, first-class pack representations, and
+    // value-classified parameters (e.g. `C: Currency`, `P: PermissionKind`)
+    // retain runtime call-environment bindings. Rows and dynamic placeholders
+    // have no runtime type-environment slot.
     let is_type_term_kind = kind == KindId::TYPE
         || matches!(
             store.get_kind(kind),
@@ -733,6 +730,9 @@ fn runtime_type_root_for_static_argument(
     }
     match argument {
         StaticArgument::Term(ty) => Ok(Some(ty)),
+        StaticArgument::Value(val) if store.type_parameter(parameter).value_classifier.is_some() => {
+            Ok(Some(store.intern_with_kind(telos_semantic::types::store::TypeData::Exact(val), KindId::TYPE)))
+        }
         StaticArgument::DynamicType | StaticArgument::Value(_) => Ok(None),
         StaticArgument::RecordRow(_) => unreachable!("record-row kind was validated against a type parameter"),
     }
@@ -3329,7 +3329,7 @@ impl ProgramCompiler {
                             {
                                 continue;
                             }
-                            if let Some(ty) = runtime_type_root_for_static_argument(&analyzed.semantic.store, parameter, argument, &specialization.callable)? {
+                            if let Some(ty) = runtime_type_root_for_static_argument(&mut forward_type_store, parameter, argument, &specialization.callable)? {
                                 type_bindings.push((parameter, ty));
                             }
                         }
@@ -3683,8 +3683,8 @@ impl ProgramCompiler {
         let mut stable_call_root_specs = Vec::with_capacity(runtime_call_root_specs.len());
         for (module, site, callable, parameter, ty, key) in &runtime_call_root_specs {
             // Name the construct instead of failing later on an opaque TypeId.
-            if !telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&analyzed.semantic.store, *ty) {
-                let store = &analyzed.semantic.store;
+            if !telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&forward_type_store, *ty) {
+                let store = &forward_type_store;
                 return Err(ProgramCompileError::Io(format!(
                     "metadata export error in {module}: generic argument `{}` of `{}` is `{}`, which has no runtime type form; a structural surface, protocol or existential cannot be a runtime generic argument",
                     store.type_parameter(*parameter).name,
@@ -3788,7 +3788,7 @@ impl ProgramCompiler {
         let mut call_type_recipes = BTreeMap::<(ModuleId, CallEnvironmentSite, CallableId, TypeParameterId, TypeId), _>::new();
         for (module, site, callable, stable_callable, parameter, stable_parameter, ty, key) in &stable_call_root_specs {
             let root = runtime_root_ref(module, key)?;
-            let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&analyzed.semantic.store, *ty) {
+            let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&forward_type_store, *ty) {
                 RuntimeTypeRecipe::Template(root)
             } else {
                 RuntimeTypeRecipe::Closed(root)

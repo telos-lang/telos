@@ -5599,9 +5599,6 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
     let (Some(callable), Some(expression)) = (target.callable.as_ref(), ctx.current_expression_id()) else {
         return;
     };
-    if callable.side != crate::identity::DispatchSide::Instance {
-        return;
-    }
     // Trait requirements own trait-header dependencies, not nominal declaration
     // shells. Only nominal owners contribute receiver-owned generic evidence.
     let Some(owner_id) = callable.try_declaration_owner().filter(|owner| ctx.declarations.get(owner).is_some()) else {
@@ -5610,6 +5607,14 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
     let Some(owner) = ctx.declaration_generic_signature(owner_id) else {
         return;
     };
+    if callable.side == crate::identity::DispatchSide::Class
+        && !owner
+            .parameters
+            .iter()
+            .all(|&parameter| target.specialization.as_ref().and_then(|dispatch| dispatch.environment.argument(parameter)).is_some())
+    {
+        return;
+    }
     // The canonical TypeForm equality/hash natives are kind-polymorphic but
     // their callable contracts do not mention the owner parameter K. Their
     // exact receiver descriptor is the semantic authority for K, and the

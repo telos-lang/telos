@@ -28,6 +28,14 @@ pub struct CaseTraitSite {
     pub operation: ExpressionId,
 }
 
+/// Runtime authority tying a checked case call back to its exact live opened
+/// case local and expected variant target.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CaseCheckedCallContext {
+    pub case_local: u16,
+    pub variant: u16,
+}
+
 /// The semantic producer attached to one actual instruction in a chunk.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CaseProvenanceAnchorKind {
@@ -46,6 +54,8 @@ pub enum CaseProvenanceAnchorKind {
     },
     CheckedCall {
         expression: ExpressionId,
+        case_local: u16,
+        variant: u16,
     },
 }
 
@@ -861,6 +871,8 @@ pub struct Chunk {
     pub case_trait_sites: HashMap<usize, CaseTraitSite>,
     /// Owner-bearing case provenance rows keyed by the exact producer instruction.
     pub case_provenance_anchors: HashMap<usize, CaseProvenanceAnchor>,
+    /// Live opened-case context keyed by the exact checked-call invocation instruction.
+    pub case_checked_call_contexts: HashMap<usize, CaseCheckedCallContext>,
     /// Verified portable rows retained by artifact materialization for recapture.
     /// Fresh compiler chunks leave these empty and use the native identity maps above.
     pub portable_case_trait_sites: Vec<PortableCaseTraitSiteV1>,
@@ -907,6 +919,7 @@ impl Chunk {
             send_sites: HashMap::new(),
             case_trait_sites: HashMap::new(),
             case_provenance_anchors: HashMap::new(),
+            case_checked_call_contexts: HashMap::new(),
             portable_case_trait_sites: Vec::new(),
             portable_case_provenance_anchors: Vec::new(),
             portable_case_metadata_owner: None,
@@ -975,8 +988,37 @@ impl Chunk {
         if !expected_opcode {
             return Err(CompilerError::Message(format!("case provenance anchor does not match its producer instruction at {ip}")));
         }
+        if let CaseProvenanceAnchorKind::CheckedCall { case_local, variant, .. } = anchor.kind {
+            self.register_case_checked_call_context_at(ip, CaseCheckedCallContext { case_local, variant })?;
+        }
         self.case_provenance_anchors.insert(ip, anchor);
         Ok(())
+    }
+
+    /// Attaches exact opened-case context to a checked case-call invocation.
+    pub fn register_case_checked_call_context_at(&mut self, ip: usize, context: CaseCheckedCallContext) -> Result<(), CompilerError> {
+        if self.case_checked_call_contexts.contains_key(&ip) {
+            return Err(CompilerError::Message(format!("duplicate checked case-call context at instruction {ip}")));
+        }
+        if !matches!(
+            self.code.get(ip),
+            Some(Bytecode::Invoke(..) | Bytecode::InvokeSpecialized(..) | Bytecode::InvokeResolvedAssociated { .. })
+        ) {
+            return Err(CompilerError::Message(format!(
+                "checked case-call context does not target an invocation instruction at {ip}"
+            )));
+        }
+        self.case_checked_call_contexts.insert(ip, context);
+        Ok(())
+    }
+
+    /// Live opened-case context for a checked case-call invocation, if any.
+    #[inline]
+    pub fn case_checked_call_context_at(&self, ip: usize) -> Option<CaseCheckedCallContext> {
+        if self.case_checked_call_contexts.is_empty() {
+            return None;
+        }
+        self.case_checked_call_contexts.get(&ip).copied()
     }
 
     /// Boundary metadata the VM dispatches the send at `ip` with. A missing
@@ -1111,6 +1153,9 @@ impl Chunk {
             // the original Invoke at `p + 1` is unreachable dead code.
             if let Some(anchor) = self.case_provenance_anchors.remove(&(p + 1)) {
                 self.case_provenance_anchors.insert(p, anchor);
+            }
+            if let Some(context) = self.case_checked_call_contexts.remove(&(p + 1)) {
+                self.case_checked_call_contexts.insert(p, context);
             }
         }
         Ok(())
@@ -1272,6 +1317,8 @@ mod tests {
             callable: test_callable(),
             kind: CaseProvenanceAnchorKind::CheckedCall {
                 expression: ExpressionId::new(telos_semantic::identity::BodyId(4), telos_semantic::identity::LocalExpressionId(9)),
+                case_local: 1,
+                variant: 0,
             },
         };
         chunk.register_case_provenance_anchor_at(1, anchor.clone()).unwrap();
@@ -1302,7 +1349,11 @@ mod tests {
                 1,
                 CaseProvenanceAnchor {
                     callable,
-                    kind: CaseProvenanceAnchorKind::CheckedCall { expression },
+                    kind: CaseProvenanceAnchorKind::CheckedCall {
+                        expression,
+                        case_local: 1,
+                        variant: 0,
+                    },
                 },
             )
             .unwrap();

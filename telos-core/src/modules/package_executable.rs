@@ -963,9 +963,11 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
     // hierarchy template and callable definition retains its original owner;
     // validate their arena lineage against the anchor before publication.
     let mut owners = std::collections::HashMap::new();
+    let mut generations = Vec::with_capacity(generation_index + 1);
     for upstream in &base.generations()[..=generation_index] {
         upstream.queries.reader(&upstream.world, &generation.snapshot.store, &generation.snapshot.static_values)
             .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact receiver authority lineage: {error}")))?;
+        generations.push(Arc::clone(&upstream.snapshot));
         for module in upstream.modules.interfaces().keys() {
             let owner = owners.entry(module.project).or_insert_with(|| Arc::clone(&upstream.snapshot));
             if !Arc::ptr_eq(owner, &upstream.snapshot) {
@@ -975,7 +977,10 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
     }
     vm.materialize_program(&program)?;
     vm.typing_registry.publish_artifact_receiver_authority(crate::typing::registry::ArtifactReceiverAuthority {
-        anchor: Arc::clone(&generation.snapshot), owners,
+        anchor: Arc::clone(&generation.snapshot),
+        owners,
+        generations: generations.into_boxed_slice(),
+        composed: Arc::new(std::sync::OnceLock::new()),
     }).map_err(|error| crate::error::RuntimeError::Internal(error.into()))?;
     crate::artifact::materialize::install_package_executable(vm, executable)?;
     for (id, compiled_mod) in &program.modules {

@@ -56,6 +56,7 @@ enum CallArgumentAuthority {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct CheckedCallAuthority {
     key: MatchArmKey,
+    variant: telos_type_meta::identity::StableVariantRef,
     constructor_parameter: TypeParameterId,
     target: StableCallableRef,
     lookup_owner: telos_type_meta::identity::StableDeclarationRef,
@@ -774,7 +775,7 @@ fn build_case_authority(
     }
     let mut anchored_calls = BTreeSet::new();
     for anchor in &prototype.case_provenance_anchors {
-        if let PortableCaseAnchorKindV1::CheckedCall { expression } = anchor.kind {
+        if let PortableCaseAnchorKindV1::CheckedCall { expression, .. } = anchor.kind {
             if !checked_calls.contains_key(&expression) || !anchored_calls.insert(expression) {
                 return Err(invalid_instruction(prototype_index, anchor.instruction as usize, "case checked call", "checked call anchor has no unique operand authority"));
             }
@@ -1107,6 +1108,7 @@ fn case_operand_for_expression(
         let case_parameter = exporter.export_type_parameter(transfer.constructor_parameter).map_err(|_| bad("case parameter cannot be exported"))?;
         let authority = CheckedCallAuthority {
             key,
+            variant: to_stable_variant(&transfer.variant),
             constructor_parameter: transfer.constructor_parameter,
             target: to_stable_callable(&transfer.target),
             lookup_owner: to_stable_declaration(transfer.target.declaration_owner()),
@@ -1556,9 +1558,9 @@ fn prove_case_provenance(
                 continue;
             }
             I::InvokeResolvedAssociated { target, arity } if matches!(anchor_at(prototype, index).map(|anchor| anchor.kind), Some(PortableCaseAnchorKindV1::CheckedCall { .. })) => {
-                let Some(PortableCaseAnchorKindV1::CheckedCall { expression }) = anchor_at(prototype, index).map(|anchor| anchor.kind) else { unreachable!() };
+                let Some(PortableCaseAnchorKindV1::CheckedCall { expression, case_local, variant }) = anchor_at(prototype, index).map(|anchor| anchor.kind) else { unreachable!() };
                 let call = authority.checked_calls.get(&expression).ok_or_else(|| invalid_instruction(prototype_index, index, "case checked call", "anchor has no checked operand authority"))?;
-                let origin = validate_checked_call(image, prototype_index, prototype, index, usize::from(*target), usize::from(*arity), call, &state)?;
+                let origin = validate_checked_call(image, prototype_index, prototype, index, usize::from(*target), usize::from(*arity), case_local, variant, call, &state)?;
                 state.stack.truncate(state.stack.len() - usize::from(*arity));
                 state.stack.push(ValueFact::CorrelatedCallResult { origin, expression });
                 consumed_anchors.insert(index);
@@ -1846,11 +1848,16 @@ fn validate_checked_call(
     instruction: usize,
     target: usize,
     arity: usize,
+    case_local: u16,
+    variant: u16,
     authority: &CheckedCallAuthority,
     state: &CaseState,
 ) -> Result<CaseOrigin, ExecutableValidationError> {
     let bad = |detail| invalid_instruction(prototype, instruction, "case checked call", detail);
     let pool = image.semantic_pools.get(prototype_data.semantics.0 as usize).ok_or_else(|| bad("semantic pool is absent"))?;
+    if pool.variant_targets.get(usize::from(variant)) != Some(&authority.variant) {
+        return Err(bad("checked call variant target disagrees with the exact case variant"));
+    }
     let Some(PortableInvocationTargetV1::Behavioral { lookup_owner, callable, operation, rest_mode }) = pool.associated_targets.get(target) else {
         return Err(bad("checked call does not use an exact behavioral target"));
     };
@@ -1873,6 +1880,15 @@ fn validate_checked_call(
     if arity != authority.arguments.len() || state.stack.len() < arity {
         return Err(bad("call stack does not contain the certified argument suffix"));
     }
+    let witness_local = usize::from(case_local);
+    let witness = state.witnesses.get(&witness_local).ok_or_else(|| bad("checked call case witness local is not live on every incoming path"))?;
+    let local_fact = state.locals.get(witness_local).ok_or_else(|| bad("checked call case local is outside the live local prefix"))?;
+    let ValueFact::CaseObject { origin: witness_origin } = local_fact else {
+        return Err(bad("checked call case local no longer contains the tested case object"));
+    };
+    if witness.origin != *witness_origin {
+        return Err(bad("checked call witness local disagrees with its live case origin"));
+    }
     let suffix = &state.stack[state.stack.len() - arity..];
     let mut carrier_origin = None;
     for (actual, expected) in suffix.iter().zip(authority.arguments.iter()) {
@@ -1881,7 +1897,7 @@ fn validate_checked_call(
                 let Some(origin) = fact_origin(actual) else { return Err(bad("carrier has no live case origin")) };
                 if origin.match_expression != authority.key.match_expression || origin.arm != authority.key.arm
                     || origin.constructor_parameter != authority.constructor_parameter || !payload_matches(actual, &origin, operand)
-                    || !state.witnesses.iter().any(|(local, witness)| witness.origin == origin && state.locals.get(*local) == Some(&ValueFact::CaseObject { origin }))
+                    || origin != *witness_origin
                     || carrier_origin.replace(origin).is_some()
                 {
                     return Err(bad("carrier is not the exact live certified payload"));
@@ -2298,6 +2314,9 @@ class Compare {
         let mut wrong_arity = prototype.clone();
         wrong_arity.arity = 1;
         reject(&wrong_arity);
+        let mut rest_parameter = prototype.clone();
+        rest_parameter.parameters.rest = Some(telos_compiler_artifact::executable::prototype::RestKindV1::Positional);
+        reject(&rest_parameter);
 
         // Binding identities are independent of the prototype layout: a
         // physically correct frame still cannot authorize a foreign parameter,
@@ -2309,6 +2328,21 @@ class Compare {
         let foreign = snapshot.callable_signatures().iter()
             .find(|(id, _)| *id != &analysis.callable)
             .map(|(id, _)| id.clone()).expect("independent callable identity");
+        for mutation in 0..2 {
+            let mut forged_signature = signature.clone();
+            match mutation {
+                0 => forged_signature.parameters[1].id.callable = foreign.clone(),
+                1 => forged_signature.parameters[1].id.index = 0,
+                _ => unreachable!(),
+            }
+            let mut signatures = telos_semantic::signature::CallableSignatureTable::new();
+            signatures.insert(forged_signature);
+            let mut forged_snapshot = (*snapshot).clone();
+            forged_snapshot.callable_signatures = Arc::new(signatures);
+            let error = super::parameter_local_bindings(1, &prototype, analysis, &forged_snapshot, &ordinals)
+                .expect_err("forged canonical parameter identity must fail closed");
+            assert!(matches!(&error, super::ExecutableValidationError::InvalidInstruction { operand: "case parameter layout", .. }), "{error:?}");
+        }
         for mutation in 0..3 {
             let mut corrupt = (**analysis).clone();
             let mut replacement = state.clone();

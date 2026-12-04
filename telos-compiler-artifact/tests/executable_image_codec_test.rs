@@ -260,7 +260,11 @@ fn case_trait_prototype() -> PortablePrototypeV1 {
         },
         PortableCaseProvenanceAnchorV1 {
             instruction: 4,
-            kind: PortableCaseAnchorKindV1::CheckedCall { expression: 9 },
+            kind: PortableCaseAnchorKindV1::CheckedCall {
+                expression: 9,
+                case_local: 0,
+                variant: 0,
+            },
         },
     ];
     prototype

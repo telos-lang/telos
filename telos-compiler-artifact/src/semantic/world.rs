@@ -3001,6 +3001,31 @@ impl StructuralValidationAuthority<'_> {
         !published
     }
 
+    pub(super) fn declaration_generic_signature(&self, owner: &StableDeclarationRef) -> Option<&crate::semantic::aggregates::GenericSignatureV1> {
+        use crate::semantic::type_store::ParameterOwnerV1;
+        match self {
+            Self::V1(contracts) => contracts
+                .generic_signatures
+                .iter()
+                .find(|signature| matches!(&signature.owner, ParameterOwnerV1::Declaration { owner: candidate } if candidate == owner))
+                .or_else(|| contracts.data_contracts.iter().find(|row| &row.owner == owner).and_then(|row| row.generic_signature.as_ref()))
+                .or_else(|| contracts.enum_contracts.iter().find(|row| &row.owner == owner).and_then(|row| row.generic_signature.as_ref())),
+            Self::V2(contracts) => contracts
+                .declaration_shells
+                .iter()
+                .find(|row| &row.declaration == owner)
+                .and_then(|row| row.generic_signature.as_ref())
+                .or_else(|| {
+                    contracts
+                        .generic_signatures
+                        .iter()
+                        .find(|signature| matches!(&signature.owner, ParameterOwnerV1::Declaration { owner: candidate } if candidate == owner))
+                })
+                .or_else(|| contracts.data_contracts.iter().find(|row| &row.owner == owner).and_then(|row| row.generic_signature.as_ref()))
+                .or_else(|| contracts.enum_contracts.iter().find(|row| &row.owner == owner).and_then(|row| row.generic_signature.as_ref())),
+        }
+    }
+
     pub(super) fn alias_form(&self, owner: &StableDeclarationRef) -> Option<ArtifactTypeId> {
         match self {
             Self::V1(contracts) => contracts
@@ -3734,9 +3759,14 @@ impl SemanticWorldValidationView<'_> {
                     }
                 }
                 let carrier = &transfer.arguments[transfer.carrier_argument_index as usize];
-                if analysis.expressions[carrier.expression as usize].binding_read.is_none() {
+                let carrier_expression = &analysis.expressions[carrier.expression as usize];
+                if carrier_expression.binding_read.is_none() {
                     return Err(invalid("checked case call carrier is not a binding read"));
                 }
+                let TypeKnowledgeV1::Known { ty: carrier_actual_ty, .. } = &carrier_expression.knowledge else {
+                    return Err(invalid("checked case call carrier has no known canonical type"));
+                };
+                self.validate_checked_case_call_carrier_relation(transfer, *term, *carrier_actual_ty, carrier.formal_index)?;
                 if !analysis.case_trait_dispatches.iter().any(|certificate|
                     (certificate.left_expression == transfer.expression || certificate.right_expression == transfer.expression)
                     && certificate.match_expression == transfer.match_expression
@@ -4587,6 +4617,180 @@ impl SemanticWorldValidationView<'_> {
                 "associated denotation member is absent from its declaration surface: owner={owner:?}, member={member:?}"
             )))
         }
+    }
+
+    fn is_unary_invariant_carrier_nominal(&self, declaration: &StableDeclarationRef) -> bool {
+        use crate::semantic::type_store::{KindV1, ParameterModeV1, ParameterOwnerV1, VarianceV1};
+        let is_valid_unary_param = |parameter: &crate::semantic::type_store::ParameterV1| {
+            let variance = self
+                .type_graph
+                .variance_overrides
+                .iter()
+                .find(|entry| &entry.owner == declaration && entry.index == parameter.index)
+                .map(|entry| &entry.variance)
+                .unwrap_or(&parameter.variance);
+            matches!(self.type_graph.kinds.get(parameter.kind.0 as usize), Some(KindV1::Type))
+                && parameter.value_classifier.is_none()
+                && parameter.mode == ParameterModeV1::Single
+                && matches!(variance, VarianceV1::Invariant)
+        };
+        if let Some(signature) = self.structural.declaration_generic_signature(declaration) {
+            let [parameter_id] = signature.parameters.as_slice() else {
+                return false;
+            };
+            return self
+                .type_graph
+                .parameters
+                .get(parameter_id.0 as usize)
+                .is_some_and(is_valid_unary_param);
+        }
+        if !self.structural.is_upstream(declaration) {
+            return false;
+        }
+        let mut graph_parameters = self
+            .type_graph
+            .parameters
+            .iter()
+            .filter(|parameter| matches!(&parameter.owner, ParameterOwnerV1::Declaration { owner } if owner == declaration));
+        match (graph_parameters.next(), graph_parameters.next()) {
+            (Some(parameter), None) => is_valid_unary_param(parameter),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    fn validate_checked_case_call_carrier_relation(
+        &self,
+        transfer: &CallableCheckedCaseCallTransferV1,
+        case_parameter_type: ArtifactTypeId,
+        carrier_actual_type: ArtifactTypeId,
+        carrier_formal_index: u32,
+    ) -> Result<(), ArtifactError> {
+        use crate::semantic::aggregates::{DeclaredTypeStateV1, TypeTermV1};
+        use crate::semantic::type_store::TypeV1;
+        enum CarrierShape {
+            Direct,
+            AppliedInvariantNominal { origin: ArtifactTypeId },
+        }
+
+        let canonical_declared = |fact: &DeclaredTypeFactV1| match &fact.state {
+            DeclaredTypeStateV1::Known {
+                term: TypeTermV1::Canonical { ty },
+            } => Some(*ty),
+            _ => None,
+        };
+        let target_signature = self
+            .callable_signatures
+            .binary_search_by(|signature| signature.callable.cmp(&transfer.target))
+            .ok()
+            .map(|index| &self.callable_signatures[index]);
+
+        if let Some(signature) = target_signature {
+            if signature.parameters.len() != transfer.arguments.len()
+                || signature.parameters.iter().any(|parameter| parameter.rest_mode != 0)
+            {
+                return Err(invalid("checked case call arity or rest parameters disagree with target signature"));
+            }
+            let Some(return_type) = canonical_declared(&signature.declared_return) else {
+                return Err(invalid("checked case call target has no canonical declared return type"));
+            };
+            if !matches!(
+                self.type_graph.types.get(return_type.0 as usize).map(|entry| &entry.form),
+                Some(TypeV1::Parameter { parameter }) if *parameter == transfer.binder
+            ) {
+                return Err(invalid("checked case call target return type does not match its binder"));
+            }
+
+            let mut carrier_formal = None;
+            for (formal_index, formal) in signature.parameters.iter().enumerate() {
+                let Some(formal_type) = canonical_declared(&formal.declared_type) else {
+                    return Err(invalid("checked case call target formal has no canonical declared type"));
+                };
+                let shape = match self.type_graph.types.get(formal_type.0 as usize).map(|entry| &entry.form) {
+                    Some(TypeV1::Parameter { parameter }) if *parameter == transfer.binder => Some(CarrierShape::Direct),
+                    Some(TypeV1::Applied { origin, arguments }) => {
+                        let [StaticArgumentV1::Term { term: arg_type }] = arguments.as_slice() else {
+                            if self.type_graph.contains_parameter(formal_type, transfer.binder) {
+                                return Err(invalid("checked case call binder appears in an unsupported formal application"));
+                            }
+                            continue;
+                        };
+                        if !matches!(
+                            self.type_graph.types.get(arg_type.0 as usize).map(|entry| &entry.form),
+                            Some(TypeV1::Parameter { parameter }) if *parameter == transfer.binder
+                        ) {
+                            if self.type_graph.contains_parameter(formal_type, transfer.binder) {
+                                return Err(invalid("checked case call binder appears in an unsupported formal application"));
+                            }
+                            continue;
+                        }
+                        let Some(TypeV1::Nominal { declaration }) =
+                            self.type_graph.types.get(origin.0 as usize).map(|entry| &entry.form)
+                        else {
+                            return Err(invalid("checked case call carrier formal origin is not nominal"));
+                        };
+                        if !self.is_unary_invariant_carrier_nominal(declaration) {
+                            return Err(invalid("checked case call carrier formal nominal is not unary invariant"));
+                        }
+                        Some(CarrierShape::AppliedInvariantNominal { origin: *origin })
+                    }
+                    _ => {
+                        if self.type_graph.contains_parameter(formal_type, transfer.binder) {
+                            return Err(invalid("checked case call binder appears in an unsupported formal position"));
+                        }
+                        None
+                    }
+                };
+                if let Some(shape) = shape {
+                    if carrier_formal.replace((formal_index, shape)).is_some() {
+                        return Err(invalid("checked case call target has multiple carrier formals"));
+                    }
+                }
+            }
+
+            let Some((expected_formal_index, shape)) = carrier_formal else {
+                return Err(invalid("checked case call target has no certified carrier formal"));
+            };
+            if carrier_formal_index as usize != expected_formal_index {
+                return Err(invalid("checked case call carrier does not map to the target's certified carrier formal"));
+            }
+            let actual_matches = match shape {
+                CarrierShape::Direct => carrier_actual_type == case_parameter_type,
+                CarrierShape::AppliedInvariantNominal { origin } => matches!(
+                    self.type_graph.types.get(carrier_actual_type.0 as usize).map(|entry| &entry.form),
+                    Some(TypeV1::Applied { origin: actual_origin, arguments })
+                        if *actual_origin == origin
+                            && matches!(arguments.as_slice(), [StaticArgumentV1::Term { term }] if *term == case_parameter_type)
+                ),
+            };
+            if !actual_matches {
+                return Err(invalid("checked case call carrier actual type disagrees with the target's carrier formal"));
+            }
+            return Ok(());
+        }
+
+        let project = stable_callable_project(&transfer.target);
+        let target_is_local = !self.external_callable_projects.is_some_and(|projects| projects.contains(project))
+            && (!self.structural.is_upstream_project(project)
+                || self.callable_signatures.iter().any(|row| stable_callable_project(&row.callable) == project));
+        if target_is_local {
+            return Err(invalid("checked case call target has no local canonical callable signature"));
+        }
+
+        let external_actual_matches = carrier_actual_type == case_parameter_type
+            || matches!(
+                self.type_graph.types.get(carrier_actual_type.0 as usize).map(|entry| &entry.form),
+                Some(TypeV1::Applied { origin, arguments })
+                    if matches!(arguments.as_slice(), [StaticArgumentV1::Term { term }] if *term == case_parameter_type)
+                        && matches!(
+                            self.type_graph.types.get(origin.0 as usize).map(|entry| &entry.form),
+                            Some(TypeV1::Nominal { declaration }) if self.is_unary_invariant_carrier_nominal(declaration)
+                        )
+            );
+        if !external_actual_matches {
+            return Err(invalid("checked case call carrier actual type does not carry the exact case parameter"));
+        }
+        Ok(())
     }
 
     fn validate_behavioral_callable(&self, callable: &StableCallableRef, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {

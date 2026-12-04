@@ -9501,7 +9501,7 @@ class Compare {
         world.validate(&limits).unwrap();
         let owner = world.callable_analyses.iter().position(|analysis| !analysis.checked_case_calls.0.is_empty())
             .expect("carrier fixture exports checked-call evidence");
-        for mutation in 0..9 {
+        for mutation in 0..13 {
             let mut hostile = world.clone();
             let analysis = &mut hostile.callable_analyses[owner];
             let transfer = &mut analysis.checked_case_calls.0[0];
@@ -9525,9 +9525,53 @@ class Compare {
                     assert_ne!(analysis.expressions[call].knowledge, wrong_result);
                     analysis.expressions[call].knowledge = wrong_result;
                 }
+                9 => transfer.binder = transfer.constructor_parameter,
+                10 => transfer.constructor_parameter = transfer.binder,
+                11 => transfer.carrier_argument_index = 1,
+                12 => {
+                    // Swap formal coordinates alongside carrier_argument_index
+                    // so the carrier points to the context expression even
+                    // though its formal index matches the carrier formal.
+                    transfer.arguments[0].formal_index = 1;
+                    transfer.arguments[1].formal_index = 0;
+                    transfer.carrier_argument_index = 1;
+                }
                 _ => unreachable!(),
             }
-            assert!(hostile.validate(&limits).is_err(), "hostile V51 transfer mutation {mutation} must be rejected");
+            let error = hostile
+                .validate(&limits)
+                .expect_err(&format!("hostile V51 transfer mutation {mutation} must be rejected"));
+            let detail = error.to_string();
+            let expected_fragment = match mutation {
+                0 => "exact ready callable expression",
+                1 => "binder is absent",
+                2 | 10 => "disagree with its case parameter",
+                3 | 5 => "argument mapping is not exact and unique",
+                4 => "argument inventory or carrier is invalid",
+                6 | 7 => "outside the exact case certificate dependency closure",
+                8 => "disagree with its case parameter",
+                9 => "exact proper-type callee parameter",
+                11 => "does not map to the target's certified carrier formal",
+                12 => "carrier actual type disagrees with the target's carrier formal",
+                _ => unreachable!(),
+            };
+            assert!(
+                detail.contains(expected_fragment),
+                "hostile V51 transfer mutation {mutation} rejected for unexpected reason: {detail}"
+            );
+        }
+        // Valid one-to-one semantic argument/formal permutations must remain
+        // admissible in V51 (the narrower executable profile restricts order).
+        {
+            let mut permuted = world.clone();
+            let transfer = &mut permuted.callable_analyses[owner].checked_case_calls.0[0];
+            transfer.arguments.swap(0, 1);
+            transfer.arguments[0].argument_index = 0;
+            transfer.arguments[1].argument_index = 1;
+            transfer.carrier_argument_index = 1;
+            permuted
+                .validate(&limits)
+                .expect("valid semantic argument permutation must remain admissible in V51");
         }
         let bytes = world.encode().unwrap();
         let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).unwrap();

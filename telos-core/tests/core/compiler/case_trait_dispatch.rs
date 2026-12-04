@@ -229,7 +229,7 @@ fn case_checked_call_operands_anchor_their_exact_resolved_invocations() {
         .case_provenance_anchors
         .iter()
         .filter_map(|(instruction, anchor)| match &anchor.kind {
-            CaseProvenanceAnchorKind::CheckedCall { expression } => Some((*instruction, &anchor.callable, *expression)),
+            CaseProvenanceAnchorKind::CheckedCall { expression, .. } => Some((*instruction, &anchor.callable, *expression)),
             _ => None,
         })
         .collect::<Vec<_>>();

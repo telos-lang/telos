@@ -9,6 +9,9 @@ pub struct AdtCaseObject {
     pub variant: RuntimeVariantId,
     pub storage: ProductStorage,
     pub specialization: Option<RuntimeSumSpecializationId>,
+    /// Constructor type-parameter bindings belong to the case value, not to
+    /// the enclosing sum specialization or an unrelated caller frame.
+    pub(crate) constructor_type_environment: crate::typing::RuntimeTypeEnvironmentId,
     /// Constructor evidence belongs to the case value, not to the enclosing
     /// sum specialization. The VM conformance registry traces these handles.
     pub(crate) conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
@@ -24,6 +27,7 @@ impl AdtCaseObject {
             variant,
             storage,
             specialization,
+            constructor_type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
         }
     }

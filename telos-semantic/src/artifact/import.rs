@@ -6673,6 +6673,19 @@ pub(super) fn import_callable_analysis_records(
                 Some(dispatch) if dispatch.expression == wire.ordinal => {
                     case_trait_dispatch_cursor += 1;
                     let dispatch = import_callable_case_trait_dispatch(dispatch, body, relocation, &mut child)?;
+                    if let Some(surfaces) = trait_surfaces {
+                        match surfaces.get(&dispatch.trait_declaration) {
+                            Some(surface) => {
+                                if !surface.members.contains_key(&dispatch.requirement) {
+                                    return Err(referential("case-trait dispatch requirement is not in the trait's surface"));
+                                }
+                            }
+                            None if !trait_surface_is_foreign(owned_modules.as_deref(), &dispatch.trait_declaration) => {
+                                return Err(referential("case-trait dispatch references an absent local trait surface"));
+                            }
+                            None => {}
+                        }
+                    }
                     Some(child.boxed(dispatch).map_err(allocation_error)?)
                 }
                 _ => None,

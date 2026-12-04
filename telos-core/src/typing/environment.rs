@@ -130,7 +130,18 @@ impl RuntimeTypeEnvironment {
     pub(crate) fn merge_checked_with(
         &self,
         supplement: &Self,
+        types_equivalent: impl FnMut(RuntimeTypeRef, RuntimeTypeRef) -> bool,
+    ) -> Option<Self> {
+        self.merge_checked_with_values(supplement, types_equivalent, |left, right| left == right)
+    }
+
+    /// Merges late bindings while proving cross-pool identity for both proper
+    /// types and durable static-value bindings.
+    pub(crate) fn merge_checked_with_values(
+        &self,
+        supplement: &Self,
         mut types_equivalent: impl FnMut(RuntimeTypeRef, RuntimeTypeRef) -> bool,
+        mut values_equivalent: impl FnMut(RuntimeStaticValueRef, RuntimeStaticValueRef) -> bool,
     ) -> Option<Self> {
         let mut merged = self.clone();
         for (parameter, value) in &supplement.bindings {
@@ -146,7 +157,16 @@ impl RuntimeTypeEnvironment {
             merged.bindings = bindings.into_boxed_slice();
         }
         for (parameter, value) in &supplement.value_bindings {
-            merged = merged.with_value_binding_checked(parameter.clone(), *value)?;
+            if merged.get(parameter).is_some() {
+                return None;
+            }
+            let mut value_bindings = merged.value_bindings.to_vec();
+            match value_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                Ok(index) if !values_equivalent(value_bindings[index].1, *value) => return None,
+                Ok(_) => {}
+                Err(index) => value_bindings.insert(index, (parameter.clone(), *value)),
+            }
+            merged.value_bindings = value_bindings.into_boxed_slice();
         }
         merged.self_type = match (merged.self_type, supplement.self_type) {
             (Some(left), Some(right)) if !types_equivalent(left, right) => return None,
@@ -154,6 +174,34 @@ impl RuntimeTypeEnvironment {
             (None, None) => None,
         };
         Some(merged)
+    }
+
+    /// Augments an environment with opened-case constructor type bindings,
+    /// replacing any previous bindings for the same constructor-local
+    /// parameters when a subsequent arm opens another instance of that variant.
+    pub(crate) fn merge_case_bindings(&self, case_env: &Self) -> Self {
+        let mut merged = self.clone();
+        if !case_env.bindings.is_empty() {
+            let mut bindings = merged.bindings.to_vec();
+            for (parameter, value) in &case_env.bindings {
+                match bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                    Ok(index) => bindings[index].1 = *value,
+                    Err(index) => bindings.insert(index, (parameter.clone(), *value)),
+                }
+            }
+            merged.bindings = bindings.into_boxed_slice();
+        }
+        if !case_env.value_bindings.is_empty() {
+            let mut value_bindings = merged.value_bindings.to_vec();
+            for (parameter, value) in &case_env.value_bindings {
+                match value_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                    Ok(index) => value_bindings[index].1 = *value,
+                    Err(index) => value_bindings.insert(index, (parameter.clone(), *value)),
+                }
+            }
+            merged.value_bindings = value_bindings.into_boxed_slice();
+        }
+        merged
     }
 
     /// Adds one late ground binding without overwriting compiler-projected
@@ -292,6 +340,32 @@ pub fn instantiate_type_recipe(
     match recipe {
         RuntimeTypeRecipe::Closed(ty) => Some(ty),
         RuntimeTypeRecipe::Template(ty) => instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::Erased, 0),
+    }
+}
+
+/// Resolves a binding recipe to a ground runtime static-value reference when
+/// it encodes an exact static value (`TypeNode::Exact`) or a value-classified
+/// parameter bound in `env.value_bindings`.
+pub fn instantiate_static_value_recipe(
+    recipe: RuntimeTypeRecipe,
+    env: &RuntimeTypeEnvironment,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<RuntimeStaticValueRef> {
+    let (RuntimeTypeRecipe::Closed(ty) | RuntimeTypeRecipe::Template(ty)) = recipe;
+    let RuntimeTypeRef::Base { pool, node } = ty else {
+        return None;
+    };
+    let form = &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form;
+    match form {
+        telos_type_meta::type_node::TypeNode::Exact(value_node) => {
+            if let Some(parameter) = static_value_parameter_ref(pool, *value_node, registry) {
+                env.get_value(&parameter)
+            } else {
+                Some(RuntimeStaticValueRef { pool, node: *value_node })
+            }
+        }
+        telos_type_meta::type_node::TypeNode::Parameter(parameter) => env.get_value(parameter),
+        _ => None,
     }
 }
 
@@ -1224,9 +1298,29 @@ fn instantiate_type_ref(
                     let mut new_args = Vec::with_capacity(arguments.len());
                     for arg in arguments.iter() {
                         new_args.push(match arg {
-                            telos_type_meta::type_node::StaticArgumentRef::Term(arg) => crate::typing::overlay::RuntimeStaticArgument::Term(
-                                instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *arg }, env, context, registry, mode, depth + 1)?,
-                            ),
+                            telos_type_meta::type_node::StaticArgumentRef::Term(arg) => {
+                                let arg_form = loaded.bundle.types.get(arg.0 as usize).map(|entry| &entry.form);
+                                if let Some(telos_type_meta::type_node::TypeNode::Parameter(parameter)) = arg_form
+                                    && let Some(bound) = env.get_value(parameter)
+                                {
+                                    crate::typing::overlay::RuntimeStaticArgument::Value {
+                                        pool: bound.pool,
+                                        node: bound.node,
+                                    }
+                                } else if let Some(telos_type_meta::type_node::TypeNode::Exact(value_node)) = arg_form
+                                    && let Some(parameter) = static_value_parameter_ref(pool, *value_node, registry)
+                                    && let Some(bound) = env.get_value(&parameter)
+                                {
+                                    crate::typing::overlay::RuntimeStaticArgument::Value {
+                                        pool: bound.pool,
+                                        node: bound.node,
+                                    }
+                                } else {
+                                    crate::typing::overlay::RuntimeStaticArgument::Term(
+                                        instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *arg }, env, context, registry, mode, depth + 1)?,
+                                    )
+                                }
+                            }
                             telos_type_meta::type_node::StaticArgumentRef::RecordRow(row) => {
                                 let mut fields = Vec::with_capacity(row.fields.len());
                                 for field in row.fields.iter() {

@@ -109,6 +109,8 @@ pub fn project_callable_prototype(
         // Projected from the exact semantic owner and instruction coordinates.
         case_trait_sites: _,
         case_provenance_anchors: _,
+        // Derived from `case_provenance_anchors` / `portable_case_provenance_anchors`.
+        case_checked_call_contexts: _,
         portable_case_trait_sites: _,
         portable_case_provenance_anchors: _,
         portable_case_metadata_owner: _,

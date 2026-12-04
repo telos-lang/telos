@@ -226,7 +226,7 @@ impl VM {
         ),
         crate::artifact::capture::ExecutableCaptureError,
     > {
-        Self::build_canonical_executable_payload_with_capture_policy(canonical, crate::artifact::capture::CaseCapturePolicy::Reject)
+        Self::build_canonical_executable_payload_with_capture_policy(canonical, crate::artifact::capture::CaseCapturePolicy::PreserveForValidation)
     }
 
     #[cfg(test)]

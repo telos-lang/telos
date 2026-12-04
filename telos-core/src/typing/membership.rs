@@ -1678,6 +1678,21 @@ fn project_applied_subject_to_target(vm: &mut VM, actual: RuntimeTypeRef, target
     let mut current = actual;
     let mut visited = HashSet::new();
     for _ in 0..64 {
+        current = match current {
+            RuntimeTypeRef::Base { pool, node } => match vm
+                .typing_registry
+                .get_pool(pool)
+                .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+                .map(|entry| &entry.form)
+            {
+                Some(TypeNode::ExactCase { enum_type, .. }) => RuntimeTypeRef::Base { pool, node: *enum_type },
+                _ => current,
+            },
+            RuntimeTypeRef::Overlay(id) => match vm.runtime_typing_context.overlay.type_node(id) {
+                Some(RuntimeOverlayTypeNode::ExactCase { enum_type, .. }) => *enum_type,
+                _ => current,
+            },
+        };
         let current_class = inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, current)?;
         if !visited.insert(current_class) {
             return None;

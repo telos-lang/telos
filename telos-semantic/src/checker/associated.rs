@@ -1388,6 +1388,9 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             fam.members.iter().any(|m| contains_type_parameter_with(store, projections, m.ty))
         }
         TypeData::ExactCase { enum_type, .. } => contains_type_parameter_with(store, projections, *enum_type),
+        TypeData::Exact(value) => {
+            static_argument_contains_any_type_parameter(store, projections, crate::types::store::StaticArgument::Value(*value))
+        }
         TypeData::Lambda(lambda_id) => {
             let lambda = store.arena().get_lambda(*lambda_id);
             scoped_contains_any_type_parameter(store, projections, lambda.body)

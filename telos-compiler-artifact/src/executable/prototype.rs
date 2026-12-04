@@ -172,6 +172,8 @@ pub enum PortableCaseAnchorKindV1 {
     },
     CheckedCall {
         expression: u32,
+        case_local: u16,
+        variant: u16,
     },
 }
 
@@ -199,9 +201,15 @@ impl PortableCaseAnchorKindV1 {
                 out.write_u8(2);
                 out.write_u32(expression);
             }
-            Self::CheckedCall { expression } => {
+            Self::CheckedCall {
+                expression,
+                case_local,
+                variant,
+            } => {
                 out.write_u8(3);
                 out.write_u32(expression);
+                out.write_u16(case_local);
+                out.write_u16(variant);
             }
         }
     }
@@ -223,6 +231,8 @@ impl PortableCaseAnchorKindV1 {
             }),
             3 => Ok(Self::CheckedCall {
                 expression: input.reader.read_u32()?,
+                case_local: input.reader.read_u16()?,
+                variant: input.reader.read_u16()?,
             }),
             tag => Err(CodecError::InvalidTag {
                 type_name: "PortableCaseAnchorKindV1",

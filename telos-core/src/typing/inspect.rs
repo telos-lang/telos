@@ -953,6 +953,7 @@ pub fn nominal_origin_class(context: &TypingContextData, registry: &RuntimeTypin
             match &entry.form {
                 TypeNode::Nominal { declaration } => registry.resolve_nominal(declaration),
                 TypeNode::Applied { origin, .. } => nominal_class(context, registry, RuntimeTypeRef::Base { pool, node: *origin }),
+                TypeNode::ExactCase { enum_type, .. } => nominal_origin_class(context, registry, RuntimeTypeRef::Base { pool, node: *enum_type }),
                 _ => None,
             }
         }
