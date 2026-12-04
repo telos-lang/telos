@@ -2295,9 +2295,39 @@ class Compare {
         selector_shaped.parameters.fixed_positionals = 1;
         selector_shaped.parameters.fixed_labels.push("on".into());
         reject(&selector_shaped);
-        let mut wrong_arity = prototype;
+        let mut wrong_arity = prototype.clone();
         wrong_arity.arity = 1;
         reject(&wrong_arity);
+
+        // Binding identities are independent of the prototype layout: a
+        // physically correct frame still cannot authorize a foreign parameter,
+        // an out-of-range ordinal, or two bindings claiming the same slot.
+        let (binding, state) = analysis.bindings.iter().find(|(_, state)| state.parameter.as_ref().is_some_and(|id| id.index == 1))
+            .expect("labeled parameter binding");
+        let binding = *binding;
+        let state = state.clone();
+        let foreign = snapshot.callable_signatures().iter()
+            .find(|(id, _)| *id != &analysis.callable)
+            .map(|(id, _)| id.clone()).expect("independent callable identity");
+        for mutation in 0..3 {
+            let mut corrupt = (**analysis).clone();
+            let mut replacement = state.clone();
+            let parameter = replacement.parameter.as_mut().unwrap();
+            match mutation {
+                0 => parameter.callable = foreign.clone(),
+                1 => parameter.index = 2,
+                2 => parameter.index = 0,
+                _ => unreachable!(),
+            }
+            // Rebuild a source map rather than depending on whether the
+            // analyzed fixture retained its mutable or frozen representation.
+            corrupt.bindings = analysis.bindings.iter()
+                .map(|(id, original)| (*id, if *id == binding { replacement.clone() } else { original.clone() }))
+                .collect();
+            let error = super::parameter_local_bindings(1, &prototype, &corrupt, &snapshot, &ordinals)
+                .expect_err("forged parameter identity must not authorize a local slot");
+            assert!(matches!(&error, super::ExecutableValidationError::InvalidInstruction { operand: "case parameter identity", .. }), "{error:?}");
+        }
     }
 
     #[test]
