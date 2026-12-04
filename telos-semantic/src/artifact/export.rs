@@ -1272,6 +1272,59 @@ fn export_callable_case_operators(
     Ok(rows)
 }
 
+fn export_callable_checked_case_calls(
+    analysis: &crate::checker::analysis::CallableAnalysis,
+    ordinals: &CallableAnalysisOrdinalMap,
+    types: &TypeExportContext<'_>,
+) -> Result<Vec<telos_compiler_artifact::semantic::world::CallableCheckedCaseCallTransferV1>, ArtifactError> {
+    use telos_compiler_artifact::semantic::world::{CallableCheckedCaseCallArgumentV1, CallableCheckedCaseCallTransferV1};
+    let expression_ordinal = |id: &crate::identity::ExpressionId| {
+        ordinals.expressions.get(id).copied()
+            .ok_or_else(|| referential("checked case call references an expression outside its callable"))
+    };
+    let mut operands = std::collections::BTreeSet::new();
+    for expression in analysis.expressions.values() {
+        if let Some(dispatch) = expression.case_trait_dispatch.as_deref() {
+            operands.insert(dispatch.left_expression);
+            operands.insert(dispatch.right_expression);
+        }
+    }
+    let mut rows = Vec::new();
+    for id in operands {
+        let expression = analysis.expressions.get(&id)
+            .ok_or_else(|| referential("checked case call operand expression is absent"))?;
+        let Some(transfer) = &expression.checked_case_call_transfer else { continue };
+        if expression.id != id || !expression.status.is_ready()
+            || expression.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+        {
+            return Err(referential("checked case call operand is not an exact clean ready expression"));
+        }
+        if transfer.argument_bindings.iter().filter(|binding| **binding == transfer.carrier).count() != 1 {
+            return Err(referential("checked case call carrier is not a unique exact argument"));
+        }
+        let arguments = transfer.argument_bindings.iter().map(|binding| {
+            Ok(CallableCheckedCaseCallArgumentV1 {
+                expression: expression_ordinal(&binding.argument_expression)?,
+                argument_index: u32::try_from(binding.argument_index).map_err(|_| referential("checked case call argument index exceeds wire range"))?,
+                formal_index: u32::try_from(binding.formal_index).map_err(|_| referential("checked case call formal index exceeds wire range"))?,
+            })
+        }).collect::<Result<Vec<_>, ArtifactError>>()?;
+        rows.push(CallableCheckedCaseCallTransferV1 {
+            expression: expression_ordinal(&id)?,
+            target: to_stable_callable_with_context(&transfer.target, types.identity_context()),
+            binder: types.parameter(transfer.binder)?,
+            match_expression: expression_ordinal(&transfer.match_expression)?,
+            arm_index: transfer.arm_index,
+            variant: to_stable_variant_with_context(&transfer.variant, types.identity_context()),
+            constructor_parameter: types.parameter(transfer.constructor_parameter)?,
+            arguments,
+            carrier_argument_index: u32::try_from(transfer.carrier.argument_index).map_err(|_| referential("checked case call carrier index exceeds wire range"))?,
+        });
+    }
+    rows.sort_unstable_by_key(|row| row.expression);
+    Ok(rows)
+}
+
 fn export_callable_case_trait_dispatches(
     callable: &crate::identity::CallableId,
     analysis: &crate::checker::analysis::CallableAnalysis,
@@ -6306,6 +6359,7 @@ pub fn export_semantic_world_v4_scoped(
         );
         portable.case_trait_dispatches.rows_mut().extend(case_trait_dispatches);
         portable.checked_case_operators.rows = export_callable_case_operators(analysis, &ordinals)?;
+        portable.checked_case_calls.0 = export_callable_checked_case_calls(analysis, &ordinals, types)?;
         callable_analyses.push(portable);
     }
 

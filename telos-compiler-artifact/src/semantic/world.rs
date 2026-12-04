@@ -1939,6 +1939,45 @@ impl Wire for CallableCheckedCaseOperatorRowsV1 {
     }
 }
 
+record!(CallableCheckedCaseCallArgumentV1 {
+    expression: u32,
+    argument_index: u32,
+    formal_index: u32,
+});
+
+/// A durable carrier relation for an exact checked call used as a case operand.
+/// The local rigid itself is recovered from the named case instantiation.
+record!(CallableCheckedCaseCallTransferV1 {
+    expression: u32,
+    target: StableCallableRef,
+    binder: ArtifactTypeParameterId,
+    match_expression: u32,
+    arm_index: u32,
+    variant: StableVariantRef,
+    constructor_parameter: ArtifactTypeParameterId,
+    arguments: Vec<CallableCheckedCaseCallArgumentV1>,
+    carrier_argument_index: u32,
+});
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableCheckedCaseCallRowsV1(pub Vec<CallableCheckedCaseCallTransferV1>);
+
+impl Wire for CallableCheckedCaseCallRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V51) {
+                Ok(Self::default())
+            } else {
+                Ok(Self(Vec::<CallableCheckedCaseCallTransferV1>::read(input)?))
+            }
+        })
+    }
+}
+
 record!(CallableAnalysisRecordV2 {
     callable: StableCallableRef,
     body_source_owner: Option<CallableAnalysisSourceOwnerV1>,
@@ -1975,6 +2014,7 @@ record!(CallableAnalysisRecordV2 {
     observed_import_phases: Vec<CallableObservedImportPhaseV1>,
     case_trait_dispatches: CallableCaseTraitDispatchRowsV1,
     checked_case_operators: CallableCheckedCaseOperatorRowsV1,
+    checked_case_calls: CallableCheckedCaseCallRowsV1,
 });
 
 impl CallableAnalysisRecordV2 {
@@ -2017,6 +2057,7 @@ impl CallableAnalysisRecordV2 {
             observed_import_phases,
             case_trait_dispatches: CallableCaseTraitDispatchRowsV1::default(),
             checked_case_operators: CallableCheckedCaseOperatorRowsV1::default(),
+            checked_case_calls: CallableCheckedCaseCallRowsV1::default(),
         }
     }
 
@@ -2983,6 +3024,7 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) case_trait_dispatches: &'a [CallableCaseTraitDispatchV1],
     pub(super) checked_case_operators: &'a [CallableCheckedCaseOperatorV1],
     pub(super) legacy_case_operators: bool,
+    pub(super) checked_case_calls: &'a [CallableCheckedCaseCallTransferV1],
     pub(super) conformance_evidence: &'a [CallableConformanceEvidenceNodeV1],
     pub(super) bindings: &'a [CallableBindingRowV1],
     pub(super) for_iteration_lanes: &'a [CallableForIterationLaneV1],
@@ -3020,6 +3062,7 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             case_trait_dispatches: &[],
             checked_case_operators: &[],
             legacy_case_operators: true,
+            checked_case_calls: &[],
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3059,6 +3102,7 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             case_trait_dispatches: record.case_trait_dispatches.rows(),
             checked_case_operators: &record.checked_case_operators.rows,
             legacy_case_operators: record.checked_case_operators.legacy,
+            checked_case_calls: &record.checked_case_calls.0,
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3622,6 +3666,85 @@ impl SemanticWorldValidationView<'_> {
                     || !is_canonical_requirement_selector(&certificate.requirement.selector)
                 {
                     return Err(invalid("case-trait certificate requirement identity is invalid"));
+                }
+            }
+            if analysis.checked_case_calls.len() > limits.max_semantic_entries_per_family
+                || analysis.checked_case_calls.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+            {
+                return Err(invalid("checked case-call rows exceed their limit or are not strictly sorted"));
+            }
+            for transfer in analysis.checked_case_calls {
+                use crate::semantic::type_store::{KindV1, ParameterModeV1, ParameterOwnerV1, TypeV1};
+                let call = analysis.expressions.get(transfer.expression as usize)
+                    .ok_or_else(|| invalid("checked case call references an absent expression"))?;
+                if !matches!(call.status, CallableExpressionStatusV1::Ready)
+                    || !matches!(call.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                    || call.callable.as_ref() != Some(&transfer.target)
+                {
+                    return Err(invalid("checked case call has no exact ready callable expression"));
+                }
+                let specialization = call.call_specialization.as_ref()
+                    .filter(|specialization| specialization.callable == transfer.target)
+                    .ok_or_else(|| invalid("checked case call has no matching call specialization"))?;
+                let binder = self.type_graph.parameters.get(transfer.binder.0 as usize)
+                    .ok_or_else(|| invalid("checked case call binder is absent"))?;
+                if !matches!(&binder.owner, ParameterOwnerV1::Callable { owner } if owner == &transfer.target)
+                    || !matches!(self.type_graph.kinds.get(binder.kind.0 as usize), Some(KindV1::Type))
+                    || binder.value_classifier.is_some() || binder.mode != ParameterModeV1::Single
+                {
+                    return Err(invalid("checked case call binder is not an exact proper-type callee parameter"));
+                }
+                let mut bindings = specialization.bindings.iter().filter(|binding| binding.parameter == transfer.binder);
+                let Some(binding) = bindings.next() else {
+                    return Err(invalid("checked case call binder is absent from specialization"));
+                };
+                let StaticArgumentV1::Term { term } = &binding.argument else {
+                    return Err(invalid("checked case call binder specialization is not a proper type"));
+                };
+                if bindings.next().is_some()
+                    || !matches!(self.type_graph.types.get(term.0 as usize).map(|entry| &entry.form),
+                        Some(TypeV1::Parameter { parameter }) if *parameter == transfer.constructor_parameter)
+                    || !matches!(&call.knowledge, TypeKnowledgeV1::Known { ty, .. } if ty == term)
+                {
+                    return Err(invalid("checked case call specialization and result disagree with its case parameter"));
+                }
+                if transfer.arguments.is_empty()
+                    || transfer.arguments.len() > limits.max_semantic_entries_per_family
+                    || transfer.carrier_argument_index as usize >= transfer.arguments.len()
+                {
+                    return Err(invalid("checked case call argument inventory or carrier is invalid"));
+                }
+                // Argument and formal coordinates are distinct; fixed calls
+                // must provide a complete one-to-one mapping.
+                for (index, argument) in transfer.arguments.iter().enumerate() {
+                    if argument.argument_index as usize != index
+                        || argument.formal_index as usize >= transfer.arguments.len()
+                        || argument.expression == transfer.expression
+                        || transfer.arguments[..index].iter().any(|previous|
+                            previous.formal_index == argument.formal_index || previous.expression == argument.expression)
+                    {
+                        return Err(invalid("checked case call argument mapping is not exact and unique"));
+                    }
+                    let actual = analysis.expressions.get(argument.expression as usize)
+                        .ok_or_else(|| invalid("checked case call argument expression is absent"))?;
+                    if !matches!(actual.status, CallableExpressionStatusV1::Ready)
+                        || !matches!(actual.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                    {
+                        return Err(invalid("checked case call argument expression is not clean and ready"));
+                    }
+                }
+                let carrier = &transfer.arguments[transfer.carrier_argument_index as usize];
+                if analysis.expressions[carrier.expression as usize].binding_read.is_none() {
+                    return Err(invalid("checked case call carrier is not a binding read"));
+                }
+                if !analysis.case_trait_dispatches.iter().any(|certificate|
+                    (certificate.left_expression == transfer.expression || certificate.right_expression == transfer.expression)
+                    && certificate.match_expression == transfer.match_expression
+                    && certificate.arm_index == transfer.arm_index
+                    && certificate.variant == transfer.variant
+                    && certificate.constructor_parameter == transfer.constructor_parameter)
+                {
+                    return Err(invalid("checked case call is outside the exact case certificate dependency closure"));
                 }
             }
             callable_owner::validate_callable_owner(analysis, self, limits, allocations)?;
@@ -5095,7 +5218,8 @@ pub const SEMANTIC_WORLD_SCHEMA_V48: u32 = 48;
 pub const SEMANTIC_WORLD_SCHEMA_V49: u32 = 49;
 /// V50 transports checked case-local equality authority.
 pub const SEMANTIC_WORLD_SCHEMA_V50: u32 = 50;
-/// V51 independently authenticates checked case-operator expression identity.
+/// V51 independently authenticates checked case-operator expression identity
+/// and transports the exact checked-call carrier relation.
 pub const SEMANTIC_WORLD_SCHEMA_V51: u32 = 51;
 pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V51;
 

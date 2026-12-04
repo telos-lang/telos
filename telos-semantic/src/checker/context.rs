@@ -3996,7 +3996,7 @@ impl<'a> CheckingContext<'a> {
             analysis.causal_invalidity = typed.causal_invalidity;
             if invalidated {
                 analysis.checked_case_call_transfer = None;
-            analysis.checked_case_operator = None;
+                analysis.checked_case_operator = None;
             }
             analysis.binding_read_safety = typed.binding_read_safety;
             analysis.binding_read = typed.binding_read;

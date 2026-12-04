@@ -87,6 +87,10 @@ pub(super) fn register_callable_analysis_roots(
         if let Some(dispatch) = expression.case_trait_dispatch.as_deref() {
             roots.parameter(dispatch.constructor_parameter)?;
         }
+        if let Some(transfer) = &expression.checked_case_call_transfer {
+            roots.parameter(transfer.binder)?;
+            roots.parameter(transfer.constructor_parameter)?;
+        }
         if let Some(denotation) = &expression.denotation {
             roots.denotation(denotation)?;
         }

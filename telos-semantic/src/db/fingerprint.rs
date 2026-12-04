@@ -3182,7 +3182,7 @@ fn hash_case_trait_dispatch(dispatch: Option<&crate::checker::analysis::CaseTrai
     dispatch.right_expression.local.0.hash(hasher);
 }
 
-/// Hashes native-only generic-call transfer evidence. The call itself is
+/// Hashes checked generic-call transfer evidence. The call itself is
 /// already qualified by `expression_id`; referenced expressions retain their
 /// body owner so equal local ordinals from another callable cannot collide.
 fn hash_checked_case_call_transfer(

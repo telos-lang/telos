@@ -3256,6 +3256,35 @@ fn import_checked_case_operator(operator: &telos_compiler_artifact::semantic::wo
     }
 }
 
+fn import_checked_case_call_transfer(
+    row: &telos_compiler_artifact::semantic::world::CallableCheckedCaseCallTransferV1,
+    body: crate::identity::BodyId,
+    relocation: &TypeRelocation,
+    allocations: &mut AllocationBudget,
+) -> Result<crate::checker::analysis::CheckedCaseCallTransfer, ArtifactError> {
+    use crate::checker::analysis::{CheckedCaseCallArgumentBinding, CheckedCaseCallTransfer};
+    let mut argument_bindings = allocations.vector(row.arguments.len()).map_err(allocation_error)?;
+    for argument in &row.arguments {
+        argument_bindings.push(CheckedCaseCallArgumentBinding {
+            argument_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(argument.expression)),
+            argument_index: usize::try_from(argument.argument_index).map_err(|_| referential("checked case call argument index exceeds address space"))?,
+            formal_index: usize::try_from(argument.formal_index).map_err(|_| referential("checked case call formal index exceeds address space"))?,
+        });
+    }
+    let carrier = *argument_bindings.get(row.carrier_argument_index as usize)
+        .ok_or_else(|| referential("checked case call carrier argument is absent"))?;
+    Ok(CheckedCaseCallTransfer {
+        target: import_stable_callable_with_allocation_budget(&row.target, allocations)?,
+        binder: relocation.parameter(row.binder)?,
+        match_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.match_expression)),
+        arm_index: row.arm_index,
+        variant: import_stable_variant_with_allocation_budget(&row.variant, allocations)?,
+        constructor_parameter: relocation.parameter(row.constructor_parameter)?,
+        argument_bindings: argument_bindings.into_boxed_slice(),
+        carrier,
+    })
+}
+
 fn import_callable_case_trait_dispatch(
     row: &telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1,
     body: crate::identity::BodyId,
@@ -6660,9 +6689,10 @@ pub(super) fn import_callable_analysis_records(
                     knowledge: fact.knowledge,
                     callable: fact.callable,
                     call_specialization: take_sparse(&mut specializations, wire.ordinal),
-                    // Native case-call transfer is query-local checker evidence
-                    // and is never restored from portable callable authority.
-                    checked_case_call_transfer: None,
+                    checked_case_call_transfer: record.checked_case_calls.0
+                        .binary_search_by_key(&wire.ordinal, |row| row.expression).ok()
+                        .map(|index| import_checked_case_call_transfer(&record.checked_case_calls.0[index], body, relocation, &mut child))
+                        .transpose()?,
                     conditional_dispatch: fact.conditional_dispatch,
                     conditional_capability: authority.conditional_capability,
                     // Imported callable bodies are already lowered; the
