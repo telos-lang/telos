@@ -22,6 +22,7 @@ pub(crate) struct CasePatternAnchorContext {
     pub(crate) match_expression: telos_semantic::identity::ExpressionId,
     pub(crate) arm_index: u32,
     pub(crate) variant: telos_semantic::identity::VariantId,
+    pub(crate) bindings: std::collections::BTreeSet<telos_semantic::identity::BindingId>,
 }
 
 pub(crate) fn count_pattern_temp_depth(pattern: &ExecutablePattern) -> usize {
@@ -345,6 +346,7 @@ impl<'vm> Compiler<'vm> {
                                 self.emit(Bytecode::GetVariantPayload(field_proj.slot), range);
                                 if let Some(case) = case_candidate
                                     && let Some(&binding) = frame.binding_ids.get(*binding_index as usize)
+                                    && case.bindings.contains(&binding)
                                 {
                                     self.functions.last_mut().unwrap().chunk.register_case_provenance_anchor_at(
                                         payload_ip,

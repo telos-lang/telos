@@ -663,9 +663,13 @@ fn project_case_trait_metadata(
                 }
                 PortableCaseAnchorKindV1::BindingRead { expression: ordinal }
             }
-            crate::chunk::CaseProvenanceAnchorKind::CheckedCall { expression } => PortableCaseAnchorKindV1::CheckedCall {
-                expression: expression_ordinal(*expression, "case_provenance_anchors")?,
-            },
+            crate::chunk::CaseProvenanceAnchorKind::CheckedCall { expression } => {
+                let ordinal = expression_ordinal(*expression, "case_provenance_anchors")?;
+                if analysis.expressions.get(expression).is_none_or(|row| row.checked_case_call_transfer.is_none()) {
+                    return fail("case_provenance_anchors", format!("checked-call expression {ordinal} has no exact semantic transfer"));
+                }
+                PortableCaseAnchorKindV1::CheckedCall { expression: ordinal }
+            }
         };
         portable_anchors.push(PortableCaseProvenanceAnchorV1 { instruction, kind });
     }

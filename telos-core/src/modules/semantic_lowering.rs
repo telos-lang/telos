@@ -727,14 +727,23 @@ pub struct CaseTraitOperandSpec {
     pub producer: CaseTraitOperandProducer,
 }
 
+/// Exact binding-read expression within a fixed checked-call argument list.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaseCallArgumentReadSpec {
+    pub expression: ExpressionId,
+    pub range: SourceRange,
+    pub binding: BindingId,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CaseTraitOperandProducer {
     BindingRead { binding: BindingId },
-    /// Native-only checked call producer. The transfer retains the exact
+    /// Checked call producer. The transfer retains the exact
     /// argument-to-formal mapping and the active case subject that authorize
     /// the call result as evidence for this operand.
     CheckedCall {
         transfer: telos_semantic::checker::analysis::CheckedCaseCallTransfer,
+        argument_reads: Box<[CaseCallArgumentReadSpec]>,
     },
     Unsupported,
 }
@@ -3267,7 +3276,34 @@ pub(crate) fn project_case_trait_invocations(
                             "checked case-call transfer for operand {expression_id:?} disagrees with its exact call or active case subject"
                         )));
                     }
-                    CaseTraitOperandProducer::CheckedCall { transfer: transfer.clone() }
+                    let mut argument_reads = Vec::new();
+                    for argument in transfer.argument_bindings.iter() {
+                        let actual = analysis.expressions.get(&argument.argument_expression)
+                            .ok_or(ProjectionError::MissingSourceRange(argument.argument_expression))?;
+                        if actual.id != argument.argument_expression || !actual.status.is_ready()
+                            || actual.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean
+                        {
+                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                                "checked case-call argument {:?} is not an exact clean ready expression", argument.argument_expression
+                            )));
+                        }
+                        if let Some(binding) = actual.binding_read {
+                            argument_reads.push(CaseCallArgumentReadSpec {
+                                expression: actual.id,
+                                range: actual.range,
+                                binding,
+                            });
+                        }
+                    }
+                    if !argument_reads.iter().any(|read| read.expression == transfer.carrier.argument_expression) {
+                        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                            "checked case-call carrier {:?} has no exact binding read", transfer.carrier.argument_expression
+                        )));
+                    }
+                    CaseTraitOperandProducer::CheckedCall {
+                        transfer: transfer.clone(),
+                        argument_reads: argument_reads.into_boxed_slice(),
+                    }
                 } else if let Some(binding) = operand.binding_read {
                     CaseTraitOperandProducer::BindingRead { binding }
                 } else {

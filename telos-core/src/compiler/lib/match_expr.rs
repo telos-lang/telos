@@ -159,15 +159,33 @@ impl<'vm> Compiler<'vm> {
                         && site.match_range == range
                         && site.arm_index == arm_spec.arm_index
                 });
+                use crate::modules::semantic_lowering::CaseTraitOperandProducer;
                 let first = case_sites.next()?;
-                if case_sites.any(|site| site.variant != first.variant) {
-                    return None;
+                let mut bindings = std::collections::BTreeSet::new();
+                for site in std::iter::once(first).chain(case_sites) {
+                    if site.variant != first.variant {
+                        return None;
+                    }
+                    for operand in [&site.left, &site.right] {
+                        match &operand.producer {
+                            CaseTraitOperandProducer::BindingRead { binding } => {
+                                bindings.insert(*binding);
+                            }
+                            CaseTraitOperandProducer::CheckedCall { transfer, argument_reads } => {
+                                if let Some(carrier) = argument_reads.iter().find(|read| read.expression == transfer.carrier.argument_expression) {
+                                    bindings.insert(carrier.binding);
+                                }
+                            }
+                            CaseTraitOperandProducer::Unsupported => {}
+                        }
+                    }
                 }
                 Some(super::patterns::CasePatternAnchorContext {
                     callable: first.callable.clone(),
                     match_expression: first.match_expression,
                     arm_index: first.arm_index,
                     variant: first.variant.clone(),
+                    bindings,
                 })
             });
             if let Some(case_pattern) = case_pattern.as_ref() {

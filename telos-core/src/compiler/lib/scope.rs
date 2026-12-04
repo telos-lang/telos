@@ -83,6 +83,38 @@ impl<'vm> Compiler<'vm> {
         matching.next().is_none().then_some(first)
     }
 
+    /// Finds an exact checked-call argument read in the active callable/arm.
+    /// The outer call and its inner actuals have different expression IDs.
+    fn active_case_call_argument_read_for_range(&self, range: SourceRange) -> Option<(telos_semantic::identity::CallableId, ExpressionId)> {
+        use crate::modules::semantic_lowering::{CaseTraitOperandProducer, LoweringSiteKind};
+        let lowering = self.lowering()?;
+        let &(match_range, arm_index, _) = self.functions.last()?.case_witness_scopes.last()?;
+        let mut result = None;
+        for site in lowering.case_trait_invocations.values() {
+            if site.match_range != match_range || site.arm_index != arm_index {
+                continue;
+            }
+            let mut owners = lowering.matches.iter().filter(|(match_site, spec)| {
+                match_site.range == match_range && match_site.kind == LoweringSiteKind::Match
+                    && spec.callable == site.callable && spec.expression == site.match_expression
+            });
+            if owners.next().is_none() || owners.next().is_some() {
+                continue;
+            }
+            for operand in [&site.left, &site.right] {
+                let CaseTraitOperandProducer::CheckedCall { argument_reads, .. } = &operand.producer else { continue };
+                for read in argument_reads.iter().filter(|read| read.range == range) {
+                    let exact = (site.callable.clone(), read.expression);
+                    if result.as_ref().is_some_and(|previous| previous != &exact) {
+                        return None;
+                    }
+                    result = Some(exact);
+                }
+            }
+        }
+        result
+    }
+
     /// Attaches a case operand's exact semantic read only when this variable
     /// expression emitted a direct `GetLocal` instruction.
     pub(crate) fn attach_case_binding_read_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
@@ -91,13 +123,14 @@ impl<'vm> Compiler<'vm> {
             .filter(|(_, operand)| matches!(&operand.producer, crate::modules::semantic_lowering::CaseTraitOperandProducer::BindingRead { .. }))
             .map(|(site, operand)| (site.callable, operand.expression));
         let scrutinee_read = self.active_case_scrutinee_binding_read_for_range(range);
-        let Some((callable, expression)) = (match (operand_read, scrutinee_read) {
-            (Some(_), Some(_)) => None,
-            (Some(read), None) | (None, Some(read)) => Some(read),
-            (None, None) => None,
-        }) else {
+        let argument_read = self.active_case_call_argument_read_for_range(range);
+        let mut reads = [operand_read, scrutinee_read, argument_read].into_iter().flatten();
+        let Some((callable, expression)) = reads.next() else {
             return Ok(());
         };
+        if reads.any(|other| other != (callable.clone(), expression)) {
+            return Err(CompilerError::Message("case binding read has ambiguous semantic expression identity".into()));
+        }
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let Some(ip) = chunk.code.len().checked_sub(1) else {
             return Ok(());
@@ -124,7 +157,7 @@ impl<'vm> Compiler<'vm> {
         let Some((site, operand)) = self.active_case_trait_operand_for_range(range) else {
             return Ok(());
         };
-        let crate::modules::semantic_lowering::CaseTraitOperandProducer::CheckedCall { transfer } = &operand.producer else {
+        let crate::modules::semantic_lowering::CaseTraitOperandProducer::CheckedCall { transfer, .. } = &operand.producer else {
             return Ok(());
         };
         if transfer.match_expression != site.match_expression

@@ -3709,7 +3709,7 @@ impl SemanticWorldValidationView<'_> {
                     return Err(invalid("checked case call specialization and result disagree with its case parameter"));
                 }
                 if transfer.arguments.is_empty()
-                    || transfer.arguments.len() > limits.max_semantic_entries_per_family
+                    || transfer.arguments.len() > limits.max_semantic_entries_per_family.min(u8::MAX as usize)
                     || transfer.carrier_argument_index as usize >= transfer.arguments.len()
                 {
                     return Err(invalid("checked case call argument inventory or carrier is invalid"));
