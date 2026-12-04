@@ -713,13 +713,14 @@ pub(crate) fn resolve_runtime_conformance_environment(
     caller_conformance_env_id: RuntimeConformanceEnvironmentId,
     context_label: &str,
 ) -> PhResult<RuntimeConformanceEnvironmentId> {
-    complete_runtime_conformance_environment(
+    resolve_runtime_conformance_environment_impl(
         vm,
         method,
         receiver,
         type_environment_id,
         RuntimeConformanceEnvironmentId::EMPTY,
         caller_conformance_env_id,
+        true,
         context_label,
     )
 }
@@ -736,16 +737,35 @@ pub(crate) fn complete_runtime_conformance_environment(
     caller_conformance_env_id: RuntimeConformanceEnvironmentId,
     context_label: &str,
 ) -> PhResult<RuntimeConformanceEnvironmentId> {
-    let projected = vm.runtime_conformance_environments
-        .get(projected_conformance_env_id)
-        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing projected callee conformance environment")))?;
+    resolve_runtime_conformance_environment_impl(
+        vm,
+        method,
+        receiver,
+        type_environment_id,
+        projected_conformance_env_id,
+        caller_conformance_env_id,
+        false,
+        context_label,
+    )
+}
+
+fn resolve_runtime_conformance_environment_impl(
+    vm: &mut VM,
+    method: ObjRef,
+    receiver: Option<Value>,
+    type_environment_id: RuntimeTypeEnvironmentId,
+    projected_conformance_env_id: RuntimeConformanceEnvironmentId,
+    caller_conformance_env_id: RuntimeConformanceEnvironmentId,
+    allow_legacy_forwarding: bool,
+    context_label: &str,
+) -> PhResult<RuntimeConformanceEnvironmentId> {
+    if vm.runtime_conformance_environments.get(projected_conformance_env_id).is_none() {
+        return Err(RuntimeError::Internal(format!("{context_label}: missing projected callee conformance environment")).into());
+    }
     if vm.runtime_type_environments.get(type_environment_id).is_none() {
         return Err(RuntimeError::Internal(format!("{context_label}: missing final runtime type environment")).into());
     }
     let has_projected = projected_conformance_env_id != RuntimeConformanceEnvironmentId::EMPTY;
-    // Do not hold an environment-registry borrow across method metadata
-    // initialization. Slot slices are borrowed again during proof planning.
-    let _ = projected;
     let leaf = vm.resolve_inherited_alias_leaf(method, "inherited alias method has no delegate")?;
     vm.ensure_method_semantics(leaf)?;
     let Some(callable_ref) = vm.typing_registry.method_semantics.get(leaf) else {
@@ -799,11 +819,13 @@ pub(crate) fn complete_runtime_conformance_environment(
             return Ok(projected_conformance_env_id);
         }
         if has_callable_constraints || has_decl_conforms_hint {
-            if caller_conformance_env_id != RuntimeConformanceEnvironmentId::EMPTY {
-                return Ok(caller_conformance_env_id);
-            }
-            if receiver_evidence_id != RuntimeConformanceEnvironmentId::EMPTY {
-                return Ok(receiver_evidence_id);
+            if allow_legacy_forwarding {
+                if caller_conformance_env_id != RuntimeConformanceEnvironmentId::EMPTY {
+                    return Ok(caller_conformance_env_id);
+                }
+                if receiver_evidence_id != RuntimeConformanceEnvironmentId::EMPTY {
+                    return Ok(receiver_evidence_id);
+                }
             }
             return Err(RuntimeError::Message(format!(
                 "{context_label}: required conformance authority is unavailable for bounded callable `{}`",
@@ -974,6 +996,15 @@ pub(crate) fn complete_runtime_conformance_environment(
         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing receiver conformance environment")))?
         .slots.as_ref();
 
+    // Only the legacy resolver may use its historical anonymous forwarding
+    // fallback. The checked lane needs explicit callee-coordinate authority,
+    // even if the incoming projected conformance environment is empty.
+    let (caller_slots, receiver_slots) = if allow_legacy_forwarding {
+        (caller_slots, receiver_slots)
+    } else {
+        (&[][..], &[][..])
+    };
+
     let slot_nodes: Vec<Option<SlotNode>> = {
         let mut adapter = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(snapshot.as_ref()));
         let mut subst_entries: Vec<(TypeParameterId, TypeId)> = Vec::new();
@@ -982,7 +1013,23 @@ pub(crate) fn complete_runtime_conformance_environment(
                 subst_entries.push((param_id, ty_id));
             }
         }
-        let substitution = TypeSubstitution::from_bindings(subst_entries.into_iter().collect());
+        let mut substitution = TypeSubstitution::from_bindings(subst_entries.into_iter().collect());
+        for (param_ref, value_ref) in type_env.value_bindings.iter() {
+            let parameter = adapter.intern_parameter(param_ref).ok_or_else(|| {
+                RuntimeError::Internal(format!("{context_label}: runtime value parameter {param_ref:?} has no semantic identity"))
+            })?;
+            let Some(telos_semantic::types::store::StaticArgument::Value(value)) =
+                adapter.static_value_argument(value_ref.pool, value_ref.node)
+            else {
+                return Err(RuntimeError::Internal(format!(
+                    "{context_label}: runtime value binding {param_ref:?} cannot be imported into the semantic proof store"
+                )).into());
+            };
+            if substitution.bindings().contains_key(&parameter) {
+                return Err(RuntimeError::Internal(format!("{context_label}: semantic substitution aliases type and value bindings for {param_ref:?}")).into());
+            }
+            substitution.bind_value(parameter, value);
+        }
         let self_ty_id = type_env.self_type.and_then(|ty_ref| adapter.ty(ty_ref));
 
         let mut proven_conformances: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> = BTreeMap::new();
@@ -1097,7 +1144,7 @@ pub(crate) fn complete_runtime_conformance_environment(
                 // interchangeable with callee indices. Keep the old fallback
                 // only for the legacy unprojected resolver lane.
                 let existing = projected_slots.get(idx).and_then(|s| s.clone()).or_else(|| {
-                    if has_projected {
+                    if !allow_legacy_forwarding {
                         None
                     } else {
                         receiver_slots.get(idx).and_then(|s| s.clone())
@@ -1233,7 +1280,10 @@ pub(crate) fn complete_runtime_conformance_environment(
         let conflict = projected.slots.iter().zip(supplemental.slots.iter()).position(|(left, right)| {
             matches!((left, right), (Some(left), Some(right)) if left != right)
         });
-        RuntimeError::Internal(format!("{context_label}: compiler-projected and runtime-completed conformance evidence conflict at slot {conflict:?}"))
+        RuntimeError::Internal(match conflict {
+            Some(index) => format!("{context_label}: compiler-projected and runtime-completed conformance evidence conflict at slot {index}"),
+            None => format!("{context_label}: compiler-projected and runtime-completed conformance evidence conflict"),
+        })
     })?;
     Ok(vm.runtime_conformance_environments.intern(merged))
 }

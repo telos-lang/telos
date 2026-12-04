@@ -353,6 +353,22 @@ mod tests {
     }
 
     #[test]
+    fn runtime_conformance_environment_merge_rejects_different_selection_authority() {
+        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
+        use crate::chunk::ExecutableTraitSelectionTarget;
+        let (a, _) = merge_fixture();
+        let owner = DeclarationId::new(telos_modules::ModuleId::universe_root(), "MergeFixture".into());
+        let first = telos_common::selector::Selector::decode("first");
+        let second = telos_common::selector::Selector::decode("second");
+        let first_callable = CallableId::method(owner.clone(), first.clone(), DispatchSide::Instance);
+        let second_callable = CallableId::method(owner, second.clone(), DispatchSide::Instance);
+        let b = a.clone().with_selection(ExecutableTraitSelectionTarget::Callable(first_callable), first);
+        let c = a.with_selection(ExecutableTraitSelectionTarget::Callable(second_callable), second);
+        assert_eq!(b.method, c.method);
+        assert_eq!(single(b).merge_checked(&single(c)), None);
+    }
+
+    #[test]
     fn runtime_conformance_environment_merge_rejects_different_nested_type_environment() {
         let (a, _) = merge_fixture();
         let mut b = a.clone();

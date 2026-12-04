@@ -1684,7 +1684,7 @@ impl<'a> RuntimeTypes<'a> {
         self.store.record_row_checked(fields, tail).ok()
     }
 
-    fn static_value_argument(&mut self, pool: MetadataPoolId, node: StaticValueNodeId) -> Option<StaticArgument> {
+    pub(crate) fn static_value_argument(&mut self, pool: MetadataPoolId, node: StaticValueNodeId) -> Option<StaticArgument> {
         let value = self.static_value(pool, node)?;
         let argument = self.store.value_argument(&self.value_store, value).ok()?;
         if let StaticArgument::Value(paired) = argument {
