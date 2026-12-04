@@ -1945,8 +1945,8 @@ record!(CallableCheckedCaseCallArgumentV1 {
     formal_index: u32,
 });
 
-/// A durable carrier relation for an exact checked call used as a case operand.
-/// The local rigid itself is recovered from the named case instantiation.
+// A durable carrier relation for an exact checked call used as a case operand.
+// The local rigid itself is recovered from the named case instantiation.
 record!(CallableCheckedCaseCallTransferV1 {
     expression: u32,
     target: StableCallableRef,

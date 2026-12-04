@@ -3606,7 +3606,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut conditional_invocations = BTreeMap::new();
     let mut trait_invocations = BTreeMap::new();
     let mut trait_requirement_invocations = BTreeMap::new();
-    let mut case_trait_invocations = project_case_trait_invocations(module, snapshot)?;
+    let case_trait_invocations = project_case_trait_invocations(module, snapshot)?;
     let mut existential_requirement_invocations = BTreeMap::new();
     let mut existential_packs = BTreeMap::new();
     let mut contextual_realizations = BTreeMap::new();

@@ -9444,7 +9444,7 @@ class Compare {
             match mutation {
                 0 => {
                     let PortableInvocationTargetV1::Behavioral { callable, .. } = &mut corrupt.semantic_pools[0].associated_targets[0] else { unreachable!() };
-                    callable.selector.push_str("Wrong");
+                    callable.selector = "Wrong".into();
                 }
                 1 => corrupt.semantic_pools[0].call_environments[0].bindings.clear(),
                 2 => corrupt.prototypes[1].code[13] = PortableInstructionV1::GetLocal { operand0: 3 },

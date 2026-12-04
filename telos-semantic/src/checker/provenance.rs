@@ -174,6 +174,7 @@ impl<'a> Relocation<'a> {
             binding_write: _,
             call_boundary: _,
             caller_surface: _,
+            checked_case_operator: _, // Operator identity has no embedded source ranges.
         } = expression;
         if interpolation_site.is_some()
             || bilateral_dispatch.is_some()

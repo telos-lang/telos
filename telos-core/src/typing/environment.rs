@@ -121,15 +121,35 @@ impl RuntimeTypeEnvironment {
     }
 
     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+        self.merge_checked_with(supplement, |left, right| left == right)
+    }
+
+    /// Merges late bindings while allowing a caller to prove cross-pool type
+    /// identity. Existing projected bindings remain authoritative when an
+    /// equivalent receiver binding uses a different metadata handle.
+    pub(crate) fn merge_checked_with(
+        &self,
+        supplement: &Self,
+        mut types_equivalent: impl FnMut(RuntimeTypeRef, RuntimeTypeRef) -> bool,
+    ) -> Option<Self> {
         let mut merged = self.clone();
         for (parameter, value) in &supplement.bindings {
-            merged = merged.with_binding_checked(parameter.clone(), *value)?;
+            if merged.get_value(parameter).is_some() {
+                return None;
+            }
+            let mut bindings = merged.bindings.to_vec();
+            match bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                Ok(index) if !types_equivalent(bindings[index].1, *value) => return None,
+                Ok(_) => {}
+                Err(index) => bindings.insert(index, (parameter.clone(), *value)),
+            }
+            merged.bindings = bindings.into_boxed_slice();
         }
         for (parameter, value) in &supplement.value_bindings {
             merged = merged.with_value_binding_checked(parameter.clone(), *value)?;
         }
         merged.self_type = match (merged.self_type, supplement.self_type) {
-            (Some(left), Some(right)) if left != right => return None,
+            (Some(left), Some(right)) if !types_equivalent(left, right) => return None,
             (Some(value), _) | (_, Some(value)) => Some(value),
             (None, None) => None,
         };

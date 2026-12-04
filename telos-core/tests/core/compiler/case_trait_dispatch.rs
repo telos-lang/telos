@@ -170,11 +170,11 @@ fn case_checked_call_operands_anchor_their_exact_resolved_invocations() {
         .expect("the exact comparison expression has case-trait authority");
 
     let left_transfer = match &case_spec.left.producer {
-        CaseTraitOperandProducer::CheckedCall { transfer } => transfer,
+        CaseTraitOperandProducer::CheckedCall { transfer, .. } => transfer,
         producer => panic!("expected checked-call provenance for the left operand, got {producer:?}"),
     };
     let right_transfer = match &case_spec.right.producer {
-        CaseTraitOperandProducer::CheckedCall { transfer } => transfer,
+        CaseTraitOperandProducer::CheckedCall { transfer, .. } => transfer,
         producer => panic!("expected checked-call provenance for the right operand, got {producer:?}"),
     };
     assert_ne!(

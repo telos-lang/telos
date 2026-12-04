@@ -2072,7 +2072,7 @@ fn checked_branch_target(
 
 fn merge_state(
     target: usize,
-    mut incoming_state: CaseState,
+    incoming_state: CaseState,
     prototype: usize,
     instruction: usize,
     incoming: &mut [Option<CaseState>],

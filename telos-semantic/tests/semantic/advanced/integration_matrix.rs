@@ -313,6 +313,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
             alternate_conditional_capability: None,
             trait_dispatch: None,
             case_trait_dispatch: None,
+            checked_case_operator: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
             denotation: None,
