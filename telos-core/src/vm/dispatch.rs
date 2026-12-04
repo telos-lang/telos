@@ -3276,14 +3276,11 @@ impl VM {
 
         let selector = self.interner.intern(&spec.requirement.selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
-        let type_environment = if slot_entry.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
-            slot_entry.type_environment
-        } else {
-            self.frames
-                .last()
-                .map(|frame| frame.type_environment)
-                .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY)
-        };
+        // Existential evidence already materializes the selected witness's
+        // invocation environments. An empty witness environment is intentional;
+        // inheriting the enclosing frame would leak caller-relative Self into
+        // an activation whose receiver is the existential's underlying value.
+        let type_environment = slot_entry.type_environment;
         let method_conf_env = slot_entry.conformance_environment;
 
         let frame_count_before = self.frames.len();

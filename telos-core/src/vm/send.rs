@@ -3233,7 +3233,17 @@ impl VM {
                     type_environment = if witness_type_env != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
                         witness_type_env
                     } else {
-                        *caller_type_environment
+                        // Assumed Family capabilities deliberately retain the
+                        // acquiring caller's generic bindings so they survive
+                        // frame return. Self is different: it is relative to
+                        // the activation receiver and cannot be forwarded.
+                        let caller_environment = self
+                            .runtime_type_environments
+                            .get(*caller_type_environment)
+                            .cloned()
+                            .ok_or_else(|| RuntimeError::Internal("acquired Family caller type environment is unavailable".into()))?
+                            .with_self_type(None);
+                        self.runtime_type_environments.intern(caller_environment)
                     };
                     conformance_environment = if witness_conf_env != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
                         witness_conf_env
