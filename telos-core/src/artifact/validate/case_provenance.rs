@@ -1052,6 +1052,7 @@ fn case_operand_for_expression(
         }
         let binder_data = store.type_parameter(transfer.binder);
         if binder_data.kind != KindId::TYPE || binder_data.value_classifier.is_some()
+            || binder_data.mode != telos_semantic::types::parameter::GenericParameterMode::Single
             || !matches!(&binder_data.owner, telos_semantic::types::parameter::TypeParameterOwner::Callable(owner) if owner == &transfer.target)
         {
             return Err(bad("callee binder is not an exact proper-type parameter"));
@@ -1061,13 +1062,21 @@ fn case_operand_for_expression(
         {
             return Err(bad("checked call has unsupported arity"));
         }
+        if signature.selector.slots.len() != signature.parameters.len()
+            || !signature.selector.slots.iter().zip(signature.parameters.iter()).all(|(slot, formal)| match slot {
+                telos_common::selector::SelectorSlot::Positional => formal.external_label.is_none(),
+                telos_common::selector::SelectorSlot::Label(label) => formal.external_label.as_deref() == Some(label.as_str()),
+            })
+        {
+            return Err(bad("selector slots disagree with the fixed formal signature"));
+        }
         let mut args = Vec::with_capacity(signature.parameters.len());
         let mut carriers = 0;
         for (index, (actual, formal)) in transfer.argument_bindings.iter().zip(signature.parameters.iter()).enumerate() {
             // The fixed module-call opcode pushes actual values in selector order.
             // Do not admit reordered, expanded or rest arguments in this profile.
             if actual.argument_index != index || actual.formal_index != index
-                || formal.rest != telos_ast::RestMode::None
+                || formal.rest != telos_ast::ast::RestMode::None
             {
                 return Err(bad("checked call has unsupported actual/formal mapping or rest parameter"));
             }
@@ -1097,6 +1106,7 @@ fn case_operand_for_expression(
                         if *formal_origin != origin || *actual_origin != origin || *actual_argument != *case_type
                             || !matches!(store.get(*formal_argument), TypeData::Parameter(parameter) if *parameter == transfer.binder)
                             || nominal.kind != KindId::TYPE || nominal.value_classifier.is_some()
+                            || nominal.mode != telos_semantic::types::parameter::GenericParameterMode::Single
                             || nominal.variance != telos_semantic::types::variance::Variance::Invariant
                         {
                             return Err(bad("applied carrier does not preserve the exact invariant case parameter"));

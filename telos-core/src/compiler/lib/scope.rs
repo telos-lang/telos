@@ -80,7 +80,7 @@ impl<'vm> Compiler<'vm> {
             Some((site.callable.clone(), match_spec.scrutinee_expression?))
         });
         let first = matching.next()?;
-        matching.next().is_none().then_some(first)
+        matching.all(|candidate| candidate == first).then_some(first)
     }
 
     /// Finds an exact checked-call argument read in the active callable/arm.
