@@ -28,6 +28,10 @@ pub struct RuntimeConformanceSelection {
 
 /// One executable conformance evidence slot holding a method (or frozen route
 /// head + arms) and its associated invocation type and conformance environments.
+///
+/// The environment IDs are complete witness-local invocation state. EMPTY means
+/// that lane is intentionally empty; it is never a sentinel requesting implicit
+/// inheritance from the frame that happens to invoke the witness.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeConformanceSlot {
     pub method: ObjRef,

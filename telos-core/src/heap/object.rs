@@ -323,6 +323,11 @@ pub(crate) struct TraitFamilyDispatchEntry {
 
 /// Exact or pattern-member Family trait evidence. Assumed and existential
 /// acquisitions retain provenance/view identity, never a frozen method.
+///
+/// Assumed acquisition retains the caller environments because generic evidence
+/// may outlive the acquiring frame. Those environments are template/evidence
+/// authority only: caller-relative Self is stripped before activating the live
+/// Family on its current receiver.
 #[derive(Debug, Clone)]
 pub(crate) enum TraitFamilyDispatch {
     Selected(TraitFamilyDispatchEntry),

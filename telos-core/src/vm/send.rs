@@ -1264,10 +1264,26 @@ impl VM {
                 ).map_err(crate::error::VmDriveError::classify)?;
                 let projected = self.runtime_type_environments.get(type_environment)
                     .ok_or_else(|| RuntimeError::Internal("method activation: projected type environment is unavailable".into()))?;
-                let merged = projected.merge_checked_with(&supplement.type_env, |left, right| {
-                    crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right)
-                })
-                    .ok_or_else(|| RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()))?;
+                let self_conflict = match (projected.self_type, supplement.type_env.self_type) {
+                    (Some(left), Some(right))
+                        if !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right) =>
+                    {
+                        Some((left, right))
+                    }
+                    _ => None,
+                };
+                let merged = projected
+                    .merge_checked_with(&supplement.type_env, |left, right| {
+                        crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right)
+                    })
+                    .ok_or_else(|| {
+                        RuntimeError::Internal(match self_conflict {
+                            Some((projected, receiver)) => format!(
+                                "compiler-projected and receiver-derived runtime Self bindings conflict: projected {projected:?}, receiver {receiver:?}"
+                            ),
+                            None => "compiler-projected and receiver-derived runtime bindings conflict".into(),
+                        })
+                    })?;
                 type_environment = self.runtime_type_environments.intern(merged);
                 let caller_conformance_environment = self.frames.last()
                     .map(|frame| frame.conformance_environment)
