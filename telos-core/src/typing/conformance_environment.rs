@@ -92,6 +92,25 @@ pub struct RuntimeConformanceEnvironment {
 }
 
 impl RuntimeConformanceEnvironment {
+    /// Checked union in a single semantic slot coordinate system.
+    /// Full slot equality includes selection, frozen routes and nested
+    /// environment identities. Sparse indices, including trailing holes,
+    /// remain unchanged.
+    pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+        let len = self.slots.len().max(supplement.slots.len());
+        let mut slots = Vec::with_capacity(len);
+        for index in 0..len {
+            let left = self.slots.get(index).and_then(Option::as_ref);
+            let right = supplement.slots.get(index).and_then(Option::as_ref);
+            slots.push(match (left, right) {
+                (Some(left), Some(right)) if left != right => return None,
+                (Some(value), _) | (_, Some(value)) => Some(value.clone()),
+                (None, None) => None,
+            });
+        }
+        Some(Self::new(slots))
+    }
+
     pub fn new(slots: Vec<Option<RuntimeConformanceSlot>>) -> Self {
         Self {
             slots: slots.into_boxed_slice(),
@@ -282,6 +301,81 @@ fn _requirement_identity_is_semantic(_: TraitRequirementId) {}
 mod tests {
     use super::*;
     use crate::typing::environment::RuntimeTypeEnvironmentId;
+
+    fn merge_fixture() -> (RuntimeConformanceSlot, RuntimeConformanceSlot) {
+        let mut objects = slotmap::SlotMap::<ObjRef, ()>::with_key();
+        let slot = |method| RuntimeConformanceSlot::direct(method, RuntimeTypeEnvironmentId::EMPTY, RuntimeConformanceEnvironmentId::EMPTY);
+        (slot(objects.insert(())), slot(objects.insert(())))
+    }
+
+    fn single(slot: RuntimeConformanceSlot) -> RuntimeConformanceEnvironment {
+        RuntimeConformanceEnvironment::new(vec![Some(slot)])
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_unions_disjoint_slots() {
+        let (a, b) = merge_fixture();
+        let left = RuntimeConformanceEnvironment::new(vec![Some(a.clone()), None]);
+        let right = RuntimeConformanceEnvironment::new(vec![None, Some(b.clone())]);
+        let expected = RuntimeConformanceEnvironment::new(vec![Some(a), Some(b)]);
+        assert_eq!(left.merge_checked(&right), Some(expected.clone()));
+        assert_eq!(right.merge_checked(&left), Some(expected));
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_is_idempotent() {
+        let (a, _) = merge_fixture();
+        let environment = RuntimeConformanceEnvironment::new(vec![None, Some(a), None]);
+        assert_eq!(environment.merge_checked(&environment), Some(environment.clone()));
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_preserves_sparse_indices() {
+        let (a, b) = merge_fixture();
+        let left = RuntimeConformanceEnvironment::new(vec![None, Some(a.clone())]);
+        let right = RuntimeConformanceEnvironment::new(vec![None, None, None, Some(b.clone()), None]);
+        assert_eq!(left.merge_checked(&right), Some(RuntimeConformanceEnvironment::new(vec![None, Some(a), None, Some(b), None])));
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_rejects_different_methods() {
+        let (a, b) = merge_fixture();
+        assert_eq!(single(a).merge_checked(&single(b)), None);
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_rejects_different_route_arms() {
+        let (mut a, b) = merge_fixture();
+        a.route_arms = Some(Arc::from([Some(a.method), None]));
+        let mut other = a.clone();
+        other.route_arms = Some(Arc::from([Some(b.method), None]));
+        assert_eq!(single(a).merge_checked(&single(other)), None);
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_rejects_different_nested_type_environment() {
+        let (a, _) = merge_fixture();
+        let mut b = a.clone();
+        b.type_environment = RuntimeTypeEnvironmentId(1);
+        assert_eq!(single(a).merge_checked(&single(b)), None);
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_rejects_different_nested_conformance_environment() {
+        let (a, _) = merge_fixture();
+        let mut b = a.clone();
+        b.conformance_environment = RuntimeConformanceEnvironmentId(1);
+        assert_eq!(single(a).merge_checked(&single(b)), None);
+    }
+
+    #[test]
+    fn runtime_conformance_environment_merge_accepts_empty_identity() {
+        let (a, _) = merge_fixture();
+        let environment = single(a);
+        let empty = RuntimeConformanceEnvironment::new(vec![]);
+        assert_eq!(environment.merge_checked(&empty), Some(environment.clone()));
+        assert_eq!(empty.merge_checked(&environment), Some(environment));
+    }
 
     #[test]
     fn conformance_interner_and_arena_share_payload_and_preserve_roots() {

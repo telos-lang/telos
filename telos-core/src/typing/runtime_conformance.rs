@@ -713,10 +713,43 @@ pub(crate) fn resolve_runtime_conformance_environment(
     caller_conformance_env_id: RuntimeConformanceEnvironmentId,
     context_label: &str,
 ) -> PhResult<RuntimeConformanceEnvironmentId> {
+    complete_runtime_conformance_environment(
+        vm,
+        method,
+        receiver,
+        type_environment_id,
+        RuntimeConformanceEnvironmentId::EMPTY,
+        caller_conformance_env_id,
+        context_label,
+    )
+}
+
+/// Completes callee evidence after receiver and compiler-projected type
+/// bindings have been composed. Projected slots are already in the callee
+/// coordinate system; caller and receiver slots are distinct proof sources.
+pub(crate) fn complete_runtime_conformance_environment(
+    vm: &mut VM,
+    method: ObjRef,
+    receiver: Option<Value>,
+    type_environment_id: RuntimeTypeEnvironmentId,
+    projected_conformance_env_id: RuntimeConformanceEnvironmentId,
+    caller_conformance_env_id: RuntimeConformanceEnvironmentId,
+    context_label: &str,
+) -> PhResult<RuntimeConformanceEnvironmentId> {
+    let projected = vm.runtime_conformance_environments
+        .get(projected_conformance_env_id)
+        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing projected callee conformance environment")))?;
+    if vm.runtime_type_environments.get(type_environment_id).is_none() {
+        return Err(RuntimeError::Internal(format!("{context_label}: missing final runtime type environment")).into());
+    }
+    let has_projected = projected_conformance_env_id != RuntimeConformanceEnvironmentId::EMPTY;
+    // Do not hold an environment-registry borrow across method metadata
+    // initialization. Slot slices are borrowed again during proof planning.
+    let _ = projected;
     let leaf = vm.resolve_inherited_alias_leaf(method, "inherited alias method has no delegate")?;
     vm.ensure_method_semantics(leaf)?;
     let Some(callable_ref) = vm.typing_registry.method_semantics.get(leaf) else {
-        return Ok(RuntimeConformanceEnvironmentId::EMPTY);
+        return Ok(projected_conformance_env_id);
     };
 
     let (stable_callable, has_callable_constraints, has_decl_conforms_hint) = {
@@ -759,6 +792,12 @@ pub(crate) fn resolve_runtime_conformance_environment(
         .unwrap_or(RuntimeConformanceEnvironmentId::EMPTY);
 
     let Some(snapshot) = snapshot_opt else {
+        // Metadata-only execution cannot reconstruct the callee's evidence
+        // layout. Preserve its already checked projection; never concatenate
+        // caller or receiver coordinates into that layout by numeric index.
+        if has_projected {
+            return Ok(projected_conformance_env_id);
+        }
         if has_callable_constraints || has_decl_conforms_hint {
             if caller_conformance_env_id != RuntimeConformanceEnvironmentId::EMPTY {
                 return Ok(caller_conformance_env_id);
@@ -795,7 +834,7 @@ pub(crate) fn resolve_runtime_conformance_environment(
         None
     };
     if callee_evidence.constraints().is_empty() && trait_default_surface.is_none() {
-        return Ok(RuntimeConformanceEnvironmentId::EMPTY);
+        return Ok(projected_conformance_env_id);
     }
 
     let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
@@ -922,14 +961,18 @@ pub(crate) fn resolve_runtime_conformance_environment(
     // Evidence environments are immutable while we prepare slot nodes. Borrow
     // their slices; clone only individual slots retained by the resulting plan.
     // The borrows end before executable witness materialization mutates the VM.
+    let projected_slots = vm.runtime_conformance_environments
+        .get(projected_conformance_env_id)
+        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing projected callee conformance environment")))?
+        .slots.as_ref();
     let caller_slots = vm.runtime_conformance_environments
         .get(caller_conformance_env_id)
-        .map(|env| env.slots.as_ref())
-        .unwrap_or(&[]);
+        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing lexical caller conformance environment")))?
+        .slots.as_ref();
     let receiver_slots = vm.runtime_conformance_environments
         .get(receiver_evidence_id)
-        .map(|env| env.slots.as_ref())
-        .unwrap_or(&[]);
+        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: missing receiver conformance environment")))?
+        .slots.as_ref();
 
     let slot_nodes: Vec<Option<SlotNode>> = {
         let mut adapter = RuntimeTypes::from_snapshot_for_specialization(&vm.runtime_typing_context, &vm.typing_registry, Some(snapshot.as_ref()));
@@ -988,7 +1031,7 @@ pub(crate) fn resolve_runtime_conformance_environment(
                         TypeTerm::SelfType(_) | TypeTerm::Infer(_) => true,
                     } || subst_args.iter().any(|&arg| contains_unresolved_terms(&adapter.store, arg));
                     let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                    if is_polymorphic && (!caller_slots.is_empty() || !receiver_slots.is_empty()) {
+                    if is_polymorphic && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty()) {
                         fallback_slots.insert(key, true);
                     } else if is_polymorphic && !callee_evidence.layout().slots.iter().any(|(slot_key, _)| slot_key.conformance == key) {
                         continue;
@@ -1049,11 +1092,19 @@ pub(crate) fn resolve_runtime_conformance_environment(
                     context_label,
                 )?);
             } else if fallback_slots.contains_key(&slot_key.conformance) {
-                if let Some(existing) = receiver_slots
-                    .get(idx)
-                    .and_then(|s| s.clone())
-                    .or_else(|| caller_slots.get(idx).and_then(|s| s.clone()))
-                {
+                // A projected slot is already in the exact callee coordinate
+                // system. Raw caller/receiver indices are not in general
+                // interchangeable with callee indices. Keep the old fallback
+                // only for the legacy unprojected resolver lane.
+                let existing = projected_slots.get(idx).and_then(|s| s.clone()).or_else(|| {
+                    if has_projected {
+                        None
+                    } else {
+                        receiver_slots.get(idx).and_then(|s| s.clone())
+                            .or_else(|| caller_slots.get(idx).and_then(|s| s.clone()))
+                    }
+                });
+                if let Some(existing) = existing {
                     nodes[idx] = Some(SlotNode::Ready(existing));
                 } else {
                     return Err(RuntimeError::Message(format!(
@@ -1133,7 +1184,7 @@ pub(crate) fn resolve_runtime_conformance_environment(
     }
 
     if slot_nodes.is_empty() {
-        return Ok(RuntimeConformanceEnvironmentId::EMPTY);
+        return Ok(projected_conformance_env_id);
     }
 
     fn materialize_slot_node(vm: &mut VM, node: SlotNode, capture: &crate::vm::send::DispatchWorldCapture) -> PhResult<RuntimeConformanceSlot> {
@@ -1175,7 +1226,16 @@ pub(crate) fn resolve_runtime_conformance_environment(
             None => None,
         });
     }
-    Ok(vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(final_slots)))
+    let supplemental = RuntimeConformanceEnvironment::new(final_slots);
+    let projected = vm.runtime_conformance_environments.get(projected_conformance_env_id)
+        .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: projected callee conformance environment disappeared")))?;
+    let merged = projected.merge_checked(&supplemental).ok_or_else(|| {
+        let conflict = projected.slots.iter().zip(supplemental.slots.iter()).position(|(left, right)| {
+            matches!((left, right), (Some(left), Some(right)) if left != right)
+        });
+        RuntimeError::Internal(format!("{context_label}: compiler-projected and runtime-completed conformance evidence conflict at slot {conflict:?}"))
+    })?;
+    Ok(vm.runtime_conformance_environments.intern(merged))
 }
 
 fn stable_callable_id_without_type_adapter(vm: &VM, callable: &telos_type_meta::identity::StableCallableRef) -> Option<CallableId> {

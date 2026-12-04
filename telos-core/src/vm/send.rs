@@ -1267,6 +1267,18 @@ impl VM {
                 let merged = projected.merge_checked(&supplement.type_env)
                     .ok_or_else(|| RuntimeError::Internal("compiler-projected and receiver-derived runtime bindings conflict".into()))?;
                 type_environment = self.runtime_type_environments.intern(merged);
+                let caller_conformance_environment = self.frames.last()
+                    .map(|frame| frame.conformance_environment)
+                    .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+                conformance_environment = crate::typing::runtime_conformance::complete_runtime_conformance_environment(
+                    self,
+                    leaf,
+                    Some(receiver),
+                    type_environment,
+                    conformance_environment,
+                    caller_conformance_environment,
+                    "method activation",
+                ).map_err(crate::error::VmDriveError::classify)?;
             }
         }
         if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. })) {
