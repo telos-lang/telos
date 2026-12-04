@@ -1909,6 +1909,36 @@ impl Wire for CallableCaseTraitDispatchRowsV1 {
     }
 }
 
+record!(CallableCheckedCaseOperatorV1 {
+    expression: u32,
+    operator: CaseTraitOperatorV1,
+});
+
+/// V51 expression-keyed operator identities. The legacy marker is decoder
+/// state only, never written; it distinguishes older records from current
+/// records that omit required authority.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableCheckedCaseOperatorRowsV1 {
+    pub rows: Vec<CallableCheckedCaseOperatorV1>,
+    pub legacy: bool,
+}
+
+impl Wire for CallableCheckedCaseOperatorRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.rows.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V51) {
+                Ok(Self { rows: Vec::new(), legacy: true })
+            } else {
+                Ok(Self { rows: Vec::<CallableCheckedCaseOperatorV1>::read(input)?, legacy: false })
+            }
+        })
+    }
+}
+
 record!(CallableAnalysisRecordV2 {
     callable: StableCallableRef,
     body_source_owner: Option<CallableAnalysisSourceOwnerV1>,
@@ -1944,6 +1974,7 @@ record!(CallableAnalysisRecordV2 {
     semantic_dependencies: Vec<StaticSemanticDependencyV1>,
     observed_import_phases: Vec<CallableObservedImportPhaseV1>,
     case_trait_dispatches: CallableCaseTraitDispatchRowsV1,
+    checked_case_operators: CallableCheckedCaseOperatorRowsV1,
 });
 
 impl CallableAnalysisRecordV2 {
@@ -1985,6 +2016,7 @@ impl CallableAnalysisRecordV2 {
             semantic_dependencies: record.semantic_dependencies,
             observed_import_phases,
             case_trait_dispatches: CallableCaseTraitDispatchRowsV1::default(),
+            checked_case_operators: CallableCheckedCaseOperatorRowsV1::default(),
         }
     }
 
@@ -2949,6 +2981,8 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) constructor_super_initializer: Option<&'a ConstructorSuperInitializerV1>,
     pub(super) expressions: &'a [CallableExpressionRowV1],
     pub(super) case_trait_dispatches: &'a [CallableCaseTraitDispatchV1],
+    pub(super) checked_case_operators: &'a [CallableCheckedCaseOperatorV1],
+    pub(super) legacy_case_operators: bool,
     pub(super) conformance_evidence: &'a [CallableConformanceEvidenceNodeV1],
     pub(super) bindings: &'a [CallableBindingRowV1],
     pub(super) for_iteration_lanes: &'a [CallableForIterationLaneV1],
@@ -2984,6 +3018,8 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             constructor_super_initializer: record.constructor_super_initializer.as_ref(),
             expressions: &record.expressions,
             case_trait_dispatches: &[],
+            checked_case_operators: &[],
+            legacy_case_operators: true,
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3021,6 +3057,8 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             constructor_super_initializer: record.constructor_super_initializer.as_ref(),
             expressions: &record.expressions,
             case_trait_dispatches: record.case_trait_dispatches.rows(),
+            checked_case_operators: &record.checked_case_operators.rows,
+            legacy_case_operators: record.checked_case_operators.legacy,
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3497,7 +3535,31 @@ impl SemanticWorldValidationView<'_> {
             {
                 return Err(invalid("case-trait certificate rows exceed their limit or are not strictly sorted"));
             }
+            if analysis.checked_case_operators.len() > limits.max_semantic_entries_per_family
+                || analysis.checked_case_operators.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+                || (analysis.legacy_case_operators && !analysis.checked_case_operators.is_empty())
+            {
+                return Err(invalid("checked case operator rows exceed their limit or are not canonical"));
+            }
+            for row in analysis.checked_case_operators {
+                let expression = analysis.expressions.get(row.expression as usize)
+                    .ok_or_else(|| invalid("checked case operator references an absent expression"))?;
+                if !matches!(expression.status, CallableExpressionStatusV1::Ready)
+                    || !matches!(expression.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                {
+                    return Err(invalid("checked case operator expression is not clean and ready"));
+                }
+            }
             for certificate in analysis.case_trait_dispatches {
+                // V50 Eq certificates did not independently identify their
+                // operation. Legacy direct ordering retains its old profile.
+                if !analysis.legacy_case_operators || certificate.operator == CaseTraitOperatorV1::Equal {
+                    let row = analysis.checked_case_operators.binary_search_by_key(&certificate.expression, |row| row.expression)
+                        .ok().and_then(|index| analysis.checked_case_operators.get(index));
+                    if !row.is_some_and(|row| row.operator == certificate.operator) {
+                        return Err(invalid("case-trait certificate lacks matching independent operator identity"));
+                    }
+                }
                 let operation = analysis
                     .expressions
                     .get(certificate.expression as usize)
@@ -5033,7 +5095,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V48: u32 = 48;
 pub const SEMANTIC_WORLD_SCHEMA_V49: u32 = 49;
 /// V50 transports checked case-local equality authority.
 pub const SEMANTIC_WORLD_SCHEMA_V50: u32 = 50;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V50;
+/// V51 independently authenticates checked case-operator expression identity.
+pub const SEMANTIC_WORLD_SCHEMA_V51: u32 = 51;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V51;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -9256,7 +9320,7 @@ mod case_trait_dispatch_wire_tests {
 
     #[test]
     fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
-        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V50);
+        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V51);
         let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
         let mut writer = BinaryWriter::new();
         expected.write(&mut writer).unwrap();
@@ -9328,7 +9392,8 @@ mod case_trait_dispatch_wire_tests {
             explanations: vec![], return_explanation: None, diagnostic_cause_count: 4,
             diagnostics: vec![], dependencies: vec![callable], semantic_dependencies: vec![],
         };
-        let expected = CallableAnalysisRecordV2::from_v1_with_observed_import_phases(legacy, vec![]);
+        let mut expected = CallableAnalysisRecordV2::from_v1_with_observed_import_phases(legacy, vec![]);
+        expected.checked_case_operators.legacy = true;
 
         // Write the complete historical layout, omitting the V49 match field
         // and the V48 trailing case table. A second record checks alignment.

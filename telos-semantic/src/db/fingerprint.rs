@@ -3019,6 +3019,7 @@ fn hash_expression_analysis(
         alternate_conditional_capability,
         trait_dispatch,
         case_trait_dispatch,
+        checked_case_operator,
         trait_dispatch_candidates,
         contextual_realization,
         denotation,
@@ -3048,6 +3049,7 @@ fn hash_expression_analysis(
     hash_conditional_selected_call_capability(alternate_conditional_capability.as_ref(), identity, hasher);
     hash_trait_dispatch_site(trait_dispatch.as_ref(), identity, hasher);
     hash_case_trait_dispatch(case_trait_dispatch.as_deref(), identity, hasher);
+    checked_case_operator.hash(hasher);
     hash_contextual_realization(contextual_realization.as_deref(), identity, coordinates, hasher);
     match trait_dispatch_candidates.as_deref() {
         None => hash_option_u64_sequence(false, 0, std::iter::empty::<u64>(), hasher),

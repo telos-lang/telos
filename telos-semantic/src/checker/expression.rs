@@ -287,7 +287,13 @@ fn finish_expression_analysis(
         _ => None,
     };
     ctx.resolve_call_boundary(expr_id, expected.ty().or_else(|| effective_expected.ty()), typed.callable.is_some());
-    ctx.publish_expression_analysis(expr_id, expr.range(), interpolation_site, typed, explanation_id);
+    // Record the operation from the actual expression, independently of
+    // case-trait selection. A certificate cannot create this identity.
+    let checked_case_operator = match expr {
+        Expr::Binary(binary) => checked_case_operator(&binary.op),
+        _ => None,
+    };
+    ctx.publish_expression_analysis(expr_id, expr.range(), interpolation_site, checked_case_operator, typed, explanation_id);
 }
 
 /// Propagates only the provenance of an expectation derived from this result.
@@ -7633,6 +7639,19 @@ fn synthesize_binding_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binary
         expected,
         binary.range,
     )
+}
+
+fn checked_case_operator(op: &BinaryOp) -> Option<super::analysis::CaseTraitOperator> {
+    use super::analysis::CaseTraitOperator;
+    Some(match op {
+        BinaryOp::LessThan => CaseTraitOperator::LessThan,
+        BinaryOp::LessThanOrEqual => CaseTraitOperator::LessThanOrEqual,
+        BinaryOp::GreaterThan => CaseTraitOperator::GreaterThan,
+        BinaryOp::GreaterThanOrEqual => CaseTraitOperator::GreaterThanOrEqual,
+        BinaryOp::Compare => CaseTraitOperator::Compare,
+        BinaryOp::Equal => CaseTraitOperator::Equal,
+        _ => return None,
+    })
 }
 
 fn is_case_trait_operator(op: &BinaryOp) -> bool {

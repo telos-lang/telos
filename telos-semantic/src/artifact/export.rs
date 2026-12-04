@@ -1238,6 +1238,40 @@ fn export_callable_requirement_identity(
     }
 }
 
+fn export_checked_case_operator(operator: crate::checker::analysis::CaseTraitOperator) -> CaseTraitOperatorV1 {
+    use crate::checker::analysis::CaseTraitOperator;
+    match operator {
+        CaseTraitOperator::LessThan => CaseTraitOperatorV1::LessThan,
+        CaseTraitOperator::LessThanOrEqual => CaseTraitOperatorV1::LessThanOrEqual,
+        CaseTraitOperator::GreaterThan => CaseTraitOperatorV1::GreaterThan,
+        CaseTraitOperator::GreaterThanOrEqual => CaseTraitOperatorV1::GreaterThanOrEqual,
+        CaseTraitOperator::Compare => CaseTraitOperatorV1::Compare,
+        CaseTraitOperator::Equal => CaseTraitOperatorV1::Equal,
+    }
+}
+
+fn export_callable_case_operators(
+    analysis: &crate::checker::analysis::CallableAnalysis,
+    ordinals: &CallableAnalysisOrdinalMap,
+) -> Result<Vec<telos_compiler_artifact::semantic::world::CallableCheckedCaseOperatorV1>, ArtifactError> {
+    use telos_compiler_artifact::semantic::world::CallableCheckedCaseOperatorV1;
+    let mut rows = Vec::new();
+    for (id, expression) in &analysis.expressions {
+        let Some(operator) = expression.checked_case_operator else { continue };
+        if !expression.status.is_ready() || expression.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
+            continue;
+        }
+        if expression.id != *id {
+            return Err(referential("checked case operator has mismatched expression identity"));
+        }
+        let ordinal = ordinals.expressions.get(id).copied()
+            .ok_or_else(|| referential("checked case operator references an expression outside its callable"))?;
+        rows.push(CallableCheckedCaseOperatorV1 { expression: ordinal, operator: export_checked_case_operator(operator) });
+    }
+    rows.sort_unstable_by_key(|row| row.expression);
+    Ok(rows)
+}
+
 fn export_callable_case_trait_dispatches(
     callable: &crate::identity::CallableId,
     analysis: &crate::checker::analysis::CallableAnalysis,
@@ -6271,6 +6305,7 @@ pub fn export_semantic_world_v4_scoped(
             observed_import_phases,
         );
         portable.case_trait_dispatches.rows_mut().extend(case_trait_dispatches);
+        portable.checked_case_operators.rows = export_callable_case_operators(analysis, &ordinals)?;
         callable_analyses.push(portable);
     }
 
@@ -9049,7 +9084,11 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
         let mut retargeted_equality = world.clone();
         let equality_record = &mut retargeted_equality.callable_analyses[equality_callable_index];
         equality_record.case_trait_dispatches.rows_mut()[0].expression = false_ordinal;
-        eprintln!("hostile Eq retarget validator result: {:?}", retargeted_equality.validate(&limits));
+        reject(retargeted_equality);
+        let mut legacy_equality = world.clone();
+        legacy_equality.callable_analyses[equality_callable_index].checked_case_operators.rows.clear();
+        legacy_equality.callable_analyses[equality_callable_index].checked_case_operators.legacy = true;
+        reject(legacy_equality);
 
         let mut wrong_equality_argument = world.clone();
         let equality_certificate = wrong_equality_argument.callable_analyses[equality_callable_index]

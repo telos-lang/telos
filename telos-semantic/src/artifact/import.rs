@@ -3243,6 +3243,19 @@ fn import_callable_requirement_identity_with_allocation_budget(
     Ok(crate::traits::TraitRequirementId { owner, selector, side })
 }
 
+fn import_checked_case_operator(operator: &telos_compiler_artifact::semantic::world::CaseTraitOperatorV1) -> crate::checker::analysis::CaseTraitOperator {
+    use crate::checker::analysis::CaseTraitOperator;
+    use telos_compiler_artifact::semantic::world::CaseTraitOperatorV1;
+    match operator {
+        CaseTraitOperatorV1::LessThan => CaseTraitOperator::LessThan,
+        CaseTraitOperatorV1::LessThanOrEqual => CaseTraitOperator::LessThanOrEqual,
+        CaseTraitOperatorV1::GreaterThan => CaseTraitOperator::GreaterThan,
+        CaseTraitOperatorV1::GreaterThanOrEqual => CaseTraitOperator::GreaterThanOrEqual,
+        CaseTraitOperatorV1::Compare => CaseTraitOperator::Compare,
+        CaseTraitOperatorV1::Equal => CaseTraitOperator::Equal,
+    }
+}
+
 fn import_callable_case_trait_dispatch(
     row: &telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1,
     body: crate::identity::BodyId,
@@ -6657,6 +6670,9 @@ pub(super) fn import_callable_analysis_records(
                     alternate_conditional_capability: None,
                     trait_dispatch: authority.trait_dispatch,
                     case_trait_dispatch,
+                    checked_case_operator: record.checked_case_operators.rows
+                        .binary_search_by_key(&wire.ordinal, |row| row.expression).ok()
+                        .map(|index| import_checked_case_operator(&record.checked_case_operators.rows[index].operator)),
                     trait_dispatch_candidates: authority.trait_dispatch_candidates,
                     contextual_realization: authority.contextual_realization,
                     denotation: take_sparse(&mut denotations, wire.ordinal),

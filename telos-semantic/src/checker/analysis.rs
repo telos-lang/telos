@@ -123,6 +123,9 @@ pub struct ExpressionAnalysis {
     /// Exact per-expression trait evidence used by semantic-to-core lowering.
     pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSite>,
     pub case_trait_dispatch: Option<Box<CaseTraitDispatch>>,
+    /// Independently checked operator identity from the expression syntax, not
+    /// reconstructed from a case-trait certificate. Portable since V51.
+    pub checked_case_operator: Option<CaseTraitOperator>,
     /// Candidate provenance retained when trait dispatch is ambiguous. This
     /// keeps requirement/evidence origins available to diagnostics and editor
     /// consumers without pretending one candidate was selected.
@@ -165,6 +168,7 @@ impl ExpressionAnalysis {
             alternate_conditional_capability: None,
             trait_dispatch: None,
             case_trait_dispatch: None,
+            checked_case_operator: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
             denotation: None,
@@ -196,6 +200,7 @@ impl ExpressionAnalysis {
             alternate_conditional_capability: None,
             trait_dispatch: None,
             case_trait_dispatch: None,
+            checked_case_operator: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
             denotation: None,

@@ -3905,6 +3905,7 @@ impl<'a> CheckingContext<'a> {
         id: ExpressionId,
         range: SourceRange,
         interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
+        checked_case_operator: Option<crate::checker::analysis::CaseTraitOperator>,
         typed: &crate::checker::typed_expr::TypedExpression,
         explanation: Option<crate::identity::ExplanationId>,
     ) -> ExpressionAnalysis {
@@ -3915,6 +3916,7 @@ impl<'a> CheckingContext<'a> {
         analysis.bottom_intrinsic = typed.bottom_intrinsic;
         analysis.bilateral_dispatch = typed.bilateral_dispatch.clone();
         analysis.case_trait_dispatch = typed.case_trait_dispatch.clone();
+        analysis.checked_case_operator = checked_case_operator;
         analysis.callable = typed.callable.clone();
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
@@ -3935,6 +3937,7 @@ impl<'a> CheckingContext<'a> {
         analysis.causal_invalidity = typed.causal_invalidity;
         if !analysis.status.is_ready() || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
             analysis.checked_case_call_transfer = None;
+            analysis.checked_case_operator = None;
         }
         analysis.explanation = explanation;
         analysis.binding_read_safety = typed.binding_read_safety;
@@ -3993,6 +3996,7 @@ impl<'a> CheckingContext<'a> {
             analysis.causal_invalidity = typed.causal_invalidity;
             if invalidated {
                 analysis.checked_case_call_transfer = None;
+            analysis.checked_case_operator = None;
             }
             analysis.binding_read_safety = typed.binding_read_safety;
             analysis.binding_read = typed.binding_read;
