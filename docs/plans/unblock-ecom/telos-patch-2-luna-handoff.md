@@ -1,13 +1,119 @@
 ---
 status: IN_PROGRESS
 completion: IMPLEMENTED_IN_PART
-verification: FOCUSED_TESTED
+verification: STATIC_CONTINUATION_UNVERIFIED
 branch: feat/const-data
-implementation_head: 9e3635541c09081936438f0ebb9419f87d25262b
+implementation_head: e324d7fe86229d1f06c17cf98b96f2d224882fad
 plan: telos-patch-2-luna-implementation-plan.md
 ---
 
 # Patch 2 handoff
+
+## Current continuation — static GitHub implementation, 2026-12-04
+
+**This section supersedes conflicting status, schema and next-action statements
+in the historical handoff below.** Starting implementation head was
+`1efdeacc38fc8c6171f107fbcc0ad1579f77346c`. The user directed the recommended
+implementation sequence to proceed, including the V51 independent operator
+and checked-call carrier design. All changes in this continuation are
+source edits reviewed statically only. No cargo command, compiler check,
+rustfmt, artifact generation, focused test or Ecom execution was performed
+by this continuation. The current production capture policy is still
+`CaseCapturePolicy::Reject`.
+
+### Committed source changes
+
+| Commit | Scope |
+| --- | --- |
+| `b6b705730` | V51 independently published expression-keyed operator identity, semantic wire export/import and validation, Eq hostile-retarget rejection assertion |
+| `aa68cdf1a` | V51 sparse checked-call transfer relation, exact argument/formal coordinates, binder and case-parameter identities, import relocation, dependency-closure validation |
+| `dd3fa32b9` | Anchor actual binding reads of checked-call operands; limit payload anchors to required case bindings; keep executable V31 anchor kinds |
+| `61841a631` | Separate direct payload and correlated-call result facts; authenticate exact resolved target, fixed argument stack, invariant carrier, specialization and exact runtime recipe |
+| `d95c6edf7` | Positive generic proof fixture and five hostile mutations; selector/formal checks and repeated scrutinee-read handling |
+| `8204e0289` | Subsequent remote runtime continuation: same-layout conformance merge, evidence completion, final checked activation |
+| `e324d7fe8` | Subsequent remote runtime continuation: value substitution, separate checked/legacy forwarding lanes, selection-authority merge regression |
+
+The last two runtime commits were observed on the remote branch during this
+continuation and reconciled rather than overwritten. The baseline through
+`e324d7fe86229d1f06c17cf98b96f2d224882fad` contains these changes. Fetch the
+current branch, inspect its new HEAD, and do not reset concurrent work.
+
+### Architectural scope and remaining limits
+
+The generic proof admits only the deliberately narrow initial exact module
+function profile: a fixed, non-rest Telos callable, exactly one proper-type
+binder, declared return equal to that binder, a unique direct or invariant
+unary nominal carrier of the live case parameter, actual/formal identity
+mapping in selector order, and exact binding reads for every admitted actual
+(noncarrier reads must be caller parameters with their exact formal type).
+The runtime recipe must bind the precise callee parameter to the case
+parameter template and have no unrelated evidence slots. The validated
+transfer produces a distinct correlated-call result; it is not a proof of
+value equality or direct payload identity. Unsupported profiles stay closed.
+
+The new checked-call fixture tests the shared proof kernel after core
+structural preflight; it is **not yet** a package/formal-image parity or
+source-denied runtime acceptance fixture. Extend it with an invariant
+nominal carrier and a labeled noncarrier argument matching Ecom's
+`evaluate(left, on: order)`. Extend hostile coverage to both admission routes,
+semantic transfer/mapping mutations, exact recipe-binder and template
+retargets, mismatched case origins, and wrong callee return. Verify that
+callee return integrity is applied before any correlated result can reach
+`InvokeCaseTraitRequirement`. Do not treat the portable anchor alone as
+authority.
+
+V51 decodes V48–V50 without the new rows. Legacy Eq authority and checked-call
+operands without the durable transfer must fail closed; the old admitted
+direct ordering profile may remain readable. Verify complete V47 record
+alignment, V50 record alignment, current V51 round trips including both
+side tables, and actual source-free semantic import/relocation. Verify
+cache/fingerprint changes, record initializers and every changed API call
+with compiler evidence. The existing checked-in Universe artifact predates
+the V51 source schema; regenerate it using the same isolated toolchain
+after the compiler and artifact tests pass. Do not relabel an old artifact
+or bypass schema selection.
+
+Patch 3's runtime code is now present but is uncompiled and unverified.
+Complete the planned runtime composition regressions after the Patch 2
+admission gates. Inspect checked completion against the actual canonical
+callee evidence layout, including no-snapshot handling, projected slot
+inventory, forwarded nested evidence, receiver-carried evidence, and
+exact full-slot conflicts. Raw anonymous caller or receiver indices must
+not substitute for checked callee coordinates; supplement only with a
+proven semantic mapping. The checked lane now imports value-classified
+bindings into its semantic proof substitution without adding a static
+value recipe lane. Keep the optional call-site static-value wire extension
+deferred unless the focused discriminator proves it necessary.
+
+### Local continuation order
+
+1. Fetch and record exact branch/commit. Run scoped rustfmt/checks and
+   compile `telos-compiler-artifact`, `telos-semantic`, and `telos-core`;
+   fix any cross-file API/borrow/field discrepancies from these static edits.
+   Preserve the capture guard. Confirm the existing semantic certificate,
+   complete V47, V50, V51, native producer and Eq-vs-NotEq tests.
+2. Run the direct and generic proof kernel regressions and all hostile
+   mutations; complete the labeled invariant-carrier fixture and semantic
+   transfer round trip. Run package and formal admission parity, including
+   source-denied execution and wrong-result defense. Do not open capture
+   until all these tests are green.
+3. Enable capture only through the shared proof after a completed image's
+   structural preflight, and rerun the source-denied captured executable
+   fixture. Keep VM defensive checks.
+4. Rebuild Archon and Universe from one exact revision in isolation.
+   Record schema and hashes. Re-run `commercialSuffixCallsRetainValueClassifiers`
+   with nonzero test discovery; run Eq/ordering discriminators and re-enumerated
+   query inventory (previously 15).
+5. Validate runtime merge/completion separately: nine merge tests, conditional
+   inherent impl, static-value classifier, forwarded and receiver evidence,
+   source-free Patch 2 regression, then the first actual Ecom runtime
+   discriminator. Expand checked caller/receiver projection only where
+   canonical semantic coordinates establish authority.
+6. Recount and run the full Ecom runtime suite, recording selected/pass/fail
+   counts. Historical baseline was 81 selected, 81 passed; it is not a
+   current acceptance result. Record the new gates and run final regression
+   and formatting checks before marking either patch complete.
+
 
 ## Consolidated continuation handoff — 2026-12-04
 

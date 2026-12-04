@@ -1,7 +1,7 @@
 ---
 status: READY
 completion: IMPLEMENTED
-verification: BASELINE_BLOCKED
+verification: FOCUSED_TESTED
 branch: feat/const-data
 plan: telos-patch-1-luna-implementation-plan.md
 next_plan: telos-patch-2-luna-implementation-plan.md
@@ -12,15 +12,20 @@ next_plan: telos-patch-2-luna-implementation-plan.md
 ## Current state
 
 Patch 1's semantic certificate path is implemented and focused-tested on
-`feat/const-data`. The current semantic-world schema is V48. Imported
+`feat/const-data`. Patch 1 introduced semantic-world schema V48; the later Patch 2 continuation advances the branch source to V51. Imported
 callable analyses restore the certificate, including owner-bearing parameter
 identity and callable-local expression references. The executable capture
 guard remains unchanged and still rejects case-trait invocation.
 
-Patch 1 acceptance remains open. The current slot test does not compare every
-portable `(key, slot)` pair with `GenericEvidenceLayout::build`, and the V47
-test covers only the schema-gated row wrapper, not a complete legacy callable
-record. Do not use Patch 1 as fully accepted until both evidence gaps close.
+The two previously open Patch 1 acceptance gaps were closed and focused-tested
+in the continuation recorded by the Patch 2 handoff:
+`source_free_import_restores_case_trait_dispatch` compares native and portable
+evidence keys and slots, and
+`complete_v47_callable_records_preserve_alignment_and_absent_case_authority`
+covers a complete legacy callable record. These are historical focused
+results, not a fresh test run against the V51 continuation. Patch 1 remains
+implemented; it does not authorize executable capture or establish Ecom
+runtime success.
 
 ## Next work
 
