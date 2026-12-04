@@ -1,0 +1,12 @@
+// Question: does a negative rate-limit capacity fail during attribute elaboration?
+// Healthy: compile error `@rateLimit capacity must be greater than zero; got -1`.
+from weave_composable_api import rateLimit
+
+class BadNegativeRateCapacity {
+  @rateLimit(capacity: -1, perSecond: 1)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadNegativeRateCapacity().run(1)

@@ -1,0 +1,140 @@
+//! Design by contract over any surface, written against caller types.
+
+from universe.pack import Pack
+from universe.selector import Selector, SelectorPattern
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+from weave_composable_api.errors import ContractViolation
+
+/// When a clause is checked.
+data Phase {
+  /// Before delivery, against the selected arm's arguments.
+  Pre
+
+  /// After a normal return, against the result.
+  Post
+}
+
+/// One erased check. `test` receives the arguments (for `Pre`) or the result
+/// (for `Post`) as `Any` and answers whether the contract holds. A clause
+/// whose reified type does not match the value is not applicable and passes.
+data Clause(
+  pattern: SelectorPattern,
+  phase: Phase,
+  label: String,
+  test: (Any) -> Bool,
+)
+
+/// A set of preconditions and postconditions.
+///
+/// Clauses are typed once, at registration, by a reified type parameter, and
+/// erased into `Clause.test`. The check re-establishes the type with a reified
+/// `is` test, so registering `requires<Pack<Int>>` for `deposit(_)` never
+/// misfires on a selector whose arguments have another shape.
+class Contracts {
+  _clauses: List<Clause>
+  mut _checked: Int
+  mut _violations: Int
+
+  /// Creates an empty contract set.
+  init Self() {
+    _clauses = List<Clause>()
+    _checked = 0
+    _violations = 0
+  }
+
+  /// Adds a precondition over the selected arm's argument pack `B`.
+  requires<B>(
+    _ pattern: SelectorPattern,
+    _ label: String,
+    _ predicate: (B) -> Bool,
+  ) -> Contracts
+    where B <: Pack<***: Any>
+  {
+    _clauses.append(
+      Clause(
+        pattern: pattern,
+        phase: Phase::Pre,
+        label: label,
+        test: |arguments| {
+          if arguments is B {
+            predicate.call(arguments)
+          } else {
+            true
+          }
+        }
+      )
+    )
+    self
+  }
+
+  /// Adds a postcondition over a result of type `R`.
+  ensures<R>(
+    _ pattern: SelectorPattern,
+    _ label: String,
+    _ predicate: (R) -> Bool,
+  ) -> Contracts {
+    _clauses.append(
+      Clause(
+        pattern: pattern,
+        phase: Phase::Post,
+        label: label,
+        test: |result| {
+          if result is R {
+            predicate.call(result)
+          } else {
+            true
+          }
+        }
+      )
+    )
+    self
+  }
+
+  /// Number of clauses.
+  size -> Int {
+    _clauses.size
+  }
+
+  /// Clause tests executed so far.
+  checked -> Int {
+    _checked
+  }
+
+  /// Violations raised so far.
+  violations -> Int {
+    _violations
+  }
+
+  /// Runs every applicable clause of `phase` against `subject`.
+  verify(_ phase: Phase, _ selector: Selector, _ subject: Any) -> Unit {
+    for clause in _clauses {
+      if clause.phase == phase and clause.pattern.matches(selector) {
+        _checked = _checked + 1
+        if not clause.test.call(subject) {
+          _violations = _violations + 1
+          let kind = match phase {
+            Phase::Pre => "precondition"
+            Phase::Post => "postcondition"
+          }
+          throw ContractViolation("\(selector): \(kind) failed: \(clause.label)")
+        }
+      }
+    }
+  }
+}
+
+impl<S> Intercept<S> for Contracts {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    self.verify(Phase::Pre, inv.selector, inv.arguments)
+    let result = inv.proceed()
+    self.verify(Phase::Post, inv.selector, result)
+    result
+  }
+}
+
+export Phase, Clause, Contracts

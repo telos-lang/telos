@@ -1,0 +1,64 @@
+// Question: does `Proxy.transforming` accept a uniform `TransformSend<S, FA, FR>` impl, with an alias
+// or a class result map, generic in `S` or written for one concrete surface?
+// Healthy: no diagnostics. Shape follows telos-core's reference fixture
+// (`transforming_proxy_returns_the_selected_exposed_arm_result` in
+// telos-core/tests/core/language/typed_interception.rs).
+// History: the earlier Rekey-based form (`TransformSend<S, S::Surface::MapResults<F>>`) hit Blocker 3,
+// because impl heads that project their own `S` never matched. The ratified design (transformers.md,
+// XFORM-UNIFORM, XFORM-NO-REKEY) names the maps directly, so the head has no projection of `S`.
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+type Same<T> = T
+type Tried<T> = Result<T, Error>
+
+class Boxed<+T> {
+  _v: T
+  init Self(_ v: T) { _v = v }
+  v -> T { _v }
+}
+
+class Svc {
+  go(_ x: Int) -> Int { x }
+}
+
+data AsAlias()
+data AsClass()
+
+impl<S> TransformSend<S, Same, Tried> for AsAlias {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Tried, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Tried>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Tried>>,
+          ExposedArm |= MappedArmOf<S, Same, Tried>
+  {
+    Result::Ok(t.proceed(with: t.arguments))
+  }
+}
+
+impl<S> TransformSend<S, Same, Boxed> for AsClass {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= MappedArmOf<S, Same, Boxed>
+  {
+    Boxed(t.proceed(with: t.arguments))
+  }
+}
+
+let viaAlias = Proxy.transforming<Svc::Surface, Svc, Same, Tried, AsAlias>(of: Svc(), via: AsAlias())
+let viaClass = Proxy.transforming<Svc::Surface, Svc, Same, Boxed, AsClass>(of: Svc(), via: AsClass())
+
+// Narrowing: the same handler written for one concrete surface instead of a generic `S`.
+data Concrete()
+
+impl TransformSend<Svc::Surface, Same, Boxed> for Concrete {
+  transformSend<Site, ExposedArm>(around t: Transformation<Svc::Surface, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<Svc::Surface, Same, Boxed>>,
+          ExposedArm |= Intercepted<TransformedSurface<Svc::Surface, Same, Boxed>>,
+          ExposedArm |= MappedArmOf<Svc::Surface, Same, Boxed>
+  {
+    Boxed(t.proceed(with: t.arguments))
+  }
+}
+
+let viaConcrete = Proxy.transforming<Svc::Surface, Svc, Same, Boxed, Concrete>(of: Svc(), via: Concrete())

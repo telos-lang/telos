@@ -1,0 +1,180 @@
+//! An ergonomic view over `TypeDescriptor` and `Behavior`.
+
+from universe.behavior import Behavior
+from universe.module import Module
+from universe.reflect.routes import RestSurfaceEntry, RouteDescriptor, SurfaceDescriptor, SurfaceEntry
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector, SelectorKind
+from weave_composable_api.mirror.type_text import TypeText
+from weave_composable_api.support import Packs, Viewer
+
+/// A reflective view of one reified type, seen from one viewer.
+///
+/// `Mirror` owns no state beyond a descriptor and a viewer. Every query reads
+/// the published world at call time (REFL-WORLD-SNAPSHOT), so a mirror never
+/// goes stale and never holds a world alive.
+class Mirror {
+  _descriptor: TypeDescriptor
+  _viewer: Module
+
+  /// Mirrors `descriptor` as seen from `viewer` (REFL-VIEWER).
+  init Self(_ descriptor: TypeDescriptor, viewer: Module) {
+    _descriptor = descriptor
+    _viewer = viewer
+  }
+
+  /// Mirrors the exact reified type of `value` from the library viewer.
+  Self.of(_ value: Any) -> Mirror {
+    Mirror(TypeDescriptor(of: value), viewer: Viewer.library)
+  }
+
+  /// Mirrors the exact reified type of `value` from `viewer`.
+  Self.of(_ value: Any, viewer: Module) -> Mirror {
+    Mirror(TypeDescriptor(of: value), viewer: viewer)
+  }
+
+  /// Mirrors the type `T`, including any active generic parameters, from the library viewer.
+  Self.reflect<T>() -> Mirror {
+    Mirror(TypeDescriptor.reflect<T>(), viewer: Viewer.library)
+  }
+
+  /// The mirrored descriptor.
+  descriptor -> TypeDescriptor {
+    _descriptor
+  }
+
+  /// The viewer every query uses.
+  viewer -> Module {
+    _viewer
+  }
+
+  /// Canonical text of the mirrored type.
+  name -> String {
+    TypeText.render(_descriptor)
+  }
+
+  /// True for a source-less generated type, such as a proxy's type
+  /// (PROXY-EXACT-GENERATED). A generated mirror exposes stubs only.
+  isGenerated -> Bool {
+    match _descriptor {
+      TypeDescriptor::Generated(_, _) => true
+      _ => false
+    }
+  }
+
+  /// The viewer-relative behavioral surface. Total on ground descriptors (REFL-TOTAL).
+  surface -> SurfaceDescriptor {
+    _descriptor.surface(viewedFrom: _viewer)
+  }
+
+  /// Every exact entry, in canonical selector order.
+  entries -> List<SurfaceEntry> {
+    let out = List<SurfaceEntry>()
+    for entry in Packs.typed<SurfaceEntry>(self.surface.entries) {
+      out.append(entry)
+    }
+    out
+  }
+
+  /// Every exact selector, in canonical order.
+  selectors -> List<Selector> {
+    let out = List<Selector>()
+    for entry in self.entries {
+      out.append(entry.selector)
+    }
+    out
+  }
+
+  /// Exact entries whose selector has `kind`.
+  entries(ofKind kind: SelectorKind) -> List<SurfaceEntry> {
+    let out = List<SurfaceEntry>()
+    for entry in self.entries {
+      if entry.selector.kind == kind {
+        out.append(entry)
+      }
+    }
+    out
+  }
+
+  /// Getter entries.
+  getters -> List<SurfaceEntry>
+    = entries(ofKind: SelectorKind::Getter)
+
+  /// Setter entries.
+  setters -> List<SurfaceEntry>
+    = entries(ofKind: SelectorKind::Setter)
+
+  /// Method entries.
+  methods -> List<SurfaceEntry>
+    = entries(ofKind: SelectorKind::Method)
+
+  /// The exact entry for `selector`, ignoring rest declarations. Mirrors `Responds`.
+  entry(_ selector: Selector) -> Option<SurfaceEntry>
+    = surface.lookup(selector)
+
+  /// True when an exact entry exists for `selector`.
+  responds(_ selector: Selector) -> Bool
+    = surface.lookup(selector).isSome
+
+  /// True when an exact or compatible rest entry resolves `selector`. Mirrors `Understands`.
+  resolves(_ selector: Selector) -> Bool
+    = surface.resolve(selector).isSome
+
+  /// One signature text per route of `selector`; empty when the selector is not exact.
+  routeTexts(_ selector: Selector) -> List<String> {
+    let out = List<String>()
+
+    match self.entry(selector) {
+      Option::Some(entry) => {
+        for route in Packs.typed<RouteDescriptor>(entry.routes) { out.append(TypeText.signature(route.signature)) }
+      }
+      Option::None => {}
+    }
+
+    out
+  }
+
+  /// True when this type is a subtype of `other`, seen from this mirror's viewer.
+  isSubtype(of other: TypeDescriptor) -> Bool
+    = _descriptor.isSubtype(of: other, viewedFrom: _viewer)
+
+  /// True when this type is a subtype of the type `other` mirrors.
+  isSubtype(ofMirror other: Mirror) -> Bool
+    = isSubtype(of: other.descriptor)
+
+  /// The surface as multi-line text, one entry per line.
+  render -> String {
+    let lines = List<String>()
+
+    for entry in self.entries { lines.append(TypeText.entry(entry)) }
+
+    for rest in Packs.typed<RestSurfaceEntry>(self.surface.restEntries) { lines.append(TypeText.restEntry(rest)) }
+
+    lines.join("\n")
+  }
+
+  /// The class chain of `value`, from its own behavior to the root.
+  Self.lineage(of value: Any) -> List<Behavior> {
+    let chain = List<Behavior>()
+    let mut current: Behavior = value.class
+    let mut done = false
+    let mut i = 0
+
+    while not done {
+      chain.append(current)
+      i += 1
+      match current.superclass {
+        Option::Some(parent) => {
+          current = parent
+        }
+        Option::None => {
+          done = true
+        }
+      }
+    }
+
+    chain
+  }
+}
+
+export Mirror

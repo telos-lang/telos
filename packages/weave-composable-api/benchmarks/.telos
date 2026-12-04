@@ -1,0 +1,7 @@
+@!documentation("Benchmark targets for the weave package. Each prints `##bench` records.")
+
+expose .intercept_overhead
+expose .dispatch_paths
+expose .reflection_cost
+expose .memory_churn
+expose .cache_attributes

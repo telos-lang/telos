@@ -1,0 +1,12 @@
+// Question: does `@cached` reject non-getter methods (`foo() -> Int`) at elaboration time?
+// Healthy: compile error rejecting `@cached` on a nullary method rather than treating it as a getter.
+from weave_composable_api import cached
+
+class BadCachedMethod {
+  @cached
+  answer() -> Int {
+    42
+  }
+}
+
+let _ = BadCachedMethod().answer()

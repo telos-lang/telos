@@ -1,0 +1,27 @@
+// Question: can any proxy creation survive lowering to an executable artifact?
+// Healthy: no diagnostics (and `--run` prints 1).
+// Blocks: `archon build` of weave, and every target that depends on it. `Weaver.with` and `Gate`
+// create proxies, so the library cannot lower. Source: telos-core/src/artifact/project.rs, the
+// `proxy_creation_sites` guard (ExecutableProjectionError::UnportableProxyCreation).
+// Needs `--run`: `archon check --example` does not lower the example, only its library. The probe
+// itself holds one creation site, so `probe.sh probe proxy_creation --run` fails with and without
+// `--keep-proxy`.
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Svc {
+  go(_ x: Int) -> Int { x }
+}
+
+data Pass()
+
+impl<S> Intercept<S> for Pass {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+let proxied = Proxy(of: Svc(), via: Pass())
+System.print("\(proxied.go(1))")

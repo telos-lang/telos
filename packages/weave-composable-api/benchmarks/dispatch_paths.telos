@@ -1,0 +1,91 @@
+// dispatch_paths.telos: the cost ladder of reflective sends, from a direct send to a registry.
+//
+// Direct send is the floor. Every other row adds one reflective capability, so the
+// difference between neighbors is the price of that capability.
+//
+// Run: archon bench --bench dispatch_paths
+from universe.message import Message
+from universe.pack import Pack
+from universe.selector import Selector
+from weave_composable_api import Bench, Composite, Handles, MethodIndex, Multimethod, Registry, Send
+from weave_composable_api.fixtures import Accounts, Circle, Shape
+
+base class Command {}
+class Ping is Command {}
+
+class Handlers {
+  @Handles
+  onPing(_ command: Ping) -> Int {
+    1
+  }
+}
+
+class Calc {
+  double(_ n: Int) -> Int {
+    n * 2
+  }
+}
+
+let calc = Calc()
+let dynamic: Dynamic = calc
+let direct = Bench.micro("1 direct send", body: || { calc.double(21) })
+
+Bench.micro("2 send<C> (typed reflective send)", body: || { calc.send(#double(_), 21) })
+Bench.micro("3 Dynamic send (entry and result checked)", body: || { dynamic.double(21) })
+
+let doubleSelector = Selector.parse("double(_)").unwrap
+let prebuilt = Message<Selector, Pack<Int>, Int>(for: doubleSelector, with: Pack(21))
+match prebuilt {
+  Result::Ok(message) => {
+    Bench.micro("4 Message#send(to:) (message prebuilt)", body: || { message.send(to: calc) })
+    let resolved = calc.class.effectiveMethods.resolveDynamic(doubleSelector, for: message.argumentTypes)
+    Bench.micro("5 resolveDynamic only", body: || {
+      calc.class.effectiveMethods.resolveDynamic(doubleSelector, for: message.argumentTypes)
+    })
+    match resolved {
+      Option::Some(resolution) => {
+        let method = calc.class.acquire(resolution.selection.method, for: doubleSelector).unwrap
+        Bench.micro("6 DynamicMethod#invoke (arm prebuilt)", body: || {
+          method.invoke(message, on: calc)
+        })
+      }
+      Option::None => System.print("resolution failed")
+    }
+  }
+  Result::Error(error) => System.print(error.message)
+}
+
+Bench.micro("7 Message(for:with:) + send(to:) (allocates a message)", body: || {
+  match Message<Selector, Pack<Int>, Int>(for: doubleSelector, with: Pack(21)) {
+    Result::Ok(message) => message.send(to: calc)
+    Result::Error(_) => 0
+  }
+})
+
+Bench.micro("8 Send.erased (message, attempt, closure)", body: || {
+  Send.erased<Pack<Int>, Int>(calc, doubleSelector, 21)
+})
+
+let delegates = List<Any>()
+delegates.append(Accounts())
+delegates.append(calc)
+let composite: Dynamic = Composite(delegates)
+Bench.micro("9 dNU composite (second delegate)", body: || { composite.double(21) })
+
+let shapes = Multimethod<Int>.named("area")
+shapes.on1<Shape>(|shape| { 1 })
+shapes.on1<Circle>(|circle| { 2 })
+let circle = Circle(radius: 1)
+Bench.micro("10 multimethod (cached arm)", body: || { shapes.call1(circle) })
+Bench.micro("11 multimethod (uncached: cache cleared)", body: || {
+  shapes.flush
+  shapes.call1(circle)
+})
+
+let registry = Registry.standard.discover(Handlers())
+let ping = Ping()
+Bench.micro("12 registry dispatch (cached binding)", body: || { registry.dispatch<Ping, Int>(ping) })
+
+let index = MethodIndex.of(calc.class)
+Bench.micro("13 method index build", body: || { MethodIndex.of(calc.class) })
+Bench.micro("14 method index lookup", body: || { index.named(Symbol("double")) })

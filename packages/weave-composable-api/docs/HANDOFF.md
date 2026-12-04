@@ -1,0 +1,166 @@
+# Handoff: weave composable API working copy
+
+## Copy status
+
+This package is a namespace-adjusted copy of `packages/weave`, created so the
+composable API can evolve without changing the original package. The existing
+material below is inherited context, not a current verification report for this
+copy.
+
+The copy exposes `weave_composable_api.catching` and
+`weave_composable_api.deferring` over explicit protocol surfaces. Their source
+and root exports are in place, but no verification has been run. Continue from
+[`docs/plans/weave-composable-api`](../../../docs/plans/weave-composable-api/README.md);
+focused verification of the direct transformations remains outstanding.
+
+## Status
+
+`weave_composable_api.attributes` is source-runtime implemented on the generic ATTR001 declaration-attribute
+protocols. The current branch contains focused hardening for lawful cache keys, circuit half-open
+probe exclusivity, negative configuration diagnostics, quota-specific errors, rest and bilateral
+cache coverage, and updated package status documentation.
+
+This file supersedes the old pre-compile handoff. Do not treat the historical
+`UnportableProxyCreation` diagnosis as current; see `probes/README.md` for dated forensic
+evidence and rerun probes before assigning ownership.
+
+## Current invariants to preserve
+
+- No `weave` attribute name is special-cased in the compiler or VM.
+- `@lru` and `@cached` use application-local hidden receiver state.
+- Cache keys use a lawful custom `Eq` backed by egal argument semantics; arbitrary arguments do
+  not need `Hash` evidence. This deliberately matches the current keyed-collection runtime, which
+  still disambiguates non-numeric hash collisions through `==`. Do not switch to a `KeyEq`-only
+  key until collection lookup consumes companion `KeyEq` evidence.
+- Generic type arguments participate in cache identity.
+- Cached erased values are returned only after `cached is Arm::Result`.
+- Errors are inserted into no cache.
+- Named setters are rejected by the more-specific `SetterTarget` hook.
+- A circuit allows exactly one half-open probe (`HalfOpen -> Probing`).
+- `WeaveError` policy failures are terminal to `@retry`.
+- Circuit breakers distinguish neutral policy rejection from represented downstream failure:
+  `DownstreamFailureError` counts toward the circuit, while other `WeaveError` outcomes are neutral.
+- `@quota` is the preferred finite call quota; `@metered` remains a compatibility spelling. Both raise `QuotaExceededError`.
+- Attribute order is control-flow order: a cache hit skips every mediator below the cache.
+- Mutable runtime cache/policy state is never an executable-artifact payload.
+
+## Focused package gates
+
+From the repository root:
+
+```sh
+packages/weave-composable-api/scripts/verify.sh
+```
+
+The script orchestrates the focused Archon package gates plus
+`scripts/probe.sh attribute-negative`. Run the benchmark separately when performance numbers, rather
+than compile validity, are required:
+
+```sh
+archon bench --manifest-path packages/weave-composable-api/Archon.toml --bench cache_attributes
+```
+
+The negative gate asserts the expected diagnostic substring for invalid static configuration and
+illegal targets; it is stronger than checking only for a non-zero compiler exit.
+
+## Important runtime coverage
+
+`tests/src/cache_attributes_test.telos` currently covers:
+
+- equivalent-call hits;
+- positional/labeled/rest and generic-rest argument identity;
+- non-`Hash` identity-bearing object arguments;
+- structural value arguments;
+- proxy `Memoize` parity with the same cache-key law;
+- generic instantiation isolation;
+- receiver/declaration/overload isolation;
+- structural caller-surface convergence;
+- inheritance and overrides;
+- direct and reflected bilateral operators;
+- stateless class-side `@retry` mediation;
+- error non-caching;
+- `@cached` getter behavior, including capacity-one generic specialization replacement;
+- composition order;
+- terminal `WeaveError` behavior under retry;
+- deterministic half-open circuit success/failure and duplicate-probe rejection;
+- deterministic token-bucket refill;
+- receiver-local quota/circuit/rate-limit policy state.
+
+## Remaining work
+
+### 1. Release artifact closure
+
+Do not add a `weave`-specific serializer. Once ATTR001.C1.P7 is release-ready, run a differential
+matrix for representative `@lru`, `@cached`, `@retry`, and `@circuitBreaker` programs:
+
+```text
+source runtime
+incremental source rebuild
+semantic-artifact downstream compile
+executable-artifact fresh load + runtime
+```
+
+Compare observable results, reflection metadata, hidden-state invisibility, receiver isolation, and
+mediator behavior. A loaded process must start with fresh runtime policy state.
+
+### 2. Generic `@cached` contract
+
+Generic getters are implemented by the current type system, but `GetterTarget<R,T>` does not expose
+generic binder count to attribute hooks. `@cached` therefore does not pretend to provide an
+unbounded per-specialization table: its capacity-one hidden store keeps one instantiated getter
+value per receiver/application at a time. The key still includes fixed generic arguments, so
+cross-specialization type confusion is impossible; switching specialization evicts the old one.
+If the developer needs several specializations retained concurrently, prefer a deliberately bounded
+memoization policy rather than silently changing `@cached` memory growth.
+
+### 3. Target-model gap: subscript setters
+
+Named setters are rejected through `SetterTarget<R,T>`. ATTR001 currently has no equivalent
+specialized subscript-setter target view in the public developer API. Until that exists, document
+subscript setters as unsupported for `@lru`; do not detect them through selector strings inside
+`weave`.
+
+### 4. Class-side stateful policies
+
+ATTR001 supports stateless dynamic mediation on class-side declarations, and `weave` now verifies
+`@retry` on a class-side method. Hidden instance-state reservation for class-side methods is
+intentionally rejected, so `@lru`, `@cached`, `@quota`/`@metered`, `@circuitBreaker`, and
+`@rateLimit` must not claim class-side hidden state without a separate class-side state model.
+
+### 5. Time-domain ergonomics
+
+The current public form remains:
+
+```telos
+@circuitBreaker(threshold: 5, cooldownMs: 5000)
+```
+
+A future compatibility-reviewed API should prefer `Duration` configuration (for example
+`cooldown: 5s`) rather than unit-encoded integer labels. Do not make this a silent breaking
+change.
+
+### 6. Naming evolution
+
+`@quota(limit)` is now the preferred finite-quota spelling. `@metered(limit)` remains supported
+as a compatibility spelling with identical semantics; do not remove it without an explicit
+compatibility/deprecation decision.
+
+### 7. Concurrency
+
+Current state follows ordinary receiver mutation semantics. Do not claim thread safety or
+single-flight. If concurrent receiver calls become supported, cache lookup/insert and policy
+transitions need explicit synchronization. Never hold a future cache lock across
+`invocation.proceed()`.
+
+## House rules for future changes
+
+- Prefer shared state machines used by both proxy and declaration-attribute adapters.
+- Keep failure taxonomy explicit: if a weave error semantically represents real downstream failure,
+  place it under `DownstreamFailureError`; do not make circuits infer that from message text or policy names.
+- Keep static validation in attribute elaboration with `context.reject`.
+- Keep runtime collaborators out of privileged static attribute configuration.
+- Do not weaken `Hash`/`Eq`/`KeyEq` laws for cache convenience; track the collection runtime's
+  eventual companion-`KeyEq` cutover explicitly.
+- Do not key declaration-local caches by receiver, selector, caller surface, or `Site`.
+- Do not turn benchmark expectations into implementation requirements.
+- Update `README.md`, `docs/DESIGN.md`, tests, and probes when public semantics change.

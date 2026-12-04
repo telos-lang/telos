@@ -1,0 +1,12 @@
+// Question: does a zero circuit threshold fail during attribute elaboration?
+// Healthy: compile error `@circuitBreaker threshold must be at least 1; got 0`.
+from weave_composable_api import circuitBreaker
+
+class BadZeroCircuitThreshold {
+  @circuitBreaker(threshold: 0, cooldownMs: 1000)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadZeroCircuitThreshold().run(1)

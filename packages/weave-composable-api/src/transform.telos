@@ -1,0 +1,55 @@
+//! Direct operations that change the result type of every route on a surface.
+//!
+//! Each operation creates a typed transforming proxy over an explicitly
+//! selected protocol. The proxy keeps the source route shape and maps each
+//! result through the operation's result type constructor.
+
+from universe.callable.dispatch import Protocol, TransformedSurface
+from universe.proxy import Proxy
+from .intercept.transform import Attempted, Catching, Deferred, Postponing, Same
+
+/// Wraps a target in a result-mapping proxy derived from source protocol `S`.
+///
+/// Each routable call runs immediately. A successful result becomes
+/// `Result::Ok(value)`; a raised `Error` becomes `Result::Error(error)`. The
+/// returned `TransformedSurface<S, Same, Attempted>` is a generated surface,
+/// not the source protocol `S` or the target's nominal type `T`.
+///
+/// @typeparam S — Caller-approved source protocol that `T` must satisfy.
+/// @typeparam T — Static target type satisfying `S`.
+/// @param target — Target captured for each delivery.
+/// @returns A generated surface whose route results are `Result<R, Error>`.
+export fn catching<S, T>(_ target: T) -> TransformedSurface<S, Same, Attempted>
+  where S |= Protocol,
+        T <: S,
+        TransformedSurface<S, Same, Attempted> |= Protocol
+{
+  Proxy.transforming<S, T, Same, Attempted, Catching>(
+    of: target,
+    via: Catching(),
+  )
+}
+
+/// Wraps a target in a proxy whose routable results are repeatable thunks.
+///
+/// A call captures its arguments without delivering to the target. Calling the
+/// returned `() -> R` thunk starts a fresh delivery with those arguments;
+/// target errors are raised when the thunk runs. The returned
+/// `TransformedSurface<S, Same, Deferred>` is a generated surface, not the
+/// source protocol `S` or the target's nominal type `T`.
+///
+/// @typeparam S — Caller-approved source protocol that `T` must satisfy.
+/// @typeparam T — Static target type satisfying `S`.
+/// @param target — Target captured for deferred delivery.
+/// @returns A generated surface whose route results are repeatable `() -> R`
+/// thunks.
+export fn deferring<S, T>(_ target: T) -> TransformedSurface<S, Same, Deferred>
+  where S |= Protocol,
+        T <: S,
+        TransformedSurface<S, Same, Deferred> |= Protocol
+{
+  Proxy.transforming<S, T, Same, Deferred, Postponing>(
+    of: target,
+    via: Postponing(),
+  )
+}

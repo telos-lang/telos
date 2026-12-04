@@ -1,0 +1,157 @@
+//! Call-tree tracing built from the typed `Invocation` projections.
+
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.time.clock import Clock
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+from weave_composable_api.intercept.record import CallRecord, CallSink, Outcome
+from weave_composable_api.support import Attempt
+
+/// Collects a call tree. One `Tracer` may be shared by several `Tracing`
+/// interceptors (for example every layer of one stack), so nested intercepted
+/// calls form one tree with correct depths.
+class Tracer {
+  _clock: Clock
+  mut _depth: Int
+  mut _sequence: Int
+  _records: List<CallRecord>
+
+  /// Creates an empty tracer that times calls with `clock`.
+  init Self(_ clock: Clock) {
+    _clock = clock
+    _depth = 0
+    _sequence = 0
+    _records = List<CallRecord>()
+  }
+
+  /// The clock used for timing.
+  clock -> Clock {
+    _clock
+  }
+
+  /// Marks the start of a call and returns its sequence number and depth.
+  enter -> (sequence: Int, depth: Int) {
+    let entry = (sequence: _sequence, depth: _depth)
+    _sequence = _sequence + 1
+    _depth = _depth + 1
+    entry
+  }
+
+  /// Marks the end of the innermost open call.
+  leave -> Unit {
+    _depth = _depth - 1
+  }
+
+  /// Stores a completed record.
+  append(_ record: CallRecord) -> Unit {
+    _records.append(record)
+  }
+
+  /// Records in call-start order (pre-order of the tree).
+  records -> List<CallRecord> {
+    let sorted = List<CallRecord>()
+    for record in _records {
+      let mut index = sorted.size
+      while index > 0 and sorted.at(index - 1).sequence > record.sequence {
+        index = index - 1
+      }
+      sorted.insert(record, at: index)
+    }
+    sorted
+  }
+
+  /// Number of records.
+  count -> Int {
+    _records.size
+  }
+
+  /// Greatest depth reached, counting the outermost call as depth one.
+  maxDepth -> Int {
+    let mut deepest = 0
+    for record in _records {
+      if record.depth + 1 > deepest {
+        deepest = record.depth + 1
+      }
+    }
+    deepest
+  }
+
+  /// An indented, human-readable tree.
+  render -> String {
+    let lines = List<String>()
+    for record in self.records {
+      let mut indent = ""
+      let mut level = 0
+      while level < record.depth {
+        indent = indent + "  "
+        level = level + 1
+      }
+      let suffix = match record.outcome {
+        Outcome::Returned => ""
+        Outcome::Raised(message) => " raised: \(message)"
+      }
+      lines.append("\(indent)\(record.selector) -> \(record.actual)\(suffix)")
+    }
+    lines.join("\n")
+  }
+
+  /// Forgets every record and resets depth.
+  clear -> Unit {
+    _records.clear
+    _depth = 0
+    _sequence = 0
+  }
+}
+
+impl CallSink for Tracer {
+  record(_ call: CallRecord) -> Unit {
+    self.append(call)
+  }
+}
+
+/// Records every call, with its types, into a `Tracer`.
+///
+/// This interceptor is the broadest reader of `Invocation`: it uses the call
+/// key (`selector`, `typeArguments`), the caller contract through
+/// `Invocation.message` (`argumentTypes`, `expects`), and the selected arm's
+/// reified result `TypeDescriptor.reflect<Arm::Result>()`.
+data Tracing(_ tracer: Tracer)
+
+impl<S> Intercept<S> for Tracing {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let tracer = self.tracer
+    let slot = tracer.enter
+    let start = tracer.clock.now
+    let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
+    let elapsed = tracer.clock.now.since(start)
+    tracer.leave
+    let message = inv.message
+    let how = match outcome {
+      Result::Ok(_) => Outcome::Returned
+      Result::Error(error) => Outcome::Raised(error.message)
+    }
+    tracer.append(
+      CallRecord(
+        sequence: slot.sequence,
+        depth: slot.depth,
+        selector: inv.selector,
+        typeArguments: inv.typeArguments,
+        argumentTypes: message.argumentTypes,
+        expected: message.expects,
+        actual: TypeDescriptor.reflect<Arm::Result>(),
+        outcome: how,
+        elapsed: elapsed
+      )
+    )
+    if outcome.isErr {
+      throw outcome.unwrapErr
+    }
+    outcome.unwrap
+  }
+}
+
+export Tracer, Tracing

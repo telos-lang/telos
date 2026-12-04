@@ -1,0 +1,58 @@
+//! Argument rewriting with `proceed(with:)`.
+
+from universe.selector import SelectorPattern
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+
+/// Edits the selected arm's argument pack before delivery.
+///
+/// `edit` maps a `B` to a `B`. The interceptor delivers the edited pack only
+/// when reified tests prove that it is also the selected arm's argument pack
+/// (`Arm::Arguments`). A selector whose pack is not a `B` is passed through
+/// untouched, so one `Rewrite` can sit in front of a whole surface.
+data Rewrite<B>(pattern: SelectorPattern, edit: (B) -> B)
+
+impl<S, B> Intercept<S> for Rewrite<B> {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    if not self.pattern.matches(inv.selector) {
+      return inv.proceed()
+    }
+    let current = inv.arguments
+    if current is B {
+      let edited = self.edit.call(current)
+      if edited is Arm::Arguments {
+        return inv.proceed(with: edited)
+      }
+    }
+    inv.proceed()
+  }
+}
+
+/// Replaces the selected arm's arguments wholesale, for a selector whose pack is exactly `A`.
+///
+/// Unlike `Rewrite`, the replacement does not depend on the old arguments.
+data Substitute<A>(pattern: SelectorPattern, replacement: A)
+
+impl<S, A> Intercept<S> for Substitute<A> {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    if not self.pattern.matches(inv.selector) {
+      return inv.proceed()
+    }
+    let replacement = self.replacement
+    if replacement is Arm::Arguments {
+      return inv.proceed(with: replacement)
+    }
+    inv.proceed()
+  }
+}
+
+export Rewrite, Substitute

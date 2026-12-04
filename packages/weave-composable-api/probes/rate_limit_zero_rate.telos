@@ -1,0 +1,12 @@
+// Question: does a zero refill rate fail during attribute elaboration?
+// Healthy: compile error `@rateLimit perSecond must be greater than zero; got 0`.
+from weave_composable_api import rateLimit
+
+class BadZeroRate {
+  @rateLimit(capacity: 1, perSecond: 0)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadZeroRate().run(1)

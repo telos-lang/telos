@@ -1,0 +1,63 @@
+// cache_attributes.telos: direct call vs `@lru` miss/hit, `@cached` hit, and `Memoize` proxy hit.
+//
+// Run: archon bench --bench cache_attributes
+from universe.time.clock import SystemClock
+from weave_composable_api import Bench, Memoize, Weave, cached, lru
+from weave_composable_api.fixtures import Pure
+
+
+class CachedTarget {
+  mut _counter: Int
+
+  init Self() {
+    _counter = 0
+  }
+
+  direct(_ n: Int) -> Int {
+    n * n
+  }
+
+  @lru(128)
+  cachedSquare(_ n: Int) -> Int {
+    n * n
+  }
+
+  @lru(1)
+  evictingSquare(_ n: Int) -> Int {
+    n * n
+  }
+
+  @cached
+  schema -> Int {
+    42
+  }
+
+  nextKey -> Int {
+    _counter = _counter + 1
+    _counter
+  }
+}
+
+
+let target = CachedTarget()
+let clock = SystemClock.instance
+
+System.print("## group: declaration caching vs direct and proxy memoization")
+let directRow = Bench.micro("direct call", body: || { target.direct(7) })
+let changingDirectRow = Bench.micro("direct changing-key call", body: || { target.direct(target.nextKey) })
+
+// Warm the hit slot before measuring hits.
+let _ = target.cachedSquare(7)
+let lruHitRow = Bench.micro("@lru(128) hit", body: || { target.cachedSquare(7) })
+
+let lruMissRow = Bench.micro("@lru(1) miss + eviction", body: || { target.evictingSquare(target.nextKey) })
+
+let _ = target.schema
+Bench.micro("@cached getter hit", body: || { target.schema })
+
+let memo = Weave.of(Pure()).with(Memoize.everything(capacity: 128, clock: clock)).build
+let _ = memo.square(7)
+Bench.micro("Memoize proxy hit", body: || { memo.square(7) })
+
+System.print("##ratio\tlru-hit-vs-direct\t\(directRow.overheadPercent(of: lruHitRow))")
+System.print("##ratio\tlru-miss-vs-changing-direct\t\(changingDirectRow.overheadPercent(of: lruMissRow))")

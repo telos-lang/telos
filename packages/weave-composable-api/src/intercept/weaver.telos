@@ -1,0 +1,84 @@
+//! Fluent proxy stacks.
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import Intercept, Protocol, TransformedSurface, TransformSend as Transformer
+from .transform import Same
+from universe.type.type import Type
+
+/// A value together with the interceptors layered over it.
+///
+/// `Weaver<P>` holds a value whose static type is the surface `P`. Every
+/// layer is an ordinary `Proxy.of`, so the stacking law of
+/// `typed-interception.md` applies: the layer added last runs first and the
+/// target runs last (`Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, `a`, `x`).
+///
+/// ```telos
+/// let service = Weave.of(accounts)
+///   .with(Timing(histogram, clock: clock))     // innermost
+///   .with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper()))
+///   .with(Contracts())                         // outermost: runs first
+///   .build
+/// ```
+class Weaver<P> {
+  _value: P
+  _layers: Int
+
+  /// Wraps `value` with `layers` layers already applied.
+  init Self(_ value: P, layers: Int) {
+    _value = value
+    _layers = layers
+  }
+
+  /// Adds an interceptor layer outside the current ones.
+  with<I>(_ interceptor: I) -> Weaver<P::Surface>
+    where I |= Intercept<P::Surface>
+  {
+    Weaver<P::Surface>(Proxy(of: _value, via: interceptor), layers: _layers + 1)
+  }
+
+  /// Adds a transformer layer outside the current ones. `F` names the result
+  /// map (`Attempted`, `Measured`, ...); arguments keep their types (`Same`).
+  /// The proxy's surface is `TransformedSurface<P::Surface, Same, F>`, so later
+  /// layers see the mapped surface, not the original. Pass `F` explicitly:
+  /// `.transforming<Attempted>(Catching())`.
+  transforming<F: Type -> Type, X>(_ transformer: X) -> Weaver<TransformedSurface<P::Surface, Same, F>>
+    where X |= Transformer<P::Surface, Same, F>,
+          TransformedSurface<P::Surface, Same, F> |= Protocol
+  {
+    let mapped = Proxy.transforming<P::Surface, P, Same, F, X>(of: _value, via: transformer)
+    Weaver(mapped, layers: _layers + 1)
+  }
+
+  /// The woven value, typed by its surface.
+  build -> P {
+    _value
+  }
+
+  /// Number of layers applied.
+  layers -> Int {
+    _layers
+  }
+}
+
+/// Entry point of the fluent API.
+class Weave {
+  /// Starts a stack over `target`. The target itself is not proxied until the
+  /// first layer is added.
+  Self.of<T>(_ target: T) -> Weaver<T::Surface> {
+    Weaver<T::Surface>(target, layers: 0)
+  }
+
+  /// Applies `interceptors` in order, first innermost, to `target`, using one
+  /// interceptor type. For mixed layers use `Weave.of(...).with(...)`.
+  Self.stack<T, I>(_ target: T, _ interceptors: List<I>) -> T::Surface
+    where I |= Intercept<T::Surface>
+  {
+    let mut weaver = Weave.of(target)
+    for interceptor in interceptors {
+      weaver = weaver.with(interceptor)
+    }
+    weaver.build
+  }
+}
+
+export Weaver, Weave

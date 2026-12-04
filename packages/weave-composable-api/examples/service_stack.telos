@@ -1,0 +1,96 @@
+// service_stack.telos: one service, five cross-cutting concerns, none of them in the service.
+//
+// Run: archon run --example service_stack
+from universe.time.clock import SystemClock
+from universe.time.duration import Duration
+from weave_composable_api import (
+  Attempted, Catching, CircuitBreaker, BreakerScope, Handles, Histogram, Inspector, Memoize, MemoRule, Mirror,
+  NoSleeper, Registry, Retry, RetryPolicy, SurfaceCompat, Timing, Tracer, Tracing, Viewer, Weave,
+)
+from universe.selector import SelectorPattern
+from weave_composable_api.fixtures import Accounts, Circle, Shape
+
+class Deposit {
+  _id: String
+  _amount: Int
+
+  init Self(_ id: String, _ amount: Int) {
+    _id = id
+    _amount = amount
+  }
+
+  id -> String {
+    _id
+  }
+
+  amount -> Int {
+    _amount
+  }
+}
+
+class Commands {
+  _accounts: Accounts::Surface
+
+  init Self(_ accounts: Accounts::Surface) {
+    _accounts = accounts
+  }
+
+  @Handles
+  deposit(_ command: Deposit) -> Int {
+    _accounts.deposit(command.id, amount: command.amount)
+  }
+}
+
+let clock = SystemClock.instance
+
+// Memoization is only sound for pure selectors, so the rule names `describe(_)` and nothing else.
+let rules = List<MemoRule>()
+rules.append(MemoRule(pattern: Option<SelectorPattern>::Some(SelectorPattern.from(#describe(_))), ttl: Option<Duration>::None))
+
+let tracer = Tracer(clock)
+let histogram = Histogram()
+
+// Layers are added inside out: the target is innermost, tracing runs first.
+let service = Weave.of(Accounts())
+  .with(Timing(histogram, clock: clock))
+  .with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper()))
+  .with(CircuitBreaker(scope: BreakerScope::PerSelector, threshold: 3, cooldown: Duration.seconds(1), clock: clock))
+  .with(Memoize(rules: rules, capacity: 64, clock: clock))
+  .with(Tracing(tracer))
+  .build
+
+service.open("alice", balance: 100)
+service.deposit("alice", amount: 25)
+System.print(service.describe("alice"))
+System.print(service.describe("alice"))
+
+System.print("--- call tree")
+System.print(tracer.render)
+
+System.print("--- latency by selector")
+for selector in histogram.selectors {
+  let stats = histogram.stats(for: selector).unwrap
+  System.print("\(selector): \(stats.count) calls, mean \(stats.meanNanoseconds) ns")
+}
+
+// The same target through a transformer: errors become data on a new surface.
+let safe = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
+match safe.withdraw("nobody", amount: 5) {
+  Result::Ok(balance) => System.print("withdrew, balance \(balance)")
+  Result::Error(error) => System.print("withdraw failed: \(error.message)")
+}
+
+// A command bus whose handlers are found by reflection; the handler class talks to the woven service.
+let bus = Registry.standard.discover(Commands(service))
+System.print("bus deposit: \(bus.dispatch<Deposit, Int>(Deposit("alice", 5)))")
+
+// Reflection tools: what does the proxy offer, and is a subclass a safe replacement?
+System.print("--- proxy surface")
+System.print(Mirror.of(service).render)
+let report = SurfaceCompat.between(
+  Mirror.reflect<Shape>().descriptor,
+  Mirror.reflect<Circle>().descriptor,
+  viewer: Viewer.library
+)
+System.print("Circle can replace Shape: \(report.isCompatible)")
+System.print(Inspector.render(Inspector.standard(depth: 2).snapshot(Circle(radius: 2))))

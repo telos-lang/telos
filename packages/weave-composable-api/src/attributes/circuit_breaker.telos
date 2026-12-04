@@ -1,0 +1,106 @@
+//! Receiver-local circuit breaking for declarations.
+
+from universe.attribute import Attribute
+from universe.attribute import CallableTarget
+from universe.attribute import DeclarationIntercept, DeclarationInvocation
+from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
+from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.time.clock import SystemClock
+from universe.time.duration import Duration
+from weave_composable_api.errors import DownstreamFailureError, WeaveError
+from weave_composable_api.intercept.breaker import Circuit
+from weave_composable_api.support import Attempt
+
+
+/// Protects a declaration with a receiver-local circuit breaker.
+///
+/// Opens after `threshold` consecutive failures and rejects calls with
+/// `CircuitOpenError` until `cooldownMs` milliseconds have elapsed, then
+/// admits a half-open probe call.
+export const data circuitBreaker(threshold: Int, cooldownMs: Int)
+
+impl Attribute for circuitBreaker {}
+
+
+impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for circuitBreaker {
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.threshold < 1 {
+      context.reject(
+        "@circuitBreaker threshold must be at least 1; got \(self.threshold)"
+      )
+    }
+
+    if self.cooldownMs < 0 {
+      context.reject(
+        "@circuitBreaker cooldownMs must not be negative; got \(self.cooldownMs)"
+      )
+    }
+
+    let slot: LayoutSlot<R, Circuit> = context.reserve(#circuit)
+  }
+}
+
+
+/// Runtime mediator installed by one `@circuitBreaker` application.
+const data circuitBreakerIntercept<R>(
+  _ threshold: Int,
+  _ cooldownMs: Int,
+  _ circuit: DynamicLayoutSlot<R, Circuit>,
+)
+
+
+impl<R> DeclarationIntercept<R> for circuitBreakerIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let circuit = invocation.layoutGetOrInit(
+      self.circuit,
+      || {
+        Circuit.of(
+          threshold: self.threshold,
+          cooldown: Duration.milliseconds(self.cooldownMs),
+          clock: SystemClock.instance,
+        )
+      },
+    )
+
+    circuit.admit("\(invocation.selector)")
+    let outcome = Attempt.run<Arm::Result>(|| { invocation.proceed() })
+    match outcome {
+      Result::Ok(value) => {
+        circuit.succeeded
+        value
+      }
+      Result::Error(error) => {
+        if error is DownstreamFailureError {
+          circuit.failed
+          throw error
+        }
+        if error is WeaveError {
+          circuit.ignored
+          throw error
+        }
+        circuit.failed
+        throw error
+      }
+    }
+  }
+}
+
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for circuitBreaker {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, Circuit> = context.layout(#circuit)
+    context.intercept(circuitBreakerIntercept(self.threshold, self.cooldownMs, slot))
+  }
+}

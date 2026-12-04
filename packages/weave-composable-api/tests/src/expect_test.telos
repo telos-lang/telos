@@ -1,0 +1,53 @@
+from testkit import Suite
+from universe.pack import Pack
+from universe.selector import Selector
+from weave_composable_api import CallLog, Expect, Recording, Spy, Tape, Weave
+from weave_composable_api.fixtures import Accounts, SavingsAccounts
+from .support import Test
+
+let suite = Suite("weave-expect")
+
+suite.case("called and calledWith pass on matching observations") || {
+  let log = CallLog()
+  let svc = Weave.of(Accounts()).with(Spy(log)).build
+  svc.open("a", balance: 5)
+  svc.deposit("a", amount: 5)
+  let deposit = Selector.parse("deposit(_,amount)").unwrap
+  Expect.called(log, deposit, times: 1)
+  Expect.calledWith(log, deposit, arguments: Pack("a", amount: 5))
+}
+
+suite.case("called fails with the selector and both counts") || {
+  let log = CallLog()
+  let svc = Weave.of(Accounts()).with(Spy(log)).build
+  svc.open("a", balance: 5)
+  let deposit = Selector.parse("deposit(_,amount)").unwrap
+  let message = Test.expectRaises("count mismatch", || { Expect.called(log, deposit, times: 2) })
+  Test.expectContains(message, "deposit", "names the selector")
+  Test.expectContains(message, "expected 2, got 0", "shows both counts")
+}
+
+suite.case("calledWith and neverCalled fail on the wrong history") || {
+  let log = CallLog()
+  let svc = Weave.of(Accounts()).with(Spy(log)).build
+  svc.open("a", balance: 5)
+  svc.deposit("a", amount: 5)
+  let deposit = Selector.parse("deposit(_,amount)").unwrap
+  let wrong = Test.expectRaises("wrong arguments", || { Expect.calledWith(log, deposit, arguments: Pack("a", amount: 6)) })
+  Test.expectContains(wrong, "never called with", "says what was missing")
+  let called = Test.expectRaises("called selector", || { Expect.neverCalled(log, deposit) })
+  Test.expectContains(called, "deposit", "names the selector")
+}
+
+suite.case("replays passes on the same implementation and names the diverging call otherwise") || {
+  let tape = Tape()
+  let svc = Weave.of(Accounts()).with(Recording(tape)).build
+  svc.open("a", balance: 200)
+  svc.interest("a")
+  Expect.replays(tape, on: Accounts())
+  let message = Test.expectRaises("diverging replay", || { Expect.replays(tape, on: SavingsAccounts(rate: 10)) })
+  Test.expectContains(message, "diverged in 1 call", "counts divergences")
+  Test.expectContains(message, "interest", "names the call")
+}
+
+export suite

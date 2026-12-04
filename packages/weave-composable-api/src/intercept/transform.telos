@@ -1,0 +1,104 @@
+//! Result-mapping transformers: the proxy's surface differs from the target's.
+//!
+//! A transformer changes the *type* of a surface, not only its behavior. Each
+//! one here is a uniform `TransformSend<S, Same, FR>` (transformers.md,
+//! XFORM-UNIFORM): arguments keep their types (`Same` is the identity map) and
+//! every routable arm's result is wrapped in `FR`. The proxy exposes
+//! `TransformedSurface<S, Same, FR>`, and a handler returns the selected
+//! exposed arm's result, `FR<ExposedArm::Source::Result>`. There is no `Rekey`
+//! (XFORM-NO-REKEY).
+
+from universe.time.clock import Clock
+from universe.time.duration import Duration
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+from universe.type.type import Type
+from weave_composable_api.support import Attempt
+
+/// The identity type map: arguments of a transformed surface keep their types.
+type Same<T> = T
+
+/// `S`'s surface with every routable arm's result wrapped in `F`
+/// (surfaces.md, "Derived aliases").
+type MapResults<S, F: Type -> Type> = S::Surface::MapResults<F>
+
+/// A result or the error that prevented it.
+type Attempted<T> = Result<T, Error>
+
+/// A result and how long delivering it took.
+type Measured<T> = (value: T, elapsed: Duration)
+
+/// A result that has not been computed yet; each call delivers the target again.
+type Deferred<T> = () -> T
+
+/// A result or nothing, when the target raised.
+type Maybe<T> = Option<T>
+
+/// Turns every raised error into `Result::Error`. The proxy's every method
+/// returns `Result<R, Error>` where the target returned `R`.
+data Catching()
+
+impl<S> TransformSend<S, Same, Attempted> for Catching {
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Attempted, Site, ExposedArm>,
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Attempted>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Attempted>>,
+          ExposedArm |= MappedArmOf<S, Same, Attempted>
+  {
+    Attempt.run(|| { t.proceed(with: t.arguments) })
+  }
+}
+
+/// Pairs every result with the time delivery took.
+data Timed(clock: Clock)
+
+impl<S> TransformSend<S, Same, Measured> for Timed {
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Measured, Site, ExposedArm>,
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Measured>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Measured>>,
+          ExposedArm |= MappedArmOf<S, Same, Measured>
+  {
+    let start = self.clock.now
+    let value = t.proceed(with: t.arguments)
+    (value: value, elapsed: self.clock.now.since(start))
+  }
+}
+
+/// Postpones every call. The proxy's methods return a thunk; running it
+/// delivers the target, and running it again delivers it again. This is the
+/// transformer form of `Proceed` being repeatable and escapable
+/// (INT-PROCEED-REPEATABLE, INT-INVOCATION-OPAQUE). The caller's arguments are
+/// captured once, so every run proceeds with the same ones.
+data Postponing()
+
+impl<S> TransformSend<S, Same, Deferred> for Postponing {
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Deferred, Site, ExposedArm>,
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Deferred>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Deferred>>,
+          ExposedArm |= MappedArmOf<S, Same, Deferred>
+  {
+    let arguments = t.arguments
+    || { t.proceed(with: arguments) }
+  }
+}
+
+/// Swallows errors: results become `Some`, raised errors become `None`.
+data Quieting()
+
+impl<S> TransformSend<S, Same, Maybe> for Quieting {
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Maybe, Site, ExposedArm>,
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Maybe>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Maybe>>,
+          ExposedArm |= MappedArmOf<S, Same, Maybe>
+  {
+    Attempt.run(|| { t.proceed(with: t.arguments) }).ok
+  }
+}
+
+export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting

@@ -1,0 +1,186 @@
+from testkit import Suite
+from universe.pack import Pack
+from universe.selector import Selector
+from universe.time.duration import Duration
+from universe.time.testing import ManualClock
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+from weave_composable_api import Tracer, Tracing, Weave
+from weave_composable_api.mirror import TypeText
+from weave_composable_api.support import Packs
+from weave_composable_api.fixtures import Accounts, Counter, SavingsAccounts, Teller
+from .support import Args, Tag, Test, Veto
+
+/// Delivers the call twice and returns the second answer: `proceed` is repeatable.
+data Twice()
+
+impl<S> Intercept<S> for Twice {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    inv.proceed()
+    inv.proceed()
+  }
+}
+
+/// Sends every call to another target of the same surface with `forward(to:)`.
+data Reroute<S>(_ other: S)
+
+impl<S> Intercept<S> for Reroute<S> {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    inv.forward(to: self.other)
+  }
+}
+
+/// Increments the first argument of every call with `proceed(with:)`.
+data Bump()
+
+impl<S> Intercept<S> for Bump {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let current = inv.arguments
+    if current is Pack<Int> {
+      let next = Args.incremented(current)
+      if next is Arm::Arguments {
+        return inv.proceed(with: next)
+      }
+    }
+    inv.proceed()
+  }
+}
+
+let suite = Suite("weave-interception")
+
+suite.case("a woven value behaves like its target") || {
+  let accounts = Accounts()
+  let trail = List<String>()
+  let svc = Weave.of(accounts).with(Tag("only", trail)).build
+  svc.open("a", balance: 10)
+  Test.expectEqual(svc.deposit("a", amount: 5), 15, "deposit result")
+  Test.expectEqual(svc.balance("a"), Option::Some(15), "balance result")
+  Test.expectEqual(accounts.balance("a"), Option::Some(15), "state lives in the target")
+  Test.expectEqual(trail.size, 6, "three calls, two entries each")
+}
+
+suite.case("the last layer added runs first") || {
+  let trail = List<String>()
+  let svc = Weave.of(Accounts())
+    .with(Tag("a", trail))
+    .with(Tag("b", trail))
+    .with(Tag("c", trail))
+    .build
+  svc.open("x", balance: 1)
+  Test.expectEqual(trail.join(" "), "c> b> a> <a <b <c", "stacking order")
+}
+
+suite.case("handlers see the exact caller selector of overloads") || {
+  let tracer = Tracer(ManualClock(0))
+  let svc = Weave.of(Accounts()).with(Tracing(tracer)).build
+  svc.open("a", balance: 3)
+  svc.describe("a")
+  svc.describe("a", verbose: true)
+  let seen = List<String>()
+  for record in tracer.records {
+    seen.append("\(record.selector)")
+  }
+  Test.expectEqual(seen.at(1), "describe(_)", "monomorphic overload")
+  Test.expectEqual(seen.at(2), "describe(_,verbose)", "labeled overload")
+}
+
+suite.case("final members are intercepted like any other") || {
+  let accounts = Accounts()
+  let trail = List<String>()
+  let svc = Weave.of(accounts).with(Tag("t", trail)).build
+  svc.open("a", balance: 1)
+  let before = trail.size
+  Test.expectEqual(svc.audit(), 1, "audit still answers")
+  Test.expectEqual(trail.size, before + 2, "final entry reaches the handler (PROXY-FINAL-MEDIATED)")
+}
+
+suite.case("generic type arguments are fixed and reified at the call site") || {
+  let tracer = Tracer(ManualClock(0))
+  let svc = Weave.of(Accounts()).with(Tracing(tracer)).build
+  Test.expectEqual(svc.echo<Int>(7), 7, "echo result")
+  let record = tracer.records.at(0)
+  let arguments = Packs.types(record.typeArguments)
+  Test.expectEqual(arguments.size, 1, "one fixed type argument")
+  Test.expectEqual(TypeText.render(arguments.at(0)), "Int", "fixed argument is Int")
+  Test.expectEqual(TypeText.render(record.actual), "Int", "selected arm result is Int")
+}
+
+suite.case("the selected arm may be narrower than the caller's contract") || {
+  let tracer = Tracer(ManualClock(0))
+  let target: Accounts = SavingsAccounts(rate: 10)
+  // `S` is `Accounts::Surface`, so the site and the source arm are both selected in it.
+  let svc = Weave.of<Accounts>(target).with(Tracing(tracer)).build
+  svc.open("a", balance: 200)
+  Test.expectEqual(svc.interest("a"), 20, "subclass arm ran")
+  let record = tracer.records.at(1)
+  Test.expectEqual(TypeText.render(record.expected), "Number", "caller expects Number (MSG-CALLER-TYPED)")
+  Test.expectEqual(TypeText.render(record.actual), "Number", "the source arm is selected in S, so Arm::Result is Number (INT-SITE-ARM)")
+}
+
+suite.case("a handler can veto one selector and pass the rest") || {
+  let svc = Weave.of(Accounts()).with(Veto(Selector.parse("transfer(from,to,amount)").unwrap)).build
+  svc.open("a", balance: 5)
+  svc.open("b", balance: 0)
+  let message = Test.expectRaises("transfer is vetoed", || {
+    svc.transfer(from: "a", to: "b", amount: 1)
+  })
+  Test.expectContains(message, "vetoed transfer(from,to,amount)", "veto message")
+  Test.expectEqual(svc.deposit("a", amount: 1), 6, "other selectors pass")
+}
+
+suite.case("proceed is repeatable and each call is a fresh send") || {
+  let clock = ManualClock(0)
+  let counter = Counter(clock: clock, cost: Duration.milliseconds(1))
+  let svc = Weave.of(counter).with(Twice()).build
+  Test.expectEqual(svc.double(21), 42, "answer of the second delivery")
+  Test.expectEqual(counter.runs, 2, "target ran twice for one call (INT-PROCEED-REPEATABLE)")
+}
+
+suite.case("proceed(with:) replaces the selected arm's arguments") || {
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let svc = Weave.of(counter).with(Bump()).build
+  Test.expectEqual(svc.double(4), 10, "double(5) after the bump")
+  Test.expectEqual(svc.add(1, 2), 3, "a two-argument pack is not a Pack<Int> and passes through")
+}
+
+suite.case("forward(to:) sends to another target of the same surface") || {
+  let first = Accounts()
+  let second = Accounts()
+  // The stack's surface is `Accounts::Surface`, so the rerouting target is
+  // typed by that surface, not by the nominal class.
+  let svc = Weave.of(first).with(Reroute<Accounts::Surface>(second)).build
+  svc.open("x", balance: 9)
+  Test.expectEqual(first.size, 0, "original target untouched")
+  Test.expectEqual(second.size, 1, "forwarded target received the call")
+}
+
+suite.case("nested intercepted calls form one call tree") || {
+  let tracer = Tracer(ManualClock(0))
+  let accounts = Accounts()
+  accounts.open("a", balance: 1)
+  let ledger = Weave.of(accounts).with(Tracing(tracer)).build
+  let teller = Weave.of(Teller(ledger)).with(Tracing(tracer)).build
+  Test.expectEqual(teller.payday("a", amount: 4), 5, "payday result")
+  Test.expectEqual(tracer.count, 3, "payday, deposit, balance")
+  Test.expectEqual(tracer.maxDepth, 2, "calls through the ledger nest under payday")
+  let depths = List<Int>()
+  for record in tracer.records {
+    depths.append(record.depth)
+  }
+  Test.expectEqual(depths.join(","), "0,1,1", "pre-order depths")
+}
+export suite

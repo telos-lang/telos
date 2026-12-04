@@ -1,0 +1,175 @@
+//! Record and replay for differential testing.
+
+from universe.pack import Pack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+from weave_composable_api.support import Attempt
+
+/// One recorded call: how to send it again and what happened the first time.
+data Take(
+  /// Exact caller selector.
+  selector: Selector,
+
+  /// Generic arguments fixed at the site.
+  typeArguments: Pack<*: TypeDescriptor>,
+
+  /// Re-sends the caller-site message to a receiver through the Dynamic
+  /// boundary and returns the answer as `Any`. It closes over the typed
+  /// `Invocation.message`, so replay keeps the caller's argument and result
+  /// types (INT-MESSAGE-CALLER) without ever naming them here.
+  resend: (Any) -> Any,
+
+  /// The recorded answer, when the call returned.
+  result: Option<Any>,
+
+  /// The recorded error message, when the call raised.
+  failure: Option<String>,
+)
+
+/// An ordered recording of intercepted calls.
+class Tape {
+  _takes: List<Take>
+
+  /// Creates an empty tape.
+  init Self() {
+    _takes = List<Take>()
+  }
+
+  /// Appends one take.
+  append(_ take: Take) -> Unit {
+    _takes.append(take)
+  }
+
+  /// Every take, oldest first.
+  takes -> List<Take> {
+    _takes
+  }
+
+  /// Number of takes.
+  size -> Int {
+    _takes.size
+  }
+}
+
+/// Records every call into a `Tape` while delivering it normally.
+data Recording(_ tape: Tape)
+
+impl<S> Intercept<S> for Recording {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let message = inv.message
+    let resend: (Any) -> Any = |receiver| { message.send(to: receiver) }
+    let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
+    match outcome {
+      Result::Ok(value) => {
+        self.tape.append(
+          Take(
+            selector: inv.selector,
+            typeArguments: inv.typeArguments,
+            resend: resend,
+            result: Option<Any>::Some(value),
+            failure: Option<String>::None
+          )
+        )
+        value
+      }
+      Result::Error(error) => {
+        self.tape.append(
+          Take(
+            selector: inv.selector,
+            typeArguments: inv.typeArguments,
+            resend: resend,
+            result: Option<Any>::None,
+            failure: Option<String>::Some(error.message)
+          )
+        )
+        throw error
+      }
+    }
+  }
+}
+
+/// How a replayed call differed from its recording.
+data Divergence {
+  /// Both returned, with different values.
+  Value(_ selector: Selector, _ recorded: String, _ replayed: String)
+
+  /// The recording returned but the replay raised.
+  NewFailure(_ selector: Selector, _ message: String)
+
+  /// The recording raised but the replay returned.
+  LostFailure(_ selector: Selector, _ recorded: String)
+
+  /// Both raised, with different messages.
+  Failure(_ selector: Selector, _ recorded: String, _ replayed: String)
+}
+
+/// Renders a divergence as one line that names the diverging selector.
+impl Divergence {
+  /// One-line description of the divergence; includes the selector so reports say which call differed.
+  toString -> String {
+    match self {
+      Value(selector, recorded, replayed) => "\(selector) returned \(recorded) in the recording and \(replayed) on replay"
+      NewFailure(selector, message) => "\(selector) returned in the recording but raised \(message) on replay"
+      LostFailure(selector, recorded) => "\(selector) raised \(recorded) in the recording but returned on replay"
+      Failure(selector, recorded, replayed) => "\(selector) raised \(recorded) in the recording and \(replayed) on replay"
+    }
+  }
+}
+
+/// Replays a tape against another receiver.
+class Replay {
+  /// Sends every take to `candidate` in order and lists each difference from the recording.
+  ///
+  /// Use it to compare a rewrite with the implementation it replaces: record
+  /// the old one behind `Recording`, then replay the tape on the new one.
+  Self.against(_ tape: Tape, _ candidate: Any) -> List<Divergence> {
+    let found = List<Divergence>()
+    for take in tape.takes {
+      match Self.compare(take, candidate) {
+        Option::Some(divergence) => { found.append(divergence) }
+        Option::None => {}
+      }
+    }
+    found
+  }
+
+  /// Replays one take; `None` when the candidate agrees with the recording.
+  Self.compare(_ take: Take, _ candidate: Any) -> Option<Divergence> {
+    let outcome = Attempt.run<Any>(|| { take.resend.call(candidate) })
+    match take.result {
+      Option::Some(recorded) => {
+        match outcome {
+          Result::Ok(replayed) => {
+            if replayed != recorded {
+              Option<Divergence>::Some(Divergence::Value(take.selector, "\(recorded)", "\(replayed)"))
+            } else {
+              Option<Divergence>::None
+            }
+          }
+          Result::Error(error) => Option<Divergence>::Some(Divergence::NewFailure(take.selector, error.message))
+        }
+      }
+      Option::None => {
+        let recordedFailure = take.failure.unwrapOr("")
+        match outcome {
+          Result::Ok(_) => Option<Divergence>::Some(Divergence::LostFailure(take.selector, recordedFailure))
+          Result::Error(error) => {
+            if error.message != recordedFailure {
+              Option<Divergence>::Some(Divergence::Failure(take.selector, recordedFailure, error.message))
+            } else {
+              Option<Divergence>::None
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+export Take, Tape, Recording, Divergence, Replay

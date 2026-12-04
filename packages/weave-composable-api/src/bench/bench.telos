@@ -1,0 +1,120 @@
+//! A minimal benchmark harness with machine-readable output.
+
+from universe.time.clock import SystemClock
+
+/// Result of one benchmark: per-operation cost across rounds.
+data BenchResult(
+  /// Benchmark name.
+  name: String,
+
+  /// Operations per round.
+  iterations: Int,
+
+  /// Number of timed rounds.
+  rounds: Int,
+
+  /// Fastest round, nanoseconds per operation.
+  bestNanoseconds: Int,
+
+  /// Median round, nanoseconds per operation.
+  medianNanoseconds: Int,
+
+  /// Slowest round, nanoseconds per operation.
+  worstNanoseconds: Int,
+
+  /// Last round's cost divided by the first round's, in percent. A value well
+  /// above 100 on a steady workload means cost grows with time: a leak or an
+  /// unbounded cache.
+  driftPercent: Int,
+)
+
+impl BenchResult {
+  /// One tab-separated record: `##bench name iterations best median worst drift`.
+  record -> String {
+    "##bench\t\(name)\t\(iterations)\t\(bestNanoseconds)\t\(medianNanoseconds)\t\(worstNanoseconds)\t\(driftPercent)"
+  }
+
+  /// `other`'s median divided by this median, in percent; 100 means equal cost.
+  overheadPercent(of other: BenchResult) -> Int {
+    if medianNanoseconds == 0 {
+      0
+    } else {
+      (other.medianNanoseconds * 100) ~/ medianNanoseconds
+    }
+  }
+}
+
+/// Times closures. Rounds are timed individually so that drift is visible.
+class Bench {
+  /// Runs `body` `warmup` times untimed, then `rounds` timed rounds of `iterations` calls,
+  /// and prints and returns the result.
+  Self.run<T>(
+    _ name: String,
+    iterations: Int,
+    rounds: Int,
+    warmup: Int,
+    body: () -> T,
+  ) -> BenchResult {
+    if iterations < 1 or rounds < 1 {
+      throw Error("Bench.run: iterations and rounds must be positive, got \(iterations) and \(rounds)")
+    }
+    let clock = SystemClock.instance
+    let mut w = 0
+    while w < warmup {
+      body.call()
+      w = w + 1
+    }
+    let samples = List<Int>()
+    let mut r = 0
+    while r < rounds {
+      let start = clock.now
+      let mut i = 0
+      while i < iterations {
+        body.call()
+        i = i + 1
+      }
+      let elapsed = clock.now.since(start).nanoseconds
+      samples.append(elapsed ~/ iterations)
+      r = r + 1
+    }
+    let result = Bench.summarize(name, iterations, samples)
+    System.print(result.record)
+    result
+  }
+
+  /// Runs with defaults suited to micro-benchmarks: 20000 iterations, 7 rounds, 2000 warmup calls.
+  Self.micro<T>(_ name: String, body: () -> T) -> BenchResult {
+    Bench.run<T>(name, iterations: 20000, rounds: 7, warmup: 2000, body: body)
+  }
+
+  /// Folds per-round samples into a result.
+  Self.summarize(_ name: String, _ iterations: Int, _ samples: List<Int>) -> BenchResult {
+    let sorted = List<Int>()
+    for sample in samples {
+      let mut index = sorted.size
+      while index > 0 and sorted.at(index - 1) > sample {
+        index = index - 1
+      }
+      sorted.insert(sample, at: index)
+    }
+    let first = samples.at(0)
+    let last = samples.at(samples.size - 1)
+    let drift = if first == 0 { 100 } else { (last * 100) ~/ first }
+    BenchResult(
+      name: name,
+      iterations: iterations,
+      rounds: samples.size,
+      bestNanoseconds: sorted.at(0),
+      medianNanoseconds: sorted.at(sorted.size ~/ 2),
+      worstNanoseconds: sorted.at(sorted.size - 1),
+      driftPercent: drift
+    )
+  }
+
+  /// Collects garbage, so one benchmark's garbage does not land in the next one's rounds.
+  Self.settle -> Unit {
+    System.gc
+  }
+}
+
+export BenchResult, Bench

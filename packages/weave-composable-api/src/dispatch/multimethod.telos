@@ -1,0 +1,321 @@
+//! Multiple dispatch on the reified types of every argument.
+
+from universe.collection import MutMap
+from universe.message import Message
+from universe.module import Module
+from universe.pack import Pack
+from universe.selector import Selector
+from universe.reflect.type_descriptor import TypeDescriptor
+from weave_composable_api.errors import AmbiguousDispatchError, NoHandlerError
+from weave_composable_api.mirror.type_text import TypeText
+from weave_composable_api.support import Packs, Viewer
+
+/// One registered case: parameter types and an erased body.
+data MultimethodCase<R>(
+  /// Declared parameter types, in argument order.
+  parameters: List<TypeDescriptor>,
+
+  /// The body. It receives checked arguments as `Dynamic`; the typed
+  /// registration helpers (`on1`, `on2`, `on3`) re-establish each parameter's
+  /// static type at the closure boundary.
+  body: (List<Dynamic>) -> R,
+)
+
+/// A node of the arm-choice cache: a trie keyed by successive argument types.
+class ArmNode {
+  _next: MutMap<TypeDescriptor, ArmNode>
+  mut _chosen: Int
+
+  /// Creates a node that has chosen nothing.
+  init Self() {
+    _next = MutMap<TypeDescriptor, ArmNode>()
+    _chosen = -1
+  }
+
+  /// Child for `type`, created on demand.
+  child(_ descriptor: TypeDescriptor) -> ArmNode {
+    match _next.get(descriptor) {
+      Option::Some(node) => node
+      Option::None => {
+        let node = ArmNode()
+        _next.insert(node, for: descriptor)
+        node
+      }
+    }
+  }
+
+  /// The chosen case index, or -1.
+  chosen -> Int {
+    _chosen
+  }
+
+  /// Remembers `index`.
+  choose(_ index: Int) -> Unit {
+    _chosen = index
+  }
+}
+
+/// A function that chooses its implementation from the runtime types of all arguments.
+///
+/// Selection is the classic most-specific-applicable rule: a case applies when
+/// every argument's exact reified type is a subtype of the case's parameter
+/// (`TypeDescriptor#isSubtype`); among applicable cases the one whose
+/// parameters are subtypes of every other applicable case's wins. Ties raise
+/// `AmbiguousDispatchError`; no applicable case raises `NoHandlerError`. Choices are cached in
+/// a trie keyed by the argument types, flushed when it exceeds `capacity`, so a
+/// long-running program with unboundedly many argument types holds bounded memory.
+class Multimethod<R> {
+  _name: String
+  _cases: List<MultimethodCase<R>>
+  _root: ArmNode
+  _capacity: Int
+  _viewer: Module
+  mut _entries: Int
+  mut _flushes: Int
+  mut _hits: Int
+  mut _misses: Int
+
+  /// Creates an empty multimethod named `name` whose arm cache holds `capacity` entries.
+  init Self(_ name: String, capacity: Int, viewer: Module) {
+    _name = name
+    _cases = List<MultimethodCase<R>>()
+    _root = ArmNode()
+    _capacity = capacity
+    _viewer = viewer
+    _entries = 0
+    _flushes = 0
+    _hits = 0
+    _misses = 0
+  }
+
+  /// A multimethod with a 1024-entry cache that views types from the library module.
+  Self.named(_ name: String) -> Multimethod<R> {
+    Multimethod<R>(name, capacity: 1024, viewer: Viewer.library)
+  }
+
+  /// Number of registered cases.
+  size -> Int {
+    _cases.size
+  }
+
+  /// Cache hits.
+  hits -> Int {
+    _hits
+  }
+
+  /// Cache misses, each of which ran full selection.
+  misses -> Int {
+    _misses
+  }
+
+  /// Times the cache was flushed for exceeding its capacity.
+  flushes -> Int {
+    _flushes
+  }
+
+  /// Adds a case with explicit parameter types.
+  add(_ parameters: List<TypeDescriptor>, _ body: (List<Dynamic>) -> R) -> Multimethod<R> {
+    _cases.append(MultimethodCase<R>(parameters: parameters, body: body))
+    self.flush
+    self
+  }
+
+  /// Adds a zero-argument case.
+  on0(_ body: () -> R) -> Multimethod<R> {
+    self.add(List<TypeDescriptor>(), |arguments| { body.call() })
+  }
+
+  /// Adds a one-argument case typed by `A`.
+  on1<A>(_ body: (A) -> R) -> Multimethod<R> {
+    let parameters = List<TypeDescriptor>()
+    parameters.append(TypeDescriptor.reflect<A>())
+    self.add(parameters, |arguments| { body.call(arguments.at(0)) })
+  }
+
+  /// Adds a two-argument case typed by `A` and `B`.
+  on2<A, B>(_ body: (A, B) -> R) -> Multimethod<R> {
+    let parameters = List<TypeDescriptor>()
+    parameters.append(TypeDescriptor.reflect<A>())
+    parameters.append(TypeDescriptor.reflect<B>())
+    self.add(parameters, |arguments| { body.call(arguments.at(0), arguments.at(1)) })
+  }
+
+  /// Adds a three-argument case typed by `A`, `B` and `C`.
+  on3<A, B, C>(_ body: (A, B, C) -> R) -> Multimethod<R> {
+    let parameters = List<TypeDescriptor>()
+    parameters.append(TypeDescriptor.reflect<A>())
+    parameters.append(TypeDescriptor.reflect<B>())
+    parameters.append(TypeDescriptor.reflect<C>())
+    self.add(parameters, |arguments| { body.call(arguments.at(0), arguments.at(1), arguments.at(2)) })
+  }
+
+  /// Calls with no arguments.
+  call0 -> R {
+    self.run(List<TypeDescriptor>(), List<Dynamic>())
+  }
+
+  /// Calls with one argument.
+  call1<A>(_ a: A) -> R {
+    let types = List<TypeDescriptor>()
+    types.append(TypeDescriptor(of: a))
+    let values = List<Dynamic>()
+    values.append(a)
+    self.run(types, values)
+  }
+
+  /// Calls with two arguments.
+  call2<A, B>(_ a: A, _ b: B) -> R {
+    let types = List<TypeDescriptor>()
+    types.append(TypeDescriptor(of: a))
+    types.append(TypeDescriptor(of: b))
+    let values = List<Dynamic>()
+    values.append(a)
+    values.append(b)
+    self.run(types, values)
+  }
+
+  /// Calls with three arguments.
+  call3<A, B, C>(_ a: A, _ b: B, _ c: C) -> R {
+    let types = List<TypeDescriptor>()
+    types.append(TypeDescriptor(of: a))
+    types.append(TypeDescriptor(of: b))
+    types.append(TypeDescriptor(of: c))
+    let values = List<Dynamic>()
+    values.append(a)
+    values.append(b)
+    values.append(c)
+    self.run(types, values)
+  }
+
+  /// Calls with the positional arguments of a message, using the message's
+  /// caller-static argument types for the cache key but each value's exact type for selection.
+  call<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any> {
+    let values = Packs.values(message.arguments)
+    let types = List<TypeDescriptor>()
+    // `values` is a `List<Dynamic>`, which canonical `for` iteration cannot
+    // prove `Iterate` for; walk it by index.
+    let mut index = 0
+    while index < values.size {
+      types.append(TypeDescriptor(of: values.at(index)))
+      index = index + 1
+    }
+    self.run(types, values)
+  }
+
+  /// The index of the case that would run for `types`, or an error.
+  choose(_ types: List<TypeDescriptor>) -> Int {
+    let mut node = _root
+    for descriptor in types {
+      node = node.child(descriptor)
+    }
+    if node.chosen >= 0 {
+      _hits = _hits + 1
+      return node.chosen
+    }
+    _misses = _misses + 1
+    let index = self.select(types)
+    if _entries >= _capacity {
+      self.flush
+      node = _root
+      for descriptor in types {
+        node = node.child(descriptor)
+      }
+    }
+    node.choose(index)
+    _entries = _entries + 1
+    index
+  }
+
+  /// Drops every cached choice.
+  flush -> Unit {
+    if _entries > 0 {
+      _flushes = _flushes + 1
+    }
+    _root.clearAll
+    _entries = 0
+  }
+
+  run(_ types: List<TypeDescriptor>, _ values: List<Dynamic>) -> R {
+    let index = self.choose(types)
+    _cases.at(index).body.call(values)
+  }
+
+  /// Full most-specific selection, without the cache.
+  select(_ types: List<TypeDescriptor>) -> Int {
+    let applicable = List<Int>()
+    let mut index = 0
+    while index < _cases.size {
+      if self.applies(_cases.at(index).parameters, types) {
+        applicable.append(index)
+      }
+      index = index + 1
+    }
+    if applicable.size == 0 {
+      throw NoHandlerError("\(_name): no case admits (\(Multimethod.describe(types)))")
+    }
+    let best = List<Int>()
+    for candidate in applicable {
+      let mut beatsAll = true
+      for rival in applicable {
+        if candidate != rival and not self.atLeastAsSpecific(candidate, rival) {
+          beatsAll = false
+        }
+      }
+      if beatsAll {
+        best.append(candidate)
+      }
+    }
+    if best.size == 1 {
+      return best.at(0)
+    }
+    throw AmbiguousDispatchError("\(_name): ambiguous for (\(Multimethod.describe(types))): \(applicable.size) applicable cases")
+  }
+
+  /// True when every type in `types` is a subtype of the matching parameter.
+  applies(_ parameters: List<TypeDescriptor>, _ types: List<TypeDescriptor>) -> Bool {
+    if parameters.size != types.size {
+      return false
+    }
+    let mut index = 0
+    while index < types.size {
+      if not types.at(index).isSubtype(of: parameters.at(index), viewedFrom: _viewer) {
+        return false
+      }
+      index = index + 1
+    }
+    true
+  }
+
+  /// True when case `a`'s parameters are subtypes of case `b`'s, slot by slot.
+  atLeastAsSpecific(_ a: Int, _ b: Int) -> Bool {
+    let left = _cases.at(a).parameters
+    let right = _cases.at(b).parameters
+    let mut index = 0
+    while index < left.size {
+      if not left.at(index).isSubtype(of: right.at(index), viewedFrom: _viewer) {
+        return false
+      }
+      index = index + 1
+    }
+    true
+  }
+
+  /// Comma-separated type names.
+  Self.describe(_ types: List<TypeDescriptor>) -> String {
+    let parts = List<String>()
+    for descriptor in types {
+      parts.append(TypeText.render(descriptor))
+    }
+    parts.join(", ")
+  }
+}
+
+impl ArmNode {
+  /// Forgets this node's choice and every descendant.
+  clearAll -> Unit {
+    _chosen = -1
+    _next.clear
+  }
+}
+
+export MultimethodCase, ArmNode, Multimethod

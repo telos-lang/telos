@@ -1,0 +1,239 @@
+//! Indexed queries over a behavior's descriptive method table.
+
+from universe.collection import MutMap
+from universe.behavior import Behavior
+from universe.pack import Pack
+from universe.reflect.dynamic_route import MethodResolution, MethodTable
+from universe.reflect.routes import DispatchRoute, MethodDescriptor, ImplementationKind
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from weave_composable_api.support import Packs
+
+/// A read-only index over the `MethodDescriptor`s of one `MethodTable`.
+///
+/// The table lists each rest declaration once (MTH-REST-ONCE). The index keeps
+/// that property: `named` returns exact arms and rest declarations that can
+/// serve the base name, and never expands a rest arm into exact selectors.
+class MethodIndex {
+  _table: MethodTable
+  _methods: List<MethodDescriptor>
+  _byBase: MutMap<Symbol, List<MethodDescriptor>>
+
+  /// Indexes every entry of `table`.
+  init Self(_ table: MethodTable) {
+    _table = table
+    _methods = List<MethodDescriptor>()
+    _byBase = MutMap<Symbol, List<MethodDescriptor>>()
+    for method in Packs.typed<MethodDescriptor>(table.entries) {
+      _methods.append(method)
+      let base = MethodIndex.baseOf(method)
+      match _byBase.get(base) {
+        Option::Some(existing) => {
+          existing.append(method)
+        }
+        Option::None => {
+          let created = List<MethodDescriptor>()
+          created.append(method)
+          _byBase.insert(created, for: base)
+        }
+      }
+    }
+  }
+
+  /// Index of everything `behavior` answers: declared, inherited, trait-provided and forwarded.
+  Self.of(_ behavior: Behavior) -> MethodIndex {
+    MethodIndex(behavior.effectiveMethods)
+  }
+
+  /// Index of only what `behavior` itself declares.
+  Self.declared(_ behavior: Behavior) -> MethodIndex {
+    MethodIndex(behavior.methods)
+  }
+
+  /// The base symbol that a method serves, for exact and rest declarations alike.
+  Self.baseOf(_ method: MethodDescriptor) -> Symbol {
+    MethodIndex.routeBase(method.route)
+  }
+
+  /// The base symbol of a descriptive declaration route.
+  Self.routeBase(_ route: DispatchRoute) -> Symbol {
+    match route {
+      DispatchRoute::Exact(selector) => selector.baseName.unwrapOr(Symbol("[]"))
+      DispatchRoute::RestMethod(base, _) => base
+    }
+  }
+
+  /// Whether `route` names one exact selector. Typed parameter for the same reason as `routeBase`.
+  Self.isExactRoute(_ route: DispatchRoute) -> Bool {
+    match route {
+      DispatchRoute::Exact(_) => true
+      DispatchRoute::RestMethod(_, _) => false
+    }
+  }
+
+  /// The underlying table.
+  table -> MethodTable {
+    _table
+  }
+
+  /// Every method, in table order.
+  all -> List<MethodDescriptor> {
+    _methods
+  }
+
+  /// Number of methods.
+  count -> Int {
+    _methods.size
+  }
+
+  /// Every base symbol, in first-seen order.
+  baseNames -> List<Symbol> {
+    let out = List<Symbol>()
+    for key in _byBase.keys {
+      out.append(key)
+    }
+    out
+  }
+
+  /// Methods that serve `base`.
+  named(_ base: Symbol) -> List<MethodDescriptor> {
+    _byBase.get(base).unwrapOr(List<MethodDescriptor>())
+  }
+
+  /// Methods declared for one exact selector.
+  exact -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      if MethodIndex.isExactRoute(method.route) {
+        out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Rest declarations, each once.
+  rest -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      if not MethodIndex.isExactRoute(method.route) {
+        out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Arms guarded per receiver type.
+  conditional -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      if method.isConditional {
+        out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Methods written in Telos source.
+  fromSource -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      match method.kind {
+        ImplementationKind::Source => out.append(method)
+        _ => {}
+      }
+    }
+    out
+  }
+
+  /// Methods that are generated proxy stubs.
+  proxyStubs -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      match method.kind {
+        ImplementationKind::ProxyStub => out.append(method)
+        _ => {}
+      }
+    }
+    out
+  }
+
+  /// Methods provided by a trait.
+  traitProvided -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      match method.kind {
+        ImplementationKind::TraitProvided(_) => out.append(method)
+        _ => {}
+      }
+    }
+    out
+  }
+
+  /// Methods whose declaring behavior is `holder`.
+  declaredBy(_ holder: TypeDescriptor) -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      if method.holder == holder {
+        out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Exact methods with `arity` structural slots.
+  withArity(_ arity: Int) -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in self.exact {
+      match method.selector {
+        Option::Some(selector) => {
+          if selector.arity == arity {
+            out.append(method)
+          }
+        }
+        Option::None => {}
+      }
+    }
+    out
+  }
+
+  /// Exact methods that take a labeled argument named `label`.
+  withLabel(_ label: Symbol) -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in self.exact {
+      match method.selector {
+        Option::Some(selector) => {
+          for candidate in Packs.typed<Symbol>(selector.labels) {
+            if candidate == label {
+              out.append(method)
+            }
+          }
+        }
+        Option::None => {}
+      }
+    }
+    out
+  }
+
+  /// Methods carrying at least one attribute of type `A` (MTH-TYPED-ATTRIBUTES).
+  /// Attributes are how a library discovers members: patterns cannot select by name prefix.
+  attributed<A>() -> List<MethodDescriptor> {
+    let out = List<MethodDescriptor>()
+    for method in _methods {
+      for attribute in Packs.typed<Any>(method.attributes) {
+        if attribute is A {
+          out.append(method)
+          break
+        }
+      }
+    }
+    out
+  }
+
+  /// Resolves `selector` for runtime argument types exactly as a Dynamic send
+  /// would, including generic inference (MTH-RESOLVE-SAME-KERNEL).
+  resolve(_ selector: Selector, for arguments: Pack<*: TypeDescriptor>) -> Option<MethodResolution> {
+    _table.resolveDynamic(selector, for: arguments)
+  }
+}
+
+export MethodIndex

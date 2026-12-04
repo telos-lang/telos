@@ -1,0 +1,129 @@
+//! Bounded least-recently-used map.
+
+from universe.collection import MutMap
+from universe.traits import Hash
+
+/// A bounded map that evicts the least recently used entry when full.
+///
+/// `MutMap` iterates in insertion order, so recency is kept by removing and
+/// re-inserting a key on every hit. The oldest key is then always at index 0.
+/// Every cache in weave (memoization, multimethod arm choice, handler lookup)
+/// goes through this class so that retained memory is bounded by construction.
+class Lru<K |= Hash, V> {
+  _entries: MutMap<K, V>
+  _capacity: Int
+  mut _hits: Int
+  mut _misses: Int
+  mut _evictions: Int
+
+  /// Creates a cache holding at most `capacity` entries; capacity must be positive.
+  init Self(_ capacity: Int) {
+    if capacity < 1 {
+      throw Error("Lru: capacity must be positive, got \(capacity)")
+    }
+    _entries = MutMap<K, V>()
+    _capacity = capacity
+    _hits = 0
+    _misses = 0
+    _evictions = 0
+  }
+
+  /// Number of retained entries.
+  size -> Int {
+    _entries.size
+  }
+
+  /// True when no entries are retained.
+  isEmpty -> Bool {
+    _entries.size == 0
+  }
+
+  /// True when `key` is currently retained, without changing recency or counters.
+  contains(_ key: K) -> Bool {
+    _entries.containsKey(key)
+  }
+
+  /// Maximum number of retained entries.
+  capacity -> Int {
+    _capacity
+  }
+
+  /// Lookups that found an entry.
+  hits -> Int {
+    _hits
+  }
+
+  /// Lookups that found nothing.
+  misses -> Int {
+    _misses
+  }
+
+  /// Entries dropped to honor the capacity.
+  evictions -> Int {
+    _evictions
+  }
+
+  /// Returns the entry for `key` and marks it most recently used.
+  get(_ key: K) -> Option<V> {
+    let found = _entries.get(key)
+    match found {
+      Option::Some(value) => {
+        _entries.remove(key)
+        _entries.insert(value, for: key)
+        _hits = _hits + 1
+      }
+      Option::None => {
+        _misses = _misses + 1
+      }
+    }
+    found
+  }
+
+  /// Returns the entry for `key` without changing recency or counters.
+  peek(_ key: K) -> Option<V> {
+    _entries.get(key)
+  }
+
+  /// Stores `value`, evicting the least recently used entry when over capacity.
+  put(_ key: K, _ value: V) -> Unit {
+    if _entries.containsKey(key) {
+      _entries.remove(key)
+    }
+    _entries.insert(value, for: key)
+    while _entries.size > _capacity {
+      // The first entry in encounter order is the least recently used.
+      let first = _entries.iter.next
+      if first.isNone {
+        return ()
+      }
+      _entries.remove(first.unwrap.key)
+      _evictions = _evictions + 1
+    }
+  }
+
+  /// Drops one entry.
+  remove(_ key: K) -> Unit {
+    _entries.remove(key)
+    return ()
+  }
+
+  /// Drops every entry and resets counters.
+  clear -> Unit {
+    _entries.clear
+    _hits = 0
+    _misses = 0
+    _evictions = 0
+  }
+
+  /// Fraction of lookups that hit, in thousandths; zero before any lookup.
+  hitRatePerMille -> Int {
+    let total = _hits + _misses
+    if total == 0 {
+      0
+    } else {
+      (_hits * 1000) ~/ total
+    }
+  }
+}
+
+export Lru

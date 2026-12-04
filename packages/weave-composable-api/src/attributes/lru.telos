@@ -1,0 +1,170 @@
+//! Receiver-local least-recently-used declaration memoization.
+
+from universe.attribute import Attribute
+from universe.attribute import CallableTarget, SetterTarget
+from universe.attribute import DeclarationIntercept, DeclarationInvocation
+from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
+from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.pack import PositionalPack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.traits import Eq, Hash
+from weave_composable_api.support import Lru
+
+
+/// Runtime identity of one invocation retained by `@lru`.
+///
+/// The receiver and declaration are intentionally absent:
+///
+/// - receiver identity is represented by receiver-local hidden cache ownership;
+/// - declaration identity is represented by this attribute application.
+///
+/// Argument Packs use total egal semantics for cache identity. Immutable value
+/// arguments therefore compare structurally, while identity-bearing object
+/// arguments compare by object identity. The hash intentionally omits argument
+/// values: collisions are resolved by `Eq`, so arbitrary argument types do
+/// not need to provide `Hash` evidence.
+data lruCallKey(
+  _ typeArguments: PositionalPack<TypeDescriptor>,
+  _ arguments: Any,
+)
+
+
+impl lruCallKey {
+  /// Hashes only universally hashable generic type evidence.
+  ///
+  /// Many calls may deliberately collide here; `Eq` is authoritative for
+  /// cache identity and keeps this key lawful for arbitrary argument values.
+  hash -> Int {
+    self.typeArguments.hash
+  }
+
+  /// Total cache-key equivalence for one declaration invocation.
+  ///
+  /// This is ordinary `==` backed by egal so today's keyed-collection runtime
+  /// consumes the same relation promised by the `Hash` witness.
+  ==(_ other: Any) -> Bool {
+    if not (other is lruCallKey) {
+      return false
+    }
+
+    (self.typeArguments === other.typeArguments) and
+      (self.arguments === other.arguments)
+  }
+}
+
+
+impl Eq for lruCallKey {}
+impl Hash for lruCallKey {}
+
+
+/// Memoizes successful calls to this declaration using a receiver-local
+/// bounded least-recently-used cache.
+///
+/// Cache identity consists of fixed generic arguments and the complete
+/// selected-arm argument Pack.
+///
+/// Errors are not cached. Results are returned with ordinary Telos
+/// value/reference semantics and are not cloned.
+///
+/// Arguments used as cache keys should be observationally stable while their
+/// entries remain retained.
+export const data lru(_ capacity: Int)
+
+impl Attribute for lru {}
+
+
+/// Reserves one receiver-local cache owned by this exact attribute
+/// application.
+impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for lru {
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.capacity < 1 {
+      context.reject(
+        "@lru capacity must be greater than zero; got \(self.capacity)"
+      )
+    }
+
+    let slot: LayoutSlot<R, Lru<lruCallKey, Any>> = context.reserve(#cache)
+  }
+}
+
+
+/// Setters are a more-specific callable target view. Memoizing one would turn
+/// a cache hit into a skipped mutation, so the attribute rejects the target
+/// during elaboration rather than relying on a purity convention.
+impl<R, T> LayoutDerive<R, SetterTarget<R, T>> for lru {
+  deriveLayout(
+    _ target: SetterTarget<R, T>,
+    _ context: LayoutContext<R, SetterTarget<R, T>>,
+  ) -> Unit {
+    context.reject(
+      "@lru cannot be applied to setter declarations; cache hits would skip mutation"
+    )
+  }
+}
+
+
+/// Runtime mediator installed by one `@lru` application.
+const data lruIntercept<R>(
+  _ capacity: Int,
+  _ cache: DynamicLayoutSlot<R, Lru<lruCallKey, Any>>,
+)
+
+
+impl<R> DeclarationIntercept<R> for lruIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let arguments = invocation.arguments
+
+    let key = lruCallKey(
+      invocation.typeArguments,
+      arguments,
+    )
+
+    let cache = invocation.layoutGetOrInit(
+      self.cache,
+      || {
+        Lru<lruCallKey, Any>(self.capacity)
+      },
+    )
+
+    match cache.get(key) {
+      Option::Some(cached) => {
+        if cached is Arm::Result {
+          return cached
+        }
+
+        // Fail closed if a stale/corrupt erased value somehow disagrees with
+        // the selected arm's result contract.
+        cache.remove(key)
+      }
+
+      Option::None => {}
+    }
+
+    // A raised error exits before insertion and is therefore never cached.
+    let computed = invocation.proceed()
+
+    cache.put(key, computed)
+
+    computed
+  }
+}
+
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for lru {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, Lru<lruCallKey, Any>> = context.layout(#cache)
+    context.intercept(lruIntercept(self.capacity, slot))
+  }
+}

@@ -1,0 +1,159 @@
+//! Delegation through `doesNotUnderstand`, with typed results.
+
+from universe.message import Message
+from universe.pack import Pack
+from universe.selector import Selector
+from weave_composable_api.support import Attempt
+
+/// Forwards every message it does not understand to the first delegate that does.
+///
+/// This is the one place weave uses `doesNotUnderstand`, which DNU-LINT allows
+/// for dynamic interop. A delegate "understands" a message when its effective
+/// method table resolves the message's exact selector for the message's
+/// caller-static argument types, using the same generic inference and arm
+/// selection as a Dynamic send (MTH-RESOLVE-SAME-KERNEL). The result is
+/// `Message#send(to:)`, which checks it against the caller's reified `R`
+/// (DSP-RESULT-EXPECTS), so the override returns `R` without any cast
+/// (DNU-RESULT-TYPED).
+class Composite {
+  _delegates: List<Any>
+  mut _forwarded: Int
+  mut _missed: Int
+
+  /// Creates a composite over `delegates`, searched in order.
+  init Self(_ delegates: List<Any>) {
+    _delegates = delegates
+    _forwarded = 0
+    _missed = 0
+  }
+
+  /// Messages forwarded to a delegate.
+  forwarded -> Int {
+    _forwarded
+  }
+
+  /// Messages no delegate understood.
+  missed -> Int {
+    _missed
+  }
+
+  /// The delegates, in search order.
+  delegates -> List<Any> {
+    _delegates
+  }
+
+  doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
+    where TSel <: Selector, A <: Pack<***: Any> {
+    for delegate in _delegates {
+      let resolution = delegate.class.effectiveMethods.resolveDynamic(
+        message.selector,
+        for: message.argumentTypes
+      )
+      if let Some(_) = resolution {
+        _forwarded = _forwarded + 1
+        return message.send(to: delegate)
+      }
+    }
+    _missed = _missed + 1
+    super.doesNotUnderstand(message)
+  }
+}
+
+/// Sends every message it does not understand to every delegate that does and
+/// returns the last answer. Delegates that fail do not stop the others; the
+/// first failure is re-raised after all delegates ran.
+class Broadcast {
+  _delegates: List<Any>
+  mut _sent: Int
+
+  /// Creates a broadcast over `delegates`.
+  init Self(_ delegates: List<Any>) {
+    _delegates = delegates
+    _sent = 0
+  }
+
+  /// Deliveries made, counting each delegate separately.
+  sent -> Int {
+    _sent
+  }
+
+  doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
+    where TSel <: Selector, A <: Pack<***: Any> {
+    let mut answer: Option<R> = Option<R>::None
+    let mut failure: Option<Error> = Option<Error>::None
+    for delegate in _delegates {
+      let understood = delegate.class.effectiveMethods.resolveDynamic(
+        message.selector,
+        for: message.argumentTypes
+      )
+      match understood {
+        Option::Some(_) => {
+          _sent = _sent + 1
+          match Attempt.run<R>(|| { message.send(to: delegate) }) {
+            Result::Ok(value) => {
+              answer = Option<R>::Some(value)
+            }
+            Result::Error(error) => {
+              if failure.isNone {
+                failure = Option<Error>::Some(error)
+              }
+            }
+          }
+        }
+        Option::None => {}
+      }
+    }
+    if failure.isSome {
+      throw failure.unwrap
+    }
+    match answer {
+      Option::Some(value) => value
+      Option::None => super.doesNotUnderstand(message)
+    }
+  }
+}
+
+/// Tries each delegate in order and moves on when one raises.
+class Failover {
+  _delegates: List<Any>
+  mut _failovers: Int
+
+  /// Creates a failover chain over `delegates`.
+  init Self(_ delegates: List<Any>) {
+    _delegates = delegates
+    _failovers = 0
+  }
+
+  /// Delegates skipped because they raised.
+  failovers -> Int {
+    _failovers
+  }
+
+  doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
+    where TSel <: Selector, A <: Pack<***: Any> {
+    let mut last: Option<Error> = Option<Error>::None
+    for delegate in _delegates {
+      let understood = delegate.class.effectiveMethods.resolveDynamic(
+        message.selector,
+        for: message.argumentTypes
+      )
+      if let Some(_) = understood {
+        match Attempt.run<R>(|| { message.send(to: delegate) }) {
+          Result::Ok(value) => {
+            return value
+          }
+          Result::Error(error) => {
+            _failovers = _failovers + 1
+            last = Option<Error>::Some(error)
+          }
+        }
+      }
+    }
+    if last.isSome {
+      throw last.unwrap
+    }
+    super.doesNotUnderstand(message)
+  }
+}
+
+export Composite, Broadcast, Failover

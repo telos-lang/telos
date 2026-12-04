@@ -1,0 +1,243 @@
+//! Structural snapshots of arbitrary values, read through their public getters.
+
+from universe.collection import MutMap
+from universe.module import Module
+from universe.pack import Pack
+from universe.message import Message
+from universe.reflect.routes import RouteDescriptor, SurfaceEntry
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from weave_composable_api.mirror.mirror import Mirror
+from weave_composable_api.mirror.type_text import TypeText
+from weave_composable_api.support import Attempt, Packs, Viewer
+
+/// A frozen, comparable picture of a value's observable state.
+data Snapshot {
+  /// A scalar rendered as text, with its exact reified type.
+  Leaf(_ shape: TypeDescriptor, _ text: String)
+
+  /// An object with the getters that were read.
+  Node(_ shape: TypeDescriptor, _ fields: List<SnapshotField>)
+
+  /// An object already being visited higher in the same path.
+  Cycle(_ shape: TypeDescriptor)
+
+  /// An object beyond the depth limit.
+  Truncated(_ shape: TypeDescriptor)
+
+  /// A getter that raised or could not be sent.
+  Failed(_ shape: TypeDescriptor, _ message: String)
+}
+
+/// One getter of a `Snapshot.Node`.
+data SnapshotField(name: String, value: Snapshot)
+
+/// Reads values reflectively. It needs no cooperation from the inspected
+/// class: it asks the value's own reified surface which getters exist, builds
+/// each message with `Message(for:with:)`, and sends it with `Message#send(to:)`.
+/// Getters whose every route returns `Unit` are commands and are never read.
+/// Any other getter with side effects still runs; skip it with `skipping`.
+class Inspector {
+  _depth: Int
+  _viewer: Module
+  _skipped: MutMap<Symbol, Bool>
+
+  /// Creates an inspector that stops at `depth` levels and sees `viewer`'s surface.
+  init Self(depth: Int, viewer: Module) {
+    _depth = depth
+    _viewer = viewer
+    _skipped = MutMap<Symbol, Bool>()
+    for name in Inspector.universalGetters {
+      _skipped.insert(true, for: name)
+    }
+  }
+
+  /// A library-viewer inspector of the given depth.
+  Self.standard(depth: Int) -> Inspector {
+    Inspector(depth: depth, viewer: Viewer.library)
+  }
+
+  /// Getters every object has and that carry no state.
+  Self.universalGetters -> List<Symbol> {
+    let names = List<Symbol>()
+    names.append(Symbol("class"))
+    names.append(Symbol("hash"))
+    names.append(Symbol("toString"))
+    names
+  }
+
+  /// Also ignores getters named `name`.
+  skipping(_ name: Symbol) -> Inspector {
+    _skipped.insert(true, for: name)
+    self
+  }
+
+  /// Takes a snapshot of `value`.
+  snapshot(_ value: Any) -> Snapshot {
+    self.walk(value, 0, List<Any>())
+  }
+
+  /// Sends the zero-argument getter `selector` to `receiver` through the Dynamic boundary.
+  Self.read(_ receiver: Any, _ selector: Selector) -> Result<Any, Error> {
+    match Message<Selector, Pack<>, Any>(for: selector, with: Pack()) {
+      Result::Ok(message) => Attempt.run<Any>(|| { message.send(to: receiver) })
+      Result::Error(error) => Result<Any, Error>::Error(error)
+    }
+  }
+
+  /// True for values rendered as text rather than inspected further.
+  /// True when every route of `entry` returns `Unit`. Telos spells commands
+  /// such as `clear`, `revoke` and `flush` as getters, so a getter that
+  /// returns `Unit` is an action, not a field, and reading it would mutate the
+  /// value being inspected.
+  Self.isCommand(_ entry: SurfaceEntry) -> Bool {
+    let unit = TypeDescriptor.reflect<Unit>()
+    let routes = Packs.typed<RouteDescriptor>(entry.routes)
+    if routes.size == 0 {
+      return false
+    }
+    for route in routes {
+      if route.signature.result != unit {
+        return false
+      }
+    }
+    true
+  }
+
+  Self.isScalar(_ value: Any) -> Bool {
+    value is Int or value is Float or value is String or value is Bool or value is Symbol or value == ()
+  }
+
+  walk(_ value: Any, _ depth: Int, _ path: List<Any>) -> Snapshot {
+    let shape = TypeDescriptor(of: value)
+    if Inspector.isScalar(value) {
+      return Snapshot::Leaf(shape, "\(value)")
+    }
+    for seen in path {
+      if seen === value {
+        return Snapshot::Cycle(shape)
+      }
+    }
+    if depth >= _depth {
+      return Snapshot::Truncated(shape)
+    }
+    path.append(value)
+    let fields = List<SnapshotField>()
+    for entry in Mirror(shape, viewer: _viewer).getters {
+      let selector = entry.selector
+      match selector.baseName {
+        Option::None => {}
+        Option::Some(name) => {
+          if selector.arity == 0 and entry.routable and not _skipped.containsKey(name) and not Inspector.isCommand(entry) {
+            let child = match Inspector.read(value, selector) {
+              Result::Ok(found) => self.walk(found, depth + 1, path)
+              Result::Error(error) => Snapshot::Failed(shape, error.message)
+            }
+            fields.append(SnapshotField(name: selector.toString, value: child))
+          }
+        }
+      }
+    }
+    path.popLast
+    Snapshot::Node(shape, fields)
+  }
+
+  /// An indented text rendering of `snapshot`.
+  Self.render(_ snapshot: Snapshot) -> String {
+    let lines = List<String>()
+    Inspector.renderInto(snapshot, "", lines)
+    lines.join("\n")
+  }
+
+  Self.renderInto(_ snapshot: Snapshot, _ indent: String, _ lines: List<String>) -> Unit {
+    match snapshot {
+      Snapshot::Leaf(shape, text) => {
+        lines.append("\(indent)\(text) : \(TypeText.render(shape))")
+      }
+      Snapshot::Node(shape, fields) => {
+        lines.append("\(indent)\(TypeText.render(shape))")
+        for field in fields {
+          lines.append("\(indent)  .\(field.name)")
+          Inspector.renderInto(field.value, indent + "    ", lines)
+        }
+      }
+      Snapshot::Cycle(shape) => {
+        lines.append("\(indent)<cycle \(TypeText.render(shape))>")
+      }
+      Snapshot::Truncated(shape) => {
+        lines.append("\(indent)<... \(TypeText.render(shape))>")
+      }
+      Snapshot::Failed(shape, message) => {
+        lines.append("\(indent)<failed \(TypeText.render(shape)): \(message)>")
+      }
+    }
+  }
+}
+
+/// One place where two snapshots differ.
+data FieldDelta(path: String, before: String, after: String)
+
+/// Structural comparison of snapshots.
+class SnapshotDiff {
+  /// Every difference between `before` and `after`, in path order.
+  Self.between(_ before: Snapshot, _ after: Snapshot) -> List<FieldDelta> {
+    let out = List<FieldDelta>()
+    SnapshotDiff.walk("", before, after, out)
+    out
+  }
+
+  Self.walk(_ path: String, _ before: Snapshot, _ after: Snapshot, _ out: List<FieldDelta>) -> Unit {
+    match before {
+      Snapshot::Node(beforeType, beforeFields) => {
+        match after {
+          Snapshot::Node(afterType, afterFields) => {
+            if beforeType != afterType {
+              out.append(FieldDelta(path: path, before: TypeText.render(beforeType), after: TypeText.render(afterType)))
+              return ()
+            }
+            let afterByName = MutMap<String, Snapshot>()
+            for field in afterFields {
+              afterByName.insert(field.value, for: field.name)
+            }
+            let beforeNames = MutMap<String, Bool>()
+            for field in beforeFields {
+              beforeNames.insert(true, for: field.name)
+              let here = "\(path).\(field.name)"
+              match afterByName.get(field.name) {
+                Option::Some(other) => SnapshotDiff.walk(here, field.value, other, out)
+                Option::None => out.append(FieldDelta(path: here, before: SnapshotDiff.summary(field.value), after: "<absent>"))
+              }
+            }
+            for field in afterFields {
+              if not beforeNames.containsKey(field.name) {
+                out.append(FieldDelta(path: "\(path).\(field.name)", before: "<absent>", after: SnapshotDiff.summary(field.value)))
+              }
+            }
+          }
+          _ => {
+            out.append(FieldDelta(path: path, before: SnapshotDiff.summary(before), after: SnapshotDiff.summary(after)))
+          }
+        }
+      }
+      _ => {
+        let left = SnapshotDiff.summary(before)
+        let right = SnapshotDiff.summary(after)
+        if left != right {
+          out.append(FieldDelta(path: path, before: left, after: right))
+        }
+      }
+    }
+  }
+
+  Self.summary(_ snapshot: Snapshot) -> String {
+    match snapshot {
+      Snapshot::Leaf(shape, text) => "\(text) : \(TypeText.render(shape))"
+      Snapshot::Node(shape, _) => TypeText.render(shape)
+      Snapshot::Cycle(shape) => "<cycle \(TypeText.render(shape))>"
+      Snapshot::Truncated(shape) => "<... \(TypeText.render(shape))>"
+      Snapshot::Failed(_, message) => "<failed: \(message)>"
+    }
+  }
+}
+
+export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff

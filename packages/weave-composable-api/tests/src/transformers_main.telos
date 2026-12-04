@@ -1,0 +1,6 @@
+from testkit import Harness
+import weave_composable_api_tests.transformers_test as TransformersTest
+
+let harness = Harness()
+harness.register(TransformersTest.suite)
+harness.run

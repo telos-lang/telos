@@ -1,0 +1,12 @@
+// Question: does `@metered(0)` fail during attribute elaboration with the limit diagnostic?
+// Healthy: compile error `@metered limit must be greater than zero; got 0` on `@metered(0)`.
+from weave_composable_api import metered
+
+class BadZeroMetered {
+  @metered(0)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadZeroMetered().run(1)

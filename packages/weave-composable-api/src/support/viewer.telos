@@ -1,0 +1,18 @@
+//! The module that reflection queries are viewed from.
+
+from universe.module import Module
+
+/// Names the viewer for surface and subtype queries (REFL-VIEWER).
+///
+/// Every reflective query in weave takes an explicit viewer. `library` is the
+/// default and sees only what weave's own module may see, which is the public
+/// surface of every type. Callers who want private members pass their own
+/// `__module__`; a viewer without authority silently degrades to public.
+class Viewer {
+  /// The weave support module itself.
+  Self.library -> Module {
+    __module__
+  }
+}
+
+export Viewer

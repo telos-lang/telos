@@ -1,0 +1,178 @@
+//! Latency statistics per selector.
+
+from universe.collection import MutMap
+from universe.selector import Selector
+from weave_composable_api.intercept.timing import TimingRecord, TimingSink
+
+/// Count, extremes, mean and a log2 bucket histogram of one selector's latency.
+class LatencyStats {
+  mut _count: Int
+  mut _failures: Int
+  mut _total: Int
+  mut _min: Int
+  mut _max: Int
+  _buckets: List<Int>
+
+  /// Creates empty statistics.
+  init Self() {
+    _count = 0
+    _failures = 0
+    _total = 0
+    _min = 0
+    _max = 0
+    _buckets = List<Int>()
+    let mut i = 0
+    while i < 48 {
+      _buckets.append(0)
+      i = i + 1
+    }
+  }
+
+  /// Adds one observation of `nanoseconds`.
+  record(_ nanoseconds: Int, failed: Bool) -> Unit {
+    if _count == 0 {
+      _min = nanoseconds
+      _max = nanoseconds
+    } else {
+      if nanoseconds < _min {
+        _min = nanoseconds
+      }
+      if nanoseconds > _max {
+        _max = nanoseconds
+      }
+    }
+    _count = _count + 1
+    _total = _total + nanoseconds
+    if failed {
+      _failures = _failures + 1
+    }
+    let slot = LatencyStats.bucketOf(nanoseconds)
+    let _ = _buckets.at(slot, put: _buckets.at(slot) + 1)
+  }
+
+  /// Smallest bucket index `b` such that `nanoseconds < 2^b`, capped at 47.
+  Self.bucketOf(_ nanoseconds: Int) -> Int {
+    let mut bucket = 0
+    let mut bound = 1
+    while bound <= nanoseconds and bucket < 47 {
+      bound = bound << 1
+      bucket = bucket + 1
+    }
+    bucket
+  }
+
+  /// Number of observations.
+  count -> Int {
+    _count
+  }
+
+  /// Number of failed observations.
+  failures -> Int {
+    _failures
+  }
+
+  /// Sum of all observations, in nanoseconds.
+  totalNanoseconds -> Int {
+    _total
+  }
+
+  /// Smallest observation, in nanoseconds; zero when empty.
+  minNanoseconds -> Int {
+    _min
+  }
+
+  /// Largest observation, in nanoseconds; zero when empty.
+  maxNanoseconds -> Int {
+    _max
+  }
+
+  /// Integer mean in nanoseconds; zero when empty.
+  meanNanoseconds -> Int {
+    if _count == 0 {
+      0
+    } else {
+      _total ~/ _count
+    }
+  }
+
+  /// Upper bound, in nanoseconds, of the bucket that holds the `percent`th
+  /// percentile (1 to 100). Zero when empty.
+  percentileNanoseconds(_ percent: Int) -> Int {
+    if _count == 0 {
+      return 0
+    }
+    let target = ((_count * percent) + 99) ~/ 100
+    let mut seen = 0
+    let mut bucket = 0
+    while bucket < 48 {
+      seen = seen + _buckets.at(bucket)
+      if seen >= target {
+        return 1 << bucket
+      }
+      bucket = bucket + 1
+    }
+    _max
+  }
+
+  /// Number of observations in bucket `index`.
+  bucketCount(_ index: Int) -> Int {
+    _buckets.at(index)
+  }
+}
+
+/// A `TimingSink` that keeps `LatencyStats` for every selector it sees.
+class Histogram {
+  _by: MutMap<Selector, LatencyStats>
+
+  /// Creates an empty histogram.
+  init Self() {
+    _by = MutMap<Selector, LatencyStats>()
+  }
+
+  /// Folds one timing record into its selector's statistics.
+  record(_ timing: TimingRecord) -> Unit {
+    let existing = _by.get(timing.selector)
+    match existing {
+      Option::Some(stats) => {
+        stats.record(timing.duration.nanoseconds, failed: timing.failed)
+      }
+      Option::None => {
+        let stats = LatencyStats()
+        stats.record(timing.duration.nanoseconds, failed: timing.failed)
+        let _ = _by.insert(stats, for: timing.selector)
+      }
+    }
+  }
+
+  /// Statistics for `selector`, when it was observed.
+  stats(for selector: Selector) -> Option<LatencyStats> {
+    _by.get(selector)
+  }
+
+  /// Every observed selector, in first-seen order.
+  selectors -> List<Selector> {
+    let out = List<Selector>()
+    for key in _by.keys {
+      out.append(key)
+    }
+    out
+  }
+
+  /// Total observations across all selectors.
+  count -> Int {
+    let mut total = 0
+    for stats in _by.values {
+      total = total + stats.count
+    }
+    total
+  }
+
+  /// Forgets everything.
+  clear -> Unit {
+    _by.clear
+  }
+}
+
+impl TimingSink for Histogram {}
+
+export LatencyStats, Histogram

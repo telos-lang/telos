@@ -1,0 +1,12 @@
+// Question: does `@lru(0)` fail during attribute elaboration with the capacity diagnostic?
+// Healthy: compile error `@lru capacity must be greater than zero; got 0` on `@lru(0)`.
+from weave_composable_api import lru
+
+class BadZeroLru {
+  @lru(0)
+  compute(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadZeroLru().compute(1)

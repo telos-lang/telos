@@ -1,0 +1,52 @@
+//! Failures raised by weave interceptors, registries, and replay tools.
+
+/// Root of every error that weave itself raises. Errors raised by a woven
+/// target are never wrapped in this type unless a policy says so.
+base class WeaveError is Error {}
+
+/// A precondition or postcondition registered with `Contracts` failed.
+class ContractViolation is WeaveError {}
+
+/// A `CircuitBreaker` rejected a call without reaching the target.
+class CircuitOpenError is WeaveError {}
+
+/// A token-bucket rate limiter rejected a call without reaching the target.
+///
+/// This is a base error so more-specific admission-control failures can retain
+/// compatibility with callers that handle the general rate-limit family.
+base class RateLimitedError is WeaveError {}
+
+/// A finite call quota was exhausted without reaching the target.
+///
+/// This remains a `RateLimitedError` subtype for compatibility with callers
+/// that handle admission-control failures as one family.
+class QuotaExceededError is RateLimitedError {}
+
+/// A weave policy error that still represents actual downstream failure.
+///
+/// Circuit breakers count this family as downstream failure even though retry
+/// and other policies still recognize it as a `WeaveError`.
+base class DownstreamFailureError is WeaveError {}
+
+/// A `Retry` policy used every attempt and the last downstream attempt still failed.
+class RetryExhaustedError is DownstreamFailureError {}
+
+/// A revoked capability was used.
+class RevokedError is WeaveError {}
+
+/// A `Stubbing` interceptor held a canned value whose type does not satisfy
+/// the selected arm's result.
+class StubMissError is WeaveError {}
+
+/// No registered handler admits the dispatched command or event.
+class NoHandlerError is WeaveError {}
+
+/// Two or more registered cases are equally specific for one dispatch.
+class AmbiguousDispatchError is WeaveError {}
+
+/// A replayed call diverged from its recording.
+class ReplayMismatchError is WeaveError {}
+
+export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
+export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
+export AmbiguousDispatchError, ReplayMismatchError

@@ -1,0 +1,110 @@
+from testkit import Suite
+from weave_composable_api import Inspector, Snapshot, SnapshotDiff
+from weave_composable_api.fixtures import Circle, Square
+from .support import Test
+
+/// A node of a ring: `peer` points at the next node and the last points back at the first.
+class RingNode {
+  _label: Int
+  mut _peer: RingNode
+
+  /// Creates a node pointing at itself.
+  init Self(_ label: Int) {
+    _label = label
+    _peer = self
+  }
+
+  /// The node's label.
+  label -> Int {
+    _label
+  }
+
+  /// The next node of the ring.
+  peer -> RingNode {
+    _peer
+  }
+
+  /// Makes `other` this node's peer.
+  link(_ other: RingNode) -> Unit {
+    _peer = other
+  }
+}
+
+/// A class whose getter raises.
+class Boom {
+  /// A harmless getter.
+  fine -> Int {
+    1
+  }
+
+  /// A getter that always raises.
+  boom -> Int {
+    throw Error("exploded")
+  }
+}
+
+let suite = Suite("weave-snapshot")
+
+suite.case("an inspector reads public getters through the value's own surface") || {
+  let snapshot = Inspector.standard(depth: 3).snapshot(Circle(radius: 2))
+  match snapshot {
+    Snapshot::Node(_, fields) => {
+      let names = List<String>()
+      for field in fields {
+        names.append("\(field.name)")
+      }
+      Test.expect(names.contains("radius"), "radius is observable")
+      Test.expect(names.contains("area"), "area is observable")
+      Test.expect(not names.contains("hash"), "universal getters are skipped")
+    }
+    _ => Test.expect(false, "a Circle is a node")
+  }
+  let text = Inspector.render(snapshot)
+  Test.expectContains(text, ".radius", "rendered field")
+  Test.expectContains(text, "2 : Int", "rendered leaf with its exact type")
+}
+
+suite.case("cycles are detected by identity and depth is limited") || {
+  let a = RingNode(1)
+  let b = RingNode(2)
+  let c = RingNode(3)
+  a.link(b)
+  b.link(c)
+  c.link(a)
+  let deep = Inspector.standard(depth: 8).snapshot(a)
+  Test.expectContains(Inspector.render(deep), "<cycle", "the ring closes")
+  let shallow = Inspector.standard(depth: 1).snapshot(a)
+  Test.expectContains(Inspector.render(shallow), "<...", "depth limit truncates")
+}
+
+suite.case("a raising getter becomes a Failed leaf and does not stop the walk") || {
+  let text = Inspector.render(Inspector.standard(depth: 2).snapshot(Boom()))
+  Test.expectContains(text, "<failed", "failed marker")
+  Test.expectContains(text, "exploded", "failure message")
+  Test.expectContains(text, "1 : Int", "the healthy getter is still read")
+}
+
+suite.case("snapshot diffs name exactly the paths that changed") || {
+  let inspector = Inspector.standard(depth: 2)
+  let before = inspector.snapshot(Circle(radius: 2))
+  let same = inspector.snapshot(Circle(radius: 2))
+  let after = inspector.snapshot(Circle(radius: 3))
+  Test.expectEqual(SnapshotDiff.between(before, same).size, 0, "equal state, no delta")
+  let deltas = SnapshotDiff.between(before, after)
+  let paths = List<String>()
+  for delta in deltas {
+    paths.append(delta.path)
+  }
+  Test.expect(paths.contains(".radius"), "radius changed")
+  Test.expect(paths.contains(".area"), "area changed")
+  Test.expect(not paths.contains(".name"), "name did not change")
+}
+
+suite.case("different classes differ at the root") || {
+  let inspector = Inspector.standard(depth: 1)
+  let deltas = SnapshotDiff.between(inspector.snapshot(Circle(radius: 1)), inspector.snapshot(Square(side: 1)))
+  Test.expectEqual(deltas.size, 1, "one root delta")
+  Test.expectEqual(deltas.at(0).path, "", "at the root")
+}
+
+export suite

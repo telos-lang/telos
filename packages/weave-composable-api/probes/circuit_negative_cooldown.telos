@@ -1,0 +1,12 @@
+// Question: does a negative circuit cooldown fail during attribute elaboration?
+// Healthy: compile error `@circuitBreaker cooldownMs must not be negative; got -1`.
+from weave_composable_api import circuitBreaker
+
+class BadNegativeCircuitCooldown {
+  @circuitBreaker(threshold: 1, cooldownMs: -1)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadNegativeCircuitCooldown().run(1)

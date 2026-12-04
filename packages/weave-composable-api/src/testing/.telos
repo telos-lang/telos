@@ -1,0 +1,13 @@
+//! Test doubles: spies, stubs, record/replay, and structured expectations over them.
+
+expose .doubles
+expose .tape
+expose .expect
+
+from .doubles import Observed, CallLog, Spy, Stubs, Stubbing
+from .tape import Take, Tape, Recording, Divergence, Replay
+from .expect import Expect
+
+export Observed, CallLog, Spy, Stubs, Stubbing
+export Take, Tape, Recording, Divergence, Replay
+export Expect

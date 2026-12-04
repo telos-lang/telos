@@ -1,0 +1,22 @@
+/// A deterministic linear congruential generator, so law tests are reproducible.
+class Lcg {
+  mut _state: Int
+
+  /// Creates a generator from `seed`.
+  init Self(_ seed: Int) {
+    _state = seed
+  }
+
+  /// The next integer in `0..<bound`.
+  next(_ bound: Int) -> Int {
+    _state = (_state * 1103515245 + 12345) % 2147483648
+    (_state ~/ 65536) % bound
+  }
+
+  /// True with probability `percent` out of 100.
+  chance(_ percent: Int) -> Bool {
+    self.next(100) < percent
+  }
+}
+
+export Lcg

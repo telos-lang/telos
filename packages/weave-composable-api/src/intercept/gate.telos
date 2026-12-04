@@ -1,0 +1,76 @@
+//! Revocable capabilities.
+//!
+//! Attenuation has no wrapper here: `Capability.attenuate<P, T>` needs a
+//! concrete protocol `P` at the creating call (CAP-CLOSED), so a generic
+//! helper cannot forward `P`. Call `Capability.attenuate` directly.
+
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
+from universe.proxy import Proxy
+from weave_composable_api.errors import RevokedError
+
+/// The right to switch a capability off.
+class Revoker {
+  mut _revoked: Bool
+  mut _denied: Int
+
+  /// Creates an active revoker.
+  init Self() {
+    _revoked = false
+    _denied = 0
+  }
+
+  /// True after `revoke`.
+  isRevoked -> Bool {
+    _revoked
+  }
+
+  /// Calls rejected because of revocation.
+  denied -> Int {
+    _denied
+  }
+
+  /// Makes every gated proxy reject every later call. Irreversible.
+  revoke -> Unit {
+    _revoked = true
+  }
+
+  /// Raises `RevokedError` once revoked.
+  check(_ label: String) -> Unit {
+    if _revoked {
+      _denied = _denied + 1
+      throw RevokedError("\(label): capability revoked")
+    }
+  }
+}
+
+/// Rejects every call once its `Revoker` has fired.
+data Gate(_ revoker: Revoker)
+
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    self.revoker.check("\(inv.selector)")
+    inv.proceed()
+  }
+}
+
+/// A revocable proxy and the right to revoke it.
+data RevocableGrant<P>(proxy: P, revoker: Revoker)
+
+/// Capability construction helpers.
+class Grant {
+  /// A proxy of `target` that stops working when the returned revoker fires.
+  Self.revocable<T>(_ target: T) -> RevocableGrant<T::Surface> {
+    let revoker = Revoker()
+    RevocableGrant<T::Surface>(
+      proxy: Proxy(of: target, via: Gate(revoker)),
+      revoker: revoker
+    )
+  }
+}
+
+export Revoker, Gate, RevocableGrant, Grant

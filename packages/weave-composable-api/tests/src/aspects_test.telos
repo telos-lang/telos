@@ -1,0 +1,323 @@
+from testkit import Suite
+from universe.pack import Pack
+from universe.selector import Selector, SelectorPattern
+from universe.time.duration import Duration
+from universe.time.testing import ManualClock
+from weave_composable_api import (
+  Backoff,
+  Budget,
+  BreakerScope,
+  BreakerState,
+  Circuit,
+  CircuitBreaker,
+  Contracts,
+  Histogram,
+  Memoize,
+  MemoRule,
+  Metered,
+  QuotaExceededError,
+  RateLimiter,
+  RecordingSleeper,
+  RetryExhaustedError,
+  Retry,
+  RetryPolicy,
+  Rewrite,
+  Timing,
+  TokenBucket,
+  Weave,
+)
+from weave_composable_api.fixtures import Accounts, Counter, Flaky, Pure
+from weave_composable_api.support import Attempt
+from .support import Args, Test
+
+let suite = Suite("weave-aspects")
+
+suite.case("timing feeds per-selector latency statistics") || {
+  let clock = ManualClock(0)
+  let counter = Counter(clock: clock, cost: Duration.milliseconds(5))
+  let histogram = Histogram()
+  let svc = Weave.of(counter).with(Timing(histogram, clock: clock)).build
+  svc.double(1)
+  svc.double(2)
+  svc.double(3)
+  svc.add(1, 1)
+  let stats = histogram.stats(for: Selector.parse("double(_)").unwrap).unwrap
+  Test.expectEqual(stats.count, 3, "three timed calls")
+  Test.expectEqual(stats.meanNanoseconds, 5000000, "each call cost five milliseconds")
+  Test.expectEqual(stats.minNanoseconds, stats.maxNanoseconds, "deterministic clock gives equal extremes")
+  Test.expectEqual(histogram.count, 4, "four observations in all")
+  Test.expectEqual(histogram.selectors.size, 2, "two selectors")
+}
+
+suite.case("timing reports failures and re-raises them unchanged") || {
+  let clock = ManualClock(0)
+  let histogram = Histogram()
+  let svc = Weave.of(Accounts()).with(Timing(histogram, clock: clock)).build
+  let message = Test.expectRaises("withdraw fails", || {
+    svc.withdraw("nobody", amount: 5)
+  })
+  Test.expectContains(message, "below 5", "original error message survives")
+  let stats = histogram.stats(for: Selector.parse("withdraw(_,amount)").unwrap).unwrap
+  Test.expectEqual(stats.failures, 1, "failure counted")
+}
+
+suite.case("memoization caches by arguments and evicts by recency") || {
+  let clock = ManualClock(0)
+  let pure = Pure()
+  let memo = Memoize.everything(capacity: 2, clock: clock)
+  let svc = Weave.of(pure).with(memo).build
+  Test.expectEqual(svc.square(3), 9, "first call")
+  Test.expectEqual(svc.square(3), 9, "second call")
+  Test.expectEqual(pure.evaluations, 1, "second call is a hit")
+  Test.expectEqual(memo.store.hits, 1, "one hit")
+  svc.square(4)
+  svc.square(5)
+  Test.expectEqual(memo.store.size, 2, "capacity bounds retained entries")
+  svc.square(3)
+  Test.expectEqual(pure.evaluations, 4, "3 was evicted and recomputed")
+}
+
+suite.case("memoization honors ttl and invalidation") || {
+  let clock = ManualClock(0)
+  let pure = Pure()
+  let rules = List<MemoRule>()
+  rules.append(MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::Some(Duration.milliseconds(10))))
+  let memo = Memoize(rules: rules, capacity: 8, clock: clock)
+  let svc = Weave.of(pure).with(memo).build
+  svc.square(2)
+  svc.square(2)
+  Test.expectEqual(pure.evaluations, 1, "fresh entry hits")
+  clock.advance(Duration.milliseconds(11))
+  svc.square(2)
+  Test.expectEqual(pure.evaluations, 2, "expired entry recomputes")
+  Test.expectEqual(memo.expired, 1, "expiry counted")
+  memo.invalidate(Selector.parse("square(_)").unwrap)
+  svc.square(2)
+  Test.expectEqual(pure.evaluations, 3, "invalidated entry recomputes")
+}
+
+suite.case("memoization never caches errors or crosses type arguments") || {
+  let clock = ManualClock(0)
+  let flaky = Flaky(failures: 1)
+  let svc = Weave.of(flaky).with(Memoize.everything(capacity: 4, clock: clock)).build
+  Test.expectRaises("first call raises", || { svc.fetch(1) })
+  Test.expectEqual(svc.fetch(1), 3, "second call reaches the target: the error was not cached")
+  let accounts = Weave.of(Accounts()).with(Memoize.everything(capacity: 4, clock: clock)).build
+  Test.expectEqual(accounts.echo<Int>(1), 1, "Int")
+  Test.expectEqual(accounts.echo<Float>(1.0), 1.0, "Float is a different key from Int")
+}
+
+suite.case("retry delivers again until success and records backoff") || {
+  let flaky = Flaky(failures: 2)
+  let sleeper = RecordingSleeper()
+  let policy = RetryPolicy(
+    maxAttempts: 3,
+    backoff: Backoff::Exponential(Duration.milliseconds(10), 2, Duration.milliseconds(30)),
+    retryable: |error| { true },
+    pattern: Option<SelectorPattern>::None
+  )
+  let retry = Retry(policy, sleeper: sleeper)
+  let svc = Weave.of(flaky).with(retry).build
+  Test.expectEqual(svc.fetch(10), 13, "third attempt succeeds")
+  Test.expectEqual(flaky.calls, 3, "three deliveries")
+  Test.expectEqual(retry.retries, 2, "two retries")
+  Test.expectEqual(sleeper.pauses.at(0), Duration.milliseconds(10), "first pause")
+  Test.expectEqual(sleeper.pauses.at(1), Duration.milliseconds(20), "second pause")
+}
+
+suite.case("retry exhaustion and non-retryable errors") || {
+  let sleeper = RecordingSleeper()
+  let flaky = Flaky(failures: 5)
+  let exhausted = Weave.of(flaky).with(Retry(RetryPolicy.attempts(2), sleeper: sleeper)).build
+  let message = Test.expectRaises("two attempts are not enough", || { exhausted.fetch(1) })
+  Test.expectContains(message, "after 2 attempts", "exhaustion message")
+  Test.expectEqual(flaky.calls, 2, "no more deliveries than attempts")
+  let stubborn = RetryPolicy(
+    maxAttempts: 5,
+    backoff: Backoff::Immediate,
+    retryable: |error| { false },
+    pattern: Option<SelectorPattern>::None
+  )
+  let single = Flaky(failures: 5)
+  let once = Weave.of(single).with(Retry(stubborn, sleeper: sleeper)).build
+  Test.expectRaises("not retried", || { once.fetch(1) })
+  Test.expectEqual(single.calls, 1, "a non-retryable error stops after one delivery")
+}
+
+suite.case("policy state constructors reject invalid domains eagerly") || {
+  let clock = ManualClock(0)
+
+  Test.expectRaises("circuit rejects zero threshold", || {
+    Circuit.of(threshold: 0, cooldown: Duration.seconds(1), clock: clock)
+  })
+  Test.expectRaises("circuit rejects negative cooldown", || {
+    Circuit.of(threshold: 1, cooldown: Duration.seconds(-1), clock: clock)
+  })
+
+  Test.expectRaises("token bucket rejects zero capacity", || {
+    TokenBucket.of(capacity: 0, perSecond: 1, now: clock.now)
+  })
+  Test.expectRaises("token bucket rejects zero refill rate", || {
+    TokenBucket.of(capacity: 1, perSecond: 0, now: clock.now)
+  })
+
+  Test.expectRaises("rate limiter rejects zero capacity", || {
+    RateLimiter(capacity: 0, perSecond: 1, clock: clock)
+  })
+  Test.expectRaises("rate limiter rejects zero refill rate", || {
+    RateLimiter(capacity: 1, perSecond: 0, clock: clock)
+  })
+
+  Test.expectRaises("budget rejects negative capacity", || {
+    Budget(-1)
+  })
+  let budget = Budget(0)
+  Test.expect(not budget.take, "zero budget is an explicit deny-all state")
+  Test.expectRaises("budget refill rejects negative calls", || {
+    budget.refill(-1)
+  })
+}
+
+
+suite.case("a circuit opens, rejects without delivering, and probes after cooldown") || {
+  let clock = ManualClock(0)
+  let flaky = Flaky(failures: 100)
+  let breaker = CircuitBreaker(
+    scope: BreakerScope::Whole,
+    threshold: 2,
+    cooldown: Duration.seconds(1),
+    clock: clock
+  )
+  let svc = Weave.of(flaky).with(breaker).build
+  Test.expectRaises("first failure", || { svc.fetch(1) })
+  Test.expectRaises("second failure trips", || { svc.fetch(1) })
+  Test.expectEqual(flaky.calls, 2, "two deliveries")
+  let message = Test.expectRaises("open circuit rejects", || { svc.fetch(1) })
+  Test.expectContains(message, "circuit open", "rejection message")
+  Test.expectEqual(flaky.calls, 2, "rejection did not reach the target")
+  clock.advance(Duration.seconds(2))
+  Test.expectRaises("half-open probe fails", || { svc.fetch(1) })
+  Test.expectEqual(flaky.calls, 3, "the probe was delivered")
+  let circuit = breaker.circuitFor(Selector.parse("fetch(_)").unwrap)
+  Test.expectEqual(circuit.trips, 2, "the failed probe reopened the circuit")
+}
+
+suite.case("proxy circuit ignores inner weave policy rejections") || {
+  let clock = ManualClock(0)
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let budget = Budget(1)
+  let breaker = CircuitBreaker(
+    scope: BreakerScope::Whole,
+    threshold: 1,
+    cooldown: Duration.seconds(60),
+    clock: clock
+  )
+
+  // Layers are added inside-out: Metered is inner, CircuitBreaker is outer.
+  let svc = Weave.of(counter)
+    .with(Metered(budget))
+    .with(breaker)
+    .build
+
+  Test.expectEqual(svc.double(2), 4, "first call reaches the target")
+  let firstQuota = Test.expectRaises("inner quota rejects", || { svc.double(2) })
+  Test.expectContains(firstQuota, "call budget", "quota rejection propagates")
+
+  let secondQuota = Test.expectRaises("outer circuit remains closed", || { svc.double(2) })
+  Test.expectContains(secondQuota, "call budget", "policy rejection did not become CircuitOpenError")
+  Test.expectEqual(counter.runs, 1, "neither rejected call reached the target")
+  Test.expectEqual(
+    breaker.circuitFor(Selector.parse("double(_)").unwrap).failures,
+    0,
+    "inner weave policy errors do not count as downstream failures"
+  )
+}
+
+
+suite.case("proxy circuit counts retry exhaustion as downstream failure") || {
+  let clock = ManualClock(0)
+  let flaky = Flaky(failures: 100)
+  let breaker = CircuitBreaker(
+    scope: BreakerScope::Whole,
+    threshold: 1,
+    cooldown: Duration.seconds(60),
+    clock: clock
+  )
+  let retry = Retry(RetryPolicy.attempts(2), sleeper: RecordingSleeper())
+  let svc = Weave.of(flaky)
+    .with(retry)
+    .with(breaker)
+    .build
+
+  let first = Attempt.run<Int>(|| { svc.fetch(1) })
+  Test.expect(first.isErr and (first.unwrapErr is RetryExhaustedError), "retry exhaustion propagates")
+  Test.expectEqual(flaky.calls, 2, "two downstream attempts occurred")
+
+  let open = Attempt.run<Int>(|| { svc.fetch(1) })
+  Test.expect(open.isErr and (open.unwrapErr is CircuitOpenError), "outer circuit opened after downstream exhaustion")
+  Test.expectEqual(flaky.calls, 2, "open circuit prevents further downstream attempts")
+}
+
+
+suite.case("a successful probe closes the circuit") || {
+  let clock = ManualClock(0)
+  let flaky = Flaky(failures: 2)
+  let breaker = CircuitBreaker(
+    scope: BreakerScope::PerSelector,
+    threshold: 2,
+    cooldown: Duration.seconds(1),
+    clock: clock
+  )
+  let svc = Weave.of(flaky).with(breaker).build
+  Test.expectRaises("one", || { svc.fetch(1) })
+  Test.expectRaises("two", || { svc.fetch(1) })
+  clock.advance(Duration.seconds(2))
+  Test.expectEqual(svc.fetch(1), 4, "probe succeeds")
+  Test.expectEqual(breaker.circuitFor(Selector.parse("fetch(_)").unwrap).state, BreakerState::Closed, "closed again")
+}
+
+suite.case("token buckets and budgets reject without delivering") || {
+  let clock = ManualClock(0)
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let limiter = RateLimiter(capacity: 2, perSecond: 1, clock: clock)
+  let svc = Weave.of(counter).with(limiter).build
+  svc.double(1)
+  svc.double(1)
+  Test.expectRaises("bucket empty", || { svc.double(1) })
+  Test.expectEqual(counter.runs, 2, "rejected call did not run")
+  clock.advance(Duration.seconds(1))
+  svc.double(1)
+  Test.expectEqual(limiter.rejected, 1, "one rejection")
+  let budget = Budget(1)
+  let metered = Weave.of(counter).with(Metered(budget)).build
+  metered.double(1)
+  Test.expectRaises("budget spent", || { metered.double(1) })
+  Test.expectEqual(budget.spent, 1, "one call spent")
+}
+
+suite.case("contracts check preconditions and postconditions against caller types") || {
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let contracts = Contracts()
+    .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
+    .ensures<Int>(SelectorPattern.from(#double(_)), "even", |result| { result % 2 == 0 })
+    .requires<Pack<String>>(SelectorPattern.from(#double(_)), "never applies", |arguments| { false })
+  let svc = Weave.of(counter).with(contracts).build
+  Test.expectEqual(svc.double(2), 4, "valid call")
+  let message = Test.expectRaises("negative argument", || { svc.double(-1) })
+  Test.expectContains(message, "precondition failed: n >= 0", "precondition message")
+  Test.expectEqual(counter.runs, 1, "a failed precondition does not deliver")
+  Test.expectEqual(contracts.violations, 1, "one violation")
+}
+
+suite.case("rewrite edits only packs of the registered type") || {
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let bump = Rewrite<Pack<Int>>(
+    pattern: SelectorPattern.from(#double(_)),
+    edit: |arguments| { Args.incremented(arguments) }
+  )
+  let svc = Weave.of(counter).with(bump).build
+  Test.expectEqual(svc.double(4), 10, "double(5)")
+  Test.expectEqual(svc.add(1, 2), 3, "unmatched selector untouched")
+}
+
+export suite

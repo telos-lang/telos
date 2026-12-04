@@ -1,0 +1,23 @@
+// Question: does `@lru` reject a named setter through the specific SetterTarget view?
+// Healthy: compile error explaining that cache hits would skip mutation.
+from weave_composable_api import lru
+
+class BadCachedSetter {
+  mut _value: Int
+
+  init Self() {
+    _value = 0
+  }
+
+  value -> Int {
+    _value
+  }
+
+  @lru(2)
+  value=(_ newValue: Int) -> Unit {
+    _value = newValue
+  }
+}
+
+let fixture = BadCachedSetter()
+fixture.value = 1

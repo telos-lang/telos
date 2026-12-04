@@ -1,0 +1,141 @@
+from testkit import Suite
+from universe.time.duration import Duration
+from universe.time.testing import ManualClock
+from weave_composable_api import (
+  Attempted,
+  Catching,
+  Deferred,
+  Maybe,
+  Measured,
+  Postponing,
+  Quieting,
+  Timed,
+  Weave,
+  catching,
+  deferring,
+)
+from weave_composable_api.fixtures import Accounts, Counter
+from .support import Test
+
+let suite = Suite("weave-transformers")
+
+suite.case("direct catching maps errors and preserves every route kind") || {
+  let accounts = Accounts()
+  accounts.open("a", balance: 5)
+  let safe = catching<Accounts::Surface, Accounts>(accounts)
+
+  match safe.deposit("a", amount: 3) {
+    Result::Ok(balance) => Test.expectEqual(balance, 8, "success is Ok")
+    Result::Error(error) => Test.expect(false, "deposit must not fail: \(error.message)")
+  }
+  match safe.withdraw("a", amount: 50) {
+    Result::Ok(_) => Test.expect(false, "overdraft must fail")
+    Result::Error(error) => Test.expectContains(error.message, "below 50", "failure is data")
+  }
+  match safe.balance("a") {
+    Result::Ok(found) => Test.expectEqual(found, Option::Some(8), "method route is wrapped")
+    Result::Error(_) => Test.expect(false, "balance never fails")
+  }
+  match safe.describe("a") {
+    Result::Ok(text) => Test.expectEqual(text, "a: 8", "first overload is retained")
+    Result::Error(_) => Test.expect(false, "describe never fails")
+  }
+  match safe.describe("a", verbose: true) {
+    Result::Ok(text) => Test.expectEqual(text, "a: 8 (writes: 2)", "labeled overload is retained")
+    Result::Error(_) => Test.expect(false, "describe never fails")
+  }
+  match safe.size {
+    Result::Ok(count) => Test.expectEqual(count, 1, "property getter is wrapped")
+    Result::Error(_) => Test.expect(false, "size never fails")
+  }
+  match safe.echo<Int>(7) {
+    Result::Ok(value) => Test.expectEqual(value, 7, "generic route is wrapped")
+    Result::Error(_) => Test.expect(false, "echo never fails")
+  }
+  match safe.sum(1, 2, 3) {
+    Result::Ok(total) => Test.expectEqual(total, 6, "rest route is wrapped")
+    Result::Error(_) => Test.expect(false, "sum never fails")
+  }
+  match safe.audit() {
+    Result::Ok(total) => Test.expectEqual(total, 3, "final route is wrapped")
+    Result::Error(_) => Test.expect(false, "audit never fails")
+  }
+}
+
+suite.case("direct deferring delays delivery and reuses captured arguments") || {
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let later = deferring<Counter::Surface, Counter>(counter)
+  let thunk = later.add(2, 3)
+
+  Test.expectEqual(counter.runs, 0, "constructing the thunk does not deliver")
+  Test.expectEqual(thunk.call(), 5, "first delivery uses captured arguments")
+  Test.expectEqual(thunk.call(), 5, "second delivery reuses captured arguments")
+  Test.expectEqual(counter.runs, 2, "each thunk call delivers again")
+}
+
+suite.case("catching turns raised errors into results on a new surface") || {
+  let svc = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
+  match svc.deposit("a", amount: 5) {
+    Result::Ok(balance) => Test.expectEqual(balance, 5, "success is Ok")
+    Result::Error(error) => Test.expect(false, "deposit must not fail: \(error.message)")
+  }
+  match svc.withdraw("a", amount: 50) {
+    Result::Ok(_) => Test.expect(false, "overdraft must fail")
+    Result::Error(error) => Test.expectContains(error.message, "below 50", "failure is data")
+  }
+}
+
+suite.case("the transformed surface keeps every selector of the source") || {
+  let svc = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
+  match svc.balance("nobody") {
+    Result::Ok(found) => Test.expectEqual(found, Option<Int>::None, "result wrapped, not unwrapped")
+    Result::Error(_) => Test.expect(false, "balance never fails")
+  }
+  match svc.describe("a", verbose: false) {
+    Result::Ok(text) => Test.expectEqual(text, "a: 0", "overload survives the rekey")
+    Result::Error(_) => Test.expect(false, "describe never fails")
+  }
+}
+
+suite.case("timed pairs each result with its elapsed time") || {
+  let clock = ManualClock(0)
+  let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
+  let svc = Weave.of(counter).transforming<Measured>(Timed(clock: clock)).build
+  let measured = svc.double(21)
+  Test.expectEqual(measured.value, 42, "value")
+  Test.expectEqual(measured.elapsed, Duration.milliseconds(3), "elapsed")
+}
+
+suite.case("postponing returns thunks that deliver on every call") || {
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let svc = Weave.of(counter).transforming<Deferred>(Postponing()).build
+  let thunk = svc.double(5)
+  Test.expectEqual(counter.runs, 0, "nothing delivered yet")
+  Test.expectEqual(thunk.call(), 10, "first run")
+  Test.expectEqual(thunk.call(), 10, "second run")
+  Test.expectEqual(counter.runs, 2, "each run is a fresh delivery (Proceed may escape and repeat)")
+}
+
+suite.case("quieting maps failures to None") || {
+  let svc = Weave.of(Accounts()).transforming<Maybe>(Quieting()).build
+  Test.expectEqual(svc.deposit("a", amount: 1), Option::Some(1), "success")
+  Test.expectEqual(svc.withdraw("a", amount: 9), Option<Int>::None, "failure")
+}
+
+suite.case("transformers compose with ordinary interceptors") || {
+  let clock = ManualClock(0)
+  let counter = Counter(clock: clock, cost: Duration.milliseconds(2))
+  let svc = Weave.of(counter)
+    .transforming<Measured>(Timed(clock: clock))
+    .transforming<Attempted>(Catching())
+    .build
+  match svc.double(4) {
+    Result::Ok(measured) => {
+      Test.expectEqual(measured.value, 8, "inner value")
+      Test.expectEqual(measured.elapsed, Duration.milliseconds(2), "inner time")
+    }
+    Result::Error(_) => Test.expect(false, "double never fails")
+  }
+}
+
+export suite

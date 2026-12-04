@@ -1,0 +1,12 @@
+/// Tiny list builders for tests.
+class Lists {
+  /// A two-element list of `Any`.
+  Self.pair(_ first: Any, _ second: Any) -> List<Any> {
+    let out = List<Any>()
+    out.append(first)
+    out.append(second)
+    out
+  }
+}
+
+export Lists

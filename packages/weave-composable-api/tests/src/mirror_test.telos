@@ -1,0 +1,138 @@
+from testkit import Suite
+from universe.message import Message
+from universe.pack import Pack
+from universe.selector import Selector
+from universe.reflect.routes import DispatchRoute, RestSurfaceEntry
+from universe.reflect.type_descriptor import TypeDescriptor
+from weave_composable_api import MethodIndex, Mirror, TypeText
+from weave_composable_api.support import Packs
+from weave_composable_api.fixtures import Accounts, Circle, SavingsAccounts, Shape, Square, Text
+from .support import Test
+
+let suite = Suite("weave-mirror")
+
+suite.case("type text renders the forms reachable from ordinary types") || {
+  Test.expectEqual(TypeText.render(TypeDescriptor.reflect<Int>()), "Int", "nominal")
+  Test.expectEqual(TypeText.render(TypeDescriptor.reflect<List<Int>>()), "List<Int>", "applied")
+  Test.expectEqual(TypeText.render(TypeDescriptor.reflect<(Int, String)>()), "(Int, String)", "tuple")
+  Test.expectEqual(TypeText.render(TypeDescriptor.reflect<Int | String>()), "Int | String", "union")
+  Test.expectEqual(TypeText.render(TypeDescriptor.reflect<(Int) -> Int>()), "(Int) -> Int", "callable")
+  Test.expectEqual(TypeText.render(TypeDescriptor.reflect<Any>()), "Any", "top")
+  Test.expectEqual(TypeText.render(TypeDescriptor.reflect<Never>()), "Never", "bottom")
+  Test.expectContains(TypeText.render(TypeDescriptor(of: Option::Some(1))), "Option<Int>", "exact variant")
+}
+
+suite.case("a value's mirror is its exact reified type") || {
+  let mirror = Mirror.of(List<Int>())
+  Test.expectEqual(mirror.name, "List<Int>", "type arguments are reified (REIFY-EXACT)")
+  Test.expect(Mirror.of(List<String>()).descriptor != mirror.descriptor, "different arguments, different types")
+  Test.expect(Mirror.of(1).descriptor == TypeDescriptor.reflect<Int>(), "literal types are not singletons")
+}
+
+suite.case("surfaces separate exact entries from rest declarations") || {
+  let mirror = Mirror.of(Accounts())
+  Test.expect(mirror.responds(Selector.parse("deposit(_,amount)").unwrap), "exact entry")
+  Test.expect(not mirror.responds(Selector.parse("sum(_,_)").unwrap), "a rest declaration is not an exact entry")
+  Test.expect(mirror.resolves(Selector.parse("sum(_,_)").unwrap), "but it resolves a compatible selector")
+  Test.expect(not mirror.resolves(Selector.parse("nope(_)").unwrap), "an unknown selector is neither")
+  Test.expectEqual(mirror.routeTexts(Selector.parse("describe(_)").unwrap).size, 1, "one route for describe(_)")
+  Test.expectEqual(mirror.routeTexts(Selector.parse("describe(_,verbose)").unwrap).size, 1, "overloads are separate selectors")
+  Test.expect(mirror.getters.size >= 3, "size, total, reads and writes are getters")
+}
+
+suite.case("rest declarations appear once and are never expanded") || {
+  let surface = Mirror.of(Accounts()).surface
+  Test.expectEqual(Packs.count(surface.restEntries), 1, "sum(*values) is one rest entry (REFL-REST-DECLARATION)")
+  match Packs.typed<RestSurfaceEntry>(surface.restEntries).at(0).route {
+    DispatchRoute::RestMethod(base, _) => Test.expectEqual(base, Symbol("sum"), "base symbol")
+    DispatchRoute::Exact(_) => Test.expect(false, "rest entry must be symbolic")
+  }
+}
+
+suite.case("a method index answers by base name, kind, holder and shape") || {
+  let accounts = Accounts()
+  let index = MethodIndex.of(accounts.class)
+  Test.expectEqual(index.named(Symbol("describe")).size, 2, "both describe overloads")
+  Test.expectEqual(index.rest.size, 1, "one rest declaration")
+  Test.expectEqual(index.exact.size + index.rest.size, index.count, "exact and rest partition the table")
+  Test.expect(index.withLabel(Symbol("amount")).size >= 2, "deposit and withdraw take amount")
+  Test.expect(index.withArity(1).size >= 1, "one-slot selectors exist")
+  Test.expectEqual(index.proxyStubs.size, 0, "a plain class has no proxy stubs")
+}
+
+suite.case("effective methods include inherited arms and declared ones do not") || {
+  let savings = SavingsAccounts(rate: 5)
+  let effective = MethodIndex.of(savings.class)
+  let declared = MethodIndex.declared(savings.class)
+  Test.expectEqual(declared.named(Symbol("deposit")).size, 0, "deposit is inherited")
+  Test.expectEqual(effective.named(Symbol("deposit")).size, 1, "but effective")
+  Test.expectEqual(effective.named(Symbol("interest")).size, 1, "the override replaces the base arm")
+  Test.expectEqual(
+    effective.named(Symbol("interest")).at(0).holder,
+    TypeDescriptor(of: savings),
+    "the override's holder is the subclass"
+  )
+}
+
+suite.case("reflective resolution agrees with dispatch for exact, generic and rest routes") || {
+  let index = MethodIndex.of(Accounts().class)
+  let describe = Selector.parse("describe(_)").unwrap
+  match Message<Selector, Pack<String>, String>(for: describe, with: Pack("a")) {
+    Result::Ok(message) => {
+      match index.resolve(describe, for: message.argumentTypes) {
+        Option::Some(resolution) => {
+          Test.expectEqual(resolution.selection.method.selector, Option::Some(describe), "exact arm")
+          Test.expectEqual(Packs.count(resolution.inferredTypeArguments), 0, "monomorphic: no type arguments")
+        }
+        Option::None => Test.expect(false, "describe(_) must resolve")
+      }
+    }
+    Result::Error(error) => Test.expect(false, error.message)
+  }
+  let echo = Selector.parse("echo(_)").unwrap
+  match Message<Selector, Pack<Int>, Any>(for: echo, with: Pack(3)) {
+    Result::Ok(message) => {
+      match index.resolve(echo, for: message.argumentTypes) {
+        Option::Some(resolution) => {
+          Test.expectEqual(Packs.count(resolution.inferredTypeArguments), 1, "generic: one inferred type argument")
+          Test.expectEqual(
+            Packs.types(resolution.inferredTypeArguments).at(0),
+            TypeDescriptor.reflect<Int>(),
+            "T = Int (DSP-DYNAMIC-GENERIC-INFER)"
+          )
+        }
+        Option::None => Test.expect(false, "echo(_) must resolve")
+      }
+    }
+    Result::Error(error) => Test.expect(false, error.message)
+  }
+  let sum = Selector.parse("sum(_,_)").unwrap
+  match Message<Selector, Pack<Int, Int>, Any>(for: sum, with: Pack(1, 2)) {
+    Result::Ok(message) => {
+      match index.resolve(sum, for: message.argumentTypes) {
+        Option::Some(resolution) => {
+          Test.expectEqual(resolution.selection.selector, sum, "the exact selector is kept")
+          match resolution.selection.method.route {
+            DispatchRoute::RestMethod(_, _) => Test.expect(true, "served by the rest declaration")
+            DispatchRoute::Exact(_) => Test.expect(false, "sum has no exact arm")
+          }
+        }
+        Option::None => Test.expect(false, "sum(_,_) must resolve through rest")
+      }
+    }
+    Result::Error(error) => Test.expect(false, error.message)
+  }
+}
+
+suite.case("lineage and subtype queries follow the class chain") || {
+  let circle = Circle(radius: 2)
+  let chain = Mirror.lineage(of: circle)
+  Test.expect(chain.size >= 2, "Circle, Shape and the root")
+  Test.expectContains(chain.at(0).name, "Circle", "own behavior first")
+  Test.expectContains(chain.at(1).name, "Shape", "then the superclass")
+  Test.expect(Mirror.of(circle).isSubtype(ofMirror: Mirror.reflect<Shape>()), "Circle <: Shape")
+  Test.expect(not Mirror.of(Text("x")).isSubtype(ofMirror: Mirror.reflect<Shape>()), "Text is not a Shape")
+  Test.expect(not Mirror.of(Square(side: 1)).isSubtype(ofMirror: Mirror.of(circle)), "siblings are unrelated")
+}
+
+export suite
