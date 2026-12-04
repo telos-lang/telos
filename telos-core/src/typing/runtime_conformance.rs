@@ -1417,3 +1417,67 @@ pub(crate) fn method_requires_runtime_environment(vm: &VM, receiver: Value, leaf
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use crate::modules::compile::{EntrySelection, ProgramCompiler};
+    use telos_semantic::metadata::stable_identity::to_stable_callable;
+
+    #[test]
+    fn receiver_self_specialization_preserves_only_exact_receivers() {
+        let source = r#"
+class ReceiverBox<T> {
+    init Self() {}
+    boxSelfProbe() -> Int { 1 }
+}
+class ReceiverPlain {
+    init Self() {}
+    plainSelfProbe() -> Int { 2 }
+}
+let appliedReceiver = ReceiverBox<Int>()
+let plainReceiver = ReceiverPlain()
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
+            .expect("receiver Self fixture compiles");
+        let snapshot = program.semantic_snapshot.as_ref().expect("fixture retains semantic authority");
+        let find_callable = |selector: &str| {
+            snapshot.callable_signatures().iter().map(|(id, _)| to_stable_callable(id))
+                .find(|callable| callable.selector.as_ref().split('\u{1f}').next() == Some(selector))
+                .expect("fixture callable has canonical identity")
+        };
+        let generic_callable = find_callable("boxSelfProbe()");
+        let plain_callable = find_callable("plainSelfProbe()");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("materialize receiver Self fixture");
+        let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+        let get = |vm: &VM, name: &str| {
+            let symbol = vm.interner.find(name).expect("fixture symbol");
+            vm.heap.module(module).get(symbol).expect("fixture binding")
+        };
+        let applied_value = get(&vm, "appliedReceiver");
+        let plain_value = get(&vm, "plainReceiver");
+        let box_class = get(&vm, "ReceiverBox").as_obj().expect("generic declaration object");
+        let applied = value_receiver_runtime_type(&mut vm, applied_value);
+        let bare = inspect::nominal_overlay(&mut vm.runtime_typing_context, box_class);
+        let plain = value_receiver_runtime_type(&mut vm, plain_value);
+        assert!(!crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, applied, bare));
+
+        let generic = vm.typing_registry.lookup_callable_metadata(&generic_callable).expect("generic callable metadata");
+        let monomorphic = vm.typing_registry.lookup_callable_metadata(&plain_callable).expect("monomorphic callable metadata");
+        for (metadata, receiver, expected) in [
+            (generic, applied, Some(applied)),
+            (generic, bare, None),
+            (monomorphic, plain, Some(plain)),
+            // Repeat to exercise the specialization cache as well as its producer.
+            (generic, applied, Some(applied)),
+            (generic, bare, None),
+        ] {
+            let specialized = specialize_callable_ref_environment(
+                &mut vm, metadata.pool, metadata.record, Some(receiver), &[], true, "receiver Self regression",
+            ).expect("receiver owner specialization");
+            assert_eq!(specialized.type_env.self_type, expected);
+        }
+    }
+}
