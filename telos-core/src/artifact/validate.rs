@@ -8062,6 +8062,9 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
         ("target selector", "case checked call"),
         ("callee binder", "case checked call"),
         ("constructor parameter template", "case checked call"),
+        ("wrong constructor parameter index", "case checked call"),
+        ("closed instead of case-relative return specialization", "case checked call"),
+        ("unauthorized forwarded evidence", "case checked call"),
         ("missing binding", "case checked call"),
         ("missing call environment", "case checked call"),
         ("wrong carrier local", "case binding read"),
@@ -8081,6 +8084,19 @@ pub(crate) fn exercise_carrier_case_hostile_matrix(
             }
             "callee binder" => pool.call_environments[env_index].bindings[0].parameter = case_parameter.clone(),
             "constructor parameter template" => pool.type_recipes[recipe_index] = PortableTypeRecipeV1::Parameter { parameter: binder.clone() },
+            "wrong constructor parameter index" => {
+                let mut wrong = case_parameter.clone();
+                wrong.index = wrong.index.wrapping_add(1);
+                pool.type_recipes[recipe_index] = PortableTypeRecipeV1::Parameter { parameter: wrong };
+            }
+            "closed instead of case-relative return specialization" => {
+                pool.call_environments[env_index].bindings[0].recipe = PortableRuntimeTypeRecipeV1::Closed {
+                    ty: telos_compiler_artifact::executable::semantic::PortableTypeRecipeId(recipe_index as u32),
+                };
+            }
+            "unauthorized forwarded evidence" => {
+                pool.call_environments[env_index].conformance_slots.push(PortableConformanceSlotV1::Forwarded { slot: 0 });
+            }
             "missing binding" => pool.call_environments[env_index].bindings.clear(),
             "missing call environment" => p.resolved_call_environments.retain(|site| site.instruction as usize != left_call),
             "wrong carrier local" => p.code[carrier_read] = p.code[right_carrier_read].clone(),
