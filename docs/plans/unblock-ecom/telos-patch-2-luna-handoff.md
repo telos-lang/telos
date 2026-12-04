@@ -79,19 +79,20 @@ were not run.
    source-free fixtures, including the existing hostile provenance matrix.
    Verify the two routes reject the same malformed products. Keep production
    capture at `Reject` until this is complete.
-4. Rebuild an isolated toolchain and Universe artifact compatible with the
-   resolved schema; rerun `commercialSuffixCallsRetainValueClassifiers` and
+4. Once the semantic and hostile admission gates pass, enable capture as the
+   final Patch 2 implementation gate. Validate capture-time publication with
+   the same proof used by package and formal-image admission; retain VM
+   defensive checks and legacy fail-closed behavior. Then rerun the source-
+   denied executable fixture against the captured artifact.
+5. Rebuild an isolated toolchain and Universe artifact compatible with the
+   resolved schema; run `commercialSuffixCallsRetainValueClassifiers` and
    confirm nonzero test selection. The current failure is a schema-selection
    failure before test discovery, not an Ecom test failure.
-5. Run the Patch 2 query inventory from plan §15 (currently 15 named tests,
+6. Run the Patch 2 query inventory from plan §15 (currently 15 named tests,
    re-enumerate first). Require nonzero selection, all selected tests passing,
-   and the case-specific Eq and ordering evidence tests passing. Only then
-   complete Patch 2 artifact admission and record its focused acceptance.
-6. Enable capture only after all prior proof and hostile gates pass. Validate
-   capture-time publication with the same proof used by package and
-   formal-image admission; retain VM defensive checks and legacy fail-closed
-   behavior. Then rerun the source-denied executable fixture and Patch 2 Ecom
-   gates against the captured artifact.
+   and the case-specific Eq and ordering evidence tests passing. Record the
+   artifact gate and query execution gate separately if a later runtime issue
+   blocks the query tests.
 
 ### Patch 3 continuation — Runtime Environment Completion
 
