@@ -441,29 +441,23 @@ fn parameter_local_bindings(
             "rest-parameter callables are outside the direct provenance profile",
         ));
     }
-    let positional_count = parameter_signature
-        .parameters
-        .iter()
-        .filter(|parameter| parameter.external_label.is_none())
-        .count();
-    let labels = parameter_signature
-        .parameters
-        .iter()
-        .filter_map(|parameter| parameter.external_label.as_deref())
-        .collect::<Vec<_>>();
-    if usize::try_from(prototype.parameters.fixed_positionals).ok() != Some(positional_count)
-        || !prototype.parameters.fixed_labels.iter().map(String::as_str).eq(labels)
+    // Dispatch binds the selector's positional and labeled arguments before
+    // activation. The body prototype uses declaration-order positional frame
+    // slots, not the selector's external argument lanes (see method recipes).
+    let parameter_count = parameter_signature.parameters.len();
+    if usize::try_from(prototype.parameters.fixed_positionals).ok() != Some(parameter_count)
+        || usize::try_from(prototype.arity).ok() != Some(parameter_count)
+        || !prototype.parameters.fixed_labels.is_empty()
     {
         return Err(invalid_instruction(
             prototype_index,
             0,
             "case parameter layout",
-            "portable parameter slots disagree with the canonical callable signature",
+            "flattened body parameter slots or arity disagree with the canonical callable signature",
         ));
     }
 
-    let mut slot_by_parameter = Vec::with_capacity(parameter_signature.parameters.len());
-    let mut next_positional = 0usize;
+    let mut slot_by_parameter = Vec::with_capacity(parameter_count);
     for (index, parameter) in parameter_signature.parameters.iter().enumerate() {
         let expected_index =
             u32::try_from(index).map_err(|_| invalid_instruction(prototype_index, 0, "case parameter layout", "parameter index exceeds portable range"))?;
@@ -475,33 +469,11 @@ fn parameter_local_bindings(
                 "canonical signature parameter identity disagrees with declaration order",
             ));
         }
-        let slot = if let Some(label) = parameter.external_label.as_deref() {
-            let label_index = prototype
-                .parameters
-                .fixed_labels
-                .iter()
-                .position(|candidate| candidate == label)
-                .ok_or_else(|| {
-                    invalid_instruction(
-                        prototype_index,
-                        0,
-                        "case parameter layout",
-                        "canonical labeled parameter has no portable local slot",
-                    )
-                })?;
-            1usize
-                .checked_add(positional_count)
-                .and_then(|slot| slot.checked_add(label_index))
-                .ok_or_else(|| invalid_instruction(prototype_index, 0, "case parameter layout", "parameter local slot overflowed"))?
-        } else {
-            let slot = 1usize
-                .checked_add(next_positional)
-                .ok_or_else(|| invalid_instruction(prototype_index, 0, "case parameter layout", "parameter local slot overflowed"))?;
-            next_positional = next_positional
-                .checked_add(1)
-                .ok_or_else(|| invalid_instruction(prototype_index, 0, "case parameter layout", "parameter ordinal overflowed"))?;
-            slot
-        };
+        // Slot zero belongs to the receiver (including a hidden module
+        // receiver). External labels do not participate in local placement.
+        let slot = index
+            .checked_add(1)
+            .ok_or_else(|| invalid_instruction(prototype_index, 0, "case parameter layout", "parameter local slot overflowed"))?;
         slot_by_parameter.push(slot);
     }
 
@@ -2251,6 +2223,81 @@ mod tests {
             test_instruction: ip,
             constructor_parameter: telos_semantic::types::id::TypeParameterId(4),
         }
+    }
+
+    #[test]
+    fn case_parameter_layout_uses_flattened_declaration_order() {
+        use std::sync::Arc;
+
+        let (image, _, _) = direct_fixture();
+        let source: Arc<str> = Arc::from(
+            r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Comparison {
+    Greater<X>(_ left: X, _ right: X) -> Comparison where X |= OrdLike
+}
+class Compare {
+    greater(_ comparison: Comparison, on context: Comparison) -> Bool {
+        match comparison { Comparison::Greater(left, right) => left > right }
+    }
+}
+"#,
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+            telos_modules::ModuleComponent::from_identifier("object").unwrap(),
+        ]));
+        let snapshot = telos_semantic::analyze_single_module(module, source, Arc::new(parsed))
+            .unwrap()
+            .snapshot;
+        assert!(!snapshot.has_errors(), "fixture diagnostics: {:#?}", snapshot.diagnostics);
+        let analysis = snapshot
+            .callable_analyses
+            .values()
+            .find(|analysis| analysis.expressions.values().any(|expression| expression.case_trait_dispatch.is_some()))
+            .expect("mixed-label callable publishes case authority");
+        let signature = snapshot.callable_signatures().get(&analysis.callable).unwrap();
+        assert_eq!(signature.parameters.len(), 2);
+        assert_eq!(signature.parameters[0].external_label, None);
+        assert_eq!(signature.parameters[1].external_label.as_deref(), Some("on"));
+        let ordinals = super::CallableOrdinalMaps::new(1, analysis).unwrap();
+        let mut prototype = image.prototypes[1].clone();
+        prototype.owner = PrototypeOwnerV1::Callable {
+            callable: telos_semantic::metadata::stable_identity::to_stable_callable(&analysis.callable),
+        };
+        prototype.arity = 2;
+        prototype.parameters.fixed_positionals = 2;
+        prototype.parameters.fixed_labels.clear();
+        prototype.max_slots += 1;
+
+        let locals = super::parameter_local_bindings(1, &prototype, analysis, &snapshot, &ordinals).unwrap();
+        assert_eq!(locals.len(), 2);
+        for (binding, state) in &analysis.bindings {
+            if let Some(parameter) = &state.parameter {
+                assert_eq!(locals.get(&(parameter.index as usize + 1)), ordinals.binding_ordinals.get(binding));
+            }
+        }
+
+        let reject = |candidate: &super::PortablePrototypeV1| {
+            let error = super::parameter_local_bindings(1, candidate, analysis, &snapshot, &ordinals)
+                .expect_err("invalid body layout must fail closed");
+            assert!(matches!(
+                error,
+                super::ExecutableValidationError::InvalidInstruction { operand: "case parameter layout", .. }
+            ), "{error:?}");
+        };
+        for count in [1, 3] {
+            let mut wrong = prototype.clone();
+            wrong.parameters.fixed_positionals = count;
+            reject(&wrong);
+        }
+        let mut selector_shaped = prototype.clone();
+        selector_shaped.parameters.fixed_positionals = 1;
+        selector_shaped.parameters.fixed_labels.push("on".into());
+        reject(&selector_shaped);
+        let mut wrong_arity = prototype;
+        wrong_arity.arity = 1;
+        reject(&wrong_arity);
     }
 
     #[test]
