@@ -2540,7 +2540,7 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         .expect("capture and admit the generic carrier case through the formal image");
         assert!(canonical.formal_image().sources().is_empty());
         let image = decode_executable(&built.bytes, &limits);
-        let (prototype_index, prototype) = image.prototypes.iter().enumerate().find(|(_, prototype)| {
+        let prototype = image.prototypes.iter().find(|prototype| {
             matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().starts_with("carrierCaseGreater("))
         }).expect("captured carrier case callable");
         assert!(!prototype.case_trait_sites.is_empty());
@@ -2551,25 +2551,6 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
                 .filter(|anchor| matches!(anchor.kind, Anchor::CheckedCall { .. }))
                 .count(),
             2
-        );
-
-        // Use the same hostile cases as package admission, but exercise the
-        // ordinary compiler-captured formal Universe image and its P7 authority.
-        let view = canonical.compiler_image_view().expect("canonical compiler view");
-        crate::artifact::validate::exercise_carrier_case_hostile_matrix(
-            &image,
-            prototype_index,
-            view.formal.snapshot(),
-            |label, corrupt| {
-                let result = crate::artifact::validate::validate_executable_image(
-                    Arc::new(corrupt),
-                    view.linked.as_program(),
-                    view.formal,
-                    view.metadata,
-                    &ExecutableImageLimitsV1::default(),
-                );
-                assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
-            },
         );
 
         let scratch = tempfile::tempdir().expect("artifact scratch directory");
@@ -2590,6 +2571,41 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    }
+
+    #[test]
+    fn labeled_carrier_case_provenance_formal_admission_matrix() {
+        let limits = ValidationLimits::default();
+        let (built, canonical) = build_full_universe_telosc_with_provider_and_case_capture_policy_for_test(
+            &carrier_case_provider(),
+            CaseCapturePolicy::PreserveForValidation,
+            &limits,
+            "carrierCaseGreater(_,on)",
+        ).expect("positive compiler-captured carrier image must be admitted");
+        let image = decode_executable(&built.bytes, &limits);
+        let prototype_index = image.prototypes.iter().position(|prototype| {
+            matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().starts_with("carrierCaseGreater("))
+        }).expect("captured carrier case callable");
+
+        // Use the same hostile cases as package admission, but exercise the
+        // ordinary compiler-captured formal Universe image and its P7 authority.
+        let view = canonical.compiler_image_view().expect("canonical compiler view");
+        crate::artifact::validate::exercise_carrier_case_hostile_matrix(
+            &image,
+            prototype_index,
+            view.formal.snapshot(),
+            |label, corrupt| {
+                let result = crate::artifact::validate::validate_executable_image(
+                    Arc::new(corrupt),
+                    view.linked.as_program(),
+                    view.formal,
+                    view.metadata,
+                    &ExecutableImageLimitsV1::default(),
+                );
+                assert!(result.is_err(), "formal admission accepted hostile carrier mutation: {label}");
+            },
+        );
+
     }
 
     #[test]
