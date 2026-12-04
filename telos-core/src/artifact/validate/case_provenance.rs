@@ -2,12 +2,17 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use telos_compiler_artifact::executable::instruction::{ControlFlowKindV1, PortableInstructionV1};
 use telos_compiler_artifact::executable::prototype::{PortableCaseAnchorKindV1, PortablePrototypeV1, PrototypeOwnerV1};
-use telos_semantic::checker::analysis::{AnalysisStatus, CallableAnalysis};
+use telos_compiler_artifact::executable::semantic::{
+    PortableFamilyOperationV1, PortableInvocationTargetV1, PortableRestModeV1, PortableRuntimeTypeRecipeV1,
+    PortableTypeParameterRefV1, PortableTypeRecipeV1,
+};
+use telos_semantic::checker::analysis::{AnalysisStatus, CallableAnalysis, CaseTraitDispatch, CaseTraitOperator};
 use telos_semantic::checker::causal::CausalInvalidity;
 use telos_semantic::identity::{BindingId, ExpressionId};
 use telos_semantic::match_semantics::PatternResolution;
-use telos_semantic::metadata::stable_identity::{from_stable_callable, to_stable_variant};
-use telos_semantic::types::id::TypeParameterId;
+use telos_semantic::metadata::stable_identity::{from_stable_callable, to_stable_callable, to_stable_declaration, to_stable_variant};
+use telos_semantic::types::id::{KindId, TypeId, TypeParameterId};
+use telos_semantic::types::store::{StaticArgument, TypeData};
 use telos_semantic::types::rigid::LocalType;
 use telos_type_meta::identity::StableCallableRef;
 
@@ -30,10 +35,34 @@ struct MatchArmKey {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct CaseOperand {
+struct PayloadOperand {
     expression: u32,
     binding: u32,
     field: u32,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum CaseOperand {
+    Direct(PayloadOperand),
+    CheckedCall { expression: u32 },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum CallArgumentAuthority {
+    Carrier(PayloadOperand),
+    Parameter { expression: u32, binding: u32 },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct CheckedCallAuthority {
+    key: MatchArmKey,
+    constructor_parameter: TypeParameterId,
+    target: StableCallableRef,
+    lookup_owner: telos_type_meta::identity::StableDeclarationRef,
+    operation: PortableFamilyOperationV1,
+    binder: PortableTypeParameterRefV1,
+    case_parameter: PortableTypeParameterRefV1,
+    arguments: Vec<CallArgumentAuthority>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -63,6 +92,7 @@ struct CaseOpening {
 enum ReadRole {
     Scrutinee { key: MatchArmKey, local: usize },
     Operand { key: MatchArmKey, field: u32 },
+    CallArgument { local: usize },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -77,6 +107,7 @@ struct CaseAuthority {
     openings: BTreeMap<MatchArmKey, CaseOpening>,
     payload_fields: BTreeMap<(MatchArmKey, u32), u32>,
     reads: BTreeMap<u32, ReadAuthority>,
+    checked_calls: BTreeMap<u32, CheckedCallAuthority>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -113,6 +144,10 @@ enum ValueFact {
         origin: CaseOrigin,
         binding: u32,
         field: u32,
+        expression: u32,
+    },
+    CorrelatedCallResult {
+        origin: CaseOrigin,
         expression: u32,
     },
 }
@@ -206,7 +241,7 @@ impl CaseState {
 
 fn fact_origin(fact: &ValueFact) -> Option<CaseOrigin> {
     match fact {
-        ValueFact::CaseTest { origin, .. } | ValueFact::CaseObject { origin } | ValueFact::Payload { origin, .. } | ValueFact::PayloadRead { origin, .. } => {
+        ValueFact::CaseTest { origin, .. } | ValueFact::CaseObject { origin } | ValueFact::Payload { origin, .. } | ValueFact::PayloadRead { origin, .. } | ValueFact::CorrelatedCallResult { origin, .. } => {
             Some(*origin)
         }
         ValueFact::Unknown | ValueFact::Parameter { .. } | ValueFact::BindingRead { .. } => None,
@@ -263,7 +298,7 @@ pub(super) fn validate_case_trait_sites(image: &ExecutableImageV1, snapshot: &te
         let analysis = callable_analysis(snapshot, callable).map_err(|detail| invalid_instruction(prototype_index, 0, "case-trait owner", detail))?;
         let ordinal_maps = CallableOrdinalMaps::new(prototype_index, analysis)?;
         let parameter_locals = parameter_local_bindings(prototype_index, prototype, analysis, snapshot, &ordinal_maps)?;
-        let authority = build_case_authority(image, prototype_index, prototype, analysis, &ordinal_maps, &parameter_locals)?;
+        let authority = build_case_authority(image, prototype_index, prototype, analysis, snapshot, &ordinal_maps, &parameter_locals)?;
         prove_case_provenance(
             image,
             prototype_index,
@@ -513,6 +548,7 @@ fn build_case_authority(
     prototype_index: usize,
     prototype: &PortablePrototypeV1,
     analysis: &CallableAnalysis,
+    snapshot: &telos_semantic::SemanticSnapshot,
     ordinals: &CallableOrdinalMaps,
     parameter_locals: &BTreeMap<usize, u32>,
 ) -> Result<CaseAuthority, ExecutableValidationError> {
@@ -527,6 +563,7 @@ fn build_case_authority(
     let mut payload_fields = BTreeMap::new();
     let mut reads = BTreeMap::new();
     let mut seen_operations = BTreeSet::new();
+    let mut checked_calls = BTreeMap::new();
 
     for site in &prototype.case_trait_sites {
         let instruction =
@@ -575,6 +612,11 @@ fn build_case_authority(
                 "operation ordinal has no checked case-trait certificate",
             )
         })?;
+        if expression.checked_case_operator.is_some_and(|operator| operator != dispatch.operator)
+            || (dispatch.operator == CaseTraitOperator::Equal && expression.checked_case_operator.is_none())
+        {
+            return Err(invalid_instruction(prototype_index, instruction, "case operation", "independent operator identity disagrees with certificate"));
+        }
         let variant_target = pool
             .variant_targets
             .get(usize::from(*variant))
@@ -716,71 +758,15 @@ fn build_case_authority(
             ReadRole::Scrutinee { key, local: scrutinee_local },
         )?;
 
-        for (expression_ordinal, expression_id) in [(left_ordinal, dispatch.left_expression), (right_ordinal, dispatch.right_expression)] {
-            let source = analysis
-                .expressions
-                .get(&expression_id)
-                .ok_or_else(|| invalid_instruction(prototype_index, instruction, "case operand", "operand expression analysis is absent"))?;
-            if !matches!(source.status, AnalysisStatus::Ready) || source.causal_invalidity != CausalInvalidity::Clean {
-                return Err(invalid_instruction(
-                    prototype_index,
-                    instruction,
-                    "case operand",
-                    "operand expression is not ready and clean",
-                ));
-            }
-            let binding_id = source.binding_read.ok_or_else(|| {
-                invalid_instruction(
-                    prototype_index,
-                    instruction,
-                    "case operand",
-                    "direct profile accepts only exact pattern-binding reads",
-                )
-            })?;
-            let binding = ordinals
-                .binding_ordinals
-                .get(&binding_id)
-                .copied()
-                .ok_or_else(|| invalid_instruction(prototype_index, instruction, "case operand", "operand binding is outside the owning callable"))?;
-            let field = pattern.binding_fields.get(&binding).copied().ok_or_else(|| {
-                invalid_instruction(
-                    prototype_index,
-                    instruction,
-                    "case operand",
-                    "operand binding is not a direct payload binding of this exact case candidate",
-                )
-            })?;
-            let operand = CaseOperand {
-                expression: expression_ordinal,
-                binding,
-                field,
-            };
-            insert_read_authority(
-                prototype_index,
-                instruction,
-                &mut reads,
-                expression_ordinal,
-                binding,
-                ReadRole::Operand { key, field },
-            )?;
-            let _ = operand;
-        }
-
-        let left = case_operand_for_expression(analysis, ordinals, prototype_index, instruction, left_ordinal, &pattern.binding_fields)?;
-        let right = case_operand_for_expression(analysis, ordinals, prototype_index, instruction, right_ordinal, &pattern.binding_fields)?;
-        for operand in [&left, &right] {
-            if payload_fields
-                .insert((key, operand.binding), operand.field)
-                .is_some_and(|existing| existing != operand.field)
-            {
-                return Err(invalid_instruction(
-                    prototype_index,
-                    instruction,
-                    "case payload",
-                    "one binding has conflicting direct payload fields",
-                ));
-            }
-        }
+        let mut resolve_operand = |expression_ordinal| {
+            case_operand_for_expression(
+                analysis, snapshot, ordinals, prototype_index, instruction,
+                expression_ordinal, key, dispatch, &pattern.binding_fields,
+                parameter_locals, &mut reads, &mut payload_fields, &mut checked_calls,
+            )
+        };
+        let left = resolve_operand(left_ordinal)?;
+        let right = resolve_operand(right_ordinal)?;
         let operation = CaseOperation {
             instruction,
             key,
@@ -814,17 +800,35 @@ fn build_case_authority(
             "case anchors have no certified operation sites",
         ));
     }
+    let mut anchored_calls = BTreeSet::new();
+    for anchor in &prototype.case_provenance_anchors {
+        if let PortableCaseAnchorKindV1::CheckedCall { expression } = anchor.kind {
+            if !checked_calls.contains_key(&expression) || !anchored_calls.insert(expression) {
+                return Err(invalid_instruction(prototype_index, anchor.instruction as usize, "case checked call", "checked call anchor has no unique operand authority"));
+            }
+        }
+    }
+    if anchored_calls.len() != checked_calls.len() {
+        return Err(invalid_instruction(prototype_index, 0, "case checked call", "checked call operand lacks an exact executable anchor"));
+    }
     Ok(CaseAuthority {
         operations,
         openings,
         payload_fields,
         reads,
+        checked_calls,
     })
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CarrierShape {
+    Direct,
+    Applied { origin: TypeId },
 }
 
 struct CasePatternAuthority {
     scrutinee_expression: ExpressionId,
-    binding_fields: BTreeMap<u32, u32>,
+    binding_fields: BTreeMap<u32, (u32, CarrierShape)>,
 }
 
 fn resolve_case_pattern(
@@ -925,7 +929,8 @@ fn resolve_case_pattern(
                 "field is absent from the exact case-instantiation payload types",
             )
         })?;
-        if !is_exact_rigid(payload_type, rigid) || !field.local_type.as_ref().is_some_and(|ty| is_exact_rigid(ty, rigid)) {
+        let Some(shape) = local_carrier_shape(payload_type, rigid) else { continue };
+        if field.local_type.as_ref().and_then(|ty| local_carrier_shape(ty, rigid)) != Some(shape) {
             continue;
         }
         let PatternResolution::Binding { binding, .. } = field.child.as_ref() else {
@@ -945,7 +950,7 @@ fn resolve_case_pattern(
                 "direct field binding is absent from the certified arm binding list",
             ));
         };
-        if arm_binding.next().is_some() || !exact_binding.local_type.as_ref().is_some_and(|ty| is_exact_rigid(ty, rigid)) {
+        if arm_binding.next().is_some() || exact_binding.local_type.as_ref().and_then(|ty| local_carrier_shape(ty, rigid)) != Some(shape) {
             return Err(invalid_instruction(
                 prototype,
                 instruction,
@@ -953,7 +958,7 @@ fn resolve_case_pattern(
                 "direct field binding is duplicated or has a different local type shape",
             ));
         }
-        if binding_fields.insert(binding_ordinal, field.field.index).is_some() {
+        if binding_fields.insert(binding_ordinal, (field.field.index, shape)).is_some() {
             return Err(invalid_instruction(
                 prototype,
                 instruction,
@@ -968,54 +973,179 @@ fn resolve_case_pattern(
     })
 }
 
-fn is_exact_rigid(
+fn local_carrier_shape(
     ty: &LocalType<telos_semantic::types::proof::ProofRigidOrdinal, telos_semantic::types::proof::ProofFieldKey>,
     rigid: &telos_semantic::types::proof::ProofRigidOrdinal,
-) -> bool {
-    matches!(ty, LocalType::Rigid(found) if found == rigid)
+) -> Option<CarrierShape> {
+    match ty {
+        LocalType::Rigid(found) if found == rigid => Some(CarrierShape::Direct),
+        LocalType::Applied { origin, arguments } => match (origin.as_ref(), arguments.as_ref()) {
+            (LocalType::Canonical(origin), [LocalType::Rigid(found)]) if found == rigid => Some(CarrierShape::Applied { origin: *origin }),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn insert_payload_authority(
+    prototype: usize,
+    instruction: usize,
+    key: MatchArmKey,
+    operand: &PayloadOperand,
+    reads: &mut BTreeMap<u32, ReadAuthority>,
+    payload_fields: &mut BTreeMap<(MatchArmKey, u32), u32>,
+) -> Result<(), ExecutableValidationError> {
+    if payload_fields.insert((key, operand.binding), operand.field).is_some_and(|previous| previous != operand.field) {
+        return Err(invalid_instruction(prototype, instruction, "case payload", "one binding has conflicting payload fields"));
+    }
+    insert_read_authority(prototype, instruction, reads, operand.expression, operand.binding, ReadRole::Operand { key, field: operand.field })
 }
 
 fn case_operand_for_expression(
     analysis: &CallableAnalysis,
+    snapshot: &telos_semantic::SemanticSnapshot,
     ordinals: &CallableOrdinalMaps,
     prototype: usize,
     instruction: usize,
     expression_ordinal: u32,
-    binding_fields: &BTreeMap<u32, u32>,
+    key: MatchArmKey,
+    dispatch: &CaseTraitDispatch,
+    binding_fields: &BTreeMap<u32, (u32, CarrierShape)>,
+    parameter_locals: &BTreeMap<usize, u32>,
+    reads: &mut BTreeMap<u32, ReadAuthority>,
+    payload_fields: &mut BTreeMap<(MatchArmKey, u32), u32>,
+    checked_calls: &mut BTreeMap<u32, CheckedCallAuthority>,
 ) -> Result<CaseOperand, ExecutableValidationError> {
-    let expression_id = ordinals
-        .expression(expression_ordinal)
+    let expression_id = ordinals.expression(expression_ordinal)
         .ok_or_else(|| invalid_instruction(prototype, instruction, "case operand", "operand expression ordinal is absent"))?;
-    let expression = analysis
-        .expressions
-        .get(&expression_id)
+    let expression = analysis.expressions.get(&expression_id)
         .ok_or_else(|| invalid_instruction(prototype, instruction, "case operand", "operand expression analysis is absent"))?;
-    let binding_id = expression.binding_read.ok_or_else(|| {
-        invalid_instruction(
-            prototype,
-            instruction,
-            "case operand",
-            "direct profile accepts only exact pattern-binding reads",
-        )
-    })?;
-    let binding = ordinals
-        .binding_ordinals
-        .get(&binding_id)
-        .copied()
-        .ok_or_else(|| invalid_instruction(prototype, instruction, "case operand", "operand binding is outside the owning callable"))?;
-    let field = binding_fields.get(&binding).copied().ok_or_else(|| {
-        invalid_instruction(
-            prototype,
-            instruction,
-            "case operand",
-            "operand binding is not a direct payload binding of this exact case candidate",
-        )
-    })?;
-    Ok(CaseOperand {
-        expression: expression_ordinal,
-        binding,
-        field,
-    })
+    if !matches!(expression.status, AnalysisStatus::Ready) || expression.causal_invalidity != CausalInvalidity::Clean {
+        return Err(invalid_instruction(prototype, instruction, "case operand", "operand expression is not ready and clean"));
+    }
+    if let Some(transfer) = &expression.checked_case_call_transfer {
+        let bad = |detail| invalid_instruction(prototype, instruction, "case checked call", detail);
+        if transfer.match_expression != dispatch.match_expression || transfer.arm_index != dispatch.arm_index
+            || transfer.variant != dispatch.variant || transfer.constructor_parameter != dispatch.constructor_parameter
+            || expression.callable.as_ref() != Some(&transfer.target) || !transfer.target.is_module_function()
+        {
+            return Err(bad("checked call does not belong to this exact case and resolved module callable"));
+        }
+        let store = &snapshot.store;
+        let specialization = expression.call_specialization.as_ref().ok_or_else(|| bad("checked call specialization is absent"))?;
+        let [(binder, StaticArgument::Term(case_type))] = specialization.bindings.as_ref() else {
+            return Err(bad("checked-call profile requires exactly one proper-type specialization"));
+        };
+        if specialization.callable != transfer.target || *binder != transfer.binder || !specialization.conformances.is_empty()
+            || !matches!(store.get(*case_type), TypeData::Parameter(parameter) if *parameter == transfer.constructor_parameter)
+            || expression.knowledge.ty() != Some(*case_type)
+        {
+            return Err(bad("checked call specialization does not carry the exact case parameter"));
+        }
+        let signature = snapshot.callable_signatures().get(&transfer.target).ok_or_else(|| bad("callee signature is absent"))?;
+        let generics = signature.generics.as_ref().ok_or_else(|| bad("callee generic signature is absent"))?;
+        if signature.callable != transfer.target || generics.parameters.as_ref() != [transfer.binder]
+            || signature.implementation != telos_common::modifier::ImplementationKind::Telos
+            || !signature.declared_return.canonical_type().is_some_and(|ty| matches!(store.get(ty), TypeData::Parameter(parameter) if *parameter == transfer.binder))
+        {
+            return Err(bad("callee must declare exactly one generic binder and return that binder"));
+        }
+        let binder_data = store.type_parameter(transfer.binder);
+        if binder_data.kind != KindId::TYPE || binder_data.value_classifier.is_some()
+            || !matches!(&binder_data.owner, telos_semantic::types::parameter::TypeParameterOwner::Callable(owner) if owner == &transfer.target)
+        {
+            return Err(bad("callee binder is not an exact proper-type parameter"));
+        }
+        if signature.parameters.len() != transfer.argument_bindings.len() || signature.parameters.is_empty()
+            || signature.parameters.len() > u8::MAX as usize
+        {
+            return Err(bad("checked call has unsupported arity"));
+        }
+        let mut args = Vec::with_capacity(signature.parameters.len());
+        let mut carriers = 0;
+        for (index, (actual, formal)) in transfer.argument_bindings.iter().zip(signature.parameters.iter()).enumerate() {
+            // The fixed module-call opcode pushes actual values in selector order.
+            // Do not admit reordered, expanded or rest arguments in this profile.
+            if actual.argument_index != index || actual.formal_index != index
+                || formal.rest != telos_ast::RestMode::None
+            {
+                return Err(bad("checked call has unsupported actual/formal mapping or rest parameter"));
+            }
+            let actual_ordinal = ordinals.expression_ordinals.get(&actual.argument_expression).copied().ok_or_else(|| bad("argument is outside the owning callable"))?;
+            let row = analysis.expressions.get(&actual.argument_expression).ok_or_else(|| bad("argument expression is absent"))?;
+            if !matches!(row.status, AnalysisStatus::Ready) || row.causal_invalidity != CausalInvalidity::Clean {
+                return Err(bad("argument is not ready and clean"));
+            }
+            let binding = row.binding_read.and_then(|id| ordinals.binding_ordinals.get(&id).copied()).ok_or_else(|| bad("argument is not an exact binding read"))?;
+            let formal_type = formal.declared_type.canonical_type().ok_or_else(|| bad("formal type is absent"))?;
+            let actual_type = row.knowledge.ty().ok_or_else(|| bad("actual type is absent"))?;
+            if *actual == transfer.carrier {
+                carriers += 1;
+                let (field, shape) = binding_fields.get(&binding).copied().ok_or_else(|| bad("carrier is not a payload of the exact case"))?;
+                match shape {
+                    CarrierShape::Direct if matches!(store.get(formal_type), TypeData::Parameter(parameter) if *parameter == transfer.binder)
+                        && actual_type == *case_type => {}
+                    CarrierShape::Applied { origin } => {
+                        let TypeData::Applied { origin: formal_origin, arguments } = store.get(formal_type) else { return Err(bad("carrier formal is not applied")) };
+                        let [StaticArgument::Term(formal_argument)] = arguments.as_ref() else { return Err(bad("carrier formal is not unary")) };
+                        let TypeData::Applied { origin: actual_origin, arguments } = store.get(actual_type) else { return Err(bad("carrier actual is not applied")) };
+                        let [StaticArgument::Term(actual_argument)] = arguments.as_ref() else { return Err(bad("carrier actual is not unary")) };
+                        let TypeData::Nominal { declaration } = store.get(origin) else { return Err(bad("carrier origin is not nominal")) };
+                        let parameters = store.type_parameters_for_owner(&telos_semantic::types::parameter::TypeParameterOwner::Declaration(declaration.clone()));
+                        let [nominal_parameter] = parameters.as_slice() else { return Err(bad("carrier nominal is not unary")) };
+                        let nominal = store.type_parameter(*nominal_parameter);
+                        if *formal_origin != origin || *actual_origin != origin || *actual_argument != *case_type
+                            || !matches!(store.get(*formal_argument), TypeData::Parameter(parameter) if *parameter == transfer.binder)
+                            || nominal.kind != KindId::TYPE || nominal.value_classifier.is_some()
+                            || nominal.variance != telos_semantic::types::variance::Variance::Invariant
+                        {
+                            return Err(bad("applied carrier does not preserve the exact invariant case parameter"));
+                        }
+                    }
+                    _ => return Err(bad("direct carrier does not match the callee binder")),
+                }
+                let operand = PayloadOperand { expression: actual_ordinal, binding, field };
+                insert_payload_authority(prototype, instruction, key, &operand, reads, payload_fields)?;
+                args.push(CallArgumentAuthority::Carrier(operand));
+            } else {
+                if store.contains_type_parameter(formal_type, transfer.binder) || actual_type != formal_type {
+                    return Err(bad("noncarrier formal is not independently typed"));
+                }
+                let local = parameter_locals.iter().find_map(|(local, id)| (*id == binding).then_some(*local))
+                    .ok_or_else(|| bad("noncarrier argument is not a checked caller parameter"))?;
+                insert_read_authority(prototype, instruction, reads, actual_ordinal, binding, ReadRole::CallArgument { local })?;
+                args.push(CallArgumentAuthority::Parameter { expression: actual_ordinal, binding });
+            }
+        }
+        if carriers != 1 {
+            return Err(bad("checked call must have exactly one certified carrier"));
+        }
+        let mut exporter = telos_semantic::metadata::MetadataExporter::new(store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
+        let binder = exporter.export_type_parameter(transfer.binder).map_err(|_| bad("callee binder cannot be exported"))?;
+        let case_parameter = exporter.export_type_parameter(transfer.constructor_parameter).map_err(|_| bad("case parameter cannot be exported"))?;
+        let authority = CheckedCallAuthority {
+            key,
+            constructor_parameter: transfer.constructor_parameter,
+            target: to_stable_callable(&transfer.target),
+            lookup_owner: to_stable_declaration(transfer.target.declaration_owner()),
+            operation: crate::artifact::semantic::portable_operation(&crate::modules::semantic_lowering::behavioral_operation(&transfer.target)),
+            binder: crate::artifact::semantic::portable_type_parameter(&binder),
+            case_parameter: crate::artifact::semantic::portable_type_parameter(&case_parameter),
+            arguments: args,
+        };
+        if checked_calls.insert(expression_ordinal, authority.clone()).is_some_and(|previous| previous != authority) {
+            return Err(bad("checked call has conflicting case authority"));
+        }
+        return Ok(CaseOperand::CheckedCall { expression: expression_ordinal });
+    }
+    let binding = expression.binding_read.and_then(|id| ordinals.binding_ordinals.get(&id).copied())
+        .ok_or_else(|| invalid_instruction(prototype, instruction, "case operand", "direct profile accepts only exact pattern-binding reads"))?;
+    let Some((field, CarrierShape::Direct)) = binding_fields.get(&binding).copied() else {
+        return Err(invalid_instruction(prototype, instruction, "case operand", "operand binding is not a direct payload binding of this exact case candidate"));
+    };
+    let operand = PayloadOperand { expression: expression_ordinal, binding, field };
+    insert_payload_authority(prototype, instruction, key, &operand, reads, payload_fields)?;
+    Ok(CaseOperand::Direct(operand))
 }
 
 fn insert_read_authority(
@@ -1248,18 +1378,10 @@ fn prove_case_provenance(
             }
             I::IsVariant { operand0 } => {
                 let Some(anchor) = anchor_at(prototype, index) else {
-                    generic_transfer(
-                        image,
-                        prototype_index,
-                        prototype,
-                        index,
-                        instruction,
-                        state,
-                        activation_roles,
-                        &mut incoming,
-                        &mut pending,
-                        &mut work_cells,
-                    )?;
+                    // A variant test is a pure stack operation. Uncertified tests
+                    // cannot open a witness, but must preserve existing local facts.
+                    apply_provenance_delta(&mut state.stack, StackDelta { pop: 1, push: 1 }, prototype_index, index)?;
+                    enqueue_fallthrough(prototype_index, prototype, index, state, &mut incoming, &mut pending, &mut work_cells)?;
                     continue;
                 };
                 let PortableCaseAnchorKindV1::VariantTest { match_expression, arm } = anchor.kind else {
@@ -1451,6 +1573,16 @@ fn prove_case_provenance(
                 enqueue_fallthrough(prototype_index, prototype, index, state, &mut incoming, &mut pending, &mut work_cells)?;
                 continue;
             }
+            I::InvokeResolvedAssociated { target, arity } if matches!(anchor_at(prototype, index).map(|anchor| anchor.kind), Some(PortableCaseAnchorKindV1::CheckedCall { .. })) => {
+                let Some(PortableCaseAnchorKindV1::CheckedCall { expression }) = anchor_at(prototype, index).map(|anchor| anchor.kind) else { unreachable!() };
+                let call = authority.checked_calls.get(&expression).ok_or_else(|| invalid_instruction(prototype_index, index, "case checked call", "anchor has no checked operand authority"))?;
+                let origin = validate_checked_call(image, prototype_index, prototype, index, usize::from(*target), usize::from(*arity), call, &state)?;
+                state.stack.truncate(state.stack.len() - usize::from(*arity));
+                state.stack.push(ValueFact::CorrelatedCallResult { origin, expression });
+                consumed_anchors.insert(index);
+                enqueue_fallthrough(prototype_index, prototype, index, state, &mut incoming, &mut pending, &mut work_cells)?;
+                continue;
+            }
             I::InvokeCaseTraitRequirement { .. } => {
                 if state.stack.len() < 2 {
                     return Err(invalid_instruction(
@@ -1545,7 +1677,7 @@ fn validate_binding_read(
             "anchor binding identity disagrees with the exact callable expression row",
         ));
     }
-    if read.roles.len() != 1 {
+    if read.roles.len() != 1 && !read.roles.iter().all(|role| matches!(role, ReadRole::Scrutinee { local: expected, .. } if *expected == local)) {
         return Err(invalid_instruction(
             prototype,
             instruction,
@@ -1559,7 +1691,7 @@ fn validate_binding_read(
         .next()
         .ok_or_else(|| invalid_instruction(prototype, instruction, "case binding read", "binding-read role is absent"))?;
     match (role, source) {
-        (ReadRole::Scrutinee { local: expected_local, .. }, ValueFact::Parameter { binding }) if local == *expected_local && binding == read.binding => {
+        (ReadRole::Scrutinee { local: expected_local, .. } | ReadRole::CallArgument { local: expected_local }, ValueFact::Parameter { binding }) if local == *expected_local && binding == read.binding => {
             Ok(ValueFact::BindingRead { expression, binding })
         }
         (
@@ -1713,9 +1845,74 @@ fn validate_case_invocation(
     Ok(())
 }
 
-fn operand_matches(fact: &ValueFact, origin: &CaseOrigin, operand: &CaseOperand) -> bool {
+fn payload_matches(fact: &ValueFact, origin: &CaseOrigin, operand: &PayloadOperand) -> bool {
     matches!(fact, ValueFact::PayloadRead { origin: actual, binding, field, expression }
         if actual == origin && *binding == operand.binding && *field == operand.field && *expression == operand.expression)
+}
+
+fn operand_matches(fact: &ValueFact, origin: &CaseOrigin, operand: &CaseOperand) -> bool {
+    match operand {
+        CaseOperand::Direct(operand) => payload_matches(fact, origin, operand),
+        CaseOperand::CheckedCall { expression } => matches!(fact, ValueFact::CorrelatedCallResult { origin: actual, expression: result } if actual == origin && result == expression),
+    }
+}
+
+fn validate_checked_call(
+    image: &ExecutableImageV1,
+    prototype: usize,
+    prototype_data: &PortablePrototypeV1,
+    instruction: usize,
+    target: usize,
+    arity: usize,
+    authority: &CheckedCallAuthority,
+    state: &CaseState,
+) -> Result<CaseOrigin, ExecutableValidationError> {
+    let bad = |detail| invalid_instruction(prototype, instruction, "case checked call", detail);
+    let pool = image.semantic_pools.get(prototype_data.semantics.0 as usize).ok_or_else(|| bad("semantic pool is absent"))?;
+    let Some(PortableInvocationTargetV1::Behavioral { lookup_owner, callable, operation, rest_mode }) = pool.associated_targets.get(target) else {
+        return Err(bad("checked call does not use an exact behavioral target"));
+    };
+    if lookup_owner != &authority.lookup_owner || callable != &authority.target || operation != &authority.operation || *rest_mode != PortableRestModeV1::None {
+        return Err(bad("executable target disagrees with exact checked call"));
+    }
+    let mut sites = prototype_data.resolved_call_environments.iter().filter(|site| site.instruction as usize == instruction);
+    let site = sites.next().ok_or_else(|| bad("exact call environment site is absent"))?;
+    if sites.next().is_some() {
+        return Err(bad("call environment site is duplicated"));
+    }
+    let recipe = pool.call_environments.get(site.environment as usize).ok_or_else(|| bad("call environment recipe is absent"))?;
+    let [binding] = recipe.bindings.as_slice() else { return Err(bad("call environment must have exactly one binder")) };
+    let PortableRuntimeTypeRecipeV1::Template { ty } = &binding.recipe else { return Err(bad("case binding must be a runtime template")) };
+    if recipe.callable != authority.target || binding.parameter != authority.binder || !recipe.conformance_slots.is_empty()
+        || !matches!(pool.type_recipes.get(ty.0 as usize), Some(PortableTypeRecipeV1::Parameter { parameter }) if parameter == &authority.case_parameter)
+    {
+        return Err(bad("call recipe does not bind the exact callee binder to the live case parameter"));
+    }
+    if arity != authority.arguments.len() || state.stack.len() < arity {
+        return Err(bad("call stack does not contain the certified argument suffix"));
+    }
+    let suffix = &state.stack[state.stack.len() - arity..];
+    let mut carrier_origin = None;
+    for (actual, expected) in suffix.iter().zip(authority.arguments.iter()) {
+        match expected {
+            CallArgumentAuthority::Carrier(operand) => {
+                let Some(origin) = fact_origin(actual) else { return Err(bad("carrier has no live case origin")) };
+                if origin.match_expression != authority.key.match_expression || origin.arm != authority.key.arm
+                    || origin.constructor_parameter != authority.constructor_parameter || !payload_matches(actual, &origin, operand)
+                    || !state.witnesses.iter().any(|(local, witness)| witness.origin == origin && state.locals.get(*local) == Some(&ValueFact::CaseObject { origin }))
+                    || carrier_origin.replace(origin).is_some()
+                {
+                    return Err(bad("carrier is not the exact live certified payload"));
+                }
+            }
+            CallArgumentAuthority::Parameter { expression, binding } => {
+                if !matches!(actual, ValueFact::BindingRead { expression: id, binding: value } if id == expression && value == binding) {
+                    return Err(bad("noncarrier argument is not the exact checked parameter read"));
+                }
+            }
+        }
+    }
+    carrier_origin.ok_or_else(|| bad("call lacks a certified carrier"))
 }
 
 fn generic_transfer(
