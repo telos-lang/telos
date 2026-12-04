@@ -87,6 +87,7 @@ fn test_interprocedural_effect_propagation() {
             knowledge: TypeKnowledge::Dynamic(DynamicReason::DynamicRestPack),
             callable: None,
             call_specialization: None,
+            checked_case_call_transfer: None,
             conditional_dispatch: None,
             conditional_capability: None,
             alternate_conditional_capability: None,

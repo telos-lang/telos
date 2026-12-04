@@ -37,13 +37,14 @@ impl<'vm> Compiler<'vm> {
     }
 
     pub(super) fn emit_resolved_invocation(&mut self, spec: ResolvedInvocationSpec, range: SourceRange) -> Result<(), CompilerError> {
+        let target = spec.target;
         let target_idx = self
             .functions
             .last_mut()
             .unwrap()
             .chunk
             .executable_semantics
-            .add_associated_target(spec.target, range)?;
+            .add_associated_target(target.clone(), range)?;
         let recipe_idx = if let Some(recipe) = spec.call_environment_recipe {
             Some(
                 self.functions
@@ -64,6 +65,7 @@ impl<'vm> Compiler<'vm> {
             },
             range,
         );
+        self.attach_case_checked_call_at(Some(ip), range)?;
         if let Some(recipe_idx) = recipe_idx {
             self.functions.last_mut().unwrap().chunk.register_resolved_call_environment_at(ip, recipe_idx);
         }
@@ -789,6 +791,7 @@ impl<'vm> Compiler<'vm> {
         let range = binary_expr.range;
         if let Some(spec) = self.lowering().and_then(|lowering| lowering.case_trait_invocations.get(&range)).cloned() {
             let operator_matches = match spec.operator {
+                telos_semantic::checker::analysis::CaseTraitOperator::Equal => matches!(&binary_expr.op, BinaryOp::Equal),
                 telos_semantic::checker::analysis::CaseTraitOperator::LessThan => matches!(&binary_expr.op, BinaryOp::LessThan),
                 telos_semantic::checker::analysis::CaseTraitOperator::LessThanOrEqual => matches!(&binary_expr.op, BinaryOp::LessThanOrEqual),
                 telos_semantic::checker::analysis::CaseTraitOperator::GreaterThan => matches!(&binary_expr.op, BinaryOp::GreaterThan),
@@ -1049,8 +1052,10 @@ impl<'vm> Compiler<'vm> {
                                 .unwrap()
                                 .chunk
                                 .executable_semantics
-                                .add_associated_target(target, call.range)?;
+                                .add_associated_target(target.clone(), call.range)?;
+                            let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::InvokeResolvedAssociated { target: target_idx, arity }, call.range);
+                            self.attach_case_checked_call_at(Some(ip), call.range)?;
                             return Ok(());
                         }
                         AssociatedLoweringSpec::SingletonLoad { variant, construction } => {
@@ -1328,8 +1333,10 @@ impl<'vm> Compiler<'vm> {
                                 .unwrap()
                                 .chunk
                                 .executable_semantics
-                                .add_associated_target(target, method_call.range)?;
+                                .add_associated_target(target.clone(), method_call.range)?;
+                            let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::InvokeResolvedAssociated { target: target_idx, arity }, method_call.range);
+                            self.attach_case_checked_call_at(Some(ip), method_call.range)?;
                             return Ok(());
                         }
                         AssociatedLoweringSpec::SingletonLoad { variant, construction } => {
@@ -1563,7 +1570,9 @@ impl<'vm> Compiler<'vm> {
                 self.compile_associated_lookup(&expr)?;
             }
             Expr::AssociatedInvoke(expr) => {
-                self.compile_associated_invoke(&expr)?;
+                let range = expr.range;
+                let invocation_ip = self.compile_associated_invoke(&expr)?;
+                self.attach_case_checked_call_at(invocation_ip, range)?;
             }
             Expr::CallableReference(expr) => {
                 self.compile_callable_reference(&expr)?;
@@ -3968,12 +3977,34 @@ mod finalized_runtime_read_tests {
     }
 
     fn install_test_callable_metadata(vm: &mut VM, callables: Vec<telos_type_meta::declaration::CallableSemanticRecord>) -> crate::typing::MetadataPoolId {
+        install_test_callable_metadata_with_types(
+            vm,
+            callables,
+            vec![telos_type_meta::type_node::TypeNode::Any, telos_type_meta::type_node::TypeNode::Unit],
+            Vec::new(),
+            Vec::new(),
+            true,
+        )
+    }
+
+    fn install_test_callable_metadata_with_types(
+        vm: &mut VM,
+        callables: Vec<telos_type_meta::declaration::CallableSemanticRecord>,
+        types: Vec<telos_type_meta::type_node::TypeNode>,
+        parameters: Vec<telos_type_meta::generic::TypeParameterRecord>,
+        generic_signatures: Vec<telos_type_meta::generic::GenericSignatureRecord>,
+        install_primitives: bool,
+    ) -> crate::typing::MetadataPoolId {
         use telos_type_meta::fingerprint::Fingerprint128;
         use telos_type_meta::header::{
             ArtifactIdentityScheme, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity, SEMANTIC_MODEL_VERSION,
             SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION,
         };
-        crate::native::install::install_registered_primitives(vm).expect("install kernel primitives");
+        use telos_type_meta::kind::KindNodeId;
+        use telos_type_meta::type_node::TypeNodeEntry;
+        if install_primitives {
+            crate::native::install::install_registered_primitives(vm).expect("install kernel primitives");
+        }
         let bundle = Arc::new(telos_type_meta::bundle::SemanticMetadataBundle {
             header: SemanticMetadataHeader {
                 schema_version: TYPE_METADATA_SCHEMA_VERSION,
@@ -3991,21 +4022,18 @@ mod finalized_runtime_read_tests {
                 node: telos_type_meta::kind::KindNode::Type,
                 structural_fingerprint: Fingerprint128::ZERO,
             }]),
-            types: Box::new([
-                telos_type_meta::type_node::TypeNodeEntry {
-                    kind: telos_type_meta::kind::KindNodeId(0),
-                    form: telos_type_meta::type_node::TypeNode::Any,
+            types: types
+                .into_iter()
+                .map(|form| TypeNodeEntry {
+                    kind: KindNodeId(0),
+                    form,
                     structural_fingerprint: Fingerprint128::ZERO,
-                },
-                telos_type_meta::type_node::TypeNodeEntry {
-                    kind: telos_type_meta::kind::KindNodeId(0),
-                    form: telos_type_meta::type_node::TypeNode::Unit,
-                    structural_fingerprint: Fingerprint128::ZERO,
-                },
-            ]),
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
             scoped_types: Box::new([]),
-            parameters: Box::new([]),
-            generic_signatures: Box::new([]),
+            parameters: parameters.into_boxed_slice(),
+            generic_signatures: generic_signatures.into_boxed_slice(),
             declarations: Box::new([]),
             static_domains: Box::new([]),
             static_values: Box::new([]),
@@ -4020,6 +4048,65 @@ mod finalized_runtime_read_tests {
             extensions: Box::new([]),
         });
         vm.install_semantic_metadata_bundle(bundle).expect("install test metadata bundle")
+    }
+
+    fn generic_identity_test_metadata(
+        callable: telos_type_meta::identity::StableCallableRef,
+    ) -> (
+        telos_type_meta::declaration::CallableSemanticRecord,
+        telos_type_meta::generic::TypeParameterRecord,
+        telos_type_meta::generic::GenericSignatureRecord,
+        telos_type_meta::generic::StableTypeParameterRef,
+    ) {
+        use telos_type_meta::declaration::{CallableParameterRecord, CallableParameterRoleRef, PublishedTypeAuthority, PublishedTypeSlot, RestModeRef};
+        use telos_type_meta::generic::{
+            GenericParameterModeRef, GenericSignatureRecord, GenericSignatureRecordId, StableTypeParameterOwnerRef, TypeParameterRecord, VarianceRef,
+        };
+        use telos_type_meta::kind::KindNodeId;
+        use telos_type_meta::type_node::TypeNodeId;
+
+        let parameter = telos_type_meta::generic::StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Callable(callable.clone()),
+            index: 0,
+        };
+        let parameter_type = TypeNodeId(4);
+        let mut record = test_callable_record(callable.clone());
+        record.generic_signature = Some(GenericSignatureRecordId(0));
+        record.parameters = Box::new([CallableParameterRecord {
+            index: 0,
+            local_name: "_value".into(),
+            external_label: None,
+            rest: RestModeRef::None,
+            role: Some(CallableParameterRoleRef::Positional),
+            ty: PublishedTypeSlot::Known {
+                form: parameter_type,
+                authority: PublishedTypeAuthority::DeclaredAnnotation,
+            },
+            source: None,
+        }]);
+        record.return_type = PublishedTypeSlot::Known {
+            form: parameter_type,
+            authority: PublishedTypeAuthority::DeclaredAnnotation,
+        };
+        record.declared_return_type = Some(PublishedTypeSlot::Known {
+            form: parameter_type,
+            authority: PublishedTypeAuthority::DeclaredAnnotation,
+        });
+
+        let parameter_record = TypeParameterRecord {
+            id: parameter.clone(),
+            name: "T".into(),
+            kind: KindNodeId(0),
+            variance: VarianceRef::Invariant,
+            mode: GenericParameterModeRef::Single,
+            source: None,
+        };
+        let signature = GenericSignatureRecord {
+            owner: StableTypeParameterOwnerRef::Callable(callable),
+            parameters: Box::new([parameter.clone()]),
+            constraints: Box::new([]),
+        };
+        (record, parameter_record, signature, parameter)
     }
 
     #[test]
@@ -4241,8 +4328,7 @@ let topOwner = module
         use telos_modules::SourceId;
         use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
         use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
-        use telos_type_meta::type_node::TypeNodeId;
-        use telos_type_meta::{StableTypeParameterOwnerRef, StableTypeParameterRef};
+        use telos_type_meta::type_node::{TypeNode, TypeNodeId};
 
         let syn_proj = telos_modules::SyntheticProjectIdAllocator.allocate();
         let provider_id = ModuleId::synthetic(
@@ -4279,14 +4365,36 @@ let idStr = identity(\"hello\")
         let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
         let stable_add = to_stable_callable_with_context(&add_callable, &stable_ctx);
         let stable_id = to_stable_callable_with_context(&id_callable, &stable_ctx);
-        let t_param = StableTypeParameterRef {
-            owner: StableTypeParameterOwnerRef::Callable(stable_id.clone()),
-            index: 0,
-        };
+        let (identity_record, parameter_record, generic_signature, t_param) = generic_identity_test_metadata(stable_id.clone());
 
         let mut vm = VM::new_kernel();
         vm.pending_metadata_project_universe = Some(projects.clone());
-        let pool_id = install_test_callable_metadata(&mut vm, vec![test_callable_record(stable_add), test_callable_record(stable_id.clone())]);
+        let int_declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(
+            telos_native_meta::UniverseKey::Int,
+        ));
+        let string_declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(
+            telos_native_meta::UniverseKey::String,
+        ));
+        vm.typing_registry
+            .register_nominal_binding(int_declaration.clone(), vm.universe.classes.int_class);
+        vm.typing_registry
+            .register_nominal_binding(string_declaration.clone(), vm.universe.classes.string_class);
+        let pool_id = install_test_callable_metadata_with_types(
+            &mut vm,
+            vec![test_callable_record(stable_add), identity_record],
+            vec![
+                TypeNode::Any,
+                TypeNode::Unit,
+                TypeNode::Nominal { declaration: int_declaration },
+                TypeNode::Nominal {
+                    declaration: string_declaration,
+                },
+                TypeNode::Parameter(t_param.clone()),
+            ],
+            vec![parameter_record],
+            vec![generic_signature],
+            true,
+        );
 
         // Compile provider detached methods
         let mut provider_lowering = ModuleLoweringSemantics::new(provider_id.clone());
@@ -4369,7 +4477,7 @@ let idStr = identity(\"hello\")
             ResolvedInvocationSpec {
                 target: id_target.clone(),
                 arity: 1,
-                call_environment_recipe: recipe_for(TypeNodeId(0)),
+                call_environment_recipe: recipe_for(TypeNodeId(2)),
             },
         );
         client_lowering.resolved_invocations.insert(
@@ -4377,7 +4485,7 @@ let idStr = identity(\"hello\")
             ResolvedInvocationSpec {
                 target: id_target,
                 arity: 1,
-                call_environment_recipe: recipe_for(TypeNodeId(1)),
+                call_environment_recipe: recipe_for(TypeNodeId(3)),
             },
         );
 
@@ -4395,6 +4503,199 @@ let idStr = identity(\"hello\")
         assert_eq!(read_global(&vm, "qualifiedSum").as_int(), Some(9));
         assert_eq!(read_global(&vm, "idInt").as_int(), Some(42));
         assert_eq!(read_global(&vm, "idStr").to_string(&vm), "hello");
+    }
+
+    #[test]
+    fn resolved_generic_identity_checks_the_callee_return_boundary() {
+        use crate::bytecode::Bytecode;
+        use crate::error::{PhError, RuntimeError, VmDriveError};
+        use crate::heap::Object;
+        use crate::method::MethodKind;
+        use crate::modules::semantic_lowering::{
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind, ModuleLoweringSemantics,
+            ResolvedInvocationSpec,
+        };
+        use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+        use crate::value::Value;
+        use telos_common::range::SourceRange;
+        use telos_common::selector::{Selector, SelectorSlot};
+        use telos_modules::SourceId;
+        use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+        use telos_type_meta::type_node::{TypeNode, TypeNodeId};
+
+        let synthetic_project = telos_modules::SyntheticProjectIdAllocator.allocate();
+        let provider_id = ModuleId::synthetic(
+            synthetic_project,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("generic_provider").expect("valid module component")]),
+        );
+        let client_id = ModuleId::synthetic(
+            synthetic_project,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("generic_client").expect("valid module component")]),
+        );
+        let provider_source = "export fn identity<T: Type>(_ value: T) -> T { value }\n";
+        let client_source = "let identityResult = identity(42)\n";
+
+        let provider_owner = module_behavior_declaration(provider_id.clone());
+        let identity_selector = Selector::method("identity", vec![SelectorSlot::Positional]).expect("identity selector");
+        let identity_callable = CallableId::new(provider_owner.clone(), identity_selector.clone(), DispatchSide::Instance);
+        let projects = Arc::new(ProjectUniverse::new());
+        let stable_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+        let stable_identity = to_stable_callable_with_context(&identity_callable, &stable_context);
+        let (identity_record, parameter_record, generic_signature, type_parameter) = generic_identity_test_metadata(stable_identity.clone());
+
+        let mut vm = VM::new();
+        vm.pending_metadata_project_universe = Some(projects.clone());
+        let int_declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(
+            telos_native_meta::UniverseKey::Int,
+        ));
+        let string_declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(
+            telos_native_meta::UniverseKey::String,
+        ));
+        vm.typing_registry
+            .register_nominal_binding(int_declaration.clone(), vm.universe.classes.int_class);
+        vm.typing_registry
+            .register_nominal_binding(string_declaration.clone(), vm.universe.classes.string_class);
+        let pool_id = install_test_callable_metadata_with_types(
+            &mut vm,
+            vec![identity_record],
+            vec![
+                TypeNode::Any,
+                TypeNode::Unit,
+                TypeNode::Nominal { declaration: int_declaration },
+                TypeNode::Nominal {
+                    declaration: string_declaration,
+                },
+                TypeNode::Parameter(type_parameter.clone()),
+            ],
+            vec![parameter_record],
+            vec![generic_signature],
+            false,
+        );
+
+        let mut provider_lowering = ModuleLoweringSemantics::new(provider_id.clone());
+        provider_lowering.detached_methods.insert(
+            identity_callable.clone(),
+            DetachedMethodSpec {
+                callable: identity_callable.clone(),
+                source: DetachedMethodSource::ModuleFunction {
+                    module: provider_id.clone(),
+                    selector: identity_selector,
+                },
+            },
+        );
+        let provider_module = vm.create_module_with_id(provider_id.clone(), ModuleKind::Module, "generic_provider", "<generic-provider>");
+        vm.heap.module_mut(provider_module).lowering = Some(Arc::new(provider_lowering));
+        let provider_closure = vm.compile_closure(provider_module, provider_source).expect("compile generic provider");
+        vm.run_in_module(provider_module, provider_closure).expect("run generic provider");
+
+        let method_ref = *vm.detached_method_objects.get(&identity_callable).expect("compiled identity method");
+        let identity_body = match vm.heap.method(method_ref).kind {
+            MethodKind::Closure(body) => body,
+            kind => panic!("expected compiled identity closure, got {kind:?}"),
+        };
+        let wrong_return = Value::obj(vm.heap.alloc_string("not an Int".to_owned()));
+        let body_chunk = &mut std::rc::Rc::make_mut(&mut vm.heap.closure_mut(identity_body).callable).chunk;
+        let wrong_return_constant = u16::try_from(body_chunk.constants.len()).expect("constant index fits bytecode operand");
+        body_chunk.constants.push(wrong_return);
+        let result_load = body_chunk
+            .code
+            .iter()
+            .rposition(|instruction| *instruction == Bytecode::GetLocal(1))
+            .expect("identity body reads its argument for the result");
+        body_chunk.code[result_load] = Bytecode::Constant(wrong_return_constant);
+
+        let client_source_id = SourceId(client_id.to_string().into_boxed_str());
+        let call_start = client_source.find("identity(42)").expect("identity call in client source");
+        let call_site = LoweringSite::new(
+            client_source_id.clone(),
+            SourceRange::new(call_start, call_start + "identity(42)".len()),
+            LoweringSiteKind::ResolvedInvoke,
+        );
+        let identity_target = ExecutableInvocationTarget::Behavioral {
+            lookup_owner: provider_owner,
+            callable: identity_callable.clone(),
+            operation: crate::modules::semantic_lowering::behavioral_operation(&identity_callable),
+            rest_mode: ExecutableRestMode::None,
+        };
+        let call_environment_recipe = Arc::new(RuntimeCallEnvironmentRecipe {
+            callable: stable_identity,
+            bindings: Box::new([(
+                type_parameter,
+                RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(pool_id.0),
+                    node: TypeNodeId(2),
+                }),
+            )]),
+            conformance_slots: Box::new([]),
+        });
+        let mut client_lowering = ModuleLoweringSemantics::new(client_id.clone());
+        client_lowering.resolved_invocations.insert(
+            call_site,
+            ResolvedInvocationSpec {
+                target: identity_target,
+                arity: 1,
+                call_environment_recipe: Some(call_environment_recipe),
+            },
+        );
+        let client_module = vm.create_module_with_id(client_id, ModuleKind::Module, "generic_client", "<generic-client>");
+        vm.heap.module_mut(client_module).lowering = Some(Arc::new(client_lowering));
+        let client_closure = vm.compile_closure(client_module, client_source).expect("compile generic client");
+        assert!(
+            vm.heap
+                .closure(client_closure)
+                .callable
+                .chunk
+                .code
+                .iter()
+                .any(|instruction| matches!(instruction, Bytecode::InvokeResolvedAssociated { .. })),
+            "generic identity call must use the resolved associated-call lane"
+        );
+        let raised = vm
+            .run_in_module(client_module, client_closure)
+            .expect_err("wrong generic result must raise TypeError");
+        let error_value = match raised {
+            VmDriveError::Guest(PhError::Runtime(RuntimeError::Raise { error, .. })) => error,
+            other => panic!("expected structured runtime TypeError from identity return, got {other:?}"),
+        };
+
+        let Object::Data(error_data) = vm.heap.get(error_value.as_obj().expect("TypeError object")) else {
+            panic!("expected canonical TypeError data, got {error_value:?}");
+        };
+        let core_declarations = telos_semantic::core_surface::CoreDeclarationIds::default();
+        assert_eq!(
+            error_data.descriptor,
+            vm.data_registry
+                .descriptor_by_declaration(&core_declarations.type_error)
+                .expect("canonical TypeError descriptor")
+        );
+        assert_eq!(
+            vm.data_registry
+                .descriptor(error_data.descriptor)
+                .expect("registered TypeError descriptor")
+                .semantic_owner
+                .name
+                .as_ref(),
+            "TypeError"
+        );
+        let expected_type = vm.get_data_component(error_value, 0).expect("expected result type");
+        let Object::Class(expected_class) = vm.heap.get(expected_type.as_obj().expect("expected type class")) else {
+            panic!("expected Int class descriptor, got {expected_type:?}");
+        };
+        assert_eq!(expected_class.name, "Int");
+        let actual_type = vm.get_data_component(error_value, 1).expect("actual result type");
+        let Object::Class(actual_class) = vm.heap.get(actual_type.as_obj().expect("actual type class")) else {
+            panic!("expected String class descriptor, got {actual_type:?}");
+        };
+        assert_eq!(actual_class.name, "String");
+
+        let site = vm.get_data_component(error_value, 2).expect("result type-check site");
+        let variant = vm.runtime_variant_of(site).expect("result site variant");
+        let site_descriptor = vm.adt_registry.variant_descriptor(variant).expect("registered result site variant");
+        assert_eq!(site_descriptor.semantic_id.owner.name.as_ref(), "TypeCheckSite");
+        assert_eq!(site_descriptor.semantic_id.family().unwrap().base_name.as_ref(), "Result");
+        let selector = vm.case_payload_at(site, 0).expect("result site selector");
+        assert_eq!(vm.decode_selector_value(selector).expect("selector payload").to_string(), "identity(_)");
     }
 
     #[test]

@@ -72,6 +72,7 @@ pub enum CaseTraitOperator {
     GreaterThan,
     GreaterThanOrEqual,
     Compare,
+    Equal,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -103,6 +104,11 @@ pub struct ExpressionAnalysis {
     /// Canonical generic arguments selected for this call site. Lowering may
     /// project this product into a runtime recipe but must not redo inference.
     pub call_specialization: Option<CallSpecialization>,
+    /// Native-only checked evidence for a generic call that transports the
+    /// active case's opened type through one exact direct or applied carrier. The
+    /// containing `id` is the owner-qualified call expression. Imported
+    /// analyses leave this unset; the product is not portable authority.
+    pub checked_case_call_transfer: Option<CheckedCaseCallTransfer>,
     /// Canonical per-expression evidence that dispatch selected a conditional
     /// inherent implementation. Lowering consumes this directly and must not
     /// reconstruct the decision from target indexes.
@@ -153,6 +159,7 @@ impl ExpressionAnalysis {
             knowledge,
             callable: None,
             call_specialization: None,
+            checked_case_call_transfer: None,
             conditional_dispatch: None,
             conditional_capability: None,
             alternate_conditional_capability: None,
@@ -183,6 +190,7 @@ impl ExpressionAnalysis {
             knowledge: TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::SyntaxError),
             callable: None,
             call_specialization: None,
+            checked_case_call_transfer: None,
             conditional_dispatch: None,
             conditional_capability: None,
             alternate_conditional_capability: None,
@@ -338,6 +346,41 @@ pub struct CallSpecialization {
     pub callable: CallableId,
     pub bindings: Box<[(TypeParameterId, crate::types::store::StaticArgument)]>,
     pub conformances: Box<[GenericCallConformanceBinding]>,
+}
+
+/// One checked source argument and the fixed formal parameter selected by
+/// `bind_static_arguments` at a generic call site.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct CheckedCaseCallArgumentBinding {
+    pub argument_expression: ExpressionId,
+    pub argument_index: usize,
+    pub formal_index: usize,
+}
+
+/// Native-only proof that one exact generic call carries an opened case type
+/// through a direct type parameter or invariant unary nominal carrier and
+/// returns that same opened type.
+///
+/// This product is sparse and belongs to `ExpressionAnalysis.id`; its target
+/// and binder must agree with that same expression's callable and call
+/// specialization. The specialization corroborates which generic call was
+/// checked, but its canonical type argument cannot name the query-local rigid
+/// `κ`. The producer derives `κ` from the exact actual/formal carrier relation,
+/// the active case subject, and the checked result's local type. This is not
+/// serialized or restored by source-free import.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedCaseCallTransfer {
+    pub target: CallableId,
+    pub binder: TypeParameterId,
+    pub match_expression: ExpressionId,
+    pub arm_index: u32,
+    pub variant: crate::identity::VariantId,
+    pub constructor_parameter: TypeParameterId,
+    /// All actual source arguments in order, each paired with the exact fixed
+    /// formal index selected by `bind_static_arguments`.
+    pub argument_bindings: Box<[CheckedCaseCallArgumentBinding]>,
+    /// The unique actual/formal pair that transports `κ`.
+    pub carrier: CheckedCaseCallArgumentBinding,
 }
 
 /// Evidence-backed semantic resolution for one `for` lane.

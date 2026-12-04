@@ -1,5 +1,105 @@
 # IMPLEMENTATION INCIDENT
 
+## Current ruling and next action — 2026-12-04
+
+This entry supersedes the earlier December 4 status and the open plan/live-tree
+conflict below. The trace remains evidence; the user's ruling resolves its
+checker-scope question.
+
+Patch 2 is authorized to add exact case-local Eq semantic authority for `==`
+and carry it through portable admission. `!=` remains a normal `Any.!=` send
+with dynamic-boundary status. Do not use Eq to synthesize `!=` authority.
+
+The narrow parent approval for a `DynamicBoundary` enclosing match result
+applies only when the case operation and both operands are Ready, causal flags
+are clean, the operands are distinct, and persisted proof validates the exact
+arm and candidate. It does not cover
+`Blocked(UnknownType(DynamicMessageSend))` or `Invalid`, `Blocked`, or
+`Cancelled` match states.
+
+The checker now issues case-local authority for the canonical Eq `==` member;
+`!=` remains an ordinary dynamic `Any.!=` send. The focused semantic, artifact,
+and compiler regressions each passed. The direct comparison disassembly emits
+`GetLocal(4)`, `GetLocal(6)`, then `InvokeCaseTraitRequirement` at IP 28 with
+slot 0, case local 2, and variant 0. A separate `forward<T>` probe emits
+`GetLocal(1)` then `InvokeResolvedAssociated` at IP 1 with arity 1, targeting
+the exact `identity(_)` module behavior and carrying a recipe for parameter 0
+as `Template(Base { pool: 10, node: 2092 })`.
+
+A hostile source-free mutation that retargets the Eq certificate to a different
+Ready Bool expression still passes `SemanticWorldV4::validate` (`Ok(())`). The
+V50 expression row has no operator kind, so portable operator-to-expression
+binding remains unresolved. The user has been asked whether Patch 2 should add
+V51 expression-keyed operator evidence and reject older Eq certificates
+without it.
+
+The actual Ecom `matchesOrder` probe passed 1/1 in 372.76 seconds. Its Equal
+arm emits two `InvokeResolvedAssociated` calls to the exact
+`query.<module-behavior>.evaluate(_,on)` target, each with arity 2, then
+`InvokeCaseTraitRequirement { slot: 0, case_local: 3, variant: 2 }`. Both
+semantic specializations bind the same `evaluate` type parameter to
+`TypeId(10025)`; the runtime recipes carry `Template(Base { pool: 10, node:
+3045 })` for the Equal arm. Runtime has a narrow callee-result boundary for
+resolved calls with nonempty generic recipes. It checks a declared direct
+type-parameter result against the callee frame environment, but no hostile
+wrong-result regression was found. The recipe's `T = S` binding is not yet
+tied to the semantic specialization and exact case rigid in portable
+validation. Those checks remain open under §12.2. No package build has run
+since this continuation; the latest recorded build stopped before test
+discovery. The Ecom runtime suite remains unrun, and capture remains `Reject`.
+
+Next, resolve the V51 operator-evidence ruling, complete §12.2 target,
+argument, specialization, and return-integrity checks, then run the package
+build and named Ecom gates. Keep capture closed until every plan gate passes.
+
+## Current continuation — 2026-12-04
+
+This update supersedes the 2026-12-03 status below; older incident details are
+retained as history. The worktree is on `feat/const-data` at base
+`b9b14d43d9b208d68adf775fd06b6d9619987e95`.
+
+The direct `case_provenance` suite selected 10 tests and passed all 10. The
+hostile generic return-integrity test passed 1/1. Prior recorded evidence also
+shows the formal source-denied fixture and its 11-case rejection matrix passed.
+Production capture remains `Reject`.
+
+A fresh debug Archon discriminator reached Ecom canonical publication, then
+stopped because `match_ready=false`. The case operation and its left and right
+operands were Ready, their causal flags were clean, the operands were distinct,
+and the artifact retained the exact match-arm and candidate proof. The user
+ruled that a `DynamicBoundary` enclosing match result is admissible when those
+conditions hold and the persisted proof validates that exact arm and
+candidate. `Invalid`, `Blocked`, and `Cancelled` match states remain outside
+this allowance. Apply that narrow rule before running the Ecom tests; those
+tests have not run yet.
+
+The fresh debug Archon and `telos-cli` build passed in 90 seconds. The release
+LTO rebuild was canceled after about 10 minutes and remains unverified.
+
+## Ecom trace and plan conflict — 2026-12-04
+
+This continuation supersedes the earlier December 4 Ecom status above. The
+package build stops before test discovery; the Ecom test suite is unselected.
+No capture or Ecom test artifact was admitted. Temporary diagnostics were
+removed after collecting this trace.
+
+In `matchesOrder`, match arm 2 (`Equal`) and arm 3 (`NotEqual`) each have Ready
+operands of the same generic type. Direct `==` and `!=` dispatch returns
+`Missing { visited_owners: [] }` even though `ActiveCaseWitness` records
+`Predicate::Equal` and `Predicate::NotEqual`, respectively. Recursive `And`
+and `Or` calls return their declared `Bool` result.
+
+The persisted `CaseTraitDispatch` product and checker helper cover ordering
+operators only. Plan §12.1 treats Eq/NotEq issuance by Patch 1 as a prerequisite,
+then directs Patch 2 not to broaden checker coverage. The live trace conflicts
+with that premise; a principal ruling is required before implementation
+proceeds. This record does not authorize an Eq/NotEq checker change. The
+approved narrow `DynamicBoundary` allowance applies to the enclosing match
+result only when the operation and operands are Ready, causal flags are clean,
+the operands are distinct, and persisted proof validates the exact arm and
+candidate. It does not cover
+`Blocked(UnknownType(DynamicMessageSend))`; production capture remains `Reject`.
+
 ## Current continuation state — 2026-12-03
 
 The implementation now runs from `/Users/altunhasanli/telos-lang/.worktrees/const-data`

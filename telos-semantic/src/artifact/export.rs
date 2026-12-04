@@ -1274,6 +1274,7 @@ fn export_callable_case_trait_dispatches(
                 crate::checker::analysis::CaseTraitOperator::GreaterThan => CaseTraitOperatorV1::GreaterThan,
                 crate::checker::analysis::CaseTraitOperator::GreaterThanOrEqual => CaseTraitOperatorV1::GreaterThanOrEqual,
                 crate::checker::analysis::CaseTraitOperator::Compare => CaseTraitOperatorV1::Compare,
+                crate::checker::analysis::CaseTraitOperator::Equal => CaseTraitOperatorV1::Equal,
             },
             match_expression: expression_ordinal(&dispatch.match_expression)?,
             arm_index: dispatch.arm_index,
@@ -8750,11 +8751,10 @@ mod package_owned_identity_tests {
     fn source_free_import_restores_case_trait_dispatch() {
         use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 
-        let module = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("case_trait_round_trip").unwrap(),
-        ]));
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("traits").unwrap()]));
         let source: Arc<str> = Arc::from(
             r#"
+trait Eq { ==(_ other: Any) -> Bool }
 trait EarlierOrder {
     <=(_ other: Self) -> Bool
     >=(_ other: Self) -> Bool
@@ -8765,23 +8765,39 @@ trait OrdLike |= EarlierOrder {
     >(_ other: Self) -> Bool
 }
 data Comparison<Y> where Y |= Marker {
+    Equal<X>(_ left: X, _ right: X) -> Comparison<Y>
+        where X |= Eq
+    NotEqual<X>(_ left: X, _ right: X) -> Comparison<Y>
     Greater<X>(_ left: X, _ right: X) -> Comparison<Y>
         where X |= Marker, X |= OrdLike, X |= OrdLike
+}
+fn equal<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
+    match comparison {
+        Comparison::Equal(left, right) => left == right
+        Comparison::NotEqual(left, right) => left != right
+        Comparison::Greater(_, _) => false
+    }
 }
 fn greater<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
     match comparison {
         Comparison::Greater(left, right) => left > right
+        Comparison::Equal(_, _) => false
+        Comparison::NotEqual(_, _) => false
     }
 }
 fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
     match comparison {
         Comparison::Greater(left, right) => left < right
+        Comparison::Equal(_, _) => false
+        Comparison::NotEqual(_, _) => false
     }
 }
 "#,
         );
+        let not_equal_start = source.find("left != right").expect("fixture includes generic !=");
+        let not_equal_range = (not_equal_start..not_equal_start + "left != right".len()).into();
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
-        let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
+        let snapshot = crate::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed)).unwrap().snapshot;
         assert!(!snapshot.has_errors(), "semantic diagnostics: {:#?}", snapshot.diagnostics);
         let native_case_dispatches = snapshot
             .callable_analyses
@@ -8789,7 +8805,62 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
             .flat_map(|analysis| analysis.expressions.values())
             .filter(|expression| expression.case_trait_dispatch.is_some())
             .count();
-        assert_eq!(native_case_dispatches, 2, "the fixture exercises two distinct requirement slots");
+        assert_eq!(native_case_dispatches, 3, "the fixture exercises Eq and two ordering requirement slots");
+        let (native_equality_owner, native_equality_operation) = snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis
+                    .expressions
+                    .values()
+                    .find(|expression| {
+                        expression
+                            .case_trait_dispatch
+                            .as_deref()
+                            .is_some_and(|dispatch| dispatch.operator == crate::checker::analysis::CaseTraitOperator::Equal)
+                    })
+                    .map(|expression| (analysis, expression))
+            })
+            .expect("the checker must issue exact case-local Eq authority for ==");
+        let native_equality_dispatch = native_equality_operation.case_trait_dispatch.as_deref().unwrap();
+        assert!(matches!(&native_equality_operation.status, crate::checker::analysis::AnalysisStatus::Ready));
+        assert_eq!(native_equality_operation.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean);
+        assert_eq!(native_equality_dispatch.operator, crate::checker::analysis::CaseTraitOperator::Equal);
+        assert_ne!(native_equality_dispatch.left_expression, native_equality_dispatch.right_expression);
+        for operand_id in [native_equality_dispatch.left_expression, native_equality_dispatch.right_expression] {
+            let operand = snapshot
+                .callable_analyses
+                .values()
+                .flat_map(|analysis| analysis.expressions.values())
+                .find(|expression| expression.id == operand_id)
+                .expect("checker records both exact Eq operands");
+            assert!(matches!(&operand.status, crate::checker::analysis::AnalysisStatus::Ready));
+            assert_eq!(operand.causal_invalidity, crate::checker::causal::CausalInvalidity::Clean);
+        }
+        let native_not_equal_operation = snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .find(|expression| expression.range == not_equal_range)
+            .expect("checker records the generic != expression");
+        assert!(native_not_equal_operation.case_trait_dispatch.is_none(), "!= stays an ordinary Any.!= send");
+        assert!(matches!(
+            &native_not_equal_operation.status,
+            crate::checker::analysis::AnalysisStatus::DynamicBoundary(_)
+        ));
+        assert_eq!(
+            native_not_equal_operation.knowledge,
+            crate::types::evidence::TypeKnowledge::Dynamic(crate::types::evidence::DynamicReason::RuntimeReflection)
+        );
+        let native_equality_parent = native_equality_owner
+            .expressions
+            .values()
+            .find(|expression| expression.id == native_equality_dispatch.match_expression)
+            .expect("native Equal case parent expression");
+        assert!(matches!(
+            &native_equality_parent.status,
+            crate::checker::analysis::AnalysisStatus::DynamicBoundary(_)
+        ), "native Equal match parent should preserve its dynamic boundary: {native_equality_parent:#?}");
         let native_operation = snapshot
             .callable_analyses
             .values()
@@ -8804,10 +8875,22 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
             .expect("the checker must issue one case-local operation certificate");
         let native_dispatch = native_operation.case_trait_dispatch.as_deref().unwrap();
         assert_eq!(native_dispatch.operator, crate::checker::analysis::CaseTraitOperator::GreaterThan);
+        assert_eq!(
+            native_equality_dispatch.trait_declaration,
+            crate::identity::DeclarationId::new(crate::core_surface::identity::universe_module(&["traits"]), "Eq".into())
+        );
+        assert_eq!(
+            native_equality_dispatch.requirement.selector,
+            telos_common::selector::Selector::decode("==(_)")
+        );
 
         let projects = ProjectUniverse::new();
         let identity = StableIdentityContext::new(&projects);
-        let scope = ArtifactProjectionScope::new([module]);
+        // The analysis is owned by a synthetic Universe module, so include
+        // its canonical Any module in the same artifact scope. The ordinary
+        // != send records Any as its selected declaration owner.
+        let any_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("any").unwrap()]));
+        let scope = ArtifactProjectionScope::new([module, any_module]);
         let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
         let limits = ValidationLimits::default();
         let mut types = TypeExportContext::new(&snapshot.store, identity);
@@ -8829,6 +8912,23 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
         };
         let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
         world.validate(&limits).unwrap();
+        let equality_record = world
+            .callable_analyses
+            .iter()
+            .find(|record| record.case_trait_dispatches.rows().iter().any(|certificate| {
+                certificate.operator == telos_compiler_artifact::semantic::world::CaseTraitOperatorV1::Equal
+            }))
+            .expect("portable Eq certificate owner");
+        let equal_certificate = equality_record
+            .case_trait_dispatches
+            .rows()
+            .iter()
+            .find(|certificate| certificate.operator == telos_compiler_artifact::semantic::world::CaseTraitOperatorV1::Equal)
+            .unwrap();
+        assert!(matches!(
+            &equality_record.expressions[equal_certificate.match_expression as usize].status,
+            telos_compiler_artifact::semantic::world::CallableExpressionStatusV1::DynamicBoundary { .. }
+        ));
         // Compare every key and slot from the native layout with the very same
         // portable construction used by case-certificate validation. The
         // fixture includes an owner bound, duplicate constructor bounds, a
@@ -8859,6 +8959,13 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
             .iter()
             .position(|record| !record.case_trait_dispatches.is_empty())
             .expect("export one case-trait side-table row");
+        let equality_callable_index = world
+            .callable_analyses
+            .iter()
+            .position(|record| record.case_trait_dispatches.rows().iter().any(|certificate| {
+                certificate.operator == telos_compiler_artifact::semantic::world::CaseTraitOperatorV1::Equal
+            }))
+            .expect("export the Eq case-trait certificate");
         let reject = |mutant: SemanticWorldV4| assert!(mutant.validate(&limits).is_err());
         for mutate in [
             Box::new(|certificate: &mut telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1| certificate.expression = u32::MAX)
@@ -8879,6 +8986,169 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
             mutate(&mut mutant.callable_analyses[callable_index].case_trait_dispatches.rows_mut()[0]);
             reject(mutant);
         }
+        let mut wrong_equality_trait = world.clone();
+        wrong_equality_trait.callable_analyses[equality_callable_index].case_trait_dispatches.rows_mut()[0]
+            .trait_declaration
+            .path = vec!["Marker".into()].into_boxed_slice();
+        reject(wrong_equality_trait);
+        let mut wrong_equality_requirement_owner = world.clone();
+        wrong_equality_requirement_owner.callable_analyses[equality_callable_index].case_trait_dispatches.rows_mut()[0]
+            .requirement
+            .owner
+            .path = vec!["Marker".into()].into_boxed_slice();
+        reject(wrong_equality_requirement_owner);
+        let mut wrong_equality_selector = world.clone();
+        wrong_equality_selector.callable_analyses[equality_callable_index].case_trait_dispatches.rows_mut()[0]
+            .requirement
+            .selector = "!=(_)".into();
+        reject(wrong_equality_selector);
+        let mut wrong_equality_result = world.clone();
+        let equality_record = &mut wrong_equality_result.callable_analyses[equality_callable_index];
+        let equality_expression = equality_record.case_trait_dispatches.rows()[0].expression;
+        let expected_bool = match &equality_record.expressions[equality_expression as usize].knowledge {
+            telos_compiler_artifact::semantic::world::TypeKnowledgeV1::Known { ty, .. } => *ty,
+            other => panic!("Eq operation should have a known Bool result, got {other:?}"),
+        };
+        let wrong_result = world
+            .type_graph
+            .types
+            .iter()
+            .enumerate()
+            .find_map(|(index, entry)| match &entry.form {
+                telos_compiler_artifact::semantic::type_store::TypeV1::Nominal { .. }
+                    if telos_compiler_artifact::semantic::type_store::ArtifactTypeId(index as u32) != expected_bool =>
+                {
+                    Some(telos_compiler_artifact::semantic::type_store::ArtifactTypeId(index as u32))
+                }
+                _ => None,
+            })
+            .expect("fixture type graph contains a non-Bool nominal result");
+        let telos_compiler_artifact::semantic::world::TypeKnowledgeV1::Known { ty, .. } =
+            &mut equality_record.expressions[equality_expression as usize].knowledge
+        else {
+            unreachable!("Eq operation was checked as Known above");
+        };
+        *ty = wrong_result;
+        reject(wrong_equality_result);
+
+        let false_clause = "Comparison::Greater(_, _) => false";
+        let false_start = source.find(false_clause).expect("fixture has a ready Bool expression in another arm")
+            + "Comparison::Greater(_, _) => ".len();
+        let false_end = false_start + "false".len();
+        let false_ordinal = world.callable_analyses[equality_callable_index]
+            .expressions
+            .iter()
+            .find(|expression| expression.range.start == false_start as u64 && expression.range.end == false_end as u64)
+            .map(|expression| expression.ordinal)
+            .expect("portable callable row records the other arm's false expression");
+        let false_expression = &world.callable_analyses[equality_callable_index].expressions[false_ordinal as usize];
+        eprintln!(
+            "hostile Eq retarget candidate ordinal={} status={:?} knowledge={:?}",
+            false_ordinal, false_expression.status, false_expression.knowledge,
+        );
+        let mut retargeted_equality = world.clone();
+        let equality_record = &mut retargeted_equality.callable_analyses[equality_callable_index];
+        equality_record.case_trait_dispatches.rows_mut()[0].expression = false_ordinal;
+        eprintln!("hostile Eq retarget validator result: {:?}", retargeted_equality.validate(&limits));
+
+        let mut wrong_equality_argument = world.clone();
+        let equality_certificate = wrong_equality_argument.callable_analyses[equality_callable_index]
+            .case_trait_dispatches
+            .rows()[0]
+            .clone();
+        let wrong_argument = telos_compiler_artifact::semantic::aggregates::DeclaredTypeStateV1::Known {
+            term: telos_compiler_artifact::semantic::aggregates::TypeTermV1::Canonical { ty: expected_bool },
+        };
+        let equality_callable = {
+            let equality_surface = wrong_equality_argument
+                .trait_surfaces
+                .iter_mut()
+                .find(|surface| surface.declaration == equality_certificate.trait_declaration)
+                .expect("portable Eq trait surface");
+            let equality_member = equality_surface
+                .members
+                .iter_mut()
+                .find(|member| member.requirement == equality_certificate.requirement)
+                .expect("canonical Eq requirement member");
+            let parameter = &mut equality_member.signature.parameters[0];
+            parameter.declared_type.state = wrong_argument.clone();
+            let telos_compiler_artifact::semantic::world::ParameterContractV1::Fixed { fact } = &mut parameter.contract else {
+                panic!("Eq requirement parameter has a fixed contract");
+            };
+            *fact = parameter.declared_type.clone();
+            equality_member.callable.clone()
+        };
+        let equality_signature = wrong_equality_argument
+            .callable_signatures
+            .iter_mut()
+            .find(|signature| signature.callable == equality_callable)
+            .expect("canonical Eq callable signature");
+        let parameter = &mut equality_signature.parameters[0];
+        parameter.declared_type.state = wrong_argument.clone();
+        let telos_compiler_artifact::semantic::world::ParameterContractV1::Fixed { fact } = &mut parameter.contract else {
+            panic!("Eq callable parameter has a fixed contract");
+        };
+        *fact = parameter.declared_type.clone();
+        for definition in &mut wrong_equality_argument.callable_definitions {
+            if definition.callable == equality_callable {
+                let parameter = &mut definition.signature.parameters[0];
+                parameter.declared_type.state = wrong_argument.clone();
+                let telos_compiler_artifact::semantic::world::ParameterContractV1::Fixed { fact } = &mut parameter.contract else {
+                    panic!("Eq definition parameter has a fixed contract");
+                };
+                *fact = parameter.declared_type.clone();
+            }
+        }
+        reject(wrong_equality_argument);
+
+        let mut wrong_equality_signature_return = world.clone();
+        let equality_certificate = wrong_equality_signature_return.callable_analyses[equality_callable_index]
+            .case_trait_dispatches
+            .rows()[0]
+            .clone();
+        let equality_expression = equality_certificate.expression;
+        let equality_callable = {
+            let equality_surface = wrong_equality_signature_return
+                .trait_surfaces
+                .iter_mut()
+                .find(|surface| surface.declaration == equality_certificate.trait_declaration)
+                .expect("portable Eq trait surface");
+            let equality_member = equality_surface
+                .members
+                .iter_mut()
+                .find(|member| member.requirement == equality_certificate.requirement)
+                .expect("canonical Eq requirement member");
+            equality_member.signature.declared_return.state =
+                telos_compiler_artifact::semantic::aggregates::DeclaredTypeStateV1::Known {
+                    term: telos_compiler_artifact::semantic::aggregates::TypeTermV1::Canonical { ty: wrong_result },
+                };
+            equality_member.callable.clone()
+        };
+        let equality_signature = wrong_equality_signature_return
+            .callable_signatures
+            .iter_mut()
+            .find(|signature| signature.callable == equality_callable)
+            .expect("canonical Eq callable signature");
+        equality_signature.declared_return.state =
+            telos_compiler_artifact::semantic::aggregates::DeclaredTypeStateV1::Known {
+                term: telos_compiler_artifact::semantic::aggregates::TypeTermV1::Canonical { ty: wrong_result },
+            };
+        for definition in &mut wrong_equality_signature_return.callable_definitions {
+            if definition.callable == equality_callable {
+                definition.signature.declared_return.state =
+                    telos_compiler_artifact::semantic::aggregates::DeclaredTypeStateV1::Known {
+                        term: telos_compiler_artifact::semantic::aggregates::TypeTermV1::Canonical { ty: wrong_result },
+                    };
+            }
+        }
+        let equality_record = &mut wrong_equality_signature_return.callable_analyses[equality_callable_index];
+        let telos_compiler_artifact::semantic::world::TypeKnowledgeV1::Known { ty, .. } =
+            &mut equality_record.expressions[equality_expression as usize].knowledge
+        else {
+            unreachable!("Eq operation was checked as Known above");
+        };
+        *ty = wrong_result;
+        reject(wrong_equality_signature_return);
         let mut duplicate = world.clone();
         let certificate = duplicate.callable_analyses[callable_index].case_trait_dispatches.rows()[0].clone();
         duplicate.callable_analyses[callable_index].case_trait_dispatches.rows_mut().push(certificate);
@@ -8961,6 +9231,46 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
             })
             .expect("source-free import must restore the checked case-local authority");
         let imported_dispatch = imported_operation.case_trait_dispatch.as_deref().unwrap();
+        let imported_equality_operation = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis.expressions.values().find(|expression| {
+                    expression
+                        .case_trait_dispatch
+                        .as_deref()
+                        .is_some_and(|dispatch| dispatch.operator == crate::checker::analysis::CaseTraitOperator::Equal)
+                })
+            })
+            .expect("source-free import restores exact case-local Eq authority");
+        let imported_equality_dispatch = imported_equality_operation.case_trait_dispatch.as_deref().unwrap();
+        let imported_equality_parent = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .find(|expression| expression.id == imported_equality_dispatch.match_expression)
+            .expect("source-free import restores the DynamicBoundary match parent");
+        assert!(
+            matches!(
+                &imported_equality_parent.status,
+                crate::checker::analysis::AnalysisStatus::DynamicBoundary(_)
+            ),
+            "source-free import must preserve the DynamicBoundary parent alongside exact Eq authority"
+        );
+        let imported_not_equal_operation = imported
+            .snapshot
+            .callable_analyses
+            .values()
+            .flat_map(|analysis| analysis.expressions.values())
+            .find(|expression| expression.range == not_equal_range)
+            .expect("source-free import restores the generic != expression");
+        assert!(imported_not_equal_operation.case_trait_dispatch.is_none(), "portable != remains uncertified");
+        assert!(matches!(
+            &imported_not_equal_operation.status,
+            crate::checker::analysis::AnalysisStatus::DynamicBoundary(_)
+        ));
         let imported_case_dispatches = imported
             .snapshot
             .callable_analyses
@@ -8968,8 +9278,22 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
             .flat_map(|analysis| analysis.expressions.values())
             .filter(|expression| expression.case_trait_dispatch.is_some())
             .count();
-        assert_eq!(imported_case_dispatches, 2, "source-free import must restore every certificate");
+        assert_eq!(imported_case_dispatches, 3, "source-free import must restore every certificate");
         assert_eq!(imported_operation.id.local, native_operation.id.local);
+        assert_eq!(imported_equality_operation.id.local, native_equality_operation.id.local);
+        assert_eq!(imported_equality_dispatch.operator, native_equality_dispatch.operator);
+        assert_eq!(imported_equality_dispatch.match_expression.local, native_equality_dispatch.match_expression.local);
+        assert_eq!(imported_equality_dispatch.arm_index, native_equality_dispatch.arm_index);
+        assert_eq!(imported_equality_dispatch.variant, native_equality_dispatch.variant);
+        let native_equality_parameter = snapshot.store.type_parameter(native_equality_dispatch.constructor_parameter);
+        let imported_equality_parameter = imported.snapshot.store.type_parameter(imported_equality_dispatch.constructor_parameter);
+        assert_eq!(imported_equality_parameter.owner, native_equality_parameter.owner);
+        assert_eq!(imported_equality_parameter.index, native_equality_parameter.index);
+        assert_eq!(imported_equality_dispatch.trait_declaration, native_equality_dispatch.trait_declaration);
+        assert_eq!(imported_equality_dispatch.requirement, native_equality_dispatch.requirement);
+        assert_eq!(imported_equality_dispatch.slot, native_equality_dispatch.slot);
+        assert_eq!(imported_equality_dispatch.left_expression.local, native_equality_dispatch.left_expression.local);
+        assert_eq!(imported_equality_dispatch.right_expression.local, native_equality_dispatch.right_expression.local);
         assert_eq!(imported_dispatch.operator, native_dispatch.operator);
         assert_eq!(imported_dispatch.match_expression.local, native_dispatch.match_expression.local);
         assert_eq!(imported_dispatch.arm_index, native_dispatch.arm_index);
@@ -8989,12 +9313,12 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
             .callable_analyses
             .values()
             .find_map(|analysis| analysis.match_resolutions.get(&imported_dispatch.match_expression))
-            .expect("V49 import restores the exact match resolution");
+            .expect("V50 import restores the exact match resolution");
         assert!(native_match.scrutinee_expression.is_some(), "checked match retains its exact scrutinee expression");
         assert_eq!(
             imported_match.scrutinee_expression.map(|expression| expression.local),
             native_match.scrutinee_expression.map(|expression| expression.local),
-            "V49 source-free import preserves the callable-local scrutinee identity"
+            "V50 source-free import preserves the callable-local scrutinee identity"
         );
         let native_parameter = snapshot.store.type_parameter(native_dispatch.constructor_parameter);
         let imported_parameter = imported.snapshot.store.type_parameter(imported_dispatch.constructor_parameter);

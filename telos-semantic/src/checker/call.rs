@@ -19,6 +19,7 @@ use crate::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, Unkn
 use crate::types::id::{KindId, RecordRowId, ScopedTypeId, StaticDomainId, TypeId, TypeLambdaId, TypeParameterId};
 use crate::types::instantiation::TypeMaterializationError;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterOwner, TypeTerm};
+use crate::types::rigid::LocalType;
 use crate::types::row::{RecordRowFormationError, RecordRowTail, SurfaceRouteArm};
 use crate::types::store::{StaticArgument, StaticDomainData, TypeData, TypeStore};
 use telos_ast::ast::{ExpansionMode, Expr, PackItem, PackLabel, RestMode};
@@ -2001,7 +2002,9 @@ fn opened_nominal_argument_result(
         return None;
     }
 
-    let TypeData::Parameter(binder) = ctx.store.get(signature.return_type.ty()?) else { return None };
+    let TypeData::Parameter(binder) = ctx.store.get(signature.return_type.ty()?) else {
+        return None;
+    };
     if !signature.generics.as_ref()?.parameters.contains(binder) {
         return None;
     }
@@ -2016,22 +2019,40 @@ fn opened_nominal_argument_result(
             continue;
         }
         let Some(formal_ty) = formal_parameter.ty.ty() else { continue };
-        let TypeData::Applied { origin: formal_origin, arguments: formal_arguments } = ctx.store.get(formal_ty) else { continue };
+        let TypeData::Applied {
+            origin: formal_origin,
+            arguments: formal_arguments,
+        } = ctx.store.get(formal_ty)
+        else {
+            continue;
+        };
         let [formal] = formal_arguments.as_ref() else { continue };
         if !matches!(formal.as_type_id(), Some(formal) if matches!(ctx.store.get(formal), TypeData::Parameter(parameter) if parameter == binder)) {
             continue;
         }
 
-        let TypeData::Nominal { declaration } = ctx.store.get(*formal_origin) else { continue };
-        let [coordinate] = ctx.declarations.generic_signature(declaration)?.parameters.as_ref() else { continue };
+        let TypeData::Nominal { declaration } = ctx.store.get(*formal_origin) else {
+            continue;
+        };
+        let [coordinate] = ctx.declarations.generic_signature(declaration)?.parameters.as_ref() else {
+            continue;
+        };
         if ctx.store.type_parameter(*coordinate).variance != crate::types::variance::Variance::Invariant {
             continue;
         }
 
         for (actual, local_type) in local_types {
-            let LocalType::Applied { origin: local_origin, arguments: local_arguments } = local_type else { continue };
+            let LocalType::Applied {
+                origin: local_origin,
+                arguments: local_arguments,
+            } = local_type
+            else {
+                continue;
+            };
             let [LocalType::Rigid(rigid)] = local_arguments.as_ref() else { continue };
-            let TypeData::Applied { origin: actual_origin, .. } = ctx.store.get(*actual) else { continue };
+            let TypeData::Applied { origin: actual_origin, .. } = ctx.store.get(*actual) else {
+                continue;
+            };
             if actual_origin != formal_origin || local_origin.as_ref() != &LocalType::Canonical(*formal_origin) {
                 continue;
             }
@@ -2044,6 +2065,255 @@ fn opened_nominal_argument_result(
     }
 
     opened.map(LocalType::Rigid)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CheckedCaseCallCarrierShape {
+    Direct,
+    AppliedInvariantNominal { origin: TypeId },
+}
+
+/// Publishes only a transfer whose actual argument/formal relation proves that
+/// the call returns the active case's exact opened rigid. The opened-nominal
+/// result helper is used only as a consistency check after the exact argument
+/// has been selected; it never establishes the case relation by itself.
+fn checked_case_call_transfer(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    arguments: &[ApplicationArgument<'_>],
+    result_knowledge: &TypeKnowledge,
+    result_status: &AnalysisStatus,
+    causal_invalidity: CausalInvalidity,
+    result_local_type: Option<&LocalType>,
+    local_types: &[(TypeId, LocalType)],
+) -> Option<(crate::checker::analysis::CheckedCaseCallTransfer, LocalType)> {
+    use crate::checker::analysis::CheckedCaseCallTransfer;
+    use crate::types::store::{StaticArgument, TypeData};
+
+    let call_expression = ctx.current_expression_id()?;
+    let facts = ctx.take_checked_case_call_arguments(call_expression)?;
+    if !result_status.is_ready()
+        || causal_invalidity != CausalInvalidity::Clean
+        || target.authority != CallTargetAuthority::ExactDispatch
+        || target.access_denied
+        || target.data_constructor_shape.is_some()
+        || target.signature.route.is_some()
+        || target.signature.phantom_generic_arity != 0
+        || arguments.is_empty()
+        || arguments
+            .iter()
+            .any(|argument| matches!(argument, ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. }))
+        || target
+            .signature
+            .parameters
+            .iter()
+            .any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
+    {
+        return None;
+    }
+
+    let callable = target.callable.as_ref()?;
+    let generics = target.signature.generics.as_ref()?;
+    if target.signature.return_type.ty().is_none() || generics.parameters.is_empty() || target.signature.parameters.is_empty() {
+        return None;
+    }
+
+    let TypeData::Parameter(binder) = ctx.store.get(target.signature.return_type.ty()?) else {
+        return None;
+    };
+    if !generics.parameters.contains(binder)
+        || generics.parameters.iter().filter(|parameter| **parameter == *binder).count() != 1
+        || ctx.store.type_parameter(*binder).kind != crate::types::id::KindId::TYPE
+        || !matches!(&ctx.store.type_parameter(*binder).owner, TypeParameterOwner::Callable(owner) if owner == callable)
+    {
+        return None;
+    }
+
+    let specialization = ctx.peek_call_specialization(call_expression)?;
+    if specialization.callable != *callable {
+        return None;
+    }
+    let mut specialization_bindings = specialization.bindings.iter().filter(|(parameter, _)| *parameter == *binder);
+    let (_, specialization_argument) = specialization_bindings.next()?;
+    if specialization_bindings.next().is_some() {
+        return None;
+    }
+    let StaticArgument::Term(specialized_type) = specialization_argument else {
+        return None;
+    };
+    if ctx.store.kind_of(*specialized_type) != crate::types::id::KindId::TYPE || !ctx.store.is_proper_type(*specialized_type) {
+        return None;
+    }
+
+    let mut carrier_formal = None;
+    for (formal_index, formal) in target.signature.parameters.iter().enumerate() {
+        let formal_type = formal.ty.ty()?;
+        let shape = match ctx.store.get(formal_type) {
+            TypeData::Parameter(parameter) if parameter == binder => Some(CheckedCaseCallCarrierShape::Direct),
+            TypeData::Applied {
+                origin,
+                arguments: applied_arguments,
+            } => {
+                let [StaticArgument::Term(argument_type)] = applied_arguments.as_ref() else {
+                    if ctx.store.contains_type_parameter(formal_type, *binder) {
+                        return None;
+                    }
+                    continue;
+                };
+                if !matches!(ctx.store.get(*argument_type), TypeData::Parameter(parameter) if parameter == binder) {
+                    if ctx.store.contains_type_parameter(formal_type, *binder) {
+                        return None;
+                    }
+                    continue;
+                }
+                let TypeData::Nominal { declaration } = ctx.store.get(*origin) else {
+                    return None;
+                };
+                let nominal_generics = ctx.declaration_generic_signature(declaration)?;
+                let [nominal_parameter] = nominal_generics.parameters.as_ref() else {
+                    return None;
+                };
+                if ctx.store.type_parameter(*nominal_parameter).kind != crate::types::id::KindId::TYPE
+                    || ctx.store.type_parameter(*nominal_parameter).variance != crate::types::variance::Variance::Invariant
+                {
+                    return None;
+                }
+                Some(CheckedCaseCallCarrierShape::AppliedInvariantNominal { origin: *origin })
+            }
+            _ => {
+                if ctx.store.contains_type_parameter(formal_type, *binder) {
+                    return None;
+                }
+                None
+            }
+        };
+        if let Some(shape) = shape {
+            if carrier_formal.replace((formal_index, shape)).is_some() {
+                return None;
+            }
+        }
+    }
+    let (carrier_formal_index, carrier_shape) = carrier_formal?;
+
+    let plan = bind_static_arguments(arguments, &target.signature.parameters).ok()?;
+    if plan.bindings.len() != arguments.len() || facts.len() != arguments.len() {
+        return None;
+    }
+    let mut argument_bindings = Vec::with_capacity(facts.len());
+    let mut seen_expressions = std::collections::BTreeSet::new();
+    for (argument_index, (binding, fact)) in plan.bindings.iter().zip(&facts).enumerate() {
+        if binding.argument_index != argument_index
+            || binding.parameter_index >= target.signature.parameters.len()
+            || fact.binding.argument_index != argument_index
+            || fact.binding.formal_index != binding.parameter_index
+            || fact.binding.argument_expression.owner != call_expression.owner
+            || !seen_expressions.insert(fact.binding.argument_expression)
+            || !fact.status.is_ready()
+            || fact.causal_invalidity != CausalInvalidity::Clean
+        {
+            return None;
+        }
+        argument_bindings.push(fact.binding);
+    }
+    let carrier_facts = facts
+        .iter()
+        .filter(|fact| fact.binding.formal_index == carrier_formal_index)
+        .collect::<Vec<_>>();
+    let [carrier_fact] = carrier_facts.as_slice() else {
+        return None;
+    };
+    if carrier_fact.binding_read.is_none() {
+        return None;
+    }
+
+    let actual_type = carrier_fact.knowledge.ty()?;
+    let case_witness = ctx.active_case_witness.as_ref()?;
+    if !case_witness.checking_case_trait_operand {
+        return None;
+    }
+    let (match_expression, arm_index, case) = case_witness.transfer_subject(ctx.closure_capture_depth())?;
+    if match_expression.owner != call_expression.owner {
+        return None;
+    }
+    let rigid = match (carrier_shape, carrier_fact.local_type.as_ref()) {
+        (CheckedCaseCallCarrierShape::Direct, Some(LocalType::Rigid(rigid))) => *rigid,
+        (
+            CheckedCaseCallCarrierShape::AppliedInvariantNominal { origin },
+            Some(LocalType::Applied {
+                origin: local_origin,
+                arguments: local_arguments,
+            }),
+        ) if local_origin.as_ref() == &LocalType::Canonical(origin) => {
+            let [LocalType::Rigid(rigid)] = local_arguments.as_ref() else {
+                return None;
+            };
+            *rigid
+        }
+        _ => return None,
+    };
+
+    let (constructor_parameter, case_rigid) = case
+        .local_rigids
+        .iter()
+        .find(|(_, case_rigid)| **case_rigid == rigid)
+        .map(|(parameter, rigid)| (*parameter, *rigid))?;
+    if case_rigid != rigid || ctx.store.type_parameter(constructor_parameter).kind != crate::types::id::KindId::TYPE {
+        return None;
+    }
+
+    match (carrier_shape, ctx.store.get(actual_type), carrier_fact.local_type.as_ref()) {
+        (CheckedCaseCallCarrierShape::Direct, TypeData::Parameter(actual_parameter), Some(LocalType::Rigid(actual_rigid))) => {
+            if *actual_parameter != constructor_parameter || *actual_rigid != rigid || actual_type != *specialized_type {
+                return None;
+            }
+        }
+        (
+            CheckedCaseCallCarrierShape::AppliedInvariantNominal { origin },
+            TypeData::Applied {
+                origin: actual_origin,
+                arguments: actual_arguments,
+            },
+            Some(LocalType::Applied {
+                arguments: local_arguments, ..
+            }),
+        ) if *actual_origin == origin => {
+            let [StaticArgument::Term(actual_argument)] = actual_arguments.as_ref() else {
+                return None;
+            };
+            let TypeData::Parameter(actual_parameter) = ctx.store.get(*actual_argument) else {
+                return None;
+            };
+            let [LocalType::Rigid(actual_rigid)] = local_arguments.as_ref() else {
+                return None;
+            };
+            if *actual_parameter != constructor_parameter || *actual_rigid != rigid || *actual_argument != *specialized_type {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+
+    let expected_result_local_type = LocalType::Rigid(rigid);
+    let inferred_result_local_type = opened_nominal_argument_result(ctx, &target.signature, arguments, local_types)
+        .or_else(|| local_type_from_arguments(ctx, result_knowledge.ty(), local_types));
+    if result_knowledge.ty() != Some(*specialized_type)
+        || inferred_result_local_type.as_ref() != Some(&expected_result_local_type)
+        || result_local_type != Some(&expected_result_local_type)
+    {
+        return None;
+    }
+
+    let transfer = CheckedCaseCallTransfer {
+        target: callable.clone(),
+        binder: *binder,
+        match_expression,
+        arm_index,
+        variant: case.variant.clone(),
+        constructor_parameter,
+        argument_bindings: argument_bindings.into_boxed_slice(),
+        carrier: carrier_fact.binding,
+    };
+    Some((transfer, expected_result_local_type))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2222,6 +2492,13 @@ fn apply_generic_callable_in_context(
         ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint));
         return TypeKnowledge::Unknown(UnknownReason::InferenceBlocked);
     };
+    let capture_case_call_arguments = target.authority == CallTargetAuthority::ExactDispatch
+        && target.callable.is_some()
+        && target.data_constructor_shape.is_none()
+        && ctx.active_case_witness.as_ref().is_some_and(|case| {
+            case.checking_case_trait_operand && case.transfer_subject(ctx.closure_capture_depth()).is_some()
+        });
+    let mut checked_case_call_argument_facts = Vec::new();
     let return_term = signature.return_type.ty().map(|return_type| {
         row_session.as_ref().map_or_else(
             || session_handle.borrow().type_id_to_inference(return_type, &var_map, ctx.store),
@@ -2606,6 +2883,22 @@ fn apply_generic_callable_in_context(
         let argument_typed =
             analyze_application_argument_owned(ctx, argument, &argument_expected, Some(publication_owner), row_constraint_owned_by_application);
         record_generic_argument_capture(ctx, &argument_typed);
+        if capture_case_call_arguments
+            && let Some(argument_expression) = argument_typed.expression_id
+        {
+            checked_case_call_argument_facts.push(super::context::CheckedCaseCallArgumentFact {
+                binding: crate::checker::analysis::CheckedCaseCallArgumentBinding {
+                    argument_expression,
+                    argument_index,
+                    formal_index: parameter_index,
+                },
+                knowledge: argument_typed.knowledge.clone(),
+                local_type: argument_typed.local_type.clone(),
+                status: argument_typed.status.clone(),
+                causal_invalidity: argument_typed.causal_invalidity,
+                binding_read: argument_typed.binding_read,
+            });
+        }
         let explanation = argument_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id));
         let origin = argument_typed
             .expression_id
@@ -3526,7 +3819,7 @@ fn apply_generic_callable_in_context(
         );
     }
 
-    match &outcome {
+    let result = match &outcome {
         crate::checker::inference::InferenceOutcome::Solved(_) if row_pending_ancestor => TypeKnowledge::Unknown(UnknownReason::InferenceBlocked),
         crate::checker::inference::InferenceOutcome::Solved(solution) => publish_generic_return_with_rows(
             ctx,
@@ -3555,7 +3848,11 @@ fn apply_generic_callable_in_context(
                 incomplete_generic_return(&session_handle.borrow(), return_term.as_ref(), &outcome, fixed_return)
             }
         }
+    };
+    if capture_case_call_arguments && checked_case_call_argument_facts.len() == args.len() {
+        ctx.stage_checked_case_call_arguments(call_id, checked_case_call_argument_facts);
     }
+    result
 }
 
 /// Whether any argument is a block literal with an unannotated parameter.
@@ -5405,6 +5702,9 @@ pub(crate) fn apply_resolved_callable(
     expected: &ExpectedType,
     call_range: SourceRange,
 ) -> CallCheckResult {
+    if let Some(expression) = ctx.current_expression_id() {
+        ctx.begin_checked_case_call_argument_capture(expression);
+    }
     let mut result = apply_resolved_callable_unnormalized(ctx, target, premise, arguments, expected, call_range);
     if std::env::var_os("TELOS_DEBUG_TY").is_some() && target.signature.selector.encode().starts_with('*') {
         eprintln!(
@@ -5435,7 +5735,62 @@ pub(crate) fn apply_resolved_callable(
             result.knowledge = result.knowledge.map_type(|_| normalized);
         }
     }
+    if let Some(expression) = ctx.current_expression_id()
+        && ctx.peek_checked_case_call_transfer(expression).is_some()
+        && !checked_case_call_result_remains_exact(ctx, expression, &result)
+    {
+        ctx.discard_checked_case_call_transfer(expression);
+        result.local_type = None;
+    }
     result
+}
+
+fn checked_case_call_result_remains_exact(ctx: &CheckingContext<'_>, expression: crate::identity::ExpressionId, result: &CallCheckResult) -> bool {
+    use crate::types::rigid::LocalType;
+    use crate::types::store::StaticArgument;
+
+    if !result.status.is_ready() || result.causal_invalidity != CausalInvalidity::Clean {
+        return false;
+    }
+    let Some(transfer) = ctx.peek_checked_case_call_transfer(expression) else {
+        return false;
+    };
+    if result.callable.as_ref() != Some(&transfer.target) {
+        return false;
+    }
+    let Some(specialization) = ctx.peek_call_specialization(expression) else {
+        return false;
+    };
+    if specialization.callable != transfer.target {
+        return false;
+    }
+    let Some(StaticArgument::Term(specialized_type)) = specialization
+        .bindings
+        .iter()
+        .find_map(|(parameter, argument)| (*parameter == transfer.binder).then_some(argument))
+    else {
+        return false;
+    };
+    if result.knowledge.ty() != Some(*specialized_type) {
+        return false;
+    }
+    let Some(LocalType::Rigid(result_rigid)) = result.local_type.as_ref() else {
+        return false;
+    };
+    let Some(case_witness) = ctx.active_case_witness.as_ref() else {
+        return false;
+    };
+    if !case_witness.checking_case_trait_operand {
+        return false;
+    }
+    let Some((match_expression, arm_index, case)) = case_witness.transfer_subject(ctx.closure_capture_depth()) else {
+        return false;
+    };
+    match_expression == transfer.match_expression
+        && match_expression.owner == expression.owner
+        && arm_index == transfer.arm_index
+        && case.variant == transfer.variant
+        && case.rigid_for(transfer.constructor_parameter) == Some(*result_rigid)
 }
 
 /// Reports whether `ty` is, or structurally contains, an associated projection
@@ -5991,19 +6346,42 @@ fn apply_resolved_callable_unnormalized_inner(
             TypeKnowledge::Dynamic(reason) => AnalysisStatus::DynamicBoundary(reason.clone()),
             _ => AnalysisStatus::Ready,
         });
-    let local_type = if ctx.active_case_witness.as_ref().is_some_and(|case| case.checking_ordering_operand)
-        && !ctx.explicit_method_type_arguments.contains_key(&call_range)
-        && status.is_ready()
-        && causal_invalidity == CausalInvalidity::Clean
-        && knowledge.ty().is_some()
-    {
-        opened_nominal_argument_result(ctx, &target.signature, arguments, &local_types)
-    } else {
-        None
-    }
-    .or_else(|| local_type_from_arguments(ctx, knowledge.ty(), &local_types));
     let mut status = status;
     ctx.finish_call_sequence_publication(&mut status, causal_invalidity);
+    let checking_case_trait_operand = ctx
+        .active_case_witness
+        .as_ref()
+        .is_some_and(|case| case.checking_case_trait_operand);
+    let local_type = if checking_case_trait_operand && has_gens {
+        let inferred_local_type = if status.is_ready() && causal_invalidity == CausalInvalidity::Clean && knowledge.ty().is_some() {
+            opened_nominal_argument_result(ctx, &target.signature, arguments, &local_types)
+                .or_else(|| local_type_from_arguments(ctx, knowledge.ty(), &local_types))
+        } else {
+            None
+        };
+        let call_transfer = checked_case_call_transfer(
+            ctx,
+            target,
+            arguments,
+            &knowledge,
+            &status,
+            causal_invalidity,
+            inferred_local_type.as_ref(),
+            &local_types,
+        );
+        if let (Some(expression), Some((transfer, local_type))) = (ctx.current_expression_id(), call_transfer) {
+            ctx.publish_checked_case_call_transfer(expression, transfer);
+            Some(local_type)
+        } else {
+            None
+        }
+    } else if checking_case_trait_operand {
+        // Only a checked generic call transfer can carry a case rigid out of
+        // a call. Do not infer it from argument coincidences for other calls.
+        None
+    } else {
+        local_type_from_arguments(ctx, knowledge.ty(), &local_types)
+    };
     let proven_contract = proven_send_contract_for_target(ctx, target, &knowledge);
     ctx.stage_proven_call(proven_contract);
     let result = CallCheckResult {
@@ -6613,7 +6991,13 @@ pub(crate) fn apply_union_resolved_call(
         }
         ctx.finish_inference_context(owner.0);
     }
-    let local_type = local_type_from_arguments(ctx, knowledge.ty(), &local_types);
+    let local_type = if ctx.active_case_witness.as_ref().is_some_and(|witness| witness.checking_case_trait_operand) {
+        // A union dispatch has no single checked callable transfer. Do not
+        // reconstruct a case rigid from an arbitrary matching argument.
+        None
+    } else {
+        local_type_from_arguments(ctx, knowledge.ty(), &local_types)
+    };
     if all_found {
         let mut arm_packs = Vec::new();
         let mut all_have_packs = true;
@@ -6768,7 +7152,11 @@ pub(crate) fn analyze_unresolved_application(
             }
             _ => AnalysisStatus::Ready,
         });
-    let local_type = local_type_from_arguments(ctx, knowledge.ty(), &local_types);
+    let local_type = if ctx.active_case_witness.as_ref().is_some_and(|witness| witness.checking_case_trait_operand) {
+        None
+    } else {
+        local_type_from_arguments(ctx, knowledge.ty(), &local_types)
+    };
     let result = CallCheckResult {
         knowledge,
         status,

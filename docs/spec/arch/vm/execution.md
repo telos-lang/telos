@@ -22,9 +22,12 @@ CallFrame contains a closure handle, receiver context, instruction index,
 stack offset, caller source span and VM-global generation. It also retains
 an optional block home-frame token, foreign receiver guard, runtime type
 and conformance environment IDs, optional existential result evidence,
-and a checked-return boundary. The stack window begins at the receiver
-and arguments. The generation participates in non-local return authority;
-a reused frame slot cannot by itself establish a valid home frame.
+and separate checked-return and callee-result-integrity boundaries. Both
+boundaries retain the caller module used for reflected membership checks, so
+`heap/trace.rs` traces those module handles for live and parked frames. The
+stack window begins at the receiver and arguments. The generation participates
+in non-local return authority; a reused frame slot cannot by itself establish
+a valid home frame.
 
 The dispatch loop uses run_until and run_until_inner to drive execution
 relative to a frame boundary. It closes open upvalues when unwinding the

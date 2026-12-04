@@ -852,6 +852,7 @@ fn valid_static_callable_match_world() -> SemanticWorldV4 {
     current.callable_analyses[0].expressions = vec![expression_row(0)];
     current.callable_analyses[0].match_resolutions = vec![CallableMatchResolutionV1 {
         expression: 0,
+        scrutinee_expression: telos_compiler_artifact::semantic::world::CallableMatchScrutineeExpressionV1(None),
         scrutinee: unknown.clone(),
         initial_space: tuple_space.clone(),
         arms: vec![CallableMatchArmV1 {

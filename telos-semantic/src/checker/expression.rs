@@ -6799,12 +6799,21 @@ pub(crate) struct ActiveCaseWitness {
     arm_index: u32,
     case: crate::types::CaseInstantiation,
     closure_depth: usize,
-    pub(crate) checking_ordering_operand: bool,
+    pub(crate) checking_case_trait_operand: bool,
 }
 
-/// Order comparisons on the same opened subject can use one unambiguous
+impl ActiveCaseWitness {
+    pub(crate) fn transfer_subject(
+        &self,
+        closure_depth: usize,
+    ) -> Option<(crate::identity::ExpressionId, u32, &crate::types::CaseInstantiation)> {
+        (self.closure_depth == closure_depth).then_some((self.match_expression, self.arm_index, &self.case))
+    }
+}
+
+/// A case-local operator on the same opened subject can use one unambiguous
 /// constructor-owned requirement with a closed return contract.
-fn case_ordering_requirement(
+fn case_trait_requirement(
     ctx: &mut CheckingContext<'_>,
     left: &TypedExpression,
     right: &TypedExpression,
@@ -6814,13 +6823,17 @@ fn case_ordering_requirement(
     use crate::types::parameter::TypeTerm;
     use crate::types::rigid::{LocalConstraint, LocalType};
     use crate::types::store::TypeData;
-    if !is_case_ordering_operator(op)
+    if !is_case_trait_operator(op)
+        || !left.status.is_ready()
+        || !right.status.is_ready()
         || left.causal_invalidity != CausalInvalidity::Clean
         || right.causal_invalidity != CausalInvalidity::Clean
     {
         return None;
     }
-    let Some(LocalType::Rigid(rigid)) = left.local_type.as_ref() else { return None };
+    let Some(LocalType::Rigid(rigid)) = left.local_type.as_ref() else {
+        return None;
+    };
     if right.local_type.as_ref() != Some(&LocalType::Rigid(*rigid)) {
         return None;
     }
@@ -6828,21 +6841,44 @@ fn case_ordering_requirement(
     debug_assert!(right.expression_id.is_some(), "checked binary right operand has an expression identity");
     let left_expression = left.expression_id?;
     let right_expression = right.expression_id?;
+    if left_expression == right_expression {
+        return None;
+    }
     let result_type = match op {
         BinaryOp::Compare => ctx.core_type(&ctx.core_ids.ordering.clone())?,
-        BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual => {
+        BinaryOp::Equal | BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual => {
             ctx.core_type(&ctx.core_ids.bool_.clone())?
         }
         _ => return None,
+    };
+    let canonical_eq = matches!(op, BinaryOp::Equal).then(|| DeclarationId::new(crate::core_surface::identity::universe_module(&["traits"]), "Eq".into()));
+    let any_type = if canonical_eq.is_some() {
+        Some(ctx.core_type(&ctx.core_ids.any.clone())?)
+    } else {
+        None
     };
     let active = ctx.active_case_witness.as_ref()?;
     if active.closure_depth != ctx.closure_capture_depth() {
         return None;
     }
     let (&parameter, _) = active.case.local_rigids.iter().find(|(_, opened)| *opened == rigid)?;
+    // Local result facts can flow through callable values for inference, but
+    // that does not change the callable's own canonical value type. Require
+    // both operands to be the exact case parameter before using κ as operator
+    // authority.
+    let left_type = left.knowledge.ty()?;
+    let right_type = right.knowledge.ty()?;
+    if !matches!(ctx.store.get(left_type), TypeData::Parameter(candidate) if *candidate == parameter)
+        || !matches!(ctx.store.get(right_type), TypeData::Parameter(candidate) if *candidate == parameter)
+    {
+        return None;
+    }
     let variant = &active.case.variant;
     let generics = ctx.variant_info(variant)?.constructor.as_ref()?.generic_signature.as_ref()?;
-    let owner_constraints = ctx.declarations.generic_signature(&variant.owner).map_or(&[][..], |signature| &signature.constraints);
+    let owner_constraints = ctx
+        .declarations
+        .generic_signature(&variant.owner)
+        .map_or(&[][..], |signature| &signature.constraints);
     let constraints = owner_constraints.iter().chain(generics.constraints.iter()).cloned().collect::<Vec<_>>();
     let surfaces = ctx.conformance_semantics.map(|view| view.trait_surfaces).or(ctx.trait_surface_table)?;
     for constraint in &constraints {
@@ -6858,6 +6894,7 @@ fn case_ordering_requirement(
         let requirement = &key.requirement;
         if requirement.selector != selector || requirement.side != DispatchSide::Instance
             || requirement.owner != trait_ref.declaration || !trait_ref.arguments.is_empty()
+            || canonical_eq.as_ref().is_some_and(|eq| &trait_ref.declaration != eq)
             || !matches!(&key.conformance.subject,
                 TypeTerm::Canonical(ty) if matches!(ctx.store.get(*ty), TypeData::Parameter(id) if *id == parameter))
             || !ctx.active_local_constraints.iter().any(|fact| matches!(fact,
@@ -6872,12 +6909,16 @@ fn case_ordering_requirement(
         }
         let signature = &member.signature;
         let [argument] = signature.parameters.as_ref() else { continue };
-        let same_subject = match argument.declared_type.known_term() {
-            Some(TypeTerm::Canonical(ty)) => matches!(ctx.store.get(*ty), TypeData::SelfType(term) if term.owner == requirement.owner),
-            Some(TypeTerm::SelfType(term)) => term.owner == requirement.owner,
-            _ => false,
+        let valid_argument = if let Some(any_type) = any_type {
+            argument.declared_type.canonical_type() == Some(any_type)
+        } else {
+            match argument.declared_type.known_term() {
+                Some(TypeTerm::Canonical(ty)) => matches!(ctx.store.get(*ty), TypeData::SelfType(term) if term.owner == requirement.owner),
+                Some(TypeTerm::SelfType(term)) => term.owner == requirement.owner,
+                _ => false,
+            }
         };
-        if signature.generics.is_some() || !same_subject || signature.declared_return.canonical_type() != Some(result_type) {
+        if signature.generics.is_some() || !valid_argument || signature.declared_return.canonical_type() != Some(result_type) {
             continue;
         }
         if selected.is_some() {
@@ -6890,6 +6931,7 @@ fn case_ordering_requirement(
                 BinaryOp::GreaterThan => super::analysis::CaseTraitOperator::GreaterThan,
                 BinaryOp::GreaterThanOrEqual => super::analysis::CaseTraitOperator::GreaterThanOrEqual,
                 BinaryOp::Compare => super::analysis::CaseTraitOperator::Compare,
+                BinaryOp::Equal => super::analysis::CaseTraitOperator::Equal,
                 _ => return None,
             },
             match_expression: active.match_expression,
@@ -7319,7 +7361,20 @@ fn select_binary_operation(
             typed
         }
         ResolvedDispatchResult::Missing { .. } => {
-            analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into()
+            if generic_parameter_not_equal_boundary(ctx, left_typed, right_typed, op)
+                && let Some(typed) =
+                    apply_generic_parameter_not_equal_dynamic_send(ctx, right_typed, &premise, &arguments, &selector, expected, range)
+            {
+                // != remains an ordinary selector send. An opened generic
+                // parameter has no static dispatch owner, but its runtime
+                // value uses the universal Any.!=(_) -> Bool contract.
+                // Consume the argument through that contract, then retain the
+                // runtime boundary without deriving anything from Eq or
+                // attaching a case-trait certificate.
+                typed
+            } else {
+                analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into()
+            }
         }
         ResolvedDispatchResult::Ambiguous(_) => {
             analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchAmbiguous(range)).into()
@@ -7336,6 +7391,123 @@ fn select_binary_operation(
         .into(),
     };
     (typed, selection)
+}
+
+/// Classifies only a same-parameter generic != miss as the universal Any
+/// runtime send. Other missing selectors, including bottom-typed receivers,
+/// keep their ordinary missing-dispatch result.
+fn generic_parameter_not_equal_boundary(ctx: &CheckingContext<'_>, left: &TypedExpression, right: &TypedExpression, op: &BinaryOp) -> bool {
+    if !matches!(op, BinaryOp::NotEqual)
+        || !matches!(left.dispatch_lookup, crate::dispatch::DispatchLookup::Normal)
+        || !left.status.is_ready()
+        || !right.status.is_ready()
+        || left.causal_invalidity != CausalInvalidity::Clean
+        || right.causal_invalidity != CausalInvalidity::Clean
+    {
+        return false;
+    }
+    let Some(parameter_type) = left.knowledge.ty() else {
+        return false;
+    };
+    right.knowledge.ty() == Some(parameter_type) && matches!(ctx.store.get(parameter_type), TypeData::Parameter(_))
+}
+
+/// Applies the ordinary `Any.!=(_) -> Bool` contract to a same-parameter
+/// generic miss. The right operand must pass through the canonical Any
+/// parameter expectation so active case-local type constraints can justify
+/// widening an opened rigid. Only the result's knowledge is dynamic; this
+/// remains an ordinary selector send and carries no Eq case authority.
+fn apply_generic_parameter_not_equal_dynamic_send(
+    ctx: &mut CheckingContext<'_>,
+    right: &TypedExpression,
+    premise: &CallPremise,
+    arguments: &[ApplicationArgument<'_>],
+    selector: &Selector,
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> Option<TypedExpression> {
+    let any_declaration = ctx.core_ids.any.clone();
+    let bool_declaration = ctx.core_ids.bool_.clone();
+    let any_ty = ctx.store.nominal_type(any_declaration.clone());
+    let bool_ty = ctx.store.nominal_type(bool_declaration);
+    let ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target(any_ty, selector, crate::dispatch::DispatchLookup::Normal) else {
+        return None;
+    };
+    let [parameter] = resolved.signature.parameters.as_slice() else {
+        return None;
+    };
+    if resolved.access_denied
+        || resolved.abstract_contract
+        || resolved.callable.try_declaration_owner() != Some(&any_declaration)
+        || resolved.callable.side != DispatchSide::Instance
+        || resolved.callable.selector != *selector
+        || resolved.signature.selector != *selector
+        || resolved.signature.generics.is_some()
+        || resolved.signature.phantom_generic_arity != 0
+        || resolved.signature.route.is_some()
+        || parameter.external_label.is_some()
+        || parameter.rest != telos_ast::ast::RestMode::None
+        || parameter.ty.ty() != Some(any_ty)
+        || resolved.signature.return_type.ty() != Some(bool_ty)
+    {
+        return None;
+    }
+
+    ctx.record_selected_dispatch(&resolved);
+    let target = CallableApplicationTarget::from_dispatch(resolved);
+    let call_result = if case_local_not_equal_operand(ctx, right) {
+        let [ApplicationArgument::PreAnalyzed { label, range: argument_range, .. }] = arguments else {
+            return None;
+        };
+        let mut rhs = right.clone();
+        // The canonical Any parameter contract erases this exact case-local
+        // witness for the call. Keep its canonical type knowledge so the
+        // ordinary Any argument relation still runs; dropping only the
+        // query-local rigid skips the unrelated result-escape check.
+        rhs.local_type = None;
+        let checked_arguments = [ApplicationArgument::PreAnalyzed {
+            label: *label,
+            typed: &rhs,
+            range: *argument_range,
+        }];
+        apply_resolved_callable(ctx, &target, premise, &checked_arguments, expected, range)
+    } else {
+        apply_resolved_callable(ctx, &target, premise, arguments, expected, range)
+    };
+    let mut typed: TypedExpression = call_result.into();
+    if matches!(typed.status, AnalysisStatus::Ready | AnalysisStatus::DynamicBoundary(_))
+        && typed.causal_invalidity == CausalInvalidity::Clean
+    {
+        let reason = DynamicReason::RuntimeReflection;
+        typed.knowledge = TypeKnowledge::Dynamic(reason.clone());
+        typed.status = AnalysisStatus::DynamicBoundary(reason);
+        typed.provenance = Default::default();
+        typed.local_type = None;
+        typed.debug_assert_coherent();
+    }
+    Some(typed)
+}
+
+/// The RHS may erase only a rigid opened for the current case arm and at the
+/// same closure depth. Other local rigids retain the normal escape check.
+fn case_local_not_equal_operand(ctx: &CheckingContext<'_>, operand: &TypedExpression) -> bool {
+    let closure_depth = ctx.closure_capture_depth();
+    let Some(active) = ctx.active_case_witness.as_ref() else {
+        return false;
+    };
+    if active.closure_depth != closure_depth {
+        return false;
+    }
+    let Some(ty) = operand.knowledge.ty() else {
+        return false;
+    };
+    let TypeData::Parameter(parameter) = ctx.store.get(ty) else {
+        return false;
+    };
+    let Some(rigid) = active.case.rigid_for(*parameter) else {
+        return false;
+    };
+    matches!(operand.local_type.as_ref(), Some(crate::types::rigid::LocalType::Rigid(opened)) if *opened == rigid)
 }
 
 /// The exact canonical TypeForm union preserves upper bounds, but never
@@ -7463,10 +7635,15 @@ fn synthesize_binding_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binary
     )
 }
 
-fn is_case_ordering_operator(op: &BinaryOp) -> bool {
+fn is_case_trait_operator(op: &BinaryOp) -> bool {
     matches!(
         op,
-        BinaryOp::Compare | BinaryOp::LessThan | BinaryOp::LessThanOrEqual | BinaryOp::GreaterThan | BinaryOp::GreaterThanOrEqual
+        BinaryOp::Equal
+            | BinaryOp::Compare
+            | BinaryOp::LessThan
+            | BinaryOp::LessThanOrEqual
+            | BinaryOp::GreaterThan
+            | BinaryOp::GreaterThanOrEqual
     )
 }
 
@@ -7477,10 +7654,10 @@ fn analyze_binary_operand(
     op: &BinaryOp,
 ) -> TypedExpression {
     let previous = ctx.active_case_witness.as_mut().map(|case|
-        std::mem::replace(&mut case.checking_ordering_operand, is_case_ordering_operator(op)));
+        std::mem::replace(&mut case.checking_case_trait_operand, is_case_trait_operator(op)));
     let typed = analyze_expression(ctx, operand, expected);
     if let (Some(previous), Some(case)) = (previous, ctx.active_case_witness.as_mut()) {
-        case.checking_ordering_operand = previous;
+        case.checking_case_trait_operand = previous;
     }
     typed
 }
@@ -7496,7 +7673,7 @@ fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binar
     // normal independent operand synthesis.
     let right_expected = contextual_equality_operand_expectation(ctx, &binary.op, &left_typed, &binary.right);
     let right_typed = analyze_binary_operand(ctx, &binary.right, &right_expected, &binary.op);
-    if let Some((selection, result)) = case_ordering_requirement(ctx, &left_typed, &right_typed, &binary.op) {
+    if let Some((selection, result)) = case_trait_requirement(ctx, &left_typed, &right_typed, &binary.op) {
         let mut typed = TypedExpression::established(result, EvidenceOrigin::CallableSignature, binary.range);
         crate::checker::composition::propagate_required_dependencies(&mut typed, &[left_typed, right_typed]);
         typed.case_trait_dispatch = Some(Box::new(selection));
@@ -9302,7 +9479,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
                             arm_index: arm_index as u32,
                             case,
                             closure_depth: ctx.closure_capture_depth(),
-                            checking_ordering_operand: false,
+                            checking_case_trait_operand: false,
                         }),
                         _ => None,
                     }

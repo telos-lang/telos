@@ -13,6 +13,7 @@ use telos_common::range::SourceRange;
 use telos_modules::{
     AvailabilityAuthority, AvailabilityContract, AvailabilityProof, ExecutableLinkedProgram, FilesystemSourceProvider, ImportSurface, ModuleComponent,
     ModuleId, ModuleLinker, ModulePath, ModuleResolver, ProjectUniverse, RuntimeRequirementProduct, RuntimeRequirementTarget, RuntimeRequirementTiming,
+    UniverseSourceProvider,
 };
 use telos_semantic::identity::{CallableId, ExpressionId};
 use telos_semantic::match_semantics::ExhaustivenessResult;
@@ -254,6 +255,36 @@ fn build_canonical_universe_program() -> Result<CanonicalUniverseProgram, Canoni
 pub(crate) fn build_canonical_universe_program_with_image(
     formal_image: Option<Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>>,
 ) -> Result<CanonicalUniverseProgram, CanonicalUniverseBuildError> {
+    let provider = UniverseSourceProvider::new();
+    build_canonical_universe_program_with_provider_and_image(&provider, formal_image, true)
+}
+
+/// Builds an uncached canonical compiler product from the supplied Universe
+/// source provider. The same provider supplies parsed sources, interfaces, and
+/// the formal semantic image so test overrides cannot mix with default-source
+/// authority.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn build_canonical_universe_program_with_provider(
+    provider: &UniverseSourceProvider,
+) -> Result<CanonicalUniverseProgram, CanonicalUniverseBuildError> {
+    build_canonical_universe_program_with_provider_and_image(provider, None, false)
+}
+
+/// Rebuilds the provider-derived compiler product against a supplied formal
+/// image, without using the process-wide canonical-program cache.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn build_canonical_universe_program_with_provider_and_formal_image(
+    provider: &UniverseSourceProvider,
+    formal_image: Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>,
+) -> Result<CanonicalUniverseProgram, CanonicalUniverseBuildError> {
+    build_canonical_universe_program_with_provider_and_image(provider, Some(formal_image), false)
+}
+
+fn build_canonical_universe_program_with_provider_and_image(
+    provider: &UniverseSourceProvider,
+    formal_image: Option<Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>>,
+    use_builtin_formal_image_metrics: bool,
+) -> Result<CanonicalUniverseProgram, CanonicalUniverseBuildError> {
     if std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_some() {
         panic!("Canonical universe program source bootstrap attempted while denied by TELOS_DENY_SOURCE_BOOTSTRAP");
     }
@@ -262,7 +293,14 @@ pub(crate) fn build_canonical_universe_program_with_image(
     #[cfg(test)]
     SOURCE_INDEX_BUILDS.fetch_add(1, Ordering::Relaxed);
     let t_parse = std::time::Instant::now();
-    let source_index = Arc::new(NativeSourceIndex::build().map_err(CanonicalUniverseBuildError::SourceIndex)?);
+    #[cfg(any(test, feature = "test-support"))]
+    let source_index = Arc::new(
+        NativeSourceIndex::build_with_provider(provider).map_err(CanonicalUniverseBuildError::SourceIndex)?,
+    );
+    #[cfg(not(any(test, feature = "test-support")))]
+    let source_index = Arc::new(
+        NativeSourceIndex::build_from_provider(provider).map_err(CanonicalUniverseBuildError::SourceIndex)?,
+    );
     let parse_ns = t_parse.elapsed().as_nanos() as u64;
     let descriptors = PRIMITIVES.iter().collect::<Vec<_>>();
     #[cfg(test)]
@@ -290,7 +328,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
     let t_link = std::time::Instant::now();
     let project_universe = Arc::new(ProjectUniverse::new());
     let filesystem = FilesystemSourceProvider::new();
-    let mut resolver = ModuleResolver::new(&project_universe, &filesystem);
+    let mut resolver = ModuleResolver::with_universe_source_provider(&project_universe, &filesystem, provider.clone());
     let mut interfaces = BTreeMap::new();
 
     for unit in &source_index.units {
@@ -333,7 +371,7 @@ pub(crate) fn build_canonical_universe_program_with_image(
     let symbolic_link_ns = t_link.elapsed().as_nanos() as u64;
     let (formal_image, semantic_ns, freeze_ns, source_build_metrics) = match formal_image {
         Some(image) => (image, 0, 0, None),
-        None => {
+        None if use_builtin_formal_image_metrics => {
             let t_sem = std::time::Instant::now();
             #[cfg(test)]
             CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
@@ -346,6 +384,22 @@ pub(crate) fn build_canonical_universe_program_with_image(
             let freeze_ns = metrics.map_or(0, |metrics| metrics.freeze_ns);
             let semantic_ns = metrics.map_or(0, |_| elapsed.saturating_sub(freeze_ns));
             (img.clone(), semantic_ns, freeze_ns, metrics)
+        }
+        None => {
+            let t_sem = std::time::Instant::now();
+            #[cfg(test)]
+            if !provider.is_canonical() {
+                CANONICAL_SEMANTIC_ANALYSES.fetch_add(1, Ordering::Relaxed);
+            }
+            let image = telos_semantic::canonical_image::canonical_universe_formal_image_with_provider(provider)
+                .map_err(|error| match error {
+                    telos_semantic::canonical_image::CanonicalImageError::SemanticUpdate(error) => {
+                        CanonicalUniverseBuildError::SemanticAnalysisFailed(error)
+                    }
+                    telos_semantic::canonical_image::CanonicalImageError::BootstrapPanicked => CanonicalUniverseBuildError::SemanticAnalysisPanicked,
+                    error => CanonicalUniverseBuildError::FormalImage(error.to_string()),
+                })?;
+            (image, t_sem.elapsed().as_nanos() as u64, 0, None)
         }
     };
     let semantic = formal_image.snapshot().clone();

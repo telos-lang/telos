@@ -307,6 +307,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
             knowledge: TypeKnowledge::Dynamic(DynamicReason::ExplicitEscape),
             callable: None,
             call_specialization: None,
+            checked_case_call_transfer: None,
             conditional_dispatch: None,
             conditional_capability: None,
             alternate_conditional_capability: None,

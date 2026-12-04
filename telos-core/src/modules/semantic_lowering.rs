@@ -730,7 +730,12 @@ pub struct CaseTraitOperandSpec {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CaseTraitOperandProducer {
     BindingRead { binding: BindingId },
-    CheckedCall { call: telos_semantic::identity::CallResolutionId, target: CallableId },
+    /// Native-only checked call producer. The transfer retains the exact
+    /// argument-to-formal mapping and the active case subject that authorize
+    /// the call result as evidence for this operand.
+    CheckedCall {
+        transfer: telos_semantic::checker::analysis::CheckedCaseCallTransfer,
+    },
     Unsupported,
 }
 
@@ -3205,6 +3210,12 @@ pub(crate) fn project_case_trait_invocations(
             let Some(selection) = &expression.case_trait_dispatch else {
                 continue;
             };
+            if expression.id != *operation {
+                return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                    "case operation index {operation:?} disagrees with expression identity {:?}",
+                    expression.id
+                )));
+            }
             let match_analysis = analysis
                 .expressions
                 .get(&selection.match_expression)
@@ -3227,20 +3238,46 @@ pub(crate) fn project_case_trait_invocations(
             }
             let project_operand = |expression_id: ExpressionId,
                                    operand: &telos_semantic::checker::analysis::ExpressionAnalysis|
-             -> CaseTraitOperandSpec {
-                let producer = match (operand.binding_read, operand.call, operand.callable.as_ref()) {
-                    (Some(binding), None, _) => CaseTraitOperandProducer::BindingRead { binding },
-                    (None, Some(call), Some(target)) => CaseTraitOperandProducer::CheckedCall {
-                        call,
-                        target: target.clone(),
-                    },
-                    _ => CaseTraitOperandProducer::Unsupported,
+             -> Result<CaseTraitOperandSpec, ProjectionError> {
+                if operand.id != expression_id {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "case operand index {expression_id:?} disagrees with expression identity {:?}",
+                        operand.id
+                    )));
+                }
+                let producer = if let Some(transfer) = &operand.checked_case_call_transfer {
+                    if !operand.status.is_ready() || operand.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean {
+                        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                            "checked case-call operand {expression_id:?} is not ready and causally clean"
+                        )));
+                    }
+                    let specialization = operand.call_specialization.as_ref();
+                    let target_matches = operand.callable.as_ref() == Some(&transfer.target)
+                        && specialization.is_some_and(|specialization| {
+                            specialization.callable == transfer.target
+                                && specialization.bindings.iter().filter(|(parameter, _)| *parameter == transfer.binder).count() == 1
+                        });
+                    let case_subject_matches = transfer.match_expression == selection.match_expression
+                        && transfer.arm_index == selection.arm_index
+                        && transfer.variant == selection.variant
+                        && transfer.constructor_parameter == selection.constructor_parameter;
+                    let carrier_is_exact_argument = transfer.argument_bindings.iter().filter(|binding| **binding == transfer.carrier).count() == 1;
+                    if !target_matches || !case_subject_matches || !carrier_is_exact_argument {
+                        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                            "checked case-call transfer for operand {expression_id:?} disagrees with its exact call or active case subject"
+                        )));
+                    }
+                    CaseTraitOperandProducer::CheckedCall { transfer: transfer.clone() }
+                } else if let Some(binding) = operand.binding_read {
+                    CaseTraitOperandProducer::BindingRead { binding }
+                } else {
+                    CaseTraitOperandProducer::Unsupported
                 };
-                CaseTraitOperandSpec {
+                Ok(CaseTraitOperandSpec {
                     expression: expression_id,
                     range: operand.range,
                     producer,
-                }
+                })
             };
             let spec = CaseTraitInvocationSpec {
                 callable: caller.clone(),
@@ -3252,8 +3289,8 @@ pub(crate) fn project_case_trait_invocations(
                 variant: selection.variant.clone(),
                 constructor_parameter: selection.constructor_parameter,
                 trait_declaration: selection.trait_declaration.clone(),
-                left: project_operand(selection.left_expression, left_analysis),
-                right: project_operand(selection.right_expression, right_analysis),
+                left: project_operand(selection.left_expression, left_analysis)?,
+                right: project_operand(selection.right_expression, right_analysis)?,
                 invocation: TraitRequirementInvocationSpec {
                     requirement: selection.requirement.clone(),
                     requirement_slot: selection.slot,
@@ -3261,13 +3298,11 @@ pub(crate) fn project_case_trait_invocations(
                 },
             };
             if projected.insert(expression.range, spec).is_some() {
-                return Err(ProjectionError::AmbiguousLoweringSiteAttachment(
-                    LoweringSite::for_expression(
-                        source_id.clone(),
-                        expression,
-                        LoweringSiteKind::TraitRequirementInvoke,
-                    ),
-                ));
+                return Err(ProjectionError::AmbiguousLoweringSiteAttachment(LoweringSite::for_expression(
+                    source_id.clone(),
+                    expression,
+                    LoweringSiteKind::TraitRequirementInvoke,
+                )));
             }
         }
     }
@@ -3577,25 +3612,32 @@ pub(crate) fn project_module_lowering_with_source(
     }
     if let Some(program) = source_program {
         for statement in &program.statements {
-            if let telos_ast::ast::Statement::Function(function) = statement {
-                if let Some(callable) = telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function) {
-                    if let Some(table) = snapshot.module_function_tables.get(module) {
-                        if table
-                            .by_selector(&callable.selector)
-                            .is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable)))
-                        {
-                            detached_methods.insert(
-                                callable.clone(),
-                                DetachedMethodSpec {
-                                    callable: callable.clone(),
-                                    source: DetachedMethodSource::ModuleFunction {
-                                        module: module.clone(),
-                                        selector: callable.selector.clone(),
-                                    },
-                                },
-                            );
-                        }
-                    }
+            if let telos_ast::ast::Statement::Function(function) = statement
+                && let Some(callable) = telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function)
+            {
+                let authorized = if let Some(table) = snapshot.module_function_tables.get(module) {
+                    table.by_selector(&callable.selector).is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable)))
+                } else {
+                    // Source-free worlds don't transport the source-only
+                    // function table. During relowering require the exact
+                    // source arm to have both a signature and a retained body.
+                    snapshot.sources.is_empty()
+                        && snapshot.is_source_free_artifact_complete()
+                        && function.behavior.body().is_executable()
+                        && snapshot.callable_signatures.get(&callable).is_some()
+                        && snapshot.callable_analyses.get(&callable).is_some_and(|analysis| analysis.callable == callable)
+                };
+                if authorized {
+                    detached_methods.insert(
+                        callable.clone(),
+                        DetachedMethodSpec {
+                            callable: callable.clone(),
+                            source: DetachedMethodSource::ModuleFunction {
+                                module: module.clone(),
+                                selector: callable.selector.clone(),
+                            },
+                        },
+                    );
                 }
             }
             let telos_ast::ast::Statement::Trait(trait_def) = statement else { continue };

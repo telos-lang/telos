@@ -1977,7 +1977,6 @@ fn validate_prototype_core_structure(image: &ExecutableImageV1) -> Result<(), Ex
         validate_structural_operands(prototype_index, prototype)?;
         validate_prototype_control_flow(prototype_index, prototype)?;
         validate_bilateral_probe_shape(prototype_index, prototype)?;
-        validate_case_witness_control_flow(prototype_index, prototype)?;
         validate_prototype_stack(image, prototype_index, prototype, activation_roles[prototype_index])?;
     }
     Ok(())
@@ -5893,126 +5892,6 @@ fn invalid_stack_transfer_classification(prototype: usize, instruction: usize, f
     }
 }
 
-fn validate_case_witness_control_flow(prototype_index: usize, prototype: &PortablePrototypeV1) -> Result<(), ExecutableValidationError> {
-    use PortableInstructionV1 as I;
-
-    if !prototype.code.iter().any(|op| matches!(op, I::InvokeCaseTraitRequirement { .. })) {
-        return Ok(());
-    }
-
-    type CaseFacts = BTreeMap<u16, u16>;
-    let code = &prototype.code;
-    let mut branch_targets = BTreeSet::new();
-    for (index, instruction) in code.iter().enumerate() {
-        if let Some(offset) = relative_jump_offset(instruction)
-            && let Some(target) = branch_target(index, offset)
-        {
-            branch_targets.insert(target);
-        }
-    }
-
-    let mut incoming: Vec<Option<CaseFacts>> = vec![None; code.len()];
-    incoming[0] = Some(BTreeMap::new());
-    let mut pending = std::collections::VecDeque::from([0usize]);
-
-    let merge =
-        |slot: usize, facts: CaseFacts, incoming: &mut Vec<Option<CaseFacts>>, pending: &mut std::collections::VecDeque<usize>| {
-            match &mut incoming[slot] {
-            None => {
-                incoming[slot] = Some(facts);
-                pending.push_back(slot);
-            }
-            Some(existing) => {
-                let before = existing.len();
-                existing.retain(|local, variant| facts.get(local) == Some(variant));
-                if existing.len() != before {
-                    pending.push_back(slot);
-                }
-            }
-        }
-    };
-
-    while let Some(index) = pending.pop_front() {
-        let Some(mut facts) = incoming[index].clone() else {
-            continue;
-        };
-        let instruction = &code[index];
-
-        match instruction {
-            I::SetLocal { operand0 } => {
-                facts.remove(operand0);
-            }
-            I::ReserveScratchLocal { operand0 } => {
-                let slot = *operand0;
-                let mut shifted = BTreeMap::new();
-                for (local, variant) in facts {
-                    shifted.insert(if local >= slot { local.saturating_add(1) } else { local }, variant);
-                }
-                facts = shifted;
-            }
-            I::ReleaseScratchLocal { operand0 } => {
-                let slot = *operand0;
-                let mut shifted = BTreeMap::new();
-                for (local, variant) in facts {
-                    if local == slot {
-                        continue;
-                    }
-                    shifted.insert(if local > slot { local - 1 } else { local }, variant);
-                }
-                facts = shifted;
-            }
-            I::InvokeCaseTraitRequirement { case_local, variant, .. } => {
-                if facts.get(case_local) != Some(variant) {
-                    return Err(ExecutableValidationError::InvalidInstruction {
-                        prototype: prototype_index,
-                        instruction: index,
-                        operand: "case-local trait evidence",
-                        detail: "case local is not dominated by the matching exact-variant test".to_owned(),
-                    });
-                }
-            }
-            _ => {}
-        }
-
-        let control = instruction.control_flow_kind();
-        match control {
-            ControlFlowKindV1::Fallthrough => {
-                let next = index + fallthrough_width(instruction);
-                if next < code.len() {
-                    merge(next, facts, &mut incoming, &mut pending);
-                }
-            }
-            ControlFlowKindV1::UnconditionalBranch => {
-                let offset = relative_jump_offset(instruction).expect("validated branch has one relative offset");
-                let target = branch_target(index, offset).expect("validated branch target");
-                merge(target, facts, &mut incoming, &mut pending);
-            }
-            ControlFlowKindV1::ConditionalBranch => {
-                let offset = relative_jump_offset(instruction).expect("validated branch has one relative offset");
-                let target = branch_target(index, offset).expect("validated branch target");
-                merge(target, facts.clone(), &mut incoming, &mut pending);
-
-                let mut fallthrough = facts;
-                if matches!(instruction, I::JumpIfFalse { .. })
-                    && index >= 2
-                    && !branch_targets.contains(&(index - 1))
-                    && !branch_targets.contains(&index)
-                    && let I::IsVariant { operand0: variant } = code[index - 1]
-                    && let I::GetLocal { operand0: local } = code[index - 2]
-                {
-                    fallthrough.insert(local, variant);
-                }
-                let next = index + 1;
-                if next < code.len() {
-                    merge(next, fallthrough, &mut incoming, &mut pending);
-                }
-            }
-            ControlFlowKindV1::FunctionExit | ControlFlowKindV1::NonLocalExit | ControlFlowKindV1::ExceptionalTermination => {}
-        }
-    }
-    Ok(())
-}
-
 fn validate_prototype_control_flow(prototype_index: usize, prototype: &PortablePrototypeV1) -> Result<(), ExecutableValidationError> {
     let code_len = prototype.code.len();
     let mut reachable = vec![false; code_len];
@@ -6371,6 +6250,29 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
 }
 
 fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
+    // Constructor recipes name structural constructors, not installed
+    // behavior. Index the exact use sites before validating recipe owners.
+    let mut variant_constructor_recipes = BTreeSet::new();
+    for prototype in &image.prototypes {
+        let pool_index = prototype.semantics.0 as usize;
+        let Some(pool) = image.semantic_pools.get(pool_index) else { continue };
+        for site in &prototype.resolved_call_environments {
+            if let Some(PortableInstructionV1::ConstructVariant { variant, .. }) = prototype.code.get(site.instruction as usize)
+                && let Some(target) = pool.variant_targets.get(*variant as usize)
+                && context.has_p7_variant(target)
+                && let Ok(variant) = telos_semantic::metadata::stable_identity::from_stable_variant(target)
+                && context.snapshot.is_some_and(|snapshot| {
+                    snapshot.enum_semantics.variant_info(&variant).is_some_and(|info| info.constructor.is_some())
+                })
+            {
+                variant_constructor_recipes.insert((
+                    pool_index,
+                    site.environment as usize,
+                    to_stable_callable(&telos_semantic::CallableId::variant_constructor(variant)),
+                ));
+            }
+        }
+    }
     for (pool_index, pool) in image.semantic_pools.iter().enumerate() {
         for (row, recipe) in pool.type_recipes.iter().enumerate() {
             if let PortableTypeRecipeV1::Parameter { parameter } = recipe {
@@ -6556,7 +6458,9 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             // Method-level environments of generic trait requirements name the
             // abstract requirement, which is a trait-surface identity rather
             // than a callable record.
-            if !context.trait_requirements.contains(&environment.callable) {
+            if !context.trait_requirements.contains(&environment.callable)
+                && !variant_constructor_recipes.contains(&(pool_index, row, environment.callable.clone()))
+            {
                 require_p7_callable(context, pool_index, "call environment", row, &environment.callable)?;
             }
             for binding in &environment.bindings {
@@ -9307,29 +9211,6 @@ mod tests {
             ),
             "{error:?}"
         );
-
-        for (name, code, site) in unguarded_case_control_flows() {
-            let mut bypass = image.clone();
-            bypass.prototypes[1].spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; code.len()];
-            bypass.prototypes[1].code = code;
-            bypass.prototypes[1].case_trait_sites[0].instruction = site;
-            let roles = classify_prototype_activation_roles(&bypass).unwrap();
-            validate_prototype_stack(&bypass, 1, &bypass.prototypes[1], roles[1]).expect("mutation has a valid frame and stack");
-            let error = match validate_package_executable_image(Arc::new(bypass), &scope, &[], &BTreeSet::new(), &snapshot, &limits) {
-                Err(error) => error,
-                Ok(_) => panic!("package admitted {name}"),
-            };
-            assert!(
-                matches!(
-                    error,
-                    ExecutableValidationError::InvalidInstruction {
-                        operand: "case-local trait evidence",
-                        ..
-                    }
-                ),
-                "{name}: {error:?}"
-            );
-        }
     }
 
     pub(super) fn direct_case_provenance_fixture() -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {
@@ -9636,69 +9517,6 @@ class Compare {
             ),
             "{error:?}"
         );
-
-        use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
-        use telos_compiler_artifact::executable::prototype::{PortableCaseTraitSiteV1, SemanticPoolId};
-        use telos_compiler_artifact::executable::semantic::{PortableTraitRequirementInvocationV1, PortableTraitRequirementV1};
-        use telos_type_meta::identity::{StableDeclarationRef, StableDispatchSide, StableVariantRef};
-        let callable_index = image
-            .prototypes
-            .iter()
-            .position(|prototype| matches!(prototype.owner, PrototypeOwnerV1::Callable { .. }))
-            .unwrap();
-        let owner = StableDeclarationRef {
-            module: prototype_module(&image, callable_index).unwrap().clone(),
-            path: vec!["Probe".into()].into(),
-        };
-        for (name, code, site) in unguarded_case_control_flows() {
-            let mut corrupt = image.clone();
-            corrupt.compatibility =
-                ExecutableCompatibilityV1::current_v31(CompilationProfileV1::Debug, &corrupt.native_anchors, &corrupt.primordial_roles).unwrap();
-            let mut pool = empty_semantic_pool();
-            pool.variant_targets.push(StableVariantRef {
-                owner: owner.clone(),
-                selector: "Item".into(),
-            });
-            pool.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
-                requirement: PortableTraitRequirementV1 {
-                    owner: owner.clone(),
-                    selector: "compare".into(),
-                    side: StableDispatchSide::Instance,
-                },
-                requirement_slot: 0,
-                call_environment: None,
-            });
-            let pool_id = SemanticPoolId(corrupt.semantic_pools.len() as u32);
-            corrupt.semantic_pools.push(pool);
-            let prototype = &mut corrupt.prototypes[callable_index];
-            prototype.spans = vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; code.len()];
-            prototype.code = code;
-            prototype.semantics = pool_id;
-            prototype.send_sites.clear();
-            prototype.proxy_creation_sites.clear();
-            prototype.family_restriction_sites.clear();
-            prototype.resolved_call_environments.clear();
-            prototype.variant_constructions.clear();
-            prototype.case_trait_sites = vec![PortableCaseTraitSiteV1 {
-                instruction: site,
-                operation: 0,
-            }];
-            prototype.case_provenance_anchors.clear();
-            let roles = classify_prototype_activation_roles(&corrupt).unwrap();
-            validate_prototype_stack(&corrupt, callable_index, &corrupt.prototypes[callable_index], roles[callable_index])
-                .expect("mutation has a valid frame and stack");
-            let error = formal_error(corrupt);
-            assert!(
-                matches!(
-                    error,
-                    ExecutableValidationError::InvalidInstruction {
-                        operand: "case-local trait evidence",
-                        ..
-                    }
-                ),
-                "{name}: {error:?}"
-            );
-        }
     }
 
     #[test]
@@ -10231,50 +10049,6 @@ class Compare {
             case_trait_sites: Vec::new(),
             case_provenance_anchors: Vec::new(),
         }
-    }
-
-    fn unguarded_case_control_flows() -> Vec<(&'static str, Vec<PortableInstructionV1>, u32)> {
-        use PortableInstructionV1 as I;
-        let invoke = I::InvokeCaseTraitRequirement {
-            slot: 0,
-            case_local: 0,
-            variant: 0,
-        };
-        vec![
-            (
-                "branch bypassing variant test",
-                vec![
-                    I::Jump { operand0: 3 },
-                    I::GetLocal { operand0: 0 },
-                    I::IsVariant { operand0: 0 },
-                    I::JumpIfFalse { operand0: 4 },
-                    I::Nil {},
-                    I::Nil {},
-                    invoke.clone(),
-                    I::Return {},
-                    I::Nil {},
-                    I::Return {},
-                ],
-                6,
-            ),
-            (
-                "branch entering variant test",
-                vec![
-                    I::GetLocal { operand0: 0 },
-                    I::Jump { operand0: 1 },
-                    I::GetLocal { operand0: 0 },
-                    I::IsVariant { operand0: 0 },
-                    I::JumpIfFalse { operand0: 4 },
-                    I::Nil {},
-                    I::Nil {},
-                    invoke,
-                    I::Return {},
-                    I::Nil {},
-                    I::Return {},
-                ],
-                7,
-            ),
-        ]
     }
 
     #[test]

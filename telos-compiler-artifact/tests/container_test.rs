@@ -497,6 +497,9 @@ fn executable_section_admits_supported_schemas() {
         telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V9,
         telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V10,
         telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V21,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V29,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V30,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V31,
     ] {
         let mut builder = TeloscContainerBuilder::new(create_sample_header());
         builder.add_section(SectionKind::ModuleWorld, module_world_schema(), SectionFlags::REQUIRED, b"m".to_vec());

@@ -680,6 +680,49 @@ pub fn build_full_universe_telosc(
     relower_full_universe_telosc(&published, &compiler.bytes, limits)
 }
 
+#[cfg(test)]
+pub(crate) fn build_full_universe_telosc_with_provider_and_case_capture_policy_for_test(
+    provider: &telos_modules::UniverseSourceProvider,
+    policy: crate::artifact::capture::CaseCapturePolicy,
+    limits: &ValidationLimits,
+) -> Result<(BuiltUniverseTelosc, crate::modules::CanonicalUniverseProgram), TeloscArtifactError> {
+    let canonical =
+        crate::modules::canonical_universe::build_canonical_universe_program_with_provider(provider).map_err(TeloscArtifactError::CanonicalUniverse)?;
+    let check_case_projection = |stage: &str, program: &crate::modules::CanonicalUniverseProgram| {
+        let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+            telos_modules::ModuleComponent::from_identifier("object").expect("object module name"),
+        ]));
+        let snapshot = program.formal_image().snapshot();
+        let operations = &program
+            .program()
+            .modules
+            .get(&module)
+            .expect("Object module compiled")
+            .lowering
+            .case_trait_invocations;
+        assert!(
+            operations
+                .values()
+                .any(|operation| operation.callable.selector.encode() == "sourceFreeCaseGreater(_)"),
+            "{stage}: direct-case fixture was not projected; Object diagnostics: {:?}",
+            snapshot.diagnostics.get(&module)
+        );
+    };
+    check_case_projection("source analysis", &canonical);
+    let view = canonical
+        .compiler_image_view()
+        .ok_or(TeloscArtifactError::Capability("canonical Universe product has no compiler image"))?;
+    let compiler = build_universe_telosc(&view, limits)?;
+    // Use the loaded compiler artifact's coordinates, while retaining the
+    // provider graph for the source ASTs used by executable capture.
+    let loaded = load_universe_telosc_from_bytes(&compiler.bytes, limits)?;
+    let published = crate::modules::canonical_universe::build_canonical_universe_program_with_provider_and_formal_image(provider, loaded.formal_image.clone())
+        .map_err(TeloscArtifactError::CanonicalUniverse)?;
+    check_case_projection("loaded authority", &published);
+    let built = relower_full_universe_telosc_with_capture_policy(&published, &compiler.bytes, limits, policy)?;
+    Ok((built, published))
+}
+
 /// Reuses validated semantic compiler sections while regenerating metadata
 /// and bytecode from their reconstructed formal world and current source ASTs.
 /// Loaded formal images intentionally lack source-only export attachments.
@@ -688,16 +731,33 @@ pub(crate) fn relower_full_universe_telosc(
     compiler_bytes: &[u8],
     limits: &ValidationLimits,
 ) -> Result<BuiltUniverseTelosc, TeloscArtifactError> {
+    relower_full_universe_telosc_with_capture_policy(canonical, compiler_bytes, limits, crate::artifact::capture::CaseCapturePolicy::Reject)
+}
+
+fn relower_full_universe_telosc_with_capture_policy(
+    canonical: &crate::modules::CanonicalUniverseProgram,
+    compiler_bytes: &[u8],
+    limits: &ValidationLimits,
+    policy: crate::artifact::capture::CaseCapturePolicy,
+) -> Result<BuiltUniverseTelosc, TeloscArtifactError> {
     let view = canonical
         .compiler_image_view()
         .ok_or(TeloscArtifactError::Capability("canonical Universe product has no compiler image"))?;
     let compiler_view = TeloscContainerView::parse(compiler_bytes, limits)?;
     let metadata_bytes = encode_universe_metadata(view.metadata, limits)?;
-    let (staged, executable_attributes) =
-        crate::artifact::capture::capture_canonical_universe_executable_with_attributes(canonical).map_err(TeloscArtifactError::from)?;
+    let (staged, executable_attributes) = match policy {
+        crate::artifact::capture::CaseCapturePolicy::Reject => crate::artifact::capture::capture_canonical_universe_executable_with_attributes(canonical),
+        #[cfg(test)]
+        crate::artifact::capture::CaseCapturePolicy::PreserveForValidation => {
+            crate::artifact::capture::capture_canonical_universe_executable_with_attributes_for_test(canonical, policy)
+        }
+    }
+    .map_err(TeloscArtifactError::from)?;
     let executable_limits = ExecutableImageLimitsV1::default();
     let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
     let image = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
+    #[cfg(test)]
+    let fixture_image = (policy == crate::artifact::capture::CaseCapturePolicy::PreserveForValidation).then(|| Arc::clone(&image));
     crate::artifact::validate::validate_executable_image(image, view.linked.as_program(), view.formal, view.metadata, &executable_limits)
         .and_then(|validated| {
             validated.with_attributes(
@@ -705,7 +765,14 @@ pub(crate) fn relower_full_universe_telosc(
                 Some(&view.formal.snapshot().attribute_publications),
             )
         })
-        .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
+        .map_err(|error| {
+        #[cfg(test)]
+        if let (Some(image), ExecutableValidationError::UnknownSemanticIdentity { pool, family: "call environment", row }) = (&fixture_image, &error) {
+            let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
+            eprintln!("provider fixture: rejected call environment {pool}:{row}, callable {:?}", environment.map(|row| &row.callable));
+        }
+        TeloscArtifactError::GeneratedExecutableValidation(error.into())
+    })?;
 
     let existing_attributes_bytes = compiler_view.get_section(SectionKind::Attributes);
     let merged_attributes_bytes = if let Some(executable_attributes) = executable_attributes {
@@ -1946,5 +2013,486 @@ mod temporary_loaded_publication_allocation_census {
             assert!(retry.formal_image.snapshot().is_source_free_artifact_complete());
             assert!(retry.formal_image.reader().is_ok());
         }
+    }
+}
+
+#[cfg(test)]
+mod source_free_direct_case_artifact {
+    use super::*;
+    use crate::artifact::capture::CaseCapturePolicy;
+    use std::sync::Arc;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+    use telos_compiler_artifact::executable::prototype::{PortableCaseAnchorKindV1 as Anchor, PrototypeOwnerV1};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
+
+    const ARTIFACT_PATH_ENV: &str = "TELOS_CASE_ARTIFACT_FOR_SOURCE_DENIED_TEST";
+
+    fn object_module() -> ModuleId {
+        ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("object").expect("object is an identifier"),
+        ]))
+    }
+
+    fn direct_case_provider() -> UniverseSourceProvider {
+        let module = object_module();
+        let base_provider = UniverseSourceProvider::new();
+        let source = base_provider.source_text(&module).expect("canonical Object source is available");
+        assert!(
+            !source.contains("sourceFreeCaseGreater"),
+            "test provider starts from the canonical Object source"
+        );
+        let source = format!(
+            "{source}\n\
+trait SourceFreeCaseOrder {{ >(_ other: Self) -> Bool }}\n\
+data SourceFreeCasePrice(_ amount: Int)\n\
+impl SourceFreeCaseOrder for SourceFreeCasePrice {{ >(_ other: SourceFreeCasePrice) -> Bool = self.amount > other.amount }}\n\
+data SourceFreeCaseComparison {{\n\
+    Greater<X>(_ left: X, _ right: X) -> SourceFreeCaseComparison where X |= SourceFreeCaseOrder\n\
+}}\n\
+fn sourceFreeCaseGreater(_ comparison: SourceFreeCaseComparison) -> Bool {{\n\
+    match comparison {{\n\
+        SourceFreeCaseComparison::Greater(left, right) => left > right\n\
+    }}\n\
+}}\n\
+export fn sourceFreeCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+    sourceFreeCaseGreater(SourceFreeCaseComparison::Greater(SourceFreeCasePrice(left), SourceFreeCasePrice(right)))\n\
+}}\n"
+        );
+        UniverseSourceProvider::with_test_source_override(module, Arc::from(source)).expect("override canonical Object source")
+    }
+
+    fn decode_executable(bytes: &[u8], limits: &ValidationLimits) -> ExecutableImageV1 {
+        let container = TeloscContainerView::parse(bytes, limits).expect("full artifact container is valid");
+        let payload = container
+            .require_section(SectionKind::Executable)
+            .expect("full artifact contains executable image");
+        let executable_limits = ExecutableImageLimitsV1::default();
+        let mut allocations = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
+        ExecutableImageV1::decode(payload, limits, &executable_limits, &mut allocations).expect("captured executable image decodes")
+    }
+
+    fn direct_case_prototype(image: &ExecutableImageV1) -> usize {
+        let matches = image
+            .prototypes
+            .iter()
+            .enumerate()
+            .filter(|(_, prototype)| {
+                matches!(
+                    &prototype.owner,
+                    PrototypeOwnerV1::Callable { callable }
+                        if callable.selector.as_ref().starts_with("sourceFreeCaseGreater(")
+                ) && prototype
+                    .code
+                    .iter()
+                    .any(|instruction| matches!(instruction, I::InvokeCaseTraitRequirement { .. }))
+            })
+            .map(|(index, _)| index)
+            .collect::<Vec<_>>();
+        assert_eq!(matches.len(), 1, "fixture emits exactly one direct case-trait callable");
+        matches[0]
+    }
+
+    fn verify_formal_rejection(
+        image: ExecutableImageV1,
+        canonical: &crate::modules::CanonicalUniverseProgram,
+        label: &str,
+        expected_operand: &str,
+    ) -> Result<(), String> {
+        let view = canonical.compiler_image_view().expect("published canonical compiler view");
+        match crate::artifact::validate::validate_executable_image(
+            Arc::new(image),
+            view.linked.as_program(),
+            view.formal,
+            view.metadata,
+            &ExecutableImageLimitsV1::default(),
+        ) {
+            Err(ExecutableValidationError::InvalidInstruction { operand, .. }) if operand == expected_operand => Ok(()),
+            Err(error) => Err(format!("{label}: expected rejection at {expected_operand}, got {error:?}")),
+            Ok(_) => Err(format!("{label}: malformed image received executable authority")),
+        }
+    }
+
+    fn case_call_instruction(prototype: &telos_compiler_artifact::executable::prototype::PortablePrototypeV1) -> (usize, u16, u16, u16) {
+        let calls = prototype
+            .code
+            .iter()
+            .enumerate()
+            .filter_map(|(index, instruction)| match instruction {
+                I::InvokeCaseTraitRequirement { slot, case_local, variant } => Some((index, *slot, *case_local, *variant)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(calls.len(), 1, "direct case callable has one case-trait call");
+        calls[0]
+    }
+
+    fn adjust_relative_branch(instruction: &mut I, source: usize, insertion: usize, count: usize) {
+        fn adjusted(offset: &mut i32, source: usize, insertion: usize, count: usize) {
+            let old_target = i64::try_from(source).expect("source index fits i64") + 1 + i64::from(*offset);
+            let source_after = source + if source >= insertion { count } else { 0 };
+            let target_after = old_target
+                + if old_target >= insertion as i64 {
+                    i64::try_from(count).expect("insertion count fits i64")
+                } else {
+                    0
+                };
+            *offset = i32::try_from(target_after - (i64::try_from(source_after).expect("source index fits i64") + 1)).expect("adjusted branch offset fits i32");
+        }
+        match instruction {
+            I::Jump { operand0 }
+            | I::JumpIfFalse { operand0 }
+            | I::JumpIfNone { operand0 }
+            | I::GuardBool { operand0 }
+            | I::GuardBlock { operand0 }
+            | I::Loop { operand0 } => {
+                adjusted(operand0, source, insertion, count);
+            }
+            I::TryInvokeExact { missing_offset, .. } => adjusted(missing_offset, source, insertion, count),
+            I::JumpIfUnsupported { operand0 } => adjusted(operand0, source, insertion, count),
+            I::ArmBilateralCandidate { decline_offset, .. } => adjusted(decline_offset, source, insertion, count),
+            _ => {}
+        }
+    }
+
+    fn first_case_operand_local(prototype: &telos_compiler_artifact::executable::prototype::PortablePrototypeV1) -> (usize, u16) {
+        let (call_index, _, case_local, _) = case_call_instruction(prototype);
+        let mut reads = prototype
+            .case_provenance_anchors
+            .iter()
+            .enumerate()
+            .filter_map(|(anchor_index, anchor)| {
+                ((anchor.instruction as usize) < call_index && matches!(anchor.kind, Anchor::BindingRead { .. }))
+                    .then_some((anchor_index, anchor.instruction as usize))
+            })
+            .collect::<Vec<_>>();
+        reads.sort_by_key(|(_, instruction)| *instruction);
+        assert!(reads.len() >= 2, "direct call has two compiler-derived binding-read anchors");
+        let insertion = reads[reads.len() - 2].1;
+        let other_local = match prototype.code.get(insertion) {
+            Some(I::GetLocal { operand0 }) if *operand0 != case_local => *operand0,
+            instruction => panic!("first direct-call binding read is a distinct local load: {instruction:?}"),
+        };
+        (insertion, other_local)
+    }
+
+    fn insert_before_case_operands(prototype: &mut telos_compiler_artifact::executable::prototype::PortablePrototypeV1, inserted: &[I]) -> usize {
+        let (insertion, _) = first_case_operand_local(prototype);
+        let count = inserted.len();
+        for (index, instruction) in prototype.code.iter_mut().enumerate() {
+            adjust_relative_branch(instruction, index, insertion, count);
+        }
+        prototype.code.splice(insertion..insertion, inserted.iter().cloned());
+        for site in &mut prototype.case_trait_sites {
+            if site.instruction as usize >= insertion {
+                site.instruction += count as u32;
+            }
+        }
+        for anchor in &mut prototype.case_provenance_anchors {
+            if anchor.instruction as usize >= insertion {
+                anchor.instruction += count as u32;
+            }
+        }
+        prototype.spans.splice(
+            insertion..insertion,
+            std::iter::repeat(telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }).take(count),
+        );
+        insertion
+    }
+
+    fn shift_locals_after_releasing(prototype: &mut telos_compiler_artifact::executable::prototype::PortablePrototypeV1, after: usize, released: u16) {
+        for instruction in prototype.code.iter_mut().skip(after) {
+            let local = match instruction {
+                I::GetLocal { operand0 } | I::SetLocal { operand0 } | I::ReserveScratchLocal { operand0 } | I::ReleaseScratchLocal { operand0 } => operand0,
+                _ => continue,
+            };
+            if *local > released {
+                *local -= 1;
+            }
+        }
+    }
+
+    #[test]
+    fn provider_built_direct_case_image_admits_then_loads_and_executes_without_source() {
+        let limits = ValidationLimits::default();
+        let provider = direct_case_provider();
+        let (built, canonical) =
+            build_full_universe_telosc_with_provider_and_case_capture_policy_for_test(&provider, CaseCapturePolicy::PreserveForValidation, &limits)
+                .expect("provider-built direct case artifact follows ordinary compiler, capture, P7, and serialization path");
+        assert!(built.summary.capabilities.portable_executable);
+        assert!(
+            canonical.formal_image().sources().is_empty(),
+            "the rebuilt capture authority uses loaded artifact coordinates without sources"
+        );
+        assert!(
+            canonical.formal_image().snapshot().is_source_free_artifact_complete(),
+            "the rebuilt canonical formal image is complete before mutation admission checks"
+        );
+
+        let image = decode_executable(&built.bytes, &limits);
+        assert_eq!(
+            image.compatibility.executable_schema,
+            telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V31,
+            "compiler-derived direct-case rows use the V31 executable schema"
+        );
+        let case_prototype_index = direct_case_prototype(&image);
+        let case_prototype = &image.prototypes[case_prototype_index];
+        assert!(!case_prototype.case_trait_sites.is_empty(), "captured exact operation rows are present");
+        assert!(
+            !case_prototype.case_provenance_anchors.is_empty(),
+            "captured operand provenance anchors are present"
+        );
+
+        let scratch = tempfile::tempdir().expect("artifact scratch directory");
+        let artifact_path = scratch.path().join("source-free-direct-case.telosc");
+        std::fs::write(&artifact_path, &built.bytes).expect("write complete artifact for child loader");
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary path"))
+            .arg("--exact")
+            .arg("modules::canonical_artifact::source_free_direct_case_artifact::source_denied_child_loads_and_executes")
+            .arg("--nocapture")
+            .env("TELOS_DENY_SOURCE_BOOTSTRAP", "1")
+            .env(ARTIFACT_PATH_ENV, &artifact_path)
+            .output()
+            .expect("launch source-denied child test process");
+        assert!(
+            output.status.success(),
+            "source-denied child failed\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+            "child test filter selected the intended test"
+        );
+
+        let mut discrepancies = Vec::new();
+        let mut check_rejection = |image, label, operand| {
+            if let Err(error) = verify_formal_rejection(image, &canonical, label, operand) {
+                discrepancies.push(error);
+            }
+        };
+        let prototype = &image.prototypes[case_prototype_index];
+        let invoke_index = case_call_instruction(prototype).0;
+        assert_eq!(
+            prototype.case_trait_sites.len(),
+            1,
+            "the formal fixture has exactly one semantic operation ordinal"
+        );
+        assert_eq!(
+            prototype.case_trait_sites[0].instruction as usize,
+            invoke_index,
+            "the operation ordinal is attached to the direct case invocation"
+        );
+
+        let mut wrong_operation = image.clone();
+        let operation = &mut wrong_operation.prototypes[case_prototype_index].case_trait_sites[0].operation;
+        *operation = operation.wrapping_add(1);
+        check_rejection(wrong_operation, "operation ordinal", "case operation");
+
+        let mut wrong_slot = image.clone();
+        let (_, slot, case_local, variant) = case_call_instruction(&wrong_slot.prototypes[case_prototype_index]);
+        wrong_slot.prototypes[case_prototype_index].code[invoke_index] = I::InvokeCaseTraitRequirement {
+            slot: slot.wrapping_add(1),
+            case_local,
+            variant,
+        };
+        check_rejection(wrong_slot, "out-of-range invocation index", "trait-requirement invocation reference");
+
+        let mut wrong_variant = image.clone();
+        let (_, slot, case_local, variant) = case_call_instruction(&wrong_variant.prototypes[case_prototype_index]);
+        wrong_variant.prototypes[case_prototype_index].code[invoke_index] = I::InvokeCaseTraitRequirement {
+            slot,
+            case_local,
+            variant: variant.wrapping_add(1),
+        };
+        check_rejection(wrong_variant, "out-of-range variant index", "variant target reference");
+
+        let mut wrong_witness = image.clone();
+        let (_, slot, case_local, variant) = case_call_instruction(&wrong_witness.prototypes[case_prototype_index]);
+        wrong_witness.prototypes[case_prototype_index].code[invoke_index] = I::InvokeCaseTraitRequirement {
+            slot,
+            case_local: case_local.wrapping_add(1),
+            variant,
+        };
+        check_rejection(wrong_witness, "witness local", "case variant test");
+
+        let payload_anchors = case_prototype
+            .case_provenance_anchors
+            .iter()
+            .enumerate()
+            .filter_map(|(index, anchor)| matches!(anchor.kind, Anchor::Payload { .. }).then_some(index))
+            .collect::<Vec<_>>();
+        assert!(payload_anchors.len() >= 2, "two compiler-derived payload bindings are present");
+        let first_payload_index = payload_anchors[0];
+        let second_payload_index = payload_anchors[1];
+        let mut wrong_payload_field = image.clone();
+        let payload_instruction = wrong_payload_field.prototypes[case_prototype_index].case_provenance_anchors[first_payload_index].instruction as usize;
+        let Anchor::Payload {
+            match_expression,
+            arm,
+            binding,
+            field,
+        } = wrong_payload_field.prototypes[case_prototype_index].case_provenance_anchors[first_payload_index].kind
+        else {
+            unreachable!();
+        };
+        let wrong_field = if field == 0 { 1 } else { 0 };
+        wrong_payload_field.prototypes[case_prototype_index].case_provenance_anchors[first_payload_index].kind = Anchor::Payload {
+            match_expression,
+            arm,
+            binding,
+            field: wrong_field,
+        };
+        match &mut wrong_payload_field.prototypes[case_prototype_index].code[payload_instruction] {
+            I::GetVariantPayload { operand0 } => *operand0 = u16::try_from(wrong_field).expect("variant payload field fits u16"),
+            other => panic!("compiler payload anchor names a payload projection: {other:?}"),
+        }
+        check_rejection(wrong_payload_field, "payload field", "case payload");
+
+        let mut wrong_payload_binding = image.clone();
+        let Anchor::Payload {
+            match_expression: _,
+            arm: _,
+            binding: second_binding,
+            ..
+        } = wrong_payload_binding.prototypes[case_prototype_index].case_provenance_anchors[second_payload_index].kind
+        else {
+            unreachable!();
+        };
+        let Anchor::Payload {
+            match_expression, arm, field, ..
+        } = wrong_payload_binding.prototypes[case_prototype_index].case_provenance_anchors[first_payload_index].kind
+        else {
+            unreachable!();
+        };
+        wrong_payload_binding.prototypes[case_prototype_index].case_provenance_anchors[first_payload_index].kind = Anchor::Payload {
+            match_expression,
+            arm,
+            binding: second_binding,
+            field,
+        };
+        check_rejection(wrong_payload_binding, "payload binding", "case payload");
+
+        let mut wrong_binding_read = image.clone();
+        let mut operand_reads = wrong_binding_read.prototypes[case_prototype_index]
+            .case_provenance_anchors
+            .iter()
+            .enumerate()
+            .filter_map(|(anchor_index, anchor)| {
+                ((anchor.instruction as usize) < invoke_index && matches!(anchor.kind, Anchor::BindingRead { .. }))
+                    .then_some((anchor.instruction as usize, anchor_index))
+            })
+            .collect::<Vec<_>>();
+        operand_reads.sort_by_key(|(instruction, _)| *instruction);
+        assert!(operand_reads.len() >= 2, "the direct case invocation has two operand binding-read anchors");
+        let (_, binding_read_index) = operand_reads[operand_reads.len() - 1];
+        let binding_read = &mut wrong_binding_read.prototypes[case_prototype_index].case_provenance_anchors[binding_read_index];
+        let Anchor::BindingRead { expression } = binding_read.kind else {
+            unreachable!()
+        };
+        binding_read.kind = Anchor::BindingRead {
+            expression: expression.wrapping_add(1),
+        };
+        check_rejection(wrong_binding_read, "binding-read anchor", "case binding read");
+
+        let mut bypassed_guard = image.clone();
+        let prototype = &mut bypassed_guard.prototypes[case_prototype_index];
+        let variant_test = prototype
+            .case_provenance_anchors
+            .iter()
+            .find_map(|anchor| matches!(anchor.kind, Anchor::VariantTest { .. }).then_some(anchor.instruction as usize))
+            .expect("captured variant-test anchor");
+        let branch = (variant_test + 1..invoke_index)
+            .find(|index| matches!(&prototype.code[*index], I::JumpIfFalse { .. }))
+            .expect("compiler emits a guarded conditional edge");
+        assert_eq!(branch, variant_test + 1, "the selected conditional is the case variant guard");
+        // A zero relative offset sends the failed-case edge to the same
+        // successor as the successful fallthrough, merging before payload reads.
+        prototype.code[branch] = I::JumpIfFalse { operand0: 0 };
+        check_rejection(bypassed_guard, "CFG bypass/join", "case payload");
+
+        let mut overwritten_witness = image.clone();
+        let witness_prototype = &mut overwritten_witness.prototypes[case_prototype_index];
+        let (insert_at, other_local) = first_case_operand_local(witness_prototype);
+        let (_, _, case_local, _) = case_call_instruction(witness_prototype);
+        let inserted = [I::GetLocal { operand0: other_local }, I::SetLocal { operand0: case_local }];
+        let observed_insert_at = insert_before_case_operands(witness_prototype, &inserted);
+        assert_eq!(observed_insert_at, insert_at, "overwrite inserted immediately before direct operands");
+        assert!(insert_at < witness_prototype.code.len(), "witness overwrite is inserted before direct operands");
+        check_rejection(overwritten_witness, "witness overwrite", "case binding read");
+
+        let mut released_witness = image.clone();
+        let witness_prototype = &mut released_witness.prototypes[case_prototype_index];
+        let (_, _, case_local, _) = case_call_instruction(witness_prototype);
+        let release_at = insert_before_case_operands(witness_prototype, &[I::Nil {}, I::ReleaseScratchLocal { operand0: case_local }]);
+        shift_locals_after_releasing(witness_prototype, release_at + 2, case_local);
+        check_rejection(released_witness, "witness release", "case binding read");
+
+        let mut swapped_operands = image.clone();
+        let prototype = &mut swapped_operands.prototypes[case_prototype_index];
+        let mut reads = prototype
+            .case_provenance_anchors
+            .iter()
+            .enumerate()
+            .filter_map(|(anchor_index, anchor)| {
+                ((anchor.instruction as usize) < invoke_index && matches!(anchor.kind, Anchor::BindingRead { .. }))
+                    .then_some((anchor_index, anchor.instruction as usize))
+            })
+            .collect::<Vec<_>>();
+        reads.sort_by_key(|(_, instruction)| *instruction);
+        let (left_anchor, left_instruction) = reads[reads.len() - 2];
+        let (right_anchor, right_instruction) = reads[reads.len() - 1];
+        assert_eq!(
+            right_instruction,
+            left_instruction + 1,
+            "direct operand reads are adjacent bytecode instructions"
+        );
+        prototype.code.swap(left_instruction, right_instruction);
+        prototype.case_provenance_anchors.swap(left_anchor, right_anchor);
+        prototype.case_provenance_anchors[left_anchor].instruction = left_instruction as u32;
+        prototype.case_provenance_anchors[right_anchor].instruction = right_instruction as u32;
+        check_rejection(swapped_operands, "operand ordering", "case operands");
+        assert!(discrepancies.is_empty(), "formal validator matrix:\n{}", discrepancies.join("\n"));
+    }
+
+    #[test]
+    fn source_denied_child_loads_and_executes() {
+        let Some(path) = std::env::var_os(ARTIFACT_PATH_ENV) else {
+            return;
+        };
+        let limits = ValidationLimits::default();
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+        let bytes = std::fs::read(path).expect("source-denied artifact bytes");
+        let loaded = load_universe_telosc_from_bytes(&bytes, &limits).expect("load full artifact without source bootstrap");
+        assert!(loaded.formal_image.sources().is_empty(), "loaded formal image retains no provider source");
+        assert!(
+            loaded.formal_image.snapshot().is_source_free_artifact_complete(),
+            "imported semantic authority is complete"
+        );
+        assert!(loaded.formal_image.reader().is_ok(), "loaded formal image publishes a valid reader");
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+
+        let image = decode_executable(&bytes, &limits);
+        let stable_callable = image
+            .prototypes
+            .iter()
+            .find_map(|prototype| match &prototype.owner {
+                PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().split('\u{1f}').next() == Some("sourceFreeCaseProbe(_,_)") => {
+                    Some(callable.clone())
+                }
+                _ => None,
+            })
+            .expect("captured probe callable identity");
+        let callable =
+            telos_semantic::metadata::stable_identity::from_stable_callable(&stable_callable).expect("captured portable callable converts to runtime identity");
+        let mut vm = crate::artifact::materialize::bootstrap_vm_with_output(&loaded, Box::new(crate::vm::BufferedOutput::new()))
+            .expect("materialize full artifact with source bootstrap denied");
+        for (left, right, expected) in [(3, 1, true), (1, 3, false)] {
+            let args = [crate::value::Value::int(left), crate::value::Value::int(right)];
+            let result = vm.invoke_callable(&callable, None, &args).expect("invoke captured direct-case probe");
+            assert_eq!(result.as_bool(), Some(expected), "captured V31 ordering for {left} > {right}");
+        }
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
     }
 }

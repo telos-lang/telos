@@ -114,21 +114,39 @@ impl<'vm> Compiler<'vm> {
         )
     }
 
-    /// Attaches a case operand's checked-call anchor to the actual direct
+    /// Attaches a case operand's checked-call anchor to the exact resolved
     /// invocation instruction emitted for that operand.
-    fn attach_case_checked_call_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
+    pub(super) fn attach_case_checked_call_at(
+        &mut self,
+        ip: Option<usize>,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
         let Some((site, operand)) = self.active_case_trait_operand_for_range(range) else {
             return Ok(());
         };
-        if !matches!(&operand.producer, crate::modules::semantic_lowering::CaseTraitOperandProducer::CheckedCall { .. }) {
-            return Ok(());
-        }
-        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
-        let Some(ip) = chunk.code.len().checked_sub(1) else {
+        let crate::modules::semantic_lowering::CaseTraitOperandProducer::CheckedCall { transfer } = &operand.producer else {
             return Ok(());
         };
-        if !matches!(chunk.code.get(ip), Some(Bytecode::Invoke(..) | Bytecode::InvokeSpecialized(..))) {
-            return Ok(());
+        if transfer.match_expression != site.match_expression
+            || transfer.arm_index != site.arm_index
+            || transfer.variant != site.variant
+            || transfer.constructor_parameter != site.constructor_parameter
+        {
+            return Err(CompilerError::Message("checked case-call transfer disagrees with the active match arm".into()));
+        }
+        let Some(ip) = ip else {
+            return Err(CompilerError::Message("checked case-call transfer has no unique resolved invocation instruction".into()));
+        };
+        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        let Some(Bytecode::InvokeResolvedAssociated { target, .. }) = chunk.code.get(ip) else {
+            return Err(CompilerError::Message("checked case-call transfer is not attached to an exact resolved invocation".into()));
+        };
+        let emitted_target = chunk.executable_semantics.associated_target(*target);
+        let crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. } = emitted_target else {
+            return Err(CompilerError::Message("checked case-call transfer targets a non-behavioral invocation".into()));
+        };
+        if callable != &transfer.target {
+            return Err(CompilerError::Message("checked case-call transfer target disagrees with the emitted invocation target".into()));
         }
         chunk.register_case_provenance_anchor_at(
             ip,
@@ -172,6 +190,7 @@ impl<'vm> Compiler<'vm> {
         authority: InvocationAuthority,
         site: crate::modules::semantic_lowering::CallEnvironmentSite,
     ) -> Result<(), CompilerError> {
+        let invoke_ip = self.functions.last().expect("compiler always has an active function").chunk.code.len();
         let emitted = if authority == InvocationAuthority::CompilerInternal {
             self.emit(Bytecode::InvokeCompilerInternal(arity, selector_idx), range);
             false
@@ -191,7 +210,7 @@ impl<'vm> Compiler<'vm> {
         };
         if emitted {
             self.attach_send_site_semantics(site);
-            self.attach_case_checked_call_if_present(range)?;
+            self.attach_case_checked_call_at(Some(invoke_ip), range)?;
             // A generated-proxy creation send carries the compiler-certified
             // surface evidence its native reads from this exact instruction.
             if let Some(spec) = self.lowering().and_then(|lowering| lowering.proxy_creation_sites.get(&site)).cloned() {

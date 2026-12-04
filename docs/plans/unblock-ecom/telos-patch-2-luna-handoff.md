@@ -3,13 +3,356 @@ status: IN_PROGRESS
 completion: IMPLEMENTED_IN_PART
 verification: FOCUSED_TESTED
 branch: feat/const-data
-current_head: a317f69407d566a4b3526d07e687e93c4fe5e117
+current_head: b9b14d43d9b208d68adf775fd06b6d9619987e95
 plan: telos-patch-2-luna-implementation-plan.md
 ---
 
 # Patch 2 handoff
 
-## Current state — 2026-12-03
+## Consolidated continuation handoff — 2026-12-04
+
+### Checkout and current disposition
+
+- Continue in `/Users/altunhasanli/telos-lang/.worktrees/const-data`, branch
+  `feat/const-data`, at `b9b14d43d9b208d68adf775fd06b6d9619987e95`.
+- The worktree is dirty. It contains Patch 2 implementation and test edits,
+  artifact changes, and unrelated homepage documentation and diagram edits.
+  Preserve them; do not reset, clean, or stage by extension.
+- Patch 2 remains `IN_PROGRESS` / `IMPLEMENTED_IN_PART` / `FOCUSED_TESTED`.
+  No Ecom package or query test has passed in this continuation, and production
+  executable capture remains fail-closed at `Reject`.
+- The V51 operator-evidence decision is still open. The prior user rulings
+  authorize case-local Eq authority for `==`, keep `!=` as dynamic `Any.!=`,
+  and allow only the narrow `DynamicBoundary` enclosing-match case. They do not
+  answer whether to add expression-keyed V51 operator evidence. Until that
+  decision is recorded, do not change schema, wire format, validator, or
+  capture admission to address the Eq retargeting gap.
+
+### Gate ledger
+
+| Gate | State | Evidence and limit |
+|---|---|---|
+| Patch 1 semantic certificate and portable import | Passed in prior focused runs; handoff needs reconciliation | `source_free_import_restores_case_trait_dispatch` now compares every native and portable evidence key/slot. `complete_v47_callable_records_preserve_alignment_and_absent_case_authority` covers a complete legacy callable record. The Patch 1 handoff still says these two checks are open, so refresh its recorded status before relying on it as a release record. |
+| Direct case-provenance admission | Passed for the recorded direct profile | `case_provenance` selected 10 and passed 10; formal source-denied positive execution and the 11-case rejection matrix passed; V30/V31 container compatibility passed. This is direct-profile evidence, not Ecom evidence. |
+| Patch 2 native checked-call transfer | Focused-tested | Producer: 2 passed. Union receiver bypass: 1 passed. Callable operand rejection: 1 passed. Exact invocation-IP anchoring: 1 passed. Eq `==` authority with dynamic `!=`: 1 passed. Generic callee return-boundary check: 1 passed. Commands and selected counts are recorded in the next section. |
+| Earlier Ecom bytecode trace | Passed as a probe only | `matchesOrder` disassembly/probe selected 1 and passed. It showed both `evaluate(left, on: order)` and `evaluate(right, on: order)` as resolved calls with recipes. It does not prove package capture, query execution, or Ecom runtime success. |
+| Portable Eq certificate hostile retarget | Open / blocked on ruling | Retargeting an Eq certificate to a different Ready Bool expression passes `SemanticWorldV4::validate`; V50 expression records do not retain operator identity. The pending choice is whether to add V51 expression-keyed operator evidence and reject older Eq certificates without that evidence. |
+| Generic call proof integrity | Open | Tie portable recipe bindings to the exact checked call specialization and local case rigid; finish actual/formal argument and return-boundary hostile coverage. A narrow runtime boundary exists, but there is no hostile wrong-result regression establishing the full contract. |
+| Ecom package/query gates | Not reached | The latest Archon run exits before test discovery because `artifacts/universe.telosc` has `SEMANTIC_WORLD` schema 50 while the selected toolchain requires 51. No Ecom tests were selected. |
+| Capture admission | Not passed; keep `Reject` | Do not remove the production capture guard until portable evidence, direct and generic transfer, both admission routes, and the hostile matrix pass. |
+| Patch 3 runtime completion | Not started | Its implementation plan is the next patch after Patch 2 has authenticated executable case-trait use. |
+
+Focused commands recorded as passing:
+
+```text
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic native_checked_call_transfer -- --nocapture --test-threads=1                 2 passed
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic union_receiver_generic_calls_do_not_publish_case_local_trait_authority -- --nocapture --test-threads=1  1 passed
+RUSTFLAGS='' cargo test -p telos-semantic --test semantic closure_values_do_not_receive_case_local_ordering_authority -- --nocapture --test-threads=1  1 passed
+TELOS_UNIVERSE_ARTIFACT='' TELOS_UNIVERSE_STATE=/tmp/telos-patch2-case-call-anchor-state-final RUSTFLAGS='' cargo test -p telos-core --test core case_checked_call_operands_anchor_their_exact_resolved_invocations -- --nocapture --test-threads=1  1 passed
+TELOS_UNIVERSE_ARTIFACT='' TELOS_UNIVERSE_STATE=/tmp/telos-patch2-case-eq-authority-state RUSTFLAGS='' cargo test -p telos-core --test core equal_case_certificate_uses_case_invoke_while_not_equal_stays_an_any_send -- --nocapture --test-threads=1  1 passed
+TELOS_UNIVERSE_ARTIFACT='' TELOS_UNIVERSE_STATE=/tmp/telos-patch2-generic-return-boundary-state-rerun RUSTFLAGS='' cargo test -p telos-core --lib resolved_generic_identity_checks_the_callee_return_boundary -- --nocapture --test-threads=1  1 passed
+```
+
+`git diff --check` and targeted rustfmt on new tests and changed source ranges
+were recorded as passing. Workspace formatting and broad crate/workspace tests
+were not run.
+
+### Remaining Patch 2 work, in order
+
+1. Resolve and record the V51 Eq operator-evidence decision. If authorized,
+   encode expression-keyed operator identity, make validation reject
+   retargeted certificates, define fail-closed behavior for older Eq rows,
+   update the schema/container fixtures and Universe artifact, and add positive
+   round-trip plus hostile mutation tests. If not authorized, preserve the
+   current blocker and do not enable capture.
+2. Close generic checked-call integrity: prove the exact resolved target,
+   actual-to-formal mapping, recipe binding, case-rigid relationship, and
+   return type at the source-free boundary. Add hostile cases for wrong target,
+   operand/argument substitution, recipe retargeting, and a callee returning a
+   value outside its checked result type. Keep unsupported rest/capture paths
+   fail-closed.
+3. Re-run both package and formal-image admission for direct and generic
+   source-free fixtures, including the existing hostile provenance matrix.
+   Verify the two routes reject the same malformed products. Keep production
+   capture at `Reject` until this is complete.
+4. Rebuild an isolated toolchain and Universe artifact compatible with the
+   resolved schema; rerun `commercialSuffixCallsRetainValueClassifiers` and
+   confirm nonzero test selection. The current failure is a schema-selection
+   failure before test discovery, not an Ecom test failure.
+5. Run the Patch 2 query inventory from plan §15 (currently 15 named tests,
+   re-enumerate first). Require nonzero selection, all selected tests passing,
+   and the case-specific Eq and ordering evidence tests passing. Only then
+   complete Patch 2 artifact admission and record its focused acceptance.
+6. Enable capture only after all prior proof and hostile gates pass. Validate
+   capture-time publication with the same proof used by package and
+   formal-image admission; retain VM defensive checks and legacy fail-closed
+   behavior. Then rerun the source-denied executable fixture and Patch 2 Ecom
+   gates against the captured artifact.
+
+### Patch 3 continuation — Runtime Environment Completion
+
+Start Patch 3 only after Patch 2 has authenticated portable executable
+case-trait use. First refresh `feat/const-data` and reconcile landed changes
+with `telos-patch-3-luna-implementation-plan.md`; its audited remote SHA is
+older than this handoff. Preserve the plan's fixed ownership and authority
+boundaries: do not re-run generic inference, weaken conditional impl checks, or
+reconstruct evidence from selector/class resemblance.
+
+1. In `telos-core/src/typing/conformance_environment.rs`, add a same-coordinate
+   `RuntimeConformanceEnvironment::merge_checked`: union disjoint sparse
+   slots, accept identical full-slot overlap, reject any difference in method,
+   route arms, selection, or nested environment IDs, and preserve indices.
+   Add the nine merge tests named in Patch 3 plan §7.
+2. In `telos-core/src/typing/runtime_conformance.rs`, add an explicit
+   completion API receiving the **final type environment**, projected callee
+   evidence, lexical caller evidence, and receiver-carried evidence as
+   separate inputs. Complete proofs only after final specialization; preserve
+   projected evidence in the no-snapshot fallback and fail on conflicts.
+   Do not pass projected callee evidence through the caller-evidence parameter.
+3. In `telos-core/src/vm/send.rs`, fix the non-empty checked activation lane:
+   specialize from the receiver; conflict-check merge type, value, and `Self`
+   bindings; intern the final type environment; complete and merge conformance
+   evidence against that final type environment; validate entry arguments
+   against the final environment; activate only with the consistent pair.
+   Preserve the current inference path for empty/dynamic calls and the ordinary
+   method fast path.
+4. After the correctness path works, normalize both activation lanes around
+   the postcondition “final type and conformance environments agree.” Keep
+   this refactor small; a shared result type is optional, not a reason to
+   combine distinct inference paths.
+5. Add runtime composition tests for projected type bindings plus receiver
+   bindings, supplemental evidence, identical overlap, conflicting method /
+   selection / nested environments, forwarded caller evidence, receiver-carried
+   evidence, and receiver-derived value-classified coordinates. Include a
+   source-free case-trait regression after Patch 2 lands.
+6. Progress through focused discriminators in order: merge units, conditional
+   inherent-impl runtime case, value-classifier case, caller-evidence
+   forwarding, Patch 2 source-free fixture, first Ecom runtime discriminator,
+   then full Ecom. Record selected/pass/fail counts and the first failure at
+   each step. Do not run the full suite before focused causal failures move.
+7. Treat the call-site static-value recipe as Gate A only. Add it only if a
+   focused failure proves the exact `StaticArgument::Value(V)` exists in
+   checked call specialization, is absent from receiver and caller evidence,
+   and is required at activation. If receiver-derived value specialization
+   fixes the Ecom classifier cases, explicitly stop without extending the
+   recipe or artifact schema.
+8. Final Patch 3 acceptance requires checked environment composition,
+   explicit evidence provenance, finalization before activation, preserved
+   caller and receiver evidence, no runtime reinference, fast-path preservation,
+   source-free Patch 2 regression, focused Ecom success, full Ecom success
+   (historically 81 selected / 81 passed / 0 failed; recount the live catalog),
+   focused core/artifact regressions, formatting, and `git diff --check`.
+
+Patch 3 has no implementation or runtime acceptance evidence yet. A clean tree
+or a pushed branch would be delivery evidence only; it would not substitute
+for these gates.
+
+## Native checked-call continuation — 2026-12-04
+
+The prior anchor discriminator failed because source call operands had no
+native producer. The in-progress source product now records exact fixed
+actual-to-formal rows and the selected carrier. Its producer checks direct or
+invariant-carrier preservation of κ and the result binder; imported products
+default to `None`. Rest forms fail closed. Lowering consumes the product only
+at the exact resolved invocation IP and target.
+
+Focused evidence now covers the native producer, semantic operator, lowering,
+and runtime return boundary. The producer joins the canonical direct or
+applied actual parameter to the exact case constructor parameter and rigid.
+Non-Ready or unclean outcomes clear both published and staged transfer state;
+core lowering independently rejects such operands. Resolved associated calls
+carry their exact emitted IP into anchoring, and semantic projection checks
+the outer expression index against its identity.
+
+Two adversarial cases are now closed. Union receiver and unresolved calls do
+not reconstruct a case rigid from arbitrary arguments. Case-trait issuance
+also requires each operand's canonical type to be the exact case parameter,
+so a callable value cannot inherit authority from its body's local return
+type. The union regression records the two expected existential-escape
+diagnostics and checks that no downstream case-trait certificate is published.
+These source-local gates are `FOCUSED_TESTED`.
+
+The next Ecom package discriminator did not reach package construction: the
+current `.` toolchain rejected the existing Universe artifact because its
+`SEMANTIC_WORLD` section is schema 50. Do not treat that as an Ecom test result.
+The V51 operator-evidence decision remains pending, so schema/wire/validator
+and capture changes remain untouched here. The user's ruling allows case-local
+Eq authority for `==`; `!=` remains dynamic `Any.!=`. Production capture stays
+`Reject`.
+
+Completed focused commands:
+
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic native_checked_call_transfer -- --nocapture --test-threads=1` — 2 passed, 2817 filtered.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic union_receiver_generic_calls_do_not_publish_case_local_trait_authority -- --nocapture --test-threads=1` — 1 passed, 2820 filtered.
+- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic closure_values_do_not_receive_case_local_ordering_authority -- --nocapture --test-threads=1` — 1 passed, 2820 filtered.
+- `TELOS_UNIVERSE_ARTIFACT='' TELOS_UNIVERSE_STATE=/tmp/telos-patch2-case-call-anchor-state-final RUSTFLAGS='' cargo test -p telos-core --test core case_checked_call_operands_anchor_their_exact_resolved_invocations -- --nocapture --test-threads=1` — 1 passed, 1397 filtered.
+- `TELOS_UNIVERSE_ARTIFACT='' TELOS_UNIVERSE_STATE=/tmp/telos-patch2-case-eq-authority-state RUSTFLAGS='' cargo test -p telos-core --test core equal_case_certificate_uses_case_invoke_while_not_equal_stays_an_any_send -- --nocapture --test-threads=1` — 1 passed, 1397 filtered.
+- `TELOS_UNIVERSE_ARTIFACT='' TELOS_UNIVERSE_STATE=/tmp/telos-patch2-generic-return-boundary-state-rerun RUSTFLAGS='' cargo test -p telos-core --lib resolved_generic_identity_checks_the_callee_return_boundary -- --nocapture --test-threads=1` — 1 passed, 603 filtered.
+
+The new semantic test files and the changed producer, publication, operator,
+projection, and invocation-IP ranges pass targeted rustfmt checks. No broad
+crate or workspace formatting gate has run.
+
+Ecom command attempted:
+`RUST_MIN_STACK=33554432 target/debug/archon test --toolchain . --manifest-path examples/ecom/Archon.toml --target-dir /tmp/telos-patch2-ecom-target --lib --lane runtime --offline --filter commercialSuffixCallsRetainValueClassifiers`.
+It exited before test selection with `toolchain.selection.failed`:
+`universe artifact ./artifacts/universe.telosc: container error: unsupported section schema for SEMANTIC_WORLD: 50`.
+Rebuild an isolated compatible toolchain only after the V51 ruling is resolved.
+
+## Current ruling and next action — 2026-12-04
+
+This entry supersedes the earlier December 4 continuation and Ecom trace for
+the plan decision. The user's ruling resolves the Eq/NotEq checker-scope
+conflict; earlier observations and test results remain historical evidence.
+
+Patch 2 is authorized to add exact case-local Eq semantic authority for `==`
+and carry it through portable admission. `!=` remains a normal `Any.!=` send
+with dynamic-boundary status. Do not use Eq to synthesize `!=` authority.
+
+The narrow parent approval for a `DynamicBoundary` enclosing match result
+applies only when the case operation and both operands are Ready, causal flags
+are clean, the operands are distinct, and persisted proof validates the exact
+arm and candidate. It does not cover
+`Blocked(UnknownType(DynamicMessageSend))` or `Invalid`, `Blocked`, or
+`Cancelled` match states.
+
+The checker now issues case-local authority for canonical Eq `==`; `!=` stays
+an ordinary dynamic `Any.!=` send. Focused semantic, artifact, and compiler
+regressions passed. The portable hostile retarget probe found a remaining gap:
+retargeting the Eq certificate to another Ready Bool expression passes
+`SemanticWorldV4::validate`. V50 expression rows do not retain operator kind.
+The user is deciding whether to add V51 expression-keyed operator evidence and
+fail closed on older Eq certificates.
+
+The direct fixture emits two operand reads followed by
+`InvokeCaseTraitRequirement` at IP 28 (slot 0, case local 2, variant 0). The
+generic `forward<T>` fixture emits `GetLocal(1)` then
+`InvokeResolvedAssociated { target: 0, arity: 1 }` at IP 1; the target is the
+exact `identity(_)` module behavior, with a recipe binding its parameter 0 to
+`Template(Base { pool: 10, node: 2092 })`. The combined direct/generic probe
+selected two tests and passed in 90.95 seconds.
+
+The actual Ecom `matchesOrder` probe passed 1/1 in 372.76 seconds. In the Equal
+arm, `evaluate(left, on: order)` loads locals 5 and 2, then emits
+`InvokeResolvedAssociated { target: 0, arity: 2 }`; the right call loads locals
+7 and 2, then emits target 1 with arity 2. Both targets resolve to the exact
+`query.<module-behavior>.evaluate(_,on)` callable, and each instruction carries
+a runtime call-environment recipe. The semantic specializations bind callee
+type parameter 0 to `TypeId(10025)`; the Equal-arm recipes represent it as
+`Template(Base { pool: 10, node: 3045 })`. The case invocation follows at IP
+46 with slot 0, case local 3, and variant 2. The call's return-type integrity
+and exact local-rigid mapping remain open under §12.2. Runtime has a narrow
+callee-result boundary for resolved calls with a nonempty recipe, but no
+hostile wrong-result regression was found. The portable validator also does
+not yet tie the recipe binding to the call specialization and case rigid. No
+package build has run since this continuation; the latest recorded build
+stopped before test discovery. The Ecom runtime suite has not run, and
+production capture remains `Reject`.
+
+Next: resolve operator evidence, establish exact target/argument/specialization
+and return integrity, then run the package build and named Ecom gates. Do not
+enable capture before those gates pass.
+
+## Current continuation — 2026-12-04
+
+This update supersedes conflicting status below; earlier entries retain the
+history of the implementation. The worktree is on `feat/const-data` at base
+`b9b14d43d9b208d68adf775fd06b6d9619987e95`.
+
+The direct `case_provenance` suite selected 10 tests and passed all 10. The
+hostile generic return-integrity test passed 1/1. Prior recorded evidence shows
+the formal source-denied fixture and its 11-case rejection matrix passed.
+Production capture remains `Reject`.
+
+A fresh debug Archon discriminator reached Ecom canonical publication, then
+stopped because `match_ready=false`. The case operation and both operands were
+Ready, causal flags were clean, the operands were distinct, and the artifact
+retained the exact match-arm and candidate proof. The accepted narrow ruling
+allows a `DynamicBoundary` enclosing match result when these conditions hold
+and the persisted proof validates that exact arm and candidate. It does not
+allow `Invalid`, `Blocked`, or `Cancelled` match states.
+
+The debug Archon and `telos-cli` build passed in 90 seconds. The release LTO
+rebuild was canceled after about 10 minutes. The Ecom tests have not run; apply
+the accepted boundary rule, then run the Patch 2 Ecom discriminator and query
+gates. No claim of Ecom runtime success is supported yet.
+
+## Ecom trace and plan conflict — 2026-12-04
+
+This continuation supersedes the earlier December 4 Ecom status above. The
+package build stops before test discovery; the Ecom test suite is unselected.
+No capture or Ecom test artifact was admitted. Temporary diagnostics were
+removed after collecting this trace.
+
+In `matchesOrder`, match arm 2 (`Equal`) and arm 3 (`NotEqual`) each have Ready
+operands of the same generic type. Direct `==` and `!=` dispatch returns
+`Missing { visited_owners: [] }` even though `ActiveCaseWitness` records
+`Predicate::Equal` and `Predicate::NotEqual`, respectively. Recursive `And`
+and `Or` calls return their declared `Bool` result.
+
+The persisted `CaseTraitDispatch` product and checker helper cover ordering
+operators only. Plan §12.1 treats Eq/NotEq issuance by Patch 1 as a prerequisite,
+then directs Patch 2 not to broaden checker coverage. The live trace conflicts
+with that premise; a principal ruling is required before implementation
+proceeds. This record does not authorize an Eq/NotEq checker change. The
+approved narrow `DynamicBoundary` allowance applies to the enclosing match
+result only when the operation and operands are Ready, causal flags are clean,
+the operands are distinct, and persisted proof validates the exact arm and
+candidate. It does not cover
+`Blocked(UnknownType(DynamicMessageSend))`; production capture remains `Reject`.
+
+## Live direct-gate continuation — 2026-12-03 (base `b9b14d43d`)
+
+The live workspace already had a provider-built, source-denied fixture in
+progress. A real run emitted V14, while checks at both source analysis and
+reconstructed semantic authority still found the exact case operation. The
+loaded snapshot has no source-only module-function table, so re-lowering
+omitted the detached bodies. Re-lowering now requires an exact callable
+signature and retained body analysis before projecting such a source arm.
+
+The next run got as far as executable capture but encountered the detached
+body through a constant and tried to assign a nested prototype owner. Capture
+now looks up the uniquely registered detached closure to preserve its exact
+callable owner. Production capture remains closed. This live record supersedes the earlier
+status below.
+
+The formal validator then rejected the class-side structural constructor
+`SourceFreeCaseComparison::Greater(_,_)` in a call-environment row because it
+is not an installed method. The new validation path accepts only the exact
+constructor identity tied to a `ConstructVariant` site and confirmed by the
+formal variant catalog. It does not change P7 callable lookup for other sites.
+
+The original provider fixture matched a local alias, which is outside the
+specified direct profile. It now matches the declared parameter; formal
+validation then succeeded and the container reader exposed an independent
+missing V30/V31 directory entry. Both revisions are now recognized at the
+container layer, and its focused compatibility test passes.
+
+The focused direct-provenance run is 10/10. The edited CFG fixtures now use
+next-instruction-relative offsets and put the interior-entry branch after
+both returns, so the intended validation—not a stack-height mismatch—rejects
+the fixture. The provider fixture also checks both true and false ordering.
+Do not treat the focused direct tests as certification of the end-to-end
+source-denied formal artifact or of generic transfer.
+
+After the container fix, the provider built and formally admitted a V31
+image. A fresh child with source bootstrap denied loaded it and asserted both
+ordering results before the parent entered the negative matrix. The first
+negative stopped on an assertion about which layer rejected the malformed
+index: the formal pool-reference preflight correctly rejected it before the
+provenance proof. The formal matrix now reports all rejection-layer
+discrepancies in one run. Its final rerun passed, including all 11 rejection
+cases and both source-denied ordering results. The focused synthetic matrix
+continues to exercise structurally valid proof negatives (10/10).
+
+The inherited working-tree diff removes `validate_case_witness_control_flow`.
+This is not differential evidence that the new proof subsumes the legacy
+verifier. Preserve the user's edits and resolve that gate before claiming
+the direct profile complete or proceeding to generic transfer and Ecom.
+
+
+
+## Earlier direct-gate evidence — 2026-12-03
 
 Work continues in `/Users/altunhasanli/telos-lang/.worktrees/const-data` at
 `a317f69407d566a4b3526d07e687e93c4fe5e117`. The tree remains unstaged. The

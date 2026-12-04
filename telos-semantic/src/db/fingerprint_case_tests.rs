@@ -132,6 +132,10 @@ fn case_trait_dispatch_changes_expression_analysis_fingerprint_for_every_field()
     assert_ne!(baseline, digest(changed), "operator kind must be fingerprinted");
 
     let mut changed = base.clone();
+    changed.operator = crate::checker::analysis::CaseTraitOperator::Equal;
+    assert_ne!(baseline, digest(changed), "the case-local equality operator tag must be fingerprinted");
+
+    let mut changed = base.clone();
     changed.match_expression.local = LocalExpressionId(4);
     assert_ne!(baseline, digest(changed), "match expression coordinate must be fingerprinted");
 

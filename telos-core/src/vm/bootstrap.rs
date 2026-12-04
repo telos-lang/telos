@@ -226,7 +226,34 @@ impl VM {
         ),
         crate::artifact::capture::ExecutableCaptureError,
     > {
-        let mut capture = crate::artifact::capture::ExecutableImageCapture::new(canonical);
+        Self::build_canonical_executable_payload_with_capture_policy(canonical, crate::artifact::capture::CaseCapturePolicy::Reject)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn build_canonical_executable_payload_with_attributes_for_test(
+        canonical: &crate::modules::CanonicalUniverseProgram,
+        policy: crate::artifact::capture::CaseCapturePolicy,
+    ) -> Result<
+        (
+            telos_compiler_artifact::executable::staging::StagedExecutableSectionV1,
+            Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+        ),
+        crate::artifact::capture::ExecutableCaptureError,
+    > {
+        Self::build_canonical_executable_payload_with_capture_policy(canonical, policy)
+    }
+
+    fn build_canonical_executable_payload_with_capture_policy(
+        canonical: &crate::modules::CanonicalUniverseProgram,
+        policy: crate::artifact::capture::CaseCapturePolicy,
+    ) -> Result<
+        (
+            telos_compiler_artifact::executable::staging::StagedExecutableSectionV1,
+            Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+        ),
+        crate::artifact::capture::ExecutableCaptureError,
+    > {
+        let mut capture = crate::artifact::capture::ExecutableImageCapture::new_with_case_capture_policy(canonical, policy);
         let mut vm = Self::try_new_from_source_with_output_capture_and_program(
             NativeInstallMode::DescriptorOnly,
             Box::new(crate::artifact::capture::ArtifactBuildOutput),

@@ -3259,6 +3259,7 @@ fn import_callable_case_trait_dispatch(
             CaseTraitOperatorV1::GreaterThan => CaseTraitOperator::GreaterThan,
             CaseTraitOperatorV1::GreaterThanOrEqual => CaseTraitOperator::GreaterThanOrEqual,
             CaseTraitOperatorV1::Compare => CaseTraitOperator::Compare,
+            CaseTraitOperatorV1::Equal => CaseTraitOperator::Equal,
         },
         match_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.match_expression)),
         arm_index: row.arm_index,
@@ -6646,6 +6647,9 @@ pub(super) fn import_callable_analysis_records(
                     knowledge: fact.knowledge,
                     callable: fact.callable,
                     call_specialization: take_sparse(&mut specializations, wire.ordinal),
+                    // Native case-call transfer is query-local checker evidence
+                    // and is never restored from portable callable authority.
+                    checked_case_call_transfer: None,
                     conditional_dispatch: fact.conditional_dispatch,
                     conditional_capability: authority.conditional_capability,
                     // Imported callable bodies are already lowered; the

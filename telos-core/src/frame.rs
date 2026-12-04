@@ -82,6 +82,23 @@ pub struct CheckedReturnBoundary {
     pub viewer_module: Option<ObjRef>,
 }
 
+/// Callee-owned runtime integrity check for a resolved generic call result.
+///
+/// This is independent of [`CheckedReturnBoundary`]: the latter enforces a
+/// caller's checked-send contract, while this boundary verifies that the
+/// selected callee body actually returned a value matching its own declared
+/// result after generic substitution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalleeReturnIntegrityBoundary {
+    /// Resolved call selector used for `TypeCheckSite::Result` diagnostics.
+    pub selector: crate::interner::Symbol,
+    /// Declared result template, instantiated against the callee frame's final
+    /// type environment when the frame returns.
+    pub expected_template: crate::typing::RuntimeTypeRef,
+    /// Caller module owning the visibility scope for reflected membership.
+    pub viewer_module: Option<ObjRef>,
+}
+
 /// A single closure activation: its code handle, receiver, and stack window.
 #[derive(Debug, Clone, Copy)]
 pub struct CallFrame {
@@ -124,6 +141,8 @@ pub struct CallFrame {
     pub erases_self_result_with_evidence: Option<crate::typing::conformance_environment::RuntimeExistentialEvidenceId>,
     /// Caller return boundary armed when this frame was entered through a Checked send site.
     pub checked_return: Option<CheckedReturnBoundary>,
+    /// Independent callee result-integrity boundary for a resolved generic call.
+    pub callee_return_integrity: Option<CalleeReturnIntegrityBoundary>,
 }
 
 impl CallFrame {
@@ -143,6 +162,7 @@ impl CallFrame {
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
             erases_self_result_with_evidence: None,
             checked_return: None,
+            callee_return_integrity: None,
         }
     }
 

@@ -3013,6 +3013,7 @@ fn hash_expression_analysis(
         knowledge,
         callable,
         call_specialization,
+        checked_case_call_transfer,
         conditional_dispatch,
         conditional_capability,
         alternate_conditional_capability,
@@ -3041,6 +3042,7 @@ fn hash_expression_analysis(
     hash_type_knowledge(knowledge, false, identity, hasher);
     callable.hash(hasher);
     hash_call_specialization(call_specialization.as_ref(), identity, hasher);
+    hash_checked_case_call_transfer(checked_case_call_transfer.as_ref(), identity, hasher);
     conditional_dispatch.hash(hasher);
     hash_conditional_selected_call_capability(conditional_capability.as_ref(), identity, hasher);
     hash_conditional_selected_call_capability(alternate_conditional_capability.as_ref(), identity, hasher);
@@ -3165,6 +3167,7 @@ fn hash_case_trait_dispatch(dispatch: Option<&crate::checker::analysis::CaseTrai
         crate::checker::analysis::CaseTraitOperator::GreaterThan => 2u8.hash(hasher),
         crate::checker::analysis::CaseTraitOperator::GreaterThanOrEqual => 3u8.hash(hasher),
         crate::checker::analysis::CaseTraitOperator::Compare => 4u8.hash(hasher),
+        crate::checker::analysis::CaseTraitOperator::Equal => 5u8.hash(hasher),
     }
     dispatch.match_expression.local.0.hash(hasher);
     dispatch.arm_index.hash(hasher);
@@ -3175,6 +3178,40 @@ fn hash_case_trait_dispatch(dispatch: Option<&crate::checker::analysis::CaseTrai
     dispatch.slot.hash(hasher);
     dispatch.left_expression.local.0.hash(hasher);
     dispatch.right_expression.local.0.hash(hasher);
+}
+
+/// Hashes native-only generic-call transfer evidence. The call itself is
+/// already qualified by `expression_id`; referenced expressions retain their
+/// body owner so equal local ordinals from another callable cannot collide.
+fn hash_checked_case_call_transfer(
+    transfer: Option<&crate::checker::analysis::CheckedCaseCallTransfer>,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    let Some(transfer) = transfer else {
+        0u8.hash(hasher);
+        return;
+    };
+
+    1u8.hash(hasher);
+    transfer.target.hash(hasher);
+    identity.type_parameter(transfer.binder).hash(hasher);
+    transfer.match_expression.owner.hash(hasher);
+    transfer.match_expression.local.0.hash(hasher);
+    transfer.arm_index.hash(hasher);
+    transfer.variant.hash(hasher);
+    identity.type_parameter(transfer.constructor_parameter).hash(hasher);
+    transfer.argument_bindings.len().hash(hasher);
+    for binding in transfer.argument_bindings.iter() {
+        binding.argument_expression.owner.hash(hasher);
+        binding.argument_expression.local.0.hash(hasher);
+        binding.argument_index.hash(hasher);
+        binding.formal_index.hash(hasher);
+    }
+    transfer.carrier.argument_expression.owner.hash(hasher);
+    transfer.carrier.argument_expression.local.0.hash(hasher);
+    transfer.carrier.argument_index.hash(hasher);
+    transfer.carrier.formal_index.hash(hasher);
 }
 
 fn hash_trait_dispatch_selection(selection: &crate::trait_dispatch::TraitDispatchSelection, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {

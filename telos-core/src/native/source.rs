@@ -190,6 +190,20 @@ impl NativeSourceIndex {
     /// Builds a new index by scanning all parsed units from the canonical universe project.
     pub fn build() -> Result<Self, String> {
         let provider = UniverseSourceProvider::new();
+        Self::build_from_provider(&provider)
+    }
+
+    /// Builds a new index from an explicit Universe provider.
+    ///
+    /// This seam is available to unit tests and crate-internal builds that
+    /// enable `test-support`. Production callers use [`Self::build`] so the
+    /// canonical provider remains the authority.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn build_with_provider(provider: &UniverseSourceProvider) -> Result<Self, String> {
+        Self::build_from_provider(provider)
+    }
+
+    pub(crate) fn build_from_provider(provider: &UniverseSourceProvider) -> Result<Self, String> {
         let mut index = Self::default();
 
         for node in provider.nodes() {

@@ -91,6 +91,20 @@ type SharedSemanticDependencies = Rc<RefCell<BTreeSet<SemanticDependency>>>;
 type SharedSemanticObservations = Rc<RefCell<BTreeMap<QueryKey, crate::db::ProductFingerprint>>>;
 type SharedSemanticQueryDemands = Rc<RefCell<BTreeSet<QueryKey>>>;
 
+/// Query-local facts for one actual argument analyzed during a generic call.
+/// These retain the exact argument/formal association long enough to decide
+/// whether a native case-call transfer can be published. They are discarded
+/// after the call and never enter imported or portable analysis products.
+#[derive(Clone, Debug)]
+pub(crate) struct CheckedCaseCallArgumentFact {
+    pub binding: crate::checker::analysis::CheckedCaseCallArgumentBinding,
+    pub knowledge: TypeKnowledge,
+    pub local_type: Option<LocalType>,
+    pub status: AnalysisStatus,
+    pub causal_invalidity: crate::checker::causal::CausalInvalidity,
+    pub binding_read: Option<BindingId>,
+}
+
 /// Shared control for one callable/query semantic analysis.
 ///
 /// Relation checks and statement transfer consume the same budget and
@@ -1409,6 +1423,8 @@ pub struct CheckingContext<'a> {
     inference_frames: Vec<(crate::checker::inference::InferenceContextId, crate::checker::inference::InferenceFrameId)>,
     symbolic_inference_results: BTreeMap<ExpressionId, crate::checker::typed_expr::SymbolicInferenceResult>,
     call_specializations: BTreeMap<ExpressionId, crate::checker::analysis::CallSpecialization>,
+    staged_case_call_arguments: BTreeMap<ExpressionId, Vec<CheckedCaseCallArgumentFact>>,
+    checked_case_call_transfers: BTreeMap<ExpressionId, crate::checker::analysis::CheckedCaseCallTransfer>,
     /// Staged call-boundary facts of sends still being analyzed, keyed by
     /// the owning send expression.
     staged_call_boundaries: BTreeMap<ExpressionId, StagedCallBoundary>,
@@ -1622,6 +1638,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            staged_case_call_arguments: BTreeMap::new(),
+            checked_case_call_transfers: BTreeMap::new(),
             staged_call_boundaries: BTreeMap::new(),
             call_boundaries: BTreeMap::new(),
             staged_caller_surfaces: BTreeMap::new(),
@@ -1770,6 +1788,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            staged_case_call_arguments: BTreeMap::new(),
+            checked_case_call_transfers: BTreeMap::new(),
             staged_call_boundaries: BTreeMap::new(),
             call_boundaries: BTreeMap::new(),
             staged_caller_surfaces: BTreeMap::new(),
@@ -1900,6 +1920,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: self.inference_frames.clone(),
             symbolic_inference_results: self.symbolic_inference_results.clone(),
             call_specializations: self.call_specializations.clone(),
+            staged_case_call_arguments: self.staged_case_call_arguments.clone(),
+            checked_case_call_transfers: self.checked_case_call_transfers.clone(),
             staged_call_boundaries: self.staged_call_boundaries.clone(),
             call_boundaries: self.call_boundaries.clone(),
             staged_caller_surfaces: self.staged_caller_surfaces.clone(),
@@ -3897,6 +3919,8 @@ impl<'a> CheckingContext<'a> {
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
         analysis.call_specialization = self.call_specializations.remove(&id);
+        analysis.checked_case_call_transfer = self.checked_case_call_transfers.remove(&id);
+        self.staged_case_call_arguments.remove(&id);
         analysis.call_boundary = self.call_boundaries.remove(&id);
         let caller_surface = self.staged_caller_surfaces.remove(&id);
         analysis.caller_surface = analysis.call_boundary.and(caller_surface);
@@ -3909,6 +3933,9 @@ impl<'a> CheckingContext<'a> {
         analysis.denotation = typed.denotation.clone();
         analysis.status = typed.status.clone();
         analysis.causal_invalidity = typed.causal_invalidity;
+        if !analysis.status.is_ready() || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
+            analysis.checked_case_call_transfer = None;
+        }
         analysis.explanation = explanation;
         analysis.binding_read_safety = typed.binding_read_safety;
         analysis.binding_read = typed.binding_read;
@@ -3927,6 +3954,11 @@ impl<'a> CheckingContext<'a> {
         let Some(id) = typed.expression_id else {
             return;
         };
+        let invalidated = !typed.status.is_ready() || typed.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean;
+        if invalidated {
+            self.checked_case_call_transfers.remove(&id);
+            self.staged_case_call_arguments.remove(&id);
+        }
         let updated = {
             let Some(analysis) = self
                 .expressions
@@ -3959,6 +3991,9 @@ impl<'a> CheckingContext<'a> {
             analysis.denotation = typed.denotation.clone();
             analysis.status = typed.status.clone();
             analysis.causal_invalidity = typed.causal_invalidity;
+            if invalidated {
+                analysis.checked_case_call_transfer = None;
+            }
             analysis.binding_read_safety = typed.binding_read_safety;
             analysis.binding_read = typed.binding_read;
             analysis.binding_write = typed.binding_write;
@@ -4113,6 +4148,39 @@ impl<'a> CheckingContext<'a> {
 
     pub(crate) fn publish_call_specialization(&mut self, id: ExpressionId, specialization: crate::checker::analysis::CallSpecialization) {
         self.call_specializations.insert(id, specialization);
+    }
+
+    pub(crate) fn begin_checked_case_call_argument_capture(&mut self, id: ExpressionId) {
+        self.staged_case_call_arguments.insert(id, Vec::new());
+        self.checked_case_call_transfers.remove(&id);
+    }
+
+    pub(crate) fn stage_checked_case_call_arguments(&mut self, id: ExpressionId, facts: Vec<CheckedCaseCallArgumentFact>) {
+        self.staged_case_call_arguments.insert(id, facts);
+    }
+
+    pub(crate) fn take_checked_case_call_arguments(&mut self, id: ExpressionId) -> Option<Vec<CheckedCaseCallArgumentFact>> {
+        self.staged_case_call_arguments.remove(&id)
+    }
+
+    pub(crate) fn publish_checked_case_call_transfer(
+        &mut self,
+        id: ExpressionId,
+        transfer: crate::checker::analysis::CheckedCaseCallTransfer,
+    ) {
+        self.checked_case_call_transfers.insert(id, transfer);
+    }
+
+    pub(crate) fn peek_checked_case_call_transfer(
+        &self,
+        id: ExpressionId,
+    ) -> Option<&crate::checker::analysis::CheckedCaseCallTransfer> {
+        self.checked_case_call_transfers.get(&id)
+    }
+
+    pub(crate) fn discard_checked_case_call_transfer(&mut self, id: ExpressionId) {
+        self.checked_case_call_transfers.remove(&id);
+        self.staged_case_call_arguments.remove(&id);
     }
 
     pub fn push_scope(&mut self) {

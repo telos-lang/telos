@@ -966,7 +966,10 @@ impl Chunk {
             CaseProvenanceAnchorKind::Payload { .. } => matches!(self.code.get(ip), Some(Bytecode::GetVariantPayload(_))),
             CaseProvenanceAnchorKind::BindingRead { .. } => matches!(self.code.get(ip), Some(Bytecode::GetLocal(_))),
             CaseProvenanceAnchorKind::CheckedCall { .. } => {
-                matches!(self.code.get(ip), Some(Bytecode::Invoke(..) | Bytecode::InvokeSpecialized(..)))
+                matches!(
+                    self.code.get(ip),
+                    Some(Bytecode::Invoke(..) | Bytecode::InvokeSpecialized(..) | Bytecode::InvokeResolvedAssociated { .. })
+                )
             }
         };
         if !expected_opcode {

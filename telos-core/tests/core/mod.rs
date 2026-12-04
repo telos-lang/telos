@@ -85,6 +85,10 @@ mod type_metadata_invariants;
 
 #[path = "compiler/attribute_staging.rs"]
 mod compiler_attribute_staging;
+#[path = "compiler/case_trait_dispatch.rs"]
+mod compiler_case_trait_dispatch;
+#[path = "compiler/case_trait_not_equal.rs"]
+mod compiler_case_trait_not_equal;
 #[path = "compiler/contract_metadata.rs"]
 mod compiler_contract_metadata;
 #[path = "compiler/declaration_dispatch.rs"]

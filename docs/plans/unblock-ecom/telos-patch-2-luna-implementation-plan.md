@@ -284,7 +284,17 @@ export fn evaluate<T: Type>(_ expression: OrderExpr<T>, on order: Order) -> T {
 }
 ```
 
-`matchesOrder` at 181–204 uses `evaluate(left, on: order)` and `evaluate(right, on: order)` in Equal, NotEqual, LessThan, LessThanOrEqual, GreaterThan, GreaterThanOrEqual arms. Confirm Eq and NotEq are actually issued as case dispatch by the checker after Patch 1; do not broaden checker to repair portability. `OrderExpr<T>` is the correlated *carrier*, not the final operand `T`.
+`matchesOrder` at 181–204 uses `evaluate(left, on: order)` and `evaluate(right, on: order)` in Equal, NotEqual, LessThan, LessThanOrEqual, GreaterThan, GreaterThanOrEqual arms. The original pre-amendment assumption was that Patch 1 would issue Eq and NotEq as case dispatch and that Patch 2 should not broaden checker coverage. The dated amendment below supersedes that assumption and direction. `OrderExpr<T>` is the correlated *carrier*, not the final operand `T`.
+
+### User amendment — 2026-12-04
+
+This amendment supersedes the preceding Patch-1 Eq/NotEq assumption and the direction not to broaden checker coverage in Patch 2.
+
+Patch 2 is authorized to add exact case-local authority for the canonical `universe.traits.Eq` requirement `==(_) other: Any -> Bool`, tied to the exact opened case, operation, and ordered operand expressions. `!=` remains the canonical `Any.!=(_) -> Bool` dynamic-boundary send with no Eq or case-trait certificate. Do not use Eq to synthesize `!=` authority.
+
+The previously approved narrow parent `DynamicBoundary` rule for an enclosing match result applies only when the case operation and both ordered operands are Ready, causal flags are clean, the operands are distinct, and persisted proof validates the exact operation, arm, and candidate. It does not admit `Invalid`, `Blocked`, or `Cancelled` states, including `Blocked(UnknownType(DynamicMessageSend))`.
+
+Keep production capture at `Reject` until all plan gates pass. This amendment grants architectural authority only and does not waive verification gates; see the current handoff for implementation evidence and open work.
 
 ### 12.1 Mandatory local disassembly gate
 
@@ -318,7 +328,7 @@ Use existing artifact test helpers, especially source removal and verified seman
 | A | Direct case payload comparison | Actual chunk dump; site/anchor exact coverage; source removed; load and execute true and false cases. |
 | B | Generic passthrough | Result tied to same actual argument and binder. |
 | C | Applied carrier `OrderExpr<T>` equivalent | Generic result T derived from validated carrier T(S), not nominal erasure. |
-| D | Multiple case arms/operators | Correct variant and slot for each, Eq/NotEq and ordering where certified. |
+| D | Multiple case arms/operators | Correct variant and slot for each; exact Eq evidence for `==`, ordering evidence where certified, and ordinary dynamic `Any.!=` behavior. |
 | E | Scratch local / CFG | Correct copies, shifts, identical join, and valid repeated opening if supported. |
 | F | `ecom` query | Full package capture and source-free query tests, actual selected counts. |
 

@@ -44,6 +44,7 @@ path = "tests/diagnostic_transport.rs"
 
 [features]
 default = []
+test-support = ["telos-modules/test-support"]
 allocation-diagnostics = ["telos-semantic/allocation-diagnostics"]
 perf-observability = ["dep:telos-observability", "telos-semantic/perf-observability"]
 test-timings = ["perf-observability", "telos-semantic/test-timings"]
@@ -121,6 +122,7 @@ criterion = { version = "0.5", optional = true }
 mio = { workspace = true }
 
 [dev-dependencies]
+telos-modules = { path = "../telos-modules", features = ["test-support"] }
 
 [[bench]]
 name = "vm_bench"

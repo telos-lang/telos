@@ -5305,17 +5305,32 @@ impl VM {
                         self.validate_specialized_call(&recipe, method_head)?;
                         let type_environment = self.materialize_call_environment(&recipe)?;
                         let conformance_environment = self.materialize_conformance_environment_in_world(&recipe, &dispatch_world)?;
-                        self.call_world_binding_with_selector_as_and_environments(
-                            &resolved.receiver,
-                            &resolved.binding,
-                            argc,
-                            selector,
-                            None,
-                            source_range,
-                            caller_authority,
-                            type_environment,
-                            conformance_environment,
-                        )?;
+                        if recipe.bindings.is_empty() {
+                            self.call_world_binding_with_selector_as_and_environments(
+                                &resolved.receiver,
+                                &resolved.binding,
+                                argc,
+                                selector,
+                                None,
+                                source_range,
+                                caller_authority,
+                                type_environment,
+                                conformance_environment,
+                            )?;
+                        } else {
+                            self.call_world_binding_with_selector_as_and_environments_with_result_integrity(
+                                &resolved.receiver,
+                                &resolved.binding,
+                                argc,
+                                selector,
+                                &recipe,
+                                None,
+                                source_range,
+                                caller_authority,
+                                type_environment,
+                                conformance_environment,
+                            )?;
+                        }
                     } else {
                         self.call_world_binding_with_selector_as_and_environments(
                             &resolved.receiver,

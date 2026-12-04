@@ -108,6 +108,18 @@ pub enum ExecutableCaptureError {
     Codec(String),
 }
 
+/// Capture-time policy for semantic case-trait bytecode.
+///
+/// Production capture always uses [`CaseCapturePolicy::Reject`]. Tests may
+/// preserve compiler-emitted case rows so the ordinary validator can decide
+/// whether the artifact has exact provenance authority.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CaseCapturePolicy {
+    Reject,
+    #[cfg(test)]
+    PreserveForValidation,
+}
+
 /// Builds the actual canonical executable image using the ordinary source
 /// compiler and bytecode emitter in a disposable VM.
 pub fn capture_canonical_universe_executable(
@@ -126,6 +138,20 @@ pub fn capture_canonical_universe_executable_with_attributes(
     ExecutableCaptureError,
 > {
     VM::build_canonical_executable_payload_with_attributes(canonical)
+}
+
+#[cfg(test)]
+pub(crate) fn capture_canonical_universe_executable_with_attributes_for_test(
+    canonical: &crate::modules::CanonicalUniverseProgram,
+    policy: CaseCapturePolicy,
+) -> Result<
+    (
+        telos_compiler_artifact::executable::staging::StagedExecutableSectionV1,
+        Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+    ),
+    ExecutableCaptureError,
+> {
+    VM::build_canonical_executable_payload_with_attributes_for_test(canonical, policy)
 }
 
 /// Program whose emitted bytecode an [`ExecutableImageCapture`] records.
@@ -228,10 +254,15 @@ pub(crate) struct ExecutableImageCapture {
     captured_hidden_layouts: Vec<telos_compiler_artifact::attribute::PortableClassHiddenLayoutV1>,
     captured_attribute_methods: Vec<(ObjRef, telos_modules::ModuleId, bool)>,
     failure: Option<ExecutableCaptureError>,
+    case_capture_policy: CaseCapturePolicy,
 }
 
 impl ExecutableImageCapture {
     pub(crate) fn new(canonical: &dyn CaptureSource) -> Self {
+        Self::new_with_case_capture_policy(canonical, CaseCapturePolicy::Reject)
+    }
+
+    pub(crate) fn new_with_case_capture_policy(canonical: &dyn CaptureSource, case_capture_policy: CaseCapturePolicy) -> Self {
         let mut source_ids = BTreeMap::new();
         let mut source_maps = Vec::new();
         let mut source_units = canonical
@@ -293,6 +324,7 @@ impl ExecutableImageCapture {
             captured_hidden_layouts: Vec::new(),
             captured_attribute_methods: Vec::new(),
             failure: None,
+            case_capture_policy,
         }
     }
 
@@ -806,7 +838,7 @@ impl ExecutableImageCapture {
         })?;
         let needs_intrinsic_context = closure.needs_intrinsic_context;
         let callable = closure.callable;
-        if callable
+        let has_case_trait_products = callable
             .chunk
             .code
             .iter()
@@ -815,8 +847,8 @@ impl ExecutableImageCapture {
             || !callable.chunk.case_provenance_anchors.is_empty()
             || !callable.chunk.portable_case_trait_sites.is_empty()
             || !callable.chunk.portable_case_provenance_anchors.is_empty()
-            || callable.chunk.portable_case_metadata_owner.is_some()
-        {
+            || callable.chunk.portable_case_metadata_owner.is_some();
+        if self.case_capture_policy == CaseCapturePolicy::Reject && has_case_trait_products {
             return Err(ExecutableCaptureError::UnsupportedSemanticProduct {
                 module: stable_module,
                 owner: Box::new(owner),
@@ -997,20 +1029,42 @@ impl ExecutableImageCapture {
                 })
             }
             ConstantObjectSnapshot::Closure(closure) => {
-                let parent = self
-                    .image
-                    .prototypes
-                    .iter()
-                    .position(|prototype| &prototype.owner == owner)
-                    .map(|index| PrototypeId(index as u32))
-                    .ok_or_else(|| self.unsupported(module, owner, index, "closure without captured parent"))?;
-                let next = self.nested_ordinals.entry(parent.0).or_default();
-                let ordinal = *next;
-                *next = next
-                    .checked_add(1)
-                    .ok_or_else(|| ExecutableCaptureError::Codec("nested callable ordinal overflow".into()))?;
-                let nested_owner = PrototypeOwnerV1::Nested { parent, ordinal };
-                let prototype = self.capture_closure(vm, object, nested_owner)?;
+                // A reference to a detached method may be captured before
+                // the detached-method sweep. A case-bearing closure must use
+                // the exact callable already registered for that closure,
+                // not the lexical owner of the referring constant.
+                let exact_owner = if !closure.callable.chunk.case_trait_sites.is_empty() {
+                    let mut owners = vm.detached_method_objects.iter().filter(|(_, method)| {
+                        matches!(vm.heap.get(**method), Object::Method(method)
+                            if matches!(method.kind, crate::method::MethodKind::Closure(template) if template == object))
+                    });
+                    match (owners.next(), owners.next()) {
+                        (Some((callable, _)), None) => Some(PrototypeOwnerV1::Callable {
+                            callable: telos_semantic::metadata::stable_identity::to_stable_callable(callable),
+                        }),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                let template_owner = if let Some(exact_owner) = exact_owner {
+                    exact_owner
+                } else {
+                    let parent = self
+                        .image
+                        .prototypes
+                        .iter()
+                        .position(|prototype| &prototype.owner == owner)
+                        .map(|index| PrototypeId(index as u32))
+                        .ok_or_else(|| self.unsupported(module, owner, index, "closure without captured parent"))?;
+                    let next = self.nested_ordinals.entry(parent.0).or_default();
+                    let ordinal = *next;
+                    *next = next
+                        .checked_add(1)
+                        .ok_or_else(|| ExecutableCaptureError::Codec("nested callable ordinal overflow".into()))?;
+                    PrototypeOwnerV1::Nested { parent, ordinal }
+                };
+                let prototype = self.capture_closure(vm, object, template_owner)?;
                 let closure_module = vm.heap.module(closure.module).id.clone();
                 // Module installation restores the synthetic behavior holder.
                 // Nested templates inherit it from the executing parent closure.
@@ -2485,5 +2539,56 @@ mod tests {
             ))
             .is_none()
         );
+    }
+}
+
+#[cfg(test)]
+mod case_capture_policy_tests {
+    use super::{ExecutableCaptureError, capture_canonical_universe_executable};
+    use std::sync::Arc;
+    use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
+
+    fn direct_case_provider() -> UniverseSourceProvider {
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("object").expect("object module name is valid"),
+        ]));
+        let provider = UniverseSourceProvider::new();
+        let source = provider.source_text(&module).expect("canonical Object source is available");
+        let source = format!(
+            "{source}\n\
+trait CaptureCaseOrder {{ >(_ other: Self) -> Bool }}\n\
+data CaptureCasePrice(_ amount: Int)\n\
+impl CaptureCaseOrder for CaptureCasePrice {{ >(_ other: CaptureCasePrice) -> Bool = self.amount > other.amount }}\n\
+data CaptureCaseComparison {{\n\
+    Greater<X>(_ left: X, _ right: X) -> CaptureCaseComparison where X |= CaptureCaseOrder\n\
+}}\n\
+fn captureCaseGreater(_ comparison: CaptureCaseComparison) -> Bool {{\n\
+    match comparison {{\n\
+        CaptureCaseComparison::Greater(left, right) => left > right\n\
+    }}\n\
+}}\n\
+export fn captureCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+    captureCaseGreater(CaptureCaseComparison::Greater(CaptureCasePrice(left), CaptureCasePrice(right)))\n\
+}}\n"
+        );
+        UniverseSourceProvider::with_test_source_override(module, Arc::from(source)).expect("override canonical Object source")
+    }
+
+    #[test]
+    fn production_capture_rejects_case_bearing_callables() {
+        let provider = direct_case_provider();
+        let canonical = crate::modules::canonical_universe::build_canonical_universe_program_with_provider(&provider)
+            .expect("case-bearing canonical Universe product builds");
+
+        // This public capture route must keep the production rejection policy;
+        // PreserveForValidation remains confined to its cfg(test) fixture path.
+        let error = capture_canonical_universe_executable(&canonical).expect_err("production capture must reject case-bearing callables");
+        match error {
+            ExecutableCaptureError::UnsupportedSemanticProduct { family, reason, .. } => {
+                assert_eq!(family, "case trait invocation");
+                assert_eq!(reason, "portable case-trait site and operand provenance validation is not yet enabled");
+            }
+            other => panic!("production capture returned an unexpected error: {other:?}"),
+        }
     }
 }

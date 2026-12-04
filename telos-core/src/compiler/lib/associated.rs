@@ -522,7 +522,7 @@ impl<'vm> Compiler<'vm> {
     }
 
     /// Lowers an AssociatedInvoke expression (e.g. `Option::Some(42)`, `Type::method(a, b)`).
-    pub fn compile_associated_invoke(&mut self, expr: &AssociatedInvokeExpr) -> Result<(), CompilerError> {
+    pub fn compile_associated_invoke(&mut self, expr: &AssociatedInvokeExpr) -> Result<Option<usize>, CompilerError> {
         let spec = self.lowering().and_then(|l| {
             l.associated
                 .iter()
@@ -545,7 +545,7 @@ impl<'vm> Compiler<'vm> {
                     if let Some(construction) = construction {
                         self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
                     }
-                    return Ok(());
+                    return Ok(None);
                 }
                 AssociatedLoweringSpec::ConstructVariant { variant, construction, .. } => {
                     for arg in &expr.args {
@@ -565,7 +565,7 @@ impl<'vm> Compiler<'vm> {
                     if let Some(construction) = construction {
                         self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
                     }
-                    return Ok(());
+                    return Ok(None);
                 }
                 AssociatedLoweringSpec::ConstructData {
                     constructor: _,
@@ -587,7 +587,7 @@ impl<'vm> Compiler<'vm> {
                     } else {
                         self.emit(Bytecode::ConstructData { constructor: ctor_idx, arity }, expr.range);
                     }
-                    return Ok(());
+                    return Ok(None);
                 }
                 AssociatedLoweringSpec::InvokeResolvedAssociated { target, .. } => {
                     for arg in &expr.args {
@@ -601,8 +601,9 @@ impl<'vm> Compiler<'vm> {
                         .chunk
                         .executable_semantics
                         .add_associated_target(target, expr.range)?;
+                    let ip = self.functions.last().unwrap().chunk.code.len();
                     self.emit(Bytecode::InvokeResolvedAssociated { target: target_idx, arity }, expr.range);
-                    return Ok(());
+                    return Ok(Some(ip));
                 }
                 AssociatedLoweringSpec::MakeAssociatedFamily { descriptor } => {
                     let desc_idx = self
@@ -613,7 +614,7 @@ impl<'vm> Compiler<'vm> {
                         .executable_semantics
                         .add_family_descriptor(descriptor, expr.range)?;
                     self.emit(Bytecode::MakeAssociatedFamily(desc_idx), expr.range);
-                    return Ok(());
+                    return Ok(None);
                 }
                 _ => {}
             }

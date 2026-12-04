@@ -238,6 +238,103 @@ class Compare {
     assert_eq!(selected.slot, expected_slot);
 }
 
+#[test]
+fn generic_inequality_is_dynamic_while_bottom_receiver_stays_missing() {
+    let source = r#"
+data InequalityCase {
+    Values<X>(_ first: X, _ second: X) -> InequalityCase
+}
+class Compare {
+    generic<T>(_ left: T, _ right: T) -> Bool { left != right }
+    matched(_ pair: InequalityCase) -> Bool {
+        match pair {
+            InequalityCase::Values(first, second) => first != second
+        }
+    }
+    bottom(_ lhs: Never, _ rhs: Never) -> Bool { lhs != rhs }
+}
+"#;
+    let case = analyze_adt(source);
+    case.assert_no_diagnostics();
+    let operations = case
+        .analysis
+        .snapshot
+        .callable_analyses
+        .values()
+        .flat_map(|analysis| analysis.expressions.values())
+        .filter_map(|expression| {
+            source
+                .get(expression.range.start..expression.range.end)
+                .map(|text| (text, expression))
+        })
+        .collect::<Vec<_>>();
+    let (_, generic) = operations
+        .iter()
+        .find(|(text, _)| *text == "left != right")
+        .expect("generic inequality operation");
+    assert_eq!(
+        generic.status,
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(
+            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
+        )
+    );
+    assert_eq!(
+        generic.knowledge,
+        telos_semantic::types::evidence::TypeKnowledge::Dynamic(
+            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
+        )
+    );
+    assert!(generic.case_trait_dispatch.is_none(), "inequality is not Eq-certified");
+    assert!(generic.bilateral_dispatch.is_none(), "inequality remains a direct normal selector send");
+
+    let (_, matched) = operations
+        .iter()
+        .find(|(text, _)| *text == "first != second")
+        .expect("case-local inequality operation");
+    assert_eq!(
+        matched.status,
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(
+            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
+        )
+    );
+    assert_eq!(
+        matched.knowledge,
+        telos_semantic::types::evidence::TypeKnowledge::Dynamic(
+            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
+        )
+    );
+    assert!(matched.case_trait_dispatch.is_none(), "case-local inequality is not Eq-certified");
+    assert!(matched.bilateral_dispatch.is_none(), "case-local inequality remains an ordinary selector send");
+
+    let match_expression = operations
+        .iter()
+        .find_map(|(_, expression)| {
+            source
+                .get(expression.range.start..expression.range.end)
+                .is_some_and(|text| text.starts_with("match pair"))
+                .then_some(*expression)
+        })
+        .expect("matched inequality expression");
+    assert_eq!(
+        match_expression.status,
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(
+            telos_semantic::types::evidence::DynamicReason::RuntimeReflection
+        )
+    );
+
+    let (_, bottom) = operations
+        .iter()
+        .find(|(text, _)| *text == "lhs != rhs")
+        .expect("bottom-typed inequality operation");
+    assert_eq!(
+        bottom.knowledge,
+        telos_semantic::types::evidence::TypeKnowledge::Unknown(
+            telos_semantic::types::evidence::UnknownReason::DynamicMessageSend
+        )
+    );
+    assert!(bottom.case_trait_dispatch.is_none());
+}
+
 fn assert_case_ordering_has_no_certificate(source: &str, reason: &str) {
     let case = analyze_adt(source);
     let certificates = case

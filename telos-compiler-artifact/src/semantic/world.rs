@@ -1827,13 +1827,45 @@ record!(CallableCaseTraitDispatchV1 {
     right_expression: u32,
 });
 
-tagged!(CaseTraitOperatorV1 {
-    0 => LessThan,
-    1 => LessThanOrEqual,
-    2 => GreaterThan,
-    3 => GreaterThanOrEqual,
-    4 => Compare,
-});
+/// Operator identity for a checked case-local trait operation. V50 adds `Equal`;
+/// readers for earlier semantic worlds reject that tag.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CaseTraitOperatorV1 {
+    LessThan,
+    LessThanOrEqual,
+    GreaterThan,
+    GreaterThanOrEqual,
+    Compare,
+    Equal,
+}
+
+impl Wire for CaseTraitOperatorV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        out.write_u8(match self {
+            Self::LessThan => 0,
+            Self::LessThanOrEqual => 1,
+            Self::GreaterThan => 2,
+            Self::GreaterThanOrEqual => 3,
+            Self::Compare => 4,
+            Self::Equal => 5,
+        });
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            Ok(match input.reader.read_u8()? {
+                0 => Self::LessThan,
+                1 => Self::LessThanOrEqual,
+                2 => Self::GreaterThan,
+                3 => Self::GreaterThanOrEqual,
+                4 => Self::Compare,
+                5 if input.semantic_world_schema.is_none_or(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V50) => Self::Equal,
+                _ => return Err(crate::CodecError::CorruptedData("invalid CaseTraitOperatorV1 tag for semantic-world schema".into()).into()),
+            })
+        })
+    }
+}
 
 /// Schema-gated side table for checked case-local trait operations.
 ///
@@ -3484,7 +3516,7 @@ impl SemanticWorldValidationView<'_> {
                     .ok_or_else(|| invalid("case-trait certificate references an absent right operand expression"))?;
                 if certificate.arm_index as usize >= limits.max_semantic_entries_per_family
                     || !matches!(&operation.status, CallableExpressionStatusV1::Ready)
-                    || !matches!(&match_expression.status, CallableExpressionStatusV1::Ready)
+                    || !case_match_result_status_supports_proof(&match_expression.status)
                     || !matches!(&left.status, CallableExpressionStatusV1::Ready)
                     || !matches!(&right.status, CallableExpressionStatusV1::Ready)
                     || !matches!(&operation.causal_invalidity, CallableCausalInvalidityV1::Clean)
@@ -3492,7 +3524,24 @@ impl SemanticWorldValidationView<'_> {
                     || !matches!(&right.causal_invalidity, CallableCausalInvalidityV1::Clean)
                     || certificate.left_expression == certificate.right_expression
                 {
-                    return Err(invalid("case-trait certificate has invalid owner-local expression authority"));
+                    return Err(invalid(format!(
+                        "case-trait certificate has invalid owner-local expression authority: callable={:?}, operation={}, match={}, left={}, right={}, arm={}, operation_ready={}, match_status={:?}, match_status_supported={}, left_ready={}, right_ready={}, operation_clean={}, left_clean={}, right_clean={}, operands_distinct={}",
+                        analysis.callable,
+                        certificate.expression,
+                        certificate.match_expression,
+                        certificate.left_expression,
+                        certificate.right_expression,
+                        certificate.arm_index,
+                        matches!(&operation.status, CallableExpressionStatusV1::Ready),
+                        match_expression.status,
+                        case_match_result_status_supports_proof(&match_expression.status),
+                        matches!(&left.status, CallableExpressionStatusV1::Ready),
+                        matches!(&right.status, CallableExpressionStatusV1::Ready),
+                        matches!(&operation.causal_invalidity, CallableCausalInvalidityV1::Clean),
+                        matches!(&left.causal_invalidity, CallableCausalInvalidityV1::Clean),
+                        matches!(&right.causal_invalidity, CallableCausalInvalidityV1::Clean),
+                        certificate.left_expression != certificate.right_expression,
+                    )));
                 }
                 if self
                     .type_graph
@@ -4982,7 +5031,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V47: u32 = 47;
 pub const SEMANTIC_WORLD_SCHEMA_V48: u32 = 48;
 /// Exact match-scrutinee expression identity for portable case provenance.
 pub const SEMANTIC_WORLD_SCHEMA_V49: u32 = 49;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V49;
+/// V50 transports checked case-local equality authority.
+pub const SEMANTIC_WORLD_SCHEMA_V50: u32 = 50;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V50;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -5100,6 +5151,14 @@ impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
             upstream_structural_invocation_authority: None,
         }
     }
+}
+
+/// A case certificate names a match arm, while the enclosing expression's
+/// status summarizes the joined result of every arm. DynamicBoundary keeps
+/// that result runtime-checked without weakening the separately validated
+/// arm/candidate proof. Other non-ready states cannot authorize a case site.
+fn case_match_result_status_supports_proof(status: &CallableExpressionStatusV1) -> bool {
+    matches!(status, CallableExpressionStatusV1::Ready | CallableExpressionStatusV1::DynamicBoundary { .. })
 }
 
 impl SemanticWorldV4 {
@@ -9150,6 +9209,37 @@ mod case_trait_dispatch_wire_tests {
         }
     }
 
+    #[test]
+    fn enclosing_match_result_allows_only_ready_or_dynamic_boundary_status() {
+        assert!(case_match_result_status_supports_proof(&CallableExpressionStatusV1::Ready));
+        assert!(case_match_result_status_supports_proof(&CallableExpressionStatusV1::DynamicBoundary {
+            reason: crate::semantic::aggregates::DynamicReasonV1::ExplicitEscape,
+        }));
+
+        for status in [
+            CallableExpressionStatusV1::Invalid { cause: 0 },
+            CallableExpressionStatusV1::Suppressed {
+                cause: CallableSuppressionCauseV1::Multiple,
+            },
+            CallableExpressionStatusV1::Blocked {
+                reason: CallableBlockReasonV1::RecursiveFixpoint,
+            },
+            CallableExpressionStatusV1::Cancelled,
+            CallableExpressionStatusV1::BudgetExceeded {
+                report: CallableBudgetReportV1 {
+                    kind: CallableBudgetKindV1::Steps,
+                    limit: 1,
+                    used: 2,
+                },
+            },
+        ] {
+            assert!(
+                !case_match_result_status_supports_proof(&status),
+                "unexpectedly accepted match result status: {status:?}"
+            );
+        }
+    }
+
     fn decode(bytes: &[u8], schema: u32, limits: ValidationLimits) -> (CallableCaseTraitDispatchRowsV1, usize) {
         let mut allocations = AllocationBudget::new(4096);
         let mut input = Decode {
@@ -9166,7 +9256,7 @@ mod case_trait_dispatch_wire_tests {
 
     #[test]
     fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
-        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V49);
+        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V50);
         let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
         let mut writer = BinaryWriter::new();
         expected.write(&mut writer).unwrap();
@@ -9179,6 +9269,32 @@ mod case_trait_dispatch_wire_tests {
         let (legacy, remaining) = decode(&bytes, SEMANTIC_WORLD_SCHEMA_V47, ValidationLimits::default());
         assert!(legacy.rows().is_empty(), "V47 must not infer V48 authority");
         assert!(remaining > 0, "V47 must leave the V48-only bytes unconsumed");
+    }
+
+    #[test]
+    fn equal_case_trait_operator_tag_is_gated_at_v50() {
+        let mut writer = BinaryWriter::new();
+        CaseTraitOperatorV1::Equal.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+
+        for (schema, accepted) in [(SEMANTIC_WORLD_SCHEMA_V49, false), (SEMANTIC_WORLD_SCHEMA_V50, true)] {
+            let mut allocations = AllocationBudget::new(4096);
+            let mut input = Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut allocations,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            };
+            let decoded = CaseTraitOperatorV1::read(&mut input);
+            if accepted {
+                assert_eq!(decoded.unwrap(), CaseTraitOperatorV1::Equal);
+                assert!(!input.reader.has_remaining());
+            } else {
+                assert!(decoded.is_err(), "V49 must reject the Equal-only V50 operator tag");
+            }
+        }
     }
 
     #[test]

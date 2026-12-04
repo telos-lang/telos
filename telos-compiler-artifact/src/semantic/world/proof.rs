@@ -744,18 +744,36 @@ fn validate_case_trait_requirement_profile(
     operation: &CallableExpressionRowV1,
 ) -> Result<(), ArtifactError> {
     use crate::semantic::aggregates::{DeclaredTypeStateV1, TypeTermV1};
+    use crate::semantic::type_store::TypeV1;
 
     if certificate.requirement.side != 0 || member.signature.generics.is_some() || member.signature.parameters.len() != 1 {
         return Err(invalid(
             "case-trait requirement is outside the supported instance-side nongeneric binary profile",
         ));
     }
+    let equality_trait = universe_declaration(&["traits"], "Eq");
+    if certificate.operator == CaseTraitOperatorV1::Equal
+        && (certificate.trait_declaration != equality_trait || certificate.requirement.owner != equality_trait)
+    {
+        return Err(invalid("case equality certificate must name the canonical universe Eq requirement"));
+    }
     let argument_term = match &member.signature.parameters[0].declared_type.state {
         DeclaredTypeStateV1::Known { term } => term,
-        _ => return Err(invalid("case-trait requirement argument has no closed Self contract")),
+        _ => return Err(invalid("case-trait requirement argument has no closed contract")),
     };
-    if !self_type_is_owner(proof_world, argument_term, &certificate.requirement.owner) {
-        return Err(invalid("case-trait requirement argument is not its declaring trait Self type"));
+    let argument_matches_profile = if certificate.operator == CaseTraitOperatorV1::Equal {
+        let any = universe_declaration(&["any"], "Any");
+        matches!(argument_term, TypeTermV1::Canonical { ty } if proof_world
+            .type_graph
+            .types
+            .get(ty.0 as usize)
+            .is_some_and(|entry| matches!(&entry.form, TypeV1::Any))
+            || canonical_nominal_declaration(proof_world, *ty) == Some(&any))
+    } else {
+        self_type_is_owner(proof_world, argument_term, &certificate.requirement.owner)
+    };
+    if !argument_matches_profile {
+        return Err(invalid("case-trait requirement argument does not match its supported trait contract"));
     }
     let return_type = match &member.signature.declared_return.state {
         DeclaredTypeStateV1::Known {
@@ -772,18 +790,19 @@ fn validate_case_trait_requirement_profile(
         CaseTraitOperatorV1::GreaterThan => ">(_)",
         CaseTraitOperatorV1::GreaterThanOrEqual => ">=(_)",
         CaseTraitOperatorV1::Compare => "<=>(_)",
+        CaseTraitOperatorV1::Equal => "==(_)",
     };
     if certificate.requirement.selector.as_ref() != expected_selector {
-        return Err(invalid("case-trait requirement selector disagrees with its checked ordering operator"));
+        return Err(invalid("case-trait requirement selector disagrees with its checked operator"));
     }
     let (result_path, result_name) = match certificate.requirement.selector.as_ref() {
-        "<(_)" | "<=(_)" | ">(_)" | ">=(_)" => (&["bool"][..], "Bool"),
+        "<(_)" | "<=(_)" | ">(_)" | ">=(_)" | "==(_)" => (&["bool"][..], "Bool"),
         "<=>(_)" => (&["ordering"][..], "Ordering"),
-        _ => return Err(invalid("case-trait requirement selector is not a supported ordering operator")),
+        _ => return Err(invalid("case-trait requirement selector is not a supported operator")),
     };
     let expected_return = universe_declaration(result_path, result_name);
     if canonical_nominal_declaration(proof_world, return_type) != Some(&expected_return) {
-        return Err(invalid("case-trait requirement return type disagrees with its ordering operator"));
+        return Err(invalid("case-trait requirement return type disagrees with its checked operator"));
     }
     Ok(())
 }

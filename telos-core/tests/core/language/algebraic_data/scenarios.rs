@@ -2,6 +2,7 @@
 
 use super::vm_support::{compile_inline, run_inline};
 use telos_core::bytecode::Bytecode;
+use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 
 fn slot(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> Option<Value> {
@@ -270,4 +271,50 @@ let res_u = match u {
     assert_eq!(slot(&vm, module, "res_e"), Some(Value::int(2)));
     assert_eq!(slot(&vm, module, "res_g"), Some(Value::int(3)));
     assert_eq!(slot(&vm, module, "res_u"), Some(Value::int(4)));
+}
+
+#[test]
+fn adt_run_18_case_local_inequality_uses_dynamic_not_equal_selector() {
+    let source = r#"
+from universe.traits import Eq
+
+data EqualityCase {
+    Equal<T: Type>(_ left: T, _ right: T) -> EqualityCase
+        where T |= Eq
+}
+
+class NonComplementaryEquality {
+    init Self() {}
+
+    ==(_ other: Any) -> Bool { true }
+    !=(_ other: Any) -> Bool { true }
+}
+
+impl Eq for NonComplementaryEquality {}
+
+let left = NonComplementaryEquality()
+let right = NonComplementaryEquality()
+let equalResult = match EqualityCase::Equal(left, right) {
+    EqualityCase::Equal(a, b) => a == b
+}
+let directNotEqual = left != right
+let caseNotEqualWithEqWitness = match EqualityCase::Equal(left, right) {
+    EqualityCase::Equal(a, b) => a != b
+}
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "case_local_inequality_runtime",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
+        .expect("case-local comparison project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("case-local comparisons should execute");
+    let module = vm.module_registry.get(&program.entry).expect("entry module materialized").object;
+    assert_eq!(slot(&vm, module, "equalResult"), Some(Value::bool(true)));
+    assert_eq!(slot(&vm, module, "directNotEqual"), Some(Value::bool(true)));
+    assert_eq!(slot(&vm, module, "caseNotEqualWithEqWitness"), Some(Value::bool(true)));
 }

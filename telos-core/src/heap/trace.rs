@@ -44,6 +44,11 @@ pub fn trace_frame(frame: &CallFrame, push: &mut impl FnMut(ObjRef)) {
             push(module);
         }
     }
+    if let Some(boundary) = frame.callee_return_integrity {
+        if let Some(module) = boundary.viewer_module {
+            push(module);
+        }
+    }
     match frame.context {
         CallContext::Instance { instance } => push(instance),
         CallContext::Class { class } => push(class),
@@ -644,5 +649,44 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
         Object::Existential(carrier) => {
             trace_value(carrier.underlying, push);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::{CalleeReturnIntegrityBoundary, CheckedReturnBoundary};
+    use crate::heap::Heap;
+    use crate::value::Value;
+
+    #[test]
+    fn trace_frame_roots_return_boundary_viewer_modules_independently() {
+        let mut heap = Heap::new();
+        let closure = heap.alloc_string("closure".into());
+        let checked_viewer = heap.alloc_string("checked viewer".into());
+        let callee_viewer = heap.alloc_string("callee viewer".into());
+
+        let mut frame = CallFrame::new(
+            closure,
+            CallContext::Immediate { value: Value::nil() },
+            0,
+            0,
+            None,
+        );
+        frame.checked_return = Some(CheckedReturnBoundary {
+            selector: crate::interner::Symbol(0),
+            expected: crate::typing::RuntimeTypeRef::Overlay(crate::typing::RuntimeOverlayTypeId(0)),
+            viewer_module: Some(checked_viewer),
+        });
+        frame.callee_return_integrity = Some(CalleeReturnIntegrityBoundary {
+            selector: crate::interner::Symbol(1),
+            expected_template: crate::typing::RuntimeTypeRef::Overlay(crate::typing::RuntimeOverlayTypeId(1)),
+            viewer_module: Some(callee_viewer),
+        });
+
+        let mut traced = Vec::new();
+        trace_frame(&frame, &mut |object| traced.push(object));
+
+        assert_eq!(traced, vec![closure, checked_viewer, callee_viewer]);
     }
 }

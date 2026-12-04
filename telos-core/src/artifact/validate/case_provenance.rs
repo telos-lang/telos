@@ -1987,13 +1987,7 @@ mod tests {
     }
 
     fn validate_cfg_and_stack(image: &telos_compiler_artifact::executable::image::ExecutableImageV1) {
-        let roles = crate::artifact::validate::classify_prototype_activation_roles(image).expect("activation roles");
-        for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
-            crate::artifact::validate::validate_structural_operands(prototype_index, prototype).expect("frame/local operands remain valid");
-            crate::artifact::validate::validate_prototype_control_flow(prototype_index, prototype).expect("CFG remains valid");
-            crate::artifact::validate::validate_bilateral_probe_shape(prototype_index, prototype).expect("probe shape remains valid");
-            crate::artifact::validate::validate_prototype_stack(image, prototype_index, prototype, roles[prototype_index]).expect("stack shape remains valid");
-        }
+        crate::artifact::validate::validate_prototype_core_structure(image).expect("shared structural, CFG, and stack preflight");
     }
 
     fn expect_provenance_rejection(
@@ -2002,12 +1996,44 @@ mod tests {
         expected_operand: &str,
     ) {
         validate_wire_cfg_and_stack(image);
+        assert_case_provenance_rejection(image, snapshot, expected_operand);
+    }
+
+    fn assert_case_provenance_rejection(
+        image: &telos_compiler_artifact::executable::image::ExecutableImageV1,
+        snapshot: &telos_semantic::SemanticSnapshot,
+        expected_operand: &str,
+    ) {
         let error = super::validate_case_trait_sites(image, snapshot).expect_err("hostile case artifact must fail provenance proof");
         match &error {
             crate::artifact::validate::ExecutableValidationError::InvalidInstruction { operand, .. } => {
                 assert_eq!(*operand, expected_operand, "{error:?}");
             }
             other => panic!("unexpected direct-provenance error: {other:?}"),
+        }
+    }
+
+    fn expect_interior_entry_rejection(
+        image: &telos_compiler_artifact::executable::image::ExecutableImageV1,
+        snapshot: &telos_semantic::SemanticSnapshot,
+    ) {
+        let limits = telos_compiler_artifact::executable::image::ExecutableImageLimitsV1::default();
+        image.validate_structure(&limits).expect("interior-entry mutation remains wire-valid");
+        match crate::artifact::validate::validate_prototype_core_structure(image) {
+            Ok(()) => assert_case_provenance_rejection(image, snapshot, "case variant test"),
+            Err(error) => assert!(
+                matches!(
+                    &error,
+                    crate::artifact::validate::ExecutableValidationError::InvalidBranchTarget { .. }
+                        | crate::artifact::validate::ExecutableValidationError::InvalidFallthrough { .. }
+                        | crate::artifact::validate::ExecutableValidationError::IncompatibleControlFlowState { .. }
+                        | crate::artifact::validate::ExecutableValidationError::StackUnderflow { .. }
+                        | crate::artifact::validate::ExecutableValidationError::StackDepthOverflow { .. }
+                        | crate::artifact::validate::ExecutableValidationError::InvalidLocalSlot { .. }
+                        | crate::artifact::validate::ExecutableValidationError::InvalidInstruction { .. }
+                ),
+                "interior-entry mutation must be rejected by shared structural preflight: {error:?}"
+            ),
         }
     }
 
@@ -2125,6 +2151,134 @@ mod tests {
         });
         unexpected_environment.semantic_pools[0].trait_requirement_invocations[0].call_environment = Some(PortableCallEnvironmentId(0));
         expect_provenance_rejection(&unexpected_environment, &snapshot, "case invocation");
+    }
+
+    #[test]
+    fn direct_provenance_rejects_unguarded_edges_and_interior_test_entries() {
+        let (image, _, snapshot) = direct_fixture();
+
+        let mut detached_test = image.clone();
+        detached_test.prototypes[1].code[4] = I::Pop {};
+        expect_provenance_rejection(&detached_test, &snapshot, "case variant test");
+
+        // The false edge joins the success-body entry after consuming the test
+        // result. The direct proof must not let the failed test borrow the
+        // witness created only on the success edge.
+        let mut bypassed_opening = image.clone();
+        let I::JumpIfFalse { .. } = bypassed_opening.prototypes[1].code[4] else {
+            panic!("fixture has a variant-test branch");
+        };
+        // Branch offsets are relative to the next instruction. Offset 0
+        // targets the same first success-body instruction as fallthrough, so
+        // CFG and stack preflight accept the join while provenance loses the
+        // success-only witness.
+        bypassed_opening.prototypes[1].code[4] = I::JumpIfFalse { operand0: 0 };
+        expect_provenance_rejection(&bypassed_opening, &snapshot, "case payload");
+
+        // This branch is unreachable after the fixture's Return, but its
+        // in-range target still may not enter either instruction inside the
+        // guarded test sequence.
+        for target in [3, 4] {
+            let mut interior_entry = image.clone();
+            let prototype = &mut interior_entry.prototypes[1];
+            let next = i32::try_from(prototype.code.len() + 1).expect("small test index");
+            prototype.code.push(I::Jump { operand0: target - next });
+            prototype.spans.push(prototype.spans.last().expect("fixture has spans").clone());
+            expect_interior_entry_rejection(&interior_entry, &snapshot);
+        }
+    }
+
+    #[test]
+    fn direct_provenance_rejects_stale_witness_after_scratch_slot_shifts() {
+        let (image, _, snapshot) = direct_fixture();
+
+        let mut reserved_before_witness = image.clone();
+        {
+            let prototype = &mut reserved_before_witness.prototypes[1];
+            prototype.code.insert(5, I::ReserveScratchLocal { operand0: 1 });
+            prototype.max_slots += 1;
+            for instruction in prototype.code.iter_mut().skip(6) {
+                match instruction {
+                    I::GetLocal { operand0 } | I::SetLocal { operand0 } if *operand0 >= 1 => *operand0 += 1,
+                    _ => {}
+                }
+            }
+            // Keep the invocation's old local deliberately stale. The witness
+            // and its aliases have shifted from slot 1 to slot 2.
+            prototype.case_trait_sites[0].instruction += 1;
+            for anchor in &mut prototype.case_provenance_anchors {
+                if anchor.instruction >= 5 {
+                    anchor.instruction += 1;
+                }
+            }
+            prototype.spans.insert(5, telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 });
+            if let I::JumpIfFalse { operand0 } = prototype.code[4] {
+                prototype.code[4] = I::JumpIfFalse { operand0: operand0 + 1 };
+            } else {
+                panic!("fixture has a variant-test branch");
+            }
+        }
+        expect_provenance_rejection(&reserved_before_witness, &snapshot, "case witness");
+
+        let mut released_before_witness = image;
+        {
+            let prototype = &mut released_before_witness.prototypes[1];
+            // The exact scrutinee binding read stays in its canonical
+            // parameter slot. Copy that checked read into a temporary slot
+            // after the anchor so a later scratch release can shift the tested
+            // witness without invalidating the earlier read fact.
+            prototype.code.splice(
+                3..3,
+                [
+                    I::ReserveScratchLocal { operand0: 1 },
+                    I::SetLocal { operand0: 2 },
+                    I::Pop {},
+                    I::GetLocal { operand0: 2 },
+                ],
+            );
+            prototype.max_slots += 1;
+            prototype.case_trait_sites[0].instruction += 4;
+            // The original case object and scratch payload locals have all
+            // shifted by the inserted slot through the invocation.
+            for instruction in prototype.code.iter_mut().skip(9).take(10) {
+                match instruction {
+                    I::GetLocal { operand0 } | I::SetLocal { operand0 } if *operand0 >= 1 => *operand0 += 1,
+                    _ => {}
+                }
+            }
+            for anchor in &mut prototype.case_provenance_anchors {
+                if anchor.instruction >= 3 {
+                    anchor.instruction += 4;
+                }
+            }
+            let inserted_span = telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 };
+            for offset in 0..4 {
+                prototype.spans.insert(3 + offset, inserted_span.clone());
+            }
+
+            // Release the reserved slot after both operands are on the stack.
+            // The witness shifts back to slot 1 while the invocation
+            // deliberately keeps its stale slot 2 operand.
+            prototype.code.insert(19, I::ReleaseScratchLocal { operand0: 1 });
+            prototype.case_trait_sites[0].instruction += 1;
+            prototype.spans.insert(19, inserted_span);
+            let invoke_index = prototype.case_trait_sites[0].instruction as usize;
+            if let I::InvokeCaseTraitRequirement { slot, variant, .. } = prototype.code[invoke_index] {
+                prototype.code[invoke_index] = I::InvokeCaseTraitRequirement {
+                    slot,
+                    case_local: 2,
+                    variant,
+                };
+            } else {
+                panic!("fixture site is a case invocation");
+            }
+            if let I::JumpIfFalse { operand0 } = prototype.code[8] {
+                prototype.code[8] = I::JumpIfFalse { operand0: operand0 + 1 };
+            } else {
+                panic!("fixture has a variant-test branch");
+            }
+        }
+        expect_provenance_rejection(&released_before_witness, &snapshot, "case witness");
     }
 
     #[test]

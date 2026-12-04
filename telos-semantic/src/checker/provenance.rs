@@ -156,6 +156,7 @@ impl<'a> Relocation<'a> {
             knowledge,
             callable: _,
             call_specialization,
+            checked_case_call_transfer,
             conditional_dispatch: _,
             conditional_capability,
             alternate_conditional_capability,
@@ -176,6 +177,7 @@ impl<'a> Relocation<'a> {
         } = expression;
         if interpolation_site.is_some()
             || bilateral_dispatch.is_some()
+            || checked_case_call_transfer.is_some()
             || call_specialization
                 .as_ref()
                 .is_some_and(|specialization| !specialization.conformances.is_empty())

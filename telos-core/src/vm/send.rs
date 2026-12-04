@@ -722,6 +722,104 @@ impl VM {
         )
     }
 
+    /// Invoke a resolved generic target with an independent callee-result
+    /// integrity check. Resolved generic return transfer currently requires a
+    /// direct closure activation so the declared result template is checked
+    /// against the exact final environment installed on that callee frame.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_world_binding_with_selector_as_and_environments_with_result_integrity(
+        &mut self,
+        callee: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        selector: Symbol,
+        recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
+        let method = match self.resolve_world_binding_method(binding, arity, caller_authority)? {
+            WorldBindingResolution::Selected(method) => method,
+            WorldBindingResolution::Consumed => return Ok(()),
+        };
+        let method = self.resolve_inherited_alias_leaf(method, "resolved generic call has no exact method")?;
+        let result_method = match self.heap.method(method).kind {
+            crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ForwardMethod { target_method, .. }) => target_method,
+            _ => method,
+        };
+        let result_method = self.resolve_inherited_alias_leaf(result_method, "resolved generic call target has no exact method")?;
+        self.ensure_method_semantics(result_method)?;
+        let expected_template = crate::primitive::route_reflection::arm_result_template(self, result_method);
+        let returns_generic_parameter = match expected_template {
+            Some(crate::typing::RuntimeTypeRef::Base { pool, node }) => {
+                let entry = self
+                    .typing_registry
+                    .get_pool(pool)
+                    .and_then(|metadata| metadata.bundle.types.get(node.0 as usize))
+                    .ok_or_else(|| RuntimeError::Internal("resolved generic result metadata is unavailable".into()))?;
+                matches!(&entry.form, telos_type_meta::type_node::TypeNode::Parameter(_))
+            }
+            Some(crate::typing::RuntimeTypeRef::Overlay(_)) => {
+                return Err(RuntimeError::Message("resolved generic result template is not a portable type node".into()).into());
+            }
+            None => false,
+        };
+        let Some(expected_template) = expected_template.filter(|_| returns_generic_parameter) else {
+            return self.call_selected_method_at_site(
+                callee,
+                method,
+                arity,
+                selector,
+                layout,
+                source_range,
+                caller_authority,
+                type_environment,
+                conformance_environment,
+                None,
+                Some(SelectedSend { binding, world: None }),
+            );
+        };
+        self.validate_specialized_call(recipe, result_method)?;
+        if self.heap.method(method).attribute_chain.is_some()
+            || !matches!(self.heap.method(result_method).kind, crate::method::MethodKind::Closure(_))
+            || self.heap.method(result_method).attribute_chain.is_some()
+        {
+            return Err(RuntimeError::Message(
+                "resolved generic result integrity currently requires a closure target without an attribute wrapper".into(),
+            )
+            .into());
+        }
+        let boundary = crate::frame::CalleeReturnIntegrityBoundary {
+            selector,
+            expected_template,
+            viewer_module: self.current_viewer_module(),
+        };
+        let frames_before = self.frames.len();
+        self.call_selected_method_at_site(
+            callee,
+            method,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            None,
+            Some(SelectedSend { binding, world: None }),
+        )?;
+        if self.frames.len() != frames_before + 1 {
+            return Err(RuntimeError::Internal("resolved generic closure did not enter exactly one callee frame".into()).into());
+        }
+        self.frames
+            .last_mut()
+            .ok_or_else(|| RuntimeError::Internal("resolved generic callee frame disappeared during entry".into()))?
+            .callee_return_integrity = Some(boundary);
+        Ok(())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn dispatch_world_binding_with_selector_as(
         &mut self,
@@ -968,6 +1066,27 @@ impl VM {
         self.check_result_boundary(boundary.selector, value, boundary.expected, boundary.viewer_module, "checked return boundary")
     }
 
+    pub(crate) fn check_callee_return_integrity_boundary(
+        &mut self,
+        boundary: crate::frame::CalleeReturnIntegrityBoundary,
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        value: Value,
+    ) -> PhResult<Value> {
+        let environment = self
+            .runtime_type_environments
+            .get(type_environment)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("callee return integrity has no runtime type environment".into()))?;
+        let expected = crate::typing::instantiate_ground_type_recipe(
+            crate::typing::RuntimeTypeRecipe::Template(boundary.expected_template),
+            &environment,
+            &mut self.runtime_typing_context,
+            &self.typing_registry,
+        )
+        .ok_or_else(|| RuntimeError::Message("callee return contract is not ground in its runtime type environment".into()))?;
+        self.check_result_boundary(boundary.selector, value, expected, boundary.viewer_module, "callee return integrity")
+    }
+
     pub(crate) fn maybe_check_checked_return(&mut self, checked_return: Option<crate::frame::CheckedReturnBoundary>, value: Value) -> PhResult<Value> {
         match checked_return {
             Some(boundary) => self.check_checked_return_boundary(boundary, value),
@@ -990,6 +1109,10 @@ impl VM {
             }
         } else {
             value
+        };
+        let value = match frame.callee_return_integrity {
+            Some(boundary) => self.check_callee_return_integrity_boundary(boundary, frame.type_environment, value)?,
+            None => value,
         };
         self.maybe_check_checked_return(frame.checked_return, value)
     }
@@ -3965,6 +4088,123 @@ mod tests {
     use crate::value::Value;
     use crate::vm::VM;
     use std::sync::Arc;
+
+    #[test]
+    fn callee_return_integrity_checks_instantiated_generic_result_at_frame_finalization() {
+        use crate::typing::RuntimeTypeEnvironment;
+        use crate::typing::handle::{MetadataPoolId, RuntimeTypeRef};
+        use crate::typing::loader::LoadedSemanticMetadata;
+        use telos_native_meta::UniverseKey;
+        use telos_semantic::core_surface::universe_declaration;
+        use telos_semantic::metadata::stable_identity::to_stable_declaration;
+        use telos_type_meta::bundle::SemanticMetadataBundle;
+        use telos_type_meta::fingerprint::Fingerprint128;
+        use telos_type_meta::generic::{StableTypeParameterOwnerRef, StableTypeParameterRef, TypeParameterRecord, VarianceRef};
+        use telos_type_meta::header::{
+            ArtifactIdentityScheme, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity, SEMANTIC_MODEL_VERSION,
+            TYPE_METADATA_SCHEMA_VERSION,
+        };
+        use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
+        use telos_type_meta::kind::{KindNode, KindNodeEntry, KindNodeId};
+        use telos_type_meta::type_node::{TypeNode, TypeNodeEntry, TypeNodeId};
+
+        let mut vm = VM::new();
+        let int_declaration = to_stable_declaration(&universe_declaration(UniverseKey::Int));
+        let parameter = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Declaration(StableDeclarationRef {
+                module: StableModuleRef {
+                    project: StableProjectRef::Builtin {
+                        namespace: "core".into(),
+                        version: "1.0.0".into(),
+                    },
+                    path: Box::new(["callee-return-integrity-test".into()]),
+                },
+                path: Box::new(["Identity".into()]),
+            }),
+            index: 0,
+        };
+        let type_entry = |form| TypeNodeEntry {
+            kind: KindNodeId(0),
+            form,
+            structural_fingerprint: Fingerprint128::ZERO,
+        };
+        let bundle = SemanticMetadataBundle {
+            header: telos_type_meta::header::SemanticMetadataHeader {
+                schema_version: TYPE_METADATA_SCHEMA_VERSION,
+                semantic_model_version: SEMANTIC_MODEL_VERSION,
+                producer: ProducerIdentity("callee-return-integrity-test".into()),
+                producer_version: "1".into(),
+                native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION,
+                profile: MetadataProfile::RuntimePublic,
+                features: MetadataFeatures::default(),
+                identity_scheme: ArtifactIdentityScheme::V1Standard,
+                source_fingerprint: Fingerprint128::ZERO,
+                interface_fingerprint: Fingerprint128::ZERO,
+            },
+            kinds: vec![KindNodeEntry {
+                node: KindNode::Type,
+                structural_fingerprint: Fingerprint128::ZERO,
+            }]
+            .into_boxed_slice(),
+            types: vec![
+                type_entry(TypeNode::Nominal { declaration: int_declaration.clone() }),
+                type_entry(TypeNode::Parameter(parameter.clone())),
+            ]
+            .into_boxed_slice(),
+            scoped_types: Box::new([]),
+            parameters: vec![TypeParameterRecord {
+                id: parameter.clone(),
+                name: "T".into(),
+                kind: KindNodeId(0),
+                variance: VarianceRef::Invariant,
+                mode: Default::default(),
+                source: None,
+            }]
+            .into_boxed_slice(),
+            generic_signatures: Box::new([]),
+            declarations: Box::new([]),
+            static_domains: Box::new([]),
+            aliases: Box::new([]),
+            callables: Box::new([]),
+            fields: Box::new([]),
+            module_roots: Box::new([]),
+            runtime_roots: Box::new([]),
+            occurrences: Box::new([]),
+            static_values: Box::new([]),
+            static_constants: Box::new([]),
+            static_definitions: Box::new([]),
+            extensions: Box::new([]),
+        };
+        let pool = MetadataPoolId(vm.typing_registry.pool_count() as u32);
+        vm.typing_registry.register_pool(LoadedSemanticMetadata::new(pool, Arc::new(bundle)));
+        vm.typing_registry.register_nominal_binding(int_declaration, vm.universe.classes.int_class);
+        vm.runtime_typing_context.base_pools = vm.typing_registry.pools().iter().map(|pool| pool.id).collect::<Vec<_>>().into_boxed_slice();
+
+        let int_type = RuntimeTypeRef::Base { pool, node: TypeNodeId(0) };
+        let generic_result_template = RuntimeTypeRef::Base { pool, node: TypeNodeId(1) };
+        let type_environment = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(vec![(parameter, int_type)]));
+        let module = vm.create_module("audit", "callee_return_integrity");
+        let closure = vm.compile_closure(module, "42\n").expect("bytecode closure");
+        let mut frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
+        frame.type_environment = type_environment;
+        frame.callee_return_integrity = Some(crate::frame::CalleeReturnIntegrityBoundary {
+            selector: vm.get_or_intern("identity(_)"),
+            expected_template: generic_result_template,
+            viewer_module: None,
+        });
+
+        assert_eq!(
+            vm.finalize_frame_return(&frame, Value::int(7)).expect("matching generic result passes"),
+            Value::int(7)
+        );
+        assert!(
+            matches!(
+                vm.finalize_frame_return(&frame, Value::bool(true)),
+                Err(PhError::Runtime(RuntimeError::Raise { .. }))
+            ),
+            "a result outside the instantiated T must fail the callee-owned return boundary"
+        );
+    }
 
     #[test]
     fn dispatch_world_capture_retains_replaced_exact_binding() {
