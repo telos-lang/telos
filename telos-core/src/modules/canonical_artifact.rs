@@ -685,6 +685,7 @@ pub(crate) fn build_full_universe_telosc_with_provider_and_case_capture_policy_f
     provider: &telos_modules::UniverseSourceProvider,
     policy: crate::artifact::capture::CaseCapturePolicy,
     limits: &ValidationLimits,
+    expected_selector: &str,
 ) -> Result<(BuiltUniverseTelosc, crate::modules::CanonicalUniverseProgram), TeloscArtifactError> {
     let canonical =
         crate::modules::canonical_universe::build_canonical_universe_program_with_provider(provider).map_err(TeloscArtifactError::CanonicalUniverse)?;
@@ -703,8 +704,8 @@ pub(crate) fn build_full_universe_telosc_with_provider_and_case_capture_policy_f
         assert!(
             operations
                 .values()
-                .any(|operation| operation.callable.selector.encode() == "sourceFreeCaseGreater(_)"),
-            "{stage}: direct-case fixture was not projected; Object diagnostics: {:?}",
+                .any(|operation| operation.callable.selector.encode() == expected_selector),
+            "{stage}: case fixture {expected_selector} was not projected; Object diagnostics: {:?}",
             snapshot.diagnostics.get(&module)
         );
     };
@@ -770,6 +771,12 @@ fn relower_full_universe_telosc_with_capture_policy(
         if let (Some(image), ExecutableValidationError::UnknownSemanticIdentity { pool, family: "call environment", row }) = (&fixture_image, &error) {
             let environment = image.semantic_pools.get(*pool).and_then(|pool| pool.call_environments.get(*row));
             eprintln!("provider fixture: rejected call environment {pool}:{row}, callable {:?}", environment.map(|row| &row.callable));
+        }
+        #[cfg(test)]
+        if let (Some(image), ExecutableValidationError::UnknownSemanticCallable { pool, recipe }) = (&fixture_image, &error) {
+            eprintln!("provider fixture: rejected type recipe {pool}:{recipe}: {:?}; users: {:?}",
+                image.semantic_pools.get(*pool).and_then(|pool| pool.type_recipes.get(*recipe)),
+                image.prototypes.iter().filter(|prototype| prototype.semantics.0 as usize == *pool).map(|prototype| &prototype.owner).collect::<Vec<_>>());
         }
         TeloscArtifactError::GeneratedExecutableValidation(error.into())
     })?;
@@ -2063,6 +2070,33 @@ export fn sourceFreeCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         UniverseSourceProvider::with_test_source_override(module, Arc::from(source)).expect("override canonical Object source")
     }
 
+    fn carrier_case_provider() -> UniverseSourceProvider {
+        let module = object_module();
+        let source = UniverseSourceProvider::new()
+            .source_text(&module)
+            .expect("canonical Object source is available");
+        let source = format!(
+            "{source}\n\
+trait CarrierCaseOrder {{ >(_ other: Self) -> Bool }}\n\
+data CarrierCasePrice(_ amount: Int)\n\
+impl CarrierCaseOrder for CarrierCasePrice {{ >(_ other: CarrierCasePrice) -> Bool = self.amount > other.amount }}\n\
+data CarrierCaseValue<T>(_ value: T)\n\
+data CarrierCaseComparison {{\n\
+    Greater<X>(_ left: CarrierCaseValue<X>, _ right: CarrierCaseValue<X>) -> CarrierCaseComparison where X |= CarrierCaseOrder\n\
+}}\n\
+fn carrierCaseEvaluate<T>(_ value: CarrierCaseValue<T>, on context: Int) -> T {{ value.value }}\n\
+fn carrierCaseGreater(_ comparison: CarrierCaseComparison, on context: Int) -> Bool {{\n\
+    match comparison {{\n\
+        CarrierCaseComparison::Greater(left, right) => carrierCaseEvaluate(left, on: context) > carrierCaseEvaluate(right, on: context)\n\
+    }}\n\
+}}\n\
+export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
+    carrierCaseGreater(CarrierCaseComparison::Greater(CarrierCaseValue(CarrierCasePrice(left)), CarrierCaseValue(CarrierCasePrice(right))), on: 0)\n\
+}}\n"
+        );
+        UniverseSourceProvider::with_test_source_override(module, Arc::from(source)).expect("override canonical Object source")
+    }
+
     fn decode_executable(bytes: &[u8], limits: &ValidationLimits) -> ExecutableImageV1 {
         let container = TeloscContainerView::parse(bytes, limits).expect("full artifact container is valid");
         let payload = container
@@ -2217,9 +2251,13 @@ export fn sourceFreeCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
     fn provider_built_direct_case_image_admits_then_loads_and_executes_without_source() {
         let limits = ValidationLimits::default();
         let provider = direct_case_provider();
-        let (built, canonical) =
-            build_full_universe_telosc_with_provider_and_case_capture_policy_for_test(&provider, CaseCapturePolicy::PreserveForValidation, &limits)
-                .expect("provider-built direct case artifact follows ordinary compiler, capture, P7, and serialization path");
+        let (built, canonical) = build_full_universe_telosc_with_provider_and_case_capture_policy_for_test(
+            &provider,
+            CaseCapturePolicy::PreserveForValidation,
+            &limits,
+            "sourceFreeCaseGreater(_)",
+        )
+        .expect("provider-built direct case artifact follows ordinary compiler, capture, P7, and serialization path");
         assert!(built.summary.capabilities.portable_executable);
         assert!(
             canonical.formal_image().sources().is_empty(),
@@ -2492,6 +2530,81 @@ export fn sourceFreeCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
             let args = [crate::value::Value::int(left), crate::value::Value::int(right)];
             let result = vm.invoke_callable(&callable, None, &args).expect("invoke captured direct-case probe");
             assert_eq!(result.as_bool(), Some(expected), "captured V31 ordering for {left} > {right}");
+        }
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+    }
+
+    #[test]
+    fn provider_built_carrier_case_image_loads_and_executes_without_source() {
+        let limits = ValidationLimits::default();
+        let (built, canonical) = build_full_universe_telosc_with_provider_and_case_capture_policy_for_test(
+            &carrier_case_provider(),
+            CaseCapturePolicy::PreserveForValidation,
+            &limits,
+            "carrierCaseGreater(_,on)",
+        )
+        .expect("capture and admit the generic carrier case through the formal image");
+        assert!(canonical.formal_image().sources().is_empty());
+        let image = decode_executable(&built.bytes, &limits);
+        let prototype = image.prototypes.iter().find(|prototype| {
+            matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().starts_with("carrierCaseGreater("))
+        }).expect("captured carrier case callable");
+        assert!(!prototype.case_trait_sites.is_empty());
+        assert_eq!(
+            prototype
+                .case_provenance_anchors
+                .iter()
+                .filter(|anchor| matches!(anchor.kind, Anchor::CheckedCall { .. }))
+                .count(),
+            2
+        );
+
+        let scratch = tempfile::tempdir().expect("artifact scratch directory");
+        let artifact_path = scratch.path().join("source-free-carrier-case.telosc");
+        std::fs::write(&artifact_path, &built.bytes).expect("write carrier artifact");
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary path"))
+            .arg("--exact")
+            .arg("modules::canonical_artifact::source_free_direct_case_artifact::source_denied_carrier_case_child")
+            .arg("--nocapture")
+            .env("TELOS_DENY_SOURCE_BOOTSTRAP", "1")
+            .env(ARTIFACT_PATH_ENV, &artifact_path)
+            .output()
+            .expect("launch source-denied carrier test");
+        assert!(
+            output.status.success(),
+            "source-denied carrier child failed\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+    }
+
+    #[test]
+    fn source_denied_carrier_case_child() {
+        let Some(path) = std::env::var_os(ARTIFACT_PATH_ENV) else { return };
+        let limits = ValidationLimits::default();
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+        let bytes = std::fs::read(path).expect("source-denied carrier artifact bytes");
+        let loaded = load_universe_telosc_from_bytes(&bytes, &limits).expect("load carrier artifact without source bootstrap");
+        assert!(loaded.formal_image.sources().is_empty());
+        assert!(loaded.formal_image.snapshot().is_source_free_artifact_complete());
+        let image = decode_executable(&bytes, &limits);
+        let stable = image
+            .prototypes
+            .iter()
+            .find_map(|prototype| match &prototype.owner {
+                PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref().split('\u{1f}').next() == Some("carrierCaseProbe(_,_)") => Some(callable),
+                _ => None,
+            })
+            .expect("captured carrier probe identity");
+        let callable = telos_semantic::metadata::stable_identity::from_stable_callable(stable).expect("portable carrier probe identity");
+        let mut vm = crate::artifact::materialize::bootstrap_vm_with_output(&loaded, Box::new(crate::vm::BufferedOutput::new()))
+            .expect("materialize carrier artifact without source");
+        for (left, right, expected) in [(3, 1, true), (1, 3, false)] {
+            let result = vm
+                .invoke_callable(&callable, None, &[crate::value::Value::int(left), crate::value::Value::int(right)])
+                .expect("invoke captured carrier probe");
+            assert_eq!(result.as_bool(), Some(expected));
         }
         assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
     }

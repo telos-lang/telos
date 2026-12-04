@@ -9458,6 +9458,101 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
     }
 
     #[test]
+    fn source_free_import_preserves_checked_case_carrier_and_labeled_arguments() {
+        use telos_compiler_artifact::semantic::world::SemanticWorldV4;
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("carrier_probe").unwrap()]));
+        let source: Arc<str> = Arc::from(r#"
+trait OrderLike { >(_ other: Self) -> Bool }
+data Carrier<T> { Value(_ value: T) -> Carrier<T> }
+data Context { Current }
+data Pair {
+    Paired<T>(_ left: Carrier<T>, _ right: Carrier<T>) -> Pair where T |= OrderLike
+}
+fn project<T>(_ carrier: Carrier<T>, on context: Context) -> T {
+    match carrier { Carrier::Value(value) => value }
+}
+class Compare {
+    greater(_ pair: Pair) -> Bool {
+        let context = Context::Current
+        match pair { Pair::Paired(left, right) => project(left, on: context) > project(right, on: context) }
+    }
+}
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "semantic diagnostics: {:#?}", snapshot.diagnostics);
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: Vec::new(), modules: Vec::new(), semantic_rows: Vec::new(),
+            external_projects: Vec::new(), external_modules: Vec::new(), topology_fingerprint: 0,
+            availability_witnesses: Vec::new(), bootstrap_modules: Vec::new(), bootstrap_availability: Vec::new(),
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        world.validate(&limits).unwrap();
+        let owner = world.callable_analyses.iter().position(|analysis| !analysis.checked_case_calls.0.is_empty())
+            .expect("carrier fixture exports checked-call evidence");
+        for mutation in 0..5 {
+            let mut hostile = world.clone();
+            let transfer = &mut hostile.callable_analyses[owner].checked_case_calls.0[0];
+            match mutation {
+                0 => transfer.target.selector = "wrong(_)".into(),
+                1 => transfer.binder.0 = u32::MAX,
+                2 => transfer.constructor_parameter.0 = u32::MAX,
+                3 => transfer.arguments[1].formal_index = transfer.arguments[0].formal_index,
+                4 => transfer.carrier_argument_index = u32::MAX,
+                _ => unreachable!(),
+            }
+            assert!(hostile.validate(&limits).is_err(), "hostile V51 transfer mutation {mutation} must be rejected");
+        }
+        let bytes = world.encode().unwrap();
+        let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).unwrap();
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
+
+        fn transfers(snapshot: &crate::SemanticSnapshot) -> Vec<(usize, &crate::checker::analysis::CheckedCaseCallTransfer)> {
+            let mut transfers = snapshot.callable_analyses.values().flat_map(|analysis| analysis.expressions.values())
+                .filter_map(|expression| expression.checked_case_call_transfer.as_ref().map(|transfer| (expression.range.start, transfer)))
+                .collect::<Vec<_>>();
+            transfers.sort_by_key(|(start, _)| *start);
+            transfers
+        }
+        let native = transfers(&snapshot);
+        let restored = transfers(&imported.snapshot);
+        assert_eq!(native.len(), 2, "both operands carry checked-call authority");
+        assert_eq!(restored.len(), native.len());
+        for ((native_start, native), (restored_start, restored)) in native.iter().zip(&restored) {
+            assert_eq!(restored_start, native_start);
+            assert_eq!(restored.target, native.target);
+            assert_eq!(restored.match_expression.local, native.match_expression.local);
+            assert_eq!(restored.arm_index, native.arm_index);
+            assert_eq!(restored.variant, native.variant);
+            let native_binder = snapshot.store.type_parameter(native.binder);
+            let restored_binder = imported.snapshot.store.type_parameter(restored.binder);
+            assert_eq!((restored_binder.owner.clone(), restored_binder.index), (native_binder.owner.clone(), native_binder.index));
+            let native_subject = snapshot.store.type_parameter(native.constructor_parameter);
+            let restored_subject = imported.snapshot.store.type_parameter(restored.constructor_parameter);
+            assert_eq!((restored_subject.owner.clone(), restored_subject.index), (native_subject.owner.clone(), native_subject.index));
+            assert_eq!(restored.argument_bindings.len(), 2);
+            for (expected, actual) in native.argument_bindings.iter().zip(restored.argument_bindings.iter()) {
+                assert_eq!((actual.argument_index, actual.formal_index, actual.argument_expression.local),
+                           (expected.argument_index, expected.formal_index, expected.argument_expression.local));
+            }
+            assert_eq!((restored.carrier.argument_index, restored.carrier.formal_index), (0, 0));
+            assert_eq!((restored.argument_bindings[1].argument_index, restored.argument_bindings[1].formal_index), (1, 1));
+            assert_eq!(restored.carrier.argument_expression.local, native.carrier.argument_expression.local);
+        }
+    }
+
+    #[test]
     fn elaborated_supertrait_surfaces_round_trip_through_the_semantic_world() {
         use telos_compiler_artifact::semantic::world::{SemanticWorldV4, TraitRequirementOriginV1};
 

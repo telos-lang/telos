@@ -500,7 +500,32 @@ impl<'a> ExecutableValidationContext<'a> {
     }
 
     fn has_p7_type_parameter(&self, parameter: &StableTypeParameterRef) -> bool {
-        self.type_parameters.contains(parameter)
+        self.type_parameters.contains(parameter) || self.has_p7_variant_constructor_parameter(parameter)
+    }
+
+    fn has_p7_variant_constructor_parameter(&self, parameter: &StableTypeParameterRef) -> bool {
+        // Variant constructors are structural identities, not necessarily
+        // installed callable metadata. Authenticate their binders from the
+        // exact constructor signature in the formal semantic snapshot.
+        let StableTypeParameterOwnerRef::Callable(owner) = &parameter.owner else { return false };
+        let StableCallableOwnerRef::Variant(variant) = &owner.owner else { return false };
+        if !self.has_p7_variant(variant) {
+            return false;
+        }
+        let Ok(variant) = telos_semantic::metadata::stable_identity::from_stable_variant(variant) else { return false };
+        let constructor = telos_semantic::CallableId::variant_constructor(variant.clone());
+        if to_stable_callable(&constructor) != *owner {
+            return false;
+        }
+        let Some(snapshot) = self.snapshot else { return false };
+        let Some(signature) = snapshot.enum_semantics.variant_info(&variant)
+            .and_then(|info| info.constructor.as_ref())
+            .and_then(|constructor| constructor.generic_signature.as_ref()) else { return false };
+        signature.parameters.iter().any(|id| {
+            let binder = snapshot.store.type_parameter(*id);
+            binder.index == parameter.index
+                && matches!(&binder.owner, telos_semantic::types::parameter::TypeParameterOwner::Callable(actual) if actual == &constructor)
+        })
     }
 
     fn has_p7_implementation(&self, implementation: &StableImplRef) -> bool {
@@ -6216,7 +6241,11 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                                 recipe: recipe_index,
                             });
                         }
-                        if !context.has_p7_callable(owner) {
+                        let stable = StableTypeParameterRef {
+                            owner: StableTypeParameterOwnerRef::Callable(owner.clone()),
+                            index: parameter.index,
+                        };
+                        if !context.has_p7_callable(owner) && !context.has_p7_variant_constructor_parameter(&stable) {
                             return Err(ExecutableValidationError::UnknownSemanticCallable {
                                 pool: pool_index,
                                 recipe: recipe_index,
@@ -9432,6 +9461,29 @@ class Compare {
         }
         image.semantic_pools.push(pool);
         (image, BTreeSet::from([module]), snapshot)
+    }
+
+    #[test]
+    fn variant_constructor_parameter_requires_exact_structural_authority() {
+        let (_, _, snapshot) = direct_case_provenance_fixture();
+        let dispatch = snapshot.callable_analyses.values().flat_map(|analysis| analysis.expressions.values())
+            .find_map(|expression| expression.case_trait_dispatch.as_deref()).expect("case dispatch");
+        let mut exporter = telos_semantic::metadata::MetadataExporter::new(
+            &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
+        );
+        let parameter = exporter.export_type_parameter(dispatch.constructor_parameter).unwrap();
+        let mut context = ExecutableValidationContext { snapshot: Some(&snapshot), ..Default::default() };
+        assert!(!context.has_p7_type_parameter(&parameter), "unpublished variant cannot authorize a parameter");
+        context.variants.insert(to_stable_variant(&dispatch.variant));
+        assert!(context.has_p7_variant_constructor_parameter(&parameter));
+        assert!(context.has_p7_type_parameter(&parameter));
+        let mut wrong_index = parameter.clone();
+        wrong_index.index = u32::MAX;
+        assert!(!context.has_p7_type_parameter(&wrong_index));
+        let mut wrong_selector = parameter;
+        let StableTypeParameterOwnerRef::Callable(owner) = &mut wrong_selector.owner else { unreachable!() };
+        owner.selector = "other(_)".into();
+        assert!(!context.has_p7_type_parameter(&wrong_selector));
     }
 
     #[test]

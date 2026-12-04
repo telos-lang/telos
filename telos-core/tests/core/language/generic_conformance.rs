@@ -368,8 +368,8 @@ class Wrapper<T> where T |= First {
   }
 }
 
-const a = ItemA()
-const b = ItemB()
+let a = ItemA()
+let b = ItemB()
 let w = Wrapper(a)
 let res = w.combine(b)
 "#;

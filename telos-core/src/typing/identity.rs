@@ -1155,6 +1155,49 @@ mod tests {
     }
 
     #[test]
+    fn self_environment_merge_requires_exact_application_across_pools() {
+        use crate::typing::environment::RuntimeTypeEnvironment;
+
+        let mut registry = RuntimeTypingRegistry::new();
+        let left = pool(
+            &mut registry,
+            vec![
+                nominal("example", "Box"),
+                nominal("example", "LeftItem"),
+                nominal("example", "RightItem"),
+                TypeNode::Applied {
+                    origin: TypeNodeId(0),
+                    arguments: Box::new([StaticArgumentRef::Term(TypeNodeId(1))]),
+                },
+                TypeNode::Applied {
+                    origin: TypeNodeId(0),
+                    arguments: Box::new([StaticArgumentRef::Term(TypeNodeId(2))]),
+                },
+            ],
+        );
+        let right = pool(
+            &mut registry,
+            vec![
+                nominal("example", "Box"),
+                nominal("example", "LeftItem"),
+                TypeNode::Applied {
+                    origin: TypeNodeId(0),
+                    arguments: Box::new([StaticArgumentRef::Term(TypeNodeId(1))]),
+                },
+            ],
+        );
+        let context = TypingContextData::new(Box::new([]));
+        let projected = RuntimeTypeEnvironment::new(vec![]).with_self_type(Some(base(left, 3)));
+        let same = RuntimeTypeEnvironment::new(vec![]).with_self_type(Some(base(right, 2)));
+        let other = RuntimeTypeEnvironment::new(vec![]).with_self_type(Some(base(left, 4)));
+        let bare = RuntimeTypeEnvironment::new(vec![]).with_self_type(Some(base(left, 0)));
+        let merge = |supplement: &RuntimeTypeEnvironment| projected.merge_checked_with(supplement, |a, b| equivalent(&context, &registry, a, b));
+        assert!(merge(&same).is_some());
+        assert!(merge(&other).is_none());
+        assert!(merge(&bare).is_none());
+    }
+
+    #[test]
     fn structural_argument_identity_preserves_labels_presence_and_callable_shape() {
         let mut registry = RuntimeTypingRegistry::new();
         let field = |label: Option<&str>, presence| TupleElementRef {

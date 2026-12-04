@@ -565,11 +565,28 @@ pub(crate) fn specialize_callable_ref_environment(
             // parameter interning, which is representation-local.
             let receiver_is_unsaturated_generic = recv_id.is_some_and(|id| match adapter.store.get(id) {
                 TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => {
-                    let signature = snapshot_opt
-                        .as_ref()
-                        .and_then(|snapshot| snapshot.declarations.generic_signature(declaration))
-                        .or_else(|| metadata_view.as_ref().and_then(|view| view.declarations.generic_signature(declaration)));
-                    signature.is_some_and(|signature| !signature.parameters.is_empty())
+                    let snapshot = artifact_authority
+                        .and_then(|authority| authority.snapshot_for_module(&declaration.module))
+                        .or(snapshot_opt.as_deref());
+                    snapshot
+                        .filter(|snapshot| snapshot.declarations.get(declaration).is_some())
+                        .map(|snapshot| {
+                            snapshot
+                                .declarations
+                                .generic_signature(declaration)
+                                .is_some_and(|signature| !signature.parameters.is_empty())
+                        })
+                        .or_else(|| {
+                            let stable = adapter.stable_declaration(declaration)?;
+                            let metadata = vm.typing_registry.lookup_declaration_metadata(&stable)?;
+                            let bundle = &vm.typing_registry.get_pool(metadata.pool)?.bundle;
+                            let record = bundle.declarations.get(metadata.record.0 as usize)?;
+                            match record.generic_signature {
+                                Some(id) => Some(!bundle.generic_signatures.get(id.0 as usize)?.parameters.is_empty()),
+                                None => Some(false),
+                            }
+                        })
+                        .unwrap_or(true)
                 }
                 _ => false,
             });
