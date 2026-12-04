@@ -3,7 +3,7 @@ status: IN_PROGRESS
 completion: IMPLEMENTED_IN_PART
 verification: FOCUSED_TESTED
 branch: feat/const-data
-current_head: b9b14d43d9b208d68adf775fd06b6d9619987e95
+implementation_head: 9e3635541c09081936438f0ebb9419f87d25262b
 plan: telos-patch-2-luna-implementation-plan.md
 ---
 
@@ -13,11 +13,15 @@ plan: telos-patch-2-luna-implementation-plan.md
 
 ### Checkout and current disposition
 
-- Continue in `/Users/altunhasanli/telos-lang/.worktrees/const-data`, branch
-  `feat/const-data`, at `b9b14d43d9b208d68adf775fd06b6d9619987e95`.
-- The worktree is dirty. It contains Patch 2 implementation and test edits,
-  artifact changes, and unrelated homepage documentation and diagram edits.
-  Preserve them; do not reset, clean, or stage by extension.
+- Continue in `/Users/altunhasanli/telos-lang/.worktrees/const-data` on branch
+  `feat/const-data`. The implementation snapshot described here is committed
+  and pushed through `9e3635541c09081936438f0ebb9419f87d25262b`; this handoff
+  refresh follows that commit.
+  Fetch the branch and start from its latest tip.
+- The delivered worktree is clean. The implementation commit contains the
+  Patch 2 source, tests, artifact, plan and spec changes; the separate
+  homepage source-link refresh is also committed. Do not reset or clean the
+  checkout when resuming.
 - Patch 2 remains `IN_PROGRESS` / `IMPLEMENTED_IN_PART` / `FOCUSED_TESTED`.
   No Ecom package or query test has passed in this continuation, and production
   executable capture remains fail-closed at `Reject`.
