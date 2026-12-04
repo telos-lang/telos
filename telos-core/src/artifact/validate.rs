@@ -7996,6 +7996,121 @@ fn validate_executable_attribute_section(
 }
 
 #[cfg(test)]
+pub(crate) fn exercise_carrier_case_hostile_matrix(
+    image: &ExecutableImageV1,
+    prototype_index: usize,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    mut check_admission: impl FnMut(&str, ExecutableImageV1),
+) {
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+    use telos_compiler_artifact::executable::prototype::PortableCaseAnchorKindV1 as A;
+
+    let prototype = &image.prototypes[prototype_index];
+    let mut calls = prototype.case_provenance_anchors.iter().enumerate().filter_map(|(index, anchor)| {
+        if let A::CheckedCall { expression } = anchor.kind {
+            Some((index, anchor.instruction as usize, expression))
+        } else {
+            None
+        }
+    }).collect::<Vec<_>>();
+    calls.sort_by_key(|(_, instruction, _)| *instruction);
+    let [(left_anchor, left_call, left_expression), (_, right_call, right_expression)] = calls.as_slice() else {
+        panic!("carrier fixture must have exactly two checked call anchors");
+    };
+    let (left_anchor, left_call, left_expression, right_call, right_expression) =
+        (*left_anchor, *left_call, *left_expression, *right_call, *right_expression);
+    let I::InvokeResolvedAssociated { target, arity: 2 } = prototype.code[left_call] else {
+        panic!("carrier fixture must invoke the fixed two-argument target");
+    };
+    let pool_index = prototype.semantics.0 as usize;
+    let env_index = prototype.resolved_call_environments.iter()
+        .find(|site| site.instruction as usize == left_call).expect("left call environment").environment as usize;
+    let pool = &image.semantic_pools[pool_index];
+    let binding = &pool.call_environments[env_index].bindings[0];
+    let PortableRuntimeTypeRecipeV1::Template { ty } = &binding.recipe else { panic!("case template") };
+    let recipe_index = ty.0 as usize;
+    let PortableTypeRecipeV1::Parameter { parameter: case_parameter } = &pool.type_recipes[recipe_index] else { panic!("case parameter recipe") };
+    let binder = binding.parameter.clone();
+    let case_parameter = case_parameter.clone();
+
+    // The fixture has two arguments in invocation order: the exact case
+    // payload, then the independently typed caller parameter. Discover the
+    // read anchors by their positions rather than hard-coding source spans.
+    let read_pair = |call: usize| {
+        let reads = prototype.case_provenance_anchors.iter().enumerate()
+            .filter(|(_, anchor)| (anchor.instruction as usize) < call && matches!(anchor.kind, A::BindingRead { .. }))
+            .map(|(i, anchor)| (i, anchor.instruction as usize)).collect::<Vec<_>>();
+        let pair = &reads[reads.len() - 2..];
+        assert_eq!(pair[0].1 + 1, pair[1].1, "carrier and context are adjacent local reads");
+        assert_eq!(pair[1].1 + 1, call, "context read immediately precedes checked call");
+        (pair[0], pair[1])
+    };
+    let ((carrier_anchor, carrier_read), (context_anchor, context_read)) = read_pair(left_call);
+    let ((_, right_carrier_read), (_, _)) = read_pair(right_call);
+    assert!(matches!(prototype.code[carrier_read], I::GetLocal { .. }));
+    assert!(matches!(prototype.code[context_read], I::GetLocal { .. }));
+    let test_anchor = prototype.case_provenance_anchors.iter().position(|anchor| matches!(anchor.kind, A::VariantTest { .. })).expect("case opening");
+    let site_instruction = prototype.case_trait_sites[0].instruction as usize;
+
+    // Require a positive proof before attributing any rejection to a hostile
+    // mutation. Each hostile image must retain wire validity and shared
+    // CFG/stack validity, then fail the specific callable-local proof before
+    // the caller independently exercises its complete admission route.
+    validate_prototype_core_structure(image).expect("positive carrier CFG and stack");
+    validate_case_trait_sites(image, snapshot).expect("positive carrier proof");
+    for (mutation, expected_operand) in [
+        ("target selector", "case checked call"),
+        ("callee binder", "case checked call"),
+        ("constructor parameter template", "case checked call"),
+        ("missing binding", "case checked call"),
+        ("missing call environment", "case checked call"),
+        ("wrong carrier local", "case binding read"),
+        ("wrong context local", "case binding read"),
+        ("swapped actual arguments", "case checked call"),
+        ("substituted checked expression", "case checked call"),
+        ("wrong case arm", "case variant test"),
+        ("unrelated operation expression", "case operation"),
+    ] {
+        let mut corrupt = image.clone();
+        let p = &mut corrupt.prototypes[prototype_index];
+        let pool = &mut corrupt.semantic_pools[pool_index];
+        match mutation {
+            "target selector" => {
+                let PortableInvocationTargetV1::Behavioral { callable, .. } = &mut pool.associated_targets[target as usize] else { panic!("behavioral target") };
+                callable.selector = "wrongCarrier(_,on)".into();
+            }
+            "callee binder" => pool.call_environments[env_index].bindings[0].parameter = case_parameter.clone(),
+            "constructor parameter template" => pool.type_recipes[recipe_index] = PortableTypeRecipeV1::Parameter { parameter: binder.clone() },
+            "missing binding" => pool.call_environments[env_index].bindings.clear(),
+            "missing call environment" => p.resolved_call_environments.retain(|site| site.instruction as usize != left_call),
+            "wrong carrier local" => p.code[carrier_read] = p.code[right_carrier_read].clone(),
+            "wrong context local" => p.code[context_read] = p.code[carrier_read].clone(),
+            "swapped actual arguments" => {
+                p.code.swap(carrier_read, context_read);
+                p.case_provenance_anchors.swap(carrier_anchor, context_anchor);
+                p.case_provenance_anchors[carrier_anchor].instruction = carrier_read as u32;
+                p.case_provenance_anchors[context_anchor].instruction = context_read as u32;
+            }
+            "substituted checked expression" => p.case_provenance_anchors[left_anchor].kind = A::CheckedCall { expression: right_expression },
+            "wrong case arm" => {
+                let A::VariantTest { match_expression, arm } = p.case_provenance_anchors[test_anchor].kind else { unreachable!() };
+                p.case_provenance_anchors[test_anchor].kind = A::VariantTest { match_expression, arm: arm.wrapping_add(1) };
+            }
+            "unrelated operation expression" => {
+                p.case_trait_sites.iter_mut().find(|site| site.instruction as usize == site_instruction).unwrap().operation = left_expression;
+            }
+            _ => unreachable!(),
+        }
+        corrupt.validate_structure(&ExecutableImageLimitsV1::default()).unwrap_or_else(|error| panic!("{mutation}: mutation must remain wire-valid: {error:?}"));
+        validate_prototype_core_structure(&corrupt).unwrap_or_else(|error| panic!("{mutation}: mutation must remain CFG/stack-valid: {error:?}"));
+        let error = validate_case_trait_sites(&corrupt, snapshot).expect_err("hostile carrier must fail callable-local proof");
+        assert!(matches!(&error, ExecutableValidationError::InvalidInstruction { operand, .. } if *operand == expected_operand),
+            "{mutation}: expected {expected_operand}, got {error:?}");
+        check_admission(mutation, corrupt);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -9243,10 +9358,10 @@ mod tests {
     }
 
     pub(super) fn direct_case_provenance_fixture() -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {
-        case_provenance_fixture(false)
+        case_provenance_fixture(false, false)
     }
 
-    fn case_provenance_fixture(checked_call: bool) -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {
+    fn case_provenance_fixture(checked_call: bool, carrier: bool) -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {
         use PortableInstructionV1 as I;
         use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
         use telos_compiler_artifact::executable::module::{PortableModuleV1, PortableSourceMapV1};
@@ -9268,7 +9383,15 @@ class Compare {
 }
 "#,
         );
-        let source: Arc<str> = if checked_call {
+        let source: Arc<str> = if carrier {
+            assert!(checked_call);
+            Arc::from(source
+                .replace("data Comparison {", "data Carrier<T>(_ value: T)\ndata Comparison {")
+                .replace("_ left: X, _ right: X", "_ left: Carrier<X>, _ right: Carrier<X>")
+                .replace("class Compare {", "fn evaluate<T>(_ value: Carrier<T>, on context: Comparison) -> T { value.value }\nclass Compare {")
+                .replace("_ comparison: Comparison) -> Bool", "_ comparison: Comparison, on context: Comparison) -> Bool")
+                .replace("left > right", "evaluate(left, on: context) > evaluate(right, on: context)"))
+        } else if checked_call {
             Arc::from(source.replace("class Compare {", "fn identity<T>(_ value: T) -> T { value }\nclass Compare {")
                 .replace("left > right", "identity(left) > identity(right)"))
         } else {
@@ -9315,29 +9438,39 @@ class Compare {
         let right_binding = analysis.expressions.get(&right_carrier).unwrap().binding_read.unwrap();
         let match_expression = ordinals.expression(dispatch.match_expression).unwrap();
         let arm = dispatch.arm_index;
+        let left_local = if carrier { 3 } else { 2 };
+        let right_local = left_local + 1;
         let mut code = vec![
-            I::ReserveScratchLocal { operand0: 2 },
-            I::ReserveScratchLocal { operand0: 3 },
+            I::ReserveScratchLocal { operand0: left_local },
+            I::ReserveScratchLocal { operand0: right_local },
             I::GetLocal { operand0: 1 },
             I::IsVariant { operand0: 0 },
-            I::JumpIfFalse { operand0: if checked_call { 14 } else { 12 } },
+            I::JumpIfFalse { operand0: if carrier { 16 } else if checked_call { 14 } else { 12 } },
             I::GetLocal { operand0: 1 },
             I::GetVariantPayload { operand0: 0 },
-            I::SetLocal { operand0: 2 },
+            I::SetLocal { operand0: left_local },
             I::Pop {},
             I::GetLocal { operand0: 1 },
             I::GetVariantPayload { operand0: 1 },
-            I::SetLocal { operand0: 3 },
+            I::SetLocal { operand0: right_local },
             I::Pop {},
-            I::GetLocal { operand0: 2 },
+            I::GetLocal { operand0: left_local },
         ];
+        if carrier {
+            code.push(I::GetLocal { operand0: 2 });
+        }
+        let left_call_instruction = code.len() as u32;
         if checked_call {
-            code.push(I::InvokeResolvedAssociated { target: 0, arity: 1 });
+            code.push(I::InvokeResolvedAssociated { target: 0, arity: if carrier { 2 } else { 1 } });
         }
         let right_read_instruction = code.len() as u32;
-        code.push(I::GetLocal { operand0: 3 });
+        code.push(I::GetLocal { operand0: right_local });
+        if carrier {
+            code.push(I::GetLocal { operand0: 2 });
+        }
+        let right_call_instruction = code.len() as u32;
         if checked_call {
-            code.push(I::InvokeResolvedAssociated { target: 0, arity: 1 });
+            code.push(I::InvokeResolvedAssociated { target: 0, arity: if carrier { 2 } else { 1 } });
         }
         let operation_instruction = code.len() as u32;
         code.extend([
@@ -9350,9 +9483,9 @@ class Compare {
         prototype.owner = PrototypeOwnerV1::Callable {
             callable: to_stable_callable(&analysis.callable),
         };
-        prototype.arity = 1;
-        prototype.parameters.fixed_positionals = 1;
-        prototype.max_slots = 4;
+        prototype.arity = if carrier { 2 } else { 1 };
+        prototype.parameters.fixed_positionals = if carrier { 2 } else { 1 };
+        prototype.max_slots = if carrier { 5 } else { 4 };
         prototype.case_trait_sites = vec![PortableCaseTraitSiteV1 {
             instruction: operation_instruction,
             operation: ordinals.expression(expression.id).unwrap(),
@@ -9401,7 +9534,17 @@ class Compare {
         ];
         if checked_call {
             use telos_compiler_artifact::executable::prototype::PortableResolvedCallEnvironmentSiteV1;
-            for (instruction, expression) in [(14, dispatch.left_expression), (16, dispatch.right_expression)] {
+            for (instruction, expression) in [(left_call_instruction, dispatch.left_expression), (right_call_instruction, dispatch.right_expression)] {
+                if carrier {
+                    let transfer = analysis.expressions.get(&expression).unwrap().checked_case_call_transfer.as_ref().unwrap();
+                    assert_eq!(transfer.argument_bindings.len(), 2);
+                    let context = &transfer.argument_bindings[1];
+                    assert_eq!(context.formal_index, 1);
+                    prototype.case_provenance_anchors.push(PortableCaseProvenanceAnchorV1 {
+                        instruction: instruction - 1,
+                        kind: A::BindingRead { expression: ordinals.expression(context.argument_expression).unwrap() },
+                    });
+                }
                 prototype.case_provenance_anchors.push(PortableCaseProvenanceAnchorV1 {
                     instruction, kind: A::CheckedCall { expression: ordinals.expression(expression).unwrap() },
                 });
@@ -9488,7 +9631,7 @@ class Compare {
 
     #[test]
     fn checked_case_call_provenance_requires_exact_target_recipe_and_arguments() {
-        let (image, _, snapshot) = case_provenance_fixture(true);
+        let (image, _, snapshot) = case_provenance_fixture(true, false);
         validate_prototype_core_structure(&image).expect("fixed generic fixture structure");
         case_provenance::validate_case_trait_sites(&image, &snapshot).expect("checked calls preserve the same live case rigid");
         for mutation in 0..5 {
@@ -9506,6 +9649,21 @@ class Compare {
             }
             assert!(case_provenance::validate_case_trait_sites(&corrupt, &snapshot).is_err(), "hostile checked call mutation {mutation} was admitted");
         }
+    }
+
+    #[test]
+    fn labeled_carrier_case_provenance_package_admission_matrix() {
+        let (image, scope, snapshot) = case_provenance_fixture(true, true);
+        let limits = ExecutableImageLimitsV1::default();
+        let admit = |candidate| validate_package_executable_image(
+            Arc::new(candidate), &scope, &[], &BTreeSet::new(), &snapshot, &limits,
+        );
+        if let Err(error) = admit(image.clone()) {
+            panic!("positive labeled invariant carrier package fixture must be admitted: {error:?}");
+        }
+        exercise_carrier_case_hostile_matrix(&image, 1, &snapshot, |label, corrupt| {
+            assert!(admit(corrupt).is_err(), "package admission accepted hostile carrier mutation: {label}");
+        });
     }
 
     #[test]
