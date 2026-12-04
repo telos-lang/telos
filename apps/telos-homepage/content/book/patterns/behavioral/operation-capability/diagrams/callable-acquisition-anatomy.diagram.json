@@ -125,44 +125,44 @@
     {
       "element": "live",
       "path": "examples/ecom/src/historical_pricing.telos",
-      "line": 31,
+      "line": 32,
       "text": "let live = &policy.apply(_)"
     },
     {
       "element": "unbound",
       "path": "examples/ecom/src/historical_pricing.telos",
-      "line": 32,
+      "line": 33,
       "text": "let unbound = &DiscountPolicy#apply(_)"
     },
     {
       "element": "frozen",
       "path": "examples/ecom/src/historical_pricing.telos",
-      "line": 33,
-      "text": "let frozen = DiscountPolicy.frozenFamily(#apply(_))"
+      "line": 35,
+      "text": "let frozen = DiscountPolicy.frozenFamily(selector)"
     },
     {
       "element": "bind",
       "path": "examples/ecom/src/historical_pricing.telos",
-      "line": 38,
+      "line": 40,
       "text": "expectEqual(frozen.bind(policy)(Money(8000)).minorUnits, direct.minorUnits)"
     },
     {
       "element": "exact",
       "path": "examples/ecom/src/historical_pricing.telos",
-      "line": 41,
-      "text": "match frozen.methodFor<Pack<Money>, #apply(_)>(#apply(_)) {"
+      "line": 45,
+      "text": "let method = frozen.methodFor<Pack<Money>, #apply(_)>(selector).unwrap"
     },
     {
       "element": "message",
       "path": "examples/ecom/src/historical_pricing.telos",
-      "line": 43,
-      "text": "match Message<Selector, Pack<Money>, Money>(for: #apply(_), with: Pack(Money(8000))) {"
+      "line": 46,
+      "text": "let message = Message<Selector, Pack<Money>, Money>(for: selector, with: Pack(Money(8000))).unwrap"
     },
     {
       "element": "invoke",
       "path": "examples/ecom/src/historical_pricing.telos",
-      "line": 44,
-      "text": "Ok(message) => expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)"
+      "line": 47,
+      "text": "expectEqual(method.invoke(message, on: policy).minorUnits, direct.minorUnits)"
     }
   ]
 }

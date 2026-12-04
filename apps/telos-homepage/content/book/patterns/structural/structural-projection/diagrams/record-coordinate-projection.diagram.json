@@ -2,9 +2,9 @@
   "id": "record-coordinate-projection",
   "kind": "coordinate-map",
   "title": "Named coordinate projection",
-  "description": "A consumer requires order and total. The left side expands the source-backed InvoiceFields shape; the right side is an illustrative required view. The arrows express matching coordinates, not a proven width-subtyping judgment.",
+  "description": "A consumer requires order and total. The left side shows the flat InvoiceFields alias from the Ecom source; the right side is an illustrative required view. The arrows show matching coordinates; they do not establish width subtyping.",
   "body": {
-    "source_label": "InvoiceFields (expanded)",
+    "source_label": "InvoiceFields (flat source shape)",
     "target_label": "Required report view",
     "source": [
       {
@@ -74,43 +74,43 @@
     {
       "element": "s-order",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 7,
-      "text": "order: OrderId"
+      "line": 20,
+      "text": "order: OrderId,"
     },
     {
       "element": "s-customer",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 8,
-      "text": "customer: CustomerId"
+      "line": 21,
+      "text": "customer: CustomerId,"
     },
     {
       "element": "s-issued",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 12,
-      "text": "issuedAt: OrderTime"
+      "line": 22,
+      "text": "issuedAt: OrderTime,"
     },
     {
       "element": "s-due",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 13,
-      "text": "dueAt: OrderTime"
+      "line": 23,
+      "text": "dueAt: OrderTime,"
     },
     {
       "element": "s-total",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 19,
+      "line": 24,
       "text": "total: Money"
     },
     {
       "element": "t-order",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 7,
-      "text": "order: OrderId"
+      "line": 20,
+      "text": "order: OrderId,"
     },
     {
       "element": "t-total",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 19,
+      "line": 24,
       "text": "total: Money"
     }
   ]

@@ -12,19 +12,19 @@
     {
       "element": "declaration",
       "path": "packages/universe/src/pack.telos",
-      "line": 15,
+      "line": 16,
       "text": "export data PositionalPackView<T> {"
     },
     {
       "element": "member-1",
       "path": "packages/universe/src/pack.telos",
-      "line": 16,
+      "line": 17,
       "text": "Empty"
     },
     {
       "element": "member-2",
       "path": "packages/universe/src/pack.telos",
-      "line": 17,
+      "line": 18,
       "text": "Entry(_ value: T, _ rest: PositionalPack<T>)"
     }
   ],

@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 555" width="900" height="555" role="img" aria-labelledby="payment-terms-evaluation-title payment-terms-evaluation-desc" font-family="system-ui, -apple-system, sans-serif">
-<title id="payment-terms-evaluation-title">Compile-time construction and runtime reuse</title><desc id="payment-terms-evaluation-desc">The source defines PaymentTerms with defaults observing earlier components and a const standardTerms value. Runtime observation is depicted conceptually; no static evaluation or execution result is asserted by this figure.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 577" width="900" height="577" role="img" aria-labelledby="payment-terms-evaluation-title payment-terms-evaluation-desc" font-family="system-ui, -apple-system, sans-serif">
+<title id="payment-terms-evaluation-title">Compile-time construction and runtime reuse</title><desc id="payment-terms-evaluation-desc">The Ecom example defines a const PaymentTerms.standard factory and binds its result to standardTerms. The figure shows the phase intent and runtime observation; it does not report compiler evaluation.</desc>
 <defs><marker id="arrow-16715B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#16715B"/></marker><marker id="arrow-315B99" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#315B99"/></marker><marker id="arrow-586574" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#586574"/></marker><marker id="arrow-657383" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#657383"/></marker><marker id="arrow-7452A4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#7452A4"/></marker><marker id="arrow-98621C" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#98621C"/></marker><marker id="arrow-A33B3B" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#A33B3B"/></marker></defs><rect width="100%" height="100%" fill="#FFFFFF"/>
 <text x="24" y="34" font-size="22" font-weight="600" text-anchor="start" fill="#182432">Compile-time construction and runtime reuse</text>
 <text x="24" y="63" font-size="11" font-weight="600" text-anchor="start" fill="#586574">SOURCE BACKED</text>
 <text x="24" y="102" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Compile-time</text>
-<rect x="24" y="118" width="204" height="75" rx="8" fill="#E5F4EF" stroke="#16715B"/>
-<text x="36" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#16715B">data</text>
-<text x="36" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">PaymentTerms()</text>
+<rect x="24" y="118" width="204" height="75" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="36" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">PaymentTerms.standa</text>
+<text x="36" y="175" font-size="15" font-weight="600" text-anchor="start" fill="#182432">rd</text>
 <rect x="240" y="118" width="204" height="75" rx="8" fill="#EEF0F3" stroke="#586574"/>
 <text x="252" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#586574">static</text>
 <text x="252" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">days = 30</text>
@@ -17,17 +18,18 @@
 <text x="684" y="133" font-size="10" font-weight="600" text-anchor="start" fill="#586574">static</text>
 <text x="684" y="155" font-size="15" font-weight="600" text-anchor="start" fill="#182432">totalDays = days +</text>
 <text x="684" y="175" font-size="15" font-weight="600" text-anchor="start" fill="#182432">graceDays</text>
-<rect x="24" y="203" width="204" height="55" rx="8" fill="#EEF0F3" stroke="#586574"/>
+<rect x="24" y="203" width="204" height="95" rx="8" fill="#EEF0F3" stroke="#586574"/>
 <text x="36" y="218" font-size="10" font-weight="600" text-anchor="start" fill="#586574">static</text>
 <text x="36" y="240" font-size="15" font-weight="600" text-anchor="start" fill="#182432">const standardTerms</text>
-<path d="M450 276 L450 298" fill="none" stroke="#657383" stroke-width="1.6" marker-end="url(#arrow-657383)"/>
-<text x="450" y="312" font-size="12" font-weight="600" text-anchor="middle" fill="#182432">Reuse static value</text>
-<text x="24" y="348" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Runtime observation</text>
-<rect x="24" y="364" width="852" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
-<text x="36" y="379" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
-<text x="36" y="401" font-size="15" font-weight="600" text-anchor="start" fill="#182432">standardTerms.totalDays</text>
-<text x="36" y="423" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Read materialized constant</text>
-<text x="24" y="483" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The source defines PaymentTerms with defaults observing earlier components and a const standardTerms</text>
-<text x="24" y="501" font-size="13" font-weight="400" text-anchor="start" fill="#465566">value. Runtime observation is depicted conceptually; no static evaluation or execution result is</text>
-<text x="24" y="519" font-size="13" font-weight="400" text-anchor="start" fill="#465566">asserted by this figure.</text>
+<text x="36" y="260" font-size="15" font-weight="600" text-anchor="start" fill="#182432">= PaymentTerms.stan</text>
+<text x="36" y="280" font-size="15" font-weight="600" text-anchor="start" fill="#182432">dard</text>
+<path d="M450 316 L450 338" fill="none" stroke="#657383" stroke-width="1.6" marker-end="url(#arrow-657383)"/>
+<text x="450" y="352" font-size="12" font-weight="600" text-anchor="middle" fill="#182432">Reuse static value</text>
+<text x="24" y="388" font-size="14" font-weight="600" text-anchor="start" fill="#182432">Runtime observation</text>
+<rect x="24" y="404" width="852" height="77" rx="8" fill="#FCF1DF" stroke="#98621C"/>
+<text x="36" y="419" font-size="10" font-weight="600" text-anchor="start" fill="#98621C">callable</text>
+<text x="36" y="441" font-size="15" font-weight="600" text-anchor="start" fill="#182432">standardTerms.totalDays</text>
+<text x="36" y="463" font-size="12" font-weight="400" text-anchor="start" fill="#465566">Read materialized constant</text>
+<text x="24" y="523" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The Ecom example defines a const PaymentTerms.standard factory and binds its result to standardTerms.</text>
+<text x="24" y="541" font-size="13" font-weight="400" text-anchor="start" fill="#465566">The figure shows the phase intent and runtime observation; it does not report compiler evaluation.</text>
 </svg>

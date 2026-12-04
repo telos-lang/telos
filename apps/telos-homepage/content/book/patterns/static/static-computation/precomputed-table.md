@@ -14,7 +14,7 @@ Define a const-eligible bounded generator and a closed input domain. Store the r
 
 ![Compile-time construction and runtime reuse](diagrams/payment-terms-evaluation.diagram.svg)
 
-The source defines PaymentTerms with defaults observing earlier components and a const standardTerms value. Runtime observation is depicted conceptually; no static evaluation or execution result is asserted by this figure.
+The Ecom example defines a const `PaymentTerms.standard` factory and binds its result to `standardTerms`. The figure shows the phase intent and runtime observation; it does not report compiler evaluation.
 
 ## Demonstration contract
 

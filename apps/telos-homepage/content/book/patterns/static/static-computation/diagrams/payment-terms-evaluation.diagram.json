@@ -2,16 +2,16 @@
   "id": "payment-terms-evaluation",
   "kind": "evaluation-phases",
   "title": "Compile-time construction and runtime reuse",
-  "description": "The source defines PaymentTerms with defaults observing earlier components and a const standardTerms value. Runtime observation is depicted conceptually; no static evaluation or execution result is asserted by this figure.",
+  "description": "The Ecom example defines a const PaymentTerms.standard factory and binds its result to standardTerms. The figure shows the phase intent and runtime observation; it does not report compiler evaluation.",
   "body": {
     "phases": [
       {
         "label": "Compile-time",
         "steps": [
           {
-            "id": "default",
-            "label": "PaymentTerms()",
-            "kind": "data"
+            "id": "factory",
+            "label": "PaymentTerms.standard",
+            "kind": "callable"
           },
           {
             "id": "days",
@@ -30,7 +30,7 @@
           },
           {
             "id": "constant",
-            "label": "const standardTerms",
+            "label": "const standardTerms = PaymentTerms.standard",
             "kind": "static"
           }
         ]
@@ -64,39 +64,39 @@
   ],
   "source_links": [
     {
-      "element": "default",
+      "element": "factory",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 42,
-      "text": "const standardTerms = PaymentTerms()"
+      "line": 54,
+      "text": "const Self.standard -> PaymentTerms = PaymentTerms(30, 5, 35)"
     },
     {
       "element": "days",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 37,
-      "text": "_ days: Int = 30,"
+      "line": 54,
+      "text": "const Self.standard -> PaymentTerms = PaymentTerms(30, 5, 35)"
     },
     {
       "element": "grace",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 38,
-      "text": "_ graceDays: Int = 5,"
+      "line": 54,
+      "text": "const Self.standard -> PaymentTerms = PaymentTerms(30, 5, 35)"
     },
     {
       "element": "total",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 39,
-      "text": "_ totalDays: Int = days + graceDays,"
+      "line": 54,
+      "text": "const Self.standard -> PaymentTerms = PaymentTerms(30, 5, 35)"
     },
     {
       "element": "constant",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 42,
-      "text": "const standardTerms = PaymentTerms()"
+      "line": 59,
+      "text": "const standardTerms = PaymentTerms.standard"
     },
     {
       "element": "read",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 73,
+      "line": 84,
       "text": "expectEqual(standardTerms.totalDays, 35)"
     }
   ]

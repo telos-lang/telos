@@ -56,31 +56,31 @@
     {
       "element": "envelope",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 26,
+      "line": 35,
       "text": "export data SettlementEnvelope("
     },
     {
       "element": "order",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 27,
+      "line": 36,
       "text": "_ order: OrderId,"
     },
     {
       "element": "amount",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 28,
+      "line": 37,
       "text": "_ amount: Money,"
     },
     {
       "element": "hidden",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 29,
+      "line": 38,
       "text": "_ _internalReference: String,"
     },
     {
       "element": "match",
       "path": "examples/ecom/src/product_shapes.telos",
-      "line": 33,
+      "line": 42,
       "text": "matchesReference(_ candidate: String) -> Bool = _internalReference == candidate"
     }
   ]

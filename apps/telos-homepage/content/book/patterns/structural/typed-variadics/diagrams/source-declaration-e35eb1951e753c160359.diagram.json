@@ -12,19 +12,19 @@
     {
       "element": "declaration",
       "path": "packages/universe/src/pack.telos",
-      "line": 20,
+      "line": 21,
       "text": "export data LabeledPackView<T> {"
     },
     {
       "element": "member-1",
       "path": "packages/universe/src/pack.telos",
-      "line": 21,
+      "line": 22,
       "text": "Empty"
     },
     {
       "element": "member-2",
       "path": "packages/universe/src/pack.telos",
-      "line": 22,
+      "line": 23,
       "text": "Entry(_ label: Symbol, _ value: T, _ rest: LabeledPack<T>)"
     }
   ],

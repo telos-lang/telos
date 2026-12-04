@@ -66,28 +66,28 @@
   "scope": "illustrative",
   "version": 1,
   "sources": [
-    "examples/ecom/src/dispatch_pricing.telos",
+    "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos",
     "docs/spec/lang/dispatch/route-sets.md",
     "apps/telos-homepage/content/book/patterns/dispatch/multimethod/intersection-route.md"
   ],
   "source_links": [
     {
       "element": "general",
-      "path": "examples/ecom/src/dispatch_pricing.telos",
-      "line": 45,
-      "text": "route(_ offering: Offering, channel: Channel) -> String = \"general\""
+      "path": "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos",
+      "line": 12,
+      "text": "route(_ product: Product, channel: Channel) -> String = \"general\""
     },
     {
       "element": "physical",
-      "path": "examples/ecom/src/dispatch_pricing.telos",
-      "line": 46,
-      "text": "route(_ offering: Offering::Physical, channel: Channel) -> String = \"physical\""
+      "path": "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos",
+      "line": 13,
+      "text": "route(_ product: Product::Physical, channel: Channel) -> String = \"physical\""
     },
     {
       "element": "online",
-      "path": "examples/ecom/src/dispatch_pricing.telos",
-      "line": 47,
-      "text": "route(_ offering: Offering, channel: Channel::Online) -> String = \"online\""
+      "path": "apps/telos-homepage/content/book/patterns/dispatch/multimethod/examples/intersection-route/main.telos",
+      "line": 14,
+      "text": "route(_ product: Product, channel: Channel::Online) -> String = \"online\""
     }
   ]
 }

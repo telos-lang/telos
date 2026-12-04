@@ -18,7 +18,7 @@ Record aliases define independent fragments; ** expansion contributes named comp
 
 ![Record expansion with member-level mapping](diagrams/invoice-coordinate-expansion.diagram.svg)
 
-The actual InvoiceFields declaration expands DocumentIdentity and DocumentDates, then adds total. Each named coordinate retains its provenance and type.
+The record-fragment example expands Identity and Dates into InvoiceFields, then adds total. Each named coordinate retains its source location and type.
 
 ## Complete source
 

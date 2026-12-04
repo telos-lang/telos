@@ -90,13 +90,13 @@ The miniature Pack(7, 300, currency: USD, audited: true) carries two positional 
 
 ![Named coordinate projection](../../patterns/structural/structural-projection/diagrams/record-coordinate-projection.diagram.svg)
 
-A consumer requires order and total. The left side expands the source-backed InvoiceFields shape; the right side is an illustrative required view. The arrows express matching coordinates, not a proven width-subtyping judgment.
+A consumer requires order and total. The left side shows the flat InvoiceFields alias from the Ecom source; the right side is an illustrative required view. The arrows show matching coordinates; they do not establish width subtyping.
 
 ### Record expansion with member-level mapping
 
 ![Record expansion with member-level mapping](../../patterns/structural/shape-composition/diagrams/invoice-coordinate-expansion.diagram.svg)
 
-The actual InvoiceFields declaration expands DocumentIdentity and DocumentDates, then adds total. Each named coordinate retains its provenance and type.
+The record-fragment example expands Identity and Dates into InvoiceFields, then adds total. Each named coordinate retains its source location and type.
 
 ### Argument coordinates bind to selector lanes
 
@@ -156,7 +156,7 @@ Illustrative conditional conformance law. Element evidence is necessary for a pr
 
 ![Compile-time construction and runtime reuse](../../patterns/static/static-computation/diagrams/payment-terms-evaluation.diagram.svg)
 
-The source defines PaymentTerms with defaults observing earlier components and a const standardTerms value. Runtime observation is depicted conceptually; no static evaluation or execution result is asserted by this figure.
+The Ecom example defines a const `PaymentTerms.standard` factory and binds its result to `standardTerms`. The figure shows the phase intent and runtime observation; it does not report compiler evaluation.
 
 ### Persistent update and shared storage
 

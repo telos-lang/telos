@@ -2,40 +2,34 @@
   "id": "invoice-coordinate-expansion",
   "kind": "coordinate-map",
   "title": "Record expansion with member-level mapping",
-  "description": "The actual InvoiceFields declaration expands DocumentIdentity and DocumentDates, then adds total. Each named coordinate retains its provenance and type.",
+  "description": "The record-fragment example expands Identity and Dates into InvoiceFields, then adds total. Each named coordinate retains its source location and type.",
   "body": {
-    "source_label": "Contributing fragments",
+    "source_label": "Reusable fragments",
     "target_label": "InvoiceFields",
     "source": [
       {
         "id": "a-order",
         "label": "order",
         "kind": "shape",
-        "type": "OrderId"
+        "type": "Int"
       },
       {
         "id": "a-customer",
         "label": "customer",
         "kind": "shape",
-        "type": "CustomerId"
+        "type": "Int"
       },
       {
         "id": "a-issued",
         "label": "issuedAt",
         "kind": "shape",
-        "type": "OrderTime"
+        "type": "Int"
       },
       {
         "id": "a-due",
         "label": "dueAt",
         "kind": "shape",
-        "type": "OrderTime"
-      },
-      {
-        "id": "a-total",
-        "label": "total",
-        "kind": "shape",
-        "type": "Money"
+        "type": "Int"
       }
     ],
     "target": [
@@ -43,31 +37,31 @@
         "id": "b-order",
         "label": "order",
         "kind": "shape",
-        "type": "OrderId"
+        "type": "Int"
       },
       {
         "id": "b-customer",
         "label": "customer",
         "kind": "shape",
-        "type": "CustomerId"
+        "type": "Int"
       },
       {
         "id": "b-issued",
         "label": "issuedAt",
         "kind": "shape",
-        "type": "OrderTime"
+        "type": "Int"
       },
       {
         "id": "b-due",
         "label": "dueAt",
         "kind": "shape",
-        "type": "OrderTime"
+        "type": "Int"
       },
       {
         "id": "b-total",
         "label": "total",
         "kind": "shape",
-        "type": "Money"
+        "type": "Int"
       }
     ],
     "mappings": [
@@ -86,80 +80,70 @@
       {
         "from": "a-due",
         "to": "b-due"
-      },
-      {
-        "from": "a-total",
-        "to": "b-total"
       }
     ]
   },
   "scope": "source-backed",
   "version": 1,
   "sources": [
-    "examples/ecom/src/product_shapes.telos",
+    "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
     "docs/spec/lang/product/composition.md",
     "apps/telos-homepage/content/book/patterns/structural/shape-composition/nominal-product-expansion.md"
   ],
   "source_links": [
     {
       "element": "a-order",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 7,
-      "text": "order: OrderId"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 2,
+      "text": "order: Int,"
     },
     {
       "element": "b-order",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 7,
-      "text": "order: OrderId"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 10,
+      "text": "**Identity"
     },
     {
       "element": "a-customer",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 8,
-      "text": "customer: CustomerId"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 3,
+      "text": "customer: Int"
     },
     {
       "element": "b-customer",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 8,
-      "text": "customer: CustomerId"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 10,
+      "text": "**Identity"
     },
     {
       "element": "a-issued",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 12,
-      "text": "issuedAt: OrderTime"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 6,
+      "text": "issuedAt: Int,"
     },
     {
       "element": "b-issued",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 12,
-      "text": "issuedAt: OrderTime"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 11,
+      "text": "**Dates"
     },
     {
       "element": "a-due",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 13,
-      "text": "dueAt: OrderTime"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 7,
+      "text": "dueAt: Int"
     },
     {
       "element": "b-due",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 13,
-      "text": "dueAt: OrderTime"
-    },
-    {
-      "element": "a-total",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 19,
-      "text": "total: Money"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 11,
+      "text": "**Dates"
     },
     {
       "element": "b-total",
-      "path": "examples/ecom/src/product_shapes.telos",
-      "line": 19,
-      "text": "total: Money"
+      "path": "apps/telos-homepage/content/book/patterns/structural/shape-composition/examples/record-fragment/main.telos",
+      "line": 12,
+      "text": "total: Int"
     }
   ]
 }

@@ -14,7 +14,7 @@ Capture the open row in a type-level parameter, state the absence of the new key
 
 ![Named coordinate projection](diagrams/record-coordinate-projection.diagram.svg)
 
-A consumer requires order and total. The left side expands the source-backed InvoiceFields shape; the right side is an illustrative required view. The arrows express matching coordinates, not a proven width-subtyping judgment.
+A consumer requires order and total. The left side shows the flat InvoiceFields alias from the Ecom source; the right side is an illustrative required view. The arrows show matching coordinates; they do not establish width subtyping.
 
 ### Record view preserves named coordinates
 
