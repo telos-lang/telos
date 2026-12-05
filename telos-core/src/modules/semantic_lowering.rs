@@ -2354,11 +2354,6 @@ pub(crate) fn family_restriction_requested_type(
     use telos_semantic::types::store::StaticArgument;
 
     let index = telos_semantic::core_surface::family_restriction_protocol_parameter(&specialization.callable)?;
-    #[cfg(debug_assertions)]
-    eprintln!(
-        "[family-restrict-debug] callable={:?} index={} bindings={:?}",
-        specialization.callable, index, specialization.bindings
-    );
     specialization
         .bindings
         .iter()
@@ -4173,13 +4168,6 @@ pub(crate) fn project_module_lowering_with_source_and_analyses(
                         }
                     })
                     .or_insert(spec);
-            }
-            #[cfg(debug_assertions)]
-            if expression.callable.as_ref().is_some_and(|callable| callable.selector.encode() == "restrict()") {
-                eprintln!(
-                    "[family-restrict-expression-debug] callable={:?} specialization={:?} range={:?}",
-                    expression.callable, expression.call_specialization, expression.range
-                );
             }
             if let Some(specialization) = expression.call_specialization.as_ref()
                 && telos_semantic::core_surface::family_restriction_protocol_parameter(&specialization.callable).is_some()
