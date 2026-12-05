@@ -214,6 +214,7 @@ fn test_generic_signature_instantiation_and_callable_solving() {
             label: None,
             term: var_t.clone(),
             rest: telos_ast::ast::RestMode::None,
+            rest_value: None,
         }]
         .into_boxed_slice(),
         return_type: Box::new(var_t.clone()),
@@ -235,6 +236,7 @@ fn test_generic_signature_instantiation_and_callable_solving() {
             label: None,
             ty: int_ty,
             rest: telos_ast::ast::RestMode::None,
+            rest_value: None,
         }]
         .into_boxed_slice(),
         return_type: int_ty,
@@ -1477,6 +1479,7 @@ fn p3_open_callable_rest_is_not_coerced_to_callable_from_packs() {
             label: None,
             term: InferenceTerm::Canonical(int_ty),
             rest: telos_ast::ast::RestMode::Positional,
+            rest_value: Some(telos_type_meta::declaration::RestValueKindRef::Element),
         }]
         .into_boxed_slice(),
         return_type: Box::new(InferenceTerm::Canonical(int_ty)),

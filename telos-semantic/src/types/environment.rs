@@ -484,6 +484,7 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                     label: p.label.clone(),
                     ty: materialize_view(store, p.ty, env),
                     rest: p.rest,
+                    rest_value: p.rest_value,
                 })
                 .collect();
             let return_type = materialize_view(store, call.return_type, env);

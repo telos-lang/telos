@@ -1165,6 +1165,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     label: None,
                     ty: p_ty.unwrap_or(top),
                     rest: telos_ast::ast::RestMode::None,
+                    rest_value: None,
                 });
             }
             if let Some(ref rest_p) = block.params.positional_rest {
@@ -1195,6 +1196,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     label: None,
                     ty: rest_ty.unwrap_or(top),
                     rest: telos_ast::ast::RestMode::Positional,
+                    rest_value: Some(telos_type_meta::declaration::RestValueKindRef::Element),
                 });
             }
 
@@ -1274,6 +1276,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                                 label: parameter.label.clone(),
                                 term: crate::checker::inference::InferenceTerm::Canonical(parameter.ty),
                                 rest: parameter.rest,
+                                rest_value: parameter.rest_value,
                             })
                             .collect();
                         return TypedExpression::unknown(UnknownReason::UncheckedExpression).with_symbolic_result(
@@ -1315,6 +1318,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                                 label: parameter.label.clone(),
                                 term,
                                 rest: parameter.rest,
+                                rest_value: parameter.rest_value,
                             }
                         })
                         .collect();
@@ -2947,6 +2951,7 @@ fn contextual_unbound_family_callable_type(
         label: None,
         ty: receiver_type,
         rest: telos_ast::ast::RestMode::None,
+        rest_value: None,
     });
     parameters.extend(member_callable.parameters.iter().cloned());
     let callable = ctx.store.callable(CallableType {

@@ -157,6 +157,15 @@ impl RestModeRef {
     }
 }
 
+/// Structural callable rest value role. The parameter type is the operand;
+/// this tag distinguishes a repeated element from the entire captured Pack.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum RestValueKindRef {
+    Unconstrained,
+    Element,
+    Lane,
+}
+
 /// Exact value contract attached to a schema-18 rest parameter.
 ///
 /// This is separate from `CallableParameterRecord.ty`: the latter is retained

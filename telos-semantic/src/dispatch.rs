@@ -121,6 +121,46 @@ impl CallableParameter {
         self
     }
 
+    /// Lossless structural projection of the declaration-owned value contract.
+    pub fn structural_type(&self, store: &mut crate::types::store::TypeStore) -> Option<crate::types::store::CallableParameterType> {
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let (ty, rest_value) = match &self.contract {
+            CallableParameterContract::Fixed(knowledge) => (knowledge.ty()?, None),
+            CallableParameterContract::Rest { mode, contract } => match contract {
+                RestValueContractKnowledge::Unconstrained => (store.any(), Some(R::Unconstrained)),
+                RestValueContractKnowledge::Element(knowledge) => (knowledge.ty()?, Some(R::Element)),
+                RestValueContractKnowledge::Lane(lane) => {
+                    let ty = if store.is_proper_type(*lane) {
+                        *lane
+                    } else {
+                        let pos = if matches!(mode, RestMode::Positional | RestMode::Complete) {
+                            store.project_positionals(*lane).ok()?
+                        } else {
+                            store.type_pack(Box::new([])).ok()?
+                        };
+                        let lab = if matches!(mode, RestMode::Labeled | RestMode::Complete) {
+                            store.project_labeled(*lane).ok()?
+                        } else {
+                            store.labeled_type_pack(Box::new([])).ok()?
+                        };
+                        store.pack_from_packs(pos, lab).ok()?
+                    };
+                    (ty, Some(R::Lane))
+                }
+                RestValueContractKnowledge::Invalid(_) => return None,
+            },
+        };
+        if self.rest != self.contract.rest_mode() || !store.is_proper_type(ty) {
+            return None;
+        }
+        Some(crate::types::store::CallableParameterType {
+            label: self.external_label.clone().map(Into::into),
+            ty,
+            rest: self.rest,
+            rest_value,
+        })
+    }
+
     pub fn is_rest(&self) -> bool {
         self.rest != RestMode::None
     }

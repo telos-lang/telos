@@ -210,6 +210,7 @@ pub(crate) fn apply_branch_proof_to_local(store: &mut TypeStore, proof: &BranchP
                     label: p.label.clone(),
                     ty: apply_branch_proof_to_local(store, proof, &p.ty),
                     rest: p.rest,
+                    rest_value: p.rest_value,
                 })
                 .collect(),
             return_type: Box::new(apply_branch_proof_to_local(store, proof, return_type)),
@@ -381,7 +382,7 @@ fn unify_local_types(
                 return Err(LocalProofFailure::Refuted);
             }
             for (left, right) in left.iter().zip(right.iter()) {
-                if left.label != right.label || left.rest != right.rest {
+                if left.label != right.label || left.rest != right.rest || left.rest_value != right.rest_value {
                     return Err(LocalProofFailure::Refuted);
                 }
                 recurse(&left.ty, &right.ty, bindings)?;
@@ -808,6 +809,7 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                         label: parameter.label.clone(),
                         ty: normalize(store, substitution, parameter.ty, states),
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     })
                     .collect::<Vec<_>>();
                 let return_type = normalize(store, substitution, callable.return_type, states);
@@ -1180,7 +1182,7 @@ fn unify_equality(store: &mut TypeStore, substitution: &mut TypeSubstitution, le
                 return Err(LocalProofFailure::Refuted);
             }
             for (left, right) in left_callable.parameters.iter().zip(right_callable.parameters.iter()) {
-                if left.label != right.label || left.rest != right.rest {
+                if left.label != right.label || left.rest != right.rest || left.rest_value != right.rest_value {
                     return Err(LocalProofFailure::Refuted);
                 }
                 unify_equality(store, substitution, left.ty, right.ty)?;

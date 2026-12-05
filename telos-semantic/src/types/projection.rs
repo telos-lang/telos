@@ -483,6 +483,7 @@ fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut Project
                     label: parameter.label,
                     ty,
                     rest: parameter.rest,
+                    rest_value: parameter.rest_value,
                 });
             }
             let result = normalize_type(store, callable.return_type, context);

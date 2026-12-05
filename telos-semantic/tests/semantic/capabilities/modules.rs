@@ -100,6 +100,7 @@ fn export_type_form_nominal_applied_union_tuple_record_callable_parameter() {
             label: Some("arg".into()),
             ty: int_ty,
             rest: telos_ast::ast::RestMode::None,
+            rest_value: None,
         }]),
         return_type: str_ty,
     });

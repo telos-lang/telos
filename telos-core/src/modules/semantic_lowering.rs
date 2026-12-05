@@ -5870,6 +5870,7 @@ fn project_surface_arm_spec(
                 parameters.push(crate::typing::membership::SurfaceParamSpec {
                     label: param.label.clone(),
                     rest: project_surface_rest_mode(param.rest),
+                    rest_value: param.rest_value,
                     ty: project_surface_type_term(store, runtime_types, param.ty)?,
                 });
             }
@@ -6166,6 +6167,7 @@ fn project_surface_type_term(
                     Ok(SurfaceParamSpec {
                         label: param.label.clone(),
                         rest: project_surface_rest_mode(param.rest),
+                        rest_value: param.rest_value,
                         ty: project_surface_type_term(store, runtime_types, param.ty)?,
                     })
                 })

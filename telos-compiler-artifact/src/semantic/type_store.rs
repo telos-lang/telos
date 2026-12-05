@@ -23,6 +23,8 @@ pub const TYPE_GRAPH_SCHEMA_V7: u32 = 7;
 pub const TYPE_GRAPH_SCHEMA_V8: u32 = 8;
 /// Scoped callable types with exact rest modes.
 pub const TYPE_GRAPH_SCHEMA_V9: u32 = 9;
+/// Structural callable value-contract roles.
+pub const TYPE_GRAPH_SCHEMA_V10: u32 = 10;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -283,7 +285,27 @@ record!(
         ty: ArtifactTypeId
     }
 );
-tagged!(#[derive(serde::Serialize)] RestModeV1 { 0 => None, 1 => Positional, 2 => Labeled, 3 => Complete });
+tagged!(#[derive(serde::Serialize)] RestValueKindV1 { 0 => Unconstrained, 1 => Element, 2 => Lane });
+tagged!(#[derive(serde::Serialize)] RestModeV1 {
+    0 => None, 1 => Positional, 2 => Labeled, 3 => Complete,
+    4 => PositionalContract { value: RestValueKindV1 },
+    5 => LabeledContract { value: RestValueKindV1 },
+    6 => CompleteContract { value: RestValueKindV1 },
+});
+impl RestModeV1 {
+    pub fn value_kind(&self) -> Option<telos_type_meta::declaration::RestValueKindRef> {
+        let value = match self {
+            Self::PositionalContract { value } | Self::LabeledContract { value } | Self::CompleteContract { value } => value,
+            _ => return None,
+        };
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        Some(match value {
+            RestValueKindV1::Unconstrained => R::Unconstrained,
+            RestValueKindV1::Element => R::Element,
+            RestValueKindV1::Lane => R::Lane,
+        })
+    }
+}
 record!(#[derive(serde::Serialize)] CallableParameterV1 { label: Option<String>, ty: ArtifactTypeId, rest: RestModeV1 });
 record!(#[derive(serde::Serialize)] CallableV1 { parameters: Vec<CallableParameterV1>, result: ArtifactTypeId });
 tagged!(#[derive(serde::Serialize)] SelectorKindV1 { 0 => Getter, 1 => Setter, 2 => Method, 3 => SubscriptGet, 4 => SubscriptSet });
@@ -460,6 +482,15 @@ impl TypeGraphV1 {
         self.types.iter().any(|ty| matches!(&ty.form, TypeV1::StaticApplicationArgs { .. }))
             || self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::StaticApplicationArgs { .. }))
     }
+    pub fn uses_structural_rest_values(&self) -> bool {
+        self.types
+            .iter()
+            .any(|ty| matches!(&ty.form, TypeV1::Callable { callable } if callable.parameters.iter().any(|p| p.rest.value_kind().is_some())))
+            || self
+                .scoped
+                .iter()
+                .any(|ty| matches!(ty, ScopedTypeV1::CallableExact { callable } if callable.parameters.iter().any(|p| p.rest.value_kind().is_some())))
+    }
     pub fn uses_exact_scoped_callables(&self) -> bool {
         self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::CallableExact { .. }))
     }
@@ -468,7 +499,7 @@ impl TypeGraphV1 {
     }
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V9);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V10);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -476,7 +507,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V9);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V10);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -528,6 +559,7 @@ impl TypeGraphV1 {
                 && schema != TYPE_GRAPH_SCHEMA_V7
                 && schema != TYPE_GRAPH_SCHEMA_V8
                 && schema != TYPE_GRAPH_SCHEMA_V9
+                && schema != TYPE_GRAPH_SCHEMA_V10
             {
                 return Err(invalid("unsupported type graph schema"));
             }
@@ -543,6 +575,9 @@ impl TypeGraphV1 {
             }
             if schema < TYPE_GRAPH_SCHEMA_V8 && graph.uses_intersection() {
                 return Err(invalid("intersection type nodes require type graph schema V8"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V10 && graph.uses_structural_rest_values() {
+                return Err(invalid("structural rest value contracts require type graph schema V10"));
             }
             if schema < TYPE_GRAPH_SCHEMA_V9 && graph.uses_exact_scoped_callables() {
                 return Err(invalid("exact scoped callable modes require type graph schema V9"));

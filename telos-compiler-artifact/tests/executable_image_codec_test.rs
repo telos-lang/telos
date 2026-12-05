@@ -1867,3 +1867,78 @@ fn schema_34_preserves_exact_callable_rest_modes_and_rejects_older_schema() {
     parameters[0].ty = PortableTypeRecipeId(999);
     assert!(image.encode().is_err(), "exact recipe children must be in range");
 }
+
+#[test]
+fn schema_35_preserves_structural_rest_roles_and_rejects_older_schema() {
+    use telos_compiler_artifact::executable::semantic::{
+        PortableContractCallableTypeParameterV1, PortableRestModeV1, PortableRestValueKindV1, PortableTypeRecipeId, PortableTypeRecipeV1,
+    };
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v35(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let pool = &mut image.semantic_pools[0];
+    pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    for role in [
+        PortableRestValueKindV1::Unconstrained,
+        PortableRestValueKindV1::Element,
+        PortableRestValueKindV1::Lane,
+    ] {
+        pool.type_recipes.push(PortableTypeRecipeV1::CallableContract {
+            parameters: vec![PortableContractCallableTypeParameterV1 {
+                label: None,
+                ty: PortableTypeRecipeId(0),
+                rest_mode: PortableRestModeV1::Complete,
+                rest_value: Some(role),
+            }],
+            return_type: PortableTypeRecipeId(0),
+        });
+    }
+    assert!(image.requires_executable_schema_v35());
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
+    image.compatibility = ExecutableCompatibilityV1::current_v34(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(image.encode().unwrap_err().to_string().contains("schema 35"));
+    image.compatibility = ExecutableCompatibilityV1::current_v35(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let PortableTypeRecipeV1::CallableContract { parameters, .. } = &mut image.semantic_pools[0].type_recipes[1] else {
+        panic!("expected callable");
+    };
+    parameters[0].rest_mode = PortableRestModeV1::None;
+    assert!(image.encode().is_err());
+}
+
+#[test]
+fn schema_35_nested_surface_callable_rest_role_requires_new_schema() {
+    use telos_compiler_artifact::executable::semantic::*;
+    use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v35(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let pool = &mut image.semantic_pools[0];
+    pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    let any = PortableSurfaceTermV1::Reified { recipe: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) } };
+    let term = PortableSurfaceTermV1::Callable {
+        parameters: vec![PortableSurfaceParamV1 {
+            label: None,
+            rest: PortableSurfaceRestModeV1::CompleteContract { value: PortableRestValueKindV1::Lane },
+            ty: any.clone(),
+        }],
+        return_type: Box::new(any),
+    };
+    pool.type_test_surfaces.push(PortableSurfaceTestSpecV1 {
+        classes: vec![],
+        reified: vec![],
+        surfaces: vec![],
+        terms: vec![PortableSurfaceTermV1::Union { members: vec![term] }],
+        viewer: StableModuleRef {
+            project: StableProjectRef::Builtin { namespace: "test".into(), version: "1".into() },
+            path: Box::new([]),
+        },
+    });
+    assert!(image.requires_executable_schema_v35());
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
+    image.compatibility = ExecutableCompatibilityV1::current_v34(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(image.encode().unwrap_err().to_string().contains("schema 35"));
+}

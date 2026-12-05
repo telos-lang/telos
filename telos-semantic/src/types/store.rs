@@ -127,6 +127,8 @@ pub struct CallableParameterType {
     pub label: Option<Box<str>>,
     pub ty: TypeId,
     pub rest: RestMode,
+    /// None on a fixed slot, or on a legacy rest slot whose role is unproved.
+    pub rest_value: Option<telos_type_meta::declaration::RestValueKindRef>,
 }
 
 impl CallableParameterType {
@@ -135,6 +137,7 @@ impl CallableParameterType {
             label: None,
             ty,
             rest: RestMode::None,
+            rest_value: None,
         }
     }
 
@@ -144,7 +147,17 @@ impl CallableParameterType {
     }
 
     pub fn with_rest(mut self, rest: RestMode) -> Self {
+        if self.rest != rest {
+            self.rest_value = (rest != RestMode::None).then_some(telos_type_meta::declaration::RestValueKindRef::Element);
+        }
         self.rest = rest;
+        self
+    }
+
+    pub fn with_rest_value(mut self, rest: RestMode, value: telos_type_meta::declaration::RestValueKindRef) -> Self {
+        assert_ne!(rest, RestMode::None);
+        self.rest = rest;
+        self.rest_value = Some(value);
         self
     }
 

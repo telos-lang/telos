@@ -512,11 +512,14 @@ impl<'store> PortableIdentity<'store> {
         let CallableType { parameters, return_type } = callable;
         let mut hasher = StableHasher::new();
         sequence(parameters.iter().map(|parameter| {
-            let CallableParameterType { label, ty, rest } = parameter;
+            let CallableParameterType { label, ty, rest, rest_value } = parameter;
             let mut entry = StableHasher::new();
             label.hash(&mut entry);
             self.ty(*ty).hash(&mut entry);
             rest.hash(&mut entry);
+            if let Some(role) = rest_value {
+                role.hash(&mut entry);
+            }
             entry.finish()
         }))
         .hash(&mut hasher);
@@ -1175,7 +1178,7 @@ impl<'store> PortableIdentity<'store> {
         let ScopedCallableType { parameters, return_type } = callable;
         let mut hasher = StableHasher::new();
         sequence(parameters.iter().map(|parameter| {
-            let ScopedCallableParameter { label, ty, rest } = parameter;
+            let ScopedCallableParameter { label, ty, rest, rest_value } = parameter;
             let mut entry = StableHasher::new();
             label.hash(&mut entry);
             self.scoped(*ty).hash(&mut entry);
@@ -1184,6 +1187,9 @@ impl<'store> PortableIdentity<'store> {
                 telos_ast::ast::RestMode::Positional => true.hash(&mut entry),
                 telos_ast::ast::RestMode::Labeled => 2u8.hash(&mut entry),
                 telos_ast::ast::RestMode::Complete => 3u8.hash(&mut entry),
+            }
+            if let Some(role) = rest_value {
+                role.hash(&mut entry);
             }
             entry.finish()
         }))

@@ -503,6 +503,7 @@ impl<'a> TypeGraphImporter<'a> {
                             label: parameter.label.as_deref().map(str::to_owned).map(String::into_boxed_str),
                             ty: self.type_id(parameter.ty)?,
                             rest: map_rest_mode(parameter.rest.clone()),
+                            rest_value: parameter.rest.value_kind(),
                         });
                     }
                     TypeData::Callable(CallableType {
@@ -1374,7 +1375,12 @@ impl<'a> TypeGraphImporter<'a> {
                         parameters.push(ScopedCallableParameter {
                             label: parameter.label.as_deref().map(str::to_owned).map(String::into_boxed_str),
                             ty: self.scoped_id(parameter.ty)?,
-                            rest: if parameter.rest { return Err(referential("legacy scoped callable has no exact rest mode")); } else { RestMode::None },
+                            rest: if parameter.rest {
+                                return Err(referential("legacy scoped callable has no exact rest mode"));
+                            } else {
+                                RestMode::None
+                            },
+                            rest_value: None,
                         });
                     }
                     ScopedTypeData::Callable(ScopedCallableType {
@@ -1392,6 +1398,7 @@ impl<'a> TypeGraphImporter<'a> {
                             label: parameter.label.as_deref().map(str::to_owned).map(String::into_boxed_str),
                             ty: self.scoped_id(parameter.ty)?,
                             rest: map_rest_mode(parameter.rest.clone()),
+                            rest_value: parameter.rest.value_kind(),
                         });
                     }
                     ScopedTypeData::Callable(ScopedCallableType {
@@ -1812,9 +1819,9 @@ fn map_parameter_mode(mode: ParameterModeV1) -> GenericParameterMode {
 fn map_rest_mode(mode: wire::RestModeV1) -> RestMode {
     match mode {
         wire::RestModeV1::None => RestMode::None,
-        wire::RestModeV1::Positional => RestMode::Positional,
-        wire::RestModeV1::Labeled => RestMode::Labeled,
-        wire::RestModeV1::Complete => RestMode::Complete,
+        wire::RestModeV1::Positional | wire::RestModeV1::PositionalContract { .. } => RestMode::Positional,
+        wire::RestModeV1::Labeled | wire::RestModeV1::LabeledContract { .. } => RestMode::Labeled,
+        wire::RestModeV1::Complete | wire::RestModeV1::CompleteContract { .. } => RestMode::Complete,
     }
 }
 

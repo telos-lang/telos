@@ -55,6 +55,7 @@ tagged!(PortableTypeRecipeV1 {
     17 => LabeledTypePack { labels: Vec<String>, elements: Vec<PortableTypeRecipeId> },
     18 => CompleteTypePack { positionals: PortableTypeRecipeId, labeled: PortableTypeRecipeId },
     19 => CallableExact { parameters: Vec<PortableExactCallableTypeParameterV1>, return_type: PortableTypeRecipeId },
+    20 => CallableContract { parameters: Vec<PortableContractCallableTypeParameterV1>, return_type: PortableTypeRecipeId },
 });
 
 tagged!(PortableKindRecipeV1 {
@@ -79,6 +80,13 @@ record!(PortableExactCallableTypeParameterV1 {
     label: Option<String>,
     ty: PortableTypeRecipeId,
     rest_mode: PortableRestModeV1,
+});
+tagged!(PortableRestValueKindV1 { 0 => Unconstrained, 1 => Element, 2 => Lane });
+record!(PortableContractCallableTypeParameterV1 {
+    label: Option<String>,
+    ty: PortableTypeRecipeId,
+    rest_mode: PortableRestModeV1,
+    rest_value: Option<PortableRestValueKindV1>,
 });
 tagged!(PortableFieldKeyV1 {
     0 => Symbol { text: String },
@@ -484,7 +492,19 @@ tagged!(PortableSurfaceRestModeV1 {
     1 => Positional,
     2 => Labeled,
     3 => Complete,
+    4 => PositionalContract { value: PortableRestValueKindV1 },
+    5 => LabeledContract { value: PortableRestValueKindV1 },
+    6 => CompleteContract { value: PortableRestValueKindV1 },
 });
+
+impl PortableSurfaceRestModeV1 {
+    pub fn value_kind(&self) -> Option<&PortableRestValueKindV1> {
+        match self {
+            Self::PositionalContract { value } | Self::LabeledContract { value } | Self::CompleteContract { value } => Some(value),
+            _ => None,
+        }
+    }
+}
 
 // One parameter of a surface arm or structural callable type.
 record!(PortableSurfaceParamV1 {
@@ -641,6 +661,10 @@ record!(PortableSurfaceTestSpecV1 {
 });
 
 impl PortableSurfaceTestSpecV1 {
+    pub fn uses_structural_rest_values(&self) -> bool {
+        self.surfaces.iter().any(surface_row_has_rest_values) || self.terms.iter().any(surface_term_has_rest_values)
+    }
+
     /// Visits every runtime type recipe the spec carries, in a stable order.
     pub fn for_each_runtime_type_recipe<E>(&self, f: &mut impl FnMut(&PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
         let mut spec = self.clone();
@@ -659,6 +683,78 @@ impl PortableSurfaceTestSpecV1 {
             visit_surface_term(term, f)?;
         }
         Ok(())
+    }
+}
+
+fn surface_params_have_rest_values(parameters: &[PortableSurfaceParamV1]) -> bool {
+    parameters.iter().any(|p| p.rest.value_kind().is_some() || surface_term_has_rest_values(&p.ty))
+}
+fn surface_row_has_rest_values(row: &PortableSurfaceRowV1) -> bool {
+    row.entries
+        .iter()
+        .flat_map(|e| &e.arms)
+        .chain(row.rest_entries.iter().flat_map(|e| &e.arms))
+        .any(|arm| surface_params_have_rest_values(&arm.parameters) || surface_term_has_rest_values(&arm.return_type))
+}
+fn surface_record_has_rest_values(record: &PortableSurfaceRecordV1) -> bool {
+    record.fields.iter().any(|f| surface_term_has_rest_values(&f.ty))
+        || match &record.tail {
+            PortableSurfaceRecordTailV1::Closed => false,
+            PortableSurfaceRecordTailV1::AnonymousUnconstrained { key_type } => surface_term_has_rest_values(key_type),
+            PortableSurfaceRecordTailV1::AnonymousTyped { key_type, value_type } => {
+                surface_term_has_rest_values(key_type) || surface_term_has_rest_values(value_type)
+            }
+        }
+}
+fn surface_value_has_rest_values(value: &PortableSurfaceStaticValueV1) -> bool {
+    use PortableSurfaceStaticValueV1 as V;
+    match value {
+        V::Type { ty } => surface_term_has_rest_values(ty),
+        V::Tuple { elements } => elements.iter().any(surface_value_has_rest_values),
+        V::Sequence { result_type, elements } => surface_term_has_rest_values(result_type) || elements.iter().any(surface_value_has_rest_values),
+        V::Record { fields } => fields.iter().any(|f| surface_value_has_rest_values(&f.value)),
+        V::Data { result_type, components, .. } => {
+            surface_term_has_rest_values(result_type) || components.iter().any(|f| surface_value_has_rest_values(&f.value))
+        }
+        V::Variant { result_type, fields, .. } => surface_term_has_rest_values(result_type) || fields.iter().any(|f| surface_value_has_rest_values(&f.value)),
+        V::Pack { positionals, labeled } => {
+            positionals.iter().any(surface_value_has_rest_values) || labeled.iter().any(|f| surface_value_has_rest_values(&f.value))
+        }
+        _ => false,
+    }
+}
+fn surface_term_has_rest_values(term: &PortableSurfaceTermV1) -> bool {
+    use PortableSurfaceTermV1 as T;
+    match term {
+        T::Surface { row } => surface_row_has_rest_values(row),
+        T::Applied { origin, arguments } => {
+            surface_term_has_rest_values(origin)
+                || arguments.iter().any(|arg| match arg {
+                    PortableSurfaceStaticArgumentV1::Term { ty } => surface_term_has_rest_values(ty),
+                    PortableSurfaceStaticArgumentV1::RecordRow { record } => surface_record_has_rest_values(record),
+                    PortableSurfaceStaticArgumentV1::Value { value } => surface_value_has_rest_values(value),
+                })
+        }
+        T::ExactCase { enum_type, .. } => surface_term_has_rest_values(enum_type),
+        T::Union { members } => members.iter().any(surface_term_has_rest_values),
+        T::Tuple {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        }
+        | T::Pack {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        } => {
+            elements.iter().any(|e| surface_term_has_rest_values(&e.ty))
+                || [positional_remainder, labeled_remainder]
+                    .iter()
+                    .any(|r| matches!(r, PortableSurfaceTupleRemainderV1::Typed { ty } if surface_term_has_rest_values(ty)))
+        }
+        T::Record { record } => surface_record_has_rest_values(record),
+        T::Callable { parameters, return_type } => surface_params_have_rest_values(parameters) || surface_term_has_rest_values(return_type),
+        T::Reified { .. } | T::RecursiveSelf { .. } => false,
     }
 }
 

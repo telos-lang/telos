@@ -176,6 +176,7 @@ pub struct ScopedCallableParameter {
     pub label: Option<Box<str>>,
     pub ty: ScopedTypeId,
     pub rest: telos_ast::ast::RestMode,
+    pub rest_value: Option<telos_type_meta::declaration::RestValueKindRef>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -923,6 +924,7 @@ impl TypeLambdaArena {
                         label: parameter.label.clone(),
                         ty: self.substitute_free_scoped(parameter.ty, substitution, store),
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice();
@@ -1199,6 +1201,7 @@ impl TypeLambdaArena {
                             label: p.label.clone(),
                             ty: self.subst_scoped_to_canonical(p.ty, depth, args, store)?,
                             rest: p.rest,
+                            rest_value: p.rest_value,
                         })
                     })
                     .collect::<Result<_, BetaReductionError>>()?;
@@ -1570,6 +1573,7 @@ impl TypeLambdaArena {
                         label: p.label.clone(),
                         ty: self.subst_scoped_partial(p.ty, depth, args, store),
                         rest: p.rest,
+                        rest_value: p.rest_value,
                     })
                     .collect();
                 let s_ret = self.subst_scoped_partial(call.return_type, depth, args, store);

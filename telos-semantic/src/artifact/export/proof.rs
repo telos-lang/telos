@@ -286,7 +286,22 @@ impl ProofExport<'_, '_> {
                         Ok(wire::CallableLocalParameterV1 {
                             label: parameter.label.clone(),
                             ty: self.local(&parameter.ty)?,
-                            rest: export_rest_mode(parameter.rest),
+                            rest: {
+                                let mode = export_rest_mode(parameter.rest);
+                                match parameter.rest_value {
+                                    None => mode,
+                                    Some(role) => {
+                                        use telos_type_meta::declaration::RestValueKindRef as R;
+                                        assert_ne!(mode, 0);
+                                        4 + (mode - 1) * 3
+                                            + match role {
+                                                R::Unconstrained => 0,
+                                                R::Element => 1,
+                                                R::Lane => 2,
+                                            }
+                                    }
+                                }
+                            },
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,

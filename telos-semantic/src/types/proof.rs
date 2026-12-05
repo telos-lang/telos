@@ -293,6 +293,7 @@ impl ProofFreezer<'_> {
                             label: parameter.label.clone(),
                             ty: self.local(&parameter.ty, scope)?,
                             rest: parameter.rest,
+                            rest_value: parameter.rest_value,
                         })
                     })
                     .collect::<Result<_, _>>()?,

@@ -647,7 +647,7 @@ impl<'identity> ExportIds<'identity> {
                             Ok(CallableParameterV1 {
                                 label: parameter.label.as_ref().map(ToString::to_string),
                                 ty: self.ty(parameter.ty)?,
-                                rest: rest_out(parameter.rest),
+                                rest: rest_out(parameter.rest, parameter.rest_value),
                             })
                         })
                         .collect::<Result<_, ArtifactError>>()?,
@@ -875,7 +875,7 @@ impl<'identity> ExportIds<'identity> {
                             Ok(ScopedExactParameterV1 {
                                 label: parameter.label.as_ref().map(ToString::to_string),
                                 ty: self.scoped(parameter.ty)?,
-                                rest: rest_out(parameter.rest),
+                                rest: rest_out(parameter.rest, parameter.rest_value),
                             })
                         })
                         .collect::<Result<_, ArtifactError>>()?,
@@ -1866,7 +1866,21 @@ fn mode_out(value: GenericParameterMode) -> ParameterModeV1 {
         GenericParameterMode::CompletePack => ParameterModeV1::CompletePack,
     }
 }
-fn rest_out(value: RestMode) -> RestModeV1 {
+fn rest_out(value: RestMode, role: Option<telos_type_meta::declaration::RestValueKindRef>) -> RestModeV1 {
+    use telos_type_meta::declaration::RestValueKindRef as R;
+    if let Some(role) = role {
+        let role = match role {
+            R::Unconstrained => RestValueKindV1::Unconstrained,
+            R::Element => RestValueKindV1::Element,
+            R::Lane => RestValueKindV1::Lane,
+        };
+        return match value {
+            RestMode::Positional => RestModeV1::PositionalContract { value: role },
+            RestMode::Labeled => RestModeV1::LabeledContract { value: role },
+            RestMode::Complete => RestModeV1::CompleteContract { value: role },
+            RestMode::None => unreachable!("fixed parameter cannot have a rest value role"),
+        };
+    }
     match value {
         RestMode::None => RestModeV1::None,
         RestMode::Positional => RestModeV1::Positional,
@@ -2266,11 +2280,72 @@ mod artifact_relocation_validation_tests {
     use telos_compiler_artifact::ValidationLimits;
 
     #[test]
-    fn exact_scoped_callable_modes_survive_type_graph_and_beta_reduction() {
-        use crate::types::{KindId, TypeData};
+    fn structural_rest_roles_survive_canonical_and_scoped_graph_round_trip() {
+        use crate::types::store::{CallableParameterType, CallableType, PackTypeElement};
         use crate::types::type_lambda::{ScopedCallableParameter, ScopedCallableType, ScopedTypeData};
+        use crate::types::{KindId, TypeData};
         use telos_ast::ast::RestMode;
-        use telos_compiler_artifact::semantic::type_store::{ScopedTypeV1, TypeGraphV1, TYPE_GRAPH_SCHEMA_V8};
+        use telos_compiler_artifact::semantic::type_store::{TYPE_GRAPH_SCHEMA_V9, TypeGraphV1};
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut source = TypeStore::new();
+        let any = source.any();
+        let pack = source.pack(Box::new([PackTypeElement::unlabeled(any)])).unwrap();
+        let roles = [R::Element, R::Lane];
+        let canonical = roles.map(|role| {
+            source.callable(CallableType {
+                parameters: Box::new([CallableParameterType::new(pack).with_rest_value(RestMode::Complete, role)]),
+                return_type: any,
+            })
+        });
+        let bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let lambdas = roles.map(|role| {
+            let body = source.arena_mut().intern_scoped(ScopedTypeData::Callable(ScopedCallableType {
+                parameters: Box::new([ScopedCallableParameter {
+                    label: None,
+                    ty: bound,
+                    rest: RestMode::Complete,
+                    rest_value: Some(role),
+                }]),
+                return_type: bound,
+            }));
+            source.lambda(Box::new([KindId::TYPE]), body, KindId::TYPE)
+        });
+        let limits = ValidationLimits::default();
+        let projects = telos_modules::ProjectUniverse::new();
+        let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
+        let canon_ids = canonical.map(|ty| export.ty(ty).unwrap());
+        let lambda_ids = lambdas.map(|ty| export.ty(ty).unwrap());
+        let pack_id = export.ty(pack).unwrap();
+        let graph = export.project_graph(&source, &limits).unwrap();
+        assert!(graph.uses_structural_rest_values());
+        let bytes = graph.encode().unwrap();
+        let mut old = bytes.clone();
+        old[..4].copy_from_slice(&TYPE_GRAPH_SCHEMA_V9.to_le_bytes());
+        assert!(TypeGraphV1::decode(&old, &limits).unwrap_err().to_string().contains("schema V10"));
+        let graph = TypeGraphV1::decode(&bytes, &limits).unwrap();
+        let (mut store, relocation) = TypeStore::import_type_graph(&graph, &limits).unwrap();
+        let pack = relocation.ty(pack_id).unwrap();
+        for ((canonical, lambda), role) in canon_ids.into_iter().zip(lambda_ids).zip(roles) {
+            let ty = relocation.ty(canonical).unwrap();
+            let TypeData::Callable(call) = store.get(ty) else {
+                panic!("expected callable");
+            };
+            assert_eq!(call.parameters[0].rest_value, Some(role));
+            let ty = store.apply_type_form(relocation.ty(lambda).unwrap(), &[pack]).unwrap();
+            let TypeData::Callable(call) = store.get(ty) else {
+                panic!("expected callable");
+            };
+            assert_eq!(call.parameters[0].rest_value, Some(role));
+            assert_eq!(call.parameters[0].ty, pack);
+        }
+    }
+
+    #[test]
+    fn exact_scoped_callable_modes_survive_type_graph_and_beta_reduction() {
+        use crate::types::type_lambda::{ScopedCallableParameter, ScopedCallableType, ScopedTypeData};
+        use crate::types::{KindId, TypeData};
+        use telos_ast::ast::RestMode;
+        use telos_compiler_artifact::semantic::type_store::{ScopedTypeV1, TYPE_GRAPH_SCHEMA_V8, TypeGraphV1};
         let limits = ValidationLimits::default();
         let projects = telos_modules::ProjectUniverse::new();
         let mut source = TypeStore::new();
@@ -2278,7 +2353,12 @@ mod artifact_relocation_validation_tests {
         let modes = [RestMode::None, RestMode::Positional, RestMode::Labeled, RestMode::Complete];
         let lambdas = modes.map(|rest| {
             let body = source.arena_mut().intern_scoped(ScopedTypeData::Callable(ScopedCallableType {
-                parameters: Box::new([ScopedCallableParameter { label: None, ty: bound, rest }]),
+                parameters: Box::new([ScopedCallableParameter {
+                    label: None,
+                    ty: bound,
+                    rest,
+                    rest_value: None,
+                }]),
                 return_type: bound,
             }));
             source.lambda(Box::new([KindId::TYPE]), body, KindId::TYPE)
@@ -2296,18 +2376,27 @@ mod artifact_relocation_validation_tests {
         let any = imported.any();
         for (id, mode) in ids.into_iter().zip(modes) {
             let ty = imported.apply_type_form(relocation.ty(id).unwrap(), &[any]).unwrap();
-            let TypeData::Callable(callable) = imported.get(ty) else { panic!("expected reduced callable"); };
+            let TypeData::Callable(callable) = imported.get(ty) else {
+                panic!("expected reduced callable");
+            };
             assert_eq!(callable.parameters[0].rest, mode);
             assert_eq!(callable.parameters[0].ty, any);
             assert_eq!(callable.return_type, any);
         }
         let mut ambiguous = decoded;
-        let fixed = ambiguous.scoped.iter_mut().find_map(|node| match node {
-            ScopedTypeV1::Callable { callable } => Some(callable),
-            _ => None,
-        }).unwrap();
+        let fixed = ambiguous
+            .scoped
+            .iter_mut()
+            .find_map(|node| match node {
+                ScopedTypeV1::Callable { callable } => Some(callable),
+                _ => None,
+            })
+            .unwrap();
         fixed.parameters[0].rest = true;
-        assert!(TypeStore::import_type_graph(&ambiguous, &limits).is_err(), "legacy rest flag must not mint positional authority");
+        assert!(
+            TypeStore::import_type_graph(&ambiguous, &limits).is_err(),
+            "legacy rest flag must not mint positional authority"
+        );
     }
 
     #[test]
@@ -3318,6 +3407,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         label,
                         ty: self.ty(parameter.ty)?,
                         rest: rest_in(&parameter.rest),
+                        rest_value: parameter.rest.value_kind(),
                     });
                 }
                 let parameters = self.allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?;
@@ -3513,7 +3603,12 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     parameters.push(ScopedCallableParameter {
                         label,
                         ty: self.scoped(parameter.ty)?,
-                        rest: if parameter.rest { return Err(invalid("legacy scoped callable has no exact rest mode")); } else { RestMode::None },
+                        rest: if parameter.rest {
+                            return Err(invalid("legacy scoped callable has no exact rest mode"));
+                        } else {
+                            RestMode::None
+                        },
+                        rest_value: None,
                     });
                 }
                 let parameters = self.allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?;
@@ -3533,6 +3628,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                         label,
                         ty: self.scoped(parameter.ty)?,
                         rest: rest_in(&parameter.rest),
+                        rest_value: parameter.rest.value_kind(),
                     });
                 }
                 let parameters = self.allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?;
@@ -4096,9 +4192,9 @@ fn mode_in(value: &ParameterModeV1) -> GenericParameterMode {
 fn rest_in(value: &RestModeV1) -> RestMode {
     match value {
         RestModeV1::None => RestMode::None,
-        RestModeV1::Positional => RestMode::Positional,
-        RestModeV1::Labeled => RestMode::Labeled,
-        RestModeV1::Complete => RestMode::Complete,
+        RestModeV1::Positional | RestModeV1::PositionalContract { .. } => RestMode::Positional,
+        RestModeV1::Labeled | RestModeV1::LabeledContract { .. } => RestMode::Labeled,
+        RestModeV1::Complete | RestModeV1::CompleteContract { .. } => RestMode::Complete,
     }
 }
 fn selector_in_with_allocation_budget(value: &TypeMemberSelectorV1, allocations: &mut AllocationBudget) -> Result<TypeMemberSelector, ArtifactError> {

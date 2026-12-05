@@ -447,6 +447,7 @@ impl TypeSubstitution {
                             label: p.label.clone(),
                             ty: next,
                             rest: p.rest,
+                            rest_value: p.rest_value,
                         })
                     })
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
@@ -842,6 +843,7 @@ impl TypeSubstitution {
                             label: p.label.clone(),
                             ty: next,
                             rest: p.rest,
+                            rest_value: p.rest_value,
                         }
                     })
                     .collect();
@@ -1415,6 +1417,7 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                     label: p.label.clone(),
                     ty: specialize_self_type(store, declarations, receiver, p.ty),
                     rest: p.rest,
+                    rest_value: p.rest_value,
                 })
                 .collect();
             let return_type = specialize_self_type(store, declarations, receiver, callable.return_type);

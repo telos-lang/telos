@@ -657,6 +657,25 @@ fn hash_dispatch_callable_signature(
         parameter.local_name.hash(hasher);
         parameter.rest.hash(hasher);
         hash_type_knowledge(&parameter.ty, include_provenance, identity, hasher);
+        if let crate::dispatch::CallableParameterContract::Rest { mode, contract } = &parameter.contract {
+            use crate::dispatch::RestValueContractKnowledge as R;
+            hash_rest_mode(*mode, hasher);
+            match contract {
+                R::Unconstrained => 0u8.hash(hasher),
+                R::Element(knowledge) => {
+                    1u8.hash(hasher);
+                    hash_type_knowledge(knowledge, include_provenance, identity, hasher);
+                }
+                R::Lane(ty) => {
+                    2u8.hash(hasher);
+                    identity.ty(*ty).hash(hasher);
+                }
+                R::Invalid(reason) => {
+                    3u8.hash(hasher);
+                    reason.hash(hasher);
+                }
+            }
+        }
     }
     hash_type_knowledge(&signature.return_type, include_provenance, identity, hasher);
     match &signature.generics {

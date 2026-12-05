@@ -207,6 +207,7 @@ pub struct InferenceCallableParameter {
     pub label: Option<Box<str>>,
     pub term: InferenceTerm,
     pub rest: RestMode,
+    pub rest_value: Option<telos_type_meta::declaration::RestValueKindRef>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1342,6 +1343,7 @@ impl InferenceSession {
                         label: p.label.clone(),
                         term: self.type_id_to_inference(p.ty, subst, store),
                         rest: p.rest,
+                        rest_value: p.rest_value,
                     })
                     .collect();
                 let ret_term = self.type_id_to_inference(c.return_type, subst, store);
@@ -1557,6 +1559,7 @@ impl InferenceSession {
                         label: parameter.label.clone(),
                         term: self.type_id_to_inference_with_rows(parameter.ty, subst, row_subst, store),
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
@@ -1894,6 +1897,7 @@ impl InferenceSession {
                             label: parameter.label.clone(),
                             ty: self.materialize_for_expected(&parameter.term, store)?,
                             rest: parameter.rest,
+                            rest_value: parameter.rest_value,
                         })
                     })
                     .collect::<Option<Vec<_>>>()?;
@@ -2247,6 +2251,7 @@ impl InferenceSession {
                             label: parameter.label.clone(),
                             term: self.scoped_to_inference(parameter.ty, depth, arguments, store)?,
                             rest: parameter.rest,
+                            rest_value: parameter.rest_value,
                         })
                     })
                     .collect::<Option<Vec<_>>>()?
@@ -2660,6 +2665,7 @@ impl InferenceSession {
                         label: parameter.label.clone(),
                         term: self.term_for_expected(&parameter.term),
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
@@ -3282,6 +3288,7 @@ impl InferenceSession {
                         label: p.label.clone(),
                         term: self.term_substitute_variables(&p.term),
                         rest: p.rest,
+                        rest_value: p.rest_value,
                     })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
@@ -4919,6 +4926,7 @@ impl InferenceSession {
                             label: parameter.label.clone(),
                             term: InferenceTerm::Canonical(parameter.ty),
                             rest: parameter.rest,
+                            rest_value: parameter.rest_value,
                         })
                         .collect::<Vec<_>>()
                         .into_boxed_slice(),
@@ -4963,7 +4971,10 @@ impl InferenceSession {
                 }
                 let mut changed = false;
                 for (left_parameter, right_parameter) in left_callable.parameters.iter().zip(right_callable.parameters.iter()) {
-                    if left_parameter.label != right_parameter.label || left_parameter.rest != right_parameter.rest {
+                    if left_parameter.label != right_parameter.label
+                        || left_parameter.rest != right_parameter.rest
+                        || left_parameter.rest_value != right_parameter.rest_value
+                    {
                         return Err(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(left.clone()),
                             right: Box::new(right.clone()),
@@ -5585,7 +5596,10 @@ impl InferenceSession {
                 }
                 let mut changed = false;
                 for (left_parameter, right_parameter) in left.parameters.iter().zip(right.parameters.iter()) {
-                    if left_parameter.label != right_parameter.label || left_parameter.rest != right_parameter.rest {
+                    if left_parameter.label != right_parameter.label
+                        || left_parameter.rest != right_parameter.rest
+                        || left_parameter.rest_value != right_parameter.rest_value
+                    {
                         return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(sub.clone()),
                             right: Box::new(sup.clone()),
@@ -5887,6 +5901,7 @@ impl InferenceSession {
                         label: p.label.clone(),
                         ty: self.materialize(&p.term, store)?,
                         rest: p.rest,
+                        rest_value: p.rest_value,
                     });
                 }
                 let ret = self.materialize(&c.return_type, store)?;
@@ -6924,6 +6939,7 @@ mod tests {
                 label: None,
                 term: InferenceTerm::Canonical(number),
                 rest: RestMode::None,
+                rest_value: None,
             }]
             .into_boxed_slice(),
             return_type: Box::new(InferenceTerm::Canonical(int)),
@@ -6933,6 +6949,7 @@ mod tests {
                 label: None,
                 term: InferenceTerm::Var(parameter),
                 rest: RestMode::None,
+                rest_value: None,
             }]
             .into_boxed_slice(),
             return_type: Box::new(InferenceTerm::Var(result)),
@@ -7142,6 +7159,7 @@ mod tests {
                 label: None,
                 term: InferenceTerm::Var(parameter),
                 rest: telos_ast::ast::RestMode::None,
+                rest_value: None,
             }]),
             return_type: Box::new(InferenceTerm::Var(result)),
         });
@@ -7155,6 +7173,7 @@ mod tests {
                     label: None,
                     term: InferenceTerm::Canonical(int),
                     rest: telos_ast::ast::RestMode::None,
+                    rest_value: None,
                 }]),
                 return_type: Box::new(InferenceTerm::Var(result)),
             })

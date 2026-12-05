@@ -913,6 +913,7 @@ fn exact_rest_argument_types(store: &mut TypeStore, signature: &crate::dispatch:
                 },
                 ty: ty?,
                 rest: RestMode::None,
+                rest_value: None,
             })
         })
         .collect()
@@ -1002,13 +1003,7 @@ pub(super) fn callable_type_from_signature(ctx: &mut CheckingContext<'_>, signat
     let parameters = signature
         .parameters
         .iter()
-        .map(|parameter| {
-            Some(CallableParameterType {
-                label: parameter.external_label.clone().map(Into::into),
-                ty: parameter.ty.ty()?,
-                rest: parameter.rest,
-            })
-        })
+        .map(|parameter| parameter.structural_type(ctx.store))
         .collect::<Option<Vec<_>>>()?;
     Some(ctx.store.callable(CallableType {
         parameters: parameters.into_boxed_slice(),
@@ -1150,6 +1145,7 @@ pub fn specialize_associated_member(
                         label: parameter.external_label.clone(),
                         ty,
                         rest: telos_ast::ast::RestMode::None,
+                        rest_value: None,
                     });
                 }
 
@@ -1235,6 +1231,7 @@ pub fn specialize_associated_member(
                     label: parameter.external_label.clone(),
                     ty,
                     rest: telos_ast::ast::RestMode::None,
+                    rest_value: None,
                 });
             }
 

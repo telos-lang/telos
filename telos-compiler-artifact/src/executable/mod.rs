@@ -91,6 +91,8 @@ pub const EXECUTABLE_SCHEMA_V32: u32 = 32;
 pub const EXECUTABLE_SCHEMA_V33: u32 = 33;
 /// Exact source-owned rest modes in callable type recipes.
 pub const EXECUTABLE_SCHEMA_V34: u32 = 34;
+/// Structural callable value-contract roles.
+pub const EXECUTABLE_SCHEMA_V35: u32 = 35;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

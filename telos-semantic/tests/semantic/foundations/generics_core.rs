@@ -289,6 +289,7 @@ fn gate_01_5_f_variance_occurrence_algebra() {
             label: None,
             ty: t_form,
             rest: telos_ast::ast::RestMode::None,
+            rest_value: None,
         }]
         .into_boxed_slice(),
         return_type: int_ty,

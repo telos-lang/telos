@@ -301,12 +301,22 @@ impl ProofImport<'_> {
                     Ok(LocalCallableParameter {
                         label: import.label(&parameter.label)?,
                         ty: import.local(&parameter.ty)?,
-                        rest: match parameter.rest {
+                        rest: match if parameter.rest >= 4 { (parameter.rest - 4) / 3 + 1 } else { parameter.rest } {
                             0 => telos_ast::ast::RestMode::None,
                             1 => telos_ast::ast::RestMode::Positional,
                             2 => telos_ast::ast::RestMode::Labeled,
                             3 => telos_ast::ast::RestMode::Complete,
                             _ => return Err(referential("invalid local callable rest mode")),
+                        },
+                        rest_value: if parameter.rest >= 4 {
+                            use telos_type_meta::declaration::RestValueKindRef as R;
+                            Some(match (parameter.rest - 4) % 3 {
+                                0 => R::Unconstrained,
+                                1 => R::Element,
+                                _ => R::Lane,
+                            })
+                        } else {
+                            None
                         },
                     })
                 })?;

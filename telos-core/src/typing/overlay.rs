@@ -235,6 +235,7 @@ pub struct RuntimeCallableParameter {
     pub ty: RuntimeTypeRef,
     pub rest: bool,
     pub rest_mode: Option<telos_type_meta::declaration::RestModeRef>,
+    pub rest_value: Option<telos_type_meta::declaration::RestValueKindRef>,
 }
 
 impl RuntimeCallableParameter {

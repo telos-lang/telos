@@ -711,6 +711,30 @@ fn ordered_lane_shape_compatible(source: &OrderedLane<'_>, target: &OrderedLane<
     }
 }
 
+/// Normalize an exact rest value role to the Pack of values it admits.
+/// This only proves same-mode callable relations; selector-domain coverage
+/// across differing layouts remains a separate relation.
+fn callable_rest_capture_domain(store: &mut TypeStore, parameter: &super::store::CallableParameterType) -> Option<TypeId> {
+    use AnonymousTupleRemainder::{None as Closed, Typed, Unconstrained};
+    use telos_ast::ast::RestMode as M;
+    use telos_type_meta::declaration::RestValueKindRef as R;
+    let remainder = match parameter.rest_value? {
+        R::Lane => return store.is_proper_type(parameter.ty).then_some(parameter.ty),
+        R::Unconstrained if parameter.ty == store.any() => Unconstrained,
+        R::Unconstrained => return None,
+        R::Element if parameter.ty == store.any() => Unconstrained,
+        R::Element if store.is_proper_type(parameter.ty) => Typed(parameter.ty),
+        R::Element => return None,
+    };
+    let (positionals, labeled) = match parameter.rest {
+        M::Positional => (remainder, Closed),
+        M::Labeled => (Closed, remainder),
+        M::Complete => (remainder, remainder),
+        M::None => return None,
+    };
+    store.open_pack(Box::new([]), positionals, labeled).ok()
+}
+
 fn check_subtype_impl(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -1196,10 +1220,35 @@ fn check_subtype_impl(
                     }
                     let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
                     for (sub_p, sup_p) in sub_call.parameters.iter().zip(sup_call.parameters.iter()) {
-                        // Contravariant parameters: sup_p.ty <: sub_p.ty
+                        // Equal-mode rest captures compare value domains, not
+                        // the unrelated operands of element and lane contracts.
+                        let (source, target) = if sub_p.is_rest() {
+                            let Some(source) = callable_rest_capture_domain(store, sup_p) else {
+                                observe_branch!(
+                                    reducer,
+                                    RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence))
+                                );
+                                continue;
+                            };
+                            let Some(target) = callable_rest_capture_domain(store, sub_p) else {
+                                observe_branch!(
+                                    reducer,
+                                    RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence))
+                                );
+                                continue;
+                            };
+                            (source, target)
+                        } else {
+                            if sub_p.rest_value.is_some() || sup_p.rest_value.is_some() {
+                                return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+                            }
+                            (sup_p.ty, sub_p.ty)
+                        };
+                        // Contravariance: every source-callable capture must
+                        // be admitted by the implementing callable.
                         observe_branch!(
                             reducer,
-                            check_subtype_impl(store, hierarchy, sup_p.ty, sub_p.ty, budget, cancellation, visited, depth + 1)
+                            check_subtype_impl(store, hierarchy, source, target, budget, cancellation, visited, depth + 1)
                         );
                     }
                     // Covariant return type: sub_call.return_type <: sup_call.return_type

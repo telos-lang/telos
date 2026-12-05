@@ -1685,12 +1685,14 @@ mod tests {
                     ty: int_node,
                     rest: false,
                     rest_mode: None,
+                    rest_value: None,
                 },
                 CallableParamRef {
                     label: Some("name".into()),
                     ty: string_node,
                     rest: false,
                     rest_mode: None,
+                    rest_value: None,
                 },
             ]),
             return_type: string_node,
@@ -1701,6 +1703,7 @@ mod tests {
                 ty: int_node,
                 rest: true,
                 rest_mode: Some(telos_type_meta::declaration::RestModeRef::Positional),
+                rest_value: None,
             }]),
             return_type: int_node,
         }));

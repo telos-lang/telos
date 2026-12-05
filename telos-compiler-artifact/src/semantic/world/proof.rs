@@ -180,7 +180,33 @@ record!(CallableLocalRecordFieldV1 {
     key: FieldKeyV1,
     ty: CallableLocalTypeV1
 });
-record!(CallableLocalParameterV1 { label: Option<Box<str>>, ty: CallableLocalTypeV1, rest: u8 });
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallableLocalParameterV1 {
+    pub label: Option<Box<str>>,
+    pub ty: CallableLocalTypeV1,
+    pub rest: u8,
+}
+impl Wire for CallableLocalParameterV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_semantic_entries_per_family
+    }
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.label.write(out)?;
+        self.ty.write(out)?;
+        self.rest.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let label = Option::<Box<str>>::read(input)?;
+            let ty = CallableLocalTypeV1::read(input)?;
+            let rest = u8::read(input)?;
+            if rest > 12 || (rest > 3 && input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V54)) {
+                return Err(invalid("invalid local callable rest role for semantic world schema"));
+            }
+            Ok(Self { label, ty, rest })
+        })
+    }
+}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallableLocalConstraintV1 {
     Subtype { lower: CallableLocalTypeV1, upper: CallableLocalTypeV1 },
@@ -1536,7 +1562,7 @@ impl ProofValidator<'_> {
             }
             CallableLocalTypeV1::Callable { parameters, return_type } => {
                 for parameter in parameters {
-                    if parameter.rest > 3 {
+                    if parameter.rest > 12 {
                         return Err(invalid("callable local parameter rest mode is invalid"));
                     }
                     if let Some(label) = &parameter.label {
@@ -2206,6 +2232,37 @@ mod tests {
             } else {
                 assert_eq!(decoded.unwrap(), pattern, "schema V{schema}");
                 assert!(!input.reader.has_remaining());
+            }
+        }
+    }
+
+    #[test]
+    fn structural_rest_role_local_proof_wire_requires_v54() {
+        for rest in 4..=12 {
+            let parameter = CallableLocalParameterV1 {
+                label: None,
+                ty: CallableLocalTypeV1::Canonical { ty: ArtifactTypeId(0) },
+                rest,
+            };
+            let mut writer = BinaryWriter::new();
+            parameter.write(&mut writer).unwrap();
+            let bytes = writer.into_vec();
+            for schema in [SEMANTIC_WORLD_SCHEMA_V53, SEMANTIC_WORLD_SCHEMA_V54] {
+                let mut budget = AllocationBudget::new(1 << 20);
+                let mut input = Decode {
+                    reader: BinaryReader::new(&bytes),
+                    limits: ValidationLimits::default(),
+                    allocations: &mut budget,
+                    items_left: 100,
+                    depth: 0,
+                    semantic_world_schema: Some(schema),
+                };
+                let result = CallableLocalParameterV1::read(&mut input);
+                if schema == SEMANTIC_WORLD_SCHEMA_V53 {
+                    assert!(result.is_err());
+                } else {
+                    assert_eq!(result.unwrap(), parameter);
+                }
             }
         }
     }

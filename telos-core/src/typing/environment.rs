@@ -663,6 +663,7 @@ fn instantiate_scoped_type(
                     ty: recurse(parameter.ty, context)?,
                     rest: parameter.rest,
                     rest_mode: parameter.rest_mode,
+                    rest_value: parameter.rest_value,
                 });
             }
             let return_type = recurse(callable.return_type, context)?;
@@ -808,13 +809,21 @@ pub(crate) fn runtime_surface_callable_parts(
             let loaded = registry.get_pool(pool)?;
             let TypeNode::Callable(callable) = &loaded.bundle.types.get(node.0 as usize)?.form else { return None };
             Some((
-                callable.parameters.iter().map(|p| RuntimeCallableParameter {
-                    label: p.label.clone(),
-                    ty: RuntimeTypeRef::Base { pool, node: p.ty },
-                    rest: p.rest,
-                    rest_mode: p.rest_mode,
-                }).collect(),
-                RuntimeTypeRef::Base { pool, node: callable.return_type },
+                callable
+                    .parameters
+                    .iter()
+                    .map(|p| RuntimeCallableParameter {
+                        label: p.label.clone(),
+                        ty: RuntimeTypeRef::Base { pool, node: p.ty },
+                        rest: p.rest,
+                        rest_mode: p.rest_mode,
+                        rest_value: p.rest_value,
+                    })
+                    .collect(),
+                RuntimeTypeRef::Base {
+                    pool,
+                    node: callable.return_type,
+                },
             ))
         }
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)? {
@@ -1139,6 +1148,7 @@ fn instantiate_type_ref(
                             ty: new_ty,
                             rest: p.rest,
                             rest_mode: p.rest_mode,
+                            rest_value: p.rest_value,
                         });
                     }
                     let new_return = instantiate_type_ref(return_type, env, context, registry, mode, depth + 1)?;
@@ -1809,6 +1819,7 @@ fn instantiate_type_ref(
                             ty: new_ty,
                             rest: p.rest,
                             rest_mode: p.rest_mode,
+                            rest_value: p.rest_value,
                         });
                     }
                     let orig_return = RuntimeTypeRef::Base {
@@ -1920,6 +1931,7 @@ fn instantiate_type_ref(
                                 ty: elem,
                                 rest: false,
                                 rest_mode: None,
+                                rest_value: None,
                             });
                         }
                         for (label, elem) in lab {
@@ -1928,6 +1940,7 @@ fn instantiate_type_ref(
                                 ty: elem,
                                 rest: false,
                                 rest_mode: None,
+                                rest_value: None,
                             });
                         }
                         return Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Callable {
@@ -2664,7 +2677,13 @@ mod tests {
         let modes = [Some(R::Positional), Some(R::Labeled), Some(R::Complete), None];
         for rest_mode in modes {
             scoped.push(entry(ScopedTypeNode::Callable(ScopedCallableTypeRef {
-                parameters: Box::new([ScopedCallableParamRef { label: None, ty: ScopedTypeNodeId(0), rest: true, rest_mode }]),
+                parameters: Box::new([ScopedCallableParamRef {
+                    label: None,
+                    ty: ScopedTypeNodeId(0),
+                    rest: true,
+                    rest_mode,
+                    rest_value: None,
+                }]),
                 return_type: ScopedTypeNodeId(0),
             })));
         }

@@ -318,6 +318,7 @@ fn materialize_type_inner(
                         label: parameter.label.clone(),
                         ty: materialize_type_inner(store, parameter.ty, instantiation, row_mode, visiting_rows)?,
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     })
                 })
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?;

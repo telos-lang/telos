@@ -559,6 +559,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
+        EXECUTABLE_SCHEMA_V35,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -592,6 +593,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V32
             | EXECUTABLE_SCHEMA_V33
             | EXECUTABLE_SCHEMA_V34
+            | EXECUTABLE_SCHEMA_V35
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -6774,9 +6776,9 @@ fn validate_proxy_handler_coordinates(
     snapshot: &telos_semantic::SemanticSnapshot,
 ) -> Result<(), ExecutableValidationError> {
     for (pool_index, pool) in image.semantic_pools.iter().enumerate() {
+                use telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1;
         for (row, spec) in pool.proxy_creation_specs.iter().enumerate() {
             if let Some(handler) = &spec.handler {
-                use telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1;
                 use crate::modules::semantic_lowering::InterceptionHandlerKind;
                 let invalid = |detail: String| ExecutableValidationError::InvalidSemanticProduct {
                     pool: pool_index, family: "proxy creation spec", row, detail,
@@ -7341,6 +7343,12 @@ fn validate_executable_attribute_section(
                 }
             }
             PortableTypeRecipeV1::CallableExact { parameters, return_type } => {
+                check_type_id(return_type, "attribute semantic_pool.type_recipes", row)?;
+                for param in parameters {
+                    check_type_id(&param.ty, "attribute semantic_pool.type_recipes", row)?;
+                }
+            }
+            PortableTypeRecipeV1::CallableContract { parameters, return_type } => {
                 check_type_id(return_type, "attribute semantic_pool.type_recipes", row)?;
                 for param in parameters {
                     check_type_id(&param.ty, "attribute semantic_pool.type_recipes", row)?;

@@ -1167,6 +1167,7 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
                             label: parameter.external_label.clone().map(Into::into),
                             ty: specialize(store, ty),
                             rest: parameter.rest,
+                            rest_value: None,
                         });
                     }
                     let Some(return_type) = signature.return_type.ty().filter(|_| complete) else {
@@ -5889,17 +5890,18 @@ impl<'a> CheckingContext<'a> {
                 .iter()
                 .enumerate()
                 .map(|(index, parameter)| {
-                    let mut lowered = crate::dispatch::CallableParameter::new(
-                        format!("_{index}"),
-                        TypeKnowledge::established(parameter.ty, crate::types::evidence::EvidenceOrigin::DeclarationSemantics),
-                    )
-                    .with_rest(parameter.rest);
+                    let knowledge = TypeKnowledge::established(parameter.ty, crate::types::evidence::EvidenceOrigin::DeclarationSemantics);
+                    let mut lowered = super::call::structural_formal_parameter_with_knowledge(self.store, parameter, knowledge)?;
+                    lowered.local_name = format!("_{index}");
                     if let Some(label) = &parameter.label {
                         lowered = lowered.with_label(label.to_string());
                     }
-                    lowered
+                    Some(lowered)
                 })
-                .collect();
+                .collect::<Option<Vec<_>>>();
+            let Some(parameters) = parameters else {
+                return Some(missing);
+            };
             let signature = crate::dispatch::CallableSignature::new(
                 selector.clone(),
                 parameters,
@@ -7555,7 +7557,7 @@ fn collect_equivalent_rigid_bindings(left: &LocalType, right: &LocalType, bindin
             for (left, right) in left_parameters
                 .iter()
                 .zip(right_parameters.iter())
-                .filter(|(left, right)| left.label == right.label && left.rest == right.rest)
+                .filter(|(left, right)| left.label == right.label && left.rest == right.rest && left.rest_value == right.rest_value)
             {
                 collect_equivalent_rigid_bindings(&left.ty, &right.ty, bindings);
             }
@@ -7604,6 +7606,7 @@ fn rewrite_local_rigids(local: &LocalType, bindings: &BTreeMap<crate::types::id:
                     label: parameter.label.clone(),
                     ty: rewrite_local_rigids(&parameter.ty, bindings),
                     rest: parameter.rest,
+                    rest_value: parameter.rest_value,
                 })
                 .collect(),
             return_type: Box::new(rewrite_local_rigids(return_type, bindings)),

@@ -863,6 +863,7 @@ impl<'a> SemanticPoolRelocator<'a> {
                             ty: self.type_recipe(parameter.ty)?,
                             rest: parameter.rest,
                             rest_mode: None,
+                            rest_value: None,
                         })
                     })
                     .collect::<PhResult<Vec<_>>>()?;
@@ -886,6 +887,35 @@ impl<'a> SemanticPoolRelocator<'a> {
                                 portable::PortableRestModeV1::Labeled => Some(telos_type_meta::declaration::RestModeRef::Labeled),
                                 portable::PortableRestModeV1::Complete => Some(telos_type_meta::declaration::RestModeRef::Complete),
                             },
+                            rest_value: None,
+                        })
+                    })
+                    .collect::<PhResult<Vec<_>>>()?;
+                let return_type = self.type_recipe(return_type)?;
+                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                    parameters: parameters.into_boxed_slice(),
+                    return_type,
+                })
+            }
+            portable::PortableTypeRecipeV1::CallableContract { parameters, return_type } => {
+                let parameters = parameters
+                    .into_iter()
+                    .map(|parameter| {
+                        Ok(RuntimeCallableParameter {
+                            label: parameter.label.map(String::into_boxed_str),
+                            ty: self.type_recipe(parameter.ty)?,
+                            rest: !matches!(parameter.rest_mode, portable::PortableRestModeV1::None),
+                            rest_mode: match parameter.rest_mode {
+                                portable::PortableRestModeV1::None => None,
+                                portable::PortableRestModeV1::Positional => Some(telos_type_meta::declaration::RestModeRef::Positional),
+                                portable::PortableRestModeV1::Labeled => Some(telos_type_meta::declaration::RestModeRef::Labeled),
+                                portable::PortableRestModeV1::Complete => Some(telos_type_meta::declaration::RestModeRef::Complete),
+                            },
+                            rest_value: parameter.rest_value.map(|role| match role {
+                                portable::PortableRestValueKindV1::Unconstrained => telos_type_meta::declaration::RestValueKindRef::Unconstrained,
+                                portable::PortableRestValueKindV1::Element => telos_type_meta::declaration::RestValueKindRef::Element,
+                                portable::PortableRestValueKindV1::Lane => telos_type_meta::declaration::RestValueKindRef::Lane,
+                            }),
                         })
                     })
                     .collect::<PhResult<Vec<_>>>()?;
@@ -1286,10 +1316,19 @@ impl SemanticPoolRelocator<'_> {
                     label: parameter.label.as_deref().map(Into::into),
                     rest: match parameter.rest {
                         portable::PortableSurfaceRestModeV1::None => SurfaceRestMode::None,
-                        portable::PortableSurfaceRestModeV1::Positional => SurfaceRestMode::Positional,
-                        portable::PortableSurfaceRestModeV1::Labeled => SurfaceRestMode::Labeled,
-                        portable::PortableSurfaceRestModeV1::Complete => SurfaceRestMode::Complete,
+                        portable::PortableSurfaceRestModeV1::Positional | portable::PortableSurfaceRestModeV1::PositionalContract { .. } => {
+                            SurfaceRestMode::Positional
+                        }
+                        portable::PortableSurfaceRestModeV1::Labeled | portable::PortableSurfaceRestModeV1::LabeledContract { .. } => SurfaceRestMode::Labeled,
+                        portable::PortableSurfaceRestModeV1::Complete | portable::PortableSurfaceRestModeV1::CompleteContract { .. } => {
+                            SurfaceRestMode::Complete
+                        }
                     },
+                    rest_value: parameter.rest.value_kind().map(|role| match role {
+                        portable::PortableRestValueKindV1::Unconstrained => telos_type_meta::declaration::RestValueKindRef::Unconstrained,
+                        portable::PortableRestValueKindV1::Element => telos_type_meta::declaration::RestValueKindRef::Element,
+                        portable::PortableRestValueKindV1::Lane => telos_type_meta::declaration::RestValueKindRef::Lane,
+                    }),
                     ty: self.surface_term(&parameter.ty)?,
                 })
             })

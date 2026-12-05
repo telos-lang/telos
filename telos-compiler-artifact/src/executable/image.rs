@@ -245,10 +245,20 @@ impl ExecutableImageV1 {
     }
 
     /// Exact callable recipe roles need schema 34; the instruction ABI is unchanged.
+    pub fn requires_executable_schema_v35(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| {
+            pool.type_recipes
+                .iter()
+                .any(|recipe| matches!(recipe, PortableTypeRecipeV1::CallableContract { .. }))
+                || pool.type_test_surfaces.iter().any(PortableSurfaceTestSpecV1::uses_structural_rest_values)
+        })
+    }
     pub fn requires_executable_schema_v34(&self) -> bool {
-        self.semantic_pools.iter().any(|pool| pool.type_recipes.iter().any(|recipe| {
-            matches!(recipe, PortableTypeRecipeV1::CallableExact { .. })
-        }))
+        self.semantic_pools.iter().any(|pool| {
+            pool.type_recipes
+                .iter()
+                .any(|recipe| matches!(recipe, PortableTypeRecipeV1::CallableExact { .. }))
+        })
     }
 
     /// Reports whether a proxy creation transports a certified handler coordinate.
@@ -579,9 +589,12 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17
             }
-            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 | super::EXECUTABLE_SCHEMA_V32 | super::EXECUTABLE_SCHEMA_V33 | super::EXECUTABLE_SCHEMA_V34 => {
-                self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18
-            }
+            super::EXECUTABLE_SCHEMA_V30
+            | super::EXECUTABLE_SCHEMA_V31
+            | super::EXECUTABLE_SCHEMA_V32
+            | super::EXECUTABLE_SCHEMA_V33
+            | super::EXECUTABLE_SCHEMA_V34
+            | super::EXECUTABLE_SCHEMA_V35 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -635,6 +648,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V35 && self.requires_executable_schema_v35() {
+            return Err(invalid("structural callable rest value roles require executable schema 35"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V34 && self.requires_executable_schema_v34() {
             return Err(invalid("exact callable rest modes require executable schema 34"));
@@ -1448,6 +1464,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V32
             | super::EXECUTABLE_SCHEMA_V33
             | super::EXECUTABLE_SCHEMA_V34
+            | super::EXECUTABLE_SCHEMA_V35
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1937,6 +1954,7 @@ impl PortableSemanticPoolV1 {
                 PortableTypeRecipeV1::RecordKeys { fields } => add(fields.len())?,
                 PortableTypeRecipeV1::Callable { parameters, .. } => add(parameters.len())?,
                 PortableTypeRecipeV1::CallableExact { parameters, .. } => add(parameters.len())?,
+                PortableTypeRecipeV1::CallableContract { parameters, .. } => add(parameters.len())?,
                 PortableTypeRecipeV1::TypeLambda { parameters, .. } => add(parameters.len())?,
                 PortableTypeRecipeV1::TypePack { elements } => add(elements.len())?,
                 PortableTypeRecipeV1::LabeledTypePack { labels, elements } => {
@@ -2096,6 +2114,18 @@ impl PortableSemanticPoolV1 {
                     check_type_ref(return_type, type_len)?;
                     for parameter in parameters {
                         check_type_ref(&parameter.ty, type_len)?;
+                    }
+                }
+                PortableTypeRecipeV1::CallableContract { parameters, return_type } => {
+                    check_type_ref(return_type, type_len)?;
+                    for parameter in parameters {
+                        check_type_ref(&parameter.ty, type_len)?;
+                        if matches!(parameter.rest_mode, PortableRestModeV1::None) && parameter.rest_value.is_some() {
+                            return Err(invalid("fixed callable recipe parameter cannot have a rest value role"));
+                        }
+                    }
+                    if !parameters.iter().any(|parameter| parameter.rest_value.is_some()) {
+                        return Err(invalid("contract callable recipe has no rest value role"));
                     }
                 }
                 PortableTypeRecipeV1::TypeLambda { parameters, body } => {

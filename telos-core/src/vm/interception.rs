@@ -2234,7 +2234,16 @@ export let target = Target()
         let unavailable = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("unavailable-test-form".into()));
         let mut arm = |first, second| {
             let signature = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
-                parameters: vec![first, second].into_iter().map(|ty| RuntimeCallableParameter { label: None, ty, rest: false, rest_mode: None,}).collect(),
+                parameters: vec![first, second]
+                    .into_iter()
+                    .map(|ty| RuntimeCallableParameter {
+                        label: None,
+                        ty,
+                        rest: false,
+                        rest_mode: None,
+                        rest_value: None,
+                    })
+                    .collect(),
                 return_type: int,
             });
             RuntimeSurfaceRouteArm { signature, is_final: false, routable: true }
@@ -2268,9 +2277,9 @@ export let target = Target()
 
     #[test]
     fn retained_interception_viewer_controls_target_argument_admission() {
+        use crate::method::RuntimeAccessOrigin;
         use crate::modules::compile::{EntrySelection, ProgramCompiler};
         use crate::typing::RuntimeTypeEnvironmentId;
-        use crate::method::RuntimeAccessOrigin;
         use std::sync::Arc;
         let source = r#"
 protocol SecretView {

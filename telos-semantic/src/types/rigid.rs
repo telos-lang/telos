@@ -103,6 +103,7 @@ pub struct LocalCallableParameter<R = RigidTypeVariableId, K = FieldKey> {
     pub label: Option<Box<str>>,
     pub ty: LocalType<R, K>,
     pub rest: telos_ast::ast::RestMode,
+    pub rest_value: Option<telos_type_meta::declaration::RestValueKindRef>,
 }
 
 /// A local type expression that may contain canonical types and scoped rigids.
@@ -260,10 +261,12 @@ impl<R: Copy + Ord, K: PartialEq> LocalType<R, K> {
                     },
                 ) => {
                     left_parameters.len() == right_parameters.len()
-                        && left_parameters
-                            .iter()
-                            .zip(right_parameters.iter())
-                            .all(|(left, right)| left.label == right.label && left.rest == right.rest && compare(&left.ty, &right.ty, mapping, reverse))
+                        && left_parameters.iter().zip(right_parameters.iter()).all(|(left, right)| {
+                            left.label == right.label
+                                && left.rest == right.rest
+                                && left.rest_value == right.rest_value
+                                && compare(&left.ty, &right.ty, mapping, reverse)
+                        })
                         && compare(left_return, right_return, mapping, reverse)
                 }
                 _ => false,
@@ -330,6 +333,7 @@ impl LocalType {
                         label: parameter.label.clone(),
                         ty: parameter.ty.materialize(store)?,
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     });
                 }
                 let return_type = return_type.materialize(store)?;
@@ -389,6 +393,7 @@ impl LocalType {
                         label: parameter.label.clone(),
                         ty: Self::from_canonical(store, parameter.ty, replacements),
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     })
                     .collect(),
                 return_type: Box::new(Self::from_canonical(store, callable.return_type, replacements)),
@@ -454,6 +459,7 @@ impl LocalType {
                         label: parameter.label.clone(),
                         ty: Self::from_canonical_types(store, parameter.ty, replacements),
                         rest: parameter.rest,
+                        rest_value: parameter.rest_value,
                     })
                     .collect(),
                 return_type: Box::new(Self::from_canonical_types(store, callable.return_type, replacements)),

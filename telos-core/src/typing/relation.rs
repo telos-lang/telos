@@ -475,19 +475,58 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
         }
         let mut parameters = Vec::with_capacity(rec.parameters.len());
         for param in rec.parameters.iter() {
-            let rest = match &param.role {
-                Some(telos_type_meta::declaration::CallableParameterRoleRef::Rest { mode, .. }) => Self::rest_mode_from_meta(*mode),
-                _ => Self::rest_mode_from_meta(param.rest),
+            use telos_type_meta::declaration::{CallableParameterRoleRef as Role, RestContractRef, RestValueKindRef as R};
+            let (rest, rest_value, node) = match &param.role {
+                Some(Role::Rest { mode, contract }) => {
+                    let rest = Self::rest_mode_from_meta(*mode);
+                    let (role, node) = match contract {
+                        RestContractRef::Unconstrained => (R::Unconstrained, None),
+                        RestContractRef::Element(PublishedTypeSlot::Known { form, .. }) => (R::Element, Some(*form)),
+                        RestContractRef::Lane(form) => (R::Lane, Some(*form)),
+                        _ => return None,
+                    };
+                    (rest, Some(role), node)
+                }
+                _ => {
+                    if param.rest != RestModeRef::None {
+                        return None;
+                    }
+                    let PublishedTypeSlot::Known { form, .. } = &param.ty else { return None };
+                    (telos_ast::ast::RestMode::None, None, Some(*form))
+                }
             };
-            let PublishedTypeSlot::Known { form, .. } = &param.ty else {
+            let param_ty = match node {
+                Some(node) => {
+                    let ty = adapter.ty(RuntimeTypeRef::Base { pool, node })?;
+                    subst.apply(&mut adapter.store, ty)
+                }
+                None => adapter.store.any(),
+            };
+            let param_ty = if rest_value == Some(R::Lane) && !adapter.store.is_proper_type(param_ty) {
+                let store = &mut adapter.store;
+                use telos_ast::ast::RestMode as M;
+                let pos = if matches!(rest, M::Positional | M::Complete) {
+                    store.project_positionals(param_ty).ok()?
+                } else {
+                    store.type_pack(Box::new([])).ok()?
+                };
+                let lab = if matches!(rest, M::Labeled | M::Complete) {
+                    store.project_labeled(param_ty).ok()?
+                } else {
+                    store.labeled_type_pack(Box::new([])).ok()?
+                };
+                store.pack_from_packs(pos, lab).ok()?
+            } else {
+                param_ty
+            };
+            if !adapter.store.is_proper_type(param_ty) {
                 return None;
-            };
-            let param_ty = adapter.ty(RuntimeTypeRef::Base { pool, node: *form })?;
-            let param_ty = subst.apply(&mut adapter.store, param_ty);
+            }
             parameters.push(CallableParameterType {
                 label: param.external_label.clone(),
                 ty: param_ty,
                 rest,
+                rest_value,
             });
         }
         let return_type = if let Some(override_ret) = result_override {
@@ -1998,6 +2037,7 @@ impl<'a> RuntimeTypes<'a> {
                                         RestModeRef::Complete => telos_ast::ast::RestMode::Complete,
                                         _ => return None,
                                     },
+                                    rest_value: parameter.rest_value,
                                 })
                             })
                             .collect::<Option<Box<[_]>>>()?;
@@ -2327,6 +2367,7 @@ impl<'a> RuntimeTypes<'a> {
                                     RestModeRef::Complete => telos_ast::ast::RestMode::Complete,
                                     _ => return None,
                                 },
+                                rest_value: parameter.rest_value,
                             })
                         })
                         .collect::<Option<Box<[_]>>>()?;
@@ -2674,6 +2715,7 @@ impl<'a> RuntimeTypes<'a> {
                                 telos_ast::ast::RestMode::Labeled => Some(telos_type_meta::declaration::RestModeRef::Labeled),
                                 telos_ast::ast::RestMode::Complete => Some(telos_type_meta::declaration::RestModeRef::Complete),
                             },
+                            rest_value: param.rest_value,
                         })
                     })
                     .collect::<Option<Box<[_]>>>()?;
@@ -2704,6 +2746,7 @@ impl<'a> RuntimeTypes<'a> {
                 label: param.label.clone(),
                 ty: self.surface_type_term(&param.ty)?,
                 rest: Self::surface_rest_mode(param.rest),
+                rest_value: param.rest_value,
             });
         }
         let return_type = self.surface_type_term(&arm.return_type)?;
@@ -2945,6 +2988,7 @@ impl<'a> RuntimeTypes<'a> {
                             label: parameter.label.clone(),
                             ty: self.surface_type_term(&parameter.ty)?,
                             rest: Self::surface_rest_mode(parameter.rest),
+                            rest_value: parameter.rest_value,
                         })
                     })
                     .collect::<Option<Box<[_]>>>()?;
@@ -3668,6 +3712,7 @@ mod tests {
                 ty: cat,
                 rest: false,
                 rest_mode: None,
+                rest_value: None,
             }]),
             return_type: animal,
         }));

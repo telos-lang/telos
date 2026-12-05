@@ -186,6 +186,9 @@ pub struct CallableParamRef {
     /// parameters have no usable lane authority.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest_mode: Option<crate::declaration::RestModeRef>,
+    /// v25: exact rest value role; absent legacy roles certify no value contract.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest_value: Option<crate::declaration::RestValueKindRef>,
 }
 
 impl CallableParamRef {

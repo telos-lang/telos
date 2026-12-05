@@ -483,6 +483,7 @@ fn callable(vm: &mut VM, signature: Value, depth: usize) -> Projected<RuntimeTyp
             ty: project(vm, ty, depth)?,
             rest: false,
             rest_mode: None,
+            rest_value: None,
         });
     }
     let return_type = project(vm, component(vm, signature, &owner, "result")?, depth)?;
@@ -759,12 +760,14 @@ mod tests {
                     ty: record,
                     rest: false,
                     rest_mode: None,
+                    rest_value: None,
                 },
                 RuntimeCallableParameter {
                     label: Some("named".into()),
                     ty: union,
                     rest: false,
                     rest_mode: None,
+                    rest_value: None,
                 },
             ]),
             return_type: tuple,

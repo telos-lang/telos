@@ -643,6 +643,35 @@ impl CallableApplicationTarget {
 /// Both direct invocation and explicit `.call()` invocation use this target so
 /// argument binding, generic proof, status propagation, and return publication
 /// remain identical.
+fn structural_formal_parameter(store: &TypeStore, parameter: &crate::types::store::CallableParameterType) -> Option<CallableParameter> {
+    structural_formal_parameter_with_knowledge(store, parameter, TypeKnowledge::assumed(parameter.ty, EvidenceOrigin::CallableSignature))
+}
+
+pub(super) fn structural_formal_parameter_with_knowledge(
+    store: &TypeStore,
+    parameter: &crate::types::store::CallableParameterType,
+    knowledge: TypeKnowledge,
+) -> Option<CallableParameter> {
+    use telos_type_meta::declaration::RestValueKindRef as R;
+    if knowledge.ty() != Some(parameter.ty) {
+        return None;
+    }
+    let formal = CallableParameter::new("argument", knowledge.clone());
+    if parameter.rest == RestMode::None {
+        return parameter.rest_value.is_none().then_some(formal);
+    }
+    let contract = match parameter.rest_value? {
+        R::Unconstrained if parameter.ty == store.any() => RestValueContractKnowledge::Unconstrained,
+        R::Unconstrained => return None,
+        R::Element => RestValueContractKnowledge::Element(knowledge),
+        R::Lane => RestValueContractKnowledge::Lane(parameter.ty),
+    };
+    Some(formal.with_contract(CallableParameterContract::Rest {
+        mode: parameter.rest,
+        contract,
+    }))
+}
+
 fn callable_type_signature_for_selector(store: &TypeStore, callable_ty: TypeId, selector: &Selector) -> Option<CallableSignature> {
     let TypeData::Callable(callable) = store.get(callable_ty) else {
         return None;
@@ -650,7 +679,7 @@ fn callable_type_signature_for_selector(store: &TypeStore, callable_ty: TypeId, 
 
     let mut parameters = Vec::with_capacity(callable.parameters.len());
     for parameter in callable.parameters.iter() {
-        let mut formal = CallableParameter::new("argument", TypeKnowledge::assumed(parameter.ty, EvidenceOrigin::CallableSignature)).with_rest(parameter.rest);
+        let mut formal = structural_formal_parameter(store, parameter)?;
         if let Some(label) = &parameter.label {
             formal = formal.with_label(label.to_string());
         }
@@ -714,7 +743,7 @@ pub(crate) fn callable_value_target(store: &TypeStore, callable_ty: TypeId, auth
     let mut parameters = Vec::with_capacity(callable.parameters.len());
     let mut slots = Vec::with_capacity(callable.parameters.len());
     for parameter in callable.parameters.iter() {
-        let mut formal = CallableParameter::new("argument", TypeKnowledge::assumed(parameter.ty, EvidenceOrigin::CallableSignature)).with_rest(parameter.rest);
+        let mut formal = structural_formal_parameter(store, parameter)?;
         if let Some(label) = &parameter.label {
             formal = formal.with_label(label.to_string());
             if parameter.rest == RestMode::None {
@@ -7722,7 +7751,10 @@ fn match_unsolved_template_against_concrete(
         (TypeData::Callable(left), TypeData::Callable(right)) => {
             left.parameters.len() == right.parameters.len()
                 && left.parameters.iter().zip(right.parameters.iter()).all(|(lp, rp)| {
-                    lp.label == rp.label && lp.rest == rp.rest && match_unsolved_template_against_concrete(store, lp.ty, rp.ty, unsolved, inferred)
+                    lp.label == rp.label
+                        && lp.rest == rp.rest
+                        && lp.rest_value == rp.rest_value
+                        && match_unsolved_template_against_concrete(store, lp.ty, rp.ty, unsolved, inferred)
                 })
                 && match_unsolved_template_against_concrete(store, left.return_type, right.return_type, unsolved, inferred)
         }
@@ -7732,6 +7764,88 @@ fn match_unsolved_template_against_concrete(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn structural_rest_roles_survive_declaration_projection_and_call_reconstruction() {
+        use super::*;
+        use crate::types::relation::{MapTypeHierarchy, is_subtype};
+        use crate::types::store::{CallableParameterType, CallableType, PackTypeElement};
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut store = TypeStore::new();
+        let any = store.any();
+        let pack = store.pack(Box::new([PackTypeElement::unlabeled(any)])).unwrap();
+        let declared = |contract| {
+            CallableParameter::new("xs", TypeKnowledge::assumed(pack, EvidenceOrigin::CallableSignature)).with_contract(CallableParameterContract::Rest {
+                mode: RestMode::Complete,
+                contract,
+            })
+        };
+        let elem = declared(RestValueContractKnowledge::Element(TypeKnowledge::assumed(
+            pack,
+            EvidenceOrigin::CallableSignature,
+        )))
+        .structural_type(&mut store)
+        .unwrap();
+        let lane = declared(RestValueContractKnowledge::Lane(pack)).structural_type(&mut store).unwrap();
+        assert_eq!(elem.ty, lane.ty);
+        assert_eq!(elem.rest_value, Some(R::Element));
+        assert_eq!(lane.rest_value, Some(R::Lane));
+        assert!(matches!(
+            structural_formal_parameter(&store, &elem).unwrap().contract,
+            CallableParameterContract::Rest {
+                contract: RestValueContractKnowledge::Element(_),
+                ..
+            }
+        ));
+        assert!(
+            matches!(structural_formal_parameter(&store, &lane).unwrap().contract, CallableParameterContract::Rest { contract: RestValueContractKnowledge::Lane(ty), .. } if ty == pack)
+        );
+        let un = declared(RestValueContractKnowledge::Unconstrained).structural_type(&mut store).unwrap();
+        assert_eq!(un.ty, any);
+        assert_eq!(un.rest_value, Some(R::Unconstrained));
+        assert!(matches!(
+            structural_formal_parameter(&store, &un).unwrap().contract,
+            CallableParameterContract::Rest {
+                contract: RestValueContractKnowledge::Unconstrained,
+                ..
+            }
+        ));
+        let invalid = declared(RestValueContractKnowledge::Invalid(UnknownReason::NoTypeEvidence));
+        assert!(invalid.structural_type(&mut store).is_none());
+        let unknown = CallableParameterType {
+            rest_value: None,
+            ..lane.clone()
+        };
+        assert!(structural_formal_parameter(&store, &unknown).is_none());
+        let element_ty = store.callable(CallableType {
+            parameters: Box::new([elem]),
+            return_type: any,
+        });
+        let lane_ty = store.callable(CallableType {
+            parameters: Box::new([lane]),
+            return_type: any,
+        });
+        assert_ne!(element_ty, lane_ty);
+        let hierarchy = MapTypeHierarchy::default();
+        assert!(!is_subtype(&mut store, &hierarchy, element_ty, lane_ty));
+        assert!(!is_subtype(&mut store, &hierarchy, lane_ty, element_ty));
+        let open_ty = store.callable(CallableType {
+            parameters: Box::new([un]),
+            return_type: any,
+        });
+        assert!(
+            is_subtype(&mut store, &hierarchy, open_ty, lane_ty),
+            "unconstrained implementation admits the finite lane"
+        );
+        assert!(
+            !is_subtype(&mut store, &hierarchy, lane_ty, open_ty),
+            "finite lane does not cover the open capture domain"
+        );
+        let target = callable_value_target(&store, lane_ty, EvidenceStatus::Established).unwrap();
+        assert!(
+            matches!(target.signature.parameters[0].contract, CallableParameterContract::Rest { contract: RestValueContractKnowledge::Lane(ty), .. } if ty == pack)
+        );
+    }
+
     use super::{
         ApplicationArgument, ArgumentBindingPlan, ArgumentShapeFailure, StaticCallShape, application_arguments, bind_static_arguments, static_call_shape,
         terminal_generic_return,

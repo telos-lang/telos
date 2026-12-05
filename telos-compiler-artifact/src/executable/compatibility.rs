@@ -476,7 +476,28 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V34, super::PORTABLE_BYTECODE_ABI_V18)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V34,
+            super::PORTABLE_BYTECODE_ABI_V18,
+        )
+    }
+
+    /// Schema 35 adds structural rest value roles, not instructions.
+    pub fn current_v35(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V35,
+            super::PORTABLE_BYTECODE_ABI_V18,
+        )
     }
 
     pub fn current_v29(

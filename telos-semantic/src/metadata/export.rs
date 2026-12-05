@@ -1528,6 +1528,7 @@ impl<'a> MetadataExporter<'a> {
                             telos_ast::ast::RestMode::Labeled => Some(RestModeRef::Labeled),
                             telos_ast::ast::RestMode::Complete => Some(RestModeRef::Complete),
                         },
+                        rest_value: p.rest_value,
                     });
                 }
                 let return_type = self.export_scoped_type_with_binders(call.return_type, binder_kinds)?;
@@ -1769,13 +1770,32 @@ impl<'a> MetadataExporter<'a> {
             ScopedTypeNode::Callable(call) => {
                 fp_b.write_u8(7);
                 fp_b.write_u32(call.parameters.len() as u32);
+                let has_value_roles = call.parameters.iter().any(|p| p.rest_value.is_some());
+                if has_value_roles {
+                    fp_b.write_u8(0xff);
+                }
                 for p in call.parameters.iter() {
+                    if has_value_roles {
+                        if let Some(label) = &p.label {
+                            fp_b.write_u8(1);
+                            fp_b.write_str(label);
+                        } else {
+                            fp_b.write_u8(0);
+                        }
+                    }
                     fp_b.write_u8(match p.rest_mode {
                         Some(RestModeRef::Positional) => 2,
                         Some(RestModeRef::Labeled) => 3,
                         Some(RestModeRef::Complete) => 4,
                         _ => u8::from(p.rest),
                     });
+                    if let Some(role) = p.rest_value {
+                        fp_b.write_u8(match role {
+                            telos_type_meta::declaration::RestValueKindRef::Unconstrained => 5,
+                            telos_type_meta::declaration::RestValueKindRef::Element => 6,
+                            telos_type_meta::declaration::RestValueKindRef::Lane => 7,
+                        });
+                    }
                     fp_b.write_fingerprint(self.scoped_types[p.ty.0 as usize].structural_fingerprint);
                 }
                 fp_b.write_fingerprint(self.scoped_types[call.return_type.0 as usize].structural_fingerprint);
@@ -2279,6 +2299,7 @@ impl<'a> MetadataExporter<'a> {
                             telos_ast::ast::RestMode::Labeled => Some(RestModeRef::Labeled),
                             telos_ast::ast::RestMode::Complete => Some(RestModeRef::Complete),
                         },
+                        rest_value: p.rest_value,
                     });
                 }
                 let return_type = self.export_type_form(call.return_type)?;
@@ -2696,7 +2717,19 @@ impl<'a> MetadataExporter<'a> {
             TypeNode::Callable(call) => {
                 fp_b.write_u8(8);
                 fp_b.write_u32(call.parameters.len() as u32);
+                let has_value_roles = call.parameters.iter().any(|p| p.rest_value.is_some());
+                if has_value_roles {
+                    fp_b.write_u8(0xff);
+                }
                 for p in call.parameters.iter() {
+                    if has_value_roles {
+                        if let Some(label) = &p.label {
+                            fp_b.write_u8(1);
+                            fp_b.write_str(label);
+                        } else {
+                            fp_b.write_u8(0);
+                        }
+                    }
                     // Fixed and legacy fingerprints retain their prior tag;
                     // exact lanes must not collapse to the same identity.
                     fp_b.write_u8(match p.rest_mode {
@@ -2705,6 +2738,13 @@ impl<'a> MetadataExporter<'a> {
                         Some(RestModeRef::Complete) => 4,
                         _ => u8::from(p.rest),
                     });
+                    if let Some(role) = p.rest_value {
+                        fp_b.write_u8(match role {
+                            telos_type_meta::declaration::RestValueKindRef::Unconstrained => 5,
+                            telos_type_meta::declaration::RestValueKindRef::Element => 6,
+                            telos_type_meta::declaration::RestValueKindRef::Lane => 7,
+                        });
+                    }
                     fp_b.write_fingerprint(self.type_node_fingerprint(p.ty.to_owned()));
                 }
                 fp_b.write_fingerprint(self.type_node_fingerprint(call.return_type.to_owned()));
@@ -4301,7 +4341,8 @@ mod package_projection_tests {
         let mut store = TypeStore::new();
         let universe = store.nominal(DeclarationId::new(ModuleId::universe_root(), "Rational".into()));
         let universe = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic)
-            .type_fingerprint(universe).unwrap();
+            .type_fingerprint(universe)
+            .unwrap();
         assert_ne!(first, universe);
     }
 
@@ -4486,23 +4527,71 @@ mod union_fingerprint_tests {
     use telos_type_meta::type_node::TypeNode;
 
     #[test]
-    fn exact_callable_rest_modes_round_trip_without_fingerprint_aliases() {
+    fn structural_rest_roles_are_distinct_metadata_contracts() {
+        use crate::types::store::{CallableParameterType, CallableType, PackTypeElement};
         use telos_ast::ast::RestMode;
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut source = TypeStore::new();
+        let any = source.any();
+        let pack = source.pack(Box::new([PackTypeElement::unlabeled(any)])).unwrap();
+        let roles = [R::Element, R::Lane, R::Unconstrained];
+        let types = roles.map(|role| {
+            source.callable(CallableType {
+                parameters: Box::new([CallableParameterType::new(if role == R::Unconstrained { any } else { pack }).with_rest_value(RestMode::Complete, role)]),
+                return_type: any,
+            })
+        });
+        let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
+        let nodes = types.map(|ty| exporter.export_type_form(ty).unwrap());
+        let bundle = exporter.build_bundle(&[]).unwrap();
+        assert_ne!(
+            bundle.types[nodes[0].0 as usize].structural_fingerprint,
+            bundle.types[nodes[1].0 as usize].structural_fingerprint
+        );
+        let limits = telos_type_meta::validate::ValidationLimits::default();
+        let bytes = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
+        let mut decoded = telos_type_meta::encode::decode_metadata_json(&bytes, &limits).unwrap();
+        let mut budget = telos_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+        let budgeted = telos_type_meta::encode::decode_metadata_json_with_allocation_budget(&bytes, &limits, None, &mut budget).unwrap();
+        assert_eq!(decoded, budgeted);
+        let mut store = TypeStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut values = crate::static_value::StaticValueStore::new();
+        for (node, role) in nodes.into_iter().zip(roles) {
+            let ty = SemanticMetadataImporter::new(&decoded, &mut values, &mut store, &projects)
+                .resolve_type(node)
+                .unwrap();
+            let TypeData::Callable(call) = store.get(ty) else {
+                panic!("expected callable");
+            };
+            assert_eq!(call.parameters[0].rest_value, Some(role));
+        }
+        decoded.header.schema_version = 24;
+        assert!(telos_type_meta::validate::validate_metadata_bundle(&decoded, &limits).is_err());
+    }
+
+    #[test]
+    fn exact_callable_rest_modes_round_trip_without_fingerprint_aliases() {
         use crate::types::store::{CallableParameterType, CallableType};
+        use telos_ast::ast::RestMode;
         let mut source = TypeStore::new();
         let any = source.any();
         let modes = [RestMode::Positional, RestMode::Labeled, RestMode::Complete];
-        let types = modes.map(|rest| source.callable(CallableType {
-            parameters: Box::new([CallableParameterType::new(any).with_rest(rest)]),
-            return_type: any,
-        }));
+        let types = modes.map(|rest| {
+            source.callable(CallableType {
+                parameters: Box::new([CallableParameterType::new(any).with_rest(rest)]),
+                return_type: any,
+            })
+        });
         let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
         let nodes = types.map(|ty| exporter.export_type_form(ty).unwrap());
         let bundle = exporter.build_bundle(&[]).unwrap();
         for i in 0..nodes.len() {
-            for j in i+1..nodes.len() {
-                assert_ne!(bundle.types[nodes[i].0 as usize].structural_fingerprint,
-                    bundle.types[nodes[j].0 as usize].structural_fingerprint);
+            for j in i + 1..nodes.len() {
+                assert_ne!(
+                    bundle.types[nodes[i].0 as usize].structural_fingerprint,
+                    bundle.types[nodes[j].0 as usize].structural_fingerprint
+                );
             }
         }
         let encoded = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
@@ -4513,8 +4602,11 @@ mod union_fingerprint_tests {
         let projects = telos_modules::ProjectUniverse::new();
         for (node, mode) in nodes.into_iter().zip(modes) {
             let ty = SemanticMetadataImporter::new(&decoded, &mut values, &mut target, &projects)
-                .resolve_type(node).unwrap();
-            let TypeData::Callable(callable) = target.get(ty) else { panic!("expected callable"); };
+                .resolve_type(node)
+                .unwrap();
+            let TypeData::Callable(callable) = target.get(ty) else {
+                panic!("expected callable");
+            };
             assert_eq!(callable.parameters[0].rest, mode);
         }
     }
@@ -4660,10 +4752,17 @@ mod union_fingerprint_tests {
         let any = store.any();
         let free = store.arena_mut().intern_scoped(ScopedTypeData::Free(any));
         let modes = [RestMode::Positional, RestMode::Labeled, RestMode::Complete];
-        let scoped = modes.map(|rest| store.arena_mut().intern_scoped(ScopedTypeData::Callable(ScopedCallableType {
-            parameters: Box::new([ScopedCallableParameter { label: None, ty: free, rest }]),
-            return_type: free,
-        })));
+        let scoped = modes.map(|rest| {
+            store.arena_mut().intern_scoped(ScopedTypeData::Callable(ScopedCallableType {
+                parameters: Box::new([ScopedCallableParameter {
+                    label: None,
+                    ty: free,
+                    rest,
+                    rest_value: None,
+                }]),
+                return_type: free,
+            }))
+        });
         let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
         let ids = scoped.map(|id| exporter.export_scoped_type(id).unwrap());
         let bundle = exporter.build_bundle(&[]).unwrap();
@@ -4672,7 +4771,9 @@ mod union_fingerprint_tests {
         let decoded = telos_type_meta::encode::decode_metadata_json(&json, &limits).unwrap();
         for (i, mode) in [RestModeRef::Positional, RestModeRef::Labeled, RestModeRef::Complete].into_iter().enumerate() {
             let entry = &decoded.scoped_types[ids[i].0 as usize];
-            let ScopedTypeNode::Callable(callable) = &entry.form else { panic!("expected callable"); };
+            let ScopedTypeNode::Callable(callable) = &entry.form else {
+                panic!("expected callable");
+            };
             assert_eq!(callable.parameters[0].exact_rest_mode(), Some(mode));
             for j in 0..i {
                 assert_ne!(entry.structural_fingerprint, decoded.scoped_types[ids[j].0 as usize].structural_fingerprint);

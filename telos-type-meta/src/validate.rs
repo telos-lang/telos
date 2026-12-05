@@ -1592,9 +1592,12 @@ pub fn validate_metadata_bundle_with_budget(
             }
             TypeNode::Callable(call) => {
                 for p in call.parameters.iter() {
-                    if (bundle.header.schema_version < 23 && p.rest_mode.is_some())
-                        || (bundle.header.schema_version >= 23 && p.exact_rest_mode().is_none())
-                    {
+                    if p.rest_value.is_some() && (bundle.header.schema_version < 25 || !p.rest || p.exact_rest_mode().is_none()) {
+                        return Err(MetadataValidationError::Malformed(
+                            "structural rest value role requires schema 25 and an exact rest lane".into(),
+                        ));
+                    }
+                    if (bundle.header.schema_version < 23 && p.rest_mode.is_some()) || (bundle.header.schema_version >= 23 && p.exact_rest_mode().is_none()) {
                         return Err(MetadataValidationError::Malformed(
                             "canonical callable rest mode does not match its schema or rest flag".into(),
                         ));
@@ -1604,6 +1607,13 @@ pub fn validate_metadata_bundle_with_budget(
                             index: i as u32,
                             target: p.ty.0,
                         });
+                    }
+                    if p.rest_value == Some(crate::declaration::RestValueKindRef::Unconstrained)
+                        && !matches!(bundle.types.get(p.ty.0 as usize).map(|entry| &entry.form), Some(TypeNode::Any))
+                    {
+                        return Err(MetadataValidationError::Malformed(
+                            "unconstrained rest value role requires canonical Any".into(),
+                        ));
                     }
                 }
                 if call.return_type.0 as usize >= i {
@@ -2203,9 +2213,12 @@ pub fn validate_metadata_bundle_with_budget(
             }
             ScopedTypeNode::Callable(call) => {
                 for p in call.parameters.iter() {
-                    if (bundle.header.schema_version < 24 && p.rest_mode.is_some())
-                        || (bundle.header.schema_version >= 24 && p.exact_rest_mode().is_none())
-                    {
+                    if p.rest_value.is_some() && (bundle.header.schema_version < 25 || !p.rest || p.exact_rest_mode().is_none()) {
+                        return Err(MetadataValidationError::Malformed(
+                            "structural rest value role requires schema 25 and an exact rest lane".into(),
+                        ));
+                    }
+                    if (bundle.header.schema_version < 24 && p.rest_mode.is_some()) || (bundle.header.schema_version >= 24 && p.exact_rest_mode().is_none()) {
                         return Err(MetadataValidationError::Malformed(
                             "scoped callable rest mode does not match its schema or rest flag".into(),
                         ));
@@ -2215,6 +2228,13 @@ pub fn validate_metadata_bundle_with_budget(
                             index: i as u32,
                             target: p.ty.0,
                         });
+                    }
+                    if p.rest_value == Some(crate::declaration::RestValueKindRef::Unconstrained)
+                        && !matches!(bundle.scoped_types.get(p.ty.0 as usize).map(|entry| &entry.form), Some(ScopedTypeNode::Free(ty)) if matches!(bundle.types.get(ty.0 as usize).map(|entry| &entry.form), Some(TypeNode::Any)))
+                    {
+                        return Err(MetadataValidationError::Malformed(
+                            "unconstrained rest value role requires canonical Any".into(),
+                        ));
                     }
                 }
                 if call.return_type.0 as usize >= i {

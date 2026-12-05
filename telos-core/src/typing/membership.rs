@@ -98,6 +98,7 @@ pub struct SurfaceArmSpec {
 pub struct SurfaceParamSpec {
     pub label: Option<Box<str>>,
     pub rest: SurfaceRestMode,
+    pub rest_value: Option<telos_type_meta::declaration::RestValueKindRef>,
     pub ty: SurfaceTypeTerm,
 }
 
@@ -4059,6 +4060,7 @@ mod tests {
                 ty: int_t,
                 rest: false,
                 rest_mode: None,
+                rest_value: None,
             }]),
             return_type: int_t,
         }));

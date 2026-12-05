@@ -3732,6 +3732,7 @@ fn lower_scoped_type_form(
                             label: param.label.clone().map(Into::into),
                             ty,
                             rest: if param.rest { RestMode::Positional } else { RestMode::None },
+                            rest_value: param.rest.then_some(telos_type_meta::declaration::RestValueKindRef::Element),
                         });
                         if let Some(label) = &param.label {
                             labeled_phase = true;
@@ -5945,6 +5946,7 @@ pub fn resolve_type_form(
                             } else {
                                 telos_ast::ast::RestMode::None
                             },
+                            rest_value: param.rest.then_some(telos_type_meta::declaration::RestValueKindRef::Element),
                         });
                         if let Some(label) = &param.label {
                             labeled_phase = true;
@@ -6267,6 +6269,20 @@ fn resolve_protocol_type_form(
                         resolved
                     }
                     Some(ParameterAnnotationSyntax::RestLane(lane)) => {
+                        let mode = match lane.mode {
+                            ExpansionMode::Positional => RestMode::Positional,
+                            ExpansionMode::Labeled => RestMode::Labeled,
+                            ExpansionMode::Complete => RestMode::Complete,
+                        };
+                        if mode != param.rest_mode {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::AnnotationUnsupported,
+                                "protocol rest parameter mode and lane annotation mode do not match",
+                                lane.range,
+                            ));
+                            return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                        }
                         let operand = match resolve_type_form(store, declarations, resolver, site, &lane.operand, diagnostics) {
                             TypeFormResolution::Ready(ty) => ty,
                             other => return Err(other),
@@ -6345,6 +6361,15 @@ fn resolve_protocol_type_form(
                 label,
                 ty,
                 rest: param.rest_mode,
+                rest_value: if param.rest_mode == RestMode::None {
+                    None
+                } else {
+                    Some(match &param.annotation {
+                        None => telos_type_meta::declaration::RestValueKindRef::Unconstrained,
+                        Some(ParameterAnnotationSyntax::RestLane(_)) => telos_type_meta::declaration::RestValueKindRef::Lane,
+                        _ => telos_type_meta::declaration::RestValueKindRef::Element,
+                    })
+                },
             })
         };
 
@@ -6501,6 +6526,7 @@ fn resolve_protocol_type_form(
                             label: None,
                             ty: prop_ty,
                             rest: RestMode::None,
+                            rest_value: None,
                         }]),
                         return_type: store.unit(),
                     });

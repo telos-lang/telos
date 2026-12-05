@@ -273,6 +273,7 @@ impl<'a> SemanticMetadataImporter<'a> {
                         label: parameter.label.clone(),
                         ty: self.resolve_type(parameter.ty)?,
                         rest,
+                        rest_value: parameter.rest_value,
                     });
                 }
                 let return_type = self.resolve_type(callable.return_type)?;

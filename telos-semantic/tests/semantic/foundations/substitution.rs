@@ -75,6 +75,7 @@ fn direct_and_nested_and_composite_substitution() {
             label: None,
             ty: t_ty,
             rest: telos_ast::ast::RestMode::None,
+            rest_value: None,
         }]
         .into_boxed_slice(),
         return_type: list_t,
@@ -85,6 +86,7 @@ fn direct_and_nested_and_composite_substitution() {
             label: None,
             ty: int_ty,
             rest: telos_ast::ast::RestMode::None,
+            rest_value: None,
         }]
         .into_boxed_slice(),
         return_type: expected_list_int,

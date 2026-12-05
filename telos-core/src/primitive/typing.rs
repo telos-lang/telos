@@ -2570,6 +2570,7 @@ fn typing_context_callable(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
             ty: *ty,
             rest: false,
             rest_mode: None,
+            rest_value: None,
         })
         .collect::<Vec<_>>()
         .into_boxed_slice();

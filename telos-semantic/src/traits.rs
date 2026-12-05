@@ -1987,6 +1987,7 @@ fn substitute_type_id_self_and_params(store: &mut TypeStore, ty: TypeId, subject
                         label: p.label.clone(),
                         ty: term_to_type_id(store, term),
                         rest: p.rest,
+                        rest_value: p.rest_value,
                     }
                 })
                 .collect();

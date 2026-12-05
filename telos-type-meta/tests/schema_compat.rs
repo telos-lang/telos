@@ -2092,7 +2092,13 @@ fn canonical_callable_rest_mode_schema_23_is_exact_and_legacy_is_not_authority()
         types.push(TypeNodeEntry {
             kind: KindNodeId(0),
             form: TypeNode::Callable(CallableTypeRef {
-                parameters: Box::new([CallableParamRef { label: None, ty: TypeNodeId(0), rest, rest_mode }]),
+                parameters: Box::new([CallableParamRef {
+                    label: None,
+                    ty: TypeNodeId(0),
+                    rest,
+                    rest_mode,
+                    rest_value: None,
+                }]),
                 return_type: TypeNodeId(0),
             }),
             structural_fingerprint: Fingerprint128::ZERO,
