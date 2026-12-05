@@ -1,6 +1,6 @@
 # Atomic implementation tasks
 
-All tasks PLANNED. IDs local to this workspace, not canonical docs/tasks IDs. Each item requires implementation, focused tests and documented status or explicit blocker. For confirmed cross-crate failures, create/link canonical atomic tickets under docs/tasks.
+Task IDs are local to this workspace, not canonical docs/tasks IDs. W11 is in progress as recorded below; all other tasks remain planned. Each item requires implementation, focused tests and documented status or explicit blocker. For confirmed cross-crate failures, create/link canonical atomic tickets under docs/tasks.
 
 | ID | Deliverable | Dependencies / acceptance |
 |---|---|---|
@@ -56,3 +56,9 @@ Do not make all dependencies a waterfall: W10–W13, W18 and safe W21/W24/W26 ca
 | W42 | Create and execute case-level matrix | All; verification/case-matrix.md evidence |
 
 W36 blocks ordinary wrapper release, not direct transforming prototypes. W37/W38 must precede canonical root export switch. W39/W40 are correctness work, not cosmetic refactors.
+
+## Execution update — 2026-12-05
+
+- **W11 — IN PROGRESS / PARTIAL / UNVERIFIED.** A namespace-adjusted copy now exists at `packages/weave-composable-api`. It adds `catching` and `deferring` direct functions over explicit protocol surfaces, publishes both from the package root, and documents their result and delivery behavior with TelosDoc. The detailed execution plan is [WEAV001.C1.P1](../../../implementation/WEAV001-composable-behavior-api/C1-direct-transformations/WEAV001.C1.P1-direct-result-transformations.md).
+- **W02 — targeted re-read completed for this slice.** The accepted proxy, transformation, interception and TelosDoc contracts plus the live Universe APIs were read before authoring the wrappers. This does not complete the package-wide C0 inventory.
+- **W00 / W-C0 — OPEN.** No verification, test, example or benchmark command was run for the copy. The focused source-level behavior and mapped-surface evidence remain to be acquired before W11 can be accepted.

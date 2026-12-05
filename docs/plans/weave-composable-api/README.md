@@ -39,7 +39,7 @@ The direct functional forms are primary, composition is optional, and no mandato
 
 ## Authority
 
-docs/spec is language authority; docs/implementation owns canonical implementation lifecycle. This plan is not a competing specification, nor a claim of implementation. Promote/link it into docs/implementation when implementation is authorized. ATTR001 candidate-specific requirements remain subordinate to accepted owners. Do not invent syntax, language-specific Weave hooks or permissive type erasure to make examples compile. Coordinate with callable-dispatch-reflection, matching-completion, reusable-iterator-construction and universe-collections. Direct library fixes need not wait for unrelated compiler milestones.
+docs/spec is language authority; docs/implementation owns canonical implementation lifecycle. This plan is not a competing specification, nor a claim of implementation. Its first execution slice is tracked by [WEAV001.C1.P1](../../implementation/WEAV001-composable-behavior-api/C1-direct-transformations/WEAV001.C1.P1-direct-result-transformations.md). ATTR001 candidate-specific requirements remain subordinate to accepted owners. Do not invent syntax, language-specific Weave hooks or permissive type erasure to make examples compile. Coordinate with callable-dispatch-reflection, matching-completion, reusable-iterator-construction and universe-collections. Direct library fixes need not wait for unrelated compiler milestones.
 
 Non-goals: rewrite Universe wholesale, add a compiler-recognized AOP framework, silently change dispatch semantics, certify concurrency, or publish new language constructs. Preserve unrelated work.
 
