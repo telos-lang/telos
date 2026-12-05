@@ -98,6 +98,10 @@ the root namespace. The root keeps the semantic result maps
 (`Attempted`, `Measured`, `Deferred`, `Maybe`) because callers use them
 with `ResultSurface`.
 
+Generic support helpers (`Attempt`, `Packs`, `Lru`) likewise live under
+`weave_composable_api.support`; only the semantic reflection viewer remains
+promoted at the root.
+
 ## Remaining package content
 
 The package also includes attributes, interceptors, reflection, dispatch,

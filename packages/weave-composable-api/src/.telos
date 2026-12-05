@@ -29,7 +29,7 @@ expose .transform
 from .errors import WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 from .errors import QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 from .errors import AmbiguousDispatchError, ReplayMismatchError
-from .support import Attempt, Packs, Viewer, Lru
+from .support import Viewer
 from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 from .intercept import CallSelection, Outcome, CallRecord, CallSink, Recorder
 from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
@@ -56,7 +56,7 @@ from .transform import ResultSurface, catching, deferring, measuring, quieting
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 export AmbiguousDispatchError, ReplayMismatchError
-export Attempt, Packs, Viewer, Lru
+export Viewer
 export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 export CallSelection, Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram

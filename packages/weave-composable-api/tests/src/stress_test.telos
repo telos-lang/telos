@@ -5,7 +5,8 @@ from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
-from weave_composable_api import Histogram, Lru, Memoize, Mirror, TimingRecord, Weave
+from weave_composable_api import Histogram, Memoize, Mirror, TimingRecord, Weave
+from weave_composable_api.support import Lru
 from weave_composable_api.fixtures import Accounts, Pure
 from .support import Lcg, Tag, Test
 
