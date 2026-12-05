@@ -805,7 +805,10 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     }
                     let previously_incomplete = incomplete;
                     incomplete = true;
-                    if *unprojectable_owner || method.proxy_stub.is_some() {
+                    let source_rest = method.proxy_stub.as_ref().and_then(|spec| {
+                        Some((spec.exposed_rest_domain.as_ref()?, spec.exposed_arms.as_ref()?))
+                    });
+                    if source_rest.is_none() && (*unprojectable_owner || method.proxy_stub.is_some()) {
                         continue;
                     }
                     let Some(layout) = &method.signature.rest else { continue };
@@ -819,7 +822,18 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     let Ok(fixed) = Selector::method(self.interner.lookup(base), slots) else {
                         continue;
                     };
-                    let Some(arms) = lower_binding(&mut adapter, &binding, None) else { continue };
+                    let arms = if let Some((_, source_arms)) = source_rest {
+                        source_arms.iter().map(|arm| {
+                            Some(SurfaceRouteArm {
+                                signature: adapter.ty(arm.signature)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            })
+                        }).collect::<Option<Vec<_>>>()
+                    } else {
+                        lower_binding(&mut adapter, &binding, None)
+                    };
+                    let Some(arms) = arms.filter(|arms| !arms.is_empty()) else { continue };
                     let mut shared_domain = None;
                     let mut valid = true;
                     for arm in &arms {
@@ -850,6 +864,11 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         shared_domain = Some(domain);
                     }
                     let Some(domain) = shared_domain.filter(|_| valid) else { continue; };
+                    if let Some((declared, _)) = source_rest
+                        && domain != telos_common::selector::SurfaceRestDomain::Declared(declared.clone())
+                    {
+                        continue;
+                    }
                     incomplete = previously_incomplete;
                     rest_entries.push(SurfaceRestEntry {
                         domain,

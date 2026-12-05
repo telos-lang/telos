@@ -1105,6 +1105,61 @@ REP-07.6-B certifies source/target coverage but does not enable symbolic
 execution; REP-07 remains open. No claim of Family value admission,
 generic/linked-package acceptance or Weave package readiness.
 
+### REP-07.6-C continuation: source-owned symbolic stub publication
+
+Generated structural Proxy class publication now distinguishes the canonical
+encoded declared rest-domain identity in `ProxyTypeKey.shape` from the
+physical declaration spelling in the installed `MethodObject`. A new
+`ProxyStubRuntimeSpec.exposed_rest_domain` retains the source declaration
+envelope alongside every original source arm, without target method or
+callable identity. The existing exact dictionary and rest-family index are
+populated using the source-derived `Signature` and `RestLayout`.
+
+The first internal publication slice is ground, ordinary, open positional
+element/unconstrained rest with identical physical capture coordinates across
+all arms. Fixed positional prefixes and trailing fixed labels are supported.
+Restricted effective domains, whole-Pack lane operands, labeled/complete
+source rest, and transforming publication remain gated. Preflight requires
+all symbolic identities and their required exact shadows in the cache key;
+an omitted exact shadow must not be reopened by a broader fallback.
+Unknown symbolic key entries and target-owned handles are rejected.
+
+Runtime behavioral projection imports the generated source arms and
+authenticates their domain against the published physical layout. Nominal
+surface reflection emits one declaration descriptor per source arm, with
+source finality/routability and no target origin; exact resolution uses the
+existing descriptor specialization path. Neither path reconstructs the
+promise from T.
+
+Verification:
+- Initial cargo check passed; the final fresh library test build compiled.
+- Final serial `symbolic_proxy` filter: 2 passed, 0 failed. Covers multiple
+  source arms, source positional layout versus target complete capture,
+  target-independent class cache identity, structural membership,
+  descriptor resolution, missing-domain and missing-exact-shadow rejection,
+  fixed prefix/label coordinates, restricted and lane-contract rejection,
+  transforming publication rejection, and fail-closed activation.
+- Earlier serial `vm::proxy::tests`: 3 passed, 1 failed. Existing
+  `generated_proxy_membership_observes_installed_routes_not_source_identity`
+  failed its external-view membership assertion (NotMember vs Member).
+  No baseline rebuild was performed, so the failure is not attributed to
+  an earlier change or to this tranche. The previous seven typed
+  interception failures remain unresolved; that group was not rerun here.
+- `git diff --check` passed. No persisted schema/ABI change.
+- Logs: `/tmp/telos-rep076c-check.log`,
+  `/tmp/telos-rep076c-publication.log`, `/tmp/telos-rep076c-proxy.log`,
+  `/tmp/telos-rep076c-symbolic.log`.
+
+Public synthesis still rejects nonempty symbolic certificates, and
+`activate_proxy_stub` explicitly rejects a symbolic stub before delivery.
+The class publication product is exercised through internal VM fixtures only.
+REP-07.6-D/E must consume the certificate in source-arm admission, specialize
+against exact raw selectors, update the argument/site/checked route consumers,
+then connect public synthesis and raw-window activation. Verify exact-shadow
+precedence, full tuple admission, unavailable evidence, independent target
+selection, and proceed/result boundaries before removing either gate.
+REP-07 remains open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

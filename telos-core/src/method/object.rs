@@ -457,10 +457,13 @@ pub enum ModuleProjection {
 pub struct ProxyStubRuntimeSpec {
     /// Exposed source surface `S` shared by every stub of the generated type.
     pub source_surface: crate::typing::RuntimeTypeRef,
-    /// Exact exposed structural route contracts owned by S (mapped through
+    /// Exposed structural route contracts owned by S (mapped through
     /// FR for transforming proxies). None denotes the legacy nominal path.
     /// These are descriptive contracts, never executable target handles.
     pub exposed_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
+    /// Declaration envelope of a source-owned symbolic stub. The cache key
+    /// uses this domain, while Signature uses the physical declaration spelling.
+    pub exposed_rest_domain: Option<telos_common::selector::SelectorDomain>,
     /// What the stub does with an incoming send.
     pub delivery: ProxyStubDelivery,
     /// Hidden instance slot holding the wrapped target.

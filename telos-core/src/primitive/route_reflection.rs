@@ -266,6 +266,9 @@ fn selector_value(vm: &mut VM, selector: &Selector) -> PhResult<Value> {
 /// Constructs the declaration route carried by a method handle. Rest
 /// provenance comes from `RestLayout`; selector text is never parsed for `*`.
 fn dispatch_route_for_method(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    if let Some(domain) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_rest_domain.clone()) {
+        return dispatch_route_for_domain(vm, &domain);
+    }
     let signature = vm.heap.method(method).signature.clone();
     let selector_text = vm.resolve_symbol(signature.selector).to_owned();
     let route_owner = routes_declaration("DispatchRoute");
@@ -1676,6 +1679,33 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
 
         let mut rest_vals = Vec::with_capacity(rest_collected.len());
         for (owner, method) in rest_collected {
+            if let Some((domain, arms)) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| {
+                Some((spec.exposed_rest_domain.clone()?, spec.exposed_arms.clone()?))
+            }) {
+                if arms.is_empty() {
+                    return Err(RuntimeError::Internal("generated rest route has no source arms".into()).into());
+                }
+                let route = dispatch_route_for_domain(vm, &domain)?;
+                vm.stack.push(route);
+                let presence = construct_variant(vm, &presence_owner, "Required", Vec::new())?;
+                vm.stack.push(presence);
+                for arm in arms.iter() {
+                    let signature = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
+                        .map_err(|error| RuntimeError::Message(format!("generated rest source signature cannot be reified: {error:?}")))?;
+                    vm.stack.push(signature);
+                    let origin = vm.none_value();
+                    let declaration = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+                    vm.stack.push(declaration);
+                    let rest_val = vm.construct_registered_data_named(
+                        &rest_owner,
+                        [("route", route), ("presence", presence), ("declaration", declaration),
+                         ("routable", Value::bool(arm.routable)), ("isFinal", Value::bool(arm.is_final))],
+                    )?;
+                    vm.stack.push(rest_val);
+                    rest_vals.push(rest_val);
+                }
+                continue;
+            }
             let is_root = roots.contains(&owner);
             vm.ensure_method_semantics(method)?;
             let signature = match reify_method_signature(vm, method) {
