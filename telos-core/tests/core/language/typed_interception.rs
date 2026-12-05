@@ -1176,6 +1176,64 @@ let rejected = if writeRejected { 1 } else { 0 }
     );
 }
 
+/// Generated proxy class identity is a function of the exposed semantic
+/// contract, not the lexical class that happened to create an instance.
+/// Handler state remains per-instance even when the generated class is shared.
+#[test]
+fn proxy_class_identity_ignores_creator_and_handler_instance_state() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  twice(_ n: Int) -> Int { n * 2 }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+class CreatorA {
+  Self.wrap(_ target: Target, via gate: Gate) -> Target::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+class CreatorB {
+  Self.wrap(_ target: Target, via gate: Gate) -> Target::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+let firstGate = Gate()
+let secondGate = Gate()
+let first = CreatorA.wrap(Target(), via: firstGate)
+let second = CreatorB.wrap(Target(), via: secondGate)
+let sameClass = if first.class === second.class { 1 } else { 0 }
+let firstValue = first.twice(3)
+let secondValue = second.twice(4)
+let firstCalls = firstGate.calls
+let secondCalls = secondGate.calls
+"#;
+    assert_eq!(
+        run_project_ints(
+            "proxyclassidentity",
+            source,
+            &["sameClass", "firstValue", "secondValue", "firstCalls", "secondCalls"],
+        ),
+        vec![Some(1), Some(6), Some(8), Some(1), Some(1)],
+        "same S/mode/route shape must reuse one generated class while handler state stays instance-local",
+    );
+}
+
 /// Explicit S still requires the target to satisfy T <: S.
 #[test]
 fn proxy_of_explicit_source_rejects_ineligible_target() {
