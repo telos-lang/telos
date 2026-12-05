@@ -216,6 +216,29 @@ overloaded exact-arm reflection, broader Family authority coverage,
 class/project-only membership origins, structural rest contracts, nominal
 and attenuation route products, and the distinct K04/Family blockers above.
 
+### Canonical top-owner specialization checkpoint
+
+The shared receiver projector now reaches the canonical Universe Any top
+type when an otherwise valid owner path terminates without an explicit
+root edge. Original receiver identity remains the Self binding; arbitrary
+unrelated declarations and malformed superclass templates do not receive
+this fallback.
+
+Verified locally:
+
+- `cargo test -p telos-semantic --lib canonical_any_specialization_preserves_receiver_without_explicit_root_edge -- --nocapture`:
+  1 passed, 0 failed.
+- `RUSTFLAGS='' TELOS_TEST_FULL_TELOSC_PATH=/tmp/telos-rep02-full-universe.telosc cargo test -p telos-core --test core language::k04_specialization_conformance -- --nocapture`:
+  **6 passed, 0 failed** (115.74 seconds including artifact refresh).
+  This supersedes the preceding K04 red gate.
+- `git diff --check`: passed.
+
+Family verification remains a separate gate. Targeted tracing reproduces
+the symbolic restriction failure: inference solves its fixed method
+argument, but specialization publication subsequently records
+Blocked(RecursiveFixpoint) in subtype-obligation discharge and drops the
+checked call specialization. This is not a runtime selector lookup miss.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and

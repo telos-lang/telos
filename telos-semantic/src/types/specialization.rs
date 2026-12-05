@@ -204,6 +204,15 @@ pub fn specialize_receiver_to_owner<C: SpecializationControl>(
         } else if matches!(store.get(receiver), TypeData::ClassObject { .. }) && target_owner == &crate::core_surface::universe_declaration(UniverseKey::Class)
         {
             store.nominal_type(target_owner.clone())
+        } else if target_owner == &crate::core_surface::universe_declaration(UniverseKey::Any)
+            && hierarchy.supertype_template(&current_owner).is_none()
+            && hierarchy.superclass(&current_owner).is_none()
+        {
+            // Any is the canonical top type, even in a semantic authority
+            // whose nominal hierarchy omits implicit root edges. Do not
+            // generalize this rule to arbitrary nominal owners or recover
+            // from an invalid explicit generic superclass template.
+            store.any()
         } else {
             return Err(ReceiverSpecializationFailure::TargetNotReachable);
         };
@@ -224,6 +233,32 @@ mod tests {
     use crate::types::id::KindId;
     use crate::types::parameter::{GenericParameterMode, TypeParameterData, TypeParameterOwner};
     use telos_modules::identity::ModuleId;
+
+    struct TestControl;
+    impl SpecializationControl for TestControl {
+        fn charge_step(&self) -> Result<(), BudgetReport> { Ok(()) }
+        fn is_cancelled(&self) -> bool { false }
+    }
+
+    #[test]
+    fn canonical_any_specialization_preserves_receiver_without_explicit_root_edge() {
+        let mut store = TypeStore::new();
+        let hierarchy = super::super::relation::MapTypeHierarchy::new();
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Receiver".into());
+        let receiver = store.nominal_type(owner.clone());
+        let any = crate::core_surface::universe_declaration(UniverseKey::Any);
+        let result = specialize_receiver_to_owner(&mut store, &hierarchy, receiver, &any, &TestControl)
+            .expect("canonical top owner is reachable even without an explicit root edge");
+        assert_eq!(result.receiver, receiver);
+        assert_eq!(result.receiver_owner, owner);
+        assert_eq!(result.path.last().unwrap().specialized_form, store.any());
+        let unrelated = DeclarationId::new(ModuleId::universe_root(), "Any".into());
+        assert_eq!(
+            specialize_receiver_to_owner(&mut store, &hierarchy, receiver, &unrelated, &TestControl),
+            Err(ReceiverSpecializationFailure::TargetNotReachable),
+            "an unrelated declaration with the same spelling is not the canonical top"
+        );
+    }
 
     #[test]
     fn owner_specialization_preserves_static_value_arguments() {
