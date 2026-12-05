@@ -98,7 +98,31 @@ The remaining blocker is the canonical target application form—eventually
 behavior-preserving proxy creation must first honor caller-selected source
 surface `S`. No `T::Surface` workaround is used here.
 
-The service-stack example now constructs reusable policy values before attaching fresh runtime state. Stateful policy values are already reusable independently of the ordinary-Proxy blocker:
+### Layer order
+
+The compatibility builder applies layers **inside-out**:
+
+```telos
+Weave.of(target)
+  .with(inner)
+  .with(outer)
+  .build
+```
+
+is behaviorally `outer(inner(target))`; the last `.with` runs first on
+entry. The future direct form intentionally uses the inverse listing
+convention:
+
+```telos
+weave(target, outer, inner)
+```
+
+also means `outer(inner(target))`. Layer factories themselves are
+order-neutral values; only application determines nesting. The law suite uses
+memoization and quota to prove this distinction, because an outer cache can
+skip an inner quota on hits while an outer quota charges every caller entry.
+
+Stateful policy values remain reusable independently of the ordinary-Proxy blocker:
 `CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`,
 `MemoPolicy.attach`, `QuotaPolicy.attach`, and `ContractPolicy.attach` create fresh runtime state. Configuration factories keep
 intent visible: `CircuitPolicy.whole` / `perSelector`,

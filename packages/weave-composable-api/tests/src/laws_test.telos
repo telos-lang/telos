@@ -1,7 +1,8 @@
 from universe.collection import MutMap
 from testkit import Suite
+from universe.selector import SelectorPattern
 from universe.time.testing import ManualClock
-from weave_composable_api import Multimethod, Replay, Tape, Weave, recording
+from weave_composable_api import Multimethod, Replay, Tape, Weave, memoizing, quotaLimiting, recording
 from weave_composable_api.intercept import Memoize
 from weave_composable_api.fixtures import Accounts, Circle, Pure, Shape, Square, Text
 from .support import Lcg, Tag, Test
@@ -87,6 +88,32 @@ suite.case("law: entry order is the reverse of exit order and nests properly") |
     Test.expectEqual(trail.join(" "), expected.join(" "), "depth \(depth)")
     depth = depth + 1
   }
+}
+
+suite.case("law: compatibility with applies layers inside-out") || {
+  let pattern = SelectorPattern.from(#square(_))
+
+  // First added = inner. Memoization added second is outermost, so its hit
+  // returns before the inner quota sees the second call.
+  let cacheOuterTarget = Pure()
+  let cacheOuter = Weave.of(cacheOuterTarget)
+    .with(quotaLimiting(calls: 1))
+    .with(memoizing(capacity: 4, matching: pattern))
+    .build
+  Test.expectEqual(cacheOuter.square(3), 9, "cache-outer first call")
+  Test.expectEqual(cacheOuter.square(3), 9, "cache hit skips inner quota")
+  Test.expectEqual(cacheOuterTarget.evaluations, 1, "cache-outer target ran once")
+
+  // Quota added second is outermost, so every caller entry is charged before
+  // the inner cache can answer.
+  let quotaOuterTarget = Pure()
+  let quotaOuter = Weave.of(quotaOuterTarget)
+    .with(memoizing(capacity: 4, matching: pattern))
+    .with(quotaLimiting(calls: 1))
+    .build
+  Test.expectEqual(quotaOuter.square(3), 9, "quota-outer first call")
+  Test.expectRaises("outer quota charges cache hits", || { quotaOuter.square(3) })
+  Test.expectEqual(quotaOuterTarget.evaluations, 1, "inner cache retained the first answer")
 }
 
 suite.case("law: memoization is transparent for pure functions and evaluates once per distinct key") || {
