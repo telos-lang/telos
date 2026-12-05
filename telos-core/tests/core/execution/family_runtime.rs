@@ -2241,3 +2241,103 @@ fn source_free_partial_symbolic_family_acquisition_preserves_confined_prefix() {
         .map(|(_, record)| record.object).expect("entry module");
     assert_partial_symbolic_family(&mut vm, module);
 }
+
+const WHOLE_PACK_FAMILY_RESTRICTION_SOURCE: &str = r#"
+from universe.callable.dispatch import Protocol
+from universe.callable.family import Family
+protocol Broad {
+    collect(***items: Any) -> Int
+}
+protocol Finite {
+    collect(***items: ***Pack<Int, String>) -> Int
+}
+protocol Positional {
+    collect(*items: *Pack<*: Int>) -> Int
+}
+protocol Exact {
+    collect(_ first: Int, _ second: String) -> Int
+}
+class Narrowing {
+    Self.restrict<P, Q>(_ family: Family<P>) -> Family<Q::Closed>
+        where P |= Protocol, Q |= Protocol, P <: Q::Requirements::Open
+    { family.restrict<Q>() }
+}
+class Collector {
+    collect(***items: Any) -> Int { 42 }
+}
+let collector = Collector()
+let broad: Family<Broad> = &collector.collect(...)
+let finite = broad.restrict<Finite>()
+let genericFinite = Narrowing.restrict<Broad, Finite>(broad)
+let positional = broad.restrict<Positional>()
+let genericPositional = Narrowing.restrict<Broad, Positional>(broad)
+let exact = finite.restrict<Exact>()
+let finiteResult: Int = finite(1, "ok")
+let genericResult: Int = genericFinite(1, "ok")
+let empty: Int = positional()
+let many: Int = genericPositional(1, 2, 3)
+let exactResult: Int = exact(1, "ok")
+"#;
+
+fn assert_whole_pack_restriction(vm: &mut telos_core::vm::VM, module: telos_core::heap::ObjRef) {
+    for name in ["finiteResult", "genericResult", "empty", "many", "exactResult"] {
+        assert_eq!(module_binding(vm, module, name), Value::int(42), "{name}");
+    }
+    let broad = module_binding(vm, module, "broad");
+    let zero = vm.get_or_intern("call()");
+    let one = vm.get_or_intern("call(_)");
+    let three = vm.get_or_intern("call(_,_,_)");
+    let label = vm.get_or_intern("call(_,_,extra)");
+    for name in ["finite", "genericFinite", "exact"] {
+        let family = module_binding(vm, module, name);
+        assert!(vm.send_dynamic(family, zero, &[]).is_err(), "{name} empty");
+        assert!(vm.send_dynamic(family, one, &[Value::int(1)]).is_err(), "{name} short");
+        assert!(vm.send_dynamic(family, three, &[Value::int(1); 3]).is_err(), "{name} long");
+        assert!(vm.send_dynamic(family, label, &[Value::int(1); 3]).is_err(), "{name} labeled");
+    }
+    for name in ["positional", "genericPositional"] {
+        let family = module_binding(vm, module, name);
+        assert_eq!(vm.send_dynamic(family, three, &[Value::int(1); 3]).unwrap(), Value::int(42));
+        assert!(vm.send_dynamic(family, label, &[Value::int(1); 3]).is_err(), "{name} labeled");
+    }
+    assert_eq!(vm.send_dynamic(broad, label, &[Value::int(1); 3]).unwrap(), Value::int(42));
+}
+
+#[test]
+fn whole_pack_family_restriction_confines_effective_shapes() {
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(scratch.path(), "wholepackrestriction", &[], &[(".telos", "expose .main\n"), ("main.telos", WHOLE_PACK_FAMILY_RESTRICTION_SOURCE)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("whole-Pack Family restriction compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("whole-Pack Family restriction executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_whole_pack_restriction(&mut vm, module);
+}
+
+#[test]
+fn source_free_whole_pack_family_restriction_confines_effective_shapes() {
+    use crate::modules_package_chain_support::{full_universe, package, remove_package_source, with_edited_executable};
+    use telos_compiler_artifact::limits::ValidationLimits;
+    use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "wholepackrestrictionartifact", &[], &[(".telos", "expose .main\n"), ("main.telos", WHOLE_PACK_FAMILY_RESTRICTION_SOURCE)]);
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build whole-Pack Family package");
+    remove_package_source(&project);
+    let corrupted = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let domain = image.semantic_pools.iter_mut().flat_map(|pool| &mut pool.family_restriction_specs)
+            .flat_map(|spec| &mut spec.domains)
+            .find(|domain| domain.fixed == "collect(_,_)" && !domain.positional_rest && !domain.labeled_rest)
+            .expect("finite Pack scope");
+        domain.positional_rest = true;
+    });
+    let rejection = load_package_telosc_from_bytes(&corrupted, &universe, &[], &limits).err().expect("widened finite Pack scope must be rejected");
+    assert!(format!("{rejection:?}").contains("portable Family restriction scope disagrees"), "{rejection:?}");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("admit source-free whole-Pack Family package");
+    let mut vm = universe.new_vm().expect("fresh VM");
+    loaded.install_into(&mut vm).expect("execute whole-Pack Family without source");
+    let module = vm.module_registry.iter().find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
+        .map(|(_, record)| record.object).expect("entry module");
+    assert_whole_pack_restriction(&mut vm, module);
+}

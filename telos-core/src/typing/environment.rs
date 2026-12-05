@@ -835,14 +835,52 @@ pub(crate) fn runtime_surface_callable_parts(
     }
 }
 
+/// Runtime concrete Pack shape, without treating unknown/optional or
+/// correlated products as unconstrained captures.
+fn runtime_rest_capture_shape(
+    ty: RuntimeTypeRef,
+    context: &crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<telos_common::selector::RestCaptureShape> {
+    use crate::typing::overlay::{RuntimeOverlayTypeNode as O, RuntimePackRemainder as R};
+    use telos_common::selector::RestCaptureShape;
+    use telos_type_meta::type_node::{AnonymousTupleRemainderRef as A, StructuralMemberPresenceRef, TypeNode};
+    match ty {
+        RuntimeTypeRef::Base { pool, node } => {
+            let loaded = registry.get_pool(pool)?;
+            let TypeNode::Pack(pack) = &loaded.bundle.types.get(node.0 as usize)?.form else { return None; };
+            if pack.elements.iter().any(|e| e.presence != StructuralMemberPresenceRef::Required) { return None; }
+            Some(RestCaptureShape {
+                positional_count: pack.elements.iter().filter(|e| e.label.is_none()).count(),
+                labels: pack.elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
+                positional_open: pack.positional_remainder != A::None,
+                labeled_open: pack.labeled_remainder != A::None,
+            })
+        }
+        RuntimeTypeRef::Overlay(id) => {
+            let (elements, positional_open, labeled_open) = match context.overlay.type_node(id)? {
+                O::Pack(elements) => (elements, false, false),
+                O::OpenPack { elements, positional_remainder, labeled_remainder } =>
+                    (elements, *positional_remainder != R::None, *labeled_remainder != R::None),
+                _ => return None,
+            };
+            Some(RestCaptureShape {
+                positional_count: elements.iter().filter(|e| e.label.is_none()).count(),
+                labels: elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
+                positional_open, labeled_open,
+            })
+        }
+    }
+}
+
 /// Runtime mirror of confined_selector_scope for a grounded generic Q.
-/// No legacy pattern or whole-lane approximation can establish authority.
+/// No legacy pattern or unresolved whole-lane approximation establishes authority.
 pub(crate) fn confined_runtime_protocol_scope(
     subject: RuntimeTypeRef,
     context: &crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,
 ) -> Option<telos_common::selector::SelectorScope> {
-    use telos_common::selector::{RestParameterShape as S, Selector, SelectorDomain, SelectorScope, SurfaceRestDomain};
+    use telos_common::selector::{RestCaptureShape, RestParameterShape as S, Selector, SelectorDomain, SelectorScope, SurfaceRestDomain};
     use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
     let row = runtime_surface_row(subject, context, registry)?;
     if row.is_recursive {
@@ -884,17 +922,32 @@ pub(crate) fn confined_runtime_protocol_scope(
             if !domain.matches_parameter_layout(parameters.iter().map(|p| {
                 let shape = match (p.exact_rest_mode(), p.rest_value) {
                     (Some(M::None), None) => Some(S::Fixed),
-                    (Some(M::Positional), Some(R::Element | R::Unconstrained)) => Some(S::Positional),
-                    (Some(M::Labeled), Some(R::Element | R::Unconstrained)) => Some(S::Labeled),
-                    (Some(M::Complete), Some(R::Element | R::Unconstrained)) => Some(S::Complete),
+                    (Some(M::Positional), Some(_)) => Some(S::Positional),
+                    (Some(M::Labeled), Some(_)) => Some(S::Labeled),
+                    (Some(M::Complete), Some(_)) => Some(S::Complete),
                     _ => None,
                 };
                 (p.label.as_deref(), shape)
             })) {
                 return None;
             }
+            let mut captures = Vec::new();
+            for p in parameters.iter() {
+                let (mode, pos, lab) = match p.exact_rest_mode()? {
+                    M::None => continue,
+                    M::Positional => (S::Positional, true, false),
+                    M::Labeled => (S::Labeled, false, true),
+                    M::Complete => (S::Complete, true, true),
+                    M::Anonymous | M::Named => return None,
+                };
+                let shape = match p.rest_value? {
+                    R::Element | R::Unconstrained => RestCaptureShape { positional_open: pos, labeled_open: lab, ..Default::default() },
+                    R::Lane => runtime_rest_capture_shape(p.ty, context, registry)?,
+                };
+                captures.push((mode, shape));
+            }
+            domains.push(domain.effective_capture_domain(captures)?);
         }
-        domains.push(domain.clone());
     }
     Some(SelectorScope::new(domains))
 }

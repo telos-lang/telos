@@ -221,6 +221,49 @@ pub fn declared_rest_domain(fixed: Selector, parameters: &[super::store::Callabl
     SurfaceRestDomain::declared(domain).ok()
 }
 
+/// Derive the exact shape envelope of one concrete declared rest arm.
+/// Abstract Pack products cannot be approximated by open lanes.
+pub fn effective_declared_rest_arm_domain(
+    store: &super::store::TypeStore,
+    original: &SurfaceRestDomain,
+    arm: SurfaceRouteArm,
+) -> Option<telos_common::selector::SelectorDomain> {
+    use super::store::{AnonymousTupleRemainder as Rem, TypeData};
+    use telos_ast::ast::RestMode as M;
+    use telos_common::selector::{RestCaptureShape, RestParameterShape as S};
+    use telos_type_meta::declaration::RestValueKindRef as R;
+    let SurfaceRestDomain::Declared(domain) = original else { return None; };
+    let TypeData::Callable(callable) = store.try_get(arm.signature)? else { return None; };
+    if !arm.routable || declared_rest_domain(domain.fixed().clone(), &callable.parameters).as_ref() != Some(original) {
+        return None;
+    }
+    let mut captures = Vec::new();
+    for p in callable.parameters.iter() {
+        if !store.is_proper_type(p.ty) { return None; }
+        let (mode, pos, lab) = match p.rest {
+            M::None => continue,
+            M::Positional => (S::Positional, true, false),
+            M::Labeled => (S::Labeled, false, true),
+            M::Complete => (S::Complete, true, true),
+        };
+        let shape = match p.rest_value? {
+            R::Unconstrained if p.ty != store.any() => return None,
+            R::Element | R::Unconstrained => RestCaptureShape { positional_open: pos, labeled_open: lab, ..Default::default() },
+            R::Lane => {
+                let TypeData::Pack(pack) = store.try_get(p.ty)? else { return None; };
+                RestCaptureShape {
+                    positional_count: pack.elements.iter().filter(|e| e.label.is_none()).count(),
+                    labels: pack.elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
+                    positional_open: pack.positional_remainder != Rem::None,
+                    labeled_open: pack.labeled_remainder != Rem::None,
+                }
+            }
+        };
+        captures.push((mode, shape));
+    }
+    domain.effective_capture_domain(captures)
+}
+
 /// Result of confining a declaration-owned rest contract to one exact shape.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RestSpecializationError {
@@ -699,13 +742,11 @@ impl SurfaceRowData {
     }
 
     /// A closed scope is shape authority only. Every retained declaration
-    /// must have an authenticated callable layout. Whole-lane Pack contracts
-    /// can describe a strictly smaller shape set than the envelope; defer
-    /// those until effective-shape confinement is implemented.
+    /// must have an authenticated callable layout. Concrete whole-lane Pack
+    /// contracts contribute their effective shape, not the rest envelope.
     pub fn confined_selector_scope(&self, store: &super::store::TypeStore) -> Option<telos_common::selector::SelectorScope> {
         use super::store::TypeData;
         use telos_common::selector::{SelectorDomain, SelectorScope};
-        use telos_type_meta::declaration::RestValueKindRef as R;
         if !matches!(self.tail, SurfaceRowTail::Closed | SurfaceRowTail::Open) {
             return None;
         }
@@ -721,18 +762,10 @@ impl SurfaceRowData {
             domains.push(SelectorDomain::exact(entry.selector.clone()));
         }
         for entry in confined.rest_entries.iter() {
-            let SurfaceRestDomain::Declared(domain) = &entry.domain else { return None };
-            if entry.arms.is_empty()
-                || !entry.arms.iter().all(|arm| {
-                    arm.routable
-                        && matches!(store.try_get(arm.signature), Some(TypeData::Callable(callable))
-                    if declared_rest_domain(domain.fixed().clone(), &callable.parameters).as_ref() == Some(&entry.domain)
-                    && callable.parameters.iter().all(|p| p.rest_value != Some(R::Lane)))
-                })
-            {
-                return None;
+            if entry.arms.is_empty() { return None; }
+            for arm in entry.arms.iter() {
+                domains.push(effective_declared_rest_arm_domain(store, &entry.domain, *arm)?);
             }
-            domains.push(domain.clone());
         }
         Some(SelectorScope::new(domains))
     }

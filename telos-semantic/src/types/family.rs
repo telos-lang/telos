@@ -189,7 +189,7 @@ pub type ExactFamilyRestriction = FamilyRestrictionEvidence;
 /// result (or a checked symbolic instantiation), rather than reconstructing
 /// it from the receiver in the compiler or VM.
 ///
-/// Retain the declaration envelope, not merely its minimum selector.
+/// Retain each authenticated effective shape, not merely its declaration envelope.
 /// Unsupported effective-shape restrictions remain blocked.
 pub fn certify_exact_family_restriction(
     store: &mut super::store::TypeStore,
@@ -227,26 +227,23 @@ pub fn certify_exact_family_restriction(
     if !proof.is_proven() {
         return Err(proof);
     }
-    let retained_routes = confined
-        .entries
-        .iter()
-        .map(|entry| RetainedFamilyRouteProof {
-            domain: SelectorDomain::exact(entry.selector.clone()),
-            source_fragment,
-            promised_arms: entry.arms.clone(),
-        })
-        .chain(confined.rest_entries.iter().filter_map(|entry| {
-            let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
-                return None;
-            };
-            Some(RetainedFamilyRouteProof {
-                domain: domain.clone(),
-                source_fragment,
-                promised_arms: entry.arms.clone(),
-            })
-        }))
-        .collect::<Vec<_>>()
-        .into_boxed_slice();
+    let mut retained_routes = confined.entries.iter().map(|entry| RetainedFamilyRouteProof {
+        domain: SelectorDomain::exact(entry.selector.clone()), source_fragment, promised_arms: entry.arms.clone(),
+    }).collect::<Vec<_>>();
+    for entry in confined.rest_entries.iter() {
+        for arm in entry.arms.iter() {
+            let domain = super::row::effective_declared_rest_arm_domain(store, &entry.domain, *arm)
+                .ok_or_else(|| RelationOutcome::Blocked(BlockReason::OpaqueNative("Family restriction arm has no authenticated effective shape".into())))?;
+            if let Some(existing) = retained_routes.iter_mut().find(|proof| proof.domain == domain) {
+                let mut arms = existing.promised_arms.to_vec();
+                arms.push(*arm);
+                existing.promised_arms = arms.into_boxed_slice();
+            } else {
+                retained_routes.push(RetainedFamilyRouteProof { domain, source_fragment, promised_arms: Box::new([*arm]) });
+            }
+        }
+    }
+    let retained_routes = retained_routes.into_boxed_slice();
     let effective_fragment = store.surface(confined);
     let promised_fragment = store.surface(row.with_tail(SurfaceRowTail::Closed));
     Ok(FamilyRestrictionEvidence {

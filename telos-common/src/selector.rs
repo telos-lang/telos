@@ -338,6 +338,65 @@ impl SelectorDomain {
     }
 }
 
+/// The shape portion of a concrete capture contract. Values and their
+/// correlations remain the responsibility of the caller's type relation.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RestCaptureShape {
+    pub positional_count: usize,
+    pub labels: Vec<String>,
+    pub positional_open: bool,
+    pub labeled_open: bool,
+}
+
+impl SelectorDomain {
+    /// Reconstruct the effective operation domain from the independently
+    /// authenticated capture contracts, rather than opening lanes merely
+    /// because the declaration uses rest syntax.
+    pub fn effective_capture_domain(
+        &self,
+        captures: impl IntoIterator<Item = (RestParameterShape, RestCaptureShape)>,
+    ) -> Option<Self> {
+        use RestParameterShape as M;
+        let mut pos = None;
+        let mut lab = None;
+        for (mode, shape) in captures {
+            match mode {
+                M::Positional if pos.is_none() && shape.labels.is_empty() && !shape.labeled_open => {
+                    pos = Some((shape.positional_count, shape.positional_open));
+                }
+                M::Labeled if lab.is_none() && shape.positional_count == 0 && !shape.positional_open => {
+                    lab = Some((shape.labels, shape.labeled_open));
+                }
+                M::Complete if pos.is_none() && lab.is_none() => {
+                    pos = Some((shape.positional_count, shape.positional_open));
+                    lab = Some((shape.labels, shape.labeled_open));
+                }
+                _ => return None,
+            }
+        }
+        if pos.is_some() != self.positional_rest || lab.is_some() != self.labeled_rest {
+            return None;
+        }
+        let (extra, positional_open) = pos.unwrap_or_default();
+        let (labels, labeled_open) = lab.unwrap_or_default();
+        if self.fixed.slots.len().checked_add(extra)?.checked_add(labels.len())? > u8::MAX as usize {
+            return None;
+        }
+        let fixed_pos = self.fixed.slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+        let mut slots = vec![SelectorSlot::Positional; fixed_pos + extra];
+        slots.extend_from_slice(&self.fixed.slots[fixed_pos..]);
+        for label in labels {
+            let slot = SelectorSlot::Label(label);
+            if slots.contains(&slot) { return None; }
+            slots.push(slot);
+        }
+        let fixed = Selector::new(self.fixed.base.clone(), self.fixed.kind, slots.into_boxed_slice()).ok()?;
+        let full = fixed.slots.len() == u8::MAX as usize;
+        let result = Self::try_with_rest(fixed, positional_open && !full, labeled_open && !full).ok()?;
+        self.covers(&result).then_some(result)
+    }
+}
+
 /// Structural rest authority. A legacy acquisition pattern is not an
 /// authored declaration domain and must never be promoted to one by inference.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

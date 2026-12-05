@@ -246,5 +246,23 @@ fn declared_rest_family_restriction_retains_only_authenticated_domains() {
     let finite_pack = store.pack(Box::new([crate::types::store::PackTypeElement::unlabeled(unit)])).unwrap();
     let lane = make(&mut store, RestMode::Complete, Role::Lane, finite_pack);
     let lane_row = SurfaceRowData::new(vec![], vec![lane], SurfaceRowTail::Closed).unwrap();
-    assert!(lane_row.confined_selector_scope(&store).is_none());
+    let scope = lane_row.confined_selector_scope(&store).expect("finite whole-Pack scope");
+    assert_eq!(scope.single_exact(), Some(&Selector::try_decode_exact("collect(_)").unwrap()));
+    let lane_target = store.surface(lane_row);
+    let proof = certify_exact_family_restriction(&mut store, &hierarchy, family, lane_target, &mut budget, &cancel).unwrap();
+    assert_eq!(proof.scope(), &scope);
+    assert_eq!(proof.retained_routes()[0].domain(), &scope.domains()[0]);
+    let restricted_lane = applied(&mut store, form, &[proof.effective_fragment()]);
+    assert!(certify_exact_family_restriction(&mut store, &hierarchy, restricted_lane, source, &mut budget, &cancel).is_err());
+    let pack = store.open_pack(
+        Box::new([crate::types::store::PackTypeElement::unlabeled(unit), crate::types::store::PackTypeElement { label: Some("mode".into()), ty: unit }]),
+        crate::types::store::AnonymousTupleRemainder::Typed(any),
+        crate::types::store::AnonymousTupleRemainder::None,
+    ).unwrap();
+    let lane = make(&mut store, RestMode::Complete, Role::Lane, pack);
+    let row = SurfaceRowData::new(vec![], vec![lane], SurfaceRowTail::Closed).unwrap();
+    let scope = row.confined_selector_scope(&store).expect("mandatory mixed prefix and open positional lane");
+    assert!(scope.contains(&Selector::try_decode_exact("collect(_,_,mode)").unwrap()));
+    assert!(!scope.contains(&Selector::try_decode_exact("collect(mode)").unwrap()));
+    assert!(!scope.contains(&Selector::try_decode_exact("collect(_,mode,extra)").unwrap()));
 }

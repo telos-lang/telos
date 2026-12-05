@@ -843,8 +843,8 @@ fixture widens the portable acquisition pattern without changing the
 declaration inventory and confirms checked-site admission rejects the
 mutation. Both final runtime fixtures passed (2/2) after the repair,
 including source-free installation and execution in a fresh VM. The
-broader 29-test semantic surface suite was launched against the rebuilt
-semantic integration binary; its complete result is not yet recorded.
+broader 29-test semantic surface suite passed (29/29) against the rebuilt
+semantic integration binary.
 
 Remaining: cross-package partial rest capture authentication, whole-Pack
 effective-shape confinement for Family restriction
@@ -853,13 +853,55 @@ suffix/intersection products, abstract correlated value products, generic
 artifact recipe authentication, runtime descriptor parity and source-owned
 executable interception stubs.
 
+### REP-07.5-G continuation: whole-Pack effective-shape confinement
+
+Ground restriction certification and generic runtime specialization now
+derive each required rest arm's effective selector domain from its concrete
+capture product, using shared `RestCaptureShape` /
+`SelectorDomain::effective_capture_domain` shape algebra. Mandatory Pack
+elements extend the fixed positional count and ordered label prefix;
+anonymous remainder presence, not syntactic capture mode, determines
+which lanes remain open. Finite Packs produce exact domains. The
+declaration layout is authenticated first and the resulting domain must
+remain within the declaration envelope. Invalid opposite-lane shapes,
+duplicate added labels, over-limit selectors, unsupported legacy roles,
+and unresolved products fail closed. Runtime projection supports admitted
+base Pack metadata and instantiated closed/open Pack overlay nodes.
+
+The semantic retained-route proof records effective domains and their
+original promised arms. Scope transport still uses the existing portable
+selector-domain flags; no wire schema or bytecode instruction changes.
+The original callable contracts remain in the result fragment and
+coverage must still be proven contravariantly/covariantly. Runtime scope
+containment remains shape confinement, not a replacement for value-type
+admission at the selected operation.
+
+The extended Family variance/certification test passed (7/7), proving
+finite whole-Pack singleton scope, non-expansion, and mixed mandatory
+prefix with an open positional remainder. All 14 Surface Pick and all 31
+type-relation unit tests passed on the rebuilt library. Source-backed
+and source-free integration fixtures cover ground and generic finite and
+open Pack restrictions, repeated exact narrowing, excluded shape
+rejection, original authority retention, and a hostile finite-scope
+widening. Both final integration tests passed (2/2), including source-free
+installation and execution, and the hostile portable finite-domain widening
+was rejected. Core test compilation succeeded after explicitly rejecting
+legacy anonymous/named rest modes. All 52 focused semantic unit tests
+passed; the previous checkpoint's 29 surface tests also passed.
+
+Remaining work: cross-package partial capture authentication, general
+suffix intersections, abstract correlated argument products, generic
+artifact recipe authentication, runtime descriptor parity, and REP-07.6
+source-owned executable rest stubs. Whole-Pack shape confinement does not
+by itself establish dynamic value-contract admission against a narrowed
+source protocol.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:
 
-1. REP-07.5: finish abstract/correlated cross-layout coverage, whole-Pack
-   effective-shape Family restriction, and remaining unrepresentable
-   symbolic Pick intersections. Preserve declaration-owned
+1. REP-07.5: finish abstract/correlated cross-layout coverage and remaining
+   unrepresentable symbolic Pick intersections. Preserve declaration-owned
    independent positional/labeled domains, exact/rest precedence, and
    optional/unknown exclusions. Extend the verified source-free typed-rest
    path to generic and cross-package inherited routes, and finish runtime

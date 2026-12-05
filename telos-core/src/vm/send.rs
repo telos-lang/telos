@@ -2827,7 +2827,7 @@ impl VM {
         )
         .ok_or_else(|| {
             RuntimeError::NotAllowed(
-                "Family restriction protocol requires whole-lane, recursive, legacy-rest, or optional-overlap coverage not representable by certified runtime scope evidence"
+                "Family restriction protocol requires unresolved whole-lane, recursive, legacy-rest, or optional-overlap coverage not representable by certified runtime scope evidence"
                     .into(),
             )
             .into()
