@@ -1,14 +1,18 @@
 # Authority under the hood
 
-**Guide 13.7 · compiler evidence, generated objects and activation**
+**Guide 13.7 · how the compiler and runtime preserve the authority model**
 
-The source model is deliberately simple: acquire authority where it is permitted, pass the resulting value, and activate only what that value carries.
+The source-level rules from this chapter depend on one implementation principle:
 
-Under the hood, Telos preserves that model by making authority provenance part of capability identity rather than rediscovering permission from names at the point of use.
+> **Authority is established at acquisition/creation time and carried by the resulting identity-bearing capability. The runtime does not reconstruct authority later from selector names, descriptors or the target's full surface.**
 
-## 1. Live operation acquisition
+That principle appears in several different pipelines.
 
-Consider:
+---
+
+# 1. Live `Family` acquisition
+
+For:
 
 ```telos
 class Vault {
@@ -21,187 +25,416 @@ class Vault {
 }
 ```
 
-The acquisition path is conceptually:
+the conceptual acquisition pipeline is:
 
 ```text
-&self.secret
-     |
-     v
-resolve selector and route
-     |
-     v
-check access from the acquisition viewer
-     |
-     v
-construct Family with
-  - hidden receiver
-  - selector-domain specification
-  - immutable authority provenance
-     |
-     v
-return / store / pass Family
+source: &self.secret
+        │
+        ▼
+resolve selector / route domain
+        │
+        ▼
+check current viewer may acquire it
+        │
+        ▼
+construct identity-bearing Family
+        │
+        ├── hidden receiver
+        ├── selector-domain specification
+        └── immutable acquisition provenance
 ```
 
-Later activation uses authority already carried by the `Family`. It does not require the recipient to have private access to `Vault#secret`.
+After that object escapes, activation does not ask whether the new caller can see `Vault#secret`.
 
-Live `Family` activation is still a fresh live send. The runtime regression suite demonstrates this by replacing a private implementation after acquisition and observing the replacement through the existing family.
+The holder exercises the already acquired capability.
 
-## 2. Attenuation creation evidence
+For a live `Family`, activation still performs live dispatch:
 
-Given:
+```text
+Family activation
+      │
+      ▼
+fresh ordinary send in current world
+      │
+      ▼
+current effective implementation
+```
+
+This is why operation authority and exact implementation authority must be distinct.
+
+---
+
+# 2. `Family.restrict` proves non-expansion
+
+Restriction starts with an existing capability:
+
+```telos
+let broad = &channel.transfer(...)
+let narrow = broad.restrict<IntegerTransfer>()
+```
+
+The important implementation rule is not just "create another Family."
+
+It is:
+
+```text
+requested restricted fragment
+         │
+         ▼
+compiler-certified coverage/non-expansion evidence
+         │
+         ▼
+runtime authenticates requested fragment
+against retained acquisition inventory
+         │
+         ▼
+new smaller Family
+```
+
+The runtime does not go back to the hidden receiver and reacquire a fresh family as if the restriction call had the original creator's authority.
+
+That would allow a restriction API to become an authority expansion API.
+
+---
+
+# 3. Attenuation creation is compiler-certified
+
+For:
 
 ```telos
 Capability.attenuate<Reader, File>(file)
 ```
 
-the semantic/compiler path proves that `File::Surface` covers `Reader::Requirements::Open` and projects the admitted required selector scope.
-
-The compiler-side creation record is `ProxyCreationSpec`. For attenuation, the important data is the certified selector projection; there is no interception handler.
+the compiler establishes:
 
 ```text
-source call
-  Capability.attenuate<Reader, File>(file)
-                |
-                v
-semantic coverage proof
-                |
-                v
-project required routable selectors
-                |
-                v
+File::Surface <: Reader::Requirements::Open
+```
+
+under the creator's viewer.
+
+It then projects the required routable, non-reserved capability entries into creation evidence.
+
+In the compiler/runtime boundary this is represented through `ProxyCreationSpec`.
+
+Conceptually:
+
+```text
+chosen protocol S
+      │
+      ├── prove target coverage
+      ├── determine required generated routes
+      └── retain creation authority provenance
+      │
+      ▼
 ProxyCreationSpec
-  selectors = [...]
+  selectors = certified capability scope
   handler   = none
   transform = none
+      │
+      ▼
+native attenuation creation
 ```
 
-The native boundary fails closed when that creation evidence is absent. It does not accept a `Dynamic` target and "figure it out later."
+The native boundary fails closed without the certified source-site evidence.
 
-## 3. Generated capability representation
+A `Dynamic` target is not accepted as a substitute for the static proof.
 
-Attenuation reuses generated-proxy machinery, but chooses an attenuating mode.
+---
+
+# 4. Generated receiver representation
+
+Attenuated capabilities and intercepting proxies reuse generated proxy machinery.
+
+The generated instance contains hidden state, but the state differs by mode.
+
+## Attenuated capability
 
 ```text
-Generated capability instance
-+----------------------------------+
-| TARGET_SLOT -> hidden target     |
-|                                  |
-| read() -> ProxyStub / Forward    |
-| ...                              |
-|                                  |
-| no interceptor slot              |
-+----------------------------------+
+generated instance
+┌───────────────────────────────┐
+│ target slot                   │────► hidden target
+│                               │
+│ generated forwarding stubs    │
+└───────────────────────────────┘
 ```
 
-An intercepting proxy has both a target and an interceptor. An attenuated capability has the hidden target only.
+## Intercepting proxy
 
 ```text
-Proxy
-  ProxyStub -> Intercept -> handler -> proceed
-
-Capability attenuation
-  ProxyStub -> Forward -> hidden target
+generated instance
+┌───────────────────────────────┐
+│ target slot                   │────► hidden target
+│ interceptor slot              │────► handler
+│                               │
+│ generated intercepting stubs  │
+└───────────────────────────────┘
 ```
 
-This shared machinery is an implementation detail; the semantics remain different. Proxy mediation answers "how should this admitted operation be handled?" Attenuation answers "which operations does this holder receive at all?"
+At the VM level, both use `MethodKind::ProxyStub`. The runtime stub metadata determines whether delivery is direct forwarding or interception.
 
-## 4. Capability activation remains live
+This is a shared implementation substrate, not a claim that attenuation and interception have the same semantics.
 
-For an admitted call:
+---
+
+# 5. Stub activation
+
+For attenuation:
 
 ```text
-reader.read()
-     |
-     v
-method lookup on generated capability
-     |
-     v
-forwarding ProxyStub
-     |
-     v
+caller
+  │
+  │ reader.read()
+  ▼
+method lookup on generated class
+  │
+  ▼
+ProxyStubDelivery::Forward
+  │
+  ▼
 load hidden target
-     |
-     v
-fresh ordinary target send
+  │
+  ▼
+fresh ordinary target dispatch
 ```
 
-"Fresh ordinary send" matters. Attenuation normally carries operation authority, not one frozen target implementation. Current dispatch rules, overrides and world publication still govern the target send within the retained authority.
-
-To freeze implementation discovery, acquire snapshot or exact implementation authority explicitly.
-
-## 5. Omitted operations fail before the target
+For interception:
 
 ```text
-dynamicCapability.write(99)
-          |
-          v
+caller
+  │
+  ▼
+generated ProxyStub
+  │
+  ▼
+select source Site / Arm
+  │
+  ▼
+proven handler dispatch
+  │
+  ▼
+Invocation<S,Site,Arm>
+  │
+  ├── handler returns result directly
+  ├── proceed()
+  └── forward(to: other)
+```
+
+The generated stub is therefore the runtime authority entry point.
+
+Only operations with stubs enter either pipeline.
+
+---
+
+# 6. Missing selectors fail on the generated object
+
+Suppose an attenuated capability does not contain `write(_)`.
+
+```text
+cap.write(99)
+    │
+    ▼
 lookup on generated capability
-          |
-          v
+    │
+    ▼
 no stub
-          |
-          v
-terminal miss
+    │
+    ▼
+terminal miss on capability
 ```
 
-The hidden target is not consulted. There is no target fallback.
-
-That one property turns a generated wrapper from "a nicer static API" into a runtime confinement mechanism.
-
-## 6. Reflection is descriptive unless acquisition succeeds
-
-Telos separates method-table metadata from executable method capabilities.
-
-`Behavior.methods` and related tables expose `MethodDescriptor` information. Exact implementation authority requires a separate checked acquisition that produces `DynamicMethod` or a typed `Method`.
+The VM does not ask:
 
 ```text
-reflection
-    |
-    v
+"does the hidden target happen to understand write(_)?"
+```
+
+This is the runtime enforcement of the closed capability shape.
+
+The same generated-object principle explains why reflection observes the capability's own generated behavior rather than substituting the hidden target.
+
+---
+
+# 7. `Proceed` carries hidden-target continuation authority
+
+During interception, `Invocation.continuation` can produce:
+
+```telos
+Proceed<S, Arm>
+```
+
+That capability retains the original intercepted operation.
+
+Each activation performs a fresh live send with:
+
+- the retained selector;
+- fixed route generics;
+- arguments checked against `Arm::Arguments`;
+- creator/stub authority for the original hidden target.
+
+Conceptually:
+
+```text
+Proceed<S,Arm>
+    │
+    ├── original hidden target
+    ├── retained operation contract
+    └── bounded creator/stub authority
+    │
+    ▼
+fresh live target send
+```
+
+The hidden target remains opaque.
+
+---
+
+# 8. `forward(to:)` deliberately does not reuse hidden-target authority
+
+This distinction prevents a confused-deputy problem.
+
+```telos
+invocation.proceed()
+```
+
+means:
+
+```text
+resume the original hidden-target operation
+using the bounded authority captured for that operation
+```
+
+But:
+
+```telos
+invocation.forward(to: other)
+```
+
+means:
+
+```text
+send the retained operation to an explicit different target
+```
+
+The second operation cannot spend the proxy creator's private hidden-target authority on arbitrary objects selected by the handler.
+
+Authority for `other` must come from the forwarding call site or from authority carried by `other` itself if it is a capability.
+
+This is a direct application of:
+
+```text
+authority provenance belongs to the capability's represented target/scope
+not to the selector text in isolation
+```
+
+---
+
+# 9. Reflection separates description from acquisition
+
+Runtime method tables expose descriptions:
+
+```text
+Behavior.methods
+Behavior.effectiveMethods
+        │
+        ▼
 MethodDescriptor
-    |
-    | explicit authorized acquisition
-    v
-DynamicMethod / Method
 ```
 
-The metadata edge is intentionally one-way unless the acquisition check succeeds.
-
-## 7. Authority does not ride on arbitrary structural types
-
-A protocol or `Family<P>` type describes a behavioral contract. It does not encode the creator's private-module authority as a generic type argument.
-
-The runtime capability value carries provenance opaquely.
+Exact executable authority requires a separate acquisition:
 
 ```text
-same behavioral type
-        !=
-same authority provenance
+MethodDescriptor
+      │
+      │ Behavior.acquire(...)
+      │ viewer / holder / route checks
+      ▼
+DynamicMethod
+      │
+      │ checked typed narrowing
+      ▼
+Method<H,Sel,F>
 ```
 
-Two values can have compatible callable shapes while one was legitimately acquired from a private resource and the other was not.
+A frozen snapshot can internally retain executable arms needed for its own routing without granting the holder separate exact-method authority for every arm.
 
-## 8. Fail-closed boundaries
+That distinction is subtle but important:
 
-Several implementation rules exist specifically to avoid accidental authority synthesis:
+> **The ability of a snapshot to execute one of its internal routes does not imply the authority to extract that route as an independently executable Method capability.**
 
-- attenuation requires compiler-certified creation evidence;
-- dynamic targets cannot stand in for the static target proof;
-- family restriction requires certified non-expansion evidence;
-- exact implementation acquisition is separate from descriptors;
-- proxy/capability reflection does not unwrap hidden target or handler state.
+---
 
-These rules preserve the semantic invariant that authority is acquired deliberately and cannot be recreated from descriptive information alone.
+# 10. Why authority is not encoded as "permission types everywhere"
 
-## Implementation references
+Telos could have tried to make every protocol value carry the lexical viewer or a phantom permission parameter.
 
-Developer-facing APIs:
+It deliberately does not.
 
-- `packages/universe/src/proxy.telos`;
-- `packages/universe/src/callable/family.telos`;
-- `packages/universe/src/callable/method.telos`;
-- `packages/universe/src/behavior.telos`.
+Instead:
 
-Compiler/runtime implementation is centered around `ProxyCreationSpec` in `telos-core/src/modules/semantic_lowering.rs`, attenuation creation in `telos-core/src/primitive/proxy.rs`, and generated proxy/capability dispatch in `telos-core/src/vm/proxy.rs`.
+```text
+ordinary value/type
+    carries semantic type information
 
-Normative contracts remain [authority](../../../../../../docs/spec/lang/dispatch/authority.md), [capabilities](../../../../../../docs/spec/lang/dispatch/capabilities.md), and [typed callables](../../../../../../docs/spec/lang/dispatch/typed-callables.md).
+identity-bearing capability
+    carries hidden authority provenance
+```
+
+This has two useful consequences:
+
+1. ordinary structural values remain ordinary values rather than universal runtime permission wrappers;
+2. explicit authority delegation is visible in program structure through acquisition of capability objects.
+
+The cost is that the language/runtime must carefully preserve capability provenance across binding, storage, conversion, generated stubs and continuation creation.
+
+---
+
+# 11. Fail-closed rules
+
+The implementation repeatedly chooses failure over authority reconstruction.
+
+| Boundary | Fail-closed rule |
+|---|---|
+| Attenuation | no certified creation evidence → no capability synthesis |
+| Dynamic target | no static coverage proof → proxy/attenuation creation rejected |
+| Family restriction | no certified restriction scope → runtime restriction rejected |
+| Exact method | descriptor observation alone → no executable Method |
+| Proxy reflection | hidden target/interceptor not exposed |
+| Missing generated selector | no fallback to hidden target |
+| Explicit forwarding | no borrowing creator authority for arbitrary target |
+
+These are all instances of one rule:
+
+```text
+descriptive information
+    cannot manufacture
+executable authority
+```
+
+---
+
+# 12. Map from language concept to implementation area
+
+| Language concept | Primary implementation area |
+|---|---|
+| attenuation API | `packages/universe/src/proxy.telos` |
+| live families | `packages/universe/src/callable/family.telos`, `unbound_family.telos` |
+| exact methods | `packages/universe/src/callable/method.telos` |
+| reflection/acquisition | `packages/universe/src/behavior.telos` and reflective route types |
+| proxy creation evidence | `telos-core/src/modules/semantic_lowering.rs` |
+| native proxy/attenuation creation | `telos-core/src/primitive/proxy.rs` |
+| generated proxy/capability classes and stubs | `telos-core/src/vm/proxy.rs` |
+| typed interception/continuations | `telos-core/src/vm/interception.rs` |
+
+The implementation terminology is useful for understanding performance and debugging, but the user-facing model should remain:
+
+```text
+authorized acquisition
+    → identity-bearing bounded capability
+    → possession
+    → activation / restriction without expansion
+```
+
+That is the invariant all of these components are preserving.
+
+Normative owners: [authority](../../../../../../docs/spec/lang/dispatch/authority.md), [attenuated capabilities](../../../../../../docs/spec/lang/dispatch/capabilities.md), [typed callables](../../../../../../docs/spec/lang/dispatch/typed-callables.md), and [interception](../../../../../../docs/spec/lang/dispatch/interception.md).

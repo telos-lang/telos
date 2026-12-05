@@ -1,56 +1,125 @@
 # Authority-bearing values
 
-**Guide 13.2 · live operation authority and restriction**
+**Guide 13.2 · the capability types and how they differ**
 
-Some Telos values do more than describe behavior. They carry the right to activate behavior that was acquired in an authorized context.
+A Telos capability is not one nominal superclass or one wrapper type. It is a semantic role played by several identity-bearing runtime values.
 
-```text
-                    executable authority
-                            |
-          +-----------------+------------------+
-          |                 |                  |
-       operation         snapshot          implementation
-       authority         authority          authority
-          |                 |                  |
-        Family        frozen family          Method
-        Proxy                              DynamicMethod
-      Capability
-       Proceed
+What they share is more important than their syntax:
+
+- they are acquired or constructed through an authorized operation;
+- they retain bounded authority provenance;
+- they can be passed independently of the creator's lexical context;
+- possession permits activation of exactly the represented authority;
+- ordinary operations may preserve or reduce that authority, not enlarge it.
+
+The capability types differ in **what they represent**.
+
+---
+
+# Receiver-shaped operation capabilities
+
+## Attenuated receiver
+
+```telos
+let reader =
+  Capability.attenuate<Reader, File>(file)
 ```
 
-This page focuses on live operation capabilities and restriction. Snapshot and exact implementation authority are developed in the next document.
+The result is a generated object whose callable extension surface is bounded by `Reader::Closed`. The holder uses ordinary sends:
 
-## A `Family` is a live operation capability
+```telos
+reader.read()
+```
 
-A bound family can be acquired directly from a receiver:
+The capability hides its target and directly forwards admitted stubs to it.
+
+The exported `Capability` class is the constructor API for this feature; the generated result is not simply an instance of a universal `Capability` base class.
+
+## Proxy
+
+```telos
+let service =
+  Proxy<Service>(of: target, via: interceptor)
+```
+
+A proxy is also a generated receiver capability, but its admitted calls are **mediated** rather than directly forwarded.
+
+At the authority level:
+
+```text
+attenuated receiver
+    generated stub ──► hidden target
+
+intercepting proxy
+    generated stub ──► handler ──► optional proceed ──► hidden target
+```
+
+Both have their own runtime identity and expose only their generated surface. The difference is what happens after an admitted stub is entered.
+
+Detailed interception belongs to the mediation chapter; here the important point is that the proxy itself is the capability.
+
+---
+
+# Callable operation capabilities
+
+## `Family<P>` — live bound operation authority
+
+A family makes a method/selector domain first-class:
 
 ```telos
 class Meter {
   init Self() {}
-
   value -> Int = 41
 }
 
 let meter = Meter()
-let operation = &meter.value
+let value = &meter.value
 
-let result = operation.get()
+let result = value.get()
 ```
 
-`operation` is an identity-bearing value. It retains a hidden receiver and a selector-domain specification. Activating it starts live dispatch; it is not a copied integer and it is not necessarily a frozen method pointer.
+`value` carries:
 
-Receiver binding can also be separated from acquisition:
+- a hidden receiver;
+- an admitted selector-domain specification;
+- acquisition authority provenance.
+
+Activation performs a **live** operation send. The family does not necessarily freeze which method body will service the operation.
+
+This is why `Family` is operation authority rather than implementation authority.
+
+## `UnboundFamily<S, P>` — operation authority without a receiver
 
 ```telos
-let operation = &Meter#value
-let result = operation.bind(Meter()).get()
+let value = &Meter#value
+let result = value.bind(Meter()).get()
 ```
 
-The first value is an unbound operation capability. Binding it produces a live `Family`. Both forms have direct runtime coverage in the family execution suite.
+The unbound family has already acquired the operation domain, but has not retained a receiver.
 
-## Restriction reduces an already acquired operation domain
+Binding supplies a compatible receiver:
 
-A family can represent more than one call shape. `Family.restrict<Q>()` creates a smaller live capability without reacquiring omitted behavior from the hidden receiver.
+```text
+UnboundFamily<S,P>
+        │
+        │ bind(receiver)
+        ▼
+     Family<P>
+```
+
+Binding is not a second authority acquisition. It cannot broaden the operation domain.
+
+## `AssociatedFamily<P>` — operation authority over `::` behavior
+
+Associated families represent callable authority over associated/class-side surfaces that do not require an instance receiver in the same sense as ordinary bound families.
+
+The important conceptual point is that **associated behavior can also be captured as an identity-bearing operation capability** rather than being reduced to an untyped function pointer.
+
+---
+
+# Restricting a family
+
+Families are especially useful for showing that capability restriction is an operation on **already acquired authority**.
 
 ```telos
 from universe.callable.dispatch import Protocol
@@ -90,73 +159,129 @@ let result: Int = integers(41)
 
 Complete source: [`examples/restricted-channel/main.telos`](examples/restricted-channel/main.telos).
 
-The broad family admits both `transfer` routes. The restricted family retains only the required closed surface of `IntegerTransfer`:
+The authority transformation is:
 
 ```text
-broad Family
-  |-- transfer(Int) -> Int
-  '-- transfer(String, limit: Int) -> String
-                 |
-                 | restrict<IntegerTransfer>()
-                 v
-restricted Family
-  '-- transfer(Int) -> Int
+Family<BothTransfer>
+  ├── transfer(Int)
+  └── transfer(String, limit: Int)
+             │
+             │ restrict<IntegerTransfer>()
+             ▼
+Family<IntegerTransfer::Closed>
+  └── transfer(Int)
 ```
 
-Current runtime regressions also erase a restricted family and attempt the omitted labeled route. The omitted route remains unavailable: erasure does not give the runtime permission to reacquire the broader family.
+Crucially, restriction does **not** ask the hidden receiver for a fresh family. It authenticates that the new fragment is contained within the authority already retained by the original family.
 
-This is the callable counterpart to receiver attenuation:
+That is why erased/dynamic use cannot reacquire the omitted route.
 
-| Operation | Starts with | Produces |
-|---|---|---|
-| `Capability.attenuate<S>(target)` | receiver authority | smaller closed receiver authority |
-| `family.restrict<Q>()` | family authority | smaller live operation authority |
+---
 
-Both obey the same principle:
+# Continuation capability: `Proceed<S, Arm>`
+
+Interception produces another kind of operation capability.
+
+`Proceed<S, Arm>` represents the authority to resume one retained source operation against the proxy's hidden original target.
+
+Conceptually:
 
 ```text
-restriction may reduce captured authority
-restriction must not reacquire or expand authority
+intercepted call
+      │
+      ▼
+Invocation<S,Site,Arm>
+      │
+      └── continuation
+              │
+              ▼
+        Proceed<S,Arm>
+              │
+              └── fresh live send of retained operation
+                  to original hidden target
 ```
 
-## `Method` is stronger and more exact
+`Proceed` is:
 
-A `Family` says, roughly, "you may invoke this admitted operation domain through live dispatch." A `Method` or `DynamicMethod` says "you possess this exact acquired implementation capability."
+- typed by the retained arm contract;
+- repeatable;
+- escapable;
+- live on every activation;
+- opaque with respect to its hidden target/captures.
 
-That distinction matters when new implementations can be published or when subclass/route selection would otherwise choose another implementation.
+It does **not** mean "general permission to send the same selector anywhere."
 
-`MethodDescriptor` is not the same thing. A descriptor can expose the holder, selector, signature and metadata needed for observation while carrying no executable implementation authority.
+That distinction becomes important when comparing `proceed()` with explicit `forward(to:)` in [authority under the hood](07-authority-under-the-hood.md).
+
+---
+
+# Snapshot capability types
+
+Normatively, Telos distinguishes:
+
+- `UnboundFrozenFamily<S, P>`;
+- `FrozenFamily<P>`.
+
+A frozen family retains a captured **effective implementation inventory**. It may still perform route selection among the captured arms, but it does not discover implementations published later.
+
+That makes snapshot authority stronger than live operation authority along one axis: implementation inventory retention.
+
+It is still not the same as acquiring each exact implementation individually.
+
+> **Current source note:** parts of the current Universe are still migrating through legacy `MethodFamily` / `BoundMethodFamily` surfaces. The normative model and authority semantics use `UnboundFrozenFamily` / `FrozenFamily`.
+
+---
+
+# Exact implementation capability types
+
+## `Method<H, Sel, F>`
+
+A typed `Method` denotes one exact implementation arm under its holder/selector/arm contract.
+
+It does not perform ordinary virtual redispatch when invoked.
+
+## `BoundMethod<H, Sel, F>`
+
+A `BoundMethod` combines one exact method capability with a receiver. Binding does not turn the method back into a live family.
+
+## `DynamicMethod`
+
+`DynamicMethod` is the runtime/erased exact implementation capability produced by checked acquisition. It can be narrowed to a typed `Method` only after the relevant holder, selector, route and type checks.
+
+Compare all three to `MethodDescriptor`:
 
 ```text
 MethodDescriptor
-    describes
+    observation only
 
-Method / DynamicMethod
-    executes an acquired exact implementation
+DynamicMethod
+    acquired exact executable capability
+
+Method<H,Sel,F>
+    typed exact executable capability
+
+BoundMethod<H,Sel,F>
+    exact capability + bound receiver
 ```
 
-Reflection therefore does not automatically convert knowledge into authority.
+---
 
-## Proxies and continuations are operation capabilities too
+# One table for the main capability types
 
-Generated proxies carry a bounded operation surface. `Proceed<S, Arm>` carries the authority to resume a selected intercepted operation against its hidden target. Both are identity-bearing values with opaque captures.
+| Type / value | Shape | Authority category | Receiver retained? | Implementation policy |
+|---|---|---|---:|---|
+| attenuated receiver | ordinary generated object | operation | hidden target | live target send |
+| proxy | ordinary generated object | operation | hidden target | mediated, then optional live target send |
+| `Family<P>` | callable | operation | yes | live |
+| `UnboundFamily<S,P>` | bindable callable capability | operation | no | live after bind |
+| `AssociatedFamily<P>` | callable | operation | associated owner | live |
+| `Proceed<S,Arm>` | callable continuation | operation | hidden original target | fresh live send |
+| `UnboundFrozenFamily<S,P>` | bindable snapshot | snapshot | no | frozen inventory |
+| `FrozenFamily<P>` | callable snapshot | snapshot | yes | frozen inventory |
+| `Method<H,Sel,F>` | exact executable handle | implementation | no | exact |
+| `BoundMethod<H,Sel,F>` | callable exact handle | implementation | yes | exact |
+| `DynamicMethod` | erased exact handle | implementation | explicit receiver at invoke | exact |
 
-Their detailed control flow belongs in the mediation chapter. The authority rule needed here is simpler:
+This table is the capability vocabulary used by the rest of the Guide.
 
-> Possessing a proxy or continuation permits the bounded operation represented by that capability; it does not reveal the hidden target or grant arbitrary authority over that target.
-
-## Behavioral type and authority provenance are separate
-
-`Family<P>` is parameterized by its behavioral fragment `P`. It is not parameterized by module-private authority.
-
-```text
-behavioral contract       capability provenance
-        |                         |
-        | type relation           | acquisition history
-        v                         v
-what may be called        why this value may call it
-```
-
-The behavioral type tells the compiler what calls are admissible. The capability object's immutable provenance records where its authority came from.
-
-Next: [operation, snapshot and implementation authority](04-operation-snapshot-and-implementation-authority.md).
+Next: [runtime attenuation](03-attenuation.md) examines the receiver-shaped case in detail, and [operation, snapshot and implementation authority](04-operation-snapshot-and-implementation-authority.md) compares the three authority categories directly.

@@ -1,14 +1,34 @@
 # Possession and delegation
 
-**Guide 13.5 · acquisition-site authority and escaped capabilities**
+**Guide 13.5 · acquisition, provenance, possession, and non-expansion**
 
-A capability is useful only if it can be delegated.
+Telos capability delegation is based on a simple rule:
 
-Telos therefore separates the authority needed to *acquire* a capability from the authority needed to *possess and activate that already acquired capability*.
+> **Authority is checked when a capability is acquired. After legitimate acquisition, possession is sufficient to exercise exactly the authority represented by that capability.**
 
-A private operation makes the rule concrete.
+This is what allows privileged code to deliberately hand one operation to less-privileged code without handing over its whole lexical authority.
 
-## Complete example
+The important sequence is:
+
+```text
+authorized viewer
+      │
+      │ acquire bounded capability
+      ▼
+identity-bearing capability
+      │
+      │ pass / store / return
+      ▼
+different holder
+      │
+      └── may activate exactly retained authority
+```
+
+The holder does **not** inherit the creator's general private access.
+
+---
+
+# A private-operation example
 
 ```telos
 class Vault {
@@ -29,31 +49,85 @@ let result = secret.get()
 
 Complete source: [`examples/vault-family/main.telos`](examples/vault-family/main.telos).
 
-The `Vault` method `secret` is private. Code executing inside `Vault` may nevertheless acquire a bound family for that operation:
+Inside `Vault`, the acquisition:
 
 ```telos
-grant() -> Dynamic {
-  &self.secret
-}
+&self.secret
 ```
 
-The returned family may escape. Its holder can then activate the already-acquired operation. The current runtime suite checks that the result remains `42` even after the capability has escaped the lexical scope that originally had private access.
+is legal because the current viewer can access the private operation.
 
-## What was delegated?
+The result is a bound live `Family` capability. When `grant()` returns it, the capability crosses into a context that cannot independently access `Vault#secret`.
 
-Not this:
+That is intentional delegation.
+
+---
+
+# Acquisition and activation are different checks
+
+There are two moments in the example.
+
+## Acquisition
 
 ```text
-"you now have Vault private access"
+inside Vault
+    │
+    ├── resolve private secret operation
+    ├── check current viewer may acquire it
+    └── construct Family carrying bounded provenance
 ```
 
-but this:
+## Later activation
 
 ```text
-"you may activate this already acquired secret operation"
+outside Vault
+    │
+    └── possess Family
+            │
+            └── activate retained operation
 ```
 
-That bounded distinction is why direct outside acquisition remains illegal:
+The later holder is not asked to prove:
+
+```text
+"can you access Vault#secret lexically?"
+```
+
+If that were required, delegation would stop working as soon as the capability escaped the privileged lexical scope.
+
+Instead the relevant question is:
+
+```text
+"do you possess the capability that was legitimately acquired?"
+```
+
+---
+
+# What possession grants
+
+Possession grants the authority **represented by the object**.
+
+For the `Family` above:
+
+```text
+permitted:
+    activate retained secret operation
+
+not implied:
+    access every Vault private member
+    inspect the hidden receiver
+    acquire another private Family from Vault
+    freeze/extract an exact Method unless independently authorized
+    use Vault-private authority against an unrelated target
+```
+
+The capability is a bounded grant, not a portable copy of the creator's viewer.
+
+---
+
+# Why direct acquisition still fails
+
+Outside code cannot independently write:
 
 ```telos compile_fail
 class Vault {
@@ -63,102 +137,166 @@ class Vault {
 }
 
 let vault = Vault()
-
 let stolen = &vault.secret
 ```
 
 Complete negative source: [`examples/vault-family/illegal-acquisition.telos`](examples/vault-family/illegal-acquisition.telos).
 
-## Acquisition and possession
+The existence of one legitimately issued capability does not make the private declaration globally acquirable.
+
+This distinction is fundamental:
 
 ```text
-inside Vault
-   |
-   | secret is visible here
-   v
-&self.secret
-   |
-   | authorized acquisition
-   v
-Family capability
-   |
-   | pass / store / return
-   v
-less-privileged holder
-   |
-   '-- family.get() is allowed
+capability possession
+    permits activation of that capability
 
-but:
-
-holder ----> vault.secret       rejected
-holder ----> &vault.secret      rejected
+private declaration visibility
+    controls whether new authority may be acquired from the declaration
 ```
 
-This is one of the defining properties of capability-oriented authority: delegation is explicit and object-shaped.
+---
 
-## The viewer
+# Immutable provenance
 
-The specification uses **viewer** for the lexical context whose access rules are relevant to an acquisition.
+When Telos acquires an authority-bearing value, compiler/runtime lowering records enough provenance to authorize later activation.
 
-The practical reading is:
+That provenance is not ordinary user-visible state that can be rewritten.
 
-> Could this source context legitimately acquire this operation at the moment the capability was created?
+Wrapping, binding, moving, storing or erasing the capability must not replace its origin with a more privileged one.
 
-If yes, the resulting capability records immutable provenance sufficient to preserve that bounded authority. The capability does not later ask the recipient to reproduce the creator's lexical privilege.
-
-Without this rule, private capability delegation would be impossible: a capability would stop working as soon as it crossed a module or class boundary.
-
-## Possession does not widen authority
-
-Receiving the family above does not imply permission to:
-
-- acquire another private selector from `vault`;
-- inspect the hidden receiver out of the `Family`;
-- turn the live family into an exact `Method` unless exact implementation acquisition is independently authorized;
-- redirect the creator's private authority to some unrelated target.
-
-The non-expansion rule is:
+The invariant is:
 
 ```text
-authority(capability after passing)
-    <=
-authority(capability when acquired)
+authority after ordinary capability operation
+    ⊆
+authority before operation
 ```
 
-Binding, wrapping, storing, erasing or passing a capability does not manufacture broader authority.
-
-## Delegation and application authorization are different phases
-
-A domain permission token can justify an application decision to issue authority:
+or more simply:
 
 ```text
+authority does not grow by accident
+```
+
+This is `AUTH-NO-EXPAND` in the normative authority model.
+
+---
+
+# Binding does not reacquire authority
+
+An unbound family is a useful example:
+
+```telos
+let read = &Document#read
+let bound = read.bind(document)
+```
+
+The `bind` operation supplies a receiver compatible with the already acquired receiver domain.
+
+It does not say:
+
+```text
+"look at document and acquire whatever read-like authority it happens to expose now"
+```
+
+The authority domain was acquired earlier.
+
+This matters because capability combinators should be understandable compositionally: binding, restriction and storage do not unexpectedly rerun privileged discovery against hidden state.
+
+---
+
+# Bare structural values and explicit capability delegation
+
+The authority model also explains why private structural proofs cannot simply escape as ordinary values.
+
+Suppose a privileged viewer can locally establish a protocol using private behavior. Telos does not let the proof silently become a transferable private permission hidden in an otherwise ordinary protocol value.
+
+Instead:
+
+```text
+local private structural proof
+        │
+        ├── remains local as proof
+        │
+        └── explicit delegation requires a capability object
+                Family
+                Method
+                Proxy
+                attenuated receiver
+                frozen family
+                Proceed
+```
+
+This keeps structural typing representation-friendly without turning every protocol value into a hidden authority container.
+
+---
+
+# Delegation and policy are separate layers
+
+A real application may decide whether to issue a capability by consulting application-defined evidence:
+
+```text
+authenticated principal
+       │
+       ▼
+policy check
+       │
+       ▼
 Permission<ReadSecret>
-        |
-        | policy check
-        v
-Vault.grant(...)
-        |
-        v
-Family capability
+       │
+       ▼
+trusted issuer
+       │
+       ▼
+Family / Method / attenuated service
 ```
 
-The permission value represents policy evidence. The `Family` carries the executable operation authority.
+The policy layer decides **whether** a grant should happen.
 
-Keeping the phases separate makes authorization code easier to audit: policy evidence determines issuance; capability possession determines what was actually delegated.
+The capability layer defines **what exact executable authority** was granted.
 
-## Keep the unrestricted target with the owner
+Keeping those concerns separate is useful because application policy can change without weakening the language-level non-expansion rules.
 
-The boundary is useful only if less-privileged code receives the capability rather than the unrestricted target.
+---
+
+# Proxy and attenuation creation use the same principle
+
+When an authorized viewer creates a proxy or attenuated capability over a hidden target, the generated stubs may retain creator authority needed for their represented target operations.
+
+The eventual caller of the generated object does not need the creator's lexical access.
+
+But the creator authority is bounded by the generated surface:
 
 ```text
-trusted owner
-  |-- Vault ---------------------------------- retained
-  |
-  '-- Family<secret> ------------------------ delegated
+creator can access target operations
+          │
+          ▼
+generated capability with stubs {A, B}
+          │
+          ▼
+holder may call A or B
+
+holder cannot:
+  recover C
+  unwrap target
+  extract creator viewer as reusable permission
 ```
 
-If the owner also leaks `vault` through another path, the narrow capability does not erase that alias.
+That is receiver-shaped delegation of the same underlying acquisition/possession model.
 
-That limitation leads directly to [confinement is not transitive](06-confinement-is-not-transitive.md).
+---
 
-Runtime source seed: `telos-core/tests/core/execution/family_runtime.rs`, especially `exact_family_retains_private_operation_authority_after_escape` and `exact_family_acquisition_rejects_private_operation_from_outside`.
+# A practical way to reason about delegation
+
+For any capability transfer, ask four questions:
+
+| Question | Example |
+|---|---|
+| **Who acquired it?** | `Vault` code, proxy creator, reflective acquisition site |
+| **What was acquired?** | selector fragment, snapshot inventory, exact method |
+| **What does the object retain?** | receiver, selector domain, implementation identity, bounded provenance |
+| **What can the recipient do?** | exactly the operations represented by the capability |
+
+If the answer to the last question requires reconstructing the creator's entire lexical privilege, the design is probably too broad.
+
+Next: [confinement is not transitive](06-confinement-is-not-transitive.md) explains why a correctly bounded capability still does not automatically constrain every object reachable through it.

@@ -1,12 +1,20 @@
 # Confinement is not transitive
 
-**Guide 13.6 · authority graphs, returned values and membranes**
+**Guide 13.6 · an attenuated receiver is a boundary, not a recursive sandbox**
 
-`Capability.attenuate` confines calls made *on the generated capability*. It does not recursively rewrite the authority carried by every value that can be reached through an admitted operation.
+Runtime attenuation gives a strong guarantee about **one generated receiver**:
 
-That boundary is essential to understand before calling an application "least authority."
+> operations omitted from that receiver's generated surface are not available through that receiver, even after erasure to `Dynamic`.
 
-## A complete example
+It does not give a different, much stronger guarantee:
+
+> every object reachable through admitted calls is recursively stripped of authority.
+
+Those are different properties.
+
+---
+
+# A returned object can carry its own authority
 
 ```telos
 from universe.proxy import Capability
@@ -61,86 +69,236 @@ let balance = returned.balance()
 
 Complete source: [`examples/non-transitive-confinement/main.telos`](examples/non-transitive-confinement/main.telos).
 
-The generated `DirectoryReader` capability omits `Directory.replace(_)`. That is real confinement of the directory receiver.
-
-But `primary()` returns an `Account`. The returned value is the original account object, and its own authority has not been attenuated merely because it crossed through an attenuated directory.
-
-## Draw the authority graph
+The attenuation does exactly what it promises:
 
 ```text
 DirectoryReader capability
-        |
-        | primary()
-        v
-      Account
-      |     |
-      |     '-- deposit(_)
-      '-- balance()
+    primary()      ✓
+    replace(_)     ✗
 ```
 
-Receiver attenuation says:
+But `primary()` returns the original `Account` object.
+
+That object still has:
 
 ```text
-"these are the operations you can invoke on this generated receiver"
+Account
+    balance()      ✓
+    deposit(_)     ✓
 ```
 
-It does not say:
+So the authority graph is:
 
 ```text
-"every object reachable from those operations is recursively restricted"
+generated DirectoryReader capability
+             │
+             │ primary()
+             ▼
+          Account
+          ├── balance()
+          └── deposit(_)
 ```
 
-## Arguments and callbacks create the same problem
+The first boundary is sound. It simply ends at the returned `Account`.
 
-Authority can cross a boundary in several directions:
+---
+
+# Think in authority graphs, not interface names
+
+A protocol name such as `Reader`, `ReadOnlyRepository` or `SafeService` is not a proof that the entire reachable graph is read-only or safe.
+
+The actual question is:
 
 ```text
-caller
-  |
-  | arguments / callbacks
-  v
-restricted service
-  |
-  | results / errors / nested services
-  v
-caller
+what identity-bearing capabilities can be reached
+from every admitted operation?
 ```
 
-A callback may carry authority back into trusted code. A returned object may expose mutation. An error or descriptor may reveal information the boundary intended to hide. These are application-level authority-graph questions.
+For each operation, inspect:
 
-## Behavioral membranes
+- capability-valued arguments;
+- returned objects;
+- callbacks;
+- closures;
+- nested services;
+- exceptions/errors that embed objects;
+- reflection/descriptors;
+- global/native resources used internally.
 
-A **membrane** is a policy that mediates capability-valued traffic across a boundary instead of restricting only the outer receiver.
+This is why capability design is naturally graph-shaped.
 
-A membrane may need to:
+---
 
-- wrap returned capabilities;
-- wrap or constrain callbacks and capability-valued arguments;
-- preserve identity relationships so the same underlying object maps consistently;
-- sanitize errors or reflective information;
-- define termination and aliasing behavior.
+# Arguments can import authority
 
-That is substantially more than calling `Capability.attenuate` once.
+Suppose a restricted service accepts a callback:
 
-The pattern-level treatment belongs in [Behavioral Membrane](../../patterns/capabilities/authority-delegation/behavioral-membrane.md).
+```text
+caller ── callback capability ──► restricted service
+```
 
-## What attenuation still guarantees
+The callback may let trusted service code perform actions in the caller's authority domain.
 
-On the attenuated object itself:
+That can be intended. It can also be an authority leak if the service stores or invokes the callback outside the expected scope.
 
-- omitted extension selectors have no forwarding route;
-- erasure to `Dynamic` does not recover those routes;
-- reflection observes the generated capability rather than unwrapping the hidden target;
-- reserved root operations remain local to the generated object.
+The outer receiver's attenuation does not alter the callback.
 
-The non-transitive rule identifies where the boundary ends; it does not weaken that receiver boundary.
+---
 
-## Practical review question
+# Results can export authority
 
-Whenever you issue a capability, ask:
+The previous `Account` example demonstrates the opposite direction:
 
-> What other capabilities can be reached through every admitted argument, result, callback and error path?
+```text
+restricted service ── returned Account capability ──► caller
+```
 
-If the answer includes more authority than intended, attenuate those values independently or introduce a membrane/policy layer that mediates them.
+If the return type itself carries broad authority, the caller receives it.
 
-That question is often more useful than asking whether the top-level protocol "looks read-only."
+A read-only outer protocol does not automatically rewrite broad return values into read-only nested capabilities.
+
+---
+
+# Calls can delegate authority indirectly
+
+Even a result that is not itself a capability can encode access to one:
+
+```text
+Result<Token, Error>
+Closure
+Iterator over capability-bearing values
+object containing a service field
+```
+
+The right audit unit is the reachable authority graph, not only the immediate method signature.
+
+---
+
+# Behavioral membranes
+
+When an application wants **transitive mediation across a boundary**, it needs a stronger construction than one outer attenuation.
+
+A membrane can mediate values crossing the boundary in both directions:
+
+```text
+outside
+   │
+   │ wrapped arguments / callbacks
+   ▼
+┌─────────────────────────────┐
+│          membrane           │
+│                             │
+│   restricted inner object   │
+└─────────────────────────────┘
+   │
+   │ wrapped results / errors
+   ▼
+outside
+```
+
+Depending on the policy, a membrane may need to:
+
+- attenuate returned capabilities;
+- wrap callback capabilities before passing them inward;
+- preserve object identity so repeated crossings map consistently;
+- avoid leaking hidden receivers through reflection;
+- sanitize errors and metadata;
+- define how cycles and aliasing are handled;
+- define revocation/lifetime behavior.
+
+Those are application architecture concerns built on the language capability model.
+
+See the [Behavioral Membrane pattern](../../patterns/capabilities/authority-delegation/behavioral-membrane.md).
+
+---
+
+# Restriction, revocation and lifetime are different concepts
+
+Another common source of confusion is treating all "less authority" mechanisms as interchangeable.
+
+## Restriction
+
+```text
+broad capability
+      │
+      ▼
+smaller permanent authority domain
+```
+
+Examples:
+
+- `Capability.attenuate`;
+- `Family.restrict`.
+
+## Revocation
+
+```text
+same delegated operation
+      │
+      ▼
+future admission may be disabled by shared state
+```
+
+Revocation normally requires a gate/interceptor/shared revoker design. It is not implied by attenuation.
+
+## Lifetime / resource validity
+
+```text
+capability exists
+      │
+      ▼
+underlying resource may become closed/expired
+```
+
+That is yet another concern. Telos capability possession does not automatically create linearity, ownership or affine lifetime semantics.
+
+Keeping these axes distinct makes system designs much easier to reason about.
+
+---
+
+# What attenuation guarantees—and what it does not
+
+| Property | Attenuation |
+|---|---:|
+| Omitted extension selector unavailable on generated receiver | yes |
+| `Dynamic` erasure recovers omitted selector | no |
+| Hidden target automatically exposed | no |
+| Reserved root behavior forwarded to target | no |
+| Returned objects recursively attenuated | no |
+| Existing raw aliases revoked | no |
+| Application principal authenticated | no |
+| Native code sandboxed | no |
+| Capability automatically revocable | no |
+| Resource lifetime enforced | no |
+
+This is not a weakness in the mechanism. It is a precise boundary.
+
+A capability system is easier to use correctly when each primitive makes a narrow guarantee instead of pretending to solve the entire authority graph implicitly.
+
+---
+
+# A practical review technique
+
+For every capability you delegate, draw this:
+
+```text
+CAPABILITY
+  │
+  ├── operation A
+  │      ├── arguments -> ?
+  │      └── result    -> ?
+  │
+  ├── operation B
+  │      ├── callbacks -> ?
+  │      └── result    -> ?
+  │
+  └── reflection / errors / globals -> ?
+```
+
+Then ask:
+
+> Which edges lead to another identity-bearing value that can perform behavior?
+
+Those edges are the places where authority crosses the boundary.
+
+Next: [authority under the hood](07-authority-under-the-hood.md) shows how Telos implements these bounds without attaching ambient permission to ordinary types.

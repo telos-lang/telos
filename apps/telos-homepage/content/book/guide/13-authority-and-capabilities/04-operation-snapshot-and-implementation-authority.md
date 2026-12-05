@@ -1,168 +1,278 @@
 # Operation, snapshot and implementation authority
 
-**Guide 13.4 · live dispatch, frozen inventories and exact implementations**
+**Guide 13.4 · three different meanings of "I can call this behavior"**
 
-Telos distinguishes three kinds of executable authority because "I can invoke this operation" and "I can execute this exact implementation" are not the same promise.
+Telos does not treat all executable handles as equivalent.
+
+There are three authority categories:
 
 ```text
-                 same logical behavior
-                         |
-          +--------------+--------------+
-          |              |              |
-       operation       snapshot     implementation
-       authority       authority       authority
-          |              |              |
-        Family       frozen family     Method
-        Proxy                         DynamicMethod
-       Proceed
+operation authority
+    invoke an admitted operation contract
+    implementation selection may remain live
+
+snapshot authority
+    invoke/rout among one captured effective implementation inventory
+
+implementation authority
+    invoke one exact acquired implementation identity
 ```
 
-## A pricing example
+The distinction matters whenever dispatch can evolve, route selection can choose among arms, or code needs a stable implementation identity.
 
-Pricing is a useful domain because all three choices can be reasonable: ordinary callers may want current dispatch, historical workflows may want a captured implementation inventory, and tooling may need one exact acquired implementation.
+---
+
+# 1. Operation authority — "invoke this operation"
+
+Representative types:
+
+- `Family<P>`;
+- `UnboundFamily<S, P>`;
+- `AssociatedFamily<P>`;
+- generated proxy stubs;
+- generated attenuation stubs;
+- `Proceed<S, Arm>`.
+
+Operation authority is about **what operation may be invoked**, not which method body is permanently captured.
+
+For a live family:
 
 ```telos
-from universe.message import Message
-from universe.pack import Pack
-from universe.selector import Selector
+let apply = &policy.apply(_)
+let result = apply(1000)
+```
 
-class DiscountPolicy {
-  _percent: Int
+activation performs a fresh live send in the current dispatch world.
 
-  init Self(_ percent: Int) {
-    _percent = percent
-  }
+For an attenuated receiver:
 
-  apply(_ cents: Int) -> Int {
-    cents - (cents * _percent / 100)
-  }
-}
+```text
+generated read() stub
+       │
+       ▼
+fresh ordinary target send
+```
 
+For `Proceed`:
+
+```text
+retained selector + fixed generics + retained arm contract
+       │
+       ▼
+fresh send to original hidden target
+```
+
+These values look different at source level, but they share the same authority category.
+
+---
+
+# 2. Snapshot authority — "retain this effective inventory"
+
+Normative types:
+
+- `UnboundFrozenFamily<S, P>`;
+- `FrozenFamily<P>`.
+
+A snapshot freezes **implementation discovery**, not necessarily one exact arm and not the receiver's data.
+
+At acquisition time, the frozen family captures the effective methods admitted by its selector fragment in one dispatch world.
+
+Later activation may still route among those captured arms:
+
+```text
+frozen inventory
+  ├── arm A
+  ├── arm B
+  └── arm C
+       │
+       └── normal least-arm selection may choose among A/B/C
+
+later-published arm D is not discovered
+```
+
+This is why snapshot authority is not just a `Method` with a different name.
+
+> **Current source note:** the current Universe still exposes parts of this behavior through migration/legacy `MethodFamily` / `BoundMethodFamily` APIs. The authority model and ratified specification use `UnboundFrozenFamily` / `FrozenFamily` terminology.
+
+---
+
+# 3. Implementation authority — "invoke this exact implementation"
+
+Representative types:
+
+- `Method<H, Sel, F>`;
+- `BoundMethod<H, Sel, F>`;
+- `DynamicMethod`.
+
+A `Method` denotes one exact implementation arm. Invocation does not perform selector lookup to discover a newer override or another route.
+
+Conceptually:
+
+```text
+operation authority
+
+selector/fragment
+      │
+      ▼
+live or snapshot route selection
+      │
+      ▼
+implementation chosen
+
+
+implementation authority
+
+already acquired exact implementation
+      │
+      ▼
+invoke that implementation
+```
+
+Exact authority is intentionally stronger and more coupled to implementation identity.
+
+---
+
+# A pricing example
+
+The current Ecom pricing code makes the distinctions concrete. A standalone version is included at [`examples/pricing-authority/main.telos`](examples/pricing-authority/main.telos).
+
+The important shapes are:
+
+```telos
 let policy = DiscountPolicy(10)
 let selector = Selector.parse("apply(_)").unwrap
 
+// ordinary dispatch
 let direct = policy.apply(1000)
 
+// live operation authority
 let live = &policy.apply(_)
 let liveResult = live(1000)
 
+// unbound live operation authority
 let unbound = &DiscountPolicy#apply(_)
 let unboundResult = unbound.bind(policy)(1000)
 
+// captured implementation inventory
 let frozen = DiscountPolicy.frozenFamily(selector)
 let frozenResult = frozen.bind(policy)(1000)
 
+// exact implementation authority acquired from the snapshot
 let method =
   frozen.methodFor<Pack<Int>, #apply(_)>(selector).unwrap
-
-let message =
-  Message<Selector, Pack<Int>, Int>(
-    for: selector,
-    with: Pack(1000),
-  ).unwrap
-
-let exactResult = method.invoke(message, on: policy)
 ```
 
-Complete source: [`examples/pricing-authority/main.telos`](examples/pricing-authority/main.telos).
-
-This example follows the same callable API shape used by `examples/ecom/src/historical_pricing.telos`.
-
-## Live operation authority
-
-```telos
-let live = &policy.apply(_)
-let liveResult = live(1000)
-```
-
-The `Family` is bound to `policy` and retains the admitted selector domain. Activation starts a fresh live send in the current dispatch world.
-
-An unbound family separates the operation from its receiver:
-
-```telos
-let unbound = &DiscountPolicy#apply(_)
-let unboundResult = unbound.bind(policy)(1000)
-```
-
-Neither form means "capture this one method body forever." They carry operation authority.
-
-That distinction is directly exercised by runtime tests: a legally acquired private live family can survive escape, and a later activation can observe a replacement implementation while the original receiver remains private.
-
-## Snapshot authority
-
-```telos
-let frozen = DiscountPolicy.frozenFamily(selector)
-let frozenResult = frozen.bind(policy)(1000)
-```
-
-A frozen family captures an effective implementation inventory in one dispatch world. Later publication does not add, remove or replace arms in that inventory.
-
-It may still perform route selection *within* the captured inventory. A frozen family is therefore not the same thing as an exact method.
+Read those lines as an authority progression:
 
 ```text
-live Family
-    latest admitted implementation inventory
+ordinary send
+    no first-class retained capability
 
-frozen family
-    captured admitted implementation inventory
-    route selection may still occur inside it
+&policy.apply(_)
+    retain live operation authority
+
+DiscountPolicy.frozenFamily(...)
+    retain snapshot authority
+
+frozen.methodFor(...)
+    separately acquire exact implementation authority
 ```
 
-## Exact implementation authority
+The last transition is deliberately **not automatic**.
 
-Exact acquisition is explicit:
+Possessing a snapshot that can execute a captured route does not imply permission to extract every implementation in that snapshot as an exact executable handle.
 
-```telos
-let method =
-  frozen.methodFor<Pack<Int>, #apply(_)>(selector).unwrap
-```
+---
 
-The acquired method is an executable handle to one implementation arm. Invoking it does not turn back into ordinary selector lookup and subclass redispatch.
+# `MethodDescriptor` is not the fourth authority category
 
-The corresponding `MethodDescriptor` is only metadata. Observation does not imply exact execution authority.
+A descriptor is observation.
 
 ```text
 MethodDescriptor
-    selector, holder, signature, metadata
-    no executable authority
-
-Method / DynamicMethod
-    acquired exact implementation
-    executable authority
+  selector
+  holder
+  signature
+  metadata
+       │
+       │ separate authorized acquisition
+       ▼
+DynamicMethod
+       │
+       │ checked typed narrowing
+       ▼
+Method<H,Sel,F>
 ```
 
-## Frozen behavior is not frozen data
+This preserves a useful property: tools can inspect method metadata without thereby gaining the right to execute private or otherwise inaccessible implementations.
 
-This distinction is critical:
+---
 
-```text
-frozen dispatch != immutable receiver
-```
+# World behavior
 
-A captured implementation may still read mutable fields, call other live operations, use clocks, perform I/O, or observe other changing resources. Freezing implementation discovery does not take a transitive snapshot of program state.
+The three categories differ most clearly when method publication changes the world.
 
-If historical reproducibility requires immutable input or configuration, capture those values explicitly.
-
-## Choosing the authority category
-
-| Requirement | Best fit |
+| Capability | What later publication can change |
 |---|---|
-| Invoke an admitted operation and observe current dispatch | `Family` |
-| Retain a stable effective arm inventory | frozen family |
-| Execute one exact acquired implementation | `Method` / `DynamicMethod` |
-| Describe an implementation for tooling | `MethodDescriptor` |
+| live `Family` | later activation can observe a newly effective implementation consistent with retained proof |
+| attenuated/proxy stub | target/handler sends are live within retained operation authority |
+| `Proceed` | every call performs a fresh target send |
+| frozen family | captured inventory does not add/remove/replace arms |
+| `Method` / `BoundMethod` / `DynamicMethod` | captured implementation identity does not change |
 
-Do not acquire stronger authority only because it is available. Exact implementation handles couple code to implementation identity and bypass virtual redispatch by design.
+The distinction is about **dispatch identity**, not arbitrary state.
 
-## Relationship to attenuation
+---
 
-`Capability.attenuate` restricts the receiver's exposed operation surface. Its admitted forwarding stubs still perform live target sends. It does **not** freeze whichever target method happened to implement the route when the capability was created.
+# Frozen behavior is not frozen state
 
-The two axes remain independent:
+A frozen family or exact method can still execute code that reads:
+
+- mutable receiver fields;
+- mutable objects reachable from the receiver;
+- the clock;
+- files/network state;
+- other live sends.
+
+So:
 
 ```text
-which operations are granted?      attenuation / family restriction
-which implementation world?       live / snapshot / exact
+frozen implementation discovery
+        ≠
+snapshot of all data observed by the implementation
 ```
 
-Normative owner: [typed callables](../../../../../../docs/spec/lang/dispatch/typed-callables.md).
+Historical/replay code that needs stable data must capture stable data separately.
+
+---
+
+# The categories are not a simple "more power" ladder
+
+It is tempting to draw:
+
+```text
+Family < FrozenFamily < Method
+```
+
+and call it a strength ordering. That is too simplistic.
+
+They grant **different forms of authority**:
+
+- a live family can follow evolving virtual dispatch;
+- a frozen family retains a bounded inventory;
+- a method fixes one implementation identity.
+
+Exact implementation authority is more specific, not universally "better." It also bypasses some dynamic substitution that live operation authority intentionally preserves.
+
+Choose the category that matches the semantic requirement.
+
+| Requirement | Capability model |
+|---|---|
+| "Call this operation normally, but pass it as a value" | `Family` |
+| "Keep this operation domain but do not discover later implementations" | frozen family |
+| "Run exactly this acquired implementation" | `Method` / `DynamicMethod` |
+| "Give another component only these receiver operations" | attenuation |
+| "Mediate these receiver operations" | proxy |
+| "Resume this intercepted operation" | `Proceed` |
+
+Normative owner: [typed callables](../../../../../../docs/spec/lang/dispatch/typed-callables.md) and [authority](../../../../../../docs/spec/lang/dispatch/authority.md).

@@ -1,14 +1,14 @@
 # Runtime attenuation
 
-**Guide 13.3 · production-backed example · `Capability.attenuate`**
+**Guide 13.3 · turning a structural contract into a smaller runtime receiver**
 
-A narrower static type is often enough for ordinary API design. It is not enough when the runtime object itself must stop exposing surplus operations to the holder.
+`Capability.attenuate` is Telos's clearest example of the difference between **typing** and **authority**.
 
-`Capability.attenuate` exists for that stronger requirement.
+A protocol can give code a narrower static view. Attenuation goes further: it constructs a new identity-bearing object whose generated extension surface contains only the admitted required operations.
 
-## Complete example
+---
 
-The following source is kept intentionally close to the production regression `capability_attenuate_confines_target_to_protocol`:
+# The complete example
 
 ```telos
 from universe.proxy import Capability
@@ -49,42 +49,77 @@ let targetUntouched = file.read() == 7
 
 Complete source: [`examples/attenuated-file/main.telos`](examples/attenuated-file/main.telos).
 
-| Binding | Expected value | Meaning |
+The observations are deliberately chosen to demonstrate the model rather than just successful syntax:
+
+| Observation | Expected | What it proves |
 |---|---:|---|
-| `readOk` | `true` | the admitted route forwards |
-| `isFile` | `false` | the capability is a distinct runtime object |
-| `writeRejected` | `true` | erasing to `Dynamic` does not recover the omitted selector |
-| `targetUntouched` | `true` | failed use of the capability did not mutate the retained target |
+| `reader.read() == 7` | `true` | admitted operation reaches the target |
+| `reader is File` | `false` | the returned capability has its own runtime identity |
+| dynamic `write(99)` fails | `true` | omitted operation is absent at runtime, not merely hidden statically |
+| `file.read() == 7` | `true` | the failed capability send never fell through to the target |
 
-## Read the construction expression
+---
 
-```telos
-let reader =
-  Capability.attenuate<Reader, File>(file)
-```
+# Read the type contract literally
 
-Each part has a different role:
-
-| Part | Meaning |
-|---|---|
-| `Reader` | requested structural authority surface |
-| `File` | static target type used in the coverage proof |
-| `file` | runtime target retained opaquely by the generated capability |
-| result `Reader::Closed` | closed extension surface promised to the holder |
-
-The public Universe declaration is:
+The Universe declaration is:
 
 ```telos
-Self.attenuate<S, T>(_ value: T) -> S::Closed
+Self.attenuate<S, T>(
+  _ value: T
+) -> S::Closed
   where S |= Protocol,
         T::Surface <: S::Requirements::Open
 ```
 
-The target may have surplus behavior. It only has to cover the required open requirements of `S`. Surplus target selectors are deliberately not copied into the generated capability.
+Each part exists for a reason.
 
-## Static narrowing and attenuation are different
+## `S |= Protocol`
 
-For a surplus-tolerant static view, use an open protocol:
+`S` must be a protocol-shaped behavioral contract. It defines the authority surface being delegated.
+
+## `T::Surface <: S::Requirements::Open`
+
+The target is not required to have *exactly* `S`'s surface.
+
+It must cover `S`'s **required operations**, and it may have surplus behavior.
+
+For the example:
+
+```text
+Reader requirements
+    read() -> Int
+
+File surface
+    read()  -> Int
+    write(Int) -> Unit
+
+coverage succeeds because File provides the required read operation
+```
+
+This open-requirements proof is specific to attenuation's creation contract. It does **not** relax ordinary closed structural subtyping elsewhere in the language.
+
+## Result: `S::Closed`
+
+The returned capability has the closed generated extension shape promised by `S`.
+
+That is the authority boundary:
+
+```text
+target coverage is open
+    "does T provide everything S requires?"
+
+delegated result is closed
+    "the holder gets only the admitted generated S surface"
+```
+
+This asymmetry is intentional.
+
+---
+
+# Static narrowing versus attenuation
+
+For ordinary API typing, an open protocol can provide a narrow view:
 
 ```telos
 protocol ReaderView {
@@ -95,37 +130,83 @@ protocol ReaderView {
 let reader: ReaderView = file
 ```
 
-That assignment retains the same runtime object:
+No new object is required:
 
 ```text
-reader --------> File
-                 read()
-                 write(_)
+reader ───────────────────────────────► file
+                                         read()
+                                         write(_)
+
+static type controls admitted source-level use through reader
 ```
 
-The closed `Reader` used by attenuation is deliberately different: `Capability.attenuate` proves the target against `Reader::Requirements::Open`, then returns `Reader::Closed`. Ordinary closed-surface subtyping is not relaxed just to make attenuation work.
-
-Attenuation creates a second identity:
+Attenuation instead constructs:
 
 ```text
 reader
-  |
-  v
-Generated capability
-  |-- hidden target ------> File
-  |                         read()
-  |                         write(_)
-  |
-  '-- read() forwarding stub
-
-no write(_) stub exists on the generated capability
+  │
+  ▼
+generated capability object
+  │
+  ├── read() stub
+  │       │
+  │       └───────────────────────────► file.read()
+  │
+  └── no write(_) stub
 ```
 
-That missing stub is the confinement boundary.
+The two references can coexist:
 
-## Why `Dynamic` does not reopen the target
+```telos
+let file = File()                                 // owner keeps full object
+let reader = Capability.attenuate<Reader, File>(file)  // delegate gets smaller object
+```
 
-The strongest line in the example is not `reader.read()`. It is:
+Attenuation does not mutate, downgrade or consume the original target. It creates a separate delegated authority object.
+
+---
+
+# What exactly is generated?
+
+For ground exact-selector attenuation, the compiler certifies the required routable non-reserved selector set and the VM synthesizes a generated class.
+
+Conceptually:
+
+```text
+GeneratedReaderCapability
+┌────────────────────────────────────┐
+│ hidden target slot ───────────────► File
+│                                    │
+│ read()  -> forwarding ProxyStub    │
+│                                    │
+│ no write(_) stub                   │
+└────────────────────────────────────┘
+```
+
+There is no interceptor slot because this is not interception.
+
+The generated stub uses **forward delivery**:
+
+```text
+reader.read()
+    │
+    ▼
+generated read() stub
+    │
+    ▼
+fresh ordinary send to hidden target
+    │
+    ▼
+File.read()
+```
+
+So attenuation gives **operation authority**. It does not freeze the exact implementation that will service `read()`.
+
+---
+
+# Why `Dynamic` cannot recover omitted behavior
+
+This is the security-relevant part of the example:
 
 ```telos
 let erased: Dynamic = reader
@@ -135,26 +216,43 @@ let writeRejected = (|| {
 }).attempt().isErr
 ```
 
-A dynamic send is performed against the generated capability object. The runtime does not apply a fallback rule such as "if the capability does not understand this selector, try its hidden target."
+The runtime performs lookup on the generated capability:
 
 ```text
 erased.write(99)
-      |
-      v
-lookup write(_) on generated capability
-      |
-      v
-no forwarding stub
-      |
-      v
-terminal miss
+      │
+      ▼
+generated capability lookup
+      │
+      ▼
+no write(_) entry
+      │
+      ▼
+terminal selector miss
 ```
 
-Without this rule, attenuation would be only a compile-time convenience.
+It does **not** do:
 
-## Optional entries are not ambient authority
+```text
+no stub?
+   then try hidden target      ✗
+```
 
-Current regression coverage also exercises:
+A missing capability selector never falls through to the hidden target. Without this rule, attenuation would collapse into ordinary static narrowing after erasure.
+
+---
+
+# Required, optional and reserved operations
+
+## Required operations
+
+Required routable protocol entries produce the delegated authority surface.
+
+## Optional operations
+
+Optional entries do not become authority merely because the target happens to implement them.
+
+If:
 
 ```telos
 protocol Reader {
@@ -163,64 +261,65 @@ protocol Reader {
 }
 ```
 
-If the target happens to define `flush()`, attenuation does not synthesize that optional operation merely because the target has something at the selector. Required authority comes from the selected capability surface, not from scanning the target for extra behavior.
+then target-side `flush()` does not automatically produce a capability stub. Optionality does not mean "copy this operation if convenient"; it means it is not part of the required coverage obligation.
 
-## Reserved root operations stay local
+## Reserved root operations
 
-Root operations such as `toString` are not forwarded as ordinary extension stubs. Calling a reserved root operation observes the generated capability object itself rather than silently acting on the hidden target.
+Reserved root behavior stays local to the generated capability object. It is not forwarded as ordinary target extension behavior.
 
-This matters for identity and reflection: a holder must not be able to unwrap the target by treating root behavior as a forwarding tunnel.
+That preserves the generated object's own identity and prevents root operations/reflection from becoming an unwrapping channel.
 
-## What the compiler proves
+## Final target members
 
-Before runtime synthesis the compiler establishes the requested surface and target coverage. For ground structural attenuation it projects the required routable non-reserved selector set into creation evidence.
+Target finality is about inheritance/override behavior, not about capability exposure. A final target operation omitted from the generated capability still has no stub and therefore does not create an authority hole.
 
-```text
-Reader requirements
-      |
-      | prove File covers them
-      v
-certified selector scope
-      |
-      v
-Capability.attenuate creation site
-```
+---
 
-A `Dynamic` target cannot provide that proof and is rejected.
+# Creator authority
 
-## What the VM constructs
+Attenuation can be created in a viewer that legitimately has access to target behavior the eventual holder does not.
 
-The native boundary does not rediscover the surface from the target. It reads compiler-certified creation evidence and synthesizes an attenuating generated class.
+The generated stubs therefore retain bounded creator authority sufficient to perform the hidden target operations represented by those stubs.
+
+The boundary is exact:
 
 ```text
-GeneratedCapability<Reader>
-+-------------------------------+
-| slot 0: hidden File target    |
-|                               |
-| read() -> forwarding stub     |
-|                               |
-| no interceptor slot           |
-| no write(_) route             |
-+-------------------------------+
+creator authority
+      │
+      ▼
+generated stubs for S::Closed
+      │
+      ├── admitted hidden-target sends
+      └── nothing else
+
+holder cannot extract:
+  hidden target
+  creator viewer
+  reusable authority token
+  omitted selectors
 ```
 
-The same generated-proxy machinery is reused, but attenuation selects forward-only delivery rather than interception.
+This is how attenuation can intentionally delegate behavior without exporting the target itself.
 
-## Current implementation status
+---
 
-On current `feat/const-data`:
+# Current implementation boundary
 
-- exact required-selector attenuation is implemented;
-- omitted selectors remain unavailable through `Dynamic`;
-- the generated capability has its own runtime identity;
-- root selectors remain local;
-- target coverage is checked;
-- surplus target selectors are permitted but not exposed;
-- optional entries are omitted.
+The current `feat/const-data` implementation strongly covers the exact-selector case used above:
 
-Two boundaries remain important:
+- required exact selectors are certified at creation;
+- surplus target behavior is not exposed;
+- optional operations are omitted;
+- `Dynamic` does not recover omitted selectors;
+- root behavior remains local;
+- the generated object is not nominally the target;
+- a `Dynamic` target cannot substitute for the static coverage proof.
 
-1. a generic wrapper whose attenuation surface is still symbolic is currently rejected with `type.proxy.attenuation_surface_not_ground`;
-2. the ratified symbolic-rest attenuation model is broader than the exact canonical-selector path currently admitted by the VM.
+Two current limits matter when reading the ratified model:
 
-Normative owner: [capability attenuation](../../../../../../docs/spec/lang/dispatch/capabilities.md). Runtime behavior is exercised in `telos-core/tests/core/language/typed_interception.rs`.
+1. a generic wrapper whose attenuation surface remains symbolic at the creating call is rejected with `type.proxy.attenuation_surface_not_ground`;
+2. the normative symbolic-rest model is broader than the exact canonical-selector path currently admitted by the VM.
+
+The model remains: **open proof of target coverage, closed delegated capability, live forwarding within that closed authority domain**.
+
+Normative owner: [attenuated capabilities](../../../../../../docs/spec/lang/dispatch/capabilities.md).
