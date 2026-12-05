@@ -497,7 +497,7 @@ fn routes_owner(name: &str) -> DeclarationId {
     universe_declaration(&["reflect", "routes"], name)
 }
 
-fn rest_route_pattern(vm: &VM, route: Value) -> Projected<Box<str>> {
+fn rest_route_pattern(vm: &VM, route: Value) -> Projected<SelectorPattern> {
     let route_owner = routes_owner("DispatchRoute");
     if case_of(vm, route, &route_owner).as_deref() != Some("RestMethod") {
         return malformed("RestSurfaceEntry.route is not DispatchRoute.RestMethod");
@@ -550,7 +550,7 @@ fn rest_route_pattern(vm: &VM, route: Value) -> Projected<Box<str>> {
         return malformed("RestMethod ParameterShape has neither positionalTail nor labeledTail open");
     }
     .map_err(|error| DescriptorProjectError::Malformed(format!("invalid RestMethod pattern: {error}")))?;
-    Ok(pattern.encode().into_boxed_str())
+    Ok(pattern)
 }
 
 /// Projects a `SurfaceDescriptor` value into `RuntimeOverlayTypeNode::Surface`.
@@ -621,7 +621,7 @@ fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTy
         let sig_val = component(vm, decl_val, &route_owner, "signature")?;
         let signature = callable(vm, sig_val, depth)?;
         rest_entries.push(RuntimeSurfaceRestEntry {
-            pattern,
+            domain: pattern.into(),
             optional,
             arms: Box::new([RuntimeSurfaceRouteArm { signature, is_final, routable }]),
         });

@@ -283,6 +283,10 @@ impl<'a> BinaryReader<'a> {
         self.pos < self.data.len()
     }
 
+    pub(crate) fn peek_u8(&self) -> Result<u8, CodecError> {
+        self.data.get(self.pos).copied().ok_or(CodecError::UnexpectedEof)
+    }
+
     pub fn read_u8(&mut self) -> Result<u8, CodecError> {
         if self.pos < self.data.len() {
             let b = self.data[self.pos];

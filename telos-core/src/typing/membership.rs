@@ -81,7 +81,7 @@ pub struct SurfaceEntrySpec {
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct SurfaceRestEntrySpec {
-    pub pattern: SelectorPattern,
+    pub domain: telos_common::selector::SurfaceRestDomain,
     pub optional: bool,
     pub arms: Box<[SurfaceArmSpec]>,
 }

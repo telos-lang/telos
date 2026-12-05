@@ -559,7 +559,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
-        EXECUTABLE_SCHEMA_V35,
+        EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -594,6 +594,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V33
             | EXECUTABLE_SCHEMA_V34
             | EXECUTABLE_SCHEMA_V35
+            | EXECUTABLE_SCHEMA_V36
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }

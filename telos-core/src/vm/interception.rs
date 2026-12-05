@@ -602,7 +602,7 @@ impl VM {
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
     ) -> PhResult<Option<StructuralProxyRoute>> {
-        use telos_common::selector::{Selector, SelectorPattern};
+        use telos_common::selector::Selector;
 
         let Some(row) = crate::typing::environment::runtime_surface_row(
             surface, &self.runtime_typing_context, &self.typing_registry,
@@ -626,15 +626,15 @@ impl VM {
             None => {
                 // Canonical selector patterns, not name-family equality,
                 // delimit the authority of a required rest entry.
-                let mut matching = row.rest_entries.iter().filter(|entry| {
-                    !entry.optional && SelectorPattern::try_decode_pattern(&entry.pattern)
-                        .is_ok_and(|pattern| pattern.matches(&exact))
-                });
+                let mut matching = row.rest_entries.iter().filter(|entry| entry.domain.contains(&exact));
                 let Some(entry) = matching.next() else {
                     return Err(RuntimeError::NotAllowed("selector is outside the required structural proxy source surface".into()).into());
                 };
-                if matching.next().is_some() {
-                    return Err(RuntimeError::NotAllowed("structural proxy rest route has ambiguous source coverage".into()).into());
+                if entry.optional || matching.next().is_some() {
+                    return Err(RuntimeError::NotAllowed("structural proxy rest route has optional or ambiguous source coverage".into()).into());
+                }
+                if matches!(entry.domain, telos_common::selector::SurfaceRestDomain::Declared(_)) {
+                    return Err(RuntimeError::NotAllowed("declared structural rest route has no certified stub admission".into()).into());
                 }
                 entry.arms.as_ref()
             }

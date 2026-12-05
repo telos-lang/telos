@@ -1389,7 +1389,7 @@ fn check_surface_row_subtype(
             || sub_data
                 .rest_entries
                 .iter()
-                .any(|rest| !sup_data.rest_entries.iter().any(|candidate| candidate.pattern == rest.pattern))
+                .any(|rest| !sup_data.rest_entries.iter().any(|candidate| candidate.domain == rest.domain))
         {
             return mismatch();
         }

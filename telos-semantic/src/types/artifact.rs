@@ -766,7 +766,7 @@ impl<'identity> ExportIds<'identity> {
             .iter()
             .map(|entry| {
                 Ok(SurfaceRestEntryV1 {
-                    pattern_encoded: entry.pattern.encode(),
+                    pattern_encoded: entry.domain.encode(),
                     optional: entry.optional,
                     arms: entry.arms.iter().map(|arm| self.surface_arm_out(arm)).collect::<Result<Vec<_>, _>>()?,
                 })
@@ -1035,7 +1035,7 @@ impl<'identity> ExportIds<'identity> {
             .iter()
             .map(|entry| {
                 Ok(ScopedSurfaceRestEntryV1 {
-                    pattern_encoded: entry.pattern.encode(),
+                    pattern_encoded: entry.domain.encode(),
                     optional: entry.optional,
                     arms: entry
                         .arms
@@ -2280,6 +2280,120 @@ mod artifact_relocation_validation_tests {
     use telos_compiler_artifact::ValidationLimits;
 
     #[test]
+    fn declared_rest_domain_survives_canonical_scoped_graph_and_rejects_forgery() {
+        use crate::types::row::{SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowTail};
+        use crate::types::store::{CallableParameterType, CallableType};
+        use crate::types::type_lambda::{
+            ScopedCallableParameter, ScopedCallableType, ScopedSurfaceRestEntry, ScopedSurfaceRouteArm, ScopedSurfaceRow, ScopedSurfaceRowTail, ScopedTypeData,
+        };
+        use crate::types::{KindId, TypeData};
+        use telos_ast::ast::RestMode;
+        use telos_common::selector::{Selector, SelectorDomain, SurfaceRestDomain};
+        use telos_compiler_artifact::semantic::type_store::{TYPE_GRAPH_SCHEMA_V10, TypeGraphV1, TypeV1};
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut source = TypeStore::new();
+        let any = source.any();
+        let domain = SurfaceRestDomain::declared(SelectorDomain::with_rest(Selector::try_decode_exact("route(_,mode)").unwrap(), true, true)).unwrap();
+        let params = [
+            CallableParameterType::new(any),
+            CallableParameterType::new(any).with_rest_value(RestMode::Positional, R::Element),
+            CallableParameterType::new(any).with_label("mode"),
+            CallableParameterType::new(any).with_rest_value(RestMode::Labeled, R::Element),
+        ];
+        let signature = source.callable(CallableType {
+            parameters: Box::new(params),
+            return_type: any,
+        });
+        let row = SurfaceRowData::new(
+            vec![],
+            vec![SurfaceRestEntry {
+                domain: domain.clone(),
+                optional: false,
+                arms: Box::new([SurfaceRouteArm {
+                    signature,
+                    is_final: false,
+                    routable: true,
+                }]),
+            }],
+            SurfaceRowTail::Closed,
+        )
+        .unwrap();
+        let surface = source.surface(row);
+        let bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let scoped_signature = source.arena_mut().intern_scoped(ScopedTypeData::Callable(ScopedCallableType {
+            parameters: Box::new([
+                ScopedCallableParameter {
+                    label: None,
+                    ty: bound,
+                    rest: RestMode::None,
+                    rest_value: None,
+                },
+                ScopedCallableParameter {
+                    label: None,
+                    ty: bound,
+                    rest: RestMode::Positional,
+                    rest_value: Some(R::Element),
+                },
+                ScopedCallableParameter {
+                    label: Some("mode".into()),
+                    ty: bound,
+                    rest: RestMode::None,
+                    rest_value: None,
+                },
+                ScopedCallableParameter {
+                    label: None,
+                    ty: bound,
+                    rest: RestMode::Labeled,
+                    rest_value: Some(R::Element),
+                },
+            ]),
+            return_type: bound,
+        }));
+        let body = source.arena_mut().intern_scoped(ScopedTypeData::Surface(Box::new(ScopedSurfaceRow {
+            entries: Box::new([]),
+            rest_entries: Box::new([ScopedSurfaceRestEntry {
+                domain: domain.clone(),
+                optional: false,
+                arms: Box::new([ScopedSurfaceRouteArm {
+                    signature: scoped_signature,
+                    is_final: false,
+                    routable: true,
+                }]),
+            }]),
+            tail: ScopedSurfaceRowTail::Closed,
+        })));
+        let lambda = source.lambda(Box::new([KindId::TYPE]), body, KindId::TYPE);
+        let limits = ValidationLimits::default();
+        let projects = telos_modules::ProjectUniverse::new();
+        let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
+        let surface_id = export.ty(surface).unwrap();
+        let lambda_id = export.ty(lambda).unwrap();
+        let graph = export.project_graph(&source, &limits).unwrap();
+        assert!(graph.uses_declared_rest_domains());
+        let bytes = graph.encode().unwrap();
+        let mut old = bytes.clone();
+        old[..4].copy_from_slice(&TYPE_GRAPH_SCHEMA_V10.to_le_bytes());
+        assert!(TypeGraphV1::decode(&old, &limits).unwrap_err().to_string().contains("schema V11"));
+        let decoded = TypeGraphV1::decode(&bytes, &limits).unwrap();
+        let (mut store, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
+        let canonical = relocation.ty(surface_id).unwrap();
+        let any = store.any();
+        let instantiated = store.apply_type_form(relocation.ty(lambda_id).unwrap(), &[any]).unwrap();
+        assert_eq!(canonical, instantiated);
+        let TypeData::Surface(row) = store.get(canonical) else {
+            panic!("expected surface")
+        };
+        assert_eq!(store.surface_row(*row).rest_entries[0].domain, domain);
+        let mut forged = decoded;
+        let TypeV1::Surface { row } = &mut forged.types[surface_id.0 as usize].form else {
+            panic!("expected surface")
+        };
+        row.rest_entries[0].pattern_encoded = "[rest-domain]:p:route(_,mode)".into();
+        let bytes = forged.encode().unwrap();
+        assert!(TypeGraphV1::decode(&bytes, &limits).unwrap_err().to_string().contains("disagrees"));
+    }
+
+    #[test]
     fn structural_rest_roles_survive_canonical_and_scoped_graph_round_trip() {
         use crate::types::store::{CallableParameterType, CallableType, PackTypeElement};
         use crate::types::type_lambda::{ScopedCallableParameter, ScopedCallableType, ScopedTypeData};
@@ -2928,8 +3042,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         }
         let mut rest_entries = Vec::with_capacity(wire.rest_entries.len());
         for entry in &wire.rest_entries {
-            let pattern =
-                SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| invalid("invalid canonical surface rest selector pattern"))?;
+            let domain = telos_common::selector::SurfaceRestDomain::try_decode(&entry.pattern_encoded)
+                .map_err(|_| invalid("invalid canonical surface rest selector pattern"))?;
             let arms = entry
                 .arms
                 .iter()
@@ -2937,7 +3051,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 .collect::<Result<Vec<_>, _>>()?
                 .into_boxed_slice();
             rest_entries.push(SurfaceRestEntry {
-                pattern,
+                domain,
                 optional: entry.optional,
                 arms,
             });
@@ -3756,8 +3870,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         }
         let mut rest_entries = self.allocations.vector(wire.rest_entries.len()).map_err(ArtifactError::Allocation)?;
         for entry in &wire.rest_entries {
-            let pattern =
-                SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| invalid("invalid canonical scoped surface rest selector pattern"))?;
+            let domain = telos_common::selector::SurfaceRestDomain::try_decode(&entry.pattern_encoded)
+                .map_err(|_| invalid("invalid canonical scoped surface rest selector pattern"))?;
             let mut arms = self.allocations.vector(entry.arms.len()).map_err(ArtifactError::Allocation)?;
             for arm in &entry.arms {
                 arms.push(ScopedSurfaceRouteArm {
@@ -3767,7 +3881,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 });
             }
             rest_entries.push(ScopedSurfaceRestEntry {
-                pattern,
+                domain,
                 optional: entry.optional,
                 arms: self.allocations.boxed_slice(arms).map_err(ArtifactError::Allocation)?,
             });

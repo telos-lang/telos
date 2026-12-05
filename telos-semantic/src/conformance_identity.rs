@@ -773,7 +773,10 @@ impl<'store> PortableIdentity<'store> {
         .hash(&mut hasher);
         sequence(row.rest_entries.iter().map(|entry| {
             let mut h = StableHasher::new();
-            entry.pattern.hash(&mut h);
+            match &entry.domain {
+                telos_common::selector::SurfaceRestDomain::LegacyPattern(pattern) => pattern.hash(&mut h),
+                domain => domain.hash(&mut h),
+            }
             entry.optional.hash(&mut h);
             sequence(entry.arms.iter().map(|arm| {
                 let mut ah = StableHasher::new();
@@ -1087,7 +1090,10 @@ impl<'store> PortableIdentity<'store> {
         .hash(&mut hasher);
         sequence(row.rest_entries.iter().map(|e| {
             let mut h = StableHasher::new();
-            e.pattern.hash(&mut h);
+            match &e.domain {
+                telos_common::selector::SurfaceRestDomain::LegacyPattern(pattern) => pattern.hash(&mut h),
+                domain => domain.hash(&mut h),
+            }
             e.optional.hash(&mut h);
             sequence(e.arms.iter().map(|a| hashed(&(self.scoped(a.signature), a.is_final, a.routable)))).hash(&mut h);
             h.finish()

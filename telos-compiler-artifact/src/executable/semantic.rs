@@ -528,12 +528,103 @@ record!(PortableSurfaceEntryV1 {
     arms: Vec<PortableSurfaceArmV1>,
 });
 
-// One selector-pattern (rest) entry of a surface row.
-record!(PortableSurfaceRestEntryV1 {
-    pattern: SelectorPatternV1,
-    optional: bool,
-    arms: Vec<PortableSurfaceArmV1>,
-});
+/// A rest-domain wire product with byte-compatible legacy pattern encoding.
+/// The new tag is outside the legacy SelectorBaseV1 tag space.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PortableSurfaceRestDomainV1 {
+    LegacyPattern(SelectorPatternV1),
+    Declared { encoded: String },
+}
+
+impl Wire for PortableSurfaceRestDomainV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::LegacyPattern(pattern) => pattern.write(out),
+            Self::Declared { encoded } => {
+                if !matches!(
+                    telos_common::selector::SurfaceRestDomain::try_decode(encoded),
+                    Ok(telos_common::selector::SurfaceRestDomain::Declared(_))
+                ) {
+                    return Err(invalid("invalid declared surface rest domain"));
+                }
+                out.write_u8(2);
+                encoded.write(out)
+            }
+        }
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.reader.peek_u8()? == 2 {
+            input.reader.read_u8()?;
+            let encoded = String::read(input)?;
+            if !matches!(
+                telos_common::selector::SurfaceRestDomain::try_decode(&encoded),
+                Ok(telos_common::selector::SurfaceRestDomain::Declared(_))
+            ) {
+                return Err(invalid("invalid declared surface rest domain"));
+            }
+            Ok(Self::Declared { encoded })
+        } else {
+            SelectorPatternV1::read(input).map(Self::LegacyPattern)
+        }
+    }
+}
+
+// One symbolic rest entry of a surface row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortableSurfaceRestEntryV1 {
+    pub domain: PortableSurfaceRestDomainV1,
+    pub optional: bool,
+    pub arms: Vec<PortableSurfaceArmV1>,
+}
+
+impl PortableSurfaceRestEntryV1 {
+    pub fn validate_domain(&self) -> Result<(), ArtifactError> {
+        use telos_common::selector::{RestParameterShape as S, SurfaceRestDomain};
+        let PortableSurfaceRestDomainV1::Declared { encoded } = &self.domain else {
+            return Ok(());
+        };
+        let Ok(SurfaceRestDomain::Declared(domain)) = SurfaceRestDomain::try_decode(encoded) else {
+            return Err(invalid("invalid declared surface rest domain"));
+        };
+        if self.arms.is_empty()
+            || self.arms.iter().any(|arm| {
+                !domain.matches_parameter_layout(arm.parameters.iter().map(|p| {
+                    let shape = match p.rest {
+                        PortableSurfaceRestModeV1::None => Some(S::Fixed),
+                        PortableSurfaceRestModeV1::PositionalContract { .. } => Some(S::Positional),
+                        PortableSurfaceRestModeV1::LabeledContract { .. } => Some(S::Labeled),
+                        PortableSurfaceRestModeV1::CompleteContract { .. } => Some(S::Complete),
+                        _ => None,
+                    };
+                    (p.label.as_deref(), shape)
+                }))
+            })
+        {
+            return Err(invalid("declared surface rest domain disagrees with callable layout or rest role"));
+        }
+        Ok(())
+    }
+}
+
+impl Wire for PortableSurfaceRestEntryV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.validate_domain()?;
+        self.domain.write(out)?;
+        self.optional.write(out)?;
+        self.arms.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let entry = Self {
+                domain: PortableSurfaceRestDomainV1::read(input)?,
+                optional: bool::read(input)?,
+                arms: Vec::<PortableSurfaceArmV1>::read(input)?,
+            };
+            entry.validate_domain()?;
+            Ok(entry)
+        })
+    }
+}
 
 // One structural surface row.
 record!(PortableSurfaceRowV1 {
@@ -662,7 +753,11 @@ record!(PortableSurfaceTestSpecV1 {
 
 impl PortableSurfaceTestSpecV1 {
     pub fn uses_structural_rest_values(&self) -> bool {
-        self.surfaces.iter().any(surface_row_has_rest_values) || self.terms.iter().any(surface_term_has_rest_values)
+        self.surfaces.iter().any(|row| surface_row_has_rest_feature(row, false)) || self.terms.iter().any(|term| surface_term_has_rest_feature(term, false))
+    }
+
+    pub fn uses_declared_rest_domains(&self) -> bool {
+        self.surfaces.iter().any(|row| surface_row_has_rest_feature(row, true)) || self.terms.iter().any(|term| surface_term_has_rest_feature(term, true))
     }
 
     /// Visits every runtime type recipe the spec carries, in a stable order.
@@ -686,57 +781,70 @@ impl PortableSurfaceTestSpecV1 {
     }
 }
 
-fn surface_params_have_rest_values(parameters: &[PortableSurfaceParamV1]) -> bool {
-    parameters.iter().any(|p| p.rest.value_kind().is_some() || surface_term_has_rest_values(&p.ty))
-}
-fn surface_row_has_rest_values(row: &PortableSurfaceRowV1) -> bool {
-    row.entries
+fn surface_params_have_rest_feature(parameters: &[PortableSurfaceParamV1], declared: bool) -> bool {
+    parameters
         .iter()
-        .flat_map(|e| &e.arms)
-        .chain(row.rest_entries.iter().flat_map(|e| &e.arms))
-        .any(|arm| surface_params_have_rest_values(&arm.parameters) || surface_term_has_rest_values(&arm.return_type))
+        .any(|p| (!declared && p.rest.value_kind().is_some()) || surface_term_has_rest_feature(&p.ty, declared))
 }
-fn surface_record_has_rest_values(record: &PortableSurfaceRecordV1) -> bool {
-    record.fields.iter().any(|f| surface_term_has_rest_values(&f.ty))
+fn surface_row_has_rest_feature(row: &PortableSurfaceRowV1, declared: bool) -> bool {
+    (declared
+        && row
+            .rest_entries
+            .iter()
+            .any(|entry| matches!(entry.domain, PortableSurfaceRestDomainV1::Declared { .. })))
+        || row
+            .entries
+            .iter()
+            .flat_map(|e| &e.arms)
+            .chain(row.rest_entries.iter().flat_map(|e| &e.arms))
+            .any(|arm| surface_params_have_rest_feature(&arm.parameters, declared) || surface_term_has_rest_feature(&arm.return_type, declared))
+}
+fn surface_record_has_rest_feature(record: &PortableSurfaceRecordV1, declared: bool) -> bool {
+    record.fields.iter().any(|f| surface_term_has_rest_feature(&f.ty, declared))
         || match &record.tail {
             PortableSurfaceRecordTailV1::Closed => false,
-            PortableSurfaceRecordTailV1::AnonymousUnconstrained { key_type } => surface_term_has_rest_values(key_type),
+            PortableSurfaceRecordTailV1::AnonymousUnconstrained { key_type } => surface_term_has_rest_feature(key_type, declared),
             PortableSurfaceRecordTailV1::AnonymousTyped { key_type, value_type } => {
-                surface_term_has_rest_values(key_type) || surface_term_has_rest_values(value_type)
+                surface_term_has_rest_feature(key_type, declared) || surface_term_has_rest_feature(value_type, declared)
             }
         }
 }
-fn surface_value_has_rest_values(value: &PortableSurfaceStaticValueV1) -> bool {
+fn surface_value_has_rest_feature(value: &PortableSurfaceStaticValueV1, declared: bool) -> bool {
     use PortableSurfaceStaticValueV1 as V;
     match value {
-        V::Type { ty } => surface_term_has_rest_values(ty),
-        V::Tuple { elements } => elements.iter().any(surface_value_has_rest_values),
-        V::Sequence { result_type, elements } => surface_term_has_rest_values(result_type) || elements.iter().any(surface_value_has_rest_values),
-        V::Record { fields } => fields.iter().any(|f| surface_value_has_rest_values(&f.value)),
-        V::Data { result_type, components, .. } => {
-            surface_term_has_rest_values(result_type) || components.iter().any(|f| surface_value_has_rest_values(&f.value))
+        V::Type { ty } => surface_term_has_rest_feature(ty, declared),
+        V::Tuple { elements } => elements.iter().any(|value| surface_value_has_rest_feature(value, declared)),
+        V::Sequence { result_type, elements } => {
+            surface_term_has_rest_feature(result_type, declared) || elements.iter().any(|value| surface_value_has_rest_feature(value, declared))
         }
-        V::Variant { result_type, fields, .. } => surface_term_has_rest_values(result_type) || fields.iter().any(|f| surface_value_has_rest_values(&f.value)),
+        V::Record { fields } => fields.iter().any(|f| surface_value_has_rest_feature(&f.value, declared)),
+        V::Data { result_type, components, .. } => {
+            surface_term_has_rest_feature(result_type, declared) || components.iter().any(|f| surface_value_has_rest_feature(&f.value, declared))
+        }
+        V::Variant { result_type, fields, .. } => {
+            surface_term_has_rest_feature(result_type, declared) || fields.iter().any(|f| surface_value_has_rest_feature(&f.value, declared))
+        }
         V::Pack { positionals, labeled } => {
-            positionals.iter().any(surface_value_has_rest_values) || labeled.iter().any(|f| surface_value_has_rest_values(&f.value))
+            positionals.iter().any(|value| surface_value_has_rest_feature(value, declared))
+                || labeled.iter().any(|f| surface_value_has_rest_feature(&f.value, declared))
         }
         _ => false,
     }
 }
-fn surface_term_has_rest_values(term: &PortableSurfaceTermV1) -> bool {
+fn surface_term_has_rest_feature(term: &PortableSurfaceTermV1, declared: bool) -> bool {
     use PortableSurfaceTermV1 as T;
     match term {
-        T::Surface { row } => surface_row_has_rest_values(row),
+        T::Surface { row } => surface_row_has_rest_feature(row, declared),
         T::Applied { origin, arguments } => {
-            surface_term_has_rest_values(origin)
+            surface_term_has_rest_feature(origin, declared)
                 || arguments.iter().any(|arg| match arg {
-                    PortableSurfaceStaticArgumentV1::Term { ty } => surface_term_has_rest_values(ty),
-                    PortableSurfaceStaticArgumentV1::RecordRow { record } => surface_record_has_rest_values(record),
-                    PortableSurfaceStaticArgumentV1::Value { value } => surface_value_has_rest_values(value),
+                    PortableSurfaceStaticArgumentV1::Term { ty } => surface_term_has_rest_feature(ty, declared),
+                    PortableSurfaceStaticArgumentV1::RecordRow { record } => surface_record_has_rest_feature(record, declared),
+                    PortableSurfaceStaticArgumentV1::Value { value } => surface_value_has_rest_feature(value, declared),
                 })
         }
-        T::ExactCase { enum_type, .. } => surface_term_has_rest_values(enum_type),
-        T::Union { members } => members.iter().any(surface_term_has_rest_values),
+        T::ExactCase { enum_type, .. } => surface_term_has_rest_feature(enum_type, declared),
+        T::Union { members } => members.iter().any(|term| surface_term_has_rest_feature(term, declared)),
         T::Tuple {
             elements,
             positional_remainder,
@@ -747,13 +855,15 @@ fn surface_term_has_rest_values(term: &PortableSurfaceTermV1) -> bool {
             positional_remainder,
             labeled_remainder,
         } => {
-            elements.iter().any(|e| surface_term_has_rest_values(&e.ty))
+            elements.iter().any(|e| surface_term_has_rest_feature(&e.ty, declared))
                 || [positional_remainder, labeled_remainder]
                     .iter()
-                    .any(|r| matches!(r, PortableSurfaceTupleRemainderV1::Typed { ty } if surface_term_has_rest_values(ty)))
+                    .any(|r| matches!(r, PortableSurfaceTupleRemainderV1::Typed { ty } if surface_term_has_rest_feature(ty, declared)))
         }
-        T::Record { record } => surface_record_has_rest_values(record),
-        T::Callable { parameters, return_type } => surface_params_have_rest_values(parameters) || surface_term_has_rest_values(return_type),
+        T::Record { record } => surface_record_has_rest_feature(record, declared),
+        T::Callable { parameters, return_type } => {
+            surface_params_have_rest_feature(parameters, declared) || surface_term_has_rest_feature(return_type, declared)
+        }
         T::Reified { .. } | T::RecursiveSelf { .. } => false,
     }
 }

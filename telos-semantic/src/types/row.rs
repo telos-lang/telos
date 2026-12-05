@@ -2,7 +2,7 @@
 
 use super::id::{KindId, TypeId, TypeParameterId};
 use crate::field_key::FieldKey;
-use telos_common::selector::{Selector, SelectorKindPattern, SelectorPattern, SelectorPatternIntersection};
+use telos_common::selector::{Selector, SelectorDomainRestriction, SelectorKindPattern, SelectorPattern, SelectorPatternIntersection, SurfaceRestDomain};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StructuralMemberPresence {
@@ -193,7 +193,7 @@ pub struct SurfaceRowEntry {
 /// Symbolic rest selector entry inside a structural surface row.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SurfaceRestEntry {
-    pub pattern: SelectorPattern,
+    pub domain: SurfaceRestDomain,
     pub optional: bool,
     pub arms: Box<[SurfaceRouteArm]>,
 }
@@ -259,6 +259,18 @@ impl SurfaceRowData {
         }
         rest_entries.sort();
         rest_entries.dedup();
+        for entry in &rest_entries {
+            if let SurfaceRestDomain::Declared(domain) = &entry.domain {
+                if entry.arms.is_empty() || SurfaceRestDomain::declared(domain.clone()).is_err() {
+                    return Err(DuplicateSurfaceSelectorError(entry.domain.encode()));
+                }
+            }
+        }
+        for pair in rest_entries.windows(2) {
+            if matches!(pair[0].domain, SurfaceRestDomain::Declared(_)) && pair[0].domain == pair[1].domain {
+                return Err(DuplicateSurfaceSelectorError(pair[0].domain.encode()));
+            }
+        }
         Ok(Self {
             entries: entries.into_boxed_slice(),
             rest_entries: rest_entries.into_boxed_slice(),
@@ -297,13 +309,10 @@ impl SurfaceRowData {
             .entries
             .iter()
             .filter(|entry| entry.optional)
-            .any(|entry| required.rest_entries.iter().any(|rest| rest.pattern.matches(&entry.selector)))
+            .any(|entry| required.rest_entries.iter().any(|rest| rest.domain.contains(&entry.selector)))
             || self.rest_entries.iter().filter(|rest| rest.optional).any(|rest| {
-                required.entries.iter().any(|entry| rest.pattern.matches(&entry.selector))
-                    || required
-                        .rest_entries
-                        .iter()
-                        .any(|required| !matches!(rest.pattern.intersection(&required.pattern), SelectorPatternIntersection::Empty))
+                required.entries.iter().any(|entry| rest.domain.contains(&entry.selector))
+                    || required.rest_entries.iter().any(|required| rest.domain.overlaps(&required.domain))
             })
         {
             return None;
@@ -340,7 +349,7 @@ pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) ->
             }
             return SurfaceRowData::closed(vec![entry.clone()]).ok();
         }
-        if row.tail != SurfaceRowTail::Closed || row.rest_entries.iter().any(|rest| rest.pattern.matches(&selector)) {
+        if row.tail != SurfaceRowTail::Closed || row.rest_entries.iter().any(|rest| rest.domain.contains(&selector)) {
             return None;
         }
         return SurfaceRowData::closed(Vec::new()).ok();
@@ -353,14 +362,23 @@ pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) ->
     let entries = row.entries.iter().filter(|entry| pattern.matches(&entry.selector)).cloned().collect();
     let mut rest_entries = Vec::new();
     for rest in row.rest_entries.iter() {
-        match pattern.intersection(&rest.pattern) {
-            SelectorPatternIntersection::Empty => {}
-            SelectorPatternIntersection::Pattern(intersection) => {
-                let mut retained = rest.clone();
-                retained.pattern = intersection;
-                rest_entries.push(retained);
-            }
-            SelectorPatternIntersection::Unrepresentable => return None,
+        match &rest.domain {
+            SurfaceRestDomain::LegacyPattern(original) => match pattern.intersection(original) {
+                SelectorPatternIntersection::Empty => {}
+                SelectorPatternIntersection::Pattern(intersection) => {
+                    let mut retained = rest.clone();
+                    retained.domain = SurfaceRestDomain::LegacyPattern(intersection);
+                    rest_entries.push(retained);
+                }
+                SelectorPatternIntersection::Unrepresentable => return None,
+            },
+            SurfaceRestDomain::Declared(domain) => match domain.restrict(pattern) {
+                SelectorDomainRestriction::Empty => {}
+                SelectorDomainRestriction::Domain(retained) if retained == *domain => rest_entries.push(rest.clone()),
+                // Narrowing the shape without specializing the callable would
+                // lose declaration-owned layout and whole-lane constraints.
+                _ => return None,
+            },
         }
     }
     SurfaceRowData::new(entries, rest_entries, SurfaceRowTail::Closed).ok()

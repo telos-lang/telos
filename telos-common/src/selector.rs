@@ -271,6 +271,152 @@ pub enum SelectorDomainRestriction {
     Unrepresentable,
 }
 
+/// Exact physical parameter shape, independent of the value contract.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestParameterShape {
+    Fixed,
+    Positional,
+    Labeled,
+    Complete,
+}
+
+impl SelectorDomain {
+    /// Checks an arm's complete, ordered formal layout without allocating or
+    /// guessing the meaning of unavailable rest metadata. Callers must pass
+    /// None for a rest parameter whose value role has not been authenticated.
+    pub fn matches_parameter_layout<'a>(&self, parameters: impl IntoIterator<Item = (Option<&'a str>, Option<RestParameterShape>)>) -> bool {
+        use RestParameterShape as M;
+        let mut fixed = self.fixed.slots.iter();
+        let (mut pos, mut lab, mut terminal, mut labeled) = (false, false, false, false);
+        for (i, (label, mode)) in parameters.into_iter().enumerate() {
+            if terminal || i >= u8::MAX as usize {
+                return false;
+            }
+            match (label, mode) {
+                (None, Some(M::Fixed)) if !pos && !labeled => {
+                    if fixed.next() != Some(&SelectorSlot::Positional) {
+                        return false;
+                    }
+                }
+                (Some(label), Some(M::Fixed)) => {
+                    labeled = true;
+                    if !matches!(fixed.next(), Some(SelectorSlot::Label(expected)) if expected == label) {
+                        return false;
+                    }
+                }
+                (None, Some(M::Positional)) if !pos && !labeled => pos = true,
+                (None, Some(M::Labeled)) if !lab => {
+                    lab = true;
+                    terminal = true;
+                }
+                (None, Some(M::Complete)) if !pos && !lab => {
+                    pos = true;
+                    lab = true;
+                    terminal = true;
+                }
+                _ => return false,
+            }
+        }
+        fixed.next().is_none() && pos == self.positional_rest && lab == self.labeled_rest
+    }
+}
+
+/// Structural rest authority. A legacy acquisition pattern is not an
+/// authored declaration domain and must never be promoted to one by inference.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SurfaceRestDomain {
+    LegacyPattern(SelectorPattern),
+    Declared(SelectorDomain),
+}
+
+impl From<SelectorPattern> for SurfaceRestDomain {
+    fn from(pattern: SelectorPattern) -> Self {
+        Self::LegacyPattern(pattern)
+    }
+}
+
+impl SurfaceRestDomain {
+    /// A disjoint, version-gated wire namespace, not selector-pattern syntax.
+    pub const DECLARED_PREFIX: &'static str = "[rest-domain]:";
+
+    pub fn declared(domain: SelectorDomain) -> Result<Self, SelectorError> {
+        if !domain.positional_rest() && !domain.labeled_rest() {
+            return Err(SelectorError::InvalidSyntax("structural rest domain requires an open lane".into()));
+        }
+        if domain.fixed().kind != SelectorKind::Method
+            || domain.fixed().slots.len() >= u8::MAX as usize
+            || domain
+                .fixed()
+                .slots
+                .iter()
+                .enumerate()
+                .any(|(i, slot)| matches!(slot, SelectorSlot::Label(_)) && domain.fixed().slots[..i].contains(slot))
+        {
+            return Err(SelectorError::InvalidSyntax("invalid declared rest domain minimum".into()));
+        }
+        Ok(Self::Declared(domain))
+    }
+
+    pub fn encode(&self) -> String {
+        match self {
+            Self::LegacyPattern(pattern) => pattern.encode(),
+            Self::Declared(domain) => {
+                let lanes = match (domain.positional_rest(), domain.labeled_rest()) {
+                    (true, false) => "p",
+                    (false, true) => "l",
+                    (true, true) => "pl",
+                    (false, false) => "invalid",
+                };
+                format!("{}{lanes}:{}", Self::DECLARED_PREFIX, domain.fixed().encode())
+            }
+        }
+    }
+
+    pub fn try_decode(text: &str) -> Result<Self, SelectorError> {
+        let Some(encoded) = text.strip_prefix(Self::DECLARED_PREFIX) else {
+            return SelectorPattern::try_decode_pattern(text).map(Self::LegacyPattern);
+        };
+        let (lanes, fixed) = encoded
+            .split_once(':')
+            .ok_or_else(|| SelectorError::InvalidSyntax("missing rest domain lanes".into()))?;
+        let (pos, lab) = match lanes {
+            "p" => (true, false),
+            "l" => (false, true),
+            "pl" => (true, true),
+            _ => return Err(SelectorError::InvalidSyntax("invalid rest domain lanes".into())),
+        };
+        let selector = Selector::try_decode_exact(fixed)?;
+        if selector.encode() != fixed {
+            return Err(SelectorError::InvalidSyntax("noncanonical rest domain minimum".into()));
+        }
+        Self::declared(SelectorDomain::try_with_rest(selector, pos, lab)?)
+    }
+
+    pub fn legacy_pattern(&self) -> Option<&SelectorPattern> {
+        match self {
+            Self::LegacyPattern(pattern) => Some(pattern),
+            Self::Declared(_) => None,
+        }
+    }
+
+    pub fn contains(&self, selector: &Selector) -> bool {
+        match self {
+            Self::LegacyPattern(pattern) => pattern.matches(selector),
+            Self::Declared(domain) => domain.contains(selector),
+        }
+    }
+
+    /// Conservative overlap for confinement. A crossing legacy intersection
+    /// that cannot be represented is still a potential overlap.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Declared(a), Self::Declared(b)) => a.overlaps(b),
+            (Self::Declared(a), Self::LegacyPattern(b)) | (Self::LegacyPattern(b), Self::Declared(a)) => a.intersects(b),
+            (Self::LegacyPattern(a), Self::LegacyPattern(b)) => !matches!(a.intersection(b), SelectorPatternIntersection::Empty),
+        }
+    }
+}
+
 /// Closed union of certified selector domains. No open tail or implicit
 /// fallback. An empty scope admits no target operation.
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -1438,6 +1584,45 @@ mod selector_domain_tests {
         let pattern = |text| SelectorPattern::try_decode_pattern(text).unwrap();
         assert!(domain.intersects(&pattern("route(_,_,...,extra)")));
         assert!(!domain.intersects(&pattern("route(_,format,...)")));
+    }
+
+    #[test]
+    fn structural_rest_domain_encoding_is_distinct_and_validates_layout() {
+        use RestParameterShape as S;
+        let fixed = Selector::try_decode_exact("route(_,mode)").unwrap();
+        let domain = SelectorDomain::with_rest(fixed.clone(), true, true);
+        let declared = SurfaceRestDomain::declared(domain.clone()).unwrap();
+        let encoded = declared.encode();
+        assert_eq!(SurfaceRestDomain::try_decode(&encoded).unwrap(), declared);
+        assert!(SelectorPattern::try_decode_pattern(&encoded).is_err());
+        assert!(Selector::try_decode_exact(&encoded).is_err());
+        let legacy = SurfaceRestDomain::from(SelectorPattern::try_decode_pattern("route(...)").unwrap());
+        assert_eq!(SurfaceRestDomain::try_decode(&legacy.encode()).unwrap(), legacy);
+        assert_ne!(legacy, declared);
+        assert!(domain.matches_parameter_layout([
+            (None, Some(S::Fixed)),
+            (None, Some(S::Positional)),
+            (Some("mode"), Some(S::Fixed)),
+            (None, Some(S::Labeled))
+        ]));
+        assert!(domain.matches_parameter_layout([(None, Some(S::Fixed)), (Some("mode"), Some(S::Fixed)), (None, Some(S::Complete))]));
+        assert!(!domain.matches_parameter_layout([(None, Some(S::Fixed)), (Some("mode"), Some(S::Fixed)), (None, None)]));
+        assert!(!domain.matches_parameter_layout([
+            (None, Some(S::Positional)),
+            (None, Some(S::Fixed)),
+            (Some("mode"), Some(S::Fixed)),
+            (None, Some(S::Labeled))
+        ]));
+        assert!(!domain.matches_parameter_layout([(None, Some(S::Fixed)), (Some("other"), Some(S::Fixed)), (None, Some(S::Complete))]));
+        for malformed in [
+            "[rest-domain]:invalid:route()",
+            "[rest-domain]:p:route",
+            "[rest-domain]:pl:route(mode,mode)",
+            "[rest-domain]:pl:route(_, mode)",
+        ] {
+            assert!(SurfaceRestDomain::try_decode(malformed).is_err(), "{malformed}");
+        }
+        assert!(SurfaceRestDomain::declared(SelectorDomain::exact(fixed)).is_err());
     }
 
     #[test]

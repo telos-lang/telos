@@ -2074,6 +2074,7 @@ dependencies = [
  "num-integer",
  "serde",
  "serde_json",
+ "telos-common",
  "telos-type-meta-derive",
  "thiserror",
 ]

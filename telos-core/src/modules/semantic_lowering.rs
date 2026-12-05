@@ -2543,7 +2543,7 @@ fn project_proxy_creation_selectors(
             row.rest_entries
                 .iter()
                 .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
-                .map(|entry| entry.pattern.encode()),
+                .map(|entry| entry.domain.encode()),
         )
         .filter(|selector| !RESERVED_ROOT_SELECTORS.contains(&selector.as_str()))
         .map(String::into_boxed_str)
@@ -5831,7 +5831,7 @@ fn project_surface_row_spec(
             arms.push(project_surface_arm_spec(store, runtime_types, arm.is_final, arm.routable, arm.signature)?);
         }
         rest_entries.push(crate::typing::membership::SurfaceRestEntrySpec {
-            pattern: rest.pattern.clone(),
+            domain: rest.domain.clone(),
             optional: rest.optional,
             arms: arms.into_boxed_slice(),
         });

@@ -103,7 +103,7 @@ pub struct RuntimeSurfaceEntry {
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeSurfaceRestEntry {
-    pub pattern: Box<str>,
+    pub domain: telos_common::selector::SurfaceRestDomain,
     pub optional: bool,
     pub arms: Box<[RuntimeSurfaceRouteArm]>,
 }

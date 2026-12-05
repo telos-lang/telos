@@ -35,7 +35,8 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// Schema v23 preserves the exact rest lane of canonical callable type parameters.
 /// Schema v24 preserves exact rest lanes on scoped callable type parameters.
 /// Schema v25 preserves explicit structural rest value roles.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 25;
+/// Schema v26 distinguishes declared structural rest domains from legacy patterns.
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 26;
 /// V2 qualifies nominal structural fingerprints by the complete stable declaration identity.
 pub const SEMANTIC_MODEL_VERSION: u32 = 2;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;

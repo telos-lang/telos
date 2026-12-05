@@ -984,7 +984,7 @@ pub(crate) fn structural_surface_proxy_scope(
                     row.rest_entries
                         .iter()
                         .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
-                        .map(|entry| entry.pattern.clone()),
+                        .map(|entry| entry.domain.encode().into_boxed_str()),
                 )
                 .collect::<Vec<_>>()
         }

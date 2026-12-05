@@ -5554,7 +5554,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V52: u32 = 52;
 pub const SEMANTIC_WORLD_SCHEMA_V53: u32 = 53;
 /// Structural callable value-contract roles.
 pub const SEMANTIC_WORLD_SCHEMA_V54: u32 = 54;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V54;
+/// Explicit declared structural rest domains.
+pub const SEMANTIC_WORLD_SCHEMA_V55: u32 = 55;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V55;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -5785,6 +5787,9 @@ impl SemanticWorldV4 {
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V25 && (world.static_values.uses_bound_family() || world.type_graph.values.uses_bound_family()) {
                 return Err(invalid("static bound families require semantic world schema V25"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V55 && world.type_graph.uses_declared_rest_domains() {
+                return Err(invalid("declared structural rest domains require semantic world schema V55"));
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V54 && world.type_graph.uses_structural_rest_values() {
                 return Err(invalid("structural rest value contracts require semantic world schema V54"));
@@ -9820,7 +9825,7 @@ mod case_trait_dispatch_wire_tests {
 
     #[test]
     fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
-        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V54);
+        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V55);
         let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
         let mut writer = BinaryWriter::new();
         expected.write(&mut writer).unwrap();

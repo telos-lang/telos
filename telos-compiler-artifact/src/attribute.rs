@@ -562,8 +562,20 @@ pub struct PortableExecutableAttributeSectionV1 {
     pub reflections: Vec<PortableModuleDeclarationReflectionsV1>,
 }
 
+impl PortableExecutableAttributeSectionV1 {
+    fn validate_declared_rest_domains(&self) -> Result<(), ArtifactError> {
+        // ATTRIBUTES V1 is an independent legacy schema; the executable
+        // image's schema 36 does not authorize new products in this pool.
+        if self.semantic_pool.type_test_surfaces.iter().any(|spec| spec.uses_declared_rest_domains()) {
+            return Err(invalid("declared structural rest domains are not supported in ATTRIBUTES schema 1"));
+        }
+        Ok(())
+    }
+}
+
 impl Wire for PortableExecutableAttributeSectionV1 {
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.validate_declared_rest_domains()?;
         crate::executable::semantic::PortableSemanticPoolPreAcquisitionV1::try_from(&self.semantic_pool)?.write(out)?;
         self.hidden_layouts.write(out)?;
         self.method_chains.write(out)?;
@@ -574,14 +586,16 @@ impl Wire for PortableExecutableAttributeSectionV1 {
 
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
         input.nested(|input| {
-            Ok(Self {
+            let section = Self {
                 semantic_pool: crate::executable::semantic::PortableSemanticPoolPreAcquisitionV1::read(input)?.into(),
                 hidden_layouts: Vec::read(input)?,
                 method_chains: Vec::read(input)?,
                 representations: Vec::read(input)?,
                 registrations: Vec::read(input)?,
                 reflections: Vec::read(input)?,
-            })
+            };
+            section.validate_declared_rest_domains()?;
+            Ok(section)
         })
     }
 }

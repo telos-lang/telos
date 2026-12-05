@@ -25,6 +25,8 @@ pub const TYPE_GRAPH_SCHEMA_V8: u32 = 8;
 pub const TYPE_GRAPH_SCHEMA_V9: u32 = 9;
 /// Structural callable value-contract roles.
 pub const TYPE_GRAPH_SCHEMA_V10: u32 = 10;
+/// Explicit declared structural rest domains.
+pub const TYPE_GRAPH_SCHEMA_V11: u32 = 11;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -293,6 +295,16 @@ tagged!(#[derive(serde::Serialize)] RestModeV1 {
     6 => CompleteContract { value: RestValueKindV1 },
 });
 impl RestModeV1 {
+    fn declared_shape(&self) -> Option<telos_common::selector::RestParameterShape> {
+        use telos_common::selector::RestParameterShape as S;
+        match self {
+            Self::None => Some(S::Fixed),
+            Self::PositionalContract { .. } => Some(S::Positional),
+            Self::LabeledContract { .. } => Some(S::Labeled),
+            Self::CompleteContract { .. } => Some(S::Complete),
+            _ => None,
+        }
+    }
     pub fn value_kind(&self) -> Option<telos_type_meta::declaration::RestValueKindRef> {
         let value = match self {
             Self::PositionalContract { value } | Self::LabeledContract { value } | Self::CompleteContract { value } => value,
@@ -482,6 +494,23 @@ impl TypeGraphV1 {
         self.types.iter().any(|ty| matches!(&ty.form, TypeV1::StaticApplicationArgs { .. }))
             || self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::StaticApplicationArgs { .. }))
     }
+    pub fn uses_declared_rest_domains(&self) -> bool {
+        use telos_common::selector::SurfaceRestDomain;
+        self.types.iter().any(|ty| match &ty.form {
+            TypeV1::Surface { row } | TypeV1::SurfaceRow { row } | TypeV1::RecursiveSurface { row } => row
+                .rest_entries
+                .iter()
+                .any(|e| e.pattern_encoded.starts_with(SurfaceRestDomain::DECLARED_PREFIX)),
+            _ => false,
+        }) || self.scoped.iter().any(|ty| match ty {
+            ScopedTypeV1::Surface { row } | ScopedTypeV1::SurfaceRow { row } | ScopedTypeV1::RecursiveSurface { row } => row
+                .rest_entries
+                .iter()
+                .any(|e| e.pattern_encoded.starts_with(SurfaceRestDomain::DECLARED_PREFIX)),
+            _ => false,
+        })
+    }
+
     pub fn uses_structural_rest_values(&self) -> bool {
         self.types
             .iter()
@@ -499,7 +528,7 @@ impl TypeGraphV1 {
     }
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V10);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V11);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -507,7 +536,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V10);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V11);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -560,6 +589,7 @@ impl TypeGraphV1 {
                 && schema != TYPE_GRAPH_SCHEMA_V8
                 && schema != TYPE_GRAPH_SCHEMA_V9
                 && schema != TYPE_GRAPH_SCHEMA_V10
+                && schema != TYPE_GRAPH_SCHEMA_V11
             {
                 return Err(invalid("unsupported type graph schema"));
             }
@@ -575,6 +605,9 @@ impl TypeGraphV1 {
             }
             if schema < TYPE_GRAPH_SCHEMA_V8 && graph.uses_intersection() {
                 return Err(invalid("intersection type nodes require type graph schema V8"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V11 && graph.uses_declared_rest_domains() {
+                return Err(invalid("declared structural rest domains require type graph schema V11"));
             }
             if schema < TYPE_GRAPH_SCHEMA_V10 && graph.uses_structural_rest_values() {
                 return Err(invalid("structural rest value contracts require type graph schema V10"));
@@ -603,6 +636,61 @@ impl TypeGraphV1 {
             return Err(invalid("type graph node budget exceeded"));
         }
         self.values.validate(limits)?;
+        use telos_common::selector::SurfaceRestDomain;
+        let declared = |encoded: &str| -> Result<Option<telos_common::selector::SelectorDomain>, ArtifactError> {
+            if !encoded.starts_with(SurfaceRestDomain::DECLARED_PREFIX) {
+                return Ok(None);
+            }
+            match SurfaceRestDomain::try_decode(encoded) {
+                Ok(SurfaceRestDomain::Declared(domain)) => Ok(Some(domain)),
+                _ => Err(invalid("malformed declared structural rest domain")),
+            }
+        };
+        for ty in &self.types {
+            if let TypeV1::Surface { row } | TypeV1::SurfaceRow { row } | TypeV1::RecursiveSurface { row } = &ty.form {
+                for entry in &row.rest_entries {
+                    let Some(domain) = declared(&entry.pattern_encoded)? else { continue };
+                    if entry.arms.is_empty() {
+                        return Err(invalid("declared rest domain has no arms"));
+                    }
+                    for arm in &entry.arms {
+                        let Some(TypeV1::Callable { callable }) = self.types.get(arm.signature.0 as usize).map(|entry| &entry.form) else {
+                            return Err(invalid("declared rest domain requires a callable arm"));
+                        };
+                        if !domain.matches_parameter_layout(callable.parameters.iter().map(|p| (p.label.as_deref(), p.rest.declared_shape()))) {
+                            return Err(invalid("declared rest domain disagrees with callable layout or rest role"));
+                        }
+                    }
+                }
+            }
+        }
+        for ty in &self.scoped {
+            if let ScopedTypeV1::Surface { row } | ScopedTypeV1::SurfaceRow { row } | ScopedTypeV1::RecursiveSurface { row } = ty {
+                for entry in &row.rest_entries {
+                    let Some(domain) = declared(&entry.pattern_encoded)? else { continue };
+                    if entry.arms.is_empty() {
+                        return Err(invalid("declared scoped rest domain has no arms"));
+                    }
+                    for arm in &entry.arms {
+                        let valid = match self.scoped.get(arm.signature.0 as usize) {
+                            Some(ScopedTypeV1::CallableExact { callable }) => {
+                                domain.matches_parameter_layout(callable.parameters.iter().map(|p| (p.label.as_deref(), p.rest.declared_shape())))
+                            }
+                            Some(ScopedTypeV1::Free { ty }) => match self.types.get(ty.0 as usize).map(|entry| &entry.form) {
+                                Some(TypeV1::Callable { callable }) => {
+                                    domain.matches_parameter_layout(callable.parameters.iter().map(|p| (p.label.as_deref(), p.rest.declared_shape())))
+                                }
+                                _ => false,
+                            },
+                            _ => false,
+                        };
+                        if !valid {
+                            return Err(invalid("declared scoped rest domain disagrees with callable layout or rest role"));
+                        }
+                    }
+                }
+            }
+        }
         Ok(())
     }
 

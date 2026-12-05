@@ -12,7 +12,7 @@ use crate::diagnostic::SemanticSourceSpan;
 use crate::field_key::FieldKey;
 use crate::identity::{DeclarationId, ModuleId};
 use im::Vector;
-use telos_common::selector::{Selector, SelectorPattern};
+use telos_common::selector::Selector;
 
 /// A static application argument inside a scoped type lambda body.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -224,7 +224,7 @@ pub struct ScopedSurfaceRowEntry {
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ScopedSurfaceRestEntry {
-    pub pattern: SelectorPattern,
+    pub domain: telos_common::selector::SurfaceRestDomain,
     pub optional: bool,
     pub arms: Box<[ScopedSurfaceRouteArm]>,
 }
@@ -1744,7 +1744,7 @@ impl TypeLambdaArena {
             .rest_entries
             .iter()
             .map(|e| ScopedSurfaceRestEntry {
-                pattern: e.pattern.clone(),
+                domain: e.domain.clone(),
                 optional: e.optional,
                 arms: e
                     .arms
@@ -1822,7 +1822,7 @@ impl TypeLambdaArena {
                     .collect::<Result<Vec<_>, BetaReductionError>>()?
                     .into_boxed_slice();
                 Ok(SurfaceRestEntry {
-                    pattern: e.pattern.clone(),
+                    domain: e.domain.clone(),
                     optional: e.optional,
                     arms,
                 })
@@ -1890,7 +1890,7 @@ impl TypeLambdaArena {
             .rest_entries
             .iter()
             .map(|e| ScopedSurfaceRestEntry {
-                pattern: e.pattern.clone(),
+                domain: e.domain.clone(),
                 optional: e.optional,
                 arms: e
                     .arms

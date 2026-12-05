@@ -688,7 +688,13 @@ fn hash_form(
                 parts.push(combine(0, entry_parts));
             }
             for entry in row.rest_entries.iter() {
-                let mut entry_parts = vec![stable(&entry.pattern), stable(&entry.optional)];
+                let mut entry_parts = vec![
+                    match &entry.domain {
+                        telos_common::selector::SurfaceRestDomain::LegacyPattern(pattern) => stable(pattern),
+                        domain => stable(domain),
+                    },
+                    stable(&entry.optional),
+                ];
                 for arm in entry.arms.iter() {
                     let signature = match hash_form(store, hierarchy, arm.signature, budget, cancellation, memo) {
                         TypeFormIdentityOutcome::Decided(hash) => hash,

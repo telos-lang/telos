@@ -472,15 +472,46 @@ Weave, Universe artifact, runtime conformance and integration-test work is
 not part of this tranche. No Universe refresh or full source-free execution
 was performed.
 
-**Next executable task:** introduce an explicit declared-vs-legacy rest-domain
-product into canonical and scoped surface rows. Carry it losslessly through
-metadata, type graphs, runtime overlays and executable surface type-test
-products, including schema downgrade and canonicality validation, before
-publishing authored protocol rest methods as symbolic entries. Reuse the
-checked shape algebra above; do not encode a declared split/complete domain
-as a broad single-gap acquisition pattern. Continue with nominal projection,
-cross-layout argument-domain coverage, exact/rest precedence, and
-confinement. REP-07.5a is partial and REP-07.5–07.7 remain open.
+### REP-07.5a — declared structural rest-domain transport
+
+Implemented on top of `c9d7c82dd`. `SurfaceRestDomain` distinguishes legacy
+patterns from checked declared selector domains. Canonical/scoped rows,
+substitution, type identity, metadata, semantic graphs, runtime overlays and
+executable surface-test products preserve this distinction. Legacy encoding
+and legacy identity remain unchanged. Declared domains use a disjoint tagged
+encoding and are validated against fixed-slot ordering, independent rest
+lanes and explicit callable parameter roles. Schema floors are metadata 26,
+semantic graph 11, semantic world 55 and executable image 36; bytecode ABI
+remains 18. Independently versioned ATTRIBUTES schema 1 rejects declared
+domains rather than silently admitting a newer product.
+
+Declared-domain row selection retains the original source authority for an
+unchanged acquisition; partial specialization remains unresolved. Runtime
+reflection and interception continue to reject unsupported symbolic
+execution. Authored protocol rest lowering, nominal projection, cross-layout
+coverage, exact/rest precedence and source-owned stub synthesis are not yet
+implemented by this tranche. Full hostile-artifact authority validation and
+source-free execution also remain open.
+
+Verification: the common declared-domain regression passed; the executable
+codec suite passed 51 tests including the final ATTRIBUTES guard; the semantic
+declared-rest filter passed 3 tests, row-pick filter 11 tests and structural
+rest-role filter 3 tests (one overlapping declared-rest row-pick test).
+`cargo check -p telos-core` passed before the final attribute guard and
+formatting. The initial debug semantic test build ran out of disk space;
+only its incomplete incremental directory was removed. The rerun with
+`--config profile.test.package.telos-semantic.debug=0 --config
+profile.test.package.telos-semantic.incremental=false` passed. The host
+remains near capacity; no Universe refresh or full package/runtime gate was
+performed. Concurrent edits are excluded from this tranche.
+
+**Next executable task:** construct declared symbolic required rest entries
+from authored protocol parameter layouts, then implement nominal behavioral
+projection and a shared effective-route resolver that preserves exact/rest
+precedence, optional/open-tail confinement and source-owned argument domain
+coverage. Keep proxy execution fail-closed until those semantics and the
+source-owned stub product are implemented. REP-07.5 remains partial;
+REP-07.6–07.7 remain open.
 
 ### Next: REP-07.5 source-owned symbolic selector domains
 

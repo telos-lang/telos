@@ -1942,3 +1942,85 @@ fn schema_35_nested_surface_callable_rest_role_requires_new_schema() {
     image.compatibility = ExecutableCompatibilityV1::current_v34(CompilationProfileV1::Debug, &[], &[]).unwrap();
     assert!(image.encode().unwrap_err().to_string().contains("schema 35"));
 }
+
+#[test]
+fn schema_36_declared_rest_domain_nested_surface_round_trip_and_layout_gate() {
+    use telos_compiler_artifact::executable::semantic::*;
+    use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v36(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let pool = &mut image.semantic_pools[0];
+    pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    let any = PortableSurfaceTermV1::Reified {
+        recipe: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
+    };
+    let rest = PortableSurfaceRestEntryV1 {
+        domain: PortableSurfaceRestDomainV1::Declared {
+            encoded: "[rest-domain]:p:route()".into(),
+        },
+        optional: false,
+        arms: vec![PortableSurfaceArmV1 {
+            is_final: false,
+            routable: true,
+            parameters: vec![PortableSurfaceParamV1 {
+                label: None,
+                rest: PortableSurfaceRestModeV1::PositionalContract {
+                    value: PortableRestValueKindV1::Element,
+                },
+                ty: any.clone(),
+            }],
+            return_type: any,
+        }],
+    };
+    let row = PortableSurfaceRowV1 {
+        is_recursive: false,
+        entries: vec![],
+        rest_entries: vec![rest],
+        closed: true,
+    };
+    pool.type_test_surfaces.push(PortableSurfaceTestSpecV1 {
+        classes: vec![],
+        reified: vec![],
+        surfaces: vec![],
+        terms: vec![PortableSurfaceTermV1::Union {
+            members: vec![PortableSurfaceTermV1::Surface { row }],
+        }],
+        viewer: StableModuleRef {
+            project: StableProjectRef::Builtin {
+                namespace: "test".into(),
+                version: "1".into(),
+            },
+            path: Box::new([]),
+        },
+    });
+    assert!(image.requires_executable_schema_v36());
+    let attribute = telos_compiler_artifact::attribute::AttributeArtifactSectionV1 {
+        semantic_modules: vec![],
+        executable: Some(telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1 {
+            semantic_pool: image.semantic_pools[0].clone(),
+            hidden_layouts: vec![],
+            method_chains: vec![],
+            representations: vec![],
+            registrations: vec![],
+            reflections: vec![],
+        }),
+    };
+    assert!(attribute.encode().unwrap_err().to_string().contains("ATTRIBUTES schema 1"));
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
+    image.compatibility = ExecutableCompatibilityV1::current_v35(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(image.encode().unwrap_err().to_string().contains("schema 36"));
+    image.compatibility = ExecutableCompatibilityV1::current_v36(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let PortableSurfaceTermV1::Union { members } = &mut image.semantic_pools[0].type_test_surfaces[0].terms[0] else {
+        panic!("expected union")
+    };
+    let PortableSurfaceTermV1::Surface { row } = &mut members[0] else {
+        panic!("expected surface")
+    };
+    row.rest_entries[0].domain = PortableSurfaceRestDomainV1::Declared {
+        encoded: "[rest-domain]:pl:route()".into(),
+    };
+    assert!(image.encode().unwrap_err().to_string().contains("disagrees"));
+}

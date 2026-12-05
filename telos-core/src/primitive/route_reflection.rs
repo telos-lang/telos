@@ -1300,9 +1300,10 @@ pub(crate) fn surface_descriptor_for_runtime_surface(vm: &mut VM, row: &crate::t
 
         let mut rest_vals = Vec::with_capacity(row.rest_entries.len());
         for rest in row.rest_entries.iter() {
-            let pattern = SelectorPattern::try_decode_pattern(&rest.pattern)
-                .map_err(|_| RuntimeError::Internal(format!("surface rest pattern `{}` is not canonical", rest.pattern)))?;
-            let route = dispatch_route_for_pattern(vm, &pattern)?;
+            let Some(pattern) = rest.domain.legacy_pattern() else {
+                return Err(RuntimeError::NotAllowed("declared structural rest domain cannot yet be reflected losslessly".into()).into());
+            };
+            let route = dispatch_route_for_pattern(vm, pattern)?;
             vm.stack.push(route);
             let presence = construct_variant(vm, &presence_owner, if rest.optional { "Optional" } else { "Required" }, Vec::new())?;
             vm.stack.push(presence);
@@ -1373,20 +1374,22 @@ pub(crate) fn surface_descriptor_for_meta_surface(
     let rest_entries = row
         .rest_entries
         .iter()
-        .map(|rest| RuntimeSurfaceRestEntry {
-            pattern: rest.pattern.clone(),
-            optional: rest.optional,
-            arms: rest
-                .arms
-                .iter()
-                .map(|arm| RuntimeSurfaceRouteArm {
-                    signature: RuntimeTypeRef::Base { pool, node: arm.signature },
-                    is_final: arm.is_final,
-                    routable: arm.routable,
-                })
-                .collect(),
+        .map(|rest| {
+            Ok(RuntimeSurfaceRestEntry {
+                domain: telos_common::selector::SurfaceRestDomain::try_decode(&rest.pattern).map_err(|error| RuntimeError::Internal(error.to_string()))?,
+                optional: rest.optional,
+                arms: rest
+                    .arms
+                    .iter()
+                    .map(|arm| RuntimeSurfaceRouteArm {
+                        signature: RuntimeTypeRef::Base { pool, node: arm.signature },
+                        is_final: arm.is_final,
+                        routable: arm.routable,
+                    })
+                    .collect(),
+            })
         })
-        .collect();
+        .collect::<PhResult<_>>()?;
     surface_descriptor_for_runtime_surface(
         vm,
         &RuntimeSurfaceRow {

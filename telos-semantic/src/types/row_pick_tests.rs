@@ -22,7 +22,7 @@ fn entry(selector: &str, signature: u32) -> SurfaceRowEntry {
 
 fn rest(pattern: SelectorPattern) -> SurfaceRestEntry {
     SurfaceRestEntry {
-        pattern,
+        domain: pattern.into(),
         optional: false,
         arms: vec![arm(3)].into_boxed_slice(),
     }
@@ -73,7 +73,7 @@ fn contained_rest_intersection_narrows_symbolically_while_exact_rest_needs_speci
     let narrower = SelectorPattern::named_method("render", vec![SelectorSlot::Positional], vec![], true).unwrap();
     let fragment = pick(row.clone(), &narrower).expect("contained symbolic intersection is representable");
     assert_eq!(fragment.rest_entries.len(), 1);
-    assert_eq!(fragment.rest_entries[0].pattern, narrower);
+    assert_eq!(fragment.rest_entries[0].domain, narrower.into());
 
     // Exact selection through a rest declaration still needs callable-route
     // specialization; structural domain narrowing alone cannot invent it.
@@ -285,4 +285,25 @@ fn protocol_coverage_symbolic_projections_survive_artifact_round_trip() {
     let reversed = projection(&mut restored, subject, "Open");
     let reversed = projection(&mut restored, reversed, "Requirements");
     assert_eq!(normalize(&mut restored, reversed), open);
+}
+
+#[test]
+fn declared_rest_pick_preserves_original_authority_and_rejects_partial_specialization() {
+    use telos_common::selector::{SelectorDomain, SurfaceRestDomain};
+    let fixed = Selector::try_decode_exact("route(_,mode)").unwrap();
+    let declared = SurfaceRestDomain::declared(SelectorDomain::with_rest(fixed, true, true)).unwrap();
+    let entry = SurfaceRestEntry {
+        domain: declared,
+        optional: false,
+        arms: Box::new([arm(3)]),
+    };
+    let row = SurfaceRowData::new(vec![], vec![entry.clone()], SurfaceRowTail::Closed).unwrap();
+    let broad = SelectorPattern::try_decode_pattern("route(...)").unwrap();
+    assert_eq!(pick(row.clone(), &broad).unwrap().rest_entries.as_ref(), &[entry]);
+    let exact = Selector::try_decode_exact("route(_,_,mode,extra)").unwrap();
+    assert!(pick(row.clone(), &SelectorPattern::exact(&exact)).is_none());
+    let partial = SelectorPattern::try_decode_pattern("route(_,_,...)").unwrap();
+    assert!(pick(row.clone(), &partial).is_none());
+    let outside = SelectorPattern::try_decode_pattern("route(_,other,...)").unwrap();
+    assert!(pick(row, &outside).unwrap().rest_entries.is_empty());
 }

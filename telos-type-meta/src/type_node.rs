@@ -346,6 +346,7 @@ pub struct SurfaceRowEntryRef {
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub struct SurfaceRestEntryRef {
+    /// Legacy pattern text or the schema-26 declared rest-domain encoding.
     pub pattern: Box<str>,
     #[serde(default)]
     pub optional: bool,

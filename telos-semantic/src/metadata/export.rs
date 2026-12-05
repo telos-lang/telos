@@ -3045,7 +3045,7 @@ impl<'a> MetadataExporter<'a> {
                 });
             }
             rest_entries.push(telos_type_meta::type_node::SurfaceRestEntryRef {
-                pattern: rest.pattern.encode().into_boxed_str(),
+                pattern: rest.domain.encode().into_boxed_str(),
                 optional: rest.optional,
                 arms: arms.into_boxed_slice(),
             });
@@ -4525,6 +4525,77 @@ mod union_fingerprint_tests {
     use crate::types::type_lambda::ScopedTypeData;
     use telos_type_meta::scoped_type::ScopedTypeNode;
     use telos_type_meta::type_node::TypeNode;
+
+    #[test]
+    fn declared_rest_domain_metadata_round_trip_and_schema_gate() {
+        use crate::types::row::{SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowTail};
+        use crate::types::store::{CallableParameterType, CallableType};
+        use telos_ast::ast::RestMode;
+        use telos_common::selector::{Selector, SelectorDomain, SelectorPattern, SurfaceRestDomain};
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut source = TypeStore::new();
+        let any = source.any();
+        let signature = source.callable(CallableType {
+            parameters: Box::new([CallableParameterType::new(any).with_rest_value(RestMode::Positional, R::Element)]),
+            return_type: any,
+        });
+        let domain = SurfaceRestDomain::declared(SelectorDomain::with_rest(Selector::try_decode_exact("route()").unwrap(), true, false)).unwrap();
+        let legacy = SurfaceRestDomain::from(SelectorPattern::try_decode_pattern("route(...)").unwrap());
+        let types = [domain.clone(), legacy].map(|domain| {
+            source.surface(
+                SurfaceRowData::new(
+                    vec![],
+                    vec![SurfaceRestEntry {
+                        domain,
+                        optional: false,
+                        arms: Box::new([SurfaceRouteArm {
+                            signature,
+                            is_final: false,
+                            routable: true,
+                        }]),
+                    }],
+                    SurfaceRowTail::Closed,
+                )
+                .unwrap(),
+            )
+        });
+        let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
+        let nodes = types.map(|ty| exporter.export_type_form(ty).unwrap());
+        let bundle = exporter.build_bundle(&[]).unwrap();
+        assert_ne!(
+            bundle.types[nodes[0].0 as usize].structural_fingerprint,
+            bundle.types[nodes[1].0 as usize].structural_fingerprint
+        );
+        let limits = telos_type_meta::validate::ValidationLimits::default();
+        let bytes = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
+        let mut decoded = telos_type_meta::encode::decode_metadata_json(&bytes, &limits).unwrap();
+        let mut budget = telos_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+        assert_eq!(
+            decoded,
+            telos_type_meta::encode::decode_metadata_json_with_allocation_budget(&bytes, &limits, None, &mut budget).unwrap()
+        );
+        let mut store = TypeStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut values = crate::static_value::StaticValueStore::new();
+        let ty = SemanticMetadataImporter::new(&decoded, &mut values, &mut store, &projects)
+            .resolve_type(nodes[0])
+            .unwrap();
+        let TypeData::Surface(row) = store.get(ty) else { panic!("expected surface") };
+        assert_eq!(store.surface_row(*row).rest_entries[0].domain, domain);
+        decoded.header.schema_version = 25;
+        assert!(telos_type_meta::validate::validate_metadata_bundle(&decoded, &limits).is_err());
+        decoded.header.schema_version = 26;
+        let TypeNode::Surface(row) = &mut decoded.types[nodes[0].0 as usize].form else {
+            panic!("expected surface")
+        };
+        row.rest_entries[0].pattern = "[rest-domain]:pl:route()".into();
+        assert!(
+            telos_type_meta::validate::validate_metadata_bundle(&decoded, &limits)
+                .unwrap_err()
+                .to_string()
+                .contains("disagrees")
+        );
+    }
 
     #[test]
     fn structural_rest_roles_are_distinct_metadata_contracts() {

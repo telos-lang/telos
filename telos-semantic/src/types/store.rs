@@ -3135,7 +3135,7 @@ impl TypeStore {
                 });
             }
             rest_entries.push(SurfaceRestEntry {
-                pattern: rest.pattern.clone(),
+                domain: rest.domain.clone(),
                 optional: rest.optional,
                 arms: arms.into_boxed_slice(),
             });
@@ -3502,7 +3502,7 @@ impl TypeStore {
                 for rest in row.rest_entries.iter() {
                     let opt = if rest.optional { "optional " } else { "" };
                     let sig = rest.arms.first().map(|arm| self.format_type(arm.signature)).unwrap_or_else(|| "()".to_string());
-                    parts.push(format!("{opt}{}: {sig}", rest.pattern.encode()));
+                    parts.push(format!("{opt}{}: {sig}", rest.domain.encode()));
                 }
                 match row.tail {
                     SurfaceRowTail::Closed => {}

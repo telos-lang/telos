@@ -2196,7 +2196,7 @@ fn structural_maps_propagate_symbolic_and_terminal_outcomes_across_containers() 
             }]),
         }],
         vec![SurfaceRestEntry {
-            pattern: rest_pattern.clone(),
+            domain: rest_pattern.clone().into(),
             optional: false,
             arms: Box::new([SurfaceRouteArm {
                 signature: env.store.callable(CallableType {
@@ -2231,7 +2231,7 @@ fn structural_maps_propagate_symbolic_and_terminal_outcomes_across_containers() 
             }]),
         }],
         vec![SurfaceRestEntry {
-            pattern: rest_pattern.clone(),
+            domain: rest_pattern.clone().into(),
             optional: false,
             arms: Box::new([SurfaceRouteArm {
                 signature: mapped_results_rest_sig,
@@ -2277,7 +2277,7 @@ fn structural_maps_propagate_symbolic_and_terminal_outcomes_across_containers() 
             }]),
         }],
         vec![SurfaceRestEntry {
-            pattern: rest_pattern,
+            domain: rest_pattern.into(),
             optional: false,
             arms: Box::new([SurfaceRouteArm {
                 signature: mapped_args_rest_sig,

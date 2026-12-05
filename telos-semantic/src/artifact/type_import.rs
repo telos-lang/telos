@@ -34,7 +34,7 @@ use num_bigint::BigInt;
 use std::collections::HashSet;
 use std::str::FromStr;
 use telos_ast::ast::RestMode;
-use telos_common::selector::{Selector, SelectorKind, SelectorPattern, SelectorSlot};
+use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
 use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
 use telos_compiler_artifact::semantic::type_store as wire;
 use telos_compiler_artifact::semantic::type_store::{
@@ -678,13 +678,14 @@ impl<'a> TypeGraphImporter<'a> {
         }
         let mut rest_entries = Vec::with_capacity(wire.rest_entries.len());
         for entry in &wire.rest_entries {
-            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| referential("invalid surface rest selector pattern"))?;
+            let domain = telos_common::selector::SurfaceRestDomain::try_decode(&entry.pattern_encoded)
+                .map_err(|_| referential("invalid surface rest selector pattern"))?;
             let mut arms = Vec::with_capacity(entry.arms.len());
             for arm in &entry.arms {
                 arms.push(self.import_surface_arm(arm)?);
             }
             rest_entries.push(SurfaceRestEntry {
-                pattern,
+                domain,
                 optional: entry.optional,
                 arms: arms.into_boxed_slice(),
             });
@@ -1551,8 +1552,8 @@ impl<'a> TypeGraphImporter<'a> {
         }
         let mut rest_entries = Vec::with_capacity(wire.rest_entries.len());
         for entry in &wire.rest_entries {
-            let pattern =
-                SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| referential("invalid scoped surface rest selector pattern"))?;
+            let domain = telos_common::selector::SurfaceRestDomain::try_decode(&entry.pattern_encoded)
+                .map_err(|_| referential("invalid scoped surface rest selector pattern"))?;
             let mut arms = Vec::with_capacity(entry.arms.len());
             for arm in &entry.arms {
                 arms.push(ScopedSurfaceRouteArm {
@@ -1562,7 +1563,7 @@ impl<'a> TypeGraphImporter<'a> {
                 });
             }
             rest_entries.push(ScopedSurfaceRestEntry {
-                pattern,
+                domain,
                 optional: entry.optional,
                 arms: arms.into_boxed_slice(),
             });

@@ -2810,7 +2810,12 @@ impl SemanticPoolProjector<'_> {
                 .iter()
                 .map(|entry| {
                     Ok(PortableSurfaceRestEntryV1 {
-                        pattern: crate::artifact::project::project_selector_pattern(&entry.pattern),
+                        domain: match &entry.domain {
+                            telos_common::selector::SurfaceRestDomain::LegacyPattern(pattern) => {
+                                PortableSurfaceRestDomainV1::LegacyPattern(crate::artifact::project::project_selector_pattern(pattern))
+                            }
+                            domain => PortableSurfaceRestDomainV1::Declared { encoded: domain.encode() },
+                        },
                         optional: entry.optional,
                         arms: self.surface_arms(&entry.arms)?,
                     })

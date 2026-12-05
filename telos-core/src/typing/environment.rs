@@ -775,20 +775,22 @@ pub(crate) fn runtime_surface_row(
                 rest_entries: source
                     .rest_entries
                     .iter()
-                    .map(|entry| RuntimeSurfaceRestEntry {
-                        pattern: entry.pattern.clone(),
-                        optional: entry.optional,
-                        arms: entry
-                            .arms
-                            .iter()
-                            .map(|arm| RuntimeSurfaceRouteArm {
-                                signature: RuntimeTypeRef::Base { pool, node: arm.signature },
-                                is_final: arm.is_final,
-                                routable: arm.routable,
-                            })
-                            .collect(),
+                    .map(|entry| {
+                        Some(RuntimeSurfaceRestEntry {
+                            domain: telos_common::selector::SurfaceRestDomain::try_decode(&entry.pattern).ok()?,
+                            optional: entry.optional,
+                            arms: entry
+                                .arms
+                                .iter()
+                                .map(|arm| RuntimeSurfaceRouteArm {
+                                    signature: RuntimeTypeRef::Base { pool, node: arm.signature },
+                                    is_final: arm.is_final,
+                                    routable: arm.routable,
+                                })
+                                .collect(),
+                        })
                     })
-                    .collect(),
+                    .collect::<Option<_>>()?,
                 closed,
             })
         }
@@ -842,7 +844,7 @@ pub(crate) fn confined_runtime_protocol_scope(
     context: &crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,
 ) -> Option<telos_common::selector::SelectorScope> {
-    use telos_common::selector::{Selector, SelectorDomain, SelectorPattern, SelectorScope};
+    use telos_common::selector::{Selector, SelectorDomain, SelectorScope};
 
     let row = runtime_surface_row(subject, context, registry)?;
     if row.is_recursive || row.rest_entries.iter().any(|entry| !entry.optional) {
@@ -855,8 +857,7 @@ pub(crate) fn confined_runtime_protocol_scope(
         .map(|entry| Selector::try_decode_exact(&entry.selector).ok())
         .collect::<Option<Vec<_>>>()?;
     for rest in row.rest_entries.iter().filter(|entry| entry.optional) {
-        let pattern = SelectorPattern::try_decode_pattern(&rest.pattern).ok()?;
-        if required.iter().any(|selector| pattern.matches(selector)) {
+        if required.iter().any(|selector| rest.domain.contains(selector)) {
             return None;
         }
     }
@@ -1235,7 +1236,7 @@ fn instantiate_type_ref(
                             });
                         }
                         rest_entries.push(crate::typing::overlay::RuntimeSurfaceRestEntry {
-                            pattern: rest.pattern.clone(),
+                            domain: rest.domain.clone(),
                             optional: rest.optional,
                             arms: arms.into_boxed_slice(),
                         });
@@ -2032,7 +2033,7 @@ fn instantiate_type_ref(
                             });
                         }
                         rest_entries.push(crate::typing::overlay::RuntimeSurfaceRestEntry {
-                            pattern: rest.pattern.clone(),
+                            domain: telos_common::selector::SurfaceRestDomain::try_decode(&rest.pattern).ok()?,
                             optional: rest.optional,
                             arms: arms.into_boxed_slice(),
                         });

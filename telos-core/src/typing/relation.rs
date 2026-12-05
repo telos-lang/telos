@@ -2138,7 +2138,7 @@ impl<'a> RuntimeTypes<'a> {
                         }
                         let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
                         for rest in row.rest_entries.iter() {
-                            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern).ok()?;
+                            let domain = telos_common::selector::SurfaceRestDomain::try_decode(&rest.pattern).ok()?;
                             let mut arms = Vec::with_capacity(rest.arms.len());
                             for arm in rest.arms.iter() {
                                 arms.push(telos_semantic::types::row::SurfaceRouteArm {
@@ -2148,7 +2148,7 @@ impl<'a> RuntimeTypes<'a> {
                                 });
                             }
                             rest_entries.push(telos_semantic::types::row::SurfaceRestEntry {
-                                pattern,
+                                domain,
                                 optional: rest.optional,
                                 arms: arms.into_boxed_slice(),
                             });
@@ -2441,7 +2441,7 @@ impl<'a> RuntimeTypes<'a> {
                     }
                     let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
                     for rest in row.rest_entries.iter() {
-                        let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern).ok()?;
+                        let domain = rest.domain.clone();
                         let mut arms = Vec::with_capacity(rest.arms.len());
                         for arm in rest.arms.iter() {
                             arms.push(telos_semantic::types::row::SurfaceRouteArm {
@@ -2451,7 +2451,7 @@ impl<'a> RuntimeTypes<'a> {
                             });
                         }
                         rest_entries.push(telos_semantic::types::row::SurfaceRestEntry {
-                            pattern,
+                            domain,
                             optional: rest.optional,
                             arms: arms.into_boxed_slice(),
                         });
@@ -2776,7 +2776,7 @@ impl<'a> RuntimeTypes<'a> {
         for rest in spec.rest_entries.iter() {
             let arms = rest.arms.iter().map(|arm| self.surface_arm_spec(arm)).collect::<Option<Box<[_]>>>()?;
             rest_entries.push(SurfaceRestEntry {
-                pattern: rest.pattern.clone(),
+                domain: rest.domain.clone(),
                 optional: rest.optional,
                 arms,
             });

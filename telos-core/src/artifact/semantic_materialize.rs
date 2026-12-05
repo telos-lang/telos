@@ -1282,7 +1282,18 @@ impl SemanticPoolRelocator<'_> {
                 .iter()
                 .map(|entry| {
                     Ok(SurfaceRestEntrySpec {
-                        pattern: super::materialize::portable_selector_pattern(entry.pattern.clone())?,
+                        domain: match &entry.domain {
+                            portable::PortableSurfaceRestDomainV1::LegacyPattern(pattern) => {
+                                super::materialize::portable_selector_pattern(pattern.clone())?.into()
+                            }
+                            portable::PortableSurfaceRestDomainV1::Declared { encoded } => {
+                                let domain = telos_common::selector::SurfaceRestDomain::try_decode(encoded).map_err(|e| internal(e.to_string()))?;
+                                if !matches!(domain, telos_common::selector::SurfaceRestDomain::Declared(_)) {
+                                    return Err(internal("invalid declared structural rest domain"));
+                                }
+                                domain
+                            }
+                        },
                         optional: entry.optional,
                         arms: self.surface_arms(&entry.arms)?,
                     })

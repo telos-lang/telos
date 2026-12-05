@@ -353,7 +353,7 @@ impl<'a> SemanticMetadataImporter<'a> {
         }
         let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
         for rest in row.rest_entries.iter() {
-            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern)
+            let domain = telos_common::selector::SurfaceRestDomain::try_decode(&rest.pattern)
                 .map_err(|e| MetadataExportError::StaticValue(format!("invalid surface rest pattern: {e}")))?;
             let mut arms = Vec::with_capacity(rest.arms.len());
             for arm in rest.arms.iter() {
@@ -364,7 +364,7 @@ impl<'a> SemanticMetadataImporter<'a> {
                 });
             }
             rest_entries.push(crate::types::row::SurfaceRestEntry {
-                pattern,
+                domain,
                 optional: rest.optional,
                 arms: arms.into_boxed_slice(),
             });

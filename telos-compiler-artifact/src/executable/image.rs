@@ -245,6 +245,11 @@ impl ExecutableImageV1 {
     }
 
     /// Exact callable recipe roles need schema 34; the instruction ABI is unchanged.
+    pub fn requires_executable_schema_v36(&self) -> bool {
+        self.semantic_pools
+            .iter()
+            .any(|pool| pool.type_test_surfaces.iter().any(PortableSurfaceTestSpecV1::uses_declared_rest_domains))
+    }
     pub fn requires_executable_schema_v35(&self) -> bool {
         self.semantic_pools.iter().any(|pool| {
             pool.type_recipes
@@ -594,7 +599,8 @@ impl ExecutableImageV1 {
             | super::EXECUTABLE_SCHEMA_V32
             | super::EXECUTABLE_SCHEMA_V33
             | super::EXECUTABLE_SCHEMA_V34
-            | super::EXECUTABLE_SCHEMA_V35 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
+            | super::EXECUTABLE_SCHEMA_V35
+            | super::EXECUTABLE_SCHEMA_V36 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -648,6 +654,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V36 && self.requires_executable_schema_v36() {
+            return Err(invalid("declared structural rest domains require executable schema 36"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V35 && self.requires_executable_schema_v35() {
             return Err(invalid("structural callable rest value roles require executable schema 35"));
@@ -1465,6 +1474,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V33
             | super::EXECUTABLE_SCHEMA_V34
             | super::EXECUTABLE_SCHEMA_V35
+            | super::EXECUTABLE_SCHEMA_V36
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

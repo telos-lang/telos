@@ -1482,6 +1482,39 @@ pub fn validate_metadata_bundle_with_budget(
                     }
                 }
                 for rest_entry in row.rest_entries.iter() {
+                    use telos_common::selector::{RestParameterShape as S, SurfaceRestDomain};
+                    if rest_entry.pattern.starts_with(SurfaceRestDomain::DECLARED_PREFIX) {
+                        let Ok(SurfaceRestDomain::Declared(domain)) = SurfaceRestDomain::try_decode(&rest_entry.pattern) else {
+                            return Err(MetadataValidationError::Malformed("invalid declared structural rest domain".into()));
+                        };
+                        if bundle.header.schema_version < 26 || rest_entry.arms.is_empty() {
+                            return Err(MetadataValidationError::Malformed(
+                                "declared structural rest domain requires schema 26 and callable arms".into(),
+                            ));
+                        }
+                        for arm in &rest_entry.arms {
+                            let Some(TypeNode::Callable(call)) = bundle.types.get(arm.signature.0 as usize).map(|entry| &entry.form) else {
+                                return Err(MetadataValidationError::Malformed(
+                                    "declared structural rest domain requires a callable arm".into(),
+                                ));
+                            };
+                            use crate::declaration::RestModeRef as R;
+                            if !domain.matches_parameter_layout(call.parameters.iter().map(|p| {
+                                let shape = match (p.exact_rest_mode(), p.rest_value) {
+                                    (Some(R::None), None) => Some(S::Fixed),
+                                    (Some(R::Positional), Some(_)) => Some(S::Positional),
+                                    (Some(R::Labeled), Some(_)) => Some(S::Labeled),
+                                    (Some(R::Complete), Some(_)) => Some(S::Complete),
+                                    _ => None,
+                                };
+                                (p.label.as_deref(), shape)
+                            })) {
+                                return Err(MetadataValidationError::Malformed(
+                                    "declared structural rest domain disagrees with callable layout or rest role".into(),
+                                ));
+                            }
+                        }
+                    }
                     for arm in rest_entry.arms.iter() {
                         if arm.signature.0 as usize >= i {
                             return Err(MetadataValidationError::TopologicalOrderViolation {
