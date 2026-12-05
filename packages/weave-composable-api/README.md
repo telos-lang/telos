@@ -79,6 +79,8 @@ Behavior-preserving operations are now **targetless semantic layer factories**:
 | `spying(into: log)` | call observation into an explicit shared log |
 | `stubbing(with: stubs)` | configured test answers without target delivery |
 | `recording(into: tape)` | replayable history into an explicit shared tape |
+| `rewriting(matching:, using:)` | typed argument-pack rewrite for matching selectors |
+| `substituting(matching:, with:)` | typed argument-pack replacement for matching selectors |
 
 These functions do **not** create a proxy and therefore do not depend on the
 ordinary-Proxy explicit-`S` blocker. Today they can be applied through the
@@ -126,7 +128,7 @@ Mutable cache internals are not part of the observation API: use
 The same rule applies to execution mechanics: sleeper implementations,
 low-level transform handlers/identity maps, and the benchmark harness live in
 `weave_composable_api.intercept` or `weave_composable_api.bench` rather than
-the root namespace. The root keeps the semantic result maps
+the root namespace. Concrete behavior interceptors such as `Timing`, `Tracing`, `Rewrite`, `Gate`, `Spy`, `Stubbing`, and `Recording` are likewise advanced-submodule types; root callers use their semantic factories. The root keeps the semantic result maps
 (`Attempted`, `Measured`, `Deferred`, `Maybe`) because callers use them
 with `ResultSurface`.
 

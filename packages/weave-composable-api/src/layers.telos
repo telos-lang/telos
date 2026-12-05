@@ -15,6 +15,7 @@ from .intercept.gate import Gate, Revoker
 from .intercept.limiter import Metered, QuotaPolicy, RateLimitPolicy, RateLimiter
 from .intercept.memoize import MemoPolicy, Memoize
 from .intercept.retry import Retry, RetryPolicy
+from .intercept.rewrite import Rewrite, Substitute
 from .intercept.timing import Timing, TimingSink
 from .intercept.tracing import Tracer, Tracing
 from .testing.doubles import CallLog, Spy, Stubs, Stubbing
@@ -167,4 +168,26 @@ export fn stubbing(with stubs: Stubs) -> Stubbing {
 /// Records replayable calls into the explicit shared tape.
 export fn recording(into tape: Tape) -> Recording {
   Recording(tape)
+}
+
+/// Rewrites matching argument packs through `edit`.
+export fn rewriting<B>(
+  matching pattern: SelectorPattern,
+  using edit: (B) -> B,
+) -> Rewrite<B> {
+  Rewrite<B>(
+    pattern: pattern,
+    edit: edit,
+  )
+}
+
+/// Replaces matching argument packs with `replacement`.
+export fn substituting<A>(
+  matching pattern: SelectorPattern,
+  with replacement: A,
+) -> Substitute<A> {
+  Substitute<A>(
+    pattern: pattern,
+    replacement: replacement,
+  )
 }

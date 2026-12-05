@@ -18,8 +18,6 @@ from weave_composable_api import (
   RateLimitPolicy,
   RetryExhaustedError,
   RetryPolicy,
-  Rewrite,
-  Timing,
   Weave,
   circuitBreaking,
   contracting,
@@ -29,6 +27,7 @@ from weave_composable_api import (
   retrying,
   timing,
   tracing,
+  rewriting,
 )
 from weave_composable_api.fixtures import Accounts, Counter, Flaky, Pure
 from weave_composable_api.intercept import (
@@ -98,7 +97,7 @@ suite.case("timing feeds per-selector latency statistics") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(5))
   let histogram = Histogram()
-  let svc = Weave.of(counter).with(Timing(histogram, clock: clock)).build
+  let svc = Weave.of(counter).with(timing(into: histogram, clock: clock)).build
   svc.double(1)
   svc.double(2)
   svc.double(3)
@@ -117,7 +116,7 @@ suite.case("timing feeds per-selector latency statistics") || {
 suite.case("timing reports failures and re-raises them unchanged") || {
   let clock = ManualClock(0)
   let histogram = Histogram()
-  let svc = Weave.of(Accounts()).with(Timing(histogram, clock: clock)).build
+  let svc = Weave.of(Accounts()).with(timing(into: histogram, clock: clock)).build
   let message = Test.expectRaises("withdraw fails", || {
     svc.withdraw("nobody", amount: 5)
   })
@@ -579,9 +578,9 @@ suite.case("contract policies attach fresh counters and preserve applicability")
 
 suite.case("rewrite edits only packs of the registered type") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let bump = Rewrite<Pack<Int>>(
-    pattern: SelectorPattern.from(#double(_)),
-    edit: |arguments| { Args.incremented(arguments) }
+  let bump = rewriting<Pack<Int>>(
+    matching: SelectorPattern.from(#double(_)),
+    using: |arguments| { Args.incremented(arguments) }
   )
   let svc = Weave.of(counter).with(bump).build
   Test.expectEqual(svc.double(4), 10, "double(5)")

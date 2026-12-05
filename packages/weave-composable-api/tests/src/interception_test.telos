@@ -4,7 +4,7 @@ from universe.selector import Selector
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave_composable_api import Tracer, Tracing, Weave
+from weave_composable_api import Tracer, Weave, tracing
 from weave_composable_api.mirror import TypeText
 from weave_composable_api.support import Packs
 from weave_composable_api.fixtures import Accounts, Counter, SavingsAccounts, Teller
@@ -86,7 +86,7 @@ suite.case("the last layer added runs first") || {
 
 suite.case("handlers see the exact caller selector of overloads") || {
   let tracer = Tracer(ManualClock(0))
-  let svc = Weave.of(Accounts()).with(Tracing(tracer)).build
+  let svc = Weave.of(Accounts()).with(tracing(into: tracer)).build
   svc.open("a", balance: 3)
   svc.describe("a")
   svc.describe("a", verbose: true)
@@ -110,7 +110,7 @@ suite.case("final members are intercepted like any other") || {
 
 suite.case("generic type arguments are fixed and reified at the call site") || {
   let tracer = Tracer(ManualClock(0))
-  let svc = Weave.of(Accounts()).with(Tracing(tracer)).build
+  let svc = Weave.of(Accounts()).with(tracing(into: tracer)).build
   Test.expectEqual(svc.echo<Int>(7), 7, "echo result")
   let record = tracer.records.at(0)
   let arguments = Packs.types(record.typeArguments)
@@ -123,7 +123,7 @@ suite.case("the selected arm may be narrower than the caller's contract") || {
   let tracer = Tracer(ManualClock(0))
   let target: Accounts = SavingsAccounts(rate: 10)
   // `S` is `Accounts::Surface`, so the site and the source arm are both selected in it.
-  let svc = Weave.of<Accounts>(target).with(Tracing(tracer)).build
+  let svc = Weave.of<Accounts>(target).with(tracing(into: tracer)).build
   svc.open("a", balance: 200)
   Test.expectEqual(svc.interest("a"), 20, "subclass arm ran")
   let record = tracer.records.at(1)
@@ -172,8 +172,8 @@ suite.case("nested intercepted calls form one call tree") || {
   let tracer = Tracer(ManualClock(0))
   let accounts = Accounts()
   accounts.open("a", balance: 1)
-  let ledger = Weave.of(accounts).with(Tracing(tracer)).build
-  let teller = Weave.of(Teller(ledger)).with(Tracing(tracer)).build
+  let ledger = Weave.of(accounts).with(tracing(into: tracer)).build
+  let teller = Weave.of(Teller(ledger)).with(tracing(into: tracer)).build
   Test.expectEqual(teller.payday("a", amount: 4), 5, "payday result")
   Test.expectEqual(tracer.count, 3, "payday, deposit, balance")
   Test.expectEqual(tracer.maxDepth, 2, "calls through the ledger nest under payday")

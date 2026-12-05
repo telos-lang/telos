@@ -11,18 +11,17 @@ from weave_composable_api import (
   BreakerScope,
   ContractPolicy,
   Histogram,
-  LeanTiming,
   RetryPolicy,
-  Spy,
   CallLog,
-  Timing,
   Tracer,
-  Tracing,
   Weave,
+  spying,
+  timing,
+  tracing,
 )
 from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Pure
-from weave_composable_api.intercept import CircuitBreaker, Memoize, NoSleeper, RateLimiter, Retry
+from weave_composable_api.intercept import CircuitBreaker, LeanTiming, Memoize, NoSleeper, RateLimiter, Retry
 
 /// The cheapest possible handler: it delivers and returns.
 data Noop()
@@ -63,20 +62,20 @@ let noop = Weave.of(Pure()).with(Noop()).build
 let noopRow = Bench.micro("aspect: noop", body: || { noop.square(7) })
 
 let histogram = Histogram()
-let timing = Weave.of(Pure()).with(Timing(histogram, clock: clock)).build
+let timing = Weave.of(Pure()).with(timing(into: histogram, clock: clock)).build
 Bench.micro("aspect: timing (failure-aware)", body: || { timing.square(7) })
 
 let lean = Weave.of(Pure()).with(LeanTiming(histogram, clock: clock)).build
 Bench.micro("aspect: timing (lean)", body: || { lean.square(7) })
 
 let tracer = Tracer(clock)
-let tracing = Weave.of(Pure()).with(Tracing(tracer)).build
+let tracing = Weave.of(Pure()).with(tracing(into: tracer)).build
 Bench.run("aspect: tracing (message materialized)", iterations: 5000, rounds: 7, warmup: 500, body: || {
   tracing.square(7)
   tracer.clear
 })
 
-let spy = Weave.of(Pure()).with(Spy(CallLog())).build
+let spy = Weave.of(Pure()).with(spying(into: CallLog())).build
 Bench.run("aspect: spy (log grows)", iterations: 5000, rounds: 7, warmup: 500, body: || { spy.square(7) })
 
 let memo = Weave.of(Pure()).with(Memoize.everything(capacity: 128, clock: clock)).build
@@ -99,7 +98,7 @@ Bench.micro("aspect: contracts (empty)", body: || { contracts.square(7) })
 System.print("## group: a realistic stack: contracts, retry, breaker, timing, memoize")
 let stack = Weave.of(Pure())
   .with(Memoize.everything(capacity: 128, clock: clock))
-  .with(Timing(Histogram(), clock: clock))
+  .with(timing(into: Histogram(), clock: clock))
   .with(CircuitBreaker(scope: BreakerScope::PerSelector, threshold: 5, cooldown: Duration.seconds(1), clock: clock))
   .with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper()))
   .with(ContractPolicy().attach)

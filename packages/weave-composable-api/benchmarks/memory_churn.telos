@@ -12,7 +12,7 @@
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.time.clock import SystemClock
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave_composable_api import Histogram, Inspector, Mirror, Timing, Tracer, Tracing, Weave
+from weave_composable_api import Histogram, Inspector, Mirror, Tracer, Weave, timing, tracing
 from weave_composable_api.intercept import Memoize
 from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Accounts, Circle, Pure
@@ -86,7 +86,7 @@ System.print("##retained\tmemo.size\t\(memo.stats.entries)\tcapacity\t256")
 
 Phases.mark("tracer growth is linear by design; clearing returns to flat")
 let tracer = Tracer(clock)
-let traced = Weave.of(Pure()).with(Tracing(tracer)).build
+let traced = Weave.of(Pure()).with(tracing(into: tracer)).build
 Bench.run("tracer without clear", iterations: 2000, rounds: 8, warmup: 0, body: || { traced.square(1) })
 System.print("##retained\ttracer.count\t\(tracer.count)")
 tracer.clear
@@ -114,6 +114,6 @@ Bench.run("mirror churn", iterations: 500, rounds: 12, warmup: 50, body: || {
 
 Phases.mark("histogram: 242000 observations into fixed buckets")
 let histogram = Histogram()
-let timed = Weave.of(Pure()).with(Timing(histogram, clock: clock)).build
+let timed = Weave.of(Pure()).with(timing(into: histogram, clock: clock)).build
 Bench.run("histogram churn", iterations: 20000, rounds: 12, warmup: 2000, body: || { timed.square(1) })
 System.print("##retained\thistogram.selectors\t\(histogram.selectors.size)")

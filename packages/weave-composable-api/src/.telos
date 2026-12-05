@@ -33,27 +33,26 @@ from .errors import AmbiguousDispatchError, ReplayMismatchError
 from .support import Viewer
 from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 from .intercept import CallSelection, Outcome, CallRecord, CallSink, Recorder
-from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
-from .intercept import Tracer, Tracing
+from .intercept import TimingRecord, TimingSink, LatencySnapshot, Histogram
+from .intercept import Tracer
 from .intercept import MemoRule, MemoStats, MemoPolicy
 from .intercept import RetryPolicy
 from .intercept import BreakerState, CircuitSnapshot, BreakerScope, CircuitPolicy
 from .intercept import RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats
 from .intercept import ContractPolicy
-from .intercept import Rewrite, Substitute
 from .intercept import Attempted, Measured, Deferred, Maybe
-from .intercept import Revoker, Gate, RevocableGrant, Grant
-from .intercept import Weaver, Weave
+from .intercept import Revoker, RevocableGrant, Grant
+from .intercept import Weave
 from .mirror import TypeText, Mirror, MethodIndex
 from .mirror import CompatIssue, CompatReport, SurfaceCompat, Conformance
 from .mirror import Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
 from .dispatch import MultimethodStats, Multimethod
 from .dispatch import Handles, Binding, RegistryStats, Registry
 from .dispatch import Composite, Broadcast, Failover, Send
-from .testing import Observed, CallLog, Spy, Stubs, Stubbing
-from .testing import Take, Tape, Recording, Divergence, Replay, Expect
+from .testing import Observed, CallLog, Stubs
+from .testing import Take, Tape, Divergence, Replay, Expect
 from .transform import ResultSurface, catching, deferring, measuring, quieting
-from .layers import tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording
+from .layers import tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording, rewriting, substituting
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
@@ -61,24 +60,23 @@ export AmbiguousDispatchError, ReplayMismatchError
 export Viewer
 export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 export CallSelection, Outcome, CallRecord, CallSink, Recorder
-export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
-export Tracer, Tracing
+export TimingRecord, TimingSink, LatencySnapshot, Histogram
+export Tracer
 export MemoRule, MemoStats, MemoPolicy
 export RetryPolicy
 export BreakerState, CircuitSnapshot, BreakerScope, CircuitPolicy
 export RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats
 export ContractPolicy
-export Rewrite, Substitute
 export Attempted, Measured, Deferred, Maybe
-export Revoker, Gate, RevocableGrant, Grant
-export Weaver, Weave
+export Revoker, RevocableGrant, Grant
+export Weave
 export TypeText, Mirror, MethodIndex
 export CompatIssue, CompatReport, SurfaceCompat, Conformance
 export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
 export MultimethodStats, Multimethod
 export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover, Send
-export Observed, CallLog, Spy, Stubs, Stubbing
-export Take, Tape, Recording, Divergence, Replay, Expect
+export Observed, CallLog, Stubs
+export Take, Tape, Divergence, Replay, Expect
 export ResultSurface, catching, deferring, measuring, quieting
-export tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording
+export tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording, rewriting, substituting
