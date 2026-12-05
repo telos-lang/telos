@@ -134,6 +134,7 @@ Verified locally:
   1 passed, 0 failed. The fixture executes both exact and forwarded proxy
   creation without package source and rejects an in-bounds substitution of
   the other handler subject's conformance slot.
+- `RUSTFLAGS='' TELOS_TEST_FULL_TELOSC_PATH=/tmp/telos-rep02-full-universe.telosc cargo test -p telos-core --test core language::typed_interception -- --nocapture`: **47 passed, 0 failed, 1 ignored** (48.46 seconds). This supersedes the earlier 44-pass and incomplete verification reports for the primitive fixtures. The run includes the separately corrected structural-domain fixture in the local worktree.
 - `git diff --check`: passed.
 
 This checkpoint does not establish arbitrary hostile bytecode operand
@@ -141,8 +142,8 @@ provenance or re-certify every nested implementation type binding. The site
 validator uses the checked lexical caller and its published expression facts,
 with source ranges locating the expression. Full REP-02 adversarial coverage
 must still address relocation between otherwise legitimate sites and forged
-type-binding recipes; full interception and package verification remain
-separate gates.
+type-binding recipes. The full interception gate is green; the separate
+Weave package verification remains outstanding.
 
 ## Mandatory next gate
 
