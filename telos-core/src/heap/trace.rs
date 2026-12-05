@@ -582,6 +582,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             if let Some(class) = call.access_class {
                 push(class);
             }
+            if let Some(module) = call.site_viewer_module {
+                push(module);
+            }
             if let Some(module) = call.access_origin.module {
                 push(module);
             }
