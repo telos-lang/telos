@@ -2,7 +2,7 @@
 
 from universe.collection import MutMap
 from universe.selector import Selector
-from universe.time.clock import Clock, Instant
+from universe.time.clock import Clock, Instant, SystemClock
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api.errors import QuotaExceededError, RateLimitedError
 
@@ -215,6 +215,11 @@ class RateLimiter {
 }
 
 impl RateLimitPolicy {
+  /// Creates fresh runtime limiter state using the system clock.
+  attach -> RateLimiter {
+    self.attach(clock: SystemClock.instance)
+  }
+
   /// Creates fresh runtime limiter state using `clock`.
   attach(clock: Clock) -> RateLimiter {
     RateLimiter(

@@ -2,7 +2,7 @@
 
 from universe.collection import MutMap
 from universe.selector import Selector
-from universe.time.clock import Clock, Instant
+from universe.time.clock import Clock, Instant, SystemClock
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api.errors import CircuitOpenError, DownstreamFailureError, WeaveError
@@ -276,6 +276,11 @@ class CircuitBreaker {
 }
 
 impl CircuitPolicy {
+  /// Creates fresh runtime breaker state using the system clock.
+  attach -> CircuitBreaker {
+    self.attach(clock: SystemClock.instance)
+  }
+
   /// Creates fresh runtime breaker state using `clock`.
   attach(clock: Clock) -> CircuitBreaker {
     CircuitBreaker(

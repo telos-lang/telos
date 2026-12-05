@@ -75,7 +75,8 @@ The service-stack example now constructs reusable policy values before attaching
 `MemoPolicy.attach` and `ContractPolicy.attach` create fresh runtime state. Configuration factories keep
 intent visible: `CircuitPolicy.whole` / `perSelector`,
 `RetryPolicy.attempts(..., matching:)`, and `MemoPolicy.matching`. Internally these policies share `CallSelection` for the same all-vs-pattern scope semantics. Memo policies copy and
-validate their rule configuration before attachment. The zero-argument retry
+validate their rule configuration before attachment.
+Time-based policy `attach` getters use `SystemClock.instance`; deterministic code can call `attach(clock:)`. The zero-argument retry
 attachment uses `SystemSleeper`; tests can inject `RecordingSleeper` or
 `NoSleeper` explicitly. Retry delay schedules use the standard
 `universe.concurrency.Backoff` rather than a package-local duplicate.

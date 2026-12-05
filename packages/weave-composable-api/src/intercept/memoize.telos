@@ -3,7 +3,7 @@
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
-from universe.time.clock import Clock, Instant
+from universe.time.clock import Clock, Instant, SystemClock
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from universe.traits import Eq, Hash
@@ -298,6 +298,11 @@ class MemoPolicy {
 
   capacity -> Int {
     _capacity
+  }
+
+  /// Creates fresh runtime memoization state using the system clock.
+  attach -> Memoize {
+    self.attach(clock: SystemClock.instance)
   }
 
   /// Creates fresh runtime memoization state using `clock`.

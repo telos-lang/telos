@@ -62,8 +62,8 @@ let histogram = Histogram()
 let service = Weave.of(Accounts())
   .with(Timing(histogram, clock: clock))
   .with(retryPolicy.attach)
-  .with(circuitPolicy.attach(clock: clock))
-  .with(memoPolicy.attach(clock: clock))
+  .with(circuitPolicy.attach)
+  .with(memoPolicy.attach)
   .with(Tracing(tracer))
   .build
 
