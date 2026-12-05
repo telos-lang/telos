@@ -35,12 +35,12 @@ from .intercept import Outcome, CallRecord, CallSink, Recorder
 from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 from .intercept import Tracer, Tracing
 from .intercept import MemoRule, MemoStats, MemoPolicy, Memoize
-from .intercept import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
+from .intercept import RetryPolicy, Retry
 from .intercept import BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 from .intercept import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
 from .intercept import Phase, Clause, Contracts
 from .intercept import Rewrite, Substitute
-from .intercept import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+from .intercept import Attempted, Measured, Deferred, Maybe
 from .intercept import Revoker, Gate, RevocableGrant, Grant
 from .intercept import Weaver, Weave
 from .mirror import TypeText, Mirror, MethodIndex
@@ -51,7 +51,6 @@ from .dispatch import Handles, Binding, RegistryStats, Registry
 from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Spy, Stubs, Stubbing
 from .testing import Take, Tape, Recording, Divergence, Replay, Expect
-from .bench import BenchResult, Bench
 from .transform import ResultSurface, catching, deferring, measuring, quieting
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
@@ -63,12 +62,12 @@ export Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 export Tracer, Tracing
 export MemoRule, MemoStats, MemoPolicy, Memoize
-export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
+export RetryPolicy, Retry
 export BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
 export Phase, Clause, Contracts
 export Rewrite, Substitute
-export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+export Attempted, Measured, Deferred, Maybe
 export Revoker, Gate, RevocableGrant, Grant
 export Weaver, Weave
 export TypeText, Mirror, MethodIndex
@@ -79,5 +78,4 @@ export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Spy, Stubs, Stubbing
 export Take, Tape, Recording, Divergence, Replay, Expect
-export BenchResult, Bench
 export ResultSurface, catching, deferring, measuring, quieting

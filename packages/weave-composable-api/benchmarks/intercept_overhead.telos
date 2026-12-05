@@ -8,14 +8,12 @@ from universe.time.clock import SystemClock
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api import (
-  Bench,
   BreakerScope,
   CircuitBreaker,
   Contracts,
   Histogram,
   LeanTiming,
   Memoize,
-  NoSleeper,
   RateLimiter,
   Retry,
   RetryPolicy,
@@ -26,7 +24,9 @@ from weave_composable_api import (
   Tracing,
   Weave,
 )
+from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Pure
+from weave_composable_api.intercept import NoSleeper
 
 /// The cheapest possible handler: it delivers and returns.
 data Noop()

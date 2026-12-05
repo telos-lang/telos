@@ -88,6 +88,13 @@ and primary utilities. Implementation-only records such as `MemoKey`,
 available from their advanced submodules but are no longer promoted from the
 package root.
 
+The same rule applies to execution mechanics: sleeper implementations,
+low-level transform handlers/identity maps, and the benchmark harness live in
+`weave_composable_api.intercept` or `weave_composable_api.bench` rather than
+the root namespace. The root keeps the semantic result maps
+(`Attempted`, `Measured`, `Deferred`, `Maybe`) because callers use them
+with `ResultSurface`.
+
 ## Remaining package content
 
 The package also includes attributes, interceptors, reflection, dispatch,

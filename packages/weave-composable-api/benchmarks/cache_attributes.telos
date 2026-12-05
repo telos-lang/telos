@@ -2,7 +2,8 @@
 //
 // Run: archon bench --bench cache_attributes
 from universe.time.clock import SystemClock
-from weave_composable_api import Bench, Memoize, Weave, cached, lru
+from weave_composable_api import Memoize, Weave, cached, lru
+from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Pure
 
 

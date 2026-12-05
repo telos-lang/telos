@@ -3,11 +3,9 @@ from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import (
   Attempted,
-  Catching,
   Deferred,
   Measured,
   ResultSurface,
-  Postponing,
   Weave,
   catching,
   deferring,
@@ -15,6 +13,7 @@ from weave_composable_api import (
   quieting,
 )
 from weave_composable_api.fixtures import Accounts, Counter
+from weave_composable_api.intercept import Catching, Postponing
 from .support import Test
 
 let suite = Suite("weave-transformers")

@@ -1,10 +1,10 @@
 from testkit import Suite
+from universe.concurrency import Backoff
 from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import (
-  Backoff,
   Budget,
   BreakerScope,
   BreakerState,
@@ -20,7 +20,6 @@ from weave_composable_api import (
   QuotaExceededError,
   RateLimitPolicy,
   RateLimiter,
-  RecordingSleeper,
   RetryExhaustedError,
   Retry,
   RetryPolicy,
@@ -30,6 +29,7 @@ from weave_composable_api import (
   Weave,
 )
 from weave_composable_api.fixtures import Accounts, Counter, Flaky, Pure
+from weave_composable_api.intercept import RecordingSleeper
 from weave_composable_api.support import Attempt
 from .support import Args, Test
 

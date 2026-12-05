@@ -7,7 +7,8 @@
 from universe.message import Message
 from universe.pack import Pack
 from universe.selector import Selector
-from weave_composable_api import Bench, Composite, Handles, MethodIndex, Multimethod, Registry, Send
+from weave_composable_api import Composite, Handles, MethodIndex, Multimethod, Registry, Send
+from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Accounts, Circle, Shape
 
 base class Command {}
