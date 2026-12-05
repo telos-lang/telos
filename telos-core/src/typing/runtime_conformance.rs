@@ -1165,6 +1165,39 @@ fn resolve_runtime_conformance_environment_impl(
         let decl_to_class = build_decl_to_class(&mut adapter);
 
         for constraint in callee_evidence.constraints().iter() {
+            // Checked call lowering already projected conformance witnesses into
+            // the callee's canonical evidence coordinates. Those slots are
+            // compiler-certified authority, not hints for a second runtime
+            // proof search. Prefer a complete projected conformance here so a
+            // valid generic witness is neither rediscovered as `Missing` nor
+            // forced back through the narrower concrete RuntimeTypeRef
+            // conversion used by the legacy reconstruction path.
+            if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
+                let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                let mut required_slots = callee_evidence
+                    .layout()
+                    .slots
+                    .iter()
+                    .filter(|(slot_key, _)| slot_key.conformance == key)
+                    .peekable();
+                let has_runtime_slots = required_slots.peek().is_some();
+                if !has_runtime_slots {
+                    // A conformance with no executable requirement slots is a
+                    // compile-time obligation only. Semantic analysis already
+                    // admitted it; there is no runtime witness to complete.
+                    continue;
+                }
+                if required_slots.all(|(_, slot)| {
+                    projected_slots
+                        .get(*slot as usize)
+                        .and_then(|entry| entry.as_ref())
+                        .is_some()
+                }) {
+                    fallback_slots.insert(key, true);
+                    continue;
+                }
+            }
+
             let specialized_constraint = if let Some(self_id) = self_ty_id {
                 specialize_self_generic_constraint(&mut adapter.store, &snapshot.declarations, self_id, constraint)
             } else {
@@ -1304,7 +1337,13 @@ fn resolve_runtime_conformance_environment_impl(
 
         for (slot_key, slot_idx) in callee_evidence.layout().slots.iter() {
             let idx = *slot_idx as usize;
-            if let Some(evidence) = proven_conformances.get(&slot_key.conformance) {
+            if let Some(projected) = projected_slots.get(idx).and_then(|slot| slot.clone()) {
+                // The projected environment was built from the exact semantic
+                // call proof and is already expressed in this callee layout.
+                // Do not rebuild it from runtime proof search: doing so loses
+                // symbolic impl bindings and can select different authority.
+                nodes[idx] = Some(SlotNode::Ready(projected));
+            } else if let Some(evidence) = proven_conformances.get(&slot_key.conformance) {
                 nodes[idx] = Some(build_slot_node(
                     &adapter,
                     &snapshot,
