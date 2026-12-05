@@ -376,8 +376,11 @@ fn callable_tokens(
         if index > 0 {
             tokens.push(punctuation(", "));
         }
-        if parameter.rest {
-            tokens.push(punctuation("*"));
+        match parameter.rest {
+            telos_ast::ast::RestMode::None => {}
+            telos_ast::ast::RestMode::Positional => tokens.push(punctuation("*")),
+            telos_ast::ast::RestMode::Labeled => tokens.push(punctuation("**")),
+            telos_ast::ast::RestMode::Complete => tokens.push(punctuation("***")),
         }
         if let Some(label) = &parameter.label {
             tokens.push(signature_token(ApiTokenKind::Parameter, label.as_ref(), None));

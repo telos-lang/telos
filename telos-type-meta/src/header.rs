@@ -33,7 +33,8 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// Schema v21 adds selector-pattern values in type-member arguments.
 /// Schema v22 adds canonical proper-type intersection nodes.
 /// Schema v23 preserves the exact rest lane of canonical callable type parameters.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 23;
+/// Schema v24 preserves exact rest lanes on scoped callable type parameters.
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 24;
 /// V2 qualifies nominal structural fingerprints by the complete stable declaration identity.
 pub const SEMANTIC_MODEL_VERSION: u32 = 2;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;

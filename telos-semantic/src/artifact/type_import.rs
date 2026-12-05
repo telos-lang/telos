@@ -1374,7 +1374,24 @@ impl<'a> TypeGraphImporter<'a> {
                         parameters.push(ScopedCallableParameter {
                             label: parameter.label.as_deref().map(str::to_owned).map(String::into_boxed_str),
                             ty: self.scoped_id(parameter.ty)?,
-                            rest: parameter.rest,
+                            rest: if parameter.rest { return Err(referential("legacy scoped callable has no exact rest mode")); } else { RestMode::None },
+                        });
+                    }
+                    ScopedTypeData::Callable(ScopedCallableType {
+                        parameters: parameters.into_boxed_slice(),
+                        return_type: self.scoped_id(callable.result)?,
+                    })
+                }
+                ScopedTypeV1::CallableExact { callable } => {
+                    let mut parameters = self
+                        .allocations
+                        .vector::<ScopedCallableParameter>(callable.parameters.len())
+                        .map_err(ArtifactError::Allocation)?;
+                    for parameter in &callable.parameters {
+                        parameters.push(ScopedCallableParameter {
+                            label: parameter.label.as_deref().map(str::to_owned).map(String::into_boxed_str),
+                            ty: self.scoped_id(parameter.ty)?,
+                            rest: map_rest_mode(parameter.rest.clone()),
                         });
                     }
                     ScopedTypeData::Callable(ScopedCallableType {

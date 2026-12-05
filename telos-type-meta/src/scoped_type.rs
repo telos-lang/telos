@@ -188,6 +188,19 @@ pub struct ScopedCallableParamRef {
     pub label: Option<Box<str>>,
     pub ty: ScopedTypeNodeId,
     pub rest: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest_mode: Option<crate::declaration::RestModeRef>,
+}
+
+impl ScopedCallableParamRef {
+    pub fn exact_rest_mode(&self) -> Option<crate::declaration::RestModeRef> {
+        use crate::declaration::RestModeRef as R;
+        match (self.rest, self.rest_mode) {
+            (false, None) => Some(R::None),
+            (true, Some(mode @ (R::Positional | R::Labeled | R::Complete))) => Some(mode),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

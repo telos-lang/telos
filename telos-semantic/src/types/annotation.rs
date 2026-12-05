@@ -3731,7 +3731,7 @@ fn lower_scoped_type_form(
                         fixed_parameters.push(ScopedCallableParameter {
                             label: param.label.clone().map(Into::into),
                             ty,
-                            rest: param.rest,
+                            rest: if param.rest { RestMode::Positional } else { RestMode::None },
                         });
                         if let Some(label) = &param.label {
                             labeled_phase = true;

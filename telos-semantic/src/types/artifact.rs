@@ -866,6 +866,22 @@ impl<'identity> ExportIds<'identity> {
                     },
                 },
             },
+            ScopedTypeData::Callable(value) if value.parameters.iter().any(|p| p.rest != RestMode::None) => ScopedTypeV1::CallableExact {
+                callable: ScopedExactCallableV1 {
+                    parameters: value
+                        .parameters
+                        .iter()
+                        .map(|parameter| {
+                            Ok(ScopedExactParameterV1 {
+                                label: parameter.label.as_ref().map(ToString::to_string),
+                                ty: self.scoped(parameter.ty)?,
+                                rest: rest_out(parameter.rest),
+                            })
+                        })
+                        .collect::<Result<_, ArtifactError>>()?,
+                    result: self.scoped(value.return_type)?,
+                },
+            },
             ScopedTypeData::Callable(value) => ScopedTypeV1::Callable {
                 callable: ScopedCallableV1 {
                     parameters: value
@@ -875,7 +891,7 @@ impl<'identity> ExportIds<'identity> {
                             Ok(ScopedParameterV1 {
                                 label: parameter.label.as_ref().map(ToString::to_string),
                                 ty: self.scoped(parameter.ty)?,
-                                rest: parameter.rest,
+                                rest: false,
                             })
                         })
                         .collect::<Result<_, ArtifactError>>()?,
@@ -2250,6 +2266,51 @@ mod artifact_relocation_validation_tests {
     use telos_compiler_artifact::ValidationLimits;
 
     #[test]
+    fn exact_scoped_callable_modes_survive_type_graph_and_beta_reduction() {
+        use crate::types::{KindId, TypeData};
+        use crate::types::type_lambda::{ScopedCallableParameter, ScopedCallableType, ScopedTypeData};
+        use telos_ast::ast::RestMode;
+        use telos_compiler_artifact::semantic::type_store::{ScopedTypeV1, TypeGraphV1, TYPE_GRAPH_SCHEMA_V8};
+        let limits = ValidationLimits::default();
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut source = TypeStore::new();
+        let bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let modes = [RestMode::None, RestMode::Positional, RestMode::Labeled, RestMode::Complete];
+        let lambdas = modes.map(|rest| {
+            let body = source.arena_mut().intern_scoped(ScopedTypeData::Callable(ScopedCallableType {
+                parameters: Box::new([ScopedCallableParameter { label: None, ty: bound, rest }]),
+                return_type: bound,
+            }));
+            source.lambda(Box::new([KindId::TYPE]), body, KindId::TYPE)
+        });
+        let export = TypeExportContext::new_full(&source, crate::metadata::stable_identity::StableIdentityContext::new(&projects)).unwrap();
+        let ids = lambdas.map(|ty| export.ty(ty).unwrap());
+        let graph = export.project_graph(&source, &limits).unwrap();
+        assert_eq!(graph.scoped.iter().filter(|node| matches!(node, ScopedTypeV1::CallableExact { .. })).count(), 3);
+        let bytes = graph.encode().unwrap();
+        let mut legacy = bytes.clone();
+        legacy[..4].copy_from_slice(&TYPE_GRAPH_SCHEMA_V8.to_le_bytes());
+        assert!(TypeGraphV1::decode(&legacy, &limits).unwrap_err().to_string().contains("schema V9"));
+        let decoded = TypeGraphV1::decode(&bytes, &limits).unwrap();
+        let (mut imported, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
+        let any = imported.any();
+        for (id, mode) in ids.into_iter().zip(modes) {
+            let ty = imported.apply_type_form(relocation.ty(id).unwrap(), &[any]).unwrap();
+            let TypeData::Callable(callable) = imported.get(ty) else { panic!("expected reduced callable"); };
+            assert_eq!(callable.parameters[0].rest, mode);
+            assert_eq!(callable.parameters[0].ty, any);
+            assert_eq!(callable.return_type, any);
+        }
+        let mut ambiguous = decoded;
+        let fixed = ambiguous.scoped.iter_mut().find_map(|node| match node {
+            ScopedTypeV1::Callable { callable } => Some(callable),
+            _ => None,
+        }).unwrap();
+        fixed.parameters[0].rest = true;
+        assert!(TypeStore::import_type_graph(&ambiguous, &limits).is_err(), "legacy rest flag must not mint positional authority");
+    }
+
+    #[test]
     fn selector_pattern_arguments_survive_type_graph_round_trip() {
         use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberSelector};
         use crate::types::{KindId, TypeData};
@@ -3452,7 +3513,26 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     parameters.push(ScopedCallableParameter {
                         label,
                         ty: self.scoped(parameter.ty)?,
-                        rest: parameter.rest,
+                        rest: if parameter.rest { return Err(invalid("legacy scoped callable has no exact rest mode")); } else { RestMode::None },
+                    });
+                }
+                let parameters = self.allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?;
+                ScopedTypeData::Callable(ScopedCallableType {
+                    parameters,
+                    return_type: self.scoped(callable.result)?,
+                })
+            }
+            ScopedTypeV1::CallableExact { callable } => {
+                let mut parameters = self.allocations.vector(callable.parameters.len()).map_err(ArtifactError::Allocation)?;
+                for parameter in &callable.parameters {
+                    let label = match &parameter.label {
+                        Some(label) => Some(self.allocations.boxed_str(label).map_err(ArtifactError::Allocation)?),
+                        None => None,
+                    };
+                    parameters.push(ScopedCallableParameter {
+                        label,
+                        ty: self.scoped(parameter.ty)?,
+                        rest: rest_in(&parameter.rest),
                     });
                 }
                 let parameters = self.allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?;

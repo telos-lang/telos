@@ -655,11 +655,14 @@ fn instantiate_scoped_type(
         ScopedTypeNode::Callable(callable) => {
             let mut parameters = Vec::with_capacity(callable.parameters.len());
             for parameter in callable.parameters.iter() {
+                // A legacy Boolean-only rest parameter cannot be grounded
+                // into a lane-specific runtime callable contract.
+                parameter.exact_rest_mode()?;
                 parameters.push(RuntimeCallableParameter {
                     label: parameter.label.clone(),
                     ty: recurse(parameter.ty, context)?,
                     rest: parameter.rest,
-                    rest_mode: None,
+                    rest_mode: parameter.rest_mode,
                 });
             }
             let return_type = recurse(callable.return_type, context)?;
@@ -706,7 +709,9 @@ fn scoped_type_is_closed(
         ScopedTypeNode::Tuple(elements) => elements.iter().all(|element| closed(element.ty, context)),
         ScopedTypeNode::Record(fields) => fields.iter().all(|field| closed(field.ty, context)),
         ScopedTypeNode::Callable(callable) => {
-            callable.parameters.iter().all(|parameter| closed(parameter.ty, context)) && closed(callable.return_type, context)
+            callable.parameters.iter().all(|parameter| {
+                parameter.exact_rest_mode().is_some() && closed(parameter.ty, context)
+            }) && closed(callable.return_type, context)
         }
         _ => false,
     }
@@ -2645,6 +2650,43 @@ mod tests {
         let mut registry = RuntimeTypingRegistry::new();
         registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), Arc::new(bundle)));
         registry
+    }
+
+    #[test]
+    fn scoped_callable_runtime_instantiation_preserves_exact_rest_modes() {
+        use telos_type_meta::declaration::RestModeRef as R;
+        use telos_type_meta::scoped_type::{ScopedCallableParamRef, ScopedCallableTypeRef, ScopedTypeNode, ScopedTypeNodeEntry, ScopedTypeNodeId};
+        let (mut bundle, _, _) = row_test_bundle();
+        let entry = |form| ScopedTypeNodeEntry {
+            kind: KindNodeId(0), form, structural_fingerprint: Fingerprint128::ZERO,
+        };
+        let mut scoped = vec![entry(ScopedTypeNode::Bound { depth: 0, index: 0 })];
+        let modes = [Some(R::Positional), Some(R::Labeled), Some(R::Complete), None];
+        for rest_mode in modes {
+            scoped.push(entry(ScopedTypeNode::Callable(ScopedCallableTypeRef {
+                parameters: Box::new([ScopedCallableParamRef { label: None, ty: ScopedTypeNodeId(0), rest: true, rest_mode }]),
+                return_type: ScopedTypeNodeId(0),
+            })));
+        }
+        bundle.scoped_types = scoped.into_boxed_slice();
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let arg = RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(0) };
+        let env = RuntimeTypeEnvironment::new(Vec::new());
+        for (i, mode) in modes.into_iter().enumerate() {
+            let instantiated = instantiate_scoped_type(MetadataPoolId(0), ScopedTypeNodeId((i + 1) as u32),
+                &[arg], &env, &mut context, &registry, RecipeInstantiationMode::Ground, 0);
+            match mode {
+                Some(mode) => {
+                    let RuntimeTypeRef::Overlay(id) = instantiated.expect("exact lane is reified") else { panic!("expected overlay"); };
+                    let Some(RuntimeOverlayTypeNode::Callable { parameters, return_type }) = context.overlay.type_node(id) else { panic!("expected callable"); };
+                    assert_eq!(parameters[0].exact_rest_mode(), Some(mode));
+                    assert_eq!(parameters[0].ty, arg);
+                    assert_eq!(*return_type, arg);
+                }
+                None => assert!(instantiated.is_none(), "legacy flag is not lane authority"),
+            }
+        }
     }
 
     #[test]

@@ -2246,7 +2246,7 @@ impl InferenceSession {
                         Some(InferenceCallableParameter {
                             label: parameter.label.clone(),
                             term: self.scoped_to_inference(parameter.ty, depth, arguments, store)?,
-                            rest: if parameter.rest { RestMode::Positional } else { RestMode::None },
+                            rest: parameter.rest,
                         })
                     })
                     .collect::<Option<Vec<_>>>()?

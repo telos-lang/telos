@@ -175,7 +175,7 @@ pub struct ScopedRecordRow {
 pub struct ScopedCallableParameter {
     pub label: Option<Box<str>>,
     pub ty: ScopedTypeId,
-    pub rest: bool,
+    pub rest: telos_ast::ast::RestMode,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -1198,11 +1198,7 @@ impl TypeLambdaArena {
                         Ok(super::store::CallableParameterType {
                             label: p.label.clone(),
                             ty: self.subst_scoped_to_canonical(p.ty, depth, args, store)?,
-                            rest: if p.rest {
-                                telos_ast::ast::RestMode::Positional
-                            } else {
-                                telos_ast::ast::RestMode::None
-                            },
+                            rest: p.rest,
                         })
                     })
                     .collect::<Result<_, BetaReductionError>>()?;

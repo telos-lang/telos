@@ -1521,7 +1521,13 @@ impl<'a> MetadataExporter<'a> {
                     params.push(ScopedCallableParamRef {
                         label: p.label.clone(),
                         ty,
-                        rest: p.rest,
+                        rest: p.rest != telos_ast::ast::RestMode::None,
+                        rest_mode: match p.rest {
+                            telos_ast::ast::RestMode::None => None,
+                            telos_ast::ast::RestMode::Positional => Some(RestModeRef::Positional),
+                            telos_ast::ast::RestMode::Labeled => Some(RestModeRef::Labeled),
+                            telos_ast::ast::RestMode::Complete => Some(RestModeRef::Complete),
+                        },
                     });
                 }
                 let return_type = self.export_scoped_type_with_binders(call.return_type, binder_kinds)?;
@@ -1764,7 +1770,12 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u8(7);
                 fp_b.write_u32(call.parameters.len() as u32);
                 for p in call.parameters.iter() {
-                    fp_b.write_u8(if p.rest { 1 } else { 0 });
+                    fp_b.write_u8(match p.rest_mode {
+                        Some(RestModeRef::Positional) => 2,
+                        Some(RestModeRef::Labeled) => 3,
+                        Some(RestModeRef::Complete) => 4,
+                        _ => u8::from(p.rest),
+                    });
                     fp_b.write_fingerprint(self.scoped_types[p.ty.0 as usize].structural_fingerprint);
                 }
                 fp_b.write_fingerprint(self.scoped_types[call.return_type.0 as usize].structural_fingerprint);
@@ -4639,6 +4650,37 @@ mod union_fingerprint_tests {
         assert!(right_a > right_b);
         assert_eq!(fingerprint(&left, left_union), fingerprint(&right, right_union));
         assert_ne!(fingerprint(&left, left_tuple), fingerprint(&left, left_reversed_tuple));
+    }
+
+    #[test]
+    fn scoped_callable_rest_modes_have_distinct_metadata_fingerprints() {
+        use crate::types::type_lambda::{ScopedCallableParameter, ScopedCallableType};
+        use telos_ast::ast::RestMode;
+        let mut store = TypeStore::new();
+        let any = store.any();
+        let free = store.arena_mut().intern_scoped(ScopedTypeData::Free(any));
+        let modes = [RestMode::Positional, RestMode::Labeled, RestMode::Complete];
+        let scoped = modes.map(|rest| store.arena_mut().intern_scoped(ScopedTypeData::Callable(ScopedCallableType {
+            parameters: Box::new([ScopedCallableParameter { label: None, ty: free, rest }]),
+            return_type: free,
+        })));
+        let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
+        let ids = scoped.map(|id| exporter.export_scoped_type(id).unwrap());
+        let bundle = exporter.build_bundle(&[]).unwrap();
+        let json = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
+        let limits = telos_type_meta::validate::ValidationLimits::default();
+        let decoded = telos_type_meta::encode::decode_metadata_json(&json, &limits).unwrap();
+        for (i, mode) in [RestModeRef::Positional, RestModeRef::Labeled, RestModeRef::Complete].into_iter().enumerate() {
+            let entry = &decoded.scoped_types[ids[i].0 as usize];
+            let ScopedTypeNode::Callable(callable) = &entry.form else { panic!("expected callable"); };
+            assert_eq!(callable.parameters[0].exact_rest_mode(), Some(mode));
+            for j in 0..i {
+                assert_ne!(entry.structural_fingerprint, decoded.scoped_types[ids[j].0 as usize].structural_fingerprint);
+            }
+        }
+        let mut older = decoded;
+        older.header.schema_version = 23;
+        assert!(telos_type_meta::validate::validate_metadata_bundle(&older, &limits).is_err());
     }
 
     #[test]

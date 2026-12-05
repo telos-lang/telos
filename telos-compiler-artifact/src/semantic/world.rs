@@ -5550,7 +5550,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V50: u32 = 50;
 pub const SEMANTIC_WORLD_SCHEMA_V51: u32 = 51;
 /// V52 transports immutable case-call result bindings and their producer relation.
 pub const SEMANTIC_WORLD_SCHEMA_V52: u32 = 52;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V52;
+/// Exact scoped callable rest modes.
+pub const SEMANTIC_WORLD_SCHEMA_V53: u32 = 53;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V53;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -5781,6 +5783,9 @@ impl SemanticWorldV4 {
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V25 && (world.static_values.uses_bound_family() || world.type_graph.values.uses_bound_family()) {
                 return Err(invalid("static bound families require semantic world schema V25"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V53 && world.type_graph.uses_exact_scoped_callables() {
+                return Err(invalid("exact scoped callable modes require semantic world schema V53"));
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V24 && world.type_graph.uses_selector_pattern_arguments() {
                 return Err(invalid("selector-pattern type-member arguments require semantic world schema V24"));
@@ -9810,7 +9815,7 @@ mod case_trait_dispatch_wire_tests {
 
     #[test]
     fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
-        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V52);
+        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V53);
         let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
         let mut writer = BinaryWriter::new();
         expected.write(&mut writer).unwrap();

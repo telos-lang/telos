@@ -1179,7 +1179,12 @@ impl<'store> PortableIdentity<'store> {
             let mut entry = StableHasher::new();
             label.hash(&mut entry);
             self.scoped(*ty).hash(&mut entry);
-            rest.hash(&mut entry);
+            match rest {
+                telos_ast::ast::RestMode::None => false.hash(&mut entry),
+                telos_ast::ast::RestMode::Positional => true.hash(&mut entry),
+                telos_ast::ast::RestMode::Labeled => 2u8.hash(&mut entry),
+                telos_ast::ast::RestMode::Complete => 3u8.hash(&mut entry),
+            }
             entry.finish()
         }))
         .hash(&mut hasher);

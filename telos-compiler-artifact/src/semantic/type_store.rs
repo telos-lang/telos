@@ -21,6 +21,8 @@ pub const TYPE_GRAPH_SCHEMA_V6: u32 = 6;
 pub const TYPE_GRAPH_SCHEMA_V7: u32 = 7;
 /// Graphs with canonical proper-type intersection nodes.
 pub const TYPE_GRAPH_SCHEMA_V8: u32 = 8;
+/// Scoped callable types with exact rest modes.
+pub const TYPE_GRAPH_SCHEMA_V9: u32 = 9;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -382,6 +384,8 @@ tagged!(#[derive(serde::Serialize)] ScopedRowTailV1 { 0 => Closed, 1 => Bound { 
 record!(#[derive(serde::Serialize)] ScopedRowV1 { fields: Vec<ScopedFieldV1>, tail: ScopedRowTailV1 });
 record!(#[derive(serde::Serialize)] ScopedParameterV1 { label: Option<String>, ty: ArtifactScopedTypeId, rest: bool });
 record!(#[derive(serde::Serialize)] ScopedCallableV1 { parameters: Vec<ScopedParameterV1>, result: ArtifactScopedTypeId });
+record!(#[derive(serde::Serialize)] ScopedExactParameterV1 { label: Option<String>, ty: ArtifactScopedTypeId, rest: RestModeV1 });
+record!(#[derive(serde::Serialize)] ScopedExactCallableV1 { parameters: Vec<ScopedExactParameterV1>, result: ArtifactScopedTypeId });
 record!(
     #[derive(serde::Serialize)]
     ScopedLabeledTypeV1 {
@@ -438,6 +442,7 @@ tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     24 => RecursiveSurface { row: ScopedSurfaceRowV1 },
     25 => SurfaceSelf { binder: u32 },
     26 => StaticApplicationArgs { definition: StableDeclarationRef, arguments: Vec<ScopedStaticArgumentV1>, result_kind: ArtifactKindId },
+    27 => CallableExact { callable: ScopedExactCallableV1 },
 });
 record!(#[derive(serde::Serialize)] LambdaV1 limit max_type_nodes { parameter_kinds: Vec<ArtifactKindId>, parameter_modes: Vec<ParameterModeV1>, body: ArtifactScopedTypeId, result_kind: ArtifactKindId });
 record!(#[derive(serde::Serialize)] TypeGraphV1 {
@@ -455,12 +460,15 @@ impl TypeGraphV1 {
         self.types.iter().any(|ty| matches!(&ty.form, TypeV1::StaticApplicationArgs { .. }))
             || self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::StaticApplicationArgs { .. }))
     }
+    pub fn uses_exact_scoped_callables(&self) -> bool {
+        self.scoped.iter().any(|ty| matches!(ty, ScopedTypeV1::CallableExact { .. }))
+    }
     pub fn uses_intersection(&self) -> bool {
         self.types.iter().any(|ty| matches!(&ty.form, TypeV1::Intersection { .. }))
     }
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V8);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V9);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -468,7 +476,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V8);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V9);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -519,6 +527,7 @@ impl TypeGraphV1 {
                 && schema != TYPE_GRAPH_SCHEMA_V6
                 && schema != TYPE_GRAPH_SCHEMA_V7
                 && schema != TYPE_GRAPH_SCHEMA_V8
+                && schema != TYPE_GRAPH_SCHEMA_V9
             {
                 return Err(invalid("unsupported type graph schema"));
             }
@@ -534,6 +543,9 @@ impl TypeGraphV1 {
             }
             if schema < TYPE_GRAPH_SCHEMA_V8 && graph.uses_intersection() {
                 return Err(invalid("intersection type nodes require type graph schema V8"));
+            }
+            if schema < TYPE_GRAPH_SCHEMA_V9 && graph.uses_exact_scoped_callables() {
+                return Err(invalid("exact scoped callable modes require type graph schema V9"));
             }
             if input.reader.has_remaining() {
                 return Err(invalid("trailing type graph bytes"));
@@ -865,6 +877,12 @@ impl TypeGraphV1 {
                     }
                     index!(callable.result, scoped);
                 }
+                ScopedTypeV1::CallableExact { callable } => {
+                    for parameter in &callable.parameters {
+                        index!(parameter.ty, scoped);
+                    }
+                    index!(callable.result, scoped);
+                }
                 ScopedTypeV1::Pack { pack } => {
                     for element in &pack.elements {
                         index!(element.ty, scoped);
@@ -1183,6 +1201,10 @@ impl TypeGraphV1 {
                             work.extend(callable.parameters.iter().map(|p| Work::Scoped(p.ty)));
                             work.push(Work::Scoped(callable.result));
                         }
+                        ScopedTypeV1::CallableExact { callable } => {
+                            work.extend(callable.parameters.iter().map(|p| Work::Scoped(p.ty)));
+                            work.push(Work::Scoped(callable.result));
+                        }
                         ScopedTypeV1::Pack { pack } => {
                             work.extend(pack.elements.iter().map(|e| Work::Scoped(e.ty)));
                             for rem in [&pack.positionals, &pack.labeled] {
@@ -1428,6 +1450,12 @@ impl TypeGraphV1 {
                         }
                     }
                     ScopedTypeV1::Callable { callable } => {
+                        for parameter in &callable.parameters {
+                            self.walk(parameter.ty, next)?;
+                        }
+                        self.walk(callable.result, next)?;
+                    }
+                    ScopedTypeV1::CallableExact { callable } => {
                         for parameter in &callable.parameters {
                             self.walk(parameter.ty, next)?;
                         }
