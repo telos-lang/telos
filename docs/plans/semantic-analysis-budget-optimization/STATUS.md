@@ -1,7 +1,7 @@
 # Status — semantic-analysis budget optimization
 
 Date: 2026-12-03  
-State: **SOURCE-VERIFIED / PLANNED / NOT IMPLEMENTED**  
+State: **PARTIALLY IMPLEMENTED — current residual execution in next-wave program**  
 Branch: `feat/const-data`  
 Source audit base: `101106a3cfcef7a262f364a8bb674a501611ae40`  
 Revalidation snapshot: `d505ef4f44935d0c05d6db693bd9029f4f41431a`
@@ -97,3 +97,7 @@ The workspace is ready for implementation handoff when all of the following are 
 - clear ownership split with SCO/OPT/SEMA010.
 
 The optimization program is complete only when the original scanner-shaped fixture passes under normal policy, resource exhaustion is attributable and semantically non-authoritative, and equivalent source structure does not obtain materially different hard resource authority merely by being split into helper callables.
+
+## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
+
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SBUD-004 is PARTIAL: transfer attachments exist but source callback replay remains. SBUD-005 is REOPENED: under-keyed region cache disabled. SBUD-009 keyed finite grant exists, certification remains; SBUD-006/007/012 resource integration and final scaling gates remain open. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.

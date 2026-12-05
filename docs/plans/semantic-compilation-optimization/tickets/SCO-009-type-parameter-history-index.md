@@ -5,6 +5,10 @@ State: **OPEN / source-confirmed**
 Parents: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md), [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/store.rs::intern_type_parameter`
 
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Historical global scan remains in intern_type_parameter. New execution ticket specifies overlay and collision invariants. Residual execution/qualification: [SCN-018](../../semantic-compilation-next-wave/tickets/SCN-018-historical-binder-index.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
 ## Verified source behavior
 
 `intern_type_parameter` must preserve historical binder identity:

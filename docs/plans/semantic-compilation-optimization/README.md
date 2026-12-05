@@ -1,6 +1,6 @@
 # Semantic compilation optimization
 
-Status: **PLANNED / source-verified / implementation-ready decomposition**  
+Status: **PARTIALLY IMPLEMENTED — current residual execution in next-wave program; historical audit below**  
 Branch: `feat/const-data`  
 Production-source audit revision: `7633aed0b02751e8645f6ce86c323e309b3857ce`  
 Planning/source-equivalence verified through: `13e506349b56f29be342d47864d6dc4cf85e6abe`
@@ -139,3 +139,7 @@ source edit
 ## Success
 
 The program closes when inference/relation/row/type-store/update/lowering work is demonstrably proportional to the affected semantic slice, memory/allocation is bounded and measured, cold/incremental results agree, and resource/cancellation semantics defined by the budget plan remain exact.
+
+## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
+
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SCO-017 provenance-local merge is present in VarSlot; SCO-016 is partial (scheduler clone remains); SCO-012 requires candidate authority and checked-value availability. Remaining relation scope, binder history, row allocation and deferred tasks map to SCN. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.

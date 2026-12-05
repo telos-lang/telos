@@ -80,3 +80,7 @@ The ticket remains necessary because current package observations mix toolchain 
 Do not respond by adding a second telemetry system. Extend the existing recorder with the missing counters identified by the verified tickets and produce source-identifiable release/instrumented-release manifests. Debug fixture durations in this audit are correctness evidence only.
 
 See `../audits/2026-12-03-architecture-verification/performance-attribution.md`.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-001](../../semantic-compilation-next-wave/tickets/SCN-001-qualification-baseline.md), [SCN-023](../../semantic-compilation-next-wave/tickets/SCN-023-final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

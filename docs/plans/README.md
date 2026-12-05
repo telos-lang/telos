@@ -59,3 +59,7 @@ Optional topic-specific directories such as `collections/` are encouraged when t
 The first workspace using this scheme is `universe-collections/`.
 
 Active performance workspaces include [`optimization/`](optimization/README.md) for the broad optimization program and [`runtime-opt/`](runtime-opt/README.md) for the Ecom-driven guest-runtime execution decomposition.
+
+## Current compiler performance execution program (2026-12-05)
+
+[Semantic compilation next wave](semantic-compilation-next-wave/README.md) coordinates the residual semantic and compilation implementation slices across OPT, SCO, SBUD and ARTF003; it does not supersede canonical implementation lifecycle records.

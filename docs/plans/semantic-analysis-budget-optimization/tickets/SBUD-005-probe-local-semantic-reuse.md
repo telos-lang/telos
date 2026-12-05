@@ -1,9 +1,13 @@
 # SBUD-005 — Reuse exact flow-invariant semantic work across fixed-point probes
 
 Priority: **P1**  
-State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
+State: **REOPENED / sound reuse pending**  
 Depends on: SBUD-003  
 Coordinates: SBUD-004; consumes SCO-003/SCO-007 and OPT-006 mechanisms
+
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. The whole-region cache was explicitly disabled in checker/control.rs because counts of generic constraints/rigids/scopes are not exact authority. Preserve that correctness fix. Residual execution/qualification: [SCN-009](../../semantic-compilation-next-wave/tickets/SCN-009-definitive-relation-scope.md), [SCN-010](../../semantic-compilation-next-wave/tickets/SCN-010-probe-local-exact-reuse.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Objective
 

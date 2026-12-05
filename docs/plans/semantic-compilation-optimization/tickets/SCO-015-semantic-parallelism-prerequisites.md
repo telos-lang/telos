@@ -114,3 +114,7 @@ A speedup that blows past the chosen memory envelope is not automatically accept
 ## Closure
 
 First implementation should parallelize one safe layer and demonstrate deterministic results, bounded memory, cancellation/failure correctness, and real latency improvement on a broad independent frontier without regressing chain workloads.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-017](../../semantic-compilation-next-wave/tickets/SCN-017-package-dag-locality.md), [SCN-022](../../semantic-compilation-next-wave/tickets/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

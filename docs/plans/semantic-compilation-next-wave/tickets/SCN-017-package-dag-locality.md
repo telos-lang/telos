@@ -1,0 +1,34 @@
+# SCN-017 — Limit package worker dependencies and coordinate worker memory
+
+Priority: **P1 workspace**  
+State: **PLANNED / not implemented by this program**  
+Dependencies: 001, 016 (optional shared backing)  
+Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
+
+## Existing ownership / references
+
+- [OPT-023-package-dag-bounded-parallel-scheduler](../../optimization/tickets/OPT-023-package-dag-bounded-parallel-scheduler.md)
+- [OPT-016-package-build-scheduling-and-incrementality](../../optimization/tickets/OPT-016-package-build-scheduling-and-incrementality.md)
+- [SCO-015-semantic-parallelism-prerequisites](../../semantic-compilation-optimization/tickets/SCO-015-semantic-parallelism-prerequisites.md)
+
+[Program](../README.md) · [Verification](../verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+
+## Defect and significance
+
+Parallel scheduler exists, but each ready task clones guard.built and injects all completed packages. BuiltPackage is path+digest, not raw bytes. Broad DAG bookkeeping grows quadratically; --jobs alone does not bound aggregate memory.
+
+## Source anchors
+
+`archon/src/scheduler.rs::WorkspaceBuildExecutor::compile_libraries`; `archon/src/build.rs::Builder/BuiltPackage/build_libraries`; `archon graph closures`
+
+Revalidate named symbols at implementation HEAD. Source-confirmed complexity is not a measured package-level speedup.
+
+## Implementation sequence
+
+Precompute exact required dependency closure by operation mode including dev overlays only where authorized. Under lock collect just needed receipts; avoid cloning entire map and duplicate injection; share immutable graph. Check every entry route including legacy sequential path. Maintain one task per exact package key and deterministic diagnostics/result order; detect missing/cyclic unscheduled nodes instead of returning incomplete success. Add shared worker permits and measured memory admission policy with conservative defaults; never deadlock when one large task exceeds estimate. Preserve prerequisite failure/cancellation and atomic publication.
+
+## Invariants and acceptance
+
+Diamond/chain/wide DAG at jobs=1/2/4: one build per node, exact injected dependencies, no unrelated receipts, deterministic outputs/failure behavior, worker cap and aggregate RSS. Compare critical path and no-op scheduling overhead.
+
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.

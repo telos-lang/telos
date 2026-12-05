@@ -1,0 +1,27 @@
+# Execution tickets
+
+Read [program register](../README.md) for priorities and dependencies; each Markdown file is one implementable task. The IDs are local planning identifiers, not GitHub issues or canonical program IDs.
+
+- [SCN-001 — Establish post-landing release baseline and attribution](SCN-001-qualification-baseline.md)
+- [SCN-002 — Finish ARTF003 S6 pre-provider reuse gates](SCN-002-pre-provider-query-gates.md)
+- [SCN-003 — Introduce portable declaration/source summaries (ARTF003 S7)](SCN-003-source-syntax-summaries.md)
+- [SCN-004 — Partition open-world candidate authority (ARTF003 S8)](SCN-004-open-world-candidate-buckets.md)
+- [SCN-005 — Certify cross-process CallableBody dependencies (ARTF003 S9A)](SCN-005-callable-body-evidence.md)
+- [SCN-006 — Enable measured body value reuse and package resumption locality (S9B/S12)](SCN-006-body-value-reuse.md)
+- [SCN-007 — Complete executable CFG transfer attachment](SCN-007-flow-transfer-identity.md)
+- [SCN-008 — Implement executable dirty CFG fixed-point solver](SCN-008-cfg-dirty-worklist.md)
+- [SCN-009 — Extend definitive relation memo across top-level calls within exact authority](SCN-009-definitive-relation-scope.md)
+- [SCN-010 — Reintroduce sound probe-local semantic helper reuse](SCN-010-probe-local-exact-reuse.md)
+- [SCN-011 — Qualify resource ownership, coverage and GADT/row search](SCN-011-remaining-budget-coverage.md)
+- [SCN-012 — Finish finite iteration grant and static budget boundary](SCN-012-finite-grant-certification.md)
+- [SCN-013 — Remove transactional whole QueryScheduler snapshots](SCN-013-scheduler-delta-journal.md)
+- [SCN-014 — Reorder cheap freshness and remove duplicate object reads](SCN-014-freshness-order-and-projection.md)
+- [SCN-015 — Reuse admission across exact trust boundaries](SCN-015-authenticated-admission-reuse.md)
+- [SCN-016 — Share immutable dependency artifact backing](SCN-016-shared-dependency-artifact-bytes.md)
+- [SCN-017 — Limit package worker dependencies and coordinate worker memory](SCN-017-package-dag-locality.md)
+- [SCN-018 — Index historical type-parameter semantic identity](SCN-018-historical-binder-index.md)
+- [SCN-019 — Avoid unnecessary row shape temporary allocations](SCN-019-row-streaming-diff.md)
+- [SCN-020 — Eliminate discarded native parser token clones](SCN-020-parser-consumption.md)
+- [SCN-021 — Index active lexical locals and upvalue descriptors](SCN-021-lexical-symbol-index.md)
+- [SCN-022 — Profile remaining solver, static evaluation, query graph and lowering hotspots](SCN-022-remaining-hotspots-and-deferrals.md)
+- [SCN-023 — Qualify integrated speed, correctness and resource scaling](SCN-023-final-qualification.md)

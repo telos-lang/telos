@@ -36,3 +36,7 @@ After `admit_package_set` has decoded the blob set, the same target bytes are de
 This is source-confirmed byte/decode amplification proportional to artifact-set size. Do not remove validation boundaries blindly: the first implementation should make `admit_package_set` accept borrowed/shared immutable bytes and return the already-authenticated target identity/capability receipt needed by its caller. Count validation/decode invocations by build disposition before attempting broader session reuse.
 
 See `../audits/2026-12-03-architecture-verification/build-and-artifact-pipeline.md`.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-014](../../semantic-compilation-next-wave/tickets/SCN-014-freshness-order-and-projection.md), [SCN-015](../../semantic-compilation-next-wave/tickets/SCN-015-authenticated-admission-reuse.md), [SCN-016](../../semantic-compilation-next-wave/tickets/SCN-016-shared-dependency-artifact-bytes.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

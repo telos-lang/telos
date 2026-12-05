@@ -7,7 +7,7 @@ Source-equivalence verified through planning head: `13e506349b56f29be342d47864d6
 
 ## State
 
-**PLANNED / SOURCE-VERIFIED / READY FOR IMPLEMENTATION.**
+**PARTIALLY IMPLEMENTED — see current reconciliation.**
 
 GitHub comparison confirms no production-source changes between the source audit and this verification head. Concurrent planning work added/updated documentation only.
 
@@ -61,3 +61,7 @@ Do not create duplicate counters or competing scheduler designs. SCO counters sh
 ## Closure evidence
 
 Every implementation records exact source identity, tests, structural counters, cold-vs-incremental equivalence where relevant, memory/allocation evidence, and matched release timing only when a throughput claim is made.
+
+## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
+
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SCO-017 provenance-local merge is present in VarSlot; SCO-016 is partial (scheduler clone remains); SCO-012 requires candidate authority and checked-value availability. Remaining relation scope, binder history, row allocation and deferred tasks map to SCN. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.

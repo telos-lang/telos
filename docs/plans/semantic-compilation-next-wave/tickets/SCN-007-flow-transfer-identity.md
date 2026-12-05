@@ -1,0 +1,32 @@
+# SCN-007 — Complete executable CFG transfer attachment
+
+Priority: **P0 cold/changed body**  
+State: **PLANNED / not implemented by this program**  
+Dependencies: 001  
+Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
+
+## Existing ownership / references
+
+- [SBUD-004-cfg-worklist-loop-fixed-point-analysis](../../semantic-analysis-budget-optimization/tickets/SBUD-004-cfg-worklist-loop-fixed-point-analysis.md)
+
+[Program](../README.md) · [Verification](../verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+
+## Defect and significance
+
+FlowGraph has FlowTransferSource with node category/range, but source ranges are not unique executable transfer identities and solve_loop_header still invokes source callbacks. Attachment alone does not establish dirty-worklist execution.
+
+## Source anchors
+
+`telos-semantic/src/checker/flow/graph.rs::FlowTransferSource`; `checker/loop_analysis.rs`; `checker/control.rs`; `checker/statement.rs`; `checker/expression.rs`
+
+Revalidate named symbols at implementation HEAD. Source-confirmed complexity is not a measured package-level speedup.
+
+## Implementation sequence
+
+Reuse the existing source FlowGraph. Define stable callable-local AST-operation identity plus synthetic transfer kinds and abrupt output lanes, scope enter/exit and pattern binding setup. Resolve to actual AST operations through a checker-local index (range is diagnostic metadata only). Build attachments during existing graph construction; avoid new serialized CFG authority. Inventory all loop forms and nested regions; preserve imported frozen graphs. Validate one-to-one mapping where meaningful, predecessor/successor integrity and deterministic IDs.
+
+## Invariants and acceptance
+
+Graph coverage tests for same-range synthetic nodes, nested loops, branch/while-let/for and abrupt edges; no change to artifact graph schema unless separately authorized; every supported source node executable by the next ticket.
+
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.

@@ -5,6 +5,10 @@ State: **OPEN / design limit source-confirmed**
 Parents: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md), [OPT-024](../../optimization/tickets/OPT-024-package-owned-semantic-incremental-reconstruction.md)  
 Primary sources: `telos-semantic/src/canonical_image.rs`, `incremental/policy.rs`, persisted query graph/image code
 
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. ARTF003 owns persistence. Evidence-only green without a usable checked value does not avoid a required provider. Certify bucket completeness and relocation before value reuse. Residual execution/qualification: [SCN-004](../../semantic-compilation-next-wave/tickets/SCN-004-open-world-candidate-buckets.md), [SCN-005](../../semantic-compilation-next-wave/tickets/SCN-005-callable-body-evidence.md), [SCN-006](../../semantic-compilation-next-wave/tickets/SCN-006-body-value-reuse.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
 ## Verified current policy
 
 `CanonicalQueryPersistence::OpenWorld` currently includes:

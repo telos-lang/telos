@@ -1,0 +1,34 @@
+# SCN-006 — Enable measured body value reuse and package resumption locality (S9B/S12)
+
+Priority: **P0 incremental; gated**  
+State: **PLANNED / not implemented by this program**  
+Dependencies: 005  
+Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
+
+## Existing ownership / references
+
+- [SCO-012-cross-process-body-proof-persistence](../../semantic-compilation-optimization/tickets/SCO-012-cross-process-body-proof-persistence.md)
+- [SCO-011-incremental-lowering-query-graph](../../semantic-compilation-optimization/tickets/SCO-011-incremental-lowering-query-graph.md)
+- [OPT-024-package-owned-semantic-incremental-reconstruction](../../optimization/tickets/OPT-024-package-owned-semantic-incremental-reconstruction.md)
+
+[Program](../README.md) · [Verification](../verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+
+## Defect and significance
+
+Evidence graphs are advisory and a green body with no value is not a usable checked analysis. Existing resumed package paths require matching exact dependencies; implementation-only dependency changes can still force cold fallback.
+
+## Source anchors
+
+`telos-core/src/modules/{package_image,package_executable,compile,semantic_lowering}.rs`; `telos-semantic/src/session.rs`; `incremental/green.rs`; `canonical_image.rs`; `telos-core/src/toolchain/execute.rs`
+
+Revalidate named symbols at implementation HEAD. Source-confirmed complexity is not a measured package-level speedup.
+
+## Implementation sequence
+
+Measure reconstruction/relocation/decode versus provider cost. Reuse admitted body values where already available under exact certified authority; otherwise design compiler-private versioned value store with stable IDs, complete relocation for type/value/evidence/local IDs and source attachments, validation budgets, content-addressing and fallback. Never import unchecked cache rows as canonical authority; protect artifact byte parity and producer invalidation. Enable only certified body families behind parity gates. Separately investigate dependency implementation-only changes: exact executable authority still must change even if interface fingerprint stable; reuse semantic products only if precise observed proof inputs match. Preserve module lowering locality and record actual rebuilt modules.
+
+## Invariants and acceptance
+
+Independent new process one-body edit: unrelated providers zero for eligible bodies, at least 90% representative prior nodes green without provider and warm semantic provider time <=25% of cold as provisional ARTF003 gates, with actual values available. Edit/revert, dependency body/signature, source-denied, missing/corrupt cache and producer change yield clean parity.
+
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.

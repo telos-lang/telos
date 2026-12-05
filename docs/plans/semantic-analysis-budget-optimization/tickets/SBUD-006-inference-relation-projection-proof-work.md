@@ -115,3 +115,7 @@ Then run scaling families from `../verification/budget-verification-matrix.md`.
 ## Acceptance
 
 This ticket does not close merely because SCO code lands. It closes when all relevant algorithms satisfy the shared SBUD resource/terminal contract and their counters demonstrate bounded work under the scanner/stress suite.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-009](../../semantic-compilation-next-wave/tickets/SCN-009-definitive-relation-scope.md), [SCN-011](../../semantic-compilation-next-wave/tickets/SCN-011-remaining-budget-coverage.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

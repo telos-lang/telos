@@ -74,3 +74,7 @@ The repository-wide search still finds `take_application_memo` and `with_applica
 Keep the ticket focused on evaluator-root attribution and physical-versus-logical cost. Broaden memo lifetime only after counters show repeated fully reduced work under compatible type/static-value lineage and semantic authority.
 
 See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-012](../../semantic-compilation-next-wave/tickets/SCN-012-finite-grant-certification.md), [SCN-022](../../semantic-compilation-next-wave/tickets/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

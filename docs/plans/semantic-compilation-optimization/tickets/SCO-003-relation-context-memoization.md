@@ -7,6 +7,10 @@ Budget sibling: [SBUD-006](../../semantic-analysis-budget-optimization/tickets/S
 Primary sources: `types/relation.rs`, `types/outcome.rs`  
 Prerequisite: SCO-014.
 
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Recursive top-level memo is structurally implemented; each check_subtype_bounded creates a fresh memo. The new task owns safe broader scope, not redo of recursive memo. Residual execution/qualification: [SCN-009](../../semantic-compilation-next-wave/tickets/SCN-009-definitive-relation-scope.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
 ## Verified behavior
 
 Relation recursion uses a fresh active `visited` set per top-level relation and removes the pair when complete. It prevents cycles but does not reuse completed proofs.

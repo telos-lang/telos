@@ -122,3 +122,7 @@ Under tiny budgets/cancellation:
 - Structural counters identify actual search growth.
 - SCO row optimizations satisfy SBUD terminal/control rules.
 - Cold/incremental match/GADT products remain equivalent.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-011](../../semantic-compilation-next-wave/tickets/SCN-011-remaining-budget-coverage.md), [SCN-019](../../semantic-compilation-next-wave/tickets/SCN-019-row-streaming-diff.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

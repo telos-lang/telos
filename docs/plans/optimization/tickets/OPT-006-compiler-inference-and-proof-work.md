@@ -80,3 +80,7 @@ One independent algorithmic defect is source-confirmed: `InferenceSession::selec
 That defect is split into OPT-020. The remainder of OPT-006 stays measurement-driven; do not generalize OPT-020 into a global proof-cache project.
 
 See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-009](../../semantic-compilation-next-wave/tickets/SCN-009-definitive-relation-scope.md), [SCN-018](../../semantic-compilation-next-wave/tickets/SCN-018-historical-binder-index.md), [SCN-019](../../semantic-compilation-next-wave/tickets/SCN-019-row-streaming-diff.md), [SCN-022](../../semantic-compilation-next-wave/tickets/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

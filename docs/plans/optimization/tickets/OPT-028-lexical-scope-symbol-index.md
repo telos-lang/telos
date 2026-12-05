@@ -27,3 +27,7 @@ Differentially compare emitted instructions and diagnostics for nested shadowing
 ## Non-goals
 
 No change to name-resolution policy or nonlexical symbol lookup.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-021](../../semantic-compilation-next-wave/tickets/SCN-021-lexical-symbol-index.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

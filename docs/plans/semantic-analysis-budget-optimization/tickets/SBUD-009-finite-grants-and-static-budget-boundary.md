@@ -1,9 +1,13 @@
 # SBUD-009 — Make finite grants idempotent and preserve the StaticEvalBudget boundary
 
 Priority: **P0 resource correctness**  
-State: OPEN  
+State: **PARTIAL / keyed grant implemented; certification pending**  
 Depends on: SBUD-002  
 Coordinates: SEMA010, SBUD-003, SBUD-012
+
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. FiniteGrantKey and grant_finite_iteration_steps already exist; certify remaining boundary, ledger atomicity and static budget criteria. Residual execution/qualification: [SCN-012](../../semantic-compilation-next-wave/tickets/SCN-012-finite-grant-certification.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Verified defect — grant depends on probe count
 

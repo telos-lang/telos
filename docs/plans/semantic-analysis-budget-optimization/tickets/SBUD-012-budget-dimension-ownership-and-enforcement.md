@@ -114,3 +114,7 @@ For every active dimension:
 - No enforced work lacks a documented authority/scope.
 - Static/query dimensions are unambiguous.
 - Numeric defaults are justified by post-optimization evidence.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-011](../../semantic-compilation-next-wave/tickets/SCN-011-remaining-budget-coverage.md), [SCN-012](../../semantic-compilation-next-wave/tickets/SCN-012-finite-grant-certification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

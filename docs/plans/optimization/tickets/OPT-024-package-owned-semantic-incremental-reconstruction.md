@@ -4,6 +4,10 @@ Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qua
 
 Dependencies: OPT-005 query locality; OPT-010 instrumentation; no hard dependency on OPT-023.
 
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Keep package resumption structural closure. Cross-process body evidence/value availability and dependency-change reuse are separate residual work. Residual execution/qualification: [SCN-005](../../semantic-compilation-next-wave/tickets/SCN-005-callable-body-evidence.md), [SCN-006](../../semantic-compilation-next-wave/tickets/SCN-006-body-value-reuse.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
 ## Problem and source evidence
 
 Changed-source executable builds fall back to a cold compile even when dependencies have not changed.

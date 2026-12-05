@@ -1,9 +1,13 @@
 # SBUD-004 — Replace whole-loop source replay with executable CFG dirty-worklist fixed points
 
 Priority: **P0–P1**  
-State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
+State: **PARTIAL / transfer attachment only; execution pending**  
 Depends on: SBUD-002, SBUD-003  
 Coordinates: SBUD-005, SBUD-008
+
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. FlowTransferSource exists, but solve_loop_header_with_limit still invokes source callbacks for each probe. Full executable CFG worklist is not delivered. Residual execution/qualification: [SCN-007](../../semantic-compilation-next-wave/tickets/SCN-007-flow-transfer-identity.md), [SCN-008](../../semantic-compilation-next-wave/tickets/SCN-008-cfg-dirty-worklist.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Objective
 

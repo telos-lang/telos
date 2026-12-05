@@ -1,6 +1,6 @@
 # Semantic-analysis budget optimization
 
-Status: **PLANNED — source-verified, implementation not started**  
+Status: **PARTIALLY IMPLEMENTED — current residual execution in next-wave program; historical audit below**  
 Branch: `feat/const-data`  
 Original source-audit base: `101106a3cfcef7a262f364a8bb674a501611ae40`  
 Revalidated against branch state: `d505ef4f44935d0c05d6db693bd9029f4f41431a` on 2026-12-03  
@@ -168,3 +168,7 @@ The shared `StaticResidualStore` also supports `QueryBudget` through the `Residu
 - Merging `StaticEvalBudget` guest fuel into semantic query steps.
 - Treating budget exhaustion, cancellation, blocked proof, or internal failure as semantic refutation.
 - Making `docs/plans/` a competing implementation lifecycle authority. Accepted execution work should be promoted/linked into `docs/implementation/`.
+
+## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
+
+The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SBUD-004 is PARTIAL: transfer attachments exist but source callback replay remains. SBUD-005 is REOPENED: under-keyed region cache disabled. SBUD-009 keyed finite grant exists, certification remains; SBUD-006/007/012 resource integration and final scaling gates remain open. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.

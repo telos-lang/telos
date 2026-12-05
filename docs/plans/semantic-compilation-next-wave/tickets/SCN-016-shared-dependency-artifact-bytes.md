@@ -1,0 +1,33 @@
+# SCN-016 — Share immutable dependency artifact backing
+
+Priority: **P1 package / low risk**  
+State: **PLANNED / not implemented by this program**  
+Dependencies: 001; coordinate 014/015  
+Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
+
+## Existing ownership / references
+
+- [OPT-031-borrowed-artifact-admission-receipt](../../optimization/tickets/OPT-031-borrowed-artifact-admission-receipt.md)
+- [OPT-017-artifact-io-and-validation-reuse](../../optimization/tickets/OPT-017-artifact-io-and-validation-reuse.md)
+
+[Program](../README.md) · [Verification](../verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+
+## Defect and significance
+
+ResolvedPackageGraph owns Vec<Vec<u8>>; execute.rs clones it to satisfy closure ownership. This deep-copies every dependency blob despite borrowed admission.
+
+## Source anchors
+
+`telos-core/src/modules/package_executable.rs::ResolvedPackageGraph`; `toolchain/execute.rs::realize_graph/build_package_artifact_incremental`; `load_package_telosc_from_bytes`
+
+Revalidate named symbols at implementation HEAD. Source-confirmed complexity is not a measured package-level speedup.
+
+## Implementation sequence
+
+Use Arc<[u8]> per artifact or immutable shared DependencyArtifactSet, keep exact stable ordering and checked metadata. Adapt admission to borrow slices, share backing across validator/compile closure; retain compatible public wrappers if necessary. Do not map mutable files or hold unchecked offsets; validated range lifetimes tied to immutable owner. Avoid moving large copies to conversion adapters. Instrument bytes physically copied/read and peak RSS.
+
+## Invariants and acceptance
+
+Large dependency fixture, clone shares allocation pointer or counters prove zero byte-volume copies after read; same dependency digests, capabilities and cold/warm artifact bytes; malformed artifact still rejected.
+
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.

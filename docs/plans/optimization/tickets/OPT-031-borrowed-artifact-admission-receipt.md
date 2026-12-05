@@ -4,6 +4,10 @@ Priority: P0–P1 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; releas
 
 Dependencies: OPT-010 for copy/decode counters; coordinate OPT-008.
 
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Keep loader-level borrowed admission structural closure. Higher execute.rs still clones Vec<Vec<u8>>; duplicate admission remains. Unsigned durable receipts cannot confer trust. Residual execution/qualification: [SCN-015](../../semantic-compilation-next-wave/tickets/SCN-015-authenticated-admission-reuse.md), [SCN-016](../../semantic-compilation-next-wave/tickets/SCN-016-shared-dependency-artifact-bytes.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
 ## Problem and source evidence
 
 Immutable dependency and target bytes are copied before admission, then the target is parsed again.

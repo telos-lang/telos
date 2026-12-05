@@ -1,10 +1,14 @@
 # SCO-017 — Make inference alias merges local to the merged variables' bound provenance
 
 Priority: **P0/P1**  
-State: **OPEN / source-confirmed**  
+State: **STRUCTURALLY IMPLEMENTED / release qualification and focused evidence pending**  
 Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/checker/inference.rs`  
 Coordinates with SCO-001 and SCO-002.
+
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current VarSlot owns bound_origins and bound_roles, and alias union takes and merges only representative-local buckets. Do not redo global-map removal; certify local merge, watcher dedup and diagnostics. Residual execution/qualification: [SCN-001](../../semantic-compilation-next-wave/tickets/SCN-001-qualification-baseline.md), [SCN-023](../../semantic-compilation-next-wave/tickets/SCN-023-final-qualification.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Verified source behavior
 

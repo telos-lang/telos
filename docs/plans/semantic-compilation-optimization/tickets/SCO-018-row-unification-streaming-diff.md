@@ -6,6 +6,10 @@ Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proo
 Primary source: `telos-semantic/src/types/row_solver.rs::unify_shape_with_control`  
 Order: after/with SCO-005; coordinate SCO-006.
 
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Sorted zipper already exists; measure actual cloned fields/allocations, not empty Vec construction. Materialize only required extensions. Residual execution/qualification: [SCN-019](../../semantic-compilation-next-wave/tickets/SCN-019-row-streaming-diff.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
 ## Verified source behavior
 
 After normalizing both rows, `unify_shape_with_control` allocates:

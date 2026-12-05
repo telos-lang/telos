@@ -1,10 +1,14 @@
 # SCO-016 — Remove whole scheduler/dirty-set snapshots from SemanticDb transaction setup
 
 Priority: **P1**  
-State: **OPEN / source-confirmed**  
+State: **PARTIAL / scheduler snapshot remains**  
 Parent: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md)  
 Primary source: `telos-semantic/src/db/mod.rs`, `db/scheduler.rs`  
 Prerequisite: SCO-014.
+
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current journal uses dirty membership deltas and mem::take revision sets. scheduler_mut still clones the queue on first mutation. Implement only residual scheduler delta journal. Residual execution/qualification: [SCN-013](../../semantic-compilation-next-wave/tickets/SCN-013-scheduler-delta-journal.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Verified source behavior
 

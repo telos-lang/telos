@@ -27,3 +27,7 @@ Compare ASTs and diagnostics on valid and malformed input, exercise nested check
 ## Non-goals
 
 No token representation, lexer, grammar or guest parser redesign.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-020](../../semantic-compilation-next-wave/tickets/SCN-020-parser-consumption.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

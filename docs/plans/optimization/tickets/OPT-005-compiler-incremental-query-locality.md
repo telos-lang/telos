@@ -84,3 +84,7 @@ This source structure does not establish redundant replay. The observed 18,098 r
 Keep this ticket as a profiling/invalidation-locality program. The next evidence must come from retained-session no-change and controlled edit matrices with query identity, changed dependency fingerprint and recomputation reason. Do not rewrite the convergence scheduler until a repeated no-progress or overbroad dependency edge is demonstrated.
 
 See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-002](../../semantic-compilation-next-wave/tickets/SCN-002-pre-provider-query-gates.md), [SCN-003](../../semantic-compilation-next-wave/tickets/SCN-003-source-syntax-summaries.md), [SCN-004](../../semantic-compilation-next-wave/tickets/SCN-004-open-world-candidate-buckets.md), [SCN-005](../../semantic-compilation-next-wave/tickets/SCN-005-callable-body-evidence.md), [SCN-006](../../semantic-compilation-next-wave/tickets/SCN-006-body-value-reuse.md), [SCN-013](../../semantic-compilation-next-wave/tickets/SCN-013-scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

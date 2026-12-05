@@ -110,3 +110,7 @@ All tracing/diagnostic/tooling surfaces should render QueryKey. QueryId can appe
 ## Closure
 
 Only implement broadly if measured DB representation cost justifies complexity. Success requires reduced graph memory/lookup cost without changing typed semantics, persistence, or deterministic scheduling.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-022](../../semantic-compilation-next-wave/tickets/SCN-022-remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

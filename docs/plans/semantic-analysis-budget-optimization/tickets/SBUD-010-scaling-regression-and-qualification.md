@@ -154,3 +154,7 @@ SBUD-010 closes only when:
 - cold/incremental semantics agree;
 - resource terminal diagnostics are actionable;
 - numeric defaults have either remained unchanged or any recalibration is justified by post-optimization corpus evidence.
+
+## 2026-12-05 — residual execution linkage
+
+The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-001](../../semantic-compilation-next-wave/tickets/SCN-001-qualification-baseline.md), [SCN-023](../../semantic-compilation-next-wave/tickets/SCN-023-final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.

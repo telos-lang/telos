@@ -4,6 +4,10 @@ Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qua
 
 Dependencies: OPT-010 for stage counters; independent of OPT-024.
 
+## Current source reconciliation — 2026-12-05
+
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Keep functional structural closure; residual task narrows worker receipt injection and coordinates memory-aware scheduling. Residual execution/qualification: [SCN-017](../../semantic-compilation-next-wave/tickets/SCN-017-package-dag-locality.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+
 ## Problem and source evidence
 
 Independent dependency subgraphs build serially even when more than one job is configured.
