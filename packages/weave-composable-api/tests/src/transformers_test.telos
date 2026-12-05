@@ -1,4 +1,5 @@
 from testkit import Suite
+from universe.callable.dispatch import TransformedSurface
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import (
@@ -7,7 +8,7 @@ from weave_composable_api import (
   Deferred,
   Measured,
   Postponing,
-  Timed,
+  Same,
   Weave,
   catching,
   deferring,
@@ -134,20 +135,20 @@ suite.case("direct quieting maps failures to None") || {
   Test.expectEqual(svc.withdraw("a", amount: 9), Option<Int>::None, "failure")
 }
 
-suite.case("transformers compose with ordinary interceptors") || {
+suite.case("direct result transforms compose outside-in") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(2))
-  let svc = Weave.of(counter)
-    .transforming<Measured>(Timed(clock: clock))
-    .transforming<Attempted>(Catching())
-    .build
-  match svc.double(4) {
-    Result::Ok(measured) => {
-      Test.expectEqual(measured.value, 8, "inner value")
-      Test.expectEqual(measured.elapsed, Duration.milliseconds(2), "inner time")
+  let measured = measuring<Counter::Surface>(counter, clock: clock)
+  let safe = catching<TransformedSurface<Counter::Surface, Same, Measured>>(measured)
+
+  match safe.double(4) {
+    Result::Ok(value) => {
+      Test.expectEqual(value.value, 8, "outer catching preserves the inner measured value")
+      Test.expectEqual(value.elapsed, Duration.milliseconds(2), "inner measuring still owns timing")
     }
     Result::Error(_) => Test.expect(false, "double never fails")
   }
+  Test.expectEqual(counter.runs, 1, "composition adds wrappers without duplicate delivery")
 }
 
 export suite

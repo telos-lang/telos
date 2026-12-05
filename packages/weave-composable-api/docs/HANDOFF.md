@@ -44,6 +44,7 @@ evidence and rerun probes before assigning ownership.
 - `Registry.stats` is the immutable observation surface for handler/cache counts; `Registry.choices` remains compatibility-only.
 - `CircuitBreaker.stats(for:)` and `RateLimiter.stats` are pure immutable observations; reading an unseen per-selector breaker never allocates circuit state.
 - Direct result-transform calls expose only explicit source `S`; `T` is inferred from the target argument (`catching<S>(target)`, etc.).
+- Direct result transforms compose outside-in without the builder; the outer operation names the inner `TransformedSurface` as its source `S`, while the generated target type remains inferred.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
 - `MethodIndex` collection queries return detached lists and use standard iterator/filter operations; pack traversal uses refutable `while let` rather than flag-driven loops.
 - Recorder mutation hooks (`Tracer.enter/leave/append`, `CallLog.append`, `Tape.append`) are internal; public APIs expose observation/control semantics rather than backing-state mutation.

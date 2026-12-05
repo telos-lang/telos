@@ -50,6 +50,12 @@ keeps the public API semantic—callers choose the operation they want—while t
 implementation centralizes the `S`, `T <: S`, `TransformSend`, and
 `TransformedSurface` constraints.
 
+They are ordinary composable operations. Nesting is outside-in: applying
+`measuring<S>` and then `catching<MeasuredS>` produces a surface whose
+result is `Result<(value: R, elapsed: Duration), Error>`. The second call must
+name the already-transformed source surface explicitly; target type inference
+still handles its concrete proxy type.
+
 Callers select only the source protocol `S`; the target type `T` is inferred
 from the target argument and then checked against `T <: S`. The implementation
 still names both type parameters internally because `Proxy.transforming`
