@@ -155,16 +155,15 @@ pub fn attenuation_surface_parameter(callable: &crate::identity::CallableId) -> 
     class_member_of(callable, UniverseKey::Capability, "attenuate(_)").then_some(0)
 }
 
-/// The surface row of `surface` when its required selector set is fixed at
-/// the creating call site, as generated-proxy shape needs (CAP-CLOSED,
-/// PROXY-SHAPE-FROM-S).
+/// The surface row of `surface` when an exact-selector creation-site
+/// projection is available (CAP-CLOSED, PROXY-SHAPE-FROM-S).
 ///
-/// The row must be a structural surface whose tail is neither a row parameter
-/// nor a projection and which has no required rest entry: those leave the
-/// selector set open, so no finite stub set exists. Entry signatures may
-/// still mention method-local binders; they do not change the selector set.
-/// Checker and lowering share this predicate, so every call the checker
-/// accepts is one lowering can project.
+/// The row must be structural with a tail that is neither a row parameter nor
+/// a projection. Required rest entries deliberately return `None`: a rest
+/// declaration is one symbolic selector domain, not an infinite exact-selector
+/// set, so it must be retained as surface metadata and synthesized as a
+/// symbolic rest stub rather than enumerated here. Entry signatures may still
+/// mention method-local binders; they do not change exact-selector projection.
 pub fn ground_attenuation_surface(store: &crate::types::store::TypeStore, surface: crate::types::id::TypeId) -> Option<crate::types::id::SurfaceRowId> {
     use crate::types::store::{SurfaceRowTail, TypeData};
     let (TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id)) = store.get(surface) else {
@@ -177,7 +176,8 @@ pub fn ground_attenuation_surface(store: &crate::types::store::TypeStore, surfac
 
 /// Ground exact attenuation surface whose generated required-only shape
 /// does not accidentally expose an optional entry through a retained route.
-/// Kept separate from ordinary proxy synthesis, which preserves all entries.
+/// Kept separate because capability confinement additionally proves that
+/// omitted optional declarations cannot leak through retained route domains.
 pub fn ground_capability_attenuation_surface(
     store: &crate::types::store::TypeStore,
     surface: crate::types::id::TypeId,

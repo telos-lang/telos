@@ -2414,12 +2414,14 @@ pub(crate) fn project_family_restriction(
 
 /// Projects the creation evidence of one proxy-creation call.
 ///
-/// Returns `None` when the call is not a creation call, or when its surface is
-/// not a ground structural row whose required entries can be enumerated (an
-/// open pattern entry has no finite selector set). For ordinary
-/// `Proxy<S, T, I>(of:via:)`, a non-ground `S` is retained as runtime generic
-/// evidence and the VM shapes from that reified source surface, never from the
-/// target's class. Evidence is also absent when another argument is bound to
+/// Returns `None` when the call is not a creation call, or when no
+/// creation-site selector projection is available. Exact-only ground
+/// structural surfaces project here. A required rest entry is intentionally
+/// left symbolic rather than flattened into exact selectors; ordinary and
+/// transforming Proxy retain runtime `S` so the grounded surface row remains
+/// available to generated-stub synthesis. For ordinary `Proxy<S, T, I>`, a
+/// non-ground `S` is likewise retained as runtime generic evidence. Evidence
+/// is also absent when another argument is bound to
 /// `Dynamic` (PROXY-TARGET-NOT-DYNAMIC; the checker rejects that call, and
 /// this keeps lowering fail-closed regardless). An attenuation without
 /// evidence, or an ordinary Proxy with neither selector evidence nor a
@@ -2502,15 +2504,14 @@ fn project_proxy_creation_selectors(
     Some(selectors.into_boxed_slice())
 }
 
-/// Exact handler invocation proved for the `Intercept`/`TransformSend` bound
-/// of a handler-bearing creation call.
+/// Handler evidence proved for the `Intercept`/`TransformSend` bound of a
+/// handler-bearing creation call.
 ///
-/// Only exact conformance evidence is projected: the checker already selected
-/// the handler impl for the concrete handler type, so the selection, its
-/// requirement targets and the selected callable's stable `Site`/`Arm` roles
-/// are copied from that proof. A forwarded or derived bound has no exact
-/// witness at this send; the creation then carries no handler and the
-/// generated proxy fails closed instead of rediscovering one.
+/// Exact conformance evidence carries the selected handler invocation, its
+/// requirement targets and stable `Site`/`Arm` roles. Forwarded or derived
+/// generic evidence carries only the handler kind here; runtime resolves the
+/// exact witness from the creating activation's conformance environment. No
+/// handler is rediscovered by name or by target inspection.
 fn project_proxy_creation_handler(
     specialization: &telos_semantic::checker::analysis::CallSpecialization,
     snapshot: &SemanticSnapshot,
