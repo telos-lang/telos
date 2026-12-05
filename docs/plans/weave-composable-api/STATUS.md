@@ -370,7 +370,43 @@ full semantic-suite result is claimed. Logs: `/tmp/telos-rep07-scoped-*.log`.
 The Universe artifact has not been refreshed and Family/K04/interception/
 Weave integration acceptance remains pending on the new schemas.
 
-### Next: REP-07.4 source-owned rest value contracts
+### REP-07.4a checkpoint: exact projection of declared rest value contracts
+
+Implemented in `247186a2e`. Exact Family acquisitions now consume
+`CallableParameterContract` directly rather than treating the declaration's
+rest signature as a fallback structural callable. Fixed slots and the
+captured positional/labeled/complete lanes are associated before projecting
+types. Repeated Pack-valued elements remain elements; finite whole-pack lanes
+are decomposed pointwise only for the exact requested selector. Required
+empty/nonempty lane shapes, ordered labels, typed/unconstrained open Pack
+remainders, invalid contracts, duplicate lane ownership and unresolved
+generic lane operands are handled without inventing authority. Resolved
+rest-backed acquisitions whose exact contract cannot be certified emit
+`AssociatedFamilyTypeInvalid` and do not publish an empty inventory that
+could lower to an unrestricted rediscovery of the declaration. The exact
+overloaded fragment path likewise has no broader-signature fallback.
+
+Runtime `typing/arm_contract.rs::project_argument_slots` now projects
+closed captured lanes by ordered slot/element correspondence instead of
+searching labels as an unordered set. Whole-lane admission remains a separate
+check; a failed descriptive projection does not certify a lane.
+
+Verification:
+- `RUSTFLAGS='' cargo check -p telos-semantic`: passed.
+- `cargo test -p telos-semantic --lib exact_rest_projection_distinguishes_element_and_lane_contracts`: 1/1.
+- `cargo test -p telos-semantic --test semantic exact_whole_lane_family_acquisition -- --nocapture --test-threads=1`: 2/2 (canonical Universe source bootstrap and both client cases).
+- `cargo test -p telos-core --lib closed_rest_lane_projection_preserves_ordered_capture_shape`: 1/1.
+- `git diff --check`: passed. Logs: `/tmp/telos-rep07-exact-*.log`.
+
+This tranche does not add a new schema or change the symbolic structural
+callable representation. It repairs exact projection as an independently
+safe prerequisite and intentionally does not publish unsupported abstract
+rest contracts. Pattern acquisition, canonical structural rest-value roles,
+source-owned selector-domain coverage, and structural rest proxy stubs
+remain open. Full runtime Family/Weave and source-free integration have not
+been rerun.
+
+### Next: REP-07.4b canonical structural rest value contracts
 
 REP-07 is **not** closed. Exact rest *mode* does not determine whether a
 parameter's type is an element constraint or a whole-pack lane. In
