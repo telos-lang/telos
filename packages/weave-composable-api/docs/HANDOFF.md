@@ -91,6 +91,69 @@ evidence and rerun probes before assigning ownership.
 - Attribute order is control-flow order: a cache hit skips every mediator below the cache.
 - Mutable runtime cache/policy state is never an executable-artifact payload.
 
+## Static closure while runtime optimizer work is in flight
+
+The explicit-source Proxy implementation received a static correctness pass
+while unrelated runtime optimizer work was being developed locally. These
+changes are committed but remain **uncompiled and unexecuted**:
+
+- `0e6cdccb38` — preserve ordinary structural `S` as the interception source
+  type instead of substituting the target's exact runtime type.
+- `f6561a672f` — let a rigid generic expected result `S where S |= Protocol`
+  select ordinary Proxy `S` before the `T::Surface` default.
+- `1e07705f02` — recover the required/routable selector scope from a grounded
+  runtime structural surface when a generic wrapper had no ground creation-site
+  selector projection.
+- `f8d35b4453` — keep the checked creator-view `T <: S` proof at the creation
+  boundary rather than re-running it inside the Universe native frame under a
+  different viewer.
+
+The `proxy_creation` runtime probe now covers both direct
+`Proxy<Service>(...)` and a generic contextual wrapper that deliberately calls
+`Proxy(of:...)` without spelling `S`; it also checks that a target-only
+`hidden()` selector is not exposed.
+
+### Known cross-cutting Proxy gaps — do not misdiagnose as optimizer failures
+
+These are statically visible in the current runtime and require coordinated
+runtime changes. Do not paper over them in Weave.
+
+1. **Route-arm narrowing is not yet source-surface exact.**
+   `VM::proxy_stub_shape` restricts structural Proxy creation by selector, but
+   `VM::proxy_type` clones the selected target method signature/callable
+   metadata into the generated stub. Later,
+   `VM::surface_route_site` derives the proven Site contract from the live
+   target route candidates. If `T` has extra overload arms under a selector
+   also present in `S`, those target-only arms can still influence the
+   generated stub and Site contract. The correct fix is to synthesize route
+   contracts/arms from grounded `S` and use `T` only as implementation
+   eligibility/forwarding evidence. Selector filtering alone is insufficient.
+
+2. **Generated proxy type identity still contains per-creator/world data.**
+   `ProxyTypeKey` currently includes `access_class`, `access_origin`, the
+   exact handler witness, and a shape containing target method `ObjRef`s.
+   The authoritative Proxy spec requires semantic synthesis-recipe identity and
+   explicitly excludes creator authority and process-local DispatchWorld
+   identity. Fixing this requires moving creator authority out of type-level
+   stub metadata into per-instance state and replacing target-method handles in
+   the canonical identity with source-surface/generated-ABI identities. Do not
+   simply remove the fields from the cache key: stubs currently read authority
+   from `ProxyStubRuntimeSpec`, so that would make class reuse unsound.
+
+3. **Runtime structural membership lacks the captured creator authority form.**
+   Interception membership ultimately calls
+   `value_satisfies_runtime_surface(..., viewer: Option<&ModuleId>)`, while a
+   generated proxy retains `RuntimeAccessOrigin`. Passing `None` can
+   under-approximate a creator-visible behavioral surface; inventing a module
+   from the native frame would be incorrect. The relation/membership boundary
+   needs either an explicit `RuntimeAccessOrigin` entry point or stable creator
+   viewer identity carried alongside the proxy. This should be solved together
+   with per-instance authority storage.
+
+Until those three seams are addressed and the focused gates are executed,
+explicit-`S` Proxy is **source-implemented, not specification-complete**.
+Layered `weave(target, ...)` remains gated.
+
 ## Focused package gates
 
 The ordinary Proxy callable ABI changed in this continuation, so regenerate

@@ -72,6 +72,19 @@ surfaces so ordinary package verification exercises symbolic source forwarding.
 **None of this is execution-proven yet.** No successful local compile/runtime
 result has been recorded for this series.
 
+## Static correctness follow-up
+
+A concurrent static audit closed three immediate explicit-`S` gaps: runtime
+preservation of structural source identity, generic contextual-`S` selection,
+and runtime recovery of a generic structural selector scope. Creation no longer
+adds a second structural membership proof under the Universe native viewer.
+
+Three larger runtime seams remain intentionally open because partial fixes would
+be unsound during the optimizer merge: exact source-route arm synthesis,
+semantic generated-proxy type identity independent of creator/world state, and
+creator-authority-aware runtime structural membership. The package handoff
+contains the exact code seams and required direction.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and
