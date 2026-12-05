@@ -4,7 +4,7 @@
 //! them to a target. They are usable today with the compatibility
 //! `Weave.of(...).with(...)` path and are intentionally shaped to become the
 //! arguments of direct `weave(target, ...)` composition. Ordinary `Proxy`
-/// now has a source implementation for caller-selected explicit source
+//! now has a source implementation for caller-selected explicit source
 //! surfaces; layered overloads remain gated on focused verification of that
 //! compiler/runtime capability.
 
