@@ -64,10 +64,12 @@ available as compatibility and comparison machinery inside this replacement
 candidate.
 
 Stateful policy values are already reusable independently of that blocker:
-`CircuitPolicy.attach`, `RateLimitPolicy.attach`, and `RetryPolicy.attach`
-create fresh runtime state. The zero-argument retry attachment uses
-`SystemSleeper`; tests can inject `RecordingSleeper` or `NoSleeper` explicitly.
-Retry delay schedules use the standard `universe.concurrency.Backoff` rather than a package-local duplicate.
+`CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`, and
+`MemoPolicy.attach` create fresh runtime state. Memo policies copy and
+validate their rule configuration before attachment. The zero-argument retry
+attachment uses `SystemSleeper`; tests can inject `RecordingSleeper` or
+`NoSleeper` explicitly. Retry delay schedules use the standard
+`universe.concurrency.Backoff` rather than a package-local duplicate.
 
 ## Remaining package content
 

@@ -1,4 +1,4 @@
-//! Experimental copy of the `weave` package for the composable behavioral API.
+//! Temporary replacement candidate for `weave`, implementing the composable behavioral API.
 //!
 //! Major surfaces:
 //!
@@ -12,7 +12,7 @@
 //! - `dispatch`: multimethods, a command registry, `doesNotUnderstand`
 //!   delegation and the reflective send forms.
 //! - `testing`: spies, stubs, record/replay and structured expectations over them.
-//! - `fixtures`: sample domain services shared by this copy's tests, benchmarks and examples.
+//! - `fixtures`: sample domain services shared by this candidate's tests, benchmarks and examples.
 //! - `bench`: the benchmark harness used by `benchmarks/`.
 
 expose .errors
@@ -34,7 +34,7 @@ from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rate
 from .intercept import Outcome, CallRecord, CallSink, Recorder
 from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
 from .intercept import Tracer, Tracing
-from .intercept import MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
+from .intercept import MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 from .intercept import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 from .intercept import BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 from .intercept import TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
@@ -62,7 +62,7 @@ export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 export Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
 export Tracer, Tracing
-export MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
+export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 export BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 export TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered

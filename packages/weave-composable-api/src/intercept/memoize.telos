@@ -20,6 +20,18 @@ data MemoRule(
 )
 
 impl MemoRule {
+  /// Rejects invalid rule domains.
+  validate -> Unit {
+    match ttl {
+      Option::Some(duration) => {
+        if duration.isNegative {
+          throw Error("MemoRule: ttl must not be negative, got \(duration)")
+        }
+      }
+      Option::None => {}
+    }
+  }
+
   /// Covers every cacheable selector with no expiry.
   Self.all -> MemoRule {
     MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::None)
@@ -27,7 +39,9 @@ impl MemoRule {
 
   /// Covers every cacheable selector with entries expiring after `ttl`.
   Self.all(ttl: Duration) -> MemoRule {
-    MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::Some(ttl))
+    let rule = MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::Some(ttl))
+    rule.validate
+    rule
   }
 
   /// Covers selectors matching `pattern` with no expiry.
@@ -37,7 +51,9 @@ impl MemoRule {
 
   /// Covers selectors matching `pattern` with entries expiring after `ttl`.
   Self.matching(_ pattern: SelectorPattern, ttl: Duration) -> MemoRule {
-    MemoRule(pattern: Option<SelectorPattern>::Some(pattern), ttl: Option<Duration>::Some(ttl))
+    let rule = MemoRule(pattern: Option<SelectorPattern>::Some(pattern), ttl: Option<Duration>::Some(ttl))
+    rule.validate
+    rule
   }
 }
 
@@ -133,9 +149,13 @@ class Memoize {
   _epochs: MutMap<Selector, Int>
   mut _expired: Int
 
-  /// Creates a cache with a detached snapshot of `rules`, at most `capacity` entries, expiring by `clock`.
+  /// Creates a cache with a detached, validated snapshot of `rules`, at most `capacity` entries, expiring by `clock`.
   init Self(rules: List<MemoRule>, capacity: Int, clock: Clock) {
-    _rules = rules.iter.toList
+    let snapshot = rules.iter.toList
+    for rule in snapshot {
+      rule.validate
+    }
+    _rules = snapshot
     _store = Lru<MemoKey, MemoEntry>(capacity)
     _clock = clock
     _epochs = MutMap<Selector, Int>()
@@ -261,6 +281,57 @@ class Memoize {
   }
 }
 
+/// Reusable memoization configuration with no cache state.
+///
+/// Construction snapshots and validates `rules`. Every `attach` call creates
+/// an independent `Memoize` store, invalidation epoch map, and counters.
+class MemoPolicy {
+  _rules: List<MemoRule>
+  _capacity: Int
+
+  init Self(rules: List<MemoRule>, capacity: Int) {
+    if capacity < 1 {
+      throw Error("MemoPolicy: capacity must be positive, got \(capacity)")
+    }
+    let snapshot = rules.iter.toList
+    for rule in snapshot {
+      rule.validate
+    }
+    _rules = snapshot
+    _capacity = capacity
+  }
+
+  /// Memoizes every cacheable selector.
+  Self.everything(capacity: Int) -> MemoPolicy {
+    let rules = List<MemoRule>()
+    rules.append(MemoRule.all)
+    MemoPolicy(rules: rules, capacity: capacity)
+  }
+
+  /// Memoizes selectors matching `pattern`.
+  Self.matching(_ pattern: SelectorPattern, capacity: Int) -> MemoPolicy {
+    let rules = List<MemoRule>()
+    rules.append(MemoRule.matching(pattern))
+    MemoPolicy(rules: rules, capacity: capacity)
+  }
+
+  /// Memoizes selectors matching `pattern` for at most `ttl`.
+  Self.matching(_ pattern: SelectorPattern, ttl: Duration, capacity: Int) -> MemoPolicy {
+    let rules = List<MemoRule>()
+    rules.append(MemoRule.matching(pattern, ttl: ttl))
+    MemoPolicy(rules: rules, capacity: capacity)
+  }
+
+  capacity -> Int {
+    _capacity
+  }
+
+  /// Creates fresh runtime memoization state using `clock`.
+  attach(clock: Clock) -> Memoize {
+    Memoize(rules: _rules, capacity: _capacity, clock: clock)
+  }
+}
+
 impl<S> Intercept<S> for Memoize {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
@@ -295,4 +366,4 @@ impl<S> Intercept<S> for Memoize {
   }
 }
 
-export MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
+export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize

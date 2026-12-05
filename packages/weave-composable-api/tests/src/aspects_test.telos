@@ -14,6 +14,7 @@ from weave_composable_api import (
   Contracts,
   Histogram,
   Memoize,
+  MemoPolicy,
   MemoRule,
   Metered,
   QuotaExceededError,
@@ -191,6 +192,16 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
   Test.expectRaises("standard Backoff rejects maximum below initial", || {
     Backoff.exponential(Duration.milliseconds(10), Duration.milliseconds(1))
   })
+  Test.expectRaises("memo policy rejects negative ttl", || {
+    MemoPolicy.matching(
+      SelectorPattern.from(#square(_)),
+      ttl: Duration.milliseconds(-1),
+      capacity: 4,
+    )
+  })
+  Test.expectRaises("memo policy rejects zero capacity", || {
+    MemoPolicy.everything(capacity: 0)
+  })
 
   Test.expectRaises("budget rejects negative capacity", || {
     Budget(-1)
@@ -241,18 +252,27 @@ suite.case("reusable policies create fresh runtime attachment state") || {
   Test.expectEqual(secondRetry.retries, 0, "second retry attachment remains fresh")
 }
 
-suite.case("memoization snapshots caller-owned rule configuration") || {
+suite.case("memo policies snapshot configuration and attach fresh cache state") || {
   let clock = ManualClock(0)
   let rules = List<MemoRule>()
   rules.append(MemoRule.matching(SelectorPattern.from(#square(_))))
-  let memo = Memoize(rules: rules, capacity: 4, clock: clock)
+  let policy = MemoPolicy(rules: rules, capacity: 4)
   rules.clear
 
-  let pure = Pure()
-  let svc = Weave.of(pure).with(memo).build
-  Test.expectEqual(svc.square(4), 16, "configured selector still applies after caller mutates source list")
-  Test.expectEqual(svc.square(4), 16, "second call hits detached memo rule")
-  Test.expectEqual(pure.evaluations, 1, "memo retained its own rule snapshot")
+  let firstMemo = policy.attach(clock: clock)
+  let secondMemo = policy.attach(clock: clock)
+  let firstTarget = Pure()
+  let secondTarget = Pure()
+  let first = Weave.of(firstTarget).with(firstMemo).build
+  let second = Weave.of(secondTarget).with(secondMemo).build
+
+  Test.expectEqual(first.square(4), 16, "configured selector survives caller mutation")
+  Test.expectEqual(first.square(4), 16, "first attachment hits its cache")
+  Test.expectEqual(firstTarget.evaluations, 1, "first attachment memoizes")
+  Test.expectEqual(firstMemo.stats.entries, 1, "first attachment retains one entry")
+  Test.expectEqual(secondMemo.stats.entries, 0, "second attachment starts with fresh state")
+  Test.expectEqual(second.square(4), 16, "second attachment computes independently")
+  Test.expectEqual(secondTarget.evaluations, 1, "second target ran once")
 }
 
 suite.case("a circuit opens, rejects without delivering, and probes after cooldown") || {

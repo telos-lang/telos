@@ -43,7 +43,7 @@ evidence and rerun probes before assigning ownership.
 - `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the read-only observation surface for cache counters/size. `Memoize.store` remains only as a compatibility escape hatch pending root-surface cleanup.
 - `Registry.stats` is the immutable observation surface for handler/cache counts; `Registry.choices` remains compatibility-only.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
-- `CircuitPolicy`, `RateLimitPolicy`, and `RetryPolicy.attach` separate reusable configuration from fresh runtime attachment state; `Memoize` snapshots caller-owned rules on construction.
+- `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, and `MemoPolicy` separate reusable configuration from fresh runtime attachment state; memo rules are copied and validated at the configuration/attachment boundary.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.
 - `RetryExhaustedError` preserves `selector`, `attempts`, and the final downstream `cause`; its `message` remains a compatibility rendering.
 - Retry delay configuration uses `universe.concurrency.Backoff`; the package no longer maintains a parallel schedule type. Production attachment uses `SystemSleeper`/`System.sleep`, while `NoSleeper` remains explicit test/override behavior.
