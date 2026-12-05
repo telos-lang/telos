@@ -4,8 +4,8 @@
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration
 from weave_composable_api import (
-  CircuitPolicy, Handles, Histogram, Inspector, MemoPolicy, Mirror,
-  Registry, RetryPolicy, SurfaceCompat, Timing, Tracer, Tracing, Viewer, Weave, catching,
+  Handles, Histogram, Inspector, Mirror, Registry, SurfaceCompat, Tracer, Viewer, Weave,
+  catching, circuitBreaking, memoizing, retrying, timing, tracing,
 )
 from universe.selector import SelectorPattern
 from weave_composable_api.fixtures import Accounts, Circle, Shape
@@ -43,28 +43,16 @@ class Commands {
 
 let clock = SystemClock.instance
 
-// Reusable policy values contain configuration only. Each attachment below
-// creates fresh mutable runtime state for this service.
-let retryPolicy = RetryPolicy.attempts(3)
-let circuitPolicy = CircuitPolicy.perSelector(
-  threshold: 3,
-  cooldown: Duration.seconds(1),
-)
-let memoPolicy = MemoPolicy.matching(
-  SelectorPattern.from(#describe(_)),
-  capacity: 64,
-)
-
 let tracer = Tracer(clock)
 let histogram = Histogram()
 
-// Layers are added inside out: the target is innermost, tracing runs first.
+// Targetless layer factories describe behavior; compatibility `.with` applies them inside-out.
 let service = Weave.of(Accounts())
-  .with(Timing(histogram, clock: clock))
-  .with(retryPolicy.attach)
-  .with(circuitPolicy.attach)
-  .with(memoPolicy.attach)
-  .with(Tracing(tracer))
+  .with(timing(into: histogram, clock: clock))
+  .with(retrying(attempts: 3))
+  .with(circuitBreaking(threshold: 3, cooldown: Duration.seconds(1)))
+  .with(memoizing(capacity: 64, matching: SelectorPattern.from(#describe(_))))
+  .with(tracing(into: tracer))
   .build
 
 service.open("alice", balance: 100)

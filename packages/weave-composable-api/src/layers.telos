@@ -1,0 +1,138 @@
+//! Targetless semantic layer constructors.
+//!
+//! These functions construct behavior-preserving interceptors without applying
+//! them to a target. They are usable today with the compatibility
+//! `Weave.of(...).with(...)` path and are intentionally shaped to become the
+//! arguments of future `weave(target, ...)` composition once ordinary
+//! `Proxy` supports caller-selected explicit source surfaces.
+
+from universe.selector import SelectorPattern
+from universe.time.clock import Clock, SystemClock
+from universe.time.duration import Duration
+from .intercept.breaker import CircuitBreaker, CircuitPolicy
+from .intercept.contracts import ContractPolicy, Contracts
+from .intercept.histogram import Histogram
+from .intercept.limiter import RateLimitPolicy, RateLimiter
+from .intercept.memoize import MemoPolicy, Memoize
+from .intercept.retry import Retry, RetryPolicy
+from .intercept.timing import Timing, TimingSink
+from .intercept.tracing import Tracer, Tracing
+
+/// Records call trees into `tracer`.
+export fn tracing(into tracer: Tracer) -> Tracing {
+  Tracing(tracer)
+}
+
+/// Measures calls into `sink` using the system clock.
+export fn timing<Sink>(into sink: Sink) -> Timing<Sink>
+  where Sink |= TimingSink
+{
+  Timing(sink, clock: SystemClock.instance)
+}
+
+/// Measures calls into `sink` using an explicit clock.
+export fn timing<Sink>(into sink: Sink, clock: Clock) -> Timing<Sink>
+  where Sink |= TimingSink
+{
+  Timing(sink, clock: clock)
+}
+
+/// Immediate retry with `attempts` total deliveries.
+export fn retrying(attempts: Int) -> Retry {
+  RetryPolicy.attempts(attempts).attach
+}
+
+/// Immediate retry restricted to selectors matching `pattern`.
+export fn retrying(attempts: Int, matching pattern: SelectorPattern) -> Retry {
+  RetryPolicy.attempts(attempts, matching: pattern).attach
+}
+
+/// Attaches an already-configured retry policy.
+export fn retrying(_ policy: RetryPolicy) -> Retry {
+  policy.attach
+}
+
+/// Memoizes every cacheable selector with a fresh bounded cache.
+export fn memoizing(capacity: Int) -> Memoize {
+  MemoPolicy.everything(capacity: capacity).attach
+}
+
+/// Memoizes selectors matching `pattern`.
+export fn memoizing(capacity: Int, matching pattern: SelectorPattern) -> Memoize {
+  MemoPolicy.matching(pattern, capacity: capacity).attach
+}
+
+/// Memoizes selectors matching `pattern` with entry expiry.
+export fn memoizing(
+  capacity: Int,
+  matching pattern: SelectorPattern,
+  ttl: Duration,
+) -> Memoize {
+  MemoPolicy.matching(pattern, ttl: ttl, capacity: capacity).attach
+}
+
+/// Attaches an already-configured memoization policy.
+export fn memoizing(_ policy: MemoPolicy) -> Memoize {
+  policy.attach
+}
+
+/// Per-selector circuit breaking with fresh state and the system clock.
+export fn circuitBreaking(
+  threshold: Int,
+  cooldown: Duration,
+) -> CircuitBreaker {
+  CircuitPolicy.perSelector(
+    threshold: threshold,
+    cooldown: cooldown,
+  ).attach
+}
+
+/// Per-selector circuit breaking with a caller-supplied clock.
+export fn circuitBreaking(
+  threshold: Int,
+  cooldown: Duration,
+  clock: Clock,
+) -> CircuitBreaker {
+  CircuitPolicy.perSelector(
+    threshold: threshold,
+    cooldown: cooldown,
+  ).attach(clock: clock)
+}
+
+/// Attaches an already-configured circuit policy.
+export fn circuitBreaking(_ policy: CircuitPolicy) -> CircuitBreaker {
+  policy.attach
+}
+
+/// Per-selector rate limiting with fresh buckets and the system clock.
+export fn rateLimiting(
+  capacity: Int,
+  perSecond: Int,
+) -> RateLimiter {
+  RateLimitPolicy(
+    capacity: capacity,
+    perSecond: perSecond,
+  ).attach
+}
+
+/// Per-selector rate limiting with a caller-supplied clock.
+export fn rateLimiting(
+  capacity: Int,
+  perSecond: Int,
+  clock: Clock,
+) -> RateLimiter {
+  RateLimitPolicy(
+    capacity: capacity,
+    perSecond: perSecond,
+  ).attach(clock: clock)
+}
+
+/// Attaches an already-configured rate-limit policy.
+export fn rateLimiting(_ policy: RateLimitPolicy) -> RateLimiter {
+  policy.attach
+}
+
+/// Attaches reusable contract clauses with fresh counters.
+export fn contracting(_ policy: ContractPolicy) -> Contracts {
+  policy.attach
+}

@@ -21,6 +21,13 @@ from weave_composable_api import (
   Rewrite,
   Timing,
   Weave,
+  circuitBreaking,
+  contracting,
+  memoizing,
+  rateLimiting,
+  retrying,
+  timing,
+  tracing,
 )
 from weave_composable_api.fixtures import Accounts, Counter, Flaky, Pure
 from weave_composable_api.intercept import (
@@ -30,6 +37,56 @@ from weave_composable_api.support import Attempt
 from .support import Args, Test
 
 let suite = Suite("weave-aspects")
+
+suite.case("semantic layer factories construct fresh behavior-preserving interceptors") || {
+  let clock = ManualClock(0)
+
+  let tracer = Tracer(clock)
+  let tracedTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
+  let traced = Weave.of(tracedTarget).with(tracing(into: tracer)).build
+  Test.expectEqual(traced.double(3), 6, "tracing layer preserves result")
+  Test.expectEqual(tracer.count, 1, "tracing layer records one call")
+
+  let histogram = Histogram()
+  let timedTarget = Counter(clock: clock, cost: Duration.milliseconds(2))
+  let timed = Weave.of(timedTarget).with(timing(into: histogram, clock: clock)).build
+  Test.expectEqual(timed.double(4), 8, "timing layer preserves result")
+  Test.expectEqual(histogram.count, 1, "timing layer records one call")
+
+  let flaky = Flaky(failures: 1)
+  let retried = Weave.of(flaky).with(retrying(attempts: 2)).build
+  Test.expectEqual(retried.fetch(5), 7, "retrying layer recovers with fresh retry state")
+
+  let pure = Pure()
+  let memoized = Weave.of(pure)
+    .with(memoizing(capacity: 4, matching: SelectorPattern.from(#square(_))))
+    .build
+  Test.expectEqual(memoized.square(5), 25, "memoizing first delivery")
+  Test.expectEqual(memoized.square(5), 25, "memoizing cached delivery")
+  Test.expectEqual(pure.evaluations, 1, "memoizing layer owns fresh cache state")
+
+  let limitedTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
+  let limited = Weave.of(limitedTarget)
+    .with(rateLimiting(capacity: 1, perSecond: 1, clock: clock))
+    .build
+  Test.expectEqual(limited.double(1), 2, "rate limiting admits initial token")
+  Test.expectRaises("rate limiting rejects after burst", || { limited.double(1) })
+
+  let circuitTarget = Flaky(failures: 100)
+  let broken = Weave.of(circuitTarget)
+    .with(circuitBreaking(threshold: 1, cooldown: Duration.seconds(10), clock: clock))
+    .build
+  Test.expectRaises("first downstream failure trips circuit", || { broken.fetch(1) })
+  Test.expectRaises("open circuit rejects second delivery", || { broken.fetch(1) })
+  Test.expectEqual(circuitTarget.calls, 1, "circuit layer blocks second target delivery")
+
+  let contractPolicy = ContractPolicy()
+    .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "positive", |arguments| { Args.first(arguments) > 0 })
+  let contractedTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
+  let contracted = Weave.of(contractedTarget).with(contracting(contractPolicy)).build
+  Test.expectEqual(contracted.double(2), 4, "contracting layer admits valid call")
+  Test.expectRaises("contracting layer rejects invalid call", || { contracted.double(-1) })
+}
 
 suite.case("timing feeds per-selector latency statistics") || {
   let clock = ManualClock(0)

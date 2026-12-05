@@ -61,14 +61,35 @@ from the target argument and then checked against `T <: S`. The implementation
 still names both type parameters internally because `Proxy.transforming`
 requires both pieces of evidence.
 
-## Ordinary behavior-preserving wrappers
+## Behavior-preserving layers
 
-Operations such as `tracing`, `retrying`, `memoizing`, and
-`circuitBreaking` should become direct functions too, but their canonical
-implementation must wait for ordinary `Proxy` to honor caller-selected
-explicit `S`. Until then the inherited `Weave` / `Weaver` surface remains
-available as compatibility and comparison machinery inside this replacement
-candidate.
+Behavior-preserving operations are now **targetless semantic layer factories**:
+
+| Function | Fresh behavior |
+|---|---|
+| `tracing(into: tracer)` | call-tree observation into an explicit shared tracer |
+| `timing(into: sink)` | latency observation using the system clock |
+| `retrying(attempts:)` | fresh retry counters and production sleeping |
+| `memoizing(capacity:, matching:)` | fresh bounded cache |
+| `circuitBreaking(threshold:, cooldown:)` | fresh per-selector circuits |
+| `rateLimiting(capacity:, perSecond:)` | fresh per-selector token buckets |
+| `contracting(policy)` | fresh contract counters over reusable clauses |
+
+These functions do **not** create a proxy and therefore do not depend on the
+ordinary-Proxy explicit-`S` blocker. Today they can be applied through the
+compatibility path:
+
+```telos
+let service = Weave.of(target)
+  .with(retrying(attempts: 3))
+  .with(circuitBreaking(threshold: 5, cooldown: Duration.seconds(10)))
+  .build
+```
+
+The remaining blocker is the canonical target application form—eventually
+`weave(target, retrying(...), circuitBreaking(...))`—because ordinary
+behavior-preserving proxy creation must first honor caller-selected source
+surface `S`. No `T::Surface` workaround is used here.
 
 The service-stack example now constructs reusable policy values before attaching fresh runtime state. Stateful policy values are already reusable independently of the ordinary-Proxy blocker:
 `CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`,
