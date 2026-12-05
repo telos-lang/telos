@@ -1,7 +1,7 @@
 from testkit import Suite
 from universe.pack import Pack
 from universe.selector import Selector
-from weave_composable_api import CallLog, Expect, Tape, Weave, recording, spying
+from weave_composable_api import CallLog, Expect, Tape, Weave, recording(into: _), spying(into: _)
 from weave_composable_api.fixtures import Accounts, SavingsAccounts
 from .support import Test
 

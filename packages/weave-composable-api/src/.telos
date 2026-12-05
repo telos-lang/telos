@@ -51,8 +51,18 @@ from .dispatch import Handles, Binding, RegistryStats, Registry
 from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Stubs
 from .testing import Take, Tape, Divergence, Replay, Expect
-from .transform import ResultSurface, catching, deferring, measuring, quieting
-from .layers import tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording, rewriting, substituting, weave
+from .transform import ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
+from .layers import (
+  tracing(into: _),
+  timing(into: _), timing(into: _, clock: _),
+  retrying(attempts: _), retrying(attempts: _, matching: _), retrying(_),
+  memoizing(capacity: _), memoizing(capacity: _, matching: _), memoizing(capacity: _, matching: _, ttl: _), memoizing(_),
+  circuitBreaking(threshold: _, cooldown: _), circuitBreaking(threshold: _, cooldown: _, clock: _), circuitBreaking(_),
+  rateLimiting(capacity: _, perSecond: _), rateLimiting(capacity: _, perSecond: _, clock: _), rateLimiting(_),
+  contracting(_), quotaLimiting(calls: _), quotaLimiting(_),
+  gating(with: _), spying(into: _), stubbing(with: _), recording(into: _),
+  rewriting(matching: _, using: _), substituting(matching: _, with: _), weave(_),
+)
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
@@ -78,5 +88,12 @@ export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Stubs
 export Take, Tape, Divergence, Replay, Expect
-export ResultSurface, catching, deferring, measuring, quieting
-export tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording, rewriting, substituting, weave
+export ResultSurface, catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
+export tracing(into: _), timing(into: _), timing(into: _, clock: _)
+export retrying(attempts: _), retrying(attempts: _, matching: _), retrying(_)
+export memoizing(capacity: _), memoizing(capacity: _, matching: _), memoizing(capacity: _, matching: _, ttl: _), memoizing(_)
+export circuitBreaking(threshold: _, cooldown: _), circuitBreaking(threshold: _, cooldown: _, clock: _), circuitBreaking(_)
+export rateLimiting(capacity: _, perSecond: _), rateLimiting(capacity: _, perSecond: _, clock: _), rateLimiting(_)
+export contracting(_), quotaLimiting(calls: _), quotaLimiting(_)
+export gating(with: _), spying(into: _), stubbing(with: _), recording(into: _)
+export rewriting(matching: _, using: _), substituting(matching: _, with: _), weave(_)

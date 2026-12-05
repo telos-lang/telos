@@ -8,10 +8,11 @@ from weave_composable_api import (
   Mirror,
   ResultSurface,
   Weave,
-  catching,
-  deferring,
-  measuring,
-  quieting,
+  catching(_),
+  deferring(_),
+  measuring(_),
+  measuring(_, clock: _),
+  quieting(_),
 )
 from weave_composable_api.fixtures import Accounts, Counter
 from weave_composable_api.intercept import Catching, Postponing

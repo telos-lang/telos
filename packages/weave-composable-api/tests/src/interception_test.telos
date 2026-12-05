@@ -4,7 +4,7 @@ from universe.selector import Selector
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave_composable_api import Tracer, Weave, tracing
+from weave_composable_api import Tracer, Weave, tracing(into: _)
 from weave_composable_api.mirror import TypeText
 from weave_composable_api.support import Packs
 from weave_composable_api.fixtures import Accounts, Counter, SavingsAccounts, Teller

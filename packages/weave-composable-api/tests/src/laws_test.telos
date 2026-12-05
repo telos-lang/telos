@@ -2,7 +2,7 @@ from universe.collection import MutMap
 from testkit import Suite
 from universe.selector import SelectorPattern
 from universe.time.testing import ManualClock
-from weave_composable_api import Multimethod, Replay, Tape, Weave, memoizing, quotaLimiting, recording, weave
+from weave_composable_api import Multimethod, Replay, Tape, Weave, memoizing(capacity: _, matching: _), quotaLimiting(calls: _), recording(into: _), weave(_)
 from weave_composable_api.intercept import Memoize
 from weave_composable_api.fixtures import Accounts, Circle, Pure, Shape, Square, Text
 from .support import Lcg, Tag, Test

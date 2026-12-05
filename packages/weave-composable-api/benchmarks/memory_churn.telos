@@ -12,7 +12,7 @@
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.time.clock import SystemClock
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave_composable_api import Histogram, Inspector, Mirror, Tracer, Weave, timing, tracing
+from weave_composable_api import Histogram, Inspector, Mirror, Tracer, Weave, timing(into: _, clock: _), tracing(into: _)
 from weave_composable_api.intercept import Memoize
 from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Accounts, Circle, Pure

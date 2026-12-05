@@ -15,9 +15,9 @@ from weave_composable_api import (
   CallLog,
   Tracer,
   Weave,
-  spying,
-  timing,
-  tracing,
+  spying(into: _),
+  timing(into: _, clock: _),
+  tracing(into: _),
 )
 from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Pure

@@ -9,9 +9,9 @@ from weave_composable_api import (
   Stubs,
   Tape,
   Weave,
-  recording,
-  spying,
-  stubbing,
+  recording(into: _),
+  spying(into: _),
+  stubbing(with: _),
 )
 from weave_composable_api.fixtures import Accounts, Counter, SavingsAccounts
 from .support import Args, Test

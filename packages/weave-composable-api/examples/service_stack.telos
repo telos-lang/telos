@@ -5,7 +5,8 @@ from universe.time.clock import SystemClock
 from universe.time.duration import Duration
 from weave_composable_api import (
   Handles, Histogram, Inspector, Mirror, Registry, SurfaceCompat, Tracer, Viewer, Weave,
-  catching, circuitBreaking, memoizing, retrying, timing, tracing,
+  catching(_), circuitBreaking(threshold: _, cooldown: _), memoizing(capacity: _, matching: _),
+  retrying(attempts: _), timing(into: _, clock: _), tracing(into: _),
 )
 from universe.selector import SelectorPattern
 from weave_composable_api.fixtures import Accounts, Circle, Shape

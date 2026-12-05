@@ -3,7 +3,7 @@ from universe.pack import Pack
 from universe.proxy import Capability
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
-from weave_composable_api import Grant, Mirror, Revoker, Send, Weave, gating
+from weave_composable_api import Grant, Mirror, Revoker, Send, Weave, gating(with: _)
 from weave_composable_api.fixtures import Accounts
 from .support import Tag, Test
 

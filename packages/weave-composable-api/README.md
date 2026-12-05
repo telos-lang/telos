@@ -27,7 +27,7 @@ uniformly.
 
 ```telos
 from universe.time.clock import SystemClock
-from weave_composable_api import catching, deferring, measuring, quieting
+from weave_composable_api import catching(_), deferring(_), measuring(_), measuring(_, clock: _), quieting(_)
 from weave_composable_api.fixtures import Accounts, Counter
 
 let accounts = Accounts()
