@@ -221,6 +221,189 @@ pub fn declared_rest_domain(fixed: Selector, parameters: &[super::store::Callabl
     SurfaceRestDomain::declared(domain).ok()
 }
 
+/// Result of confining a declaration-owned rest contract to one exact shape.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestSpecializationError {
+    OutsideDomain,
+    InvalidDeclaration,
+    IncompatibleCapture,
+    Unresolved,
+}
+
+/// Shared exact specialization for structural application contracts and nominal
+/// Family acquisition. Only the requested fixed slots survive the projection.
+pub fn specialize_declared_rest_parameters(
+    store: &super::store::TypeStore,
+    domain: &SurfaceRestDomain,
+    parameters: &[super::store::CallableParameterType],
+    selector: &Selector,
+) -> Result<Vec<super::store::CallableParameterType>, RestSpecializationError> {
+    use super::store::CallableParameterType;
+    use RestSpecializationError as E;
+    use telos_ast::ast::RestMode as M;
+    use telos_common::selector::SelectorSlot;
+    use telos_type_meta::declaration::RestValueKindRef as R;
+    let SurfaceRestDomain::Declared(declared) = domain else {
+        return Err(E::InvalidDeclaration);
+    };
+    if declared_rest_domain(declared.fixed().clone(), parameters).as_ref() != Some(domain) {
+        return Err(E::InvalidDeclaration);
+    }
+    if !declared.contains(selector) {
+        return Err(E::OutsideDomain);
+    }
+    let mut fixed_positionals = Vec::new();
+    let mut fixed_labels = std::collections::BTreeMap::new();
+    let mut positional_rest = None;
+    let mut labeled_rest = None;
+    for (i, parameter) in parameters.iter().enumerate() {
+        if !store.is_proper_type(parameter.ty) {
+            return Err(E::InvalidDeclaration);
+        }
+        match parameter.rest {
+            M::None => {
+                if let Some(label) = parameter.label.as_deref() {
+                    if fixed_labels.insert(label, i).is_some() {
+                        return Err(E::InvalidDeclaration);
+                    }
+                } else {
+                    fixed_positionals.push(i);
+                }
+            }
+            mode => {
+                if matches!(mode, M::Positional | M::Complete) && positional_rest.replace(i).is_some() {
+                    return Err(E::InvalidDeclaration);
+                }
+                if matches!(mode, M::Labeled | M::Complete) && labeled_rest.replace(i).is_some() {
+                    return Err(E::InvalidDeclaration);
+                }
+            }
+        }
+    }
+    // Bind by physical formal first, so complete capture remains one product
+    // and even empty captures are validated.
+    let mut captures = vec![Vec::new(); parameters.len()];
+    let mut positional_cursor = 0;
+    for (slot_index, slot) in selector.slots.iter().enumerate() {
+        let index = match slot {
+            SelectorSlot::Positional => {
+                let fixed = fixed_positionals.get(positional_cursor).copied();
+                positional_cursor += usize::from(fixed.is_some());
+                fixed.or(positional_rest)
+            }
+            SelectorSlot::Label(label) => fixed_labels.get(label.as_str()).copied().or(labeled_rest),
+        }
+        .ok_or(E::InvalidDeclaration)?;
+        captures[index].push(slot_index);
+    }
+    let mut types = vec![None; selector.slots.len()];
+    for (parameter, capture) in parameters.iter().zip(captures.iter()) {
+        let slots = capture.iter().map(|&index| &selector.slots[index]).collect::<Vec<_>>();
+        let projected = match (parameter.rest, parameter.rest_value) {
+            (M::None, None) if capture.len() == 1 => vec![parameter.ty],
+            (M::None, _) => return Err(E::InvalidDeclaration),
+            (_, Some(R::Element)) => vec![parameter.ty; capture.len()],
+            (_, Some(R::Unconstrained)) if parameter.ty == store.any() => vec![store.any(); capture.len()],
+            (mode, Some(R::Lane)) => exact_lane_argument_types(store, parameter.ty, mode, &slots)?,
+            _ => return Err(E::InvalidDeclaration),
+        };
+        if projected.len() != capture.len() || projected.iter().any(|ty| !store.is_proper_type(*ty)) {
+            return Err(E::InvalidDeclaration);
+        }
+        for (&index, ty) in capture.iter().zip(projected) {
+            types[index] = Some(ty);
+        }
+    }
+    selector
+        .slots
+        .iter()
+        .zip(types)
+        .map(|(slot, ty)| {
+            Ok(CallableParameterType {
+                label: match slot {
+                    SelectorSlot::Positional => None,
+                    SelectorSlot::Label(label) => Some(label.clone().into()),
+                },
+                ty: ty.ok_or(E::InvalidDeclaration)?,
+                rest: M::None,
+                rest_value: None,
+            })
+        })
+        .collect()
+}
+
+/// A concrete Pack can be decomposed without losing cross-slot correlation.
+/// Abstract or still-symbolic lane products cannot.
+fn exact_lane_argument_types(
+    store: &super::store::TypeStore,
+    lane: TypeId,
+    mode: telos_ast::ast::RestMode,
+    slots: &[&telos_common::selector::SelectorSlot],
+) -> Result<Vec<TypeId>, RestSpecializationError> {
+    use super::store::{AnonymousTupleRemainder, TypeData};
+    use RestSpecializationError as E;
+    use telos_ast::ast::RestMode as M;
+    use telos_common::selector::SelectorSlot;
+    let pos = slots.iter().take_while(|slot| matches!(slot, SelectorSlot::Positional)).count();
+    let labels = &slots[pos..];
+    if (pos != 0 && mode == M::Labeled) || (!labels.is_empty() && mode == M::Positional) || mode == M::None {
+        return Err(E::InvalidDeclaration);
+    }
+    let TypeData::Pack(pack) = store.get(lane) else {
+        return Err(if store.is_structural_rest_lane_operand(lane) {
+            E::Unresolved
+        } else {
+            E::InvalidDeclaration
+        });
+    };
+    let fixed_pos = pack.elements.iter().take_while(|element| element.label.is_none()).count();
+    let fixed_labels = &pack.elements[fixed_pos..];
+    if pos < fixed_pos || labels.len() < fixed_labels.len() {
+        return Err(E::IncompatibleCapture);
+    }
+    let mut projected = Vec::with_capacity(slots.len());
+    let remainder_type = |remainder| match remainder {
+        AnonymousTupleRemainder::None => Err(E::IncompatibleCapture),
+        AnonymousTupleRemainder::Unconstrained => Ok(store.any()),
+        AnonymousTupleRemainder::Typed(ty) => Ok(ty),
+    };
+    for i in 0..pos {
+        projected.push(match pack.elements.get(i).filter(|_| i < fixed_pos) {
+            Some(element) => element.ty,
+            None => remainder_type(pack.positional_remainder)?,
+        });
+    }
+    for (i, slot) in labels.iter().enumerate() {
+        let SelectorSlot::Label(label) = slot else {
+            return Err(E::InvalidDeclaration);
+        };
+        projected.push(match fixed_labels.get(i) {
+            Some(element) if element.label.as_deref() == Some(label.as_str()) => element.ty,
+            Some(_) => return Err(E::IncompatibleCapture),
+            None => remainder_type(pack.labeled_remainder)?,
+        });
+    }
+    Ok(projected)
+}
+
+pub fn specialize_declared_rest_arm(
+    store: &mut super::store::TypeStore,
+    domain: &SurfaceRestDomain,
+    arm: SurfaceRouteArm,
+    selector: &Selector,
+) -> Result<SurfaceRouteArm, RestSpecializationError> {
+    use super::store::{CallableType, TypeData};
+    let TypeData::Callable(callable) = store.get(arm.signature).clone() else {
+        return Err(RestSpecializationError::Unresolved);
+    };
+    let parameters = specialize_declared_rest_parameters(store, domain, &callable.parameters, selector)?;
+    let signature = store.callable(CallableType {
+        parameters: parameters.into_boxed_slice(),
+        return_type: callable.return_type,
+    });
+    Ok(SurfaceRouteArm { signature, ..arm })
+}
+
 /// Resolution of the explicitly represented row, not a proof of the
 /// argument value contract or of absence from an unknown extension tail.
 #[derive(Clone, Copy, Debug)]

@@ -222,7 +222,41 @@ pub fn pick_known_surface(store: &mut TypeStore, surface: TypeId, pattern: &telo
     let TypeData::Surface(row) = store.get(surface) else {
         return None;
     };
-    let selected = crate::types::row::pick_surface_fragment(store.surface_row(*row), pattern)?;
+    let row_id = *row;
+    use crate::types::row::{EffectiveSurfaceRoute, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail, specialize_declared_rest_arm};
+    use telos_common::selector::{Selector, SelectorKindPattern};
+    if !pattern.has_gap
+        && let SelectorKindPattern::Exact(kind) = &pattern.kind
+    {
+        let mut slots = pattern.prefix.to_vec();
+        slots.extend_from_slice(&pattern.suffix);
+        let selector = Selector::new(pattern.base.clone(), *kind, slots.into_boxed_slice()).ok()?;
+        let row = store.surface_row(row_id);
+        if let EffectiveSurfaceRoute::Declared(entry) = row.effective_route(&selector) {
+            // A symbolic declaration on an open row does not exclude an
+            // unknown exact override. Do not acquire confined authority.
+            if row.tail != SurfaceRowTail::Closed || entry.optional || entry.arms.is_empty() || entry.arms.iter().any(|arm| !arm.routable) {
+                return None;
+            }
+            let entry = entry.clone();
+            let arms = entry
+                .arms
+                .iter()
+                .map(|arm| specialize_declared_rest_arm(store, &entry.domain, *arm, &selector).ok())
+                .collect::<Option<Vec<_>>>()?;
+            return Some(
+                store.surface(
+                    SurfaceRowData::closed(vec![SurfaceRowEntry {
+                        selector,
+                        optional: false,
+                        arms: arms.into_boxed_slice(),
+                    }])
+                    .ok()?,
+                ),
+            );
+        }
+    }
+    let selected = crate::types::row::pick_surface_fragment(store.surface_row(row_id), pattern)?;
     Some(store.surface(selected))
 }
 

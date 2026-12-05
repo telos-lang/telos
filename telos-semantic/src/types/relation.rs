@@ -735,6 +735,83 @@ fn callable_rest_capture_domain(store: &mut TypeStore, parameter: &super::store:
     store.open_pack(Box::new([]), positionals, labeled).ok()
 }
 
+/// Normalize a concrete declaration's raw argument product independently
+/// of its physical rest binding layout. A complete capture is decomposed
+/// only when its contract is a concrete ordered Pack; symbolic correlations
+/// are not approximated by independent element constraints.
+fn declared_argument_pack(
+    store: &mut TypeStore,
+    domain: &telos_common::selector::SurfaceRestDomain,
+    callable: &super::store::CallableType,
+) -> Result<TypeId, super::row::RestSpecializationError> {
+    use super::row::{RestSpecializationError as E, declared_rest_domain};
+    use AnonymousTupleRemainder::{None as Closed, Typed, Unconstrained};
+    use telos_ast::ast::RestMode as M;
+    use telos_common::selector::SurfaceRestDomain;
+    let SurfaceRestDomain::Declared(declared) = domain else {
+        return Err(E::InvalidDeclaration);
+    };
+    if declared_rest_domain(declared.fixed().clone(), &callable.parameters).as_ref() != Some(domain) {
+        return Err(E::InvalidDeclaration);
+    }
+    let mut fixed_pos = Vec::new();
+    let mut fixed_lab = Vec::new();
+    let mut capture_pos = Vec::new();
+    let mut capture_lab = Vec::new();
+    let mut pos_remainder = Closed;
+    let mut lab_remainder = Closed;
+    for parameter in callable.parameters.iter() {
+        if !store.is_proper_type(parameter.ty) {
+            return Err(E::InvalidDeclaration);
+        }
+        if parameter.rest == M::None {
+            let element = TupleTypeElement {
+                label: parameter.label.clone(),
+                ty: parameter.ty,
+            };
+            if element.label.is_none() {
+                fixed_pos.push(element);
+            } else {
+                fixed_lab.push(element);
+            }
+            continue;
+        }
+        let capture = callable_rest_capture_domain(store, parameter).ok_or(E::InvalidDeclaration)?;
+        let TypeData::Pack(pack) = store.get(capture) else {
+            return Err(E::Unresolved);
+        };
+        let pos = matches!(parameter.rest, M::Positional | M::Complete);
+        let lab = matches!(parameter.rest, M::Labeled | M::Complete);
+        // A capture can never contain slots belonging to the opposite lane.
+        // A mandatory opposite-lane element therefore cannot be normalized.
+        for element in pack.elements.iter() {
+            if element.label.is_none() && pos {
+                capture_pos.push(element.clone());
+            } else if element.label.is_some() && lab {
+                capture_lab.push(element.clone());
+            } else {
+                return Err(E::Unresolved);
+            }
+        }
+        let normalize_remainder = |remainder| match remainder {
+            Typed(ty) if ty == store.any() => Unconstrained,
+            other => other,
+        };
+        if pos {
+            pos_remainder = normalize_remainder(pack.positional_remainder);
+        }
+        if lab {
+            lab_remainder = normalize_remainder(pack.labeled_remainder);
+        }
+    }
+    fixed_pos.extend(capture_pos);
+    fixed_lab.extend(capture_lab);
+    fixed_pos.extend(fixed_lab);
+    store
+        .open_pack(fixed_pos.into_boxed_slice(), pos_remainder, lab_remainder)
+        .map_err(|_| E::Unresolved)
+}
+
 fn check_subtype_impl(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -1357,7 +1434,7 @@ fn check_subtype_impl(
 /// Width subtyping over selector rows (SURF-WIDTH-SUB, SURF-OPTIONAL-SOUND,
 /// SURF-ENTRY-FINAL). Declared rest clauses currently require equal selector
 /// envelopes and compatible callable arms. Cross-layout coverage and exact
-/// override specialization remain conservative.
+/// symbolic products and unrepresentable closed-domain restrictions remain conservative.
 #[allow(clippy::too_many_arguments)]
 fn check_surface_row_subtype(
     store: &mut TypeStore,
@@ -1385,9 +1462,16 @@ fn check_surface_row_subtype(
     }
     let sub_closed = sub_data.tail == SurfaceRowTail::Closed;
     if sup_data.tail == SurfaceRowTail::Closed {
-        // A closed supertype admits nothing beyond its own entries.
+        // An exact override within an explicitly promised rest domain is
+        // not an extra selector; its specialized contract is checked below.
+        // Distinct symbolic identities still require a closed-domain proof.
         if !sub_closed
-            || sub_data.entries.iter().any(|entry| sup_data.find_entry(&entry.selector).is_none())
+            || sub_data.entries.iter().any(|entry| {
+                matches!(
+                    sup_data.effective_route(&entry.selector),
+                    EffectiveSurfaceRoute::Absent | EffectiveSurfaceRoute::Unresolved
+                )
+            })
             || sub_data
                 .rest_entries
                 .iter()
@@ -1396,21 +1480,36 @@ fn check_surface_row_subtype(
             return mismatch();
         }
     }
+    use super::row::{RestSpecializationError as E, specialize_declared_rest_arm};
+    let blocked = || RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence));
     let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
     for sup_entry in sup_data.entries.iter() {
-        let Some(sub_entry) = sub_data.find_entry(&sup_entry.selector) else {
-            // SURF-OPTIONAL-SOUND: only a closed subtype may lack an optional entry.
-            if sup_entry.optional && sub_closed && matches!(sub_data.effective_route(&sup_entry.selector), EffectiveSurfaceRoute::Absent) {
-                continue;
+        let specialized;
+        let (optional, arms) = match sub_data.effective_route(&sup_entry.selector) {
+            EffectiveSurfaceRoute::Exact(entry) => (entry.optional, entry.arms.as_ref()),
+            EffectiveSurfaceRoute::Declared(entry) if sub_closed && !entry.arms.is_empty() => {
+                specialized = match entry
+                    .arms
+                    .iter()
+                    .map(|arm| specialize_declared_rest_arm(store, &entry.domain, *arm, &sup_entry.selector))
+                    .collect::<Result<Vec<_>, _>>()
+                {
+                    Ok(arms) => arms,
+                    Err(E::Unresolved) => return blocked(),
+                    Err(_) => return mismatch(),
+                };
+                (entry.optional, specialized.as_slice())
             }
-            return mismatch();
+            EffectiveSurfaceRoute::Absent if sup_entry.optional && sub_closed => continue,
+            // An unknown tail supplies no evidence for an explicit required
+            // or optional contract. Preserve the existing mismatch diagnostic.
+            _ => return mismatch(),
         };
-        if sub_entry.optional && !sup_entry.optional {
+        if optional && !sup_entry.optional || arms.is_empty() || sup_entry.arms.is_empty() {
             return mismatch();
         }
-        // Every required arm needs a compatible arm; a final requirement needs a final arm.
         for sup_arm in sup_entry.arms.iter() {
-            let arm_outcome = check_surface_arm_cover(store, hierarchy, &sub_entry.arms, *sup_arm, sub, sup, budget, cancellation, visited, depth);
+            let arm_outcome = check_surface_arm_cover(store, hierarchy, arms, *sup_arm, sub, sup, budget, cancellation, visited, depth);
             observe_branch!(reducer, arm_outcome);
         }
     }
@@ -1420,42 +1519,205 @@ fn check_surface_row_subtype(
         if overlapping.next().is_some() {
             return mismatch();
         }
-        // Any exact override not also specified by the destination row
-        // requires exact specialization of the destination rest contract.
-        // Until that proof exists, do not claim coverage.
-        if sub_data
+        // Exact entries win on both rows, including optional entries. Any
+        // implementing exact route not explicitly promised by the source
+        // must cover the source's specialized symbolic contract at that shape.
+        for entry in sub_data
             .entries
             .iter()
-            .any(|entry| sup_rest.domain.contains(&entry.selector) && sup_data.find_entry(&entry.selector).is_none())
+            .filter(|entry| sup_rest.domain.contains(&entry.selector) && sup_data.find_entry(&entry.selector).is_none())
         {
-            return mismatch();
+            if let Err(report) = budget.charge_step() {
+                return RelationOutcome::BudgetExceeded(report);
+            }
+            if cancellation.is_cancelled() {
+                return RelationOutcome::Cancelled;
+            }
+            if sup_rest.arms.is_empty() || entry.arms.is_empty() {
+                return mismatch();
+            }
+            let mut admitted = false;
+            for arm in sup_rest.arms.iter() {
+                let specialized = match specialize_declared_rest_arm(store, &sup_rest.domain, *arm, &entry.selector) {
+                    Ok(arm) => arm,
+                    Err(E::IncompatibleCapture) => continue,
+                    Err(E::Unresolved) => return blocked(),
+                    Err(_) => return mismatch(),
+                };
+                admitted = true;
+                if entry.optional && !sup_rest.optional {
+                    return mismatch();
+                }
+                let outcome = check_surface_arm_cover(store, hierarchy, &entry.arms, specialized, sub, sup, budget, cancellation, visited, depth);
+                observe_branch!(reducer, outcome);
+            }
+            // Closed source surfaces cannot admit a genuinely extra route
+            // outside the effective value domain of their symbolic promise.
+            if !admitted && sup_data.tail == SurfaceRowTail::Closed {
+                return mismatch();
+            }
         }
         let Some(candidate) = candidate else {
             if sup_rest.optional && sub_closed && !sub_data.entries.iter().any(|entry| sup_rest.domain.contains(&entry.selector)) {
                 continue;
             }
-            return mismatch();
+            // A finite whole-Pack promise may admit only explicitly known
+            // exact selectors. Exact shadows were checked above, and a
+            // source exact entry shadows the symbolic promise at that shape.
+            // Never enumerate open lanes or assume an unresolved Pack is empty.
+            let SurfaceRestDomain::Declared(declared) = &sup_rest.domain else {
+                return mismatch();
+            };
+            if sup_rest.arms.is_empty() {
+                return mismatch();
+            }
+            for arm in sup_rest.arms.iter() {
+                if let Err(report) = budget.charge_step() {
+                    return RelationOutcome::BudgetExceeded(report);
+                }
+                if cancellation.is_cancelled() {
+                    return RelationOutcome::Cancelled;
+                }
+                let TypeData::Callable(callable) = store.get(arm.signature).clone() else {
+                    return blocked();
+                };
+                let raw = match declared_argument_pack(store, &sup_rest.domain, &callable) {
+                    Ok(raw) => raw,
+                    Err(E::InvalidDeclaration) => return mismatch(),
+                    Err(_) => return blocked(),
+                };
+                let TypeData::Pack(pack) = store.get(raw) else { return blocked() };
+                if !pack.is_closed() {
+                    return mismatch();
+                }
+                let slots = pack
+                    .elements
+                    .iter()
+                    .map(|element| match &element.label {
+                        None => telos_common::selector::SelectorSlot::Positional,
+                        Some(label) => telos_common::selector::SelectorSlot::Label(label.to_string()),
+                    })
+                    .collect::<Vec<_>>();
+                let Ok(selector) = telos_common::selector::Selector::new(declared.fixed().base.clone(), declared.fixed().kind, slots.into_boxed_slice()) else {
+                    return blocked();
+                };
+                if !declared.contains(&selector) {
+                    return blocked();
+                }
+                if sup_data.find_entry(&selector).is_some() {
+                    continue;
+                }
+                match sub_data.effective_route(&selector) {
+                    EffectiveSurfaceRoute::Exact(entry) if !entry.optional || sup_rest.optional => {}
+                    EffectiveSurfaceRoute::Absent if sup_rest.optional && sub_closed => {}
+                    EffectiveSurfaceRoute::Unresolved => return blocked(),
+                    _ => return mismatch(),
+                }
+            }
+            continue;
         };
-        if candidate == sup_rest {
+        if candidate == sup_rest && matches!(sup_rest.domain, SurfaceRestDomain::LegacyPattern(_)) {
             continue;
         }
         if !matches!(sup_rest.domain, SurfaceRestDomain::Declared(_))
-            || candidate.domain != sup_rest.domain
+            || !matches!(candidate.domain, SurfaceRestDomain::Declared(_))
             || candidate.optional && !sup_rest.optional
             || candidate.arms.is_empty()
             || sup_rest.arms.is_empty()
         {
             return mismatch();
         }
-        // Same-envelope contracts use the canonical callable relation.
-        // It already compares capture domains contravariantly and results
-        // covariantly, without conflating element and whole-Pack roles.
         for sup_arm in sup_rest.arms.iter() {
-            let arm_outcome = check_surface_arm_cover(store, hierarchy, &candidate.arms, *sup_arm, sub, sup, budget, cancellation, visited, depth);
+            let arm_outcome = check_declared_rest_arm_cover(store, hierarchy, candidate, sup_rest, *sup_arm, sub, sup, budget, cancellation, visited, depth);
             observe_branch!(reducer, arm_outcome);
         }
     }
     reducer.finish()
+}
+
+/// Compare the raw argument products contravariantly and results
+/// covariantly; physical split/complete layout does not determine coverage.
+#[allow(clippy::too_many_arguments)]
+fn check_declared_rest_arm_cover(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    implementation: &super::row::SurfaceRestEntry,
+    promise: &super::row::SurfaceRestEntry,
+    promised: super::row::SurfaceRouteArm,
+    sub: TypeId,
+    sup: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    visited: &mut RelationMemo,
+    depth: u16,
+) -> RelationOutcome {
+    use super::row::RestSpecializationError as E;
+    let failure = RelationFailure::TypeMismatch { actual: sub, expected: sup };
+    let blocked = || RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence));
+    let TypeData::Callable(source) = store.get(promised.signature).clone() else {
+        return blocked();
+    };
+    let source_pack = declared_argument_pack(store, &promise.domain, &source);
+    if matches!(source_pack, Err(E::InvalidDeclaration)) {
+        return RelationOutcome::Refuted(failure);
+    }
+    let mut arms = RelationReducer::new(RelationConnective::Any, failure.clone());
+    for arm in implementation
+        .arms
+        .iter()
+        .filter(|arm| (arm.is_final || !promised.is_final) && (arm.routable || !promised.routable))
+    {
+        if let Err(report) = budget.charge_step() {
+            return RelationOutcome::BudgetExceeded(report);
+        }
+        if cancellation.is_cancelled() {
+            return RelationOutcome::Cancelled;
+        }
+        let TypeData::Callable(target) = store.get(arm.signature).clone() else {
+            observe_branch!(arms, blocked());
+            continue;
+        };
+        let target_pack = declared_argument_pack(store, &implementation.domain, &target);
+        let outcome = match (source_pack, target_pack) {
+            (_, Err(E::InvalidDeclaration)) => RelationOutcome::Refuted(failure.clone()),
+            (Ok(source_pack), Ok(target_pack)) => {
+                let mut parts = RelationReducer::new(RelationConnective::All, failure.clone());
+                match parts.observe(check_subtype_impl(
+                    store,
+                    hierarchy,
+                    source_pack,
+                    target_pack,
+                    budget,
+                    cancellation,
+                    visited,
+                    depth + 1,
+                )) {
+                    std::ops::ControlFlow::Break(outcome) => outcome,
+                    std::ops::ControlFlow::Continue(()) => match parts.observe(check_subtype_impl(
+                        store,
+                        hierarchy,
+                        target.return_type,
+                        source.return_type,
+                        budget,
+                        cancellation,
+                        visited,
+                        depth + 1,
+                    )) {
+                        std::ops::ControlFlow::Break(outcome) => outcome,
+                        std::ops::ControlFlow::Continue(()) => parts.finish(),
+                    },
+                }
+            }
+            // Preserve existing same-envelope symbolic relations, but do not
+            // extrapolate them across a different declaration envelope.
+            _ if implementation.domain == promise.domain => {
+                check_subtype_impl(store, hierarchy, arm.signature, promised.signature, budget, cancellation, visited, depth + 1)
+            }
+            _ => blocked(),
+        };
+        observe_branch!(arms, outcome);
+    }
+    arms.finish()
 }
 
 /// Whether some arm of the subtype entry covers `sup_arm`: its route is a
@@ -2188,6 +2450,169 @@ mod tests {
         let opt_sup = make(&mut store, vec![], vec![opt_requirement], SurfaceRowTail::Open);
         let absent = make(&mut store, vec![], vec![], SurfaceRowTail::Closed);
         assert!(relate(&mut store, &hierarchy, absent, opt_sup).is_proven());
+    }
+
+    #[test]
+    fn declared_rest_coverage_normalizes_split_complete_and_finite_domains() {
+        use crate::types::row::{SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowTail, declared_rest_domain};
+        use crate::types::store::{CallableParameterType as P, CallableType, PackTypeElement};
+        use telos_ast::ast::RestMode as M;
+        use telos_common::selector::Selector;
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let any = store.any();
+        let unit = store.unit();
+        let make = |store: &mut TypeStore, fixed: &str, parameters: Vec<P>, tail| {
+            let domain = declared_rest_domain(Selector::try_decode_exact(fixed).unwrap(), &parameters).unwrap();
+            let signature = store.callable(CallableType {
+                parameters: parameters.into_boxed_slice(),
+                return_type: unit,
+            });
+            store.surface(
+                SurfaceRowData::new(
+                    vec![],
+                    vec![SurfaceRestEntry {
+                        domain,
+                        optional: false,
+                        arms: Box::new([SurfaceRouteArm {
+                            signature,
+                            is_final: false,
+                            routable: true,
+                        }]),
+                    }],
+                    tail,
+                )
+                .unwrap(),
+            )
+        };
+        let element = |ty, mode| P::new(ty).with_rest_value(mode, R::Element);
+        let split = |ty| vec![element(ty, M::Positional), element(ty, M::Labeled)];
+        let complete = |ty| vec![element(ty, M::Complete)];
+        let narrow_complete = make(&mut store, "r()", complete(unit), SurfaceRowTail::Open);
+        let wide_split = make(&mut store, "r()", split(any), SurfaceRowTail::Closed);
+        assert!(relate(&mut store, &hierarchy, wide_split, narrow_complete).is_proven());
+        let wide_complete = make(&mut store, "r()", complete(any), SurfaceRowTail::Open);
+        let narrow_split = make(&mut store, "r()", split(unit), SurfaceRowTail::Closed);
+        assert!(!relate(&mut store, &hierarchy, narrow_split, wide_complete).is_proven());
+        let same_split = make(&mut store, "r()", split(unit), SurfaceRowTail::Open);
+        let same_complete = make(&mut store, "r()", complete(unit), SurfaceRowTail::Closed);
+        assert!(relate(&mut store, &hierarchy, same_complete, same_split).is_proven());
+        assert!(relate(&mut store, &hierarchy, narrow_split, narrow_complete).is_proven());
+
+        // The complete source envelope is geometrically wider, but the
+        // finite product requires exactly one positional and one named slot.
+        let finite = store
+            .pack(Box::new([PackTypeElement::unlabeled(unit), PackTypeElement::labeled("name".into(), unit)]))
+            .unwrap();
+        let finite_source = make(
+            &mut store,
+            "r()",
+            vec![P::new(finite).with_rest_value(M::Complete, R::Lane)],
+            SurfaceRowTail::Open,
+        );
+        let narrow_envelope = make(
+            &mut store,
+            "r(name)",
+            vec![element(any, M::Positional), P::new(any).with_label("name")],
+            SurfaceRowTail::Closed,
+        );
+        assert!(relate(&mut store, &hierarchy, narrow_envelope, finite_source).is_proven());
+        assert!(!relate(&mut store, &hierarchy, narrow_envelope, narrow_complete).is_proven());
+        let exact = store.callable(CallableType {
+            parameters: Box::new([P::new(any), P::new(any).with_label("name")]),
+            return_type: unit,
+        });
+        let exact_only = store.surface(
+            SurfaceRowData::closed(vec![crate::types::row::SurfaceRowEntry {
+                selector: Selector::try_decode_exact("r(_,name)").unwrap(),
+                optional: false,
+                arms: Box::new([SurfaceRouteArm {
+                    signature: exact,
+                    is_final: false,
+                    routable: true,
+                }]),
+            }])
+            .unwrap(),
+        );
+        assert!(relate(&mut store, &hierarchy, exact_only, finite_source).is_proven());
+        assert!(!relate(&mut store, &hierarchy, exact_only, narrow_complete).is_proven());
+    }
+
+    #[test]
+    fn declared_rest_coverage_checks_compatible_exact_shadows() {
+        use crate::types::row::{SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail, declared_rest_domain};
+        use crate::types::store::{CallableParameterType as P, CallableType};
+        use telos_ast::ast::RestMode as M;
+        use telos_common::selector::Selector;
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let any = store.any();
+        let unit = store.unit();
+        let route = |store: &mut TypeStore, parameter, result| {
+            let parameters = Box::new([P::new(parameter).with_rest_value(M::Positional, R::Element)]);
+            let domain = declared_rest_domain(Selector::try_decode_exact("r()").unwrap(), parameters.as_ref()).unwrap();
+            let signature = store.callable(CallableType {
+                parameters,
+                return_type: result,
+            });
+            SurfaceRestEntry {
+                domain,
+                optional: false,
+                arms: Box::new([SurfaceRouteArm {
+                    signature,
+                    is_final: false,
+                    routable: true,
+                }]),
+            }
+        };
+        let promised = route(&mut store, unit, unit);
+        let implementing = route(&mut store, any, unit);
+        let sup = store.surface(SurfaceRowData::new(vec![], vec![promised], SurfaceRowTail::Closed).unwrap());
+        let shadow = |store: &mut TypeStore, result, optional| {
+            let selector = Selector::try_decode_exact("r(_)").unwrap();
+            let signature = store.callable(CallableType {
+                parameters: Box::new([P::new(any)]),
+                return_type: result,
+            });
+            let entry = SurfaceRowEntry {
+                selector,
+                optional,
+                arms: Box::new([SurfaceRouteArm {
+                    signature,
+                    is_final: false,
+                    routable: true,
+                }]),
+            };
+            store.surface(SurfaceRowData::new(vec![entry], vec![implementing.clone()], SurfaceRowTail::Closed).unwrap())
+        };
+        let compatible = shadow(&mut store, unit, false);
+        let wrong_result = shadow(&mut store, any, false);
+        let optional = shadow(&mut store, unit, true);
+        assert!(relate(&mut store, &hierarchy, compatible, sup).is_proven());
+        assert!(!relate(&mut store, &hierarchy, wrong_result, sup).is_proven());
+        assert!(!relate(&mut store, &hierarchy, optional, sup).is_proven());
+
+        // A concrete rest route also implements an exact promise on an open row.
+        let exact_signature = store.callable(CallableType {
+            parameters: Box::new([P::new(unit), P::new(unit)]),
+            return_type: unit,
+        });
+        let exact_promise = store.surface(
+            SurfaceRowData::open(vec![SurfaceRowEntry {
+                selector: Selector::try_decode_exact("r(_,_)").unwrap(),
+                optional: false,
+                arms: Box::new([SurfaceRouteArm {
+                    signature: exact_signature,
+                    is_final: false,
+                    routable: true,
+                }]),
+            }])
+            .unwrap(),
+        );
+        let rest_only = store.surface(SurfaceRowData::new(vec![], vec![implementing], SurfaceRowTail::Closed).unwrap());
+        assert!(relate(&mut store, &hierarchy, rest_only, exact_promise).is_proven());
     }
 
     #[test]

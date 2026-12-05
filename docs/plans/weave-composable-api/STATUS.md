@@ -599,6 +599,56 @@ Exact specialization, cross-layout coverage, acquisition, projection parity,
 and source-owned execution remain open. The full runtime and package gates
 have not run.
 
+### REP-07.5 continuation: exact specialization and concrete argument coverage
+
+The shared exact specialization engine now resides in `types/row.rs`.
+Nominal Family exact specialization converts authoritative declaration
+formals to structural parameters and uses that same engine. The outcome
+distinguishes outside-domain, invalid declaration, incompatible concrete
+capture, and unresolved symbolic capture. Concrete closed-surface exact
+Pick emits an exact-only fragment; optional exact overrides, unresolved
+products, unknown tails and unavailable routes remain fail-closed.
+
+Declared rest behavioral coverage now authenticates each arm's selector
+domain and normalizes concrete fixed and capture parameters into the raw
+ordered Pack value domain. Contravariant Pack containment and covariant
+return checking reuse the bounded relation engine. Equivalent split and
+complete layouts, compatible narrower effective selector envelopes, and
+finite whole-Pack promises satisfied by exact-only implementations are
+supported. Open or unproven capture products are not enumerated or widened.
+Exact overrides are specialized against the promised rest arm; incompatible
+arguments/results and optional shadows of required routes fail. A closed
+super-row still requires matching symbolic identities where a symbolic
+implementation has additional declared domains.
+
+Verification before the final diagnostic-only correction: focused
+`declared_rest` (7), `exact_rest_projection` (1), and `row::pick_tests`
+(12) passed; all 24 existing rest-contract integration tests passed; all
+four protocol-rest fixtures passed, including the new authored split /
+complete and finite exact-only nominal coverage regression.
+`cargo check -p telos-core` passed with warnings. The full semantic unit
+suite was 768 passed / 1 failed: the independently reproducible
+`static_value::membership::tests::intersection_with_open_factor_retains_decisive_refutation`
+returns Unknown instead of NotMember; no static membership code was
+changed and a clean baseline rerun has not established its origin.
+The first full surface integration run was 21 passed / 3 failed because
+the new effective-route path returned Blocked rather than the existing
+mismatch diagnostic for missing exact evidence on unknown tails.
+That diagnostic regression was corrected without granting route authority.
+All three previously failing integration tests passed on isolated reruns
+against the rebuilt final source. The four protocol-rest fixtures passed
+again in the second broader run. The duplicate full surface run was
+stopped after these targeted confirmations; the 24-test suite has not
+been observed green in a single final run.
+
+Remaining: generic inherited owner projection, incomplete-presence
+representation instead of falsely closed nominal rows, finality and
+runtime metadata parity, abstract/correlated cross-layout products,
+multi-arm certification, symbolic Family restriction and partial symbolic
+Pick, runtime reflection, source-owned stubs, and source-free / Universe /
+Weave acceptance. REP-07.5, REP-07.6 and REP-07.7 remain open. No persisted
+schema or bytecode ABI changes were needed.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

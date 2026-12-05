@@ -716,3 +716,39 @@ class PackProbe {
     );
     assert!(f.analysis.snapshot.has_errors());
 }
+
+#[test]
+fn declared_protocol_rest_covers_cross_layout_and_finite_exact_implementations() {
+    let f = fixture(
+        r#"
+protocol Complete {
+    collect(***items: Int) -> Int
+    ...
+}
+protocol Split {
+    collect(*items: Int, **options: Int) -> Int
+    ...
+}
+protocol Finite {
+    finite(***items: ***Pack<Int, String>) -> Int
+    ...
+}
+class SplitTarget {
+    collect(*items: Int, **options: Int) -> Int { 1 }
+}
+class CompleteTarget {
+    collect(***items: Int) -> Int { 2 }
+}
+class ExactTarget {
+    finite(_ first: Int, _ second: String) -> Int { 3 }
+}
+class Probe {
+    Self.asComplete(_ x: SplitTarget) -> Complete { x }
+    Self.asSplit(_ x: CompleteTarget) -> Split { x }
+    Self.asFinite(_ x: ExactTarget) -> Finite { x }
+    Self.run(_ x: Finite) -> Int { x.finite(1, "ok") }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}

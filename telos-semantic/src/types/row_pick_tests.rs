@@ -307,3 +307,74 @@ fn declared_rest_pick_preserves_original_authority_and_rejects_partial_specializ
     let outside = SelectorPattern::try_decode_pattern("route(_,other,...)").unwrap();
     assert!(pick(row, &outside).unwrap().rest_entries.is_empty());
 }
+
+#[test]
+fn declared_rest_exact_pick_confines_a_concrete_pack_contract() {
+    use super::declared_rest_domain;
+    use crate::types::store::{AnonymousTupleRemainder as Remainder, CallableParameterType, CallableType, PackTypeElement};
+    use telos_ast::ast::RestMode;
+    use telos_type_meta::declaration::RestValueKindRef as Role;
+    let mut store = TypeStore::new();
+    let unit = store.unit();
+    let any = store.any();
+    let pack = store
+        .open_pack(Box::new([PackTypeElement::unlabeled(unit)]), Remainder::Typed(any), Remainder::Unconstrained)
+        .unwrap();
+    let positional = store.project_proper_rest_pack(pack, RestMode::Positional).unwrap().unwrap();
+    let TypeData::Pack(positional) = store.get(positional) else {
+        panic!("proper Pack expected")
+    };
+    assert_eq!(positional.elements.as_ref(), &[PackTypeElement::unlabeled(unit)]);
+    assert_eq!(positional.positional_remainder, Remainder::Typed(any));
+    assert_eq!(positional.labeled_remainder, Remainder::None);
+    let parameters = Box::new([CallableParameterType::new(pack).with_rest_value(RestMode::Complete, Role::Lane)]);
+    let domain = declared_rest_domain(Selector::try_decode_exact("take()").unwrap(), parameters.as_ref()).unwrap();
+    let signature = store.callable(CallableType { parameters, return_type: unit });
+    let rest = SurfaceRestEntry {
+        domain,
+        optional: false,
+        arms: Box::new([SurfaceRouteArm {
+            signature,
+            is_final: false,
+            routable: true,
+        }]),
+    };
+    let row = SurfaceRowData::new(vec![], vec![rest.clone()], SurfaceRowTail::Closed).unwrap();
+    let surface = store.surface(row);
+    let selector = Selector::try_decode_exact("take(_,_,extra)").unwrap();
+    let pattern = SelectorPattern::exact(&selector);
+    let selected = pick_known_surface(&mut store, surface, &pattern).expect("specialized rest fragment");
+    let TypeData::Surface(id) = store.get(selected) else {
+        panic!("surface expected")
+    };
+    let fragment = store.surface_row(*id);
+    assert_eq!(fragment.tail, SurfaceRowTail::Closed);
+    assert!(fragment.rest_entries.is_empty());
+    assert_eq!(fragment.entries.len(), 1);
+    assert_eq!(fragment.entries[0].selector, selector);
+    let TypeData::Callable(exact) = store.get(fragment.entries[0].arms[0].signature) else {
+        panic!("callable expected")
+    };
+    assert_eq!(
+        exact.parameters.as_ref(),
+        &[
+            CallableParameterType::new(unit),
+            CallableParameterType::new(any),
+            CallableParameterType::new(any).with_label("extra"),
+        ]
+    );
+    assert!(pick_known_surface(&mut store, surface, &SelectorPattern::exact(&Selector::try_decode_exact("take()").unwrap())).is_none());
+    let open = store.surface(SurfaceRowData::new(vec![], vec![rest.clone()], SurfaceRowTail::Open).unwrap());
+    assert!(pick_known_surface(&mut store, open, &pattern).is_none());
+    let optional = SurfaceRowEntry {
+        selector,
+        optional: true,
+        arms: Box::new([SurfaceRouteArm {
+            signature,
+            is_final: false,
+            routable: true,
+        }]),
+    };
+    let shadowed = store.surface(SurfaceRowData::new(vec![optional], vec![rest], SurfaceRowTail::Closed).unwrap());
+    assert!(pick_known_surface(&mut store, shadowed, &pattern).is_none());
+}
