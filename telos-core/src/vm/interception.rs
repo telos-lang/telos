@@ -202,9 +202,9 @@ pub(super) struct ResolvedTarget {
 
 /// Ground source-side contract of a structural proxy send. These types are
 /// owned by S, not by the target's implementation declaration.
-struct StructuralProxyRoute {
-    selected_arguments: Vec<RuntimeTypeRef>,
-    selected_result: RuntimeTypeRef,
+pub(crate) struct StructuralProxyRoute {
+    pub(crate) selected_arguments: Vec<RuntimeTypeRef>,
+    pub(crate) selected_result: RuntimeTypeRef,
     site_arguments: Vec<RuntimeTypeRef>,
     site_result: RuntimeTypeRef,
 }
@@ -556,14 +556,14 @@ impl VM {
                 (instantiated, conformances)
             }
             (_, Some((types, conformances))) => {
-                let instantiated = crate::primitive::route_reflection::checked_route_arm(self, arm, types, &exact_selector, arguments, context)?
+                let instantiated = crate::primitive::route_reflection::checked_route_arm_as(self, arm, types, &exact_selector, arguments, context, access_origin)?
                     .ok_or_else(|| RuntimeError::Message(format!("{context}: target arm does not admit the arguments")))?;
                 (instantiated, conformances)
             }
             (_, None) => {
                 let types =
                     crate::primitive::route_reflection::route_arm_environment_with_receiver(self, &candidates, arm, &generics, Some(target_type), context)?;
-                let instantiated = crate::primitive::route_reflection::checked_route_arm(self, arm, types, &exact_selector, arguments, context)?
+                let instantiated = crate::primitive::route_reflection::checked_route_arm_as(self, arm, types, &exact_selector, arguments, context, access_origin)?
                     .ok_or_else(|| RuntimeError::Message(format!("{context}: target arm does not admit the arguments")))?;
                 let conformances = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
                     self,
@@ -601,9 +601,7 @@ impl VM {
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
     ) -> PhResult<Option<StructuralProxyRoute>> {
-        use telos_common::selector::{Selector, SelectorKind, SelectorPattern, SelectorSlot};
-        use crate::typing::overlay::RuntimeOverlayTypeNode;
-        use telos_type_meta::type_node::TypeNode;
+        use telos_common::selector::{Selector, SelectorPattern};
 
         let Some(row) = crate::typing::environment::runtime_surface_row(
             surface, &self.runtime_typing_context, &self.typing_registry,
@@ -640,8 +638,20 @@ impl VM {
                 entry.arms.as_ref()
             }
         };
+        self.select_structural_proxy_arms(&exact, arms, arguments, origin)?
+            .map(Some)
+            .ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route admits no argument tuple".into()).into())
+    }
+
+    pub(crate) fn structural_proxy_contracts(
+        &self,
+        exact: &telos_common::selector::Selector,
+        arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        arity: usize,
+    ) -> PhResult<Vec<(Vec<RuntimeTypeRef>, RuntimeTypeRef)>> {
+        use telos_common::selector::{SelectorKind, SelectorSlot};
         let assigned = matches!(exact.kind, SelectorKind::Setter | SelectorKind::SubscriptSet);
-        if arguments.len() != exact.slots.len() + usize::from(assigned) {
+        if arity != exact.slots.len() + usize::from(assigned) {
             return Err(RuntimeError::Internal("structural proxy source selector and arguments disagree".into()).into());
         }
 
@@ -650,36 +660,12 @@ impl VM {
         // argument tuple, preserving correlations between slots.
         let mut contracts = Vec::new();
         for arm in arms.iter().filter(|arm| arm.routable) {
-            let (parameters, result) = match arm.signature {
-                RuntimeTypeRef::Base { pool, node } => {
-                    let loaded = self.typing_registry.get_pool(pool)
-                        .ok_or_else(|| RuntimeError::Internal("structural proxy source pool is absent".into()))?;
-                    let Some(TypeNode::Callable(callable)) = loaded.bundle.types.get(node.0 as usize).map(|node| &node.form) else {
-                        return Err(RuntimeError::NotAllowed("structural proxy source arm is not a reified callable".into()).into());
-                    };
-                    (
-                        callable.parameters.iter().map(|parameter| (
-                            parameter.label.clone(),
-                            RuntimeTypeRef::Base { pool, node: parameter.ty },
-                            parameter.rest,
-                        )).collect::<Vec<_>>(),
-                        RuntimeTypeRef::Base { pool, node: callable.return_type },
-                    )
-                }
-                RuntimeTypeRef::Overlay(id) => {
-                    let Some(RuntimeOverlayTypeNode::Callable { parameters, return_type }) =
-                        self.runtime_typing_context.overlay.type_node(id)
-                    else {
-                        return Err(RuntimeError::NotAllowed("structural proxy source arm is not a grounded callable".into()).into());
-                    };
-                    (
-                        parameters.iter().map(|parameter| (parameter.label.clone(), parameter.ty, parameter.rest)).collect(),
-                        *return_type,
-                    )
-                }
-            };
-            let mut physical = vec![None; arguments.len()];
-            for (label, ty, rest) in parameters {
+            let (parameters, result) = crate::typing::environment::runtime_surface_callable_parts(
+                arm.signature, &self.runtime_typing_context, &self.typing_registry,
+            ).ok_or_else(|| RuntimeError::NotAllowed("structural proxy source arm is not a reified callable".into()))?;
+            let mut physical = vec![None; arity];
+            for parameter in parameters.iter() {
+                let (label, ty, rest) = (&parameter.label, parameter.ty, parameter.rest);
                 if rest {
                     return Err(RuntimeError::NotAllowed("structural proxy source rest contract has no exact runtime lane representation".into()).into());
                 }
@@ -702,6 +688,29 @@ impl VM {
             return Err(RuntimeError::NotAllowed("structural proxy source entry has no routable arms".into()).into());
         }
 
+        Ok(contracts)
+    }
+
+    pub(crate) fn structural_proxy_site_contract(
+        &mut self,
+        exact: &telos_common::selector::Selector,
+        arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        arity: usize,
+    ) -> PhResult<(Vec<RuntimeTypeRef>, RuntimeTypeRef)> {
+        let contracts = self.structural_proxy_contracts(exact, arms, arity)?;
+        let lanes = (0..arity).map(|index| self.runtime_join(contracts.iter().map(|(lanes, _)| lanes[index]).collect())).collect();
+        let result = self.runtime_join(contracts.iter().map(|(_, result)| *result).collect());
+        Ok((lanes, result))
+    }
+
+    pub(crate) fn select_structural_proxy_arms(
+        &mut self,
+        exact: &telos_common::selector::Selector,
+        arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        arguments: &[Value],
+        origin: RuntimeAccessOrigin,
+    ) -> PhResult<Option<StructuralProxyRoute>> {
+        let contracts = self.structural_proxy_contracts(exact, arms, arguments.len())?;
         let mut admitted = Vec::new();
         for (index, (lanes, _)) in contracts.iter().enumerate() {
             let mut matches = true;
@@ -728,6 +737,7 @@ impl VM {
                     &self.runtime_typing_context, &self.typing_registry, &self.heap, left, right,
                 ) == Some(true)
         };
+        if admitted.is_empty() { return Ok(None); }
         let selected = admitted.iter().copied().find(|&candidate| {
             admitted.iter().copied().all(|other| {
                 let (left, left_result) = &contracts[candidate];

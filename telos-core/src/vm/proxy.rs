@@ -60,8 +60,8 @@ pub struct ProxyTypeKey {
     mode: ProxySynthesisMode,
     /// Closed result map `FR` of a transforming proxy.
     transform: Option<RuntimeTypeRef>,
-    /// Stubbed selectors with the target method each stub was shaped from.
-    shape: Box<[(Symbol, ObjRef)]>,
+    /// Stubbed selectors; legacy nominal/attenuation entries retain their method handles.
+    shape: Box<[(Symbol, Option<ObjRef>)]>,
 }
 
 /// Retained handler evidence of one generated proxy instance
@@ -179,7 +179,7 @@ impl ProxyInstanceRuntimeState {
 impl ProxyTypeKey {
     /// Heap handles the key retains, so a cached type's route inputs stay alive.
     pub(crate) fn roots(&self) -> impl Iterator<Item = ObjRef> + '_ {
-        self.shape.iter().map(|(_, method)| *method)
+        self.shape.iter().filter_map(|(_, method)| *method)
     }
 }
 
@@ -525,10 +525,27 @@ impl VM {
         if let Some(class) = self.proxy_types.get(&key) {
             return Ok(*class);
         }
+        let structural = key.mode != ProxySynthesisMode::Attenuating
+            && crate::typing::environment::runtime_surface_row(key.surface, &self.runtime_typing_context, &self.typing_registry).is_some();
+        if structural {
+            let equivalent = |a, b| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, a, b);
+            if let Some((_, class)) = self.proxy_types.iter().find(|(existing, _)| {
+                existing.mode == key.mode && existing.shape == key.shape
+                    && equivalent(existing.surface, key.surface)
+                    && match (existing.transform, key.transform) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => equivalent(a, b),
+                        _ => false,
+                    }
+            }) {
+                return Ok(*class);
+            }
+        }
+        let target_name = if structural { "structural" } else { self.heap.class(target_class).name.as_str() };
         let name = match key.mode {
-            ProxySynthesisMode::Intercepting => format!("Proxy<{}>", self.heap.class(target_class).name),
-            ProxySynthesisMode::Transforming => format!("TransformingProxy<{}>", self.heap.class(target_class).name),
-            ProxySynthesisMode::Attenuating => format!("Capability<{}>", self.heap.class(target_class).name),
+            ProxySynthesisMode::Intercepting => format!("Proxy<{}>", target_name),
+            ProxySynthesisMode::Transforming => format!("TransformingProxy<{}>", target_name),
+            ProxySynthesisMode::Attenuating => format!("Capability<{}>", target_name),
         };
         let object_class = self.universe.classes.object_class;
         let class = self.create_runtime_class_pair(&name, Some(object_class));
@@ -570,39 +587,40 @@ impl VM {
                 // is a synthesis failure; silently dropping semantic metadata can
                 // produce a proxy stub whose reflected/checked contract differs
                 // from the source entry.
-                self.ensure_method_semantics(target_method)?;
-                let semantic_source_method =
-                    self.resolve_inherited_alias_leaf(target_method, "generated proxy source inherited alias has no exact delegate")?;
-                let source_callable = self.typing_registry.method_semantics.get(semantic_source_method);
-                let stub_result_override = match (key.mode, key.transform) {
-                    (ProxySynthesisMode::Transforming, Some(result_map)) => {
-                        crate::primitive::route_reflection::arm_result_template(self, semantic_source_method).map(|source_result| {
-                            let applied = self
-                                .runtime_typing_context
-                                .overlay
-                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
-                                    origin: result_map,
-                                    arguments: Box::new([crate::typing::overlay::RuntimeStaticArgument::Term(source_result)]),
-                                });
-                            // Result templates may still contain method-local
-                            // generic parameters. Normalize the closed result
-                            // map application without erasing those free
-                            // parameters to Dynamic.
-                            crate::typing::environment::normalize_type_preserving_unbound(
-                                applied,
-                                &mut self.runtime_typing_context,
-                                &self.typing_registry,
-                            )
-                            .unwrap_or(applied)
-                        })
-                    }
-                    _ => self.typing_registry.method_semantics.result_override(semantic_source_method),
+                let (source_callable, stub_result_override) = if let Some(target_method) = target_method {
+                    self.ensure_method_semantics(target_method)?;
+                    let semantic_source_method =
+                        self.resolve_inherited_alias_leaf(target_method, "generated proxy source inherited alias has no exact delegate")?;
+                    let source_callable = self.typing_registry.method_semantics.get(semantic_source_method);
+                    let stub_result_override = match (key.mode, key.transform) {
+                        (ProxySynthesisMode::Transforming, Some(result_map)) => {
+                            crate::primitive::route_reflection::arm_result_template(self, semantic_source_method).map(|source_result| {
+                                let applied = self
+                                    .runtime_typing_context
+                                    .overlay
+                                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
+                                        origin: result_map,
+                                        arguments: Box::new([crate::typing::overlay::RuntimeStaticArgument::Term(source_result)]),
+                                    });
+                                // Result templates may still contain method-local
+                                // generic parameters. Normalize the closed result
+                                // map application without erasing those free
+                                // parameters to Dynamic.
+                                crate::typing::environment::normalize_type_preserving_unbound(
+                                    applied,
+                                    &mut self.runtime_typing_context,
+                                    &self.typing_registry,
+                                )
+                                .unwrap_or(applied)
+                            })
+                        }
+                        _ => self.typing_registry.method_semantics.result_override(semantic_source_method),
+                    };
+                    (source_callable, stub_result_override)
+                } else {
+                    (None, None)
                 };
-                let signature = if key.mode != ProxySynthesisMode::Attenuating
-                    && crate::typing::environment::runtime_surface_row(
-                        key.surface, &self.runtime_typing_context, &self.typing_registry,
-                    ).is_some()
-                {
+                let signature = if structural {
                     // Source exact selector authority includes physical arity
                     // and labels, even if the implementation is a rest method.
                     let text = self.resolve_symbol(selector);
@@ -616,7 +634,7 @@ impl VM {
                         .map_err(|_| RuntimeError::NotAllowed("structural proxy source exceeds the exact stub arity limit".into()))?;
                     crate::method::Signature::new(selector, kind, positional_arity)
                 } else {
-                    self.heap.method(target_method).signature.clone()
+                    self.heap.method(target_method.ok_or_else(|| RuntimeError::Internal("nominal proxy route lost its source method".into()))?).signature.clone()
                 };
                 let mut stub = MethodObject::new(signature, MethodKind::ProxyStub, Some(class));
                 stub.visibility = MemberVisibility::Public;
@@ -869,11 +887,13 @@ impl VM {
             } else {
                 self.proxy_stub_shape(shape_class, access_class, access_origin)
             };
+            let structural = mode != ProxySynthesisMode::Attenuating
+                && crate::typing::environment::runtime_surface_row(surface, &self.runtime_typing_context, &self.typing_registry).is_some();
             let key = ProxyTypeKey {
                 surface,
                 mode,
                 transform,
-                shape,
+                shape: shape.iter().map(|&(selector, method)| (selector, (!structural).then_some(method))).collect(),
             };
             let class = self.proxy_type(key, target_class)?;
             let transform_state = if mode == ProxySynthesisMode::Transforming {

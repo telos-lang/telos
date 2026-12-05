@@ -631,6 +631,12 @@ fn method_declaration_identity(vm: &VM, method: ObjRef) -> PhResult<telos_type_m
 /// declaration. Runtime holder identity is only a fallback for generated
 /// implementations that do not retain a declaration-shaped callable owner.
 pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    if vm.heap.method(method).proxy_stub.as_ref().is_some_and(|spec| spec.exposed_arms.is_some()) {
+        let class = vm.heap.method(method).holder.ok_or_else(|| RuntimeError::Internal("generated proxy method has no holder".into()))?;
+        let ty = vm.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class });
+        return crate::typing::descriptor_materialize::reify_runtime_type(vm, ty)
+            .map_err(|error| RuntimeError::Message(format!("generated proxy holder cannot be reified: {error:?}")).into());
+    }
     use telos_type_meta::identity::StableCallableOwnerRef;
 
     if let StableCallableOwnerRef::Declaration(owner) = method_callable_owner(vm, method)?
@@ -662,6 +668,9 @@ pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value
 
 /// Builds the declaration origin carried by a reflected route arm.
 fn reify_method_origin(vm: &mut VM, method: ObjRef) -> PhResult<Option<Value>> {
+    if vm.heap.method(method).proxy_stub.as_ref().is_some_and(|spec| spec.exposed_arms.is_some()) {
+        return Ok(None);
+    }
     use telos_type_meta::identity::StableCallableOwnerRef;
 
     let owner = method_callable_owner(vm, method)?;
@@ -735,6 +744,7 @@ fn reify_route_set_descriptor(vm: &mut VM, methods: &[ObjRef]) -> PhResult<Value
 
 /// Reads declaration-owned constness from retained callable metadata.
 fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
+    if matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub) { return Ok(false); }
     let handle = method_callable_signature_ref(vm, method)?;
     let loaded = vm
         .typing_registry
@@ -754,6 +764,7 @@ fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
 
 /// Reads compiler-owned intrinsic declaration state from retained metadata.
 pub(crate) fn reflected_method_is_intrinsic(vm: &VM, method: ObjRef) -> PhResult<bool> {
+    if matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub) { return Ok(false); }
     let handle = method_callable_signature_ref(vm, method)?;
     let loaded = vm
         .typing_registry
@@ -795,6 +806,9 @@ fn reflected_method_attributes_typed(vm: &mut VM, method: ObjRef) -> PhResult<Va
 
 /// Reads declaration-owned finality from retained callable metadata.
 pub(crate) fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<bool> {
+    if let Some(arms) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.as_ref()) {
+        return Ok(!arms.is_empty() && arms.iter().all(|arm| arm.is_final));
+    }
     let handle = method_callable_signature_ref(vm, method)?;
     let loaded = vm
         .typing_registry
@@ -3123,6 +3137,13 @@ pub(crate) fn instantiate_route_arm_contract(
     arity: usize,
     context: &str,
 ) -> PhResult<(Box<[Option<crate::typing::RuntimeTypeRef>]>, Option<crate::typing::RuntimeTypeRef>)> {
+    if let Some(arms) = vm.heap.method(arm).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.clone()) {
+        if !generics.is_empty() {
+            return Err(RuntimeError::NotAllowed("structural proxy route has no reified generic binder".into()).into());
+        }
+        let (lanes, result) = vm.structural_proxy_site_contract(selector, &arms, arity)?;
+        return Ok((lanes.into_iter().map(Some).collect(), Some(result)));
+    }
     let environment_id = route_arm_environment(vm, candidates, arm, generics, context)?;
     let environment = vm
         .runtime_type_environments
@@ -4237,6 +4258,10 @@ fn candidate_binder(vm: &VM, methods: &[ObjRef]) -> Result<CandidateBinder, Runt
 /// result, which is never wider than the declared one.
 pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
     let method = inherited_alias_leaf(vm, method)?;
+    if let Some(arms) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.as_ref()) {
+        let [arm] = arms.as_ref() else { return None };
+        return crate::typing::environment::runtime_surface_callable_parts(arm.signature, &vm.runtime_typing_context, &vm.typing_registry).map(|(_, result)| result);
+    }
     if let Some(override_ret) = vm.typing_registry.method_semantics.result_override(method) {
         return Some(override_ret);
     }
@@ -4591,6 +4616,26 @@ pub(crate) fn checked_route_arm(
     arguments: &[Value],
     context: &str,
 ) -> PhResult<Option<InstantiatedArm>> {
+    let origin = vm.current_native_caller_authority().1;
+    checked_route_arm_as(vm, arm, environment_id, selector, arguments, context, origin)
+}
+
+pub(crate) fn checked_route_arm_as(
+    vm: &mut VM,
+    arm: ObjRef,
+    environment_id: crate::typing::RuntimeTypeEnvironmentId,
+    selector: &Selector,
+    arguments: &[Value],
+    context: &str,
+    origin: RuntimeAccessOrigin,
+) -> PhResult<Option<InstantiatedArm>> {
+    if let Some(arms) = vm.heap.method(arm).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.clone()) {
+        return Ok(vm.select_structural_proxy_arms(selector, &arms, arguments, origin)?.map(|selected| InstantiatedArm {
+            environment: environment_id,
+            argument_types: selected.selected_arguments.into_iter().map(Some).collect(),
+            result_type: Some(selected.selected_result),
+        }));
+    }
     vm.ensure_method_semantics(arm)?;
     let environment = vm
         .runtime_type_environments
