@@ -107,6 +107,14 @@ suite.case("the transformed surface keeps every selector of the source") || {
   }
 }
 
+suite.case("direct measuring defaults to the production clock") || {
+  let accounts = Accounts()
+  let measured = measuring<Accounts::Surface>(accounts)
+  let result = measured.deposit("a", amount: 3)
+  Test.expectEqual(result.value, 3, "default-clock measuring preserves result")
+  Test.expect(result.elapsed.nanoseconds >= 0, "default-clock measuring returns a non-negative duration")
+}
+
 suite.case("direct measuring pairs each result with its elapsed time") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(3))

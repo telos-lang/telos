@@ -22,7 +22,7 @@ uniformly.
 |---|---|---|
 | `catching<S>(target)` | `R` → `Result<R, Error>` | Immediate. Success becomes `Result::Ok`; raised errors become `Result::Error`. |
 | `quieting<S>(target)` | `R` → `Option<R>` | Immediate. Success becomes `Some`; raised errors become `None`. |
-| `measuring<S>(target, clock:)` | `R` → `(value: R, elapsed: Duration)` | Immediate. Errors still propagate; elapsed time covers target delivery. |
+| `measuring<S>(target)` / `measuring<S>(target, clock:)` | `R` → `(value: R, elapsed: Duration)` | Immediate. Defaults to `SystemClock.instance`; explicit clock supports deterministic measurement. Errors still propagate. |
 | `deferring<S>(target)` | `R` → `() -> R` | Deferred. Arguments are captured; each thunk invocation starts a fresh target delivery. |
 
 ```telos

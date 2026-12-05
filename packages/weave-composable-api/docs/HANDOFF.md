@@ -45,6 +45,7 @@ evidence and rerun probes before assigning ownership.
 - `CircuitBreaker.stats(for:)` and `RateLimiter.stats` are pure immutable observations; reading an unseen per-selector breaker never allocates circuit state.
 - `TokenBucket` stores whole tokens plus exact nanosecond fractional credit; refill is capacity-aware and avoids forming an unbounded elapsed×rate intermediate.
 - Direct result-transform calls expose only explicit source `S`; `T` is inferred from the target argument (`catching<S>(target)`, etc.).
+- `measuring<S>(target)` defaults to `SystemClock.instance`; `measuring<S>(target, clock:)` remains the deterministic overload.
 - Direct result transforms compose outside-in without the builder; `ResultSurface<S, F>` is the public spelling for the inner transformed source, while the generated target type remains inferred.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
 - `MethodIndex` collection queries return detached lists and use standard iterator/filter operations; pack traversal uses refutable `while let` rather than flag-driven loops.

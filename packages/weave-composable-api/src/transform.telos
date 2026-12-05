@@ -6,7 +6,7 @@
 
 from universe.callable.dispatch import Protocol, TransformedSurface, TransformSend
 from universe.proxy import Proxy
-from universe.time.clock import Clock
+from universe.time.clock import Clock, SystemClock
 from universe.type.type import Type
 from .intercept.transform import (
   Attempted,
@@ -89,6 +89,21 @@ export fn quieting<S, T>(_ target: T) -> ResultSurface<S, Maybe>
   transformResults<S, T, Maybe, Quieting>(
     target,
     via: Quieting(),
+  )
+}
+
+/// Wraps a target in a result-mapping proxy that records elapsed delivery time
+/// with the production system clock.
+export fn measuring<S, T>(
+  _ target: T,
+) -> ResultSurface<S, Measured>
+  where S |= Protocol,
+        T <: S,
+        ResultSurface<S, Measured> |= Protocol
+{
+  transformResults<S, T, Measured, Timed>(
+    target,
+    via: Timed(clock: SystemClock.instance),
   )
 }
 
