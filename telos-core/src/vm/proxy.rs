@@ -619,7 +619,7 @@ impl VM {
         // runtime surface metadata already contains the same required/routable
         // row used by lowering; recover that finite authority here rather than
         // widening to the target's method dictionary.
-        let runtime_scope = if mode == ProxySynthesisMode::Intercepting && only.is_none() {
+        let runtime_scope = if mode != ProxySynthesisMode::Attenuating && only.is_none() {
             surface
                 .and_then(|surface| {
                     crate::typing::inspect::structural_surface_proxy_scope(
@@ -687,15 +687,14 @@ impl VM {
                 }
             };
             let surface = match (only, nominal_surface, generated_target_class, surface) {
-                // Ordinary explicit-source Proxy must retain structural S as
+                // Ordinary and transforming Proxy must retain structural S as
                 // the source-surface identity even when selector evidence
                 // shapes the generated stubs. The checked creating send has
                 // already proved T <: S under the creator's viewer. Do not
                 // re-run that proof here under the Universe native frame's
                 // viewer; live interception performs its own boundary checks.
-                (Some(_), _, _, Some(surface)) if mode == ProxySynthesisMode::Intercepting => surface,
-                // Attenuation has no runtime S argument; transforming Proxy
-                // retains its established source-surface transport path.
+                (Some(_), _, _, Some(surface)) if mode != ProxySynthesisMode::Attenuating => surface,
+                // Attenuation has no runtime S argument.
                 (Some(_), _, _, _) | (None, _, _, None) => crate::typing::reify::runtime_type_of_value(self, target),
                 (None, None, Some(proxy_class), Some(_)) => self
                     .runtime_typing_context

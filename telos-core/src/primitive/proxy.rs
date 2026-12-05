@@ -59,7 +59,7 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
 /// against each selected source arm. Without that evidence creation fails
 /// closed; a non-identity argument map also fails closed, because this VM
 /// selects exposed arms only where `FA` leaves the source domains unchanged.
-#[telos_native_macros::primitive(Proxy, "rawTransform(_,_)", side = class, visibility = internal, types = "<T, X>(T, X) -> Unknown")]
+#[telos_native_macros::primitive(Proxy, "rawTransform(_,_)", side = class, visibility = internal, types = "<S, T, X>(T, X) -> Unknown")]
 pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [target, transformer] = args else {
         return Err(RuntimeError::Arity {
@@ -70,7 +70,11 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
         .into());
     };
     let authority = vm.proxy_creator_authority();
-    let surface = vm.current_native_generic_type(0);
+    let surface = vm.current_native_generic_type(0).ok_or_else(|| {
+        RuntimeError::Message(
+            "Proxy.rawTransform has no reified source surface S in its runtime generic environment".into(),
+        )
+    })?;
     let Some((creation, _, creator_env, creator_closure)) = vm.proxy_creation_site() else {
         return Err(RuntimeError::Message("Proxy.transforming has no compiler-certified creation evidence at this call site".into()).into());
     };
@@ -90,7 +94,7 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
         *target,
         Some((*transformer, handler)),
         Some((&creation, creator_env, law)),
-        surface,
+        Some(surface),
         only.as_deref(),
         authority,
     )

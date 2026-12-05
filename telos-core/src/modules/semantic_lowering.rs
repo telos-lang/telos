@@ -2316,13 +2316,12 @@ pub fn proxy_transform_argument(
 /// Whether `parameter` of `callable` is proxy-creation surface evidence
 /// that must not become a runtime call-environment binding.
 ///
-/// Attenuation's `P` remains static-only. Transforming Proxy's source `S`
-/// and argument map `FA` also remain creation-site evidence because
-/// `rawTransform` does not forward them. Ordinary `Proxy<S, T, I>`, however,
-/// must retain `S` in the runtime generic environment: `rawSynthesize`
-/// reifies generic slot 0 as the selected exposed surface. This includes
-/// symbolic `T::Surface`, which runtime type instantiation represents as
-/// `SurfaceOf(T)`.
+/// Attenuation's `P` remains static-only. A transforming Proxy's argument
+/// map `FA` also remains creation-site evidence, but its source protocol `S`
+/// is retained in the runtime generic environment exactly like ordinary
+/// `Proxy<S, T, I>`: `rawTransform` and `rawSynthesize` both reify generic
+/// slot 0 as their selected source surface. Ordinary default `T::Surface`
+/// can therefore remain symbolic until runtime instantiation.
 pub(crate) fn is_static_only_proxy_surface(
     store: &telos_semantic::types::store::TypeStore,
     callable: &telos_semantic::identity::CallableId,
@@ -2340,8 +2339,7 @@ pub(crate) fn is_static_only_proxy_surface(
     // Retaining Q is required to instantiate the promised Family<Q::Closed>
     // runtime identity and later enables symbolic generic restriction wrappers.
     telos_semantic::core_surface::proxy_transforming_callable(callable)
-        && (Some(index) == telos_semantic::core_surface::proxy_handler_surface_parameter(callable)
-            || Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable))
+        && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
 }
 
 pub(crate) fn family_restriction_requested_type(

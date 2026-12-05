@@ -57,18 +57,19 @@ export class Proxy {
           X |= TransformSend<S, FA, FR>,
           TransformedSurface<S, FA, FR> |= Protocol
   {
-    Proxy.rawTransform<T, X>(target, transformer)
+    Proxy.rawTransform<S, T, X>(target, transformer)
   }
 
-  /// Builds the generated transforming proxy type and instance. The static
-  /// evidence (the exact `TransformSend` witness and the maps) is read from
-  /// the send that called `transforming(of:via:)`; this member only performs
-  /// synthesis and fails closed without that evidence.
+  /// Builds the generated transforming proxy type and instance. The selected
+  /// source protocol `S` is forwarded as runtime generic evidence; the exact
+  /// `TransformSend` witness and the maps are read from the send that called
+  /// `transforming(of:via:)`. This member only performs synthesis and fails
+  /// closed without either source-surface or creation evidence.
   ///
   /// @param target — The value to wrap.
   /// @param transformer — The handler that receives every intercepted call.
   /// @returns The generated proxy.
-  internal native Self.rawTransform<T, X>(_ target: T, _ transformer: X) -> Dynamic
+  internal native Self.rawTransform<S, T, X>(_ target: T, _ transformer: X) -> Dynamic
 
   /// Canonical mapped-result law of a transforming proxy:
   /// `ExposedArm::Result == FR<ExposedArm::Source::Result>` (XFORM-UNIFORM).
