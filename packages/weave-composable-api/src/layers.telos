@@ -191,3 +191,12 @@ export fn substituting<A>(
     replacement: replacement,
   )
 }
+
+/// Identity composition: applying no behavioral layers returns `target`
+/// unchanged, with its exact nominal type and object identity.
+///
+/// Layered overloads are intentionally absent until ordinary `Proxy` supports
+/// caller-selected explicit source surface `S`.
+export fn weave<T>(_ target: T) -> T {
+  target
+}

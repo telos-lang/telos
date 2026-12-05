@@ -93,7 +93,17 @@ let service = Weave.of(target)
   .build
 ```
 
-The remaining blocker is the canonical target application form—eventually
+The canonical application name is already reserved for the only universally
+safe base case:
+
+```telos
+let unchanged = weave(target)
+```
+
+`weave(target)` is exact identity: it creates no proxy and preserves the
+target's nominal type and object identity.
+
+The remaining blocker is every **layered** overload—eventually
 `weave(target, retrying(...), circuitBreaking(...))`—because ordinary
 behavior-preserving proxy creation must first honor caller-selected source
 surface `S`. No `T::Surface` workaround is used here.
