@@ -55,6 +55,7 @@ evidence and rerun probes before assigning ownership.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, and `MemoPolicy` are valid-by-construction reusable configurations; `attach` creates fresh runtime state, and memo rules are copied at the boundary.
 - Policy construction favors semantic factories (`CircuitPolicy.whole`/`perSelector`, `RetryPolicy.attempts(..., matching:)`, `MemoPolicy.matching`) over raw configuration boilerplate.
+- `CallSelection` is the shared all-vs-pattern selector scope for reusable retry/memo policies and contract clauses; policies no longer encode `Option<SelectorPattern>` independently.
 - Memo invalidation removes matching bounded-LRU entries immediately; there is no selector epoch map or stale-entry retention.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.
 - `RetryExhaustedError` preserves `selector`, `attempts`, and the final downstream `cause`; its `message` remains a compatibility rendering.

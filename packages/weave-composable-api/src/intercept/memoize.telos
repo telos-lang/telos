@@ -8,11 +8,12 @@ from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from universe.traits import Eq, Hash
 from weave_composable_api.support import Lru, Packs
+from .selection import CallSelection
 
 /// Which calls to cache and for how long.
 data MemoRule(
-  /// Selectors the rule covers; `None` covers every cacheable selector.
-  pattern: Option<SelectorPattern>,
+  /// Selector scope of this rule.
+  selection: CallSelection,
 
   /// Entry lifetime; `None` keeps an entry until eviction or invalidation.
   ttl: Option<Duration>,
@@ -33,24 +34,24 @@ impl MemoRule {
 
   /// Covers every cacheable selector with no expiry.
   Self.all -> MemoRule {
-    MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::None)
+    MemoRule(selection: CallSelection.all, ttl: Option<Duration>::None)
   }
 
   /// Covers every cacheable selector with entries expiring after `ttl`.
   Self.all(ttl: Duration) -> MemoRule {
-    let rule = MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::Some(ttl))
+    let rule = MemoRule(selection: CallSelection.all, ttl: Option<Duration>::Some(ttl))
     rule.validate
     rule
   }
 
   /// Covers selectors matching `pattern` with no expiry.
   Self.matching(_ pattern: SelectorPattern) -> MemoRule {
-    MemoRule(pattern: Option<SelectorPattern>::Some(pattern), ttl: Option<Duration>::None)
+    MemoRule(selection: CallSelection.matching(pattern), ttl: Option<Duration>::None)
   }
 
   /// Covers selectors matching `pattern` with entries expiring after `ttl`.
   Self.matching(_ pattern: SelectorPattern, ttl: Duration) -> MemoRule {
-    let rule = MemoRule(pattern: Option<SelectorPattern>::Some(pattern), ttl: Option<Duration>::Some(ttl))
+    let rule = MemoRule(selection: CallSelection.matching(pattern), ttl: Option<Duration>::Some(ttl))
     rule.validate
     rule
   }
@@ -131,7 +132,7 @@ data MemoStats(
 ///
 /// Only memoize pure selectors. A rule that covers a mutator turns the second
 /// call of `deposit("a", amount: 1)` into a no-op; `Memoize.everything` is for
-/// pure targets such as `Pure`. Name selectors with `MemoRule.pattern` otherwise.
+/// pure targets such as `Pure`. Use `MemoRule.matching` for narrower scope.
 ///
 /// A hit returns the stored value only after a reified test proves it has the
 /// selected arm's result type, so a cache can never fabricate an
@@ -216,15 +217,8 @@ class Memoize {
       return Option<MemoRule>::None
     }
     for rule in _rules {
-      match rule.pattern {
-        Option::None => {
-          return Option<MemoRule>::Some(rule)
-        }
-        Option::Some(pattern) => {
-          if pattern.matches(selector) {
-            return Option<MemoRule>::Some(rule)
-          }
-        }
+      if rule.selection.covers(selector) {
+        return Option<MemoRule>::Some(rule)
       }
     }
     Option<MemoRule>::None

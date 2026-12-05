@@ -1,5 +1,6 @@
 //! Typed interceptors and transformers, and the fluent `Weave` stack builder.
 
+expose .selection
 expose .record
 expose .timing
 expose .histogram
@@ -14,6 +15,7 @@ expose .transform
 expose .gate
 expose .weaver
 
+from .selection import CallSelection
 from .record import Outcome, CallRecord, CallSink, Recorder
 from .timing import TimingRecord, TimingSink, Timing, LeanTiming
 from .histogram import LatencySnapshot, LatencyStats, Histogram
@@ -28,6 +30,7 @@ from .transform import Same, MapResults, Attempted, Measured, Deferred, Maybe, C
 from .gate import Revoker, Gate, RevocableGrant, Grant
 from .weaver import Weaver, Weave
 
+export CallSelection
 export Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming
 export LatencySnapshot, LatencyStats, Histogram

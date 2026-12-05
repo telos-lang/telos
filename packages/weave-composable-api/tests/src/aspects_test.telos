@@ -6,6 +6,7 @@ from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import (
   Budget,
+  CallSelection,
   BreakerScope,
   BreakerState,
   Circuit,
@@ -87,7 +88,7 @@ suite.case("memoization honors ttl and invalidation") || {
   let clock = ManualClock(0)
   let pure = Pure()
   let rules = List<MemoRule>()
-  rules.append(MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::Some(Duration.milliseconds(10))))
+  rules.append(MemoRule(selection: CallSelection.all, ttl: Option<Duration>::Some(Duration.milliseconds(10))))
   let memo = Memoize(rules: rules, capacity: 8, clock: clock)
   let svc = Weave.of(pure).with(memo).build
   svc.square(2)
@@ -143,7 +144,7 @@ suite.case("retry delivers again until success and records backoff") || {
     maxAttempts: 3,
     backoff: Backoff.exponential(Duration.milliseconds(10), Duration.milliseconds(30)),
     retryable: |error| { true },
-    pattern: Option<SelectorPattern>::None
+    selection: CallSelection.all
   )
   let retry = Retry(policy, sleeper: sleeper)
   let svc = Weave.of(flaky).with(retry).build
@@ -177,7 +178,7 @@ suite.case("retry exhaustion preserves its final downstream cause") || {
     maxAttempts: 5,
     backoff: Backoff.none,
     retryable: |error| { false },
-    pattern: Option<SelectorPattern>::None
+    selection: CallSelection.all
   )
   let single = Flaky(failures: 5)
   let once = Weave.of(single).with(Retry(stubborn, sleeper: sleeper)).build
@@ -223,7 +224,7 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
       maxAttempts: 0,
       backoff: Backoff.none,
       retryable: |error| { true },
-      pattern: Option<SelectorPattern>::None,
+      selection: CallSelection.all,
     )
   })
 
@@ -254,6 +255,17 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
   })
 }
 
+
+suite.case("call selection is shared policy scope semantics") || {
+  let double = Selector.parse("double(_)").unwrap
+  let add = Selector.parse("add(_,_)").unwrap
+  let all = CallSelection.all
+  let onlyDouble = CallSelection.matching(SelectorPattern.from(#double(_)))
+
+  Test.expect(all.covers(double) and all.covers(add), "all selection covers both selectors")
+  Test.expect(onlyDouble.covers(double), "matching selection admits its selector")
+  Test.expect(not onlyDouble.covers(add), "matching selection rejects unrelated selectors")
+}
 
 suite.case("policy factories express scope and selector matching directly") || {
   let double = Selector.parse("double(_)").unwrap

@@ -31,7 +31,7 @@ from .errors import QuotaExceededError, DownstreamFailureError, RetryExhaustedEr
 from .errors import AmbiguousDispatchError, ReplayMismatchError
 from .support import Attempt, Packs, Viewer, Lru
 from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
-from .intercept import Outcome, CallRecord, CallSink, Recorder
+from .intercept import CallSelection, Outcome, CallRecord, CallSink, Recorder
 from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 from .intercept import Tracer, Tracing
 from .intercept import MemoRule, MemoStats, MemoPolicy, Memoize
@@ -58,7 +58,7 @@ export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedE
 export AmbiguousDispatchError, ReplayMismatchError
 export Attempt, Packs, Viewer, Lru
 export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
-export Outcome, CallRecord, CallSink, Recorder
+export CallSelection, Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 export Tracer, Tracing
 export MemoRule, MemoStats, MemoPolicy, Memoize

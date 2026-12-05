@@ -6,6 +6,7 @@ from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api.errors import RetryExhaustedError, WeaveError
 from weave_composable_api.support import Attempt
+from .selection import CallSelection
 
 /// Retry delay schedules use the standard-library `universe.concurrency.Backoff`.
 ///
@@ -84,13 +85,13 @@ class RetryPolicy {
   _maxAttempts: Int
   _backoff: Backoff
   _retryable: (Error) -> Bool
-  _pattern: Option<SelectorPattern>
+  _selection: CallSelection
 
   init Self(
     maxAttempts: Int,
     backoff: Backoff,
     retryable: (Error) -> Bool,
-    pattern: Option<SelectorPattern>,
+    selection: CallSelection,
   ) {
     if maxAttempts < 1 {
       throw Error("RetryPolicy: maxAttempts must be at least 1, got \(maxAttempts)")
@@ -98,7 +99,7 @@ class RetryPolicy {
     _maxAttempts = maxAttempts
     _backoff = backoff
     _retryable = retryable
-    _pattern = pattern
+    _selection = selection
   }
 
   maxAttempts -> Int { _maxAttempts }
@@ -107,7 +108,7 @@ class RetryPolicy {
 
   retryable -> (Error) -> Bool { _retryable }
 
-  pattern -> Option<SelectorPattern> { _pattern }
+  selection -> CallSelection { _selection }
 }
 
 impl RetryPolicy {
@@ -117,7 +118,7 @@ impl RetryPolicy {
       maxAttempts: attempts,
       backoff: Backoff.none,
       retryable: |error| { not (error is WeaveError) },
-      pattern: Option<SelectorPattern>::None
+      selection: CallSelection.all
     )
   }
 
@@ -127,16 +128,13 @@ impl RetryPolicy {
       maxAttempts: attempts,
       backoff: Backoff.none,
       retryable: |error| { not (error is WeaveError) },
-      pattern: Option<SelectorPattern>::Some(pattern)
+      selection: CallSelection.matching(pattern)
     )
   }
 
   /// Whether the policy covers `selector`.
   covers(_ selector: Selector) -> Bool {
-    match pattern {
-      Option::None => true
-      Option::Some(p) => p.matches(selector)
-    }
+    selection.covers(selector)
   }
 
   /// Creates fresh retry runtime state using the production sleeper.

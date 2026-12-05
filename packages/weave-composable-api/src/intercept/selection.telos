@@ -1,0 +1,41 @@
+//! Semantic selection of calls covered by a reusable policy.
+
+from universe.selector import Selector, SelectorPattern
+
+/// Which selectors a reusable policy covers.
+///
+/// `CallSelection` deliberately hides the representation of "all" versus a
+/// selector pattern. Policies can therefore share one scope vocabulary without
+/// duplicating `Option<SelectorPattern>` conventions.
+class CallSelection {
+  _pattern: Option<SelectorPattern>
+
+  private init Self.create(_ pattern: Option<SelectorPattern>) {
+    _pattern = pattern
+  }
+
+  /// Covers every selector admitted by the policy's other semantic rules.
+  Self.all -> CallSelection {
+    CallSelection.create(Option<SelectorPattern>::None)
+  }
+
+  /// Covers selectors matching `pattern`.
+  Self.matching(_ pattern: SelectorPattern) -> CallSelection {
+    CallSelection.create(Option<SelectorPattern>::Some(pattern))
+  }
+
+  /// Whether this selection covers `selector`.
+  covers(_ selector: Selector) -> Bool {
+    match _pattern {
+      Option::None => true
+      Option::Some(pattern) => pattern.matches(selector)
+    }
+  }
+
+  /// Whether this selection is unrestricted.
+  isAll -> Bool {
+    _pattern.isNone
+  }
+}
+
+export CallSelection

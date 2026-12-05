@@ -4,6 +4,7 @@ from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api.errors import ContractViolation
+from .selection import CallSelection
 
 /// When a clause is checked.
 data Phase {
@@ -21,7 +22,7 @@ data Phase {
 /// means it applied and passed; `Some(false)` means it applied and failed.
 /// Non-applicability is therefore distinct from a successful check.
 data Clause(
-  pattern: SelectorPattern,
+  selection: CallSelection,
   phase: Phase,
   label: String,
   test: (Any) -> Option<Bool>,
@@ -55,7 +56,7 @@ class Contracts {
   {
     _clauses.append(
       Clause(
-        pattern: pattern,
+        selection: CallSelection.matching(pattern),
         phase: Phase::Pre,
         label: label,
         test: |arguments| {
@@ -78,7 +79,7 @@ class Contracts {
   ) -> Contracts {
     _clauses.append(
       Clause(
-        pattern: pattern,
+        selection: CallSelection.matching(pattern),
         phase: Phase::Post,
         label: label,
         test: |result| {
@@ -114,7 +115,7 @@ class Contracts {
   /// do not increment `checked`.
   verify(_ phase: Phase, _ selector: Selector, _ subject: Any) -> Unit {
     for clause in _clauses {
-      if clause.phase == phase and clause.pattern.matches(selector) {
+      if clause.phase == phase and clause.selection.covers(selector) {
         match clause.test.call(subject) {
           Option::None => {}
           Option::Some(passed) => {
