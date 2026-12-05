@@ -57,3 +57,5 @@ Optional topic-specific directories such as `collections/` are encouraged when t
 8. Re-run evidence scripts before implementation on an active branch.
 
 The first workspace using this scheme is `universe-collections/`.
+
+Active performance workspaces include [`optimization/`](optimization/README.md) for the broad optimization program and [`runtime-opt/`](runtime-opt/README.md) for the Ecom-driven guest-runtime execution decomposition.

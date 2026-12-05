@@ -1,0 +1,161 @@
+# Runtime optimization benchmark and verification matrix
+
+## Measurement rules
+
+Every timing claim must include:
+
+- branch/commit and relevant dirty-source fingerprint;
+- host executable hash;
+- Universe/artifact/dependency hashes;
+- release profile/features;
+- benchmark registration/Test ID;
+- warmup count and measured sample count;
+- median plus range (and distribution where available);
+- system-load note;
+- structural counters for the mechanism being changed.
+
+Do not compare debug to release as a speedup result. Do not mix compiler/semantic/artifact timing with guest benchmark time.
+
+## Ecom qualification lane
+
+| Workload | Primary signal | Secondary signal |
+|---|---|---|
+| `pricingEnterpriseBatch` | call + allocation cost at 10k | short-run GC pressure |
+| `pricingStressBatch` | steady-state call + allocation + GC | scaling from 10k |
+| `signedFiscalRoundingBatch` | numeric/operator + frame/interpreter cost | essentially allocation-light comparison |
+
+Required correctness output remains unchanged; benchmark bodies must not be rewritten to make the runtime look better.
+
+## Structural counters
+
+RTO-001 should make the following attributable at minimum:
+
+- executed bytecodes by opcode;
+- adjacent opcode pairs / candidate fusion pairs;
+- ordinary invoke count;
+- IC hit/miss/invalidation count;
+- selector decodes from hot execution;
+- invocation-layout constructions/clones;
+- dispatch-world captures;
+- generic bilateral/operator resolutions;
+- specialized immediate operator hits/fallbacks once RTO-003 exists;
+- frame pushes/pops and source/native activation counts;
+- bound Family/function activations;
+- checked-boundary preparations;
+- runtime type/conformance environment materializations;
+- field/component reads by representation path;
+- heap allocation count and logical bytes by object kind;
+- GC cycles, roots, edges traced, objects/bytes reclaimed and pause time;
+- safepoint calls, reactor ingress probes and execution-control slow entries.
+
+Counters should be compiled behind an instrumentation feature or recorder mode with measured overhead.
+
+## Microbenchmarks
+
+### Calls
+
+- bare monomorphic user method send;
+- getter and zero-argument method separately;
+- labeled method send;
+- rest fallback;
+- checked/proven call site;
+- selected trait/route call;
+- exact bound callable;
+- polymorphic site for miss/fallback coverage.
+
+### Arithmetic
+
+- integer add/sub/mul;
+- floor division/remainder;
+- comparisons;
+- overflow promotion to BigInt;
+- reflected operator candidate;
+- subclass override/unsupported fallback;
+- mixed Int/Float exact comparison.
+
+### Fields/components
+
+- ordinary instance field;
+- data component;
+- ADT payload;
+- generic data component with evidence;
+- foreign/transplanted method layout guard.
+
+### Interpreter
+
+- tight constant/local loop with no calls;
+- loop with one method call;
+- same closure on two fibers at different IPs;
+- exception/non-local return loop;
+- controlled-execution limit path;
+- reactor-active path.
+
+### Allocation/GC
+
+- many one-field immutable data values;
+- mostly-live object graph;
+- short-lived object churn;
+- large few-object payload;
+- forced GC with closures/fibers/world captures.
+
+## Ticket gates
+
+### RTO-002
+
+Structural: ordinary warm call performs zero selector decode and zero label/layout allocation.  
+Correctness: getter/method/setter/subscript/rest/labeled semantics unchanged.  
+Timing: call microbench and Ecom pricing must be measured; no minimum percentage is hard-coded before evidence.
+
+### RTO-003
+
+Structural: immediate-int hot sites record specialized hits and generic fallback only on guard failure/overflow.  
+Correctness: bilateral preference, Unsupported, override, exact integer limits and static/runtime parity.  
+Timing: fiscal is the primary real-workload gate.
+
+### RTO-004
+
+Structural: proven selected call avoids hierarchy lookup and ordinary IC probe when guard is valid.  
+Correctness: world invalidation, checked boundaries, interception, environment recipes, source-denied artifacts.  
+Timing: selected-call microbench plus Ecom where such sites occur.
+
+### RTO-005
+
+Structural: exact bound call avoids Family candidate enumeration/selector reconstruction after acquisition.  
+Correctness: old-world capture, access/viewer authority, generic environment, errors/reentry.  
+Timing: pricing is a primary gate.
+
+### RTO-006
+
+Structural: proven component read reaches descriptor/slot fast path.  
+Correctness: data/ADT/foreign-layout/reflection parity.
+
+### RTO-007
+
+Structural: frame/IP state is synchronized only at defined transitions rather than reloaded/stored generically each opcode.  
+Correctness: fibers, nested reentry, exceptions, non-local return, same-closure different-IP.
+
+### RTO-008
+
+Structural: expensive reactor/control service is not entered every opcode in the idle case; exact GC/legal safepoint semantics remain.  
+Correctness: latency/fairness/cancellation/resource limits.
+
+### RTO-009
+
+Structural: eligible values avoid general heap object allocation.  
+Correctness: nominal identity/reflection/equality/hash/generic evidence/serialization.
+
+### RTO-010
+
+Structural: warm IC guard does not call general `Value::class(vm)`.  
+Correctness: wrappers, ADT/data singleton/heap representation parity, class mutation invalidation.
+
+### RTO-011
+
+Structural: allocation/GC metrics reconcile with documented logical accounting; ordinary mutations do not require full-heap scans.  
+Timing: pricing stress and dedicated churn.
+
+## Statistical reporting
+
+Use paired same-machine before/after runs where possible. At least five successful measured iterations for normal runtime benchmarks. Report median and min/max; add p95/p99 for pause/event-latency work. If thermal or background load creates visible drift, rerun rather than averaging incompatible regimes.
+
+A structural win with neutral timing may still be accepted if it removes provable work and does not regress memory/latency, but it must be recorded as structural rather than measured throughput improvement.

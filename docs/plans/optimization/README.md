@@ -14,7 +14,8 @@ Baseline: 2026-12-02; worktree `const-data`, branch `feat/const-data`, HEAD `d7c
 | Subplan | Scope | State |
 |---|---|---|
 | [01 — Initial typing performance](01-initial-typing-performance/README.md) | Compiler queries, runtime typing, specialization, metadata installation and memory; heavy-package usability | PLANNED |
-| Future subplans | VM/representation, collection and iterator throughput, GC, advanced compiler optimizations | Deferred; define from measured evidence |
+| [Runtime execution optimization](../runtime-opt/README.md) | Ecom-driven guest execution: call-site structure, numeric specialization, direct/bound calls, interpreter loop, representation and GC attribution | PLANNED — preliminary Ecom evidence available |
+| Future subplans | Collection/iterator throughput and later advanced compiler/JIT work | Deferred; define from measured evidence |
 
 ## Workspace conventions
 
