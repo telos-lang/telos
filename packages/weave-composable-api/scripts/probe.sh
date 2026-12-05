@@ -83,7 +83,7 @@ prepare_copy() { # prepare_copy <keep-proxy 0|1>
 }
 
 cmd_probe() {
-  name="${1:?usage: probe.sh probe <name> [--run] [--keep-proxy]}"; shift
+  name="${1:?usage: probe.sh probe <name> [--run] [--strict] [--keep-proxy]}"; shift
   run=0; keep=1; strict=0
   for flag in "$@"; do
     case "$flag" in

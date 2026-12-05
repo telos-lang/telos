@@ -188,8 +188,11 @@ packages/weave-composable-api/scripts/verify.sh
 Do not commit a stale pre-explicit-S Universe artifact.
 
 The verification script orchestrates the focused Archon package gates, the explicit-source
-`proxy_creation --run` discriminator, the direct-transform runtime probe, and
-`scripts/probe.sh attribute-negative`. Run the benchmark separately when performance numbers, rather
+`proxy_creation --run --strict` discriminator, the direct-transform runtime
+probe in strict mode, and `scripts/probe.sh attribute-negative`. Runtime probe
+execution errors now fail the script, and `verify.sh` also requires each
+probe's explicit `##probe ... pass` marker; a zero exit that prints `FAIL` is
+not accepted as verification. Run the benchmark separately when performance numbers, rather
 than compile validity, are required:
 
 ```sh
