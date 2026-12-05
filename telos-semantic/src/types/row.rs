@@ -401,6 +401,15 @@ fn exact_lane_argument_types(
     };
     let fixed_pos = pack.elements.iter().take_while(|element| element.label.is_none()).count();
     let fixed_labels = &pack.elements[fixed_pos..];
+    // A physical single-lane capture cannot satisfy a contract that also
+    // requires or admits the opposite lane. Reject malformed declarations
+    // before inspecting this invocation's shape; an empty capture must not
+    // conceal an unauthorized open remainder.
+    if (mode == M::Positional && (!fixed_labels.is_empty() || pack.labeled_remainder != AnonymousTupleRemainder::None))
+        || (mode == M::Labeled && (fixed_pos != 0 || pack.positional_remainder != AnonymousTupleRemainder::None))
+    {
+        return Err(E::InvalidDeclaration);
+    }
     if pos < fixed_pos || labels.len() < fixed_labels.len() {
         return Err(E::IncompatibleCapture);
     }

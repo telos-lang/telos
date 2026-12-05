@@ -940,6 +940,74 @@ acceptance. No persisted schema or ABI bump. REP-07.6 source-owned
 executable interception stubs remain gated on authenticated source
 argument/result contracts and distinct source/target rest materialization.
 
+### REP-07.6-A continuation: reusable runtime rest-arm specialization
+
+The runtime typing layer now owns `specialize_runtime_rest_arm` in
+`telos-core/src/typing/rest_specialization.rs`. It imports the runtime
+signature using `RuntimeTypes`, invokes the shared semantic
+`specialize_declared_rest_arm` kernel, and reifies the exact fixed-only
+signature in an append-only overlay type transaction. It preserves the
+original arm's routability and finality and commits only successful
+specializations. The typed outcomes distinguish outside-domain,
+incompatible capture, invalid declaration, and unavailable evidence.
+`SurfaceDescriptor.resolve` is the first consumer; incompatible captures
+remain definite exclusions, while unavailable/invalid products fail closed.
+
+A latent semantic lane validation gap was also repaired in
+`telos-semantic/src/types/row.rs`: a single-lane whole-Pack operand with
+opposite-lane fixed elements or an open opposite remainder is malformed,
+even if an empty exact invocation would not exercise that lane. This
+prevents successful specialization from authenticating an impossible
+physical capture contract.
+
+Verification at this checkpoint:
+
+- Initial `env RUSTFLAGS='' cargo check -p telos-core` passed.
+- After the semantic lane repair, the fresh core library test build and
+  `typing::rest_specialization::tests` passed (3/3). Coverage includes
+  positional, labeled, split and complete capture, empty captures, raw
+  fixed-label order, finite Pack arity mismatch, Pack-valued elements,
+  stable arm flags/handles, malformed domains and opposite lanes, an
+  unresolved Self lane operand, and an unavailable runtime handle.
+- `git diff --check` passed on the isolated implementation paths.
+- Fresh serial descriptor projection suite passed (7/7), including
+  the previously inconsistent metadata census, after the producer
+  fingerprint triggered a Universe artifact refresh. The historical
+  parallel census failure remains undiagnosed.
+- Fresh serial reflection conformance integration suite passed (13/13),
+  including declared-rest multi-arm specialization and exact capture layout.
+- Fresh source-free `declared_rest_surface_reflection_from_artifact`
+  passed (1/1), with the current core test binary. No regenerated
+  Universe artifact is included in this commit.
+- Logs: `/tmp/telos-rep076a-unit2.log`,
+  `/tmp/telos-rep076a-descriptor.log`,
+  `/tmp/telos-rep076a-reflection.log`,
+  `/tmp/telos-rep076a-artifact.log`.
+
+Next: REP-07.6-B/C/D/E remains an executable publication and admission
+boundary, not a rest-syntax change. The existing
+`activate_rest_method_as_with_environment_at_site` and
+`activate_rest_world_binding_as_with_environment_at_site` already bypass
+ordinary rest materialization for `MethodKind::ProxyStub`. Reuse that
+raw-window activation path with source-owned domain identity and
+authenticated source declaration layout rather than deriving layout from
+T. The existing class rest index admits one declaration per base; fail
+closed on multiple incompatible source domains under one base until a
+richer publication product exists. Generated source rest arms must be
+published in the runtime behavioral hierarchy and reflection (the
+nominal rest projection currently skips generated proxy methods).
+Checked/site contract consumers in `route_reflection.rs` and
+`argument_templates` in `typing/arm_contract.rs` must use exact
+specializations of source-owned arms, not unspecialized rest formals.
+Creation must authenticate target coverage under the creator's viewer;
+source authority and target executable selection remain independent.
+Do not remove the current structural rest synthesis/admission gates
+until these products exist end to end.
+
+REP-07 is open. No symbolic Proxy, Family value-admission, transformation,
+stacking, linked-package, or package acceptance is claimed by this
+checkpoint. No persisted schema/ABI changes.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

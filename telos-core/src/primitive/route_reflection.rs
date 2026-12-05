@@ -1122,22 +1122,17 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
                 .ok_or_else(|| RuntimeError::Internal("missing rest origin".into()))?;
             let signature = crate::typing::descriptor_project::callable(vm, signature, 0)
                 .map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
-            let (specialized, delta) = {
-                let mut adapter = RuntimeTypes::new(&vm.runtime_typing_context, &vm.typing_registry);
-                let ty = adapter.ty(signature).ok_or_else(|| RuntimeError::NotAllowed("rest signature is not a proper callable".into()))?;
-                let domain = telos_common::selector::SurfaceRestDomain::declared(domain).map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
-                let arm = telos_semantic::types::row::SurfaceRouteArm { signature: ty, is_final: false, routable: true };
-                let specialized = match telos_semantic::types::row::specialize_declared_rest_arm(&mut adapter.store, &domain, arm, &selector) {
-                    Ok(arm) => arm,
-                    Err(telos_semantic::types::row::RestSpecializationError::IncompatibleCapture) => continue,
-                    Err(err) => return Err(RuntimeError::NotAllowed(format!("rest signature cannot be specialized: {err:?}"))),
-                };
-                let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
-                let handle = adapter.to_runtime_type_ref(&mut overlay, specialized.signature).ok_or_else(|| RuntimeError::NotAllowed("specialized rest signature cannot be reified".into()))?;
-                (handle, overlay.finish())
+            let domain = telos_common::selector::SurfaceRestDomain::declared(domain)
+                .map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
+            let arm = crate::typing::overlay::RuntimeSurfaceRouteArm { signature, is_final, routable };
+            let specialized = match crate::typing::rest_specialization::specialize_runtime_rest_arm(
+                &mut vm.runtime_typing_context, &vm.typing_registry, &domain, arm, &selector,
+            ) {
+                Ok(arm) => arm,
+                Err(crate::typing::rest_specialization::RuntimeRestSpecializationError::IncompatibleCapture) => continue,
+                Err(err) => return Err(RuntimeError::NotAllowed(format!("rest signature cannot be specialized: {err:?}"))),
             };
-            vm.runtime_typing_context.overlay.commit_type_delta(delta);
-            let sig = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, specialized)
+            let sig = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, specialized.signature)
                 .map_err(|err| RuntimeError::NotAllowed(format!("specialized rest signature cannot be reified: {err:?}")))?;
             vm.stack.push(sig);
             let declaration = vm.construct_registered_data_named(&route_owner, [("signature", sig), ("origin", origin)])?;

@@ -18,6 +18,7 @@ pub mod overlay;
 pub mod registry;
 pub mod reify;
 pub(crate) mod relation;
+pub(crate) mod rest_specialization;
 pub(crate) mod runtime_conformance;
 pub mod side_table;
 
