@@ -1452,8 +1452,88 @@ let shadow = IncompatibleShadow()
         vm.stack.push(selector_value);
         let resolution = crate::primitive::route_reflection::surface_descriptor_resolve(&mut vm, &descriptor, &[selector_value]).unwrap();
         assert!(resolution.is_some(), "generated class reflection resolves the symbolic source arm");
+        let arguments = [Value::int(1), Value::int(2)];
+        let selected = crate::primitive::route_reflection::checked_route_arm_as(
+            &mut vm, method, RuntimeTypeEnvironmentId::EMPTY, &exact, &arguments, "symbolic proxy fixture", origin,
+        ).unwrap().expect("checked generated stub admits complete source Int arm");
+        let equivalent = |vm: &VM, a, b| crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, a, b);
+        assert!(selected.argument_types.iter().all(|ty| ty.is_some_and(|ty| equivalent(&vm, ty, int))));
+        assert!(selected.result_type.is_some_and(|ty| equivalent(&vm, ty, int)));
+        assert!(crate::primitive::route_reflection::checked_route_arm_as(
+            &mut vm, method, RuntimeTypeEnvironmentId::EMPTY, &exact, &[Value::int(1), Value::bool(true)], "symbolic proxy fixture", origin,
+        ).unwrap().is_none(), "target's Any capture cannot widen source value admission");
+        let (site, result) = crate::primitive::route_reflection::instantiate_route_arm_contract(
+            &mut vm, &[method], method, &[], &exact, arguments.len(), "symbolic proxy fixture",
+        ).unwrap();
+        assert_eq!(site.len(), 2);
+        assert!(result.is_some_and(|ty| equivalent(&vm, ty, int)));
+        let excluded = Selector::try_decode_exact("collect(_,extra)").unwrap();
+        assert!(crate::primitive::route_reflection::checked_route_arm_as(
+            &mut vm, method, RuntimeTypeEnvironmentId::EMPTY, &excluded, &arguments, "symbolic proxy fixture", origin,
+        ).unwrap().is_none(), "target's complete capture cannot widen the source selector domain");
+
+        // A reflected rest handle must not bypass an exact shadow.
+        let shadow_symbol = vm.get_or_intern("collect(_)");
+        let shadow_class = vm.proxy_type(ProxyTypeKey { surface: shadow_surface, shape: Box::new([(domain_symbol, None), (shadow_symbol, None)]), ..key.clone() }, target_class).unwrap();
+        let shadow_stub = vm.dispatch_world.local_rest_method(shadow_class, base).unwrap().head();
+        let shadow_exact = Selector::try_decode_exact("collect(_)").unwrap();
+        assert!(crate::primitive::route_reflection::checked_route_arm_as(
+            &mut vm, shadow_stub, RuntimeTypeEnvironmentId::EMPTY, &shadow_exact, &[Value::int(1)], "symbolic proxy fixture", origin,
+        ).unwrap().is_none(), "acquiring the rest handle cannot bypass exact precedence");
+        let shadow_method = vm.dispatch_world.local_method(shadow_class, shadow_symbol).unwrap().head();
+        assert!(crate::primitive::route_reflection::checked_route_arm_as(
+            &mut vm, shadow_method, RuntimeTypeEnvironmentId::EMPTY, &shadow_exact, &[Value::int(1)], "symbolic proxy fixture", origin,
+        ).unwrap().is_some());
+
+        // Directly capture a source-owned Invocation against the wider
+        // complete-rest target. No synthetic handler or target metadata
+        // identity supplies the resulting argument authority.
         let send = vm.get_or_intern("collect(_,_)");
-        let error = vm.send_dynamic(proxy, send, &[Value::int(1), Value::int(2)]).expect_err("publication must not enable activation yet");
+        let request = InterceptionRequest {
+            target: broad, selector: send, arguments: arguments.to_vec(), type_arguments: None,
+            surface, source_site: None, caller_environment: RuntimeTypeEnvironmentId::EMPTY,
+            site_viewer_module: None, transform: None, access_class: None, access_origin: origin,
+        };
+        let invocation = vm.capture_intercepted_call(request.clone()).expect("capture source-owned symbolic invocation");
+        vm.stack.push(invocation);
+        let captured = vm.interception_call(invocation, false).unwrap();
+        assert_eq!(captured.selector, send);
+        assert_eq!(captured.arguments.as_ref(), &arguments);
+        assert!(captured.argument_types.iter().all(|ty| ty.is_some_and(|ty| equivalent(&vm, ty, int))));
+        assert!(equivalent(&vm, captured.result_type, int));
+        assert_eq!(vm.heap.method(captured.arm).signature.rest.as_ref().unwrap().mode(), crate::method::RestMode::Complete { param_index: 0 });
+        assert!(vm.capture_intercepted_call(InterceptionRequest { arguments: vec![Value::int(1), Value::bool(true)], ..request }).is_err(),
+            "capture cannot admit a tuple merely because T accepts it");
+
+        // Single-arm template consumers retain fixed observations separately
+        // from rest element contracts.
+        let template_signature = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+            parameters: Box::new([
+                RuntimeCallableParameter { label: None, ty: int, rest: false, rest_mode: None, rest_value: None },
+                RuntimeCallableParameter { label: None, ty: int, rest: true, rest_mode: Some(M::Positional), rest_value: Some(R::Element) },
+                RuntimeCallableParameter { label: Some("mode".into()), ty: string, rest: false, rest_mode: None, rest_value: None },
+            ]), return_type: int,
+        });
+        let template_domain = SurfaceRestDomain::declared(SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), true, false)).unwrap();
+        let template_symbol = vm.get_or_intern(&template_domain.encode());
+        let template_surface = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Surface(RuntimeSurfaceRow {
+            is_recursive: false, closed: false, entries: Box::new([]),
+            rest_entries: Box::new([RuntimeSurfaceRestEntry {
+                domain: template_domain, optional: false,
+                arms: Box::new([RuntimeSurfaceRouteArm { signature: template_signature, is_final: false, routable: true }]),
+            }]),
+        }));
+        let template_class = vm.proxy_type(ProxyTypeKey { surface: template_surface, shape: Box::new([(template_symbol, None)]), ..key.clone() }, target_class).unwrap();
+        let template_method = vm.dispatch_world.local_rest_method(template_class, base).unwrap().head();
+        let template_exact = Selector::try_decode_exact("collect(_,_,mode)").unwrap();
+        let templates = crate::typing::arm_contract::argument_templates(&mut vm, template_method, &template_exact, 3, true).unwrap().unwrap();
+        assert!(templates.fixed[0].is_some_and(|ty| equivalent(&vm, ty, int)));
+        assert!(templates.fixed[1].is_none(), "rest element must never be a fixed generic observation");
+        assert!(templates.fixed[2].is_some_and(|ty| equivalent(&vm, ty, string)));
+        let contract = templates.instantiate(&mut vm, &RuntimeTypeEnvironment::new(Vec::new())).unwrap();
+        assert!(contract.slots[1].is_some_and(|ty| equivalent(&vm, ty, int)));
+
+        let error = vm.send_dynamic(proxy, send, &arguments).expect_err("publication must not enable activation yet");
         assert!(format!("{error:?}").contains("symbolic proxy activation requires certified raw-argument admission"));
     }
 

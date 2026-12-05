@@ -595,9 +595,8 @@ impl VM {
     /// overload table. A required exact entry owns the selector even when
     /// the target has a broader domain or an additional overload.
     ///
-    /// The current callable type representation does not preserve all rest
-    /// lane roles. Do not turn that loss of information into permission to
-    /// use a target-owned rest contract.
+    /// A declared rest entry is specialized against the exact raw selector
+    /// before admitting values. Legacy patterns never supply lane authority.
     fn structural_proxy_route(
         &mut self,
         surface: RuntimeTypeRef,
@@ -623,8 +622,16 @@ impl VM {
         let text = self.resolve_symbol(selector);
         let exact = Selector::try_decode_exact(text)
             .map_err(|_| RuntimeError::Internal("structural proxy received a noncanonical selector".into()))?;
+        let specialized;
         let arms = match row.entries.iter().find(|entry| entry.selector.as_ref() == text) {
-            Some(entry) if !entry.optional => entry.arms.as_ref(),
+            Some(entry) if !entry.optional => {
+                if row.rest_entries.iter().any(|rest| rest.domain.contains(&exact))
+                    && (entry.arms.is_empty() || entry.arms.iter().any(|arm| !arm.routable))
+                {
+                    return Err(RuntimeError::NotAllowed("exact structural source shadow has incomplete arms".into()).into());
+                }
+                entry.arms.as_ref()
+            }
             Some(_) => return Err(RuntimeError::NotAllowed("optional structural source route grants no proxy authority".into()).into()),
             None => {
                 // Canonical selector patterns, not name-family equality,
@@ -636,15 +643,87 @@ impl VM {
                 if entry.optional || matching.next().is_some() {
                     return Err(RuntimeError::NotAllowed("structural proxy rest route has optional or ambiguous source coverage".into()).into());
                 }
-                if matches!(entry.domain, telos_common::selector::SurfaceRestDomain::Declared(_)) {
-                    return Err(RuntimeError::NotAllowed("declared structural rest route has no certified stub admission".into()).into());
-                }
-                entry.arms.as_ref()
+                let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
+                    return Err(RuntimeError::NotAllowed("legacy structural rest pattern grants no proxy authority".into()).into());
+                };
+                specialized = self.specialize_structural_rest_arms(domain, &entry.arms, &exact)?;
+                specialized.as_ref()
             }
         };
+        if arms.is_empty() {
+            return Err(RuntimeError::NotAllowed("structural proxy source route admits no exact selector contract".into()).into());
+        }
         self.select_structural_proxy_arms(&exact, arms, arguments, origin)?
             .map(Some)
             .ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route admits no argument tuple".into()).into())
+    }
+
+    /// Specialize every viable source arm. Only a definite capture-shape
+    /// exclusion can remove an arm; an invalid or unresolved contract blocks
+    /// the route rather than making another arm appear uniquely least.
+    fn specialize_structural_rest_arms(
+        &mut self,
+        domain: &telos_common::selector::SelectorDomain,
+        arms: &[crate::typing::overlay::RuntimeSurfaceRouteArm],
+        exact: &telos_common::selector::Selector,
+    ) -> PhResult<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>> {
+        use crate::typing::rest_specialization::{RuntimeRestSpecializationError as E, specialize_runtime_rest_arm};
+        if !domain.contains(exact) {
+            return Ok(Box::new([]));
+        }
+        if arms.is_empty() || arms.iter().any(|arm| !arm.routable) {
+            return Err(RuntimeError::NotAllowed("structural proxy rest entry has incomplete source arms".into()).into());
+        }
+        let domain = telos_common::selector::SurfaceRestDomain::declared(domain.clone())
+            .map_err(|_| RuntimeError::NotAllowed("structural proxy rest domain is invalid".into()))?;
+        let mut specialized = Vec::with_capacity(arms.len());
+        for &arm in arms {
+            match specialize_runtime_rest_arm(
+                &mut self.runtime_typing_context, &self.typing_registry, &domain, arm, exact,
+            ) {
+                Ok(arm) => specialized.push(arm),
+                Err(E::IncompatibleCapture) => {}
+                Err(error) => return Err(RuntimeError::NotAllowed(format!("structural proxy rest arm cannot be specialized: {error:?}")).into()),
+            }
+        }
+        Ok(specialized.into_boxed_slice())
+    }
+
+    /// The single exact-contract boundary for generated stub consumers.
+    /// None means a non-structural method; Some(empty) means a symbolic
+    /// declaration cannot be used for this exact selector. An exact source
+    /// shadow owns the selector even when accessed through a rest handle.
+    pub(crate) fn structural_proxy_stub_arms(
+        &mut self,
+        method: ObjRef,
+        exact: &telos_common::selector::Selector,
+    ) -> PhResult<Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>> {
+        let Some(spec) = self.heap.method(method).proxy_stub.clone() else { return Ok(None); };
+        let Some(arms) = spec.exposed_arms.as_ref() else {
+            if spec.exposed_rest_domain.is_some() {
+                return Err(RuntimeError::NotAllowed("symbolic proxy stub has no source arms".into()).into());
+            }
+            return Ok(None);
+        };
+        let Some(domain) = spec.exposed_rest_domain.as_ref() else { return Ok(Some(arms.clone())); };
+        let row = crate::typing::environment::runtime_surface_row(
+            spec.source_surface, &self.runtime_typing_context, &self.typing_registry,
+        ).ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy stub source row is unavailable".into()))?;
+        let text = exact.encode();
+        if !domain.contains(exact) || row.entries.iter().any(|entry| entry.selector.as_ref() == text) {
+            return Ok(Some(Box::new([])));
+        }
+        let mut matching = row.rest_entries.iter().filter(|entry| entry.domain.contains(exact));
+        let Some(entry) = matching.next() else {
+            return Err(RuntimeError::NotAllowed("symbolic proxy stub has no source declaration".into()).into());
+        };
+        if entry.optional || matching.next().is_some()
+            || entry.domain != telos_common::selector::SurfaceRestDomain::Declared(domain.clone())
+            || entry.arms.as_ref() != arms.as_ref()
+        {
+            return Err(RuntimeError::NotAllowed("symbolic proxy stub disagrees with source declaration".into()).into());
+        }
+        Ok(Some(self.specialize_structural_rest_arms(domain, arms, exact)?))
     }
 
     pub(crate) fn structural_proxy_contracts(
@@ -670,7 +749,9 @@ impl VM {
             let mut physical = vec![None; arity];
             for parameter in parameters.iter() {
                 let (label, ty, rest) = (&parameter.label, parameter.ty, parameter.rest);
-                if rest {
+                if rest || parameter.rest_value.is_some()
+                    || parameter.exact_rest_mode() != Some(telos_type_meta::declaration::RestModeRef::None)
+                {
                     return Err(RuntimeError::NotAllowed("structural proxy source rest contract has no exact runtime lane representation".into()).into());
                 }
                 let index = exact.slots.iter().enumerate().position(|(i, slot)| {
@@ -2266,6 +2347,100 @@ export let target = Target()
             "serialization order must not break a least-arm tie");
         assert!(vm.select_structural_proxy_arms(&selector, &[unknown_miss], &[Value::int(1), Value::bool(true)], origin).is_err(),
             "a potentially viable unknown arm cannot be silently ignored");
+    }
+
+    #[test]
+    fn declared_rest_source_admission_preserves_tuple_shape_and_exact_shadow() {
+        use crate::method::RuntimeAccessOrigin;
+        use crate::typing::membership::ReflectedMembership;
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode as Node, RuntimeSurfaceEntry, RuntimeSurfaceRestEntry, RuntimeSurfaceRouteArm, RuntimeSurfaceRow, RuntimeTupleElement};
+        use telos_common::selector::{Selector, SelectorDomain, SurfaceRestDomain};
+        use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
+
+        // The semantic adapter needs the canonical nominal declaration
+        // registry, not only the kernel's bootstrap class handles.
+        let program = crate::modules::compile::ProgramCompiler::compile_entry_selection(
+            crate::modules::compile::EntrySelection::Inline(std::sync::Arc::from("let ready = true")),
+        ).expect("compile source admission fixture");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("load canonical Universe metadata");
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let boolean = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.bool_class);
+        let any = vm.runtime_typing_context.overlay.type_ref(Node::Special("Any".into()));
+        let fixed = |ty| RuntimeCallableParameter { label: None, ty, rest: false, rest_mode: None, rest_value: None };
+        let rest = |ty, role| RuntimeCallableParameter { label: None, ty, rest: true, rest_mode: Some(M::Positional), rest_value: Some(role) };
+        let mut arm = |parameters: Vec<RuntimeCallableParameter>, result| RuntimeSurfaceRouteArm {
+            signature: vm.runtime_typing_context.overlay.type_ref(Node::Callable { parameters: parameters.into_boxed_slice(), return_type: result }),
+            is_final: false, routable: true,
+        };
+        let left = arm(vec![fixed(int), rest(boolean, R::Element)], int);
+        let right = arm(vec![fixed(boolean), rest(int, R::Element)], int);
+        let broad = arm(vec![fixed(any), rest(any, R::Element)], any);
+        let shadow = arm(vec![fixed(boolean), fixed(boolean)], boolean);
+        let domain = SelectorDomain::with_rest(Selector::try_decode_exact("pair(_)").unwrap(), true, false);
+        let declared = SurfaceRestDomain::declared(domain.clone()).unwrap();
+        let mut row = RuntimeSurfaceRow {
+            is_recursive: false, closed: false, entries: Box::new([]),
+            rest_entries: Box::new([RuntimeSurfaceRestEntry { domain: declared.clone(), optional: false, arms: Box::new([left, right]) }]),
+        };
+        let selector = vm.get_or_intern("pair(_,_)");
+        let raw = [Value::int(7), Value::bool(true)];
+        let origin = RuntimeAccessOrigin::none();
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        let selected = vm.structural_proxy_route(source, selector, &raw, origin).unwrap().unwrap();
+        let equivalent = |vm: &VM, a, b| crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, a, b);
+        assert!(equivalent(&vm, selected.selected_arguments[0], int));
+        assert!(equivalent(&vm, selected.selected_arguments[1], boolean));
+        assert!(vm.structural_proxy_route(source, selector, &[Value::int(1), Value::int(2)], origin).is_err(),
+            "independent rest-slot unions must not admit a tuple absent from every source arm");
+        let empty_capture = vm.get_or_intern("pair(_)");
+        assert!(vm.structural_proxy_route(source, empty_capture, &[Value::int(1)], origin).unwrap().is_some());
+        let excluded_label = vm.get_or_intern("pair(_,extra)");
+        assert!(vm.structural_proxy_route(source, excluded_label, &raw, origin).is_err());
+        row.rest_entries[0].arms = Box::new([broad, left]);
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        let selected = vm.structural_proxy_route(source, selector, &raw, origin).unwrap().unwrap();
+        assert!(equivalent(&vm, selected.selected_result, int), "the unique least source arm wins over a broader arm");
+        assert_eq!(vm.interception_membership_as(Value::bool(true), selected.site_result, origin), ReflectedMembership::Member,
+            "site remains the join, not the selected arm");
+        row.entries = Box::new([RuntimeSurfaceEntry { selector: "pair(_,_)".into(), optional: false, arms: Box::new([shadow]) }]);
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        assert!(vm.structural_proxy_route(source, selector, &raw, origin).is_err(), "exact shadow excludes a tuple admitted by rest");
+        let selected = vm.structural_proxy_route(source, selector, &[Value::bool(true), Value::bool(false)], origin).unwrap().unwrap();
+        assert!(equivalent(&vm, selected.selected_result, boolean));
+        row.entries[0].arms = Box::new([shadow, RuntimeSurfaceRouteArm { routable: false, ..shadow }]);
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        assert!(vm.structural_proxy_route(source, selector, &[Value::bool(true), Value::bool(false)], origin).is_err(),
+            "an incomplete exact shadow cannot authorize rest or partial-arm admission");
+        row.entries[0].optional = true;
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        assert!(vm.structural_proxy_route(source, selector, &raw, origin).is_err(), "optional exact shadow never falls through");
+
+        // A finite lane can exclude a shape without hiding a viable arm.
+        row.entries = Box::new([]);
+        let lane = vm.runtime_typing_context.overlay.type_ref(Node::Pack(Box::new([
+            RuntimeTupleElement { label: None, ty: int }, RuntimeTupleElement { label: None, ty: int },
+        ])));
+        let make_arm = |vm: &mut VM, ty, role| RuntimeSurfaceRouteArm {
+            signature: vm.runtime_typing_context.overlay.type_ref(Node::Callable {
+                parameters: Box::new([fixed(int), rest(ty, role)]), return_type: int,
+            }), is_final: false, routable: true,
+        };
+        let finite = make_arm(&mut vm, lane, R::Lane);
+        row.rest_entries[0].arms = Box::new([finite, left]);
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        assert!(vm.structural_proxy_route(source, selector, &raw, origin).unwrap().is_some());
+        row.rest_entries[0].arms = Box::new([finite]);
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        assert!(vm.structural_proxy_route(source, selector, &raw, origin).is_err());
+        let unavailable = vm.runtime_typing_context.overlay.type_ref(Node::SelfType(None));
+        let unknown = make_arm(&mut vm, unavailable, R::Lane);
+        row.rest_entries[0].arms = Box::new([left, unknown]);
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row.clone()));
+        assert!(vm.structural_proxy_route(source, selector, &raw, origin).is_err(), "unresolved arm must not disappear");
+        row.rest_entries[0].arms = Box::new([left, RuntimeSurfaceRouteArm { routable: false, ..right }]);
+        let source = vm.runtime_typing_context.overlay.type_ref(Node::Surface(row));
+        assert!(vm.structural_proxy_route(source, selector, &raw, origin).is_err(), "incomplete source arms fail closed");
     }
 
     #[test]

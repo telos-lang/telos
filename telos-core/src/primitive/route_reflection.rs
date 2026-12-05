@@ -3154,7 +3154,7 @@ pub(crate) fn instantiate_route_arm_contract(
     arity: usize,
     context: &str,
 ) -> PhResult<(Box<[Option<crate::typing::RuntimeTypeRef>]>, Option<crate::typing::RuntimeTypeRef>)> {
-    if let Some(arms) = vm.heap.method(arm).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.clone()) {
+    if let Some(arms) = vm.structural_proxy_stub_arms(arm, selector)? {
         if !generics.is_empty() {
             return Err(RuntimeError::NotAllowed("structural proxy route has no reified generic binder".into()).into());
         }
@@ -4636,7 +4636,10 @@ pub(crate) fn checked_route_arm_as(
     context: &str,
     origin: RuntimeAccessOrigin,
 ) -> PhResult<Option<InstantiatedArm>> {
-    if let Some(arms) = vm.heap.method(arm).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.clone()) {
+    if let Some(arms) = vm.structural_proxy_stub_arms(arm, selector)? {
+        if arms.is_empty() && vm.heap.method(arm).proxy_stub.as_ref().is_some_and(|spec| spec.exposed_rest_domain.is_some()) {
+            return Ok(None);
+        }
         return Ok(vm.select_structural_proxy_arms(selector, &arms, arguments, origin)?.map(|selected| InstantiatedArm {
             environment: environment_id,
             argument_types: selected.selected_arguments.into_iter().map(Some).collect(),

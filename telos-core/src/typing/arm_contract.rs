@@ -96,20 +96,41 @@ impl ArgumentTemplates {
 /// Map declaration roles against the exact incoming selector without
 /// substituting generic parameters. Admission, site projection and inference
 /// all consume this mapping.
-pub(crate) fn argument_templates(vm: &VM, method: ObjRef, selector: &Selector, arity: usize, strict: bool) -> Result<Option<ArgumentTemplates>, RuntimeError> {
+pub(crate) fn argument_templates(vm: &mut VM, method: ObjRef, selector: &Selector, arity: usize, strict: bool) -> Result<Option<ArgumentTemplates>, RuntimeError> {
     use telos_type_meta::declaration::{CallableParameterRoleRef as Role, PublishedTypeSlot, RestContractRef, RestModeRef};
     let assigned = matches!(selector.kind, SelectorKind::Setter | SelectorKind::SubscriptSet);
     if arity != selector.slots.len() + usize::from(assigned) {
         return Ok(None);
     }
     let method = vm.resolve_inherited_alias_leaf(method, "argument contract alias has no delegate")?;
-    if let Some(arms) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.as_ref()) {
-        let contracts = vm.structural_proxy_contracts(selector, arms, arity)
+    if let Some(arms) = vm.structural_proxy_stub_arms(method, selector)
+        .map_err(|error| RuntimeError::NotAllowed(format!("structural proxy argument contract is unavailable: {error:?}")))?
+    {
+        let domain = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_rest_domain.as_ref());
+        if arms.is_empty() && domain.is_some() {
+            return Ok(None);
+        }
+        let contracts = vm.structural_proxy_contracts(selector, &arms, arity)
             .map_err(|error| RuntimeError::NotAllowed(format!("structural proxy argument contract is unavailable: {error:?}")))?;
         let [(lanes, _)] = contracts.as_slice() else {
             return Err(RuntimeError::NotAllowed("structural overload requires whole-arm admission".into()));
         };
-        return Ok(Some(ArgumentTemplates { fixed: lanes.iter().copied().map(Some).collect(), rest_elements: Vec::new(), lanes: Vec::new() }));
+        let mut templates = ArgumentTemplates { fixed: lanes.iter().copied().map(Some).collect(), rest_elements: Vec::new(), lanes: Vec::new() };
+        if let Some(domain) = domain {
+            let fixed_positionals = domain.fixed().slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+            for (index, slot) in selector.slots.iter().enumerate() {
+                let captured = match slot {
+                    SelectorSlot::Positional => index >= fixed_positionals,
+                    SelectorSlot::Label(_) => !domain.fixed().slots.contains(slot),
+                };
+                if captured {
+                    if let Some(ty) = templates.fixed[index].take() {
+                        templates.rest_elements.push((index, ty));
+                    }
+                }
+            }
+        }
+        return Ok(Some(templates));
     }
     let record = vm.typing_registry.method_semantics.get(method).and_then(|callable| {
         let pool = callable.pool;

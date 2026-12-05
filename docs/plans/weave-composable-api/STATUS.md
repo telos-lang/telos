@@ -1160,6 +1160,61 @@ precedence, full tuple admission, unavailable evidence, independent target
 selection, and proceed/result boundaries before removing either gate.
 REP-07 remains open.
 
+### REP-07.6-D continuation: exact source-arm admission
+
+The interception source route now resolves exact shadows first and otherwise
+specializes all routable arms of a unique required declared rest domain
+against the exact incoming selector. Legacy patterns, incomplete exact
+shadows, optional or overlapping symbolic entries and invalid/unavailable
+specializations fail closed. A definite incompatible capture shape alone
+excludes an arm. Existing whole-tuple membership and unique-least selection
+consume the specialized physical argument types; the descriptive Site join
+never authorizes an otherwise excluded tuple.
+
+The shared `VM::structural_proxy_stub_arms` boundary authenticates
+generated source rest metadata against its retained row and refuses a rest
+handle at an exact-shadow selector. Checked arm selection, site-contract
+projection and argument templates consume its specialized arm set. Empty
+symbolic shape admission is distinct from a missing non-structural method.
+Single-arm templates retain fixed observations separately from specialized
+rest elements; multi-arm templates still require whole-arm admission and
+do not approximate correlated contracts by independent unions.
+
+The VM fixture captures a real Invocation over a broader complete-rest
+target using the positional source. Its original raw selector and arguments,
+source Int argument/result contracts and independent complete-rest target
+method are verified. A mixed Int/Bool tuple is denied even though T accepts
+Any. Tests additionally cover empty captures, finite-lane shape exclusion,
+unresolved and unroutable arms, optional/incomplete exact shadows, source
+specificity, excluded labels, source site contracts, rest handle shadow
+rejection, and fixed versus captured template observations.
+
+Verification on final fresh test binary:
+- `cargo check -p telos-core` passed on initial integration; final library
+  test build compiled.
+- `vm::interception::tests`: 10/10 passed.
+- `symbolic_proxy`: 2/2 passed, including actual Invocation capture.
+- `typing::proxy_surface::tests`: 3/3 passed.
+- `typing::rest_specialization::tests`: 3/3 passed.
+- `git diff --check` passed; no persisted schema/ABI change.
+- Initial fixture compilation needed an explicit RuntimeAccessOrigin import;
+  the kernel-only VM lacked canonical nominal metadata for specialization.
+  Corrected fixture loads Universe through ProgramCompiler/VM::new.
+- Logs: /tmp/telos-rep076d-check.log,
+  /tmp/telos-rep076d-capture.log, /tmp/telos-rep076d-interception.log.
+- Previous seven integration failures and nominal generated membership
+  failure are not resolved; broader suites were not rerun in this tranche.
+
+Public symbolic synthesis and generated stub activation remain gated.
+Next REP-07.6-E: wire certified domain keys into synthesis, preserve exact
+required shadow publication and creator-view coverage, reject unsupported
+transforms/stacking, authenticate the actual generated stub against the raw
+selector before delivering. Exercise guest-language creation, direct and
+Dynamic sends, empty and nonempty rest, fixed trailing labels, independent
+target packing, checked/proven site keys, then Proceed replacement and
+result checks (REP-07.6-F). Do not relax generic binder authorization or
+the public gate for unsupported source shapes. REP-07 remains open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:
