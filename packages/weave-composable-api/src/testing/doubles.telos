@@ -36,7 +36,7 @@ class CallLog {
   }
 
   /// Appends one observation.
-  append(_ call: Observed) -> Unit {
+  internal append(_ call: Observed) -> Unit {
     _calls.append(call)
   }
 

@@ -44,6 +44,7 @@ evidence and rerun probes before assigning ownership.
 - `Registry.stats` is the immutable observation surface for handler/cache counts; `Registry.choices` remains compatibility-only.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
 - `MethodIndex` collection queries return detached lists and use standard iterator/filter operations; pack traversal uses refutable `while let` rather than flag-driven loops.
+- Recorder mutation hooks (`Tracer.enter/leave/append`, `CallLog.append`, `Tape.append`) are internal; public APIs expose observation/control semantics rather than backing-state mutation.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, and `MemoPolicy` are valid-by-construction reusable configurations; `attach` creates fresh runtime state, and memo rules are copied at the boundary.
 - Memo invalidation removes matching bounded-LRU entries immediately; there is no selector epoch map or stale-entry retention.

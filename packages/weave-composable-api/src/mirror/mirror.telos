@@ -69,31 +69,21 @@ class Mirror {
 
   /// Every exact entry, in canonical selector order.
   entries -> List<SurfaceEntry> {
-    let out = List<SurfaceEntry>()
-    for entry in Packs.typed<SurfaceEntry>(self.surface.entries) {
-      out.append(entry)
-    }
-    out
+    Packs.typed<SurfaceEntry>(self.surface.entries)
   }
 
   /// Every exact selector, in canonical order.
   selectors -> List<Selector> {
-    let out = List<Selector>()
-    for entry in self.entries {
-      out.append(entry.selector)
-    }
-    out
+    self.entries.iter
+      .map<Selector>(|entry| { entry.selector })
+      .toList
   }
 
   /// Exact entries whose selector has `kind`.
   entries(ofKind kind: SelectorKind) -> List<SurfaceEntry> {
-    let out = List<SurfaceEntry>()
-    for entry in self.entries {
-      if entry.selector.kind == kind {
-        out.append(entry)
-      }
-    }
-    out
+    self.entries.iter
+      .filter(|entry| { entry.selector.kind == kind })
+      .toList
   }
 
   /// Getter entries.
@@ -122,16 +112,12 @@ class Mirror {
 
   /// One signature text per route of `selector`; empty when the selector is not exact.
   routeTexts(_ selector: Selector) -> List<String> {
-    let out = List<String>()
-
     match self.entry(selector) {
-      Option::Some(entry) => {
-        for route in Packs.typed<RouteDescriptor>(entry.routes) { out.append(TypeText.signature(route.signature)) }
-      }
-      Option::None => {}
+      Option::Some(entry) => Packs.typed<RouteDescriptor>(entry.routes).iter
+        .map<String>(|route| { TypeText.signature(route.signature) })
+        .toList
+      Option::None => List<String>()
     }
-
-    out
   }
 
   /// True when this type is a subtype of `other`, seen from this mirror's viewer.
@@ -157,22 +143,11 @@ class Mirror {
   Self.lineage(of value: Any) -> List<Behavior> {
     let chain = List<Behavior>()
     let mut current: Behavior = value.class
-    let mut done = false
-    let mut i = 0
-
-    while not done {
+    chain.append(current)
+    while let Option::Some(parent) = current.superclass {
+      current = parent
       chain.append(current)
-      i += 1
-      match current.superclass {
-        Option::Some(parent) => {
-          current = parent
-        }
-        Option::None => {
-          done = true
-        }
-      }
     }
-
     chain
   }
 }

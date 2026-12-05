@@ -37,7 +37,7 @@ class Tape {
   }
 
   /// Appends one take.
-  append(_ take: Take) -> Unit {
+  internal append(_ take: Take) -> Unit {
     _takes.append(take)
   }
 
@@ -129,14 +129,9 @@ class Replay {
   /// Use it to compare a rewrite with the implementation it replaces: record
   /// the old one behind `Recording`, then replay the tape on the new one.
   Self.against(_ tape: Tape, _ candidate: Any) -> List<Divergence> {
-    let found = List<Divergence>()
-    for take in tape.takes {
-      match Self.compare(take, candidate) {
-        Option::Some(divergence) => { found.append(divergence) }
-        Option::None => {}
-      }
-    }
-    found
+    tape.takes.iter
+      .filterMap<Divergence>(|take| { Self.compare(take, candidate) })
+      .toList
   }
 
   /// Replays one take; `None` when the candidate agrees with the recording.

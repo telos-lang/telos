@@ -32,7 +32,7 @@ class Tracer {
   ///
   /// A placeholder is reserved immediately so completed nested calls can fill
   /// their own slots without forcing a later sort.
-  enter -> (sequence: Int, depth: Int) {
+  internal enter -> (sequence: Int, depth: Int) {
     let entry = (sequence: _sequence, depth: _depth)
     _records.append(Option<CallRecord>::None)
     _sequence = _sequence + 1
@@ -41,7 +41,7 @@ class Tracer {
   }
 
   /// Marks the end of the innermost open call.
-  leave -> Unit {
+  internal leave -> Unit {
     _depth = _depth - 1
   }
 
@@ -49,7 +49,7 @@ class Tracer {
   ///
   /// Normal tracing reserves the slot in `enter`. The growth path also keeps
   /// direct `CallSink.record` use total for a non-negative sequence.
-  append(_ record: CallRecord) -> Unit {
+  internal append(_ record: CallRecord) -> Unit {
     while _records.size <= record.sequence {
       _records.append(Option<CallRecord>::None)
     }
