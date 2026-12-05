@@ -3323,8 +3323,10 @@ impl ProgramCompiler {
                         let callee = call_environment_target(analysis, expression.range, specialization);
                         let mut type_bindings = Vec::new();
                         for &(parameter, argument) in specialization.bindings.iter() {
-                            // A proxy-creation surface is creation evidence on
-                            // the send site, never a runtime generic argument.
+                            // Some proxy-creation parameters are creation-site-only
+                            // evidence (attenuation P; transforming S/FA). Ordinary
+                            // Proxy's selected S is deliberately retained as a
+                            // runtime generic because rawSynthesize reifies it.
                             if super::semantic_lowering::is_static_only_proxy_surface(&analyzed.semantic.store, &specialization.callable, parameter, &argument)
                             {
                                 continue;

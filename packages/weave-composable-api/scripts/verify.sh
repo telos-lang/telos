@@ -14,6 +14,12 @@ MANIFEST="$PACKAGE/Archon.toml"
 "$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test runtime
 "$ARCHON_BIN" test --toolchain "$REPO" --manifest-path "$MANIFEST" --test transformations
 
+# These probes exercise the two generic-surface paths that ordinary package
+# tests can otherwise miss: explicit-S Proxy creation through executable
+# lowering, and direct transforming-proxy composition with inferred target T.
+ARCHON="$ARCHON_BIN" ARCHON_TOOLCHAIN="$REPO" "$PACKAGE/scripts/probe.sh" probe proxy_creation --run
+ARCHON="$ARCHON_BIN" ARCHON_TOOLCHAIN="$REPO" "$PACKAGE/scripts/probe.sh" probe direct_transforms --run
+
 "$ARCHON_BIN" run --toolchain "$REPO" --manifest-path "$MANIFEST" --example cache_attributes
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST" --example service_stack
 
