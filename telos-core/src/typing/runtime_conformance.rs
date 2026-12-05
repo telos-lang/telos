@@ -1293,7 +1293,14 @@ fn resolve_runtime_conformance_environment_impl(
                         }
                         TypeTerm::SelfType(_) | TypeTerm::Infer(_) => true,
                     };
-                    if term_is_polymorphic(spec_lower) || term_is_polymorphic(spec_upper) {
+                    if !allow_legacy_forwarding && (term_is_polymorphic(spec_lower) || term_is_polymorphic(spec_upper)) {
+                        // This lane is entered only by
+                        // complete_runtime_conformance_environment after a
+                        // compiler-projected call specialization has already
+                        // discharged the symbolic relation. Runtime can
+                        // re-check grounded obligations, but it must not turn
+                        // an unresolved polymorphic relation into success on
+                        // the legacy/dynamic resolver path.
                         continue;
                     }
                     return Err(RuntimeError::Message(format!(
@@ -1317,7 +1324,10 @@ fn resolve_runtime_conformance_environment_impl(
                         }
                         TypeTerm::SelfType(_) | TypeTerm::Infer(_) => true,
                     };
-                    if term_is_polymorphic(spec_left) || term_is_polymorphic(spec_right) {
+                    if !allow_legacy_forwarding && (term_is_polymorphic(spec_left) || term_is_polymorphic(spec_right)) {
+                        // As above, preserve only compiler-certified residual
+                        // symbolic equivalence. Dynamic/legacy activation must
+                        // prove the relation at runtime or fail closed.
                         continue;
                     }
                     return Err(RuntimeError::Message(format!(
