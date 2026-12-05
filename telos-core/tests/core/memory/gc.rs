@@ -35,10 +35,10 @@ fn settled_vm() -> (VM, usize) {
 /// program would defeat the point.
 fn alloc_instance(vm: &mut VM, slots: Vec<Value>) -> telos_core::heap::ObjRef {
     let class = vm.universe.classes.object_class;
-    vm.heap.alloc(Object::Instance(InstanceObject {
-        class,
-        slots: slots.into_boxed_slice(),
-    }))
+    let field_count = u16::try_from(slots.len()).expect("GC fixture slot count fits InstanceObject layout");
+    let mut instance = InstanceObject::new(class, field_count);
+    instance.slots = slots.into_boxed_slice();
+    vm.heap.alloc(Object::Instance(instance))
 }
 
 /// **Reclaims garbage (M6).** An object no root reaches is swept, and its handle
