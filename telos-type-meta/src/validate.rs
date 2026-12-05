@@ -1592,6 +1592,13 @@ pub fn validate_metadata_bundle_with_budget(
             }
             TypeNode::Callable(call) => {
                 for p in call.parameters.iter() {
+                    if (bundle.header.schema_version < 23 && p.rest_mode.is_some())
+                        || (bundle.header.schema_version >= 23 && p.exact_rest_mode().is_none())
+                    {
+                        return Err(MetadataValidationError::Malformed(
+                            "canonical callable rest mode does not match its schema or rest flag".into(),
+                        ));
+                    }
                     if p.ty.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation {
                             index: i as u32,

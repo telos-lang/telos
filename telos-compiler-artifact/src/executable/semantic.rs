@@ -54,6 +54,7 @@ tagged!(PortableTypeRecipeV1 {
     16 => TypePack { elements: Vec<PortableTypeRecipeId> },
     17 => LabeledTypePack { labels: Vec<String>, elements: Vec<PortableTypeRecipeId> },
     18 => CompleteTypePack { positionals: PortableTypeRecipeId, labeled: PortableTypeRecipeId },
+    19 => CallableExact { parameters: Vec<PortableExactCallableTypeParameterV1>, return_type: PortableTypeRecipeId },
 });
 
 tagged!(PortableKindRecipeV1 {
@@ -73,6 +74,11 @@ record!(PortableCallableTypeParameterV1 {
     label: Option<String>,
     ty: PortableTypeRecipeId,
     rest: bool,
+});
+record!(PortableExactCallableTypeParameterV1 {
+    label: Option<String>,
+    ty: PortableTypeRecipeId,
+    rest_mode: PortableRestModeV1,
 });
 tagged!(PortableFieldKeyV1 {
     0 => Symbol { text: String },

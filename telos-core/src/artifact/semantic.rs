@@ -944,6 +944,22 @@ fn portable_type_recipe_key(
                 &portable_type_recipe_key(recipes, kind_recipes, *return_type, memo, active, kind_memo, active_kinds, depth + 1)?,
             );
         }
+        PortableTypeRecipeV1::CallableExact { parameters, return_type } => {
+            key.push(19);
+            key.extend_from_slice(&(parameters.len() as u64).to_be_bytes());
+            for parameter in parameters {
+                append_recipe_key_debug(&mut key, &parameter.label);
+                append_recipe_key_debug(&mut key, &parameter.rest_mode);
+                append_recipe_key_part(
+                    &mut key,
+                    &portable_type_recipe_key(recipes, kind_recipes, parameter.ty, memo, active, kind_memo, active_kinds, depth + 1)?,
+                );
+            }
+            append_recipe_key_part(
+                &mut key,
+                &portable_type_recipe_key(recipes, kind_recipes, *return_type, memo, active, kind_memo, active_kinds, depth + 1)?,
+            );
+        }
         PortableTypeRecipeV1::TypeLambda { parameters, body } => {
             key.push(12);
             key.extend_from_slice(&(parameters.len() as u64).to_be_bytes());
@@ -1104,6 +1120,12 @@ fn rewrite_type_recipe_refs(
             }
         }
         PortableTypeRecipeV1::Callable { parameters, return_type } => {
+            for parameter in parameters {
+                remap_type_recipe_id(&mut parameter.ty, remap)?;
+            }
+            remap_type_recipe_id(return_type, remap)?;
+        }
+        PortableTypeRecipeV1::CallableExact { parameters, return_type } => {
             for parameter in parameters {
                 remap_type_recipe_id(&mut parameter.ty, remap)?;
             }
@@ -2009,6 +2031,27 @@ impl SemanticPoolProjector<'_> {
                             })
                             .collect::<ProjectionResult<Vec<_>>>()?,
                     },
+                    telos_type_meta::type_node::TypeNode::Callable(callable) if preserve_parameter_identity && callable.parameters.iter().any(|parameter| parameter.rest) => PortableTypeRecipeV1::CallableExact {
+                        parameters: callable
+                            .parameters
+                            .iter()
+                            .map(|parameter| {
+                                Ok(PortableExactCallableTypeParameterV1 {
+                                    label: parameter.label.as_ref().map(ToString::to_string),
+                                    ty: self.type_recipe(RuntimeTypeRef::Base { pool, node: parameter.ty }, depth + 1, true)?,
+                                    rest_mode: portable_exact_callable_rest_mode(parameter.exact_rest_mode())?,
+                                })
+                            })
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                        return_type: self.type_recipe(
+                            RuntimeTypeRef::Base {
+                                pool,
+                                node: callable.return_type,
+                            },
+                            depth + 1,
+                            true,
+                        )?,
+                    },
                     telos_type_meta::type_node::TypeNode::Callable(callable) if preserve_parameter_identity => PortableTypeRecipeV1::Callable {
                         parameters: callable
                             .parameters
@@ -2196,6 +2239,19 @@ impl SemanticPoolProjector<'_> {
                                 })
                             })
                             .collect::<ProjectionResult<Vec<_>>>()?,
+                    },
+                    crate::typing::overlay::RuntimeOverlayTypeNode::Callable { parameters, return_type } if parameters.iter().any(|parameter| parameter.rest) => PortableTypeRecipeV1::CallableExact {
+                        parameters: parameters
+                            .iter()
+                            .map(|parameter| {
+                                Ok(PortableExactCallableTypeParameterV1 {
+                                    label: parameter.label.as_ref().map(ToString::to_string),
+                                    ty: self.type_recipe(parameter.ty, depth + 1, preserve_parameter_identity)?,
+                                    rest_mode: portable_exact_callable_rest_mode(parameter.exact_rest_mode())?,
+                                })
+                            })
+                            .collect::<ProjectionResult<Vec<_>>>()?,
+                        return_type: self.type_recipe(return_type, depth + 1, preserve_parameter_identity)?,
                     },
                     crate::typing::overlay::RuntimeOverlayTypeNode::Callable { parameters, return_type } => PortableTypeRecipeV1::Callable {
                         parameters: parameters
@@ -2460,6 +2516,17 @@ pub(crate) fn portable_operation(operation: &telos_semantic::types::family::Fami
                 SelectorSlot::Label(label) => PortableSelectorSlotV1::Label { label: label.clone() },
             })
             .collect(),
+    }
+}
+
+fn portable_exact_callable_rest_mode(mode: Option<telos_type_meta::declaration::RestModeRef>) -> ProjectionResult<PortableRestModeV1> {
+    use telos_type_meta::declaration::RestModeRef as R;
+    match mode {
+        Some(R::None) => Ok(PortableRestModeV1::None),
+        Some(R::Positional) => Ok(PortableRestModeV1::Positional),
+        Some(R::Labeled) => Ok(PortableRestModeV1::Labeled),
+        Some(R::Complete) => Ok(PortableRestModeV1::Complete),
+        _ => fail("type_recipes", "callable parameter has no exact rest lane authority"),
     }
 }
 

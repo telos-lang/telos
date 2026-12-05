@@ -244,6 +244,13 @@ impl ExecutableImageV1 {
         })
     }
 
+    /// Exact callable recipe roles need schema 34; the instruction ABI is unchanged.
+    pub fn requires_executable_schema_v34(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| pool.type_recipes.iter().any(|recipe| {
+            matches!(recipe, PortableTypeRecipeV1::CallableExact { .. })
+        }))
+    }
+
     /// Reports whether a proxy creation transports a certified handler coordinate.
     pub fn requires_executable_schema_v33(&self) -> bool {
         self.semantic_pools.iter().any(|pool| pool.proxy_creation_specs.iter().any(|spec| {
@@ -572,7 +579,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17
             }
-            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 | super::EXECUTABLE_SCHEMA_V32 | super::EXECUTABLE_SCHEMA_V33 => {
+            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 | super::EXECUTABLE_SCHEMA_V32 | super::EXECUTABLE_SCHEMA_V33 | super::EXECUTABLE_SCHEMA_V34 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18
             }
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
@@ -628,6 +635,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V34 && self.requires_executable_schema_v34() {
+            return Err(invalid("exact callable rest modes require executable schema 34"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V33 && self.requires_executable_schema_v33() {
             return Err(invalid("proxy handler evidence coordinates require executable schema 33"));
@@ -1437,6 +1447,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V31
             | super::EXECUTABLE_SCHEMA_V32
             | super::EXECUTABLE_SCHEMA_V33
+            | super::EXECUTABLE_SCHEMA_V34
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1925,6 +1936,7 @@ impl PortableSemanticPoolV1 {
                 PortableTypeRecipeV1::TupleLabeled { elements } => add(elements.len())?,
                 PortableTypeRecipeV1::RecordKeys { fields } => add(fields.len())?,
                 PortableTypeRecipeV1::Callable { parameters, .. } => add(parameters.len())?,
+                PortableTypeRecipeV1::CallableExact { parameters, .. } => add(parameters.len())?,
                 PortableTypeRecipeV1::TypeLambda { parameters, .. } => add(parameters.len())?,
                 PortableTypeRecipeV1::TypePack { elements } => add(elements.len())?,
                 PortableTypeRecipeV1::LabeledTypePack { labels, elements } => {
@@ -2075,6 +2087,12 @@ impl PortableSemanticPoolV1 {
                     }
                 }
                 PortableTypeRecipeV1::Callable { parameters, return_type } => {
+                    check_type_ref(return_type, type_len)?;
+                    for parameter in parameters {
+                        check_type_ref(&parameter.ty, type_len)?;
+                    }
+                }
+                PortableTypeRecipeV1::CallableExact { parameters, return_type } => {
                     check_type_ref(return_type, type_len)?;
                     for parameter in parameters {
                         check_type_ref(&parameter.ty, type_len)?;

@@ -475,6 +475,7 @@ impl Comparison<'_> {
                                 label: parameter.label.clone(),
                                 ty: child(parameter.ty),
                                 rest: parameter.rest,
+                                rest_mode: parameter.rest_mode,
                             })
                             .collect(),
                         return_type: child(*return_type),
@@ -1249,6 +1250,7 @@ mod tests {
                     label: Some("value".into()),
                     ty: TypeNodeId(0),
                     rest,
+                    rest_mode: rest.then_some(telos_type_meta::declaration::RestModeRef::Positional),
                 }]),
                 return_type: TypeNodeId(result),
             })
@@ -1278,6 +1280,7 @@ mod tests {
                 label: Some("value".into()),
                 ty: base(pool, 0),
                 rest: false,
+                rest_mode: None,
             }]),
             return_type: base(pool, 0),
         });
@@ -1287,6 +1290,33 @@ mod tests {
         assert!(equivalent(&context, &registry, function, base(pool, 5)));
         assert!(!equivalent(&context, &registry, function, base(pool, 6)));
         assert!(!equivalent(&context, &registry, function, base(pool, 7)));
+    }
+
+    #[test]
+    fn exact_callable_rest_lane_identity_is_not_boolean_identity() {
+        use telos_type_meta::declaration::RestModeRef as R;
+        let mut registry = RuntimeTypingRegistry::new();
+        let modes = [R::Positional, R::Labeled, R::Complete];
+        let mut nodes = vec![nominal("scalar", "Int")];
+        nodes.extend(modes.map(|mode| TypeNode::Callable(CallableTypeRef {
+            parameters: Box::new([CallableParamRef {
+                label: None, ty: TypeNodeId(0), rest: true, rest_mode: Some(mode),
+            }]),
+            return_type: TypeNodeId(0),
+        })));
+        let pool = pool(&mut registry, nodes);
+        let mut context = TypingContextData::new(Box::new([]));
+        for (i, mode) in modes.into_iter().enumerate() {
+            let overlay = context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: Box::new([crate::typing::overlay::RuntimeCallableParameter {
+                    label: None, ty: base(pool, 0), rest: true, rest_mode: Some(mode),
+                }]),
+                return_type: base(pool, 0),
+            });
+            for j in 0..3 {
+                assert_eq!(equivalent(&context, &registry, overlay, base(pool, (j + 1) as u32)), i == j);
+            }
+        }
     }
 
     #[test]

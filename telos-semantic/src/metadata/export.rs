@@ -2262,6 +2262,12 @@ impl<'a> MetadataExporter<'a> {
                         label: p.label.clone(),
                         ty: ty_id,
                         rest: p.rest != telos_ast::ast::RestMode::None,
+                        rest_mode: match p.rest {
+                            telos_ast::ast::RestMode::None => None,
+                            telos_ast::ast::RestMode::Positional => Some(RestModeRef::Positional),
+                            telos_ast::ast::RestMode::Labeled => Some(RestModeRef::Labeled),
+                            telos_ast::ast::RestMode::Complete => Some(RestModeRef::Complete),
+                        },
                     });
                 }
                 let return_type = self.export_type_form(call.return_type)?;
@@ -2680,7 +2686,14 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u8(8);
                 fp_b.write_u32(call.parameters.len() as u32);
                 for p in call.parameters.iter() {
-                    fp_b.write_u8(if p.rest { 1 } else { 0 });
+                    // Fixed and legacy fingerprints retain their prior tag;
+                    // exact lanes must not collapse to the same identity.
+                    fp_b.write_u8(match p.rest_mode {
+                        Some(RestModeRef::Positional) => 2,
+                        Some(RestModeRef::Labeled) => 3,
+                        Some(RestModeRef::Complete) => 4,
+                        _ => u8::from(p.rest),
+                    });
                     fp_b.write_fingerprint(self.type_node_fingerprint(p.ty.to_owned()));
                 }
                 fp_b.write_fingerprint(self.type_node_fingerprint(call.return_type.to_owned()));
@@ -4460,6 +4473,40 @@ mod union_fingerprint_tests {
     use crate::types::type_lambda::ScopedTypeData;
     use telos_type_meta::scoped_type::ScopedTypeNode;
     use telos_type_meta::type_node::TypeNode;
+
+    #[test]
+    fn exact_callable_rest_modes_round_trip_without_fingerprint_aliases() {
+        use telos_ast::ast::RestMode;
+        use crate::types::store::{CallableParameterType, CallableType};
+        let mut source = TypeStore::new();
+        let any = source.any();
+        let modes = [RestMode::Positional, RestMode::Labeled, RestMode::Complete];
+        let types = modes.map(|rest| source.callable(CallableType {
+            parameters: Box::new([CallableParameterType::new(any).with_rest(rest)]),
+            return_type: any,
+        }));
+        let mut exporter = MetadataExporter::new(&source, None, None, None, MetadataProfile::RuntimePublic);
+        let nodes = types.map(|ty| exporter.export_type_form(ty).unwrap());
+        let bundle = exporter.build_bundle(&[]).unwrap();
+        for i in 0..nodes.len() {
+            for j in i+1..nodes.len() {
+                assert_ne!(bundle.types[nodes[i].0 as usize].structural_fingerprint,
+                    bundle.types[nodes[j].0 as usize].structural_fingerprint);
+            }
+        }
+        let encoded = telos_type_meta::encode::encode_metadata_json(&bundle).unwrap();
+        let limits = telos_type_meta::validate::ValidationLimits::default();
+        let decoded = telos_type_meta::encode::decode_metadata_json(&encoded, &limits).unwrap();
+        let mut target = TypeStore::new();
+        let mut values = crate::static_value::StaticValueStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        for (node, mode) in nodes.into_iter().zip(modes) {
+            let ty = SemanticMetadataImporter::new(&decoded, &mut values, &mut target, &projects)
+                .resolve_type(node).unwrap();
+            let TypeData::Callable(callable) = target.get(ty) else { panic!("expected callable"); };
+            assert_eq!(callable.parameters[0].rest, mode);
+        }
+    }
 
     #[test]
     fn selector_pattern_projection_metadata_round_trip_and_schema_gate() {

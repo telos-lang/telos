@@ -1837,3 +1837,33 @@ fn reify_type_form_round_trips_and_requires_schema_twenty_three() {
     original.compatibility.portable_bytecode_abi = 12;
     assert!(original.encode().is_err(), "V23 requires ABI 13");
 }
+
+#[test]
+fn schema_34_preserves_exact_callable_rest_modes_and_rejects_older_schema() {
+    use telos_compiler_artifact::executable::semantic::{
+        PortableExactCallableTypeParameterV1, PortableRestModeV1, PortableTypeRecipeId, PortableTypeRecipeV1,
+    };
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v34(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let pool = &mut image.semantic_pools[0];
+    pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    for rest_mode in [PortableRestModeV1::Positional, PortableRestModeV1::Labeled, PortableRestModeV1::Complete] {
+        pool.type_recipes.push(PortableTypeRecipeV1::CallableExact {
+            parameters: vec![PortableExactCallableTypeParameterV1 {
+                label: None, ty: PortableTypeRecipeId(0), rest_mode,
+            }],
+            return_type: PortableTypeRecipeId(0),
+        });
+    }
+    assert!(image.requires_executable_schema_v34());
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
+    image.compatibility = ExecutableCompatibilityV1::current_v33(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(image.encode().unwrap_err().to_string().contains("schema 34"));
+    image.compatibility = ExecutableCompatibilityV1::current_v34(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let PortableTypeRecipeV1::CallableExact { parameters, .. } = &mut image.semantic_pools[0].type_recipes[1] else { panic!("expected callable"); };
+    parameters[0].ty = PortableTypeRecipeId(999);
+    assert!(image.encode().is_err(), "exact recipe children must be in range");
+}

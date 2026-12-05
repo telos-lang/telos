@@ -862,6 +862,30 @@ impl<'a> SemanticPoolRelocator<'a> {
                             label: parameter.label.map(String::into_boxed_str),
                             ty: self.type_recipe(parameter.ty)?,
                             rest: parameter.rest,
+                            rest_mode: None,
+                        })
+                    })
+                    .collect::<PhResult<Vec<_>>>()?;
+                let return_type = self.type_recipe(return_type)?;
+                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                    parameters: parameters.into_boxed_slice(),
+                    return_type,
+                })
+            }
+            portable::PortableTypeRecipeV1::CallableExact { parameters, return_type } => {
+                let parameters = parameters
+                    .into_iter()
+                    .map(|parameter| {
+                        Ok(RuntimeCallableParameter {
+                            label: parameter.label.map(String::into_boxed_str),
+                            ty: self.type_recipe(parameter.ty)?,
+                            rest: !matches!(parameter.rest_mode, portable::PortableRestModeV1::None),
+                            rest_mode: match parameter.rest_mode {
+                                portable::PortableRestModeV1::None => None,
+                                portable::PortableRestModeV1::Positional => Some(telos_type_meta::declaration::RestModeRef::Positional),
+                                portable::PortableRestModeV1::Labeled => Some(telos_type_meta::declaration::RestModeRef::Labeled),
+                                portable::PortableRestModeV1::Complete => Some(telos_type_meta::declaration::RestModeRef::Complete),
+                            },
                         })
                     })
                     .collect::<PhResult<Vec<_>>>()?;

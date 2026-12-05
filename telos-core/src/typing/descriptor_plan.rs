@@ -729,8 +729,8 @@ impl Planner<'_> {
         let mut parameters = Vec::with_capacity(callable.parameters.len());
         for parameter in callable.parameters.iter() {
             if parameter.rest {
-                // `CallableParamRef` records only that a parameter is a rest
-                // parameter, not its lane, so the exact `RestKind` is unknown.
+                // Exact mode alone does not distinguish an element contract
+                // from a pack-lane contract. Keep descriptor projection closed.
                 return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
             }
             let ty = self.node(parameter.ty, depth)?;
@@ -1684,11 +1684,13 @@ mod tests {
                     label: None,
                     ty: int_node,
                     rest: false,
+                    rest_mode: None,
                 },
                 CallableParamRef {
                     label: Some("name".into()),
                     ty: string_node,
                     rest: false,
+                    rest_mode: None,
                 },
             ]),
             return_type: string_node,
@@ -1698,6 +1700,7 @@ mod tests {
                 label: None,
                 ty: int_node,
                 rest: true,
+                rest_mode: Some(telos_type_meta::declaration::RestModeRef::Positional),
             }]),
             return_type: int_node,
         }));

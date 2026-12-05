@@ -2080,3 +2080,46 @@ fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them(
     claimed.callables = Box::new([record(RestModeRef::None, Some(StaticCallContractRef::RuntimeOrdinary), None)]);
     assert!(decode_metadata_json(&encode_metadata_json(&claimed).unwrap(), &ValidationLimits::default()).is_err());
 }
+
+#[test]
+fn canonical_callable_rest_mode_schema_23_is_exact_and_legacy_is_not_authority() {
+    use telos_type_meta::declaration::RestModeRef as R;
+    use telos_type_meta::type_node::{CallableParamRef, CallableTypeRef};
+    let limits = ValidationLimits::default();
+    let make = |version, rest, rest_mode| {
+        let mut bundle = sample_bundle(version, false);
+        let mut types = bundle.types.into_vec();
+        types.push(TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::Callable(CallableTypeRef {
+                parameters: Box::new([CallableParamRef { label: None, ty: TypeNodeId(0), rest, rest_mode }]),
+                return_type: TypeNodeId(0),
+            }),
+            structural_fingerprint: Fingerprint128::ZERO,
+        });
+        bundle.types = types.into_boxed_slice();
+        bundle
+    };
+    for mode in [R::Positional, R::Labeled, R::Complete] {
+        let bundle = make(23, true, Some(mode));
+        let encoded = encode_metadata_json(&bundle).unwrap();
+        let decoded = decode_metadata_json(&encoded, &limits).unwrap();
+        let mut budget = telos_type_meta::allocation::AllocationBudget::new(8 * 1024 * 1024);
+        let budgeted = telos_type_meta::encode::decode_metadata_json_with_allocation_budget(&encoded, &limits, None, &mut budget).unwrap();
+        assert_eq!(decoded, budgeted);
+        let TypeNode::Callable(callable) = &decoded.types[1].form else { panic!("expected callable"); };
+        assert_eq!(callable.parameters[0].exact_rest_mode(), Some(mode));
+        assert!(validate_metadata_bundle(&make(22, true, Some(mode)), &limits).is_err());
+        assert!(validate_metadata_bundle(&make(23, false, Some(mode)), &limits).is_err());
+    }
+    assert!(validate_metadata_bundle(&make(23, true, None), &limits).is_err());
+    for invalid in [R::None, R::Anonymous, R::Named] {
+        assert!(validate_metadata_bundle(&make(23, true, Some(invalid)), &limits).is_err());
+    }
+    let legacy = make(22, true, None);
+    let legacy_json = encode_metadata_json(&legacy).unwrap();
+    let legacy = decode_metadata_json(&legacy_json, &limits).unwrap();
+    let TypeNode::Callable(callable) = &legacy.types[1].form else { panic!("expected callable"); };
+    assert_eq!(callable.parameters[0].exact_rest_mode(), None);
+    assert!(validate_metadata_bundle(&make(23, false, None), &limits).is_ok());
+}

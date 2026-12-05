@@ -259,15 +259,20 @@ impl<'a> SemanticMetadataImporter<'a> {
             TypeNode::Callable(callable) => {
                 let mut parameters = Vec::with_capacity(callable.parameters.len());
                 for parameter in callable.parameters.iter() {
-                    if parameter.rest {
-                        return Err(MetadataExportError::StaticValue(
+                    use telos_type_meta::declaration::RestModeRef as R;
+                    let rest = match parameter.exact_rest_mode() {
+                        Some(R::None) => telos_ast::ast::RestMode::None,
+                        Some(R::Positional) => telos_ast::ast::RestMode::Positional,
+                        Some(R::Labeled) => telos_ast::ast::RestMode::Labeled,
+                        Some(R::Complete) => telos_ast::ast::RestMode::Complete,
+                        _ => return Err(MetadataExportError::StaticValue(
                             "callable metadata does not preserve the exact rest lane".into(),
-                        ));
-                    }
+                        )),
+                    };
                     parameters.push(crate::types::store::CallableParameterType {
                         label: parameter.label.clone(),
                         ty: self.resolve_type(parameter.ty)?,
-                        rest: telos_ast::ast::RestMode::None,
+                        rest,
                     });
                 }
                 let return_type = self.resolve_type(callable.return_type)?;

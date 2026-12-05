@@ -1991,10 +1991,12 @@ impl<'a> RuntimeTypes<'a> {
                                 Some(CallableParameterType {
                                     label: parameter.label.clone(),
                                     ty: self.ty(child(parameter.ty))?,
-                                    rest: if parameter.rest {
-                                        telos_ast::ast::RestMode::Positional
-                                    } else {
-                                        telos_ast::ast::RestMode::None
+                                    rest: match parameter.exact_rest_mode()? {
+                                        RestModeRef::None => telos_ast::ast::RestMode::None,
+                                        RestModeRef::Positional => telos_ast::ast::RestMode::Positional,
+                                        RestModeRef::Labeled => telos_ast::ast::RestMode::Labeled,
+                                        RestModeRef::Complete => telos_ast::ast::RestMode::Complete,
+                                        _ => return None,
                                     },
                                 })
                             })
@@ -2318,10 +2320,12 @@ impl<'a> RuntimeTypes<'a> {
                             Some(CallableParameterType {
                                 label: parameter.label.clone(),
                                 ty: self.ty(parameter.ty)?,
-                                rest: if parameter.rest {
-                                    telos_ast::ast::RestMode::Positional
-                                } else {
-                                    telos_ast::ast::RestMode::None
+                                rest: match parameter.exact_rest_mode()? {
+                                    RestModeRef::None => telos_ast::ast::RestMode::None,
+                                    RestModeRef::Positional => telos_ast::ast::RestMode::Positional,
+                                    RestModeRef::Labeled => telos_ast::ast::RestMode::Labeled,
+                                    RestModeRef::Complete => telos_ast::ast::RestMode::Complete,
+                                    _ => return None,
                                 },
                             })
                         })
@@ -2664,6 +2668,12 @@ impl<'a> RuntimeTypes<'a> {
                             label: param.label.clone(),
                             ty: self.to_runtime_type_ref_depth(overlay, param.ty, depth + 1)?,
                             rest,
+                            rest_mode: match param.rest {
+                                telos_ast::ast::RestMode::None => None,
+                                telos_ast::ast::RestMode::Positional => Some(telos_type_meta::declaration::RestModeRef::Positional),
+                                telos_ast::ast::RestMode::Labeled => Some(telos_type_meta::declaration::RestModeRef::Labeled),
+                                telos_ast::ast::RestMode::Complete => Some(telos_type_meta::declaration::RestModeRef::Complete),
+                            },
                         })
                     })
                     .collect::<Option<Box<[_]>>>()?;
@@ -3657,6 +3667,7 @@ mod tests {
                 label: None,
                 ty: cat,
                 rest: false,
+                rest_mode: None,
             }]),
             return_type: animal,
         }));

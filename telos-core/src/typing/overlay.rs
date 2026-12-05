@@ -234,6 +234,18 @@ pub struct RuntimeCallableParameter {
     pub label: Option<Box<str>>,
     pub ty: RuntimeTypeRef,
     pub rest: bool,
+    pub rest_mode: Option<telos_type_meta::declaration::RestModeRef>,
+}
+
+impl RuntimeCallableParameter {
+    pub(crate) fn exact_rest_mode(&self) -> Option<telos_type_meta::declaration::RestModeRef> {
+        use telos_type_meta::declaration::RestModeRef as R;
+        match (self.rest, self.rest_mode) {
+            (false, None) => Some(R::None),
+            (true, Some(mode @ (R::Positional | R::Labeled | R::Complete))) => Some(mode),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) trait RuntimeTypeOverlaySink {

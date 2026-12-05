@@ -558,7 +558,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
-        EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33,
+        EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -591,6 +591,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V31
             | EXECUTABLE_SCHEMA_V32
             | EXECUTABLE_SCHEMA_V33
+            | EXECUTABLE_SCHEMA_V34
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -7334,6 +7335,12 @@ fn validate_executable_attribute_section(
                 }
             }
             PortableTypeRecipeV1::Callable { parameters, return_type } => {
+                check_type_id(return_type, "attribute semantic_pool.type_recipes", row)?;
+                for param in parameters {
+                    check_type_id(&param.ty, "attribute semantic_pool.type_recipes", row)?;
+                }
+            }
+            PortableTypeRecipeV1::CallableExact { parameters, return_type } => {
                 check_type_id(return_type, "attribute semantic_pool.type_recipes", row)?;
                 for param in parameters {
                     check_type_id(&param.ty, "attribute semantic_pool.type_recipes", row)?;

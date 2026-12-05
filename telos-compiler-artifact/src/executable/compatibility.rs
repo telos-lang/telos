@@ -470,6 +470,15 @@ impl ExecutableCompatibilityV1 {
         Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V33, super::PORTABLE_BYTECODE_ABI_V18)
     }
 
+    /// Schema 34 adds exact rest callable recipes, not instructions.
+    pub fn current_v34(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V34, super::PORTABLE_BYTECODE_ABI_V18)
+    }
+
     pub fn current_v29(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

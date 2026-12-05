@@ -4058,6 +4058,7 @@ mod tests {
                 label: None,
                 ty: int_t,
                 rest: false,
+                rest_mode: None,
             }]),
             return_type: int_t,
         }));

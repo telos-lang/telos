@@ -659,6 +659,7 @@ fn instantiate_scoped_type(
                     label: parameter.label.clone(),
                     ty: recurse(parameter.ty, context)?,
                     rest: parameter.rest,
+                    rest_mode: None,
                 });
             }
             let return_type = recurse(callable.return_type, context)?;
@@ -806,6 +807,7 @@ pub(crate) fn runtime_surface_callable_parts(
                     label: p.label.clone(),
                     ty: RuntimeTypeRef::Base { pool, node: p.ty },
                     rest: p.rest,
+                    rest_mode: p.rest_mode,
                 }).collect(),
                 RuntimeTypeRef::Base { pool, node: callable.return_type },
             ))
@@ -1131,6 +1133,7 @@ fn instantiate_type_ref(
                             label: p.label.clone(),
                             ty: new_ty,
                             rest: p.rest,
+                            rest_mode: p.rest_mode,
                         });
                     }
                     let new_return = instantiate_type_ref(return_type, env, context, registry, mode, depth + 1)?;
@@ -1800,6 +1803,7 @@ fn instantiate_type_ref(
                             label: p.label.clone(),
                             ty: new_ty,
                             rest: p.rest,
+                            rest_mode: p.rest_mode,
                         });
                     }
                     let orig_return = RuntimeTypeRef::Base {
@@ -1910,6 +1914,7 @@ fn instantiate_type_ref(
                                 label: None,
                                 ty: elem,
                                 rest: false,
+                                rest_mode: None,
                             });
                         }
                         for (label, elem) in lab {
@@ -1917,6 +1922,7 @@ fn instantiate_type_ref(
                                 label: Some(label),
                                 ty: elem,
                                 rest: false,
+                                rest_mode: None,
                             });
                         }
                         return Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Callable {
