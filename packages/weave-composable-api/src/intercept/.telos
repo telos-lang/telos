@@ -20,8 +20,8 @@ from .histogram import LatencyStats, Histogram
 from .tracing import Tracer, Tracing
 from .memoize import MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
 from .retry import Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
-from .breaker import BreakerState, Circuit, BreakerScope, CircuitBreaker
-from .limiter import TokenBucket, RateLimiter, Budget, Metered
+from .breaker import BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
+from .limiter import TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
 from .contracts import Phase, Clause, Contracts
 from .rewrite import Rewrite, Substitute
 from .transform import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
@@ -34,8 +34,8 @@ export LatencyStats, Histogram
 export Tracer, Tracing
 export MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
 export Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
-export BreakerState, Circuit, BreakerScope, CircuitBreaker
-export TokenBucket, RateLimiter, Budget, Metered
+export BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
+export TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
 export Phase, Clause, Contracts
 export Rewrite, Substitute
 export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting

@@ -133,9 +133,9 @@ class Memoize {
   _epochs: MutMap<Selector, Int>
   mut _expired: Int
 
-  /// Creates a cache with `rules`, at most `capacity` entries, expiring by `clock`.
+  /// Creates a cache with a detached snapshot of `rules`, at most `capacity` entries, expiring by `clock`.
   init Self(rules: List<MemoRule>, capacity: Int, clock: Clock) {
-    _rules = rules
+    _rules = rules.iter.toList
     _store = Lru<MemoKey, MemoEntry>(capacity)
     _clock = clock
     _epochs = MutMap<Selector, Int>()

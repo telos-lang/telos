@@ -42,6 +42,7 @@ evidence and rerun probes before assigning ownership.
 - `CallLog.calls`, `CallLog.of`, `Tape.takes`, and `Registry.bindings` return detached list snapshots rather than mutable backing collections.
 - `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the read-only observation surface for cache counters/size. `Memoize.store` remains only as a compatibility escape hatch pending root-surface cleanup.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
+- `CircuitPolicy`, `RateLimitPolicy`, and `RetryPolicy.attach` separate reusable configuration from fresh runtime attachment state; `Memoize` snapshots caller-owned rules on construction.
 - `WeaveError` policy failures are terminal to `@retry`.
 - Circuit breakers distinguish neutral policy rejection from represented downstream failure:
   `DownstreamFailureError` counts toward the circuit, while other `WeaveError` outcomes are neutral.

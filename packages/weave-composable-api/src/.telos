@@ -36,8 +36,8 @@ from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencyStat
 from .intercept import Tracer, Tracing
 from .intercept import MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
 from .intercept import Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
-from .intercept import BreakerState, Circuit, BreakerScope, CircuitBreaker
-from .intercept import TokenBucket, RateLimiter, Budget, Metered
+from .intercept import BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
+from .intercept import TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
 from .intercept import Phase, Clause, Contracts
 from .intercept import Rewrite, Substitute
 from .intercept import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
@@ -64,8 +64,8 @@ export TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
 export Tracer, Tracing
 export MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
 export Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
-export BreakerState, Circuit, BreakerScope, CircuitBreaker
-export TokenBucket, RateLimiter, Budget, Metered
+export BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
+export TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
 export Phase, Clause, Contracts
 export Rewrite, Substitute
 export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting

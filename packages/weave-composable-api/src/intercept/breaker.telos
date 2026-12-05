@@ -153,6 +153,29 @@ data BreakerScope {
   PerSelector
 }
 
+/// Reusable circuit-breaker configuration with no runtime state.
+///
+/// Each call to `attach` creates an independent `CircuitBreaker` and therefore
+/// fresh circuit state. Reuse the policy freely; share the returned breaker only
+/// when shared runtime state is intentional.
+data CircuitPolicy(
+  scope: BreakerScope,
+  threshold: Int,
+  cooldown: Duration,
+)
+
+impl CircuitPolicy {
+  /// Creates fresh runtime breaker state using `clock`.
+  attach(clock: Clock) -> CircuitBreaker {
+    CircuitBreaker(
+      scope: scope,
+      threshold: threshold,
+      cooldown: cooldown,
+      clock: clock,
+    )
+  }
+}
+
 /// Rejects calls while a circuit is open. Rejections raise `CircuitOpenError`
 /// without reaching the target. `CircuitOpenError` is a `WeaveError`, so the
 /// default `Retry` policy never retries it.
@@ -223,4 +246,4 @@ impl<S> Intercept<S> for CircuitBreaker {
   }
 }
 
-export BreakerState, Circuit, BreakerScope, CircuitBreaker
+export BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker

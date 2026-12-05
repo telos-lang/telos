@@ -10,12 +10,14 @@ from weave_composable_api import (
   BreakerState,
   Circuit,
   CircuitBreaker,
+  CircuitPolicy,
   Contracts,
   Histogram,
   Memoize,
   MemoRule,
   Metered,
   QuotaExceededError,
+  RateLimitPolicy,
   RateLimiter,
   RecordingSleeper,
   RetryExhaustedError,
@@ -184,6 +186,52 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
   })
 }
 
+
+suite.case("reusable policies create fresh runtime attachment state") || {
+  let clock = ManualClock(0)
+  let selector = Selector.parse("double(_)").unwrap
+
+  let circuitPolicy = CircuitPolicy(
+    scope: BreakerScope::Whole,
+    threshold: 1,
+    cooldown: Duration.seconds(5),
+  )
+  let firstBreaker = circuitPolicy.attach(clock: clock)
+  let secondBreaker = circuitPolicy.attach(clock: clock)
+  firstBreaker.circuitFor(selector).failed
+  Test.expect(firstBreaker.circuitFor(selector).state is BreakerState::Open, "first breaker owns its trip")
+  Test.expect(secondBreaker.circuitFor(selector).state === BreakerState::Closed, "second breaker starts fresh")
+
+  let ratePolicy = RateLimitPolicy(capacity: 1, perSecond: 1)
+  let firstLimiter = ratePolicy.attach(clock: clock)
+  let secondLimiter = ratePolicy.attach(clock: clock)
+  Test.expect(firstLimiter.admit(selector), "first limiter admits its first token")
+  Test.expect(not firstLimiter.admit(selector), "first limiter exhausts independently")
+  Test.expect(secondLimiter.admit(selector), "second limiter has fresh bucket state")
+
+  let retryPolicy = RetryPolicy.attempts(3)
+  let firstSleeper = RecordingSleeper()
+  let secondSleeper = RecordingSleeper()
+  let firstRetry = retryPolicy.attach(sleeper: firstSleeper)
+  let secondRetry = retryPolicy.attach(sleeper: secondSleeper)
+  firstRetry.pauseAfter(1)
+  Test.expectEqual(firstRetry.retries, 1, "first retry attachment records its retry")
+  Test.expectEqual(secondRetry.retries, 0, "second retry attachment remains fresh")
+}
+
+suite.case("memoization snapshots caller-owned rule configuration") || {
+  let clock = ManualClock(0)
+  let rules = List<MemoRule>()
+  rules.append(MemoRule.matching(SelectorPattern.from(#square(_))))
+  let memo = Memoize(rules: rules, capacity: 4, clock: clock)
+  rules.clear
+
+  let pure = Pure()
+  let svc = Weave.of(pure).with(memo).build
+  Test.expectEqual(svc.square(4), 16, "configured selector still applies after caller mutates source list")
+  Test.expectEqual(svc.square(4), 16, "second call hits detached memo rule")
+  Test.expectEqual(pure.evaluations, 1, "memo retained its own rule snapshot")
+}
 
 suite.case("a circuit opens, rejects without delivering, and probes after cooldown") || {
   let clock = ManualClock(0)

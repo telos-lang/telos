@@ -123,6 +123,11 @@ impl RetryPolicy {
       Option::Some(p) => p.matches(selector)
     }
   }
+
+  /// Creates fresh retry runtime state using `sleeper`.
+  attach(sleeper: Sleeper) -> Retry {
+    Retry(self, sleeper: sleeper)
+  }
 }
 
 /// Re-delivers a failed call until it succeeds, a non-retryable error
