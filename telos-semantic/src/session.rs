@@ -10831,7 +10831,7 @@ impl SemanticWorkspaceSession {
                         &declarations,
                         &hierarchy,
                         Arc::make_mut(&mut self.store),
-                        &mut budget.clone(),
+                        &mut convergence_budget,
                         cancel,
                     ) {
                         QueryOutcome::Ready(()) => {
@@ -19147,7 +19147,7 @@ fn settle_generic_conformance_barrier(
                 declarations,
                 hierarchy,
                 store,
-                &mut budget.clone(),
+                &mut barrier_budget,
                 cancel,
             ) {
                 QueryOutcome::Ready(()) => {
