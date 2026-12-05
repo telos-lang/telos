@@ -268,6 +268,56 @@ admission or membership boundary was made to hide either failure.
 The interception integration rerun was not terminal when this checkpoint
 was prepared. K04 was green before the Family changes.
 
+### Family reflection and selected default activation checkpoint
+
+Both remaining Family failures are resolved. Focused tracing established that
+the narrowed and broader runtime applied-type membership assertions were already
+correct. The actual repeated-restriction failure was the subsequent
+empty-scope selector assertion. Universe now accurately declares
+`Family.selector -> Selector | None` and
+`Family.pattern -> SelectorPattern | None`; their existing native value
+representation is unchanged. Runtime type tests of canonical Universe None
+use reified type metadata, because the public binding denotes a singleton
+value rather than a class object. Ordinary nominal class tests retain their
+ancestry plan.
+
+A selected monomorphic trait-default activation now authenticates the
+compiler-selected callable and requirement coordinates, retains the live
+selected requirement witnesses, fills the lexical receiver evidence layout,
+and binds Self to the actual receiver type. This applies to checked selected
+trait calls and selected acquired Family dispatch. It does not declare a
+subclass conformance, infer evidence from selectors, or authorize unprojected
+dynamic dispatch. Generic defaults, associated-type-bearing defaults, and
+supertrait-bearing defaults retain the ordinary strict completion path; their
+broader selected receiver evidence transport is still a separate task.
+
+Verified locally on the combined worktree:
+
+- Full `execution_family_runtime`: **56 passed, 0 failed** (22.88 s).
+- Full `language::k04_specialization_conformance`: **6 passed, 0 failed**
+  (9.83 s).
+- Extended inherited-default regression includes direct selected invocation
+  through a Base parameter with a Sub receiver and passes (23.85 s).
+- Semantic reified canonical None and mixed-union classification: **1 passed,
+  0 failed** (1.91 s).
+- Recovered terminal result of the previous interception rerun: **47 passed,
+  0 failed, 1 ignored** (285.29 s), including the previously outstanding
+  source-free invocation membership fixture. This is not a rerun after these
+  new changes.
+- `git diff --check`: passed.
+
+Commits: `4d92574a9`, `748d9db7a`, `ae6944d20`. The concurrent zero-slot
+conformance changes and other worktree modifications were not included in
+these commits. The full source-free artifact recheck is a separate gate.
+
+Next priority remains REP-07: source-owned structural rest contracts.
+The semantic, portable, and runtime surface rows already retain distinct
+rest pattern entries and callable arms. Proxy synthesis currently rejects
+those patterns at `structural_proxy_stub_shape` rather than widening them
+to target-owned signatures. Preserve that rejection until source selector
+domain and per-lane callable pack constraints can both be validated by the
+same source-owned route product. REP-08/09/10/14 remain open.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and
