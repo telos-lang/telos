@@ -14,9 +14,10 @@ from universe.type.type import Type
 /// A value together with the interceptors layered over it.
 ///
 /// `Weaver<P>` holds a value whose static type is the surface `P`. Every
-/// layer is an ordinary `Proxy.of`, so the stacking law of
-/// `typed-interception.md` applies: the layer added last runs first and the
-/// target runs last (`Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, `a`, `x`).
+/// layer is an ordinary explicit-source `Proxy<P::Surface>(of:via:)`, so the
+/// stacking law of `typed-interception.md` applies: the layer added last runs
+/// first and the target runs last (`outer(inner(target))` runs outer, inner,
+/// target, then unwinds in reverse).
 ///
 /// ```telos
 /// let retryPolicy = RetryPolicy.attempts(3)

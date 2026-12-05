@@ -76,8 +76,8 @@ prepare_copy() { # prepare_copy <keep-proxy 0|1>
   rm -rf "$work/.telos"                       # build state belongs to the real package
   edit "$work/Archon.toml" "s#path = \"../testkit\"#path = \"$root/packages/testkit\"#"
   if [ "$1" = 0 ]; then
-    edit "$work/src/intercept/gate.telos" 's/Proxy(of: target, via: Gate(revoker))/Proxy.of(target, via: Gate(revoker))/'
-    edit "$work/src/intercept/weaver.telos" 's/Proxy(of: _value, via: interceptor)/Proxy.of(_value, via: interceptor)/'
+    edit "$work/src/intercept/gate.telos" 's/Proxy<T::Surface>(of: target, via: Gate(revoker))/Proxy.of(target, via: Gate(revoker))/'
+    edit "$work/src/intercept/weaver.telos" 's/Proxy<P::Surface>(of: _value, via: interceptor)/Proxy.of(_value, via: interceptor)/'
   fi
 }
 

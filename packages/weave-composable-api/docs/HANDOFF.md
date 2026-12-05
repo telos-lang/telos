@@ -93,13 +93,20 @@ evidence and rerun probes before assigning ownership.
 
 ## Focused package gates
 
-From the repository root:
+The ordinary Proxy callable ABI changed in this continuation, so regenerate
+the canonical Universe artifact before trusting package results. From the
+repository root:
 
 ```sh
+packages/weave-composable-api/scripts/probe.sh tools
 packages/weave-composable-api/scripts/verify.sh
 ```
 
-The script orchestrates the focused Archon package gates, the explicit-source
+`probe.sh tools` rebuilds the local Archon/Telos binaries and runs
+`telos universe ensure --state packages/universe/.telos --output artifacts/universe.telosc`.
+Do not commit a stale pre-explicit-S Universe artifact.
+
+The verification script orchestrates the focused Archon package gates, the explicit-source
 `proxy_creation --run` discriminator, the direct-transform runtime probe, and
 `scripts/probe.sh attribute-negative`. Run the benchmark separately when performance numbers, rather
 than compile validity, are required:
