@@ -1,5 +1,4 @@
 from testkit import Suite
-from universe.callable.dispatch import TransformedSurface
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import (
@@ -7,8 +6,8 @@ from weave_composable_api import (
   Catching,
   Deferred,
   Measured,
+  ResultSurface,
   Postponing,
-  Same,
   Weave,
   catching,
   deferring,
@@ -139,7 +138,7 @@ suite.case("direct result transforms compose outside-in") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(2))
   let measured = measuring<Counter::Surface>(counter, clock: clock)
-  let safe = catching<TransformedSurface<Counter::Surface, Same, Measured>>(measured)
+  let safe = catching<ResultSurface<Counter::Surface, Measured>>(measured)
 
   match safe.double(4) {
     Result::Ok(value) => {

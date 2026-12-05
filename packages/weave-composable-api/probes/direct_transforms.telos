@@ -1,9 +1,8 @@
 // Question: do direct result transforms infer T from the target while preserving typed route semantics?
 // Healthy: every `##probe direct-* pass` line is printed.
-from universe.callable.dispatch import TransformedSurface
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
-from weave_composable_api import Measured, Same, catching, deferring, measuring, quieting
+from weave_composable_api import Measured, ResultSurface, catching, deferring, measuring, quieting
 from weave_composable_api.fixtures import Accounts, Counter
 
 let accounts = Accounts()
@@ -37,7 +36,7 @@ System.print("##probe direct-deferring \(if deferredOk { "pass" } else { "FAIL" 
 let composedClock = ManualClock(0)
 let composedCounter = Counter(clock: composedClock, cost: Duration.milliseconds(2))
 let measuredSurface = measuring<Counter::Surface>(composedCounter, clock: composedClock)
-let safeMeasured = catching<TransformedSurface<Counter::Surface, Same, Measured>>(measuredSurface)
+let safeMeasured = catching<ResultSurface<Counter::Surface, Measured>>(measuredSurface)
 let composed = match safeMeasured.double(6) {
   Result::Ok(value) => value.value == 12 and value.elapsed == Duration.milliseconds(2)
   Result::Error(_) => false

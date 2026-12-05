@@ -20,6 +20,15 @@ from .intercept.transform import (
   Timed,
 )
 
+/// Generated surface whose route arguments are unchanged and whose results are
+/// mapped through `F`.
+///
+/// This is the public composition spelling for
+/// `TransformedSurface<S, Same, F>`; callers should not need to name the
+/// identity argument map.
+type ResultSurface<S, F: Type -> Type> = TransformedSurface<S, Same, F>
+
+
 /// Shared construction kernel for direct result-transform operations.
 ///
 /// Public operations select a result map and transformer, while this helper
@@ -28,11 +37,11 @@ from .intercept.transform import (
 fn transformResults<S, T, F: Type -> Type, X>(
   _ target: T,
   via transformer: X,
-) -> TransformedSurface<S, Same, F>
+) -> ResultSurface<S, F>
   where S |= Protocol,
         T <: S,
         X |= TransformSend<S, Same, F>,
-        TransformedSurface<S, Same, F> |= Protocol
+        ResultSurface<S, F> |= Protocol
 {
   Proxy.transforming<S, T, Same, F, X>(
     of: target,
@@ -44,17 +53,17 @@ fn transformResults<S, T, F: Type -> Type, X>(
 ///
 /// Each routable call runs immediately. A successful result becomes
 /// `Result::Ok(value)`; a raised `Error` becomes `Result::Error(error)`. The
-/// returned `TransformedSurface<S, Same, Attempted>` is a generated surface,
+/// returned `ResultSurface<S, Attempted>` is a generated surface,
 /// not the source protocol `S` or the target's nominal type `T`.
 ///
 /// @typeparam S — Caller-approved source protocol that `T` must satisfy.
 /// @typeparam T — Static target type inferred from `target` and proven to satisfy `S`.
 /// @param target — Target captured for each delivery.
 /// @returns A generated surface whose route results are `Result<R, Error>`.
-export fn catching<S, T>(_ target: T) -> TransformedSurface<S, Same, Attempted>
+export fn catching<S, T>(_ target: T) -> ResultSurface<S, Attempted>
   where S |= Protocol,
         T <: S,
-        TransformedSurface<S, Same, Attempted> |= Protocol
+        ResultSurface<S, Attempted> |= Protocol
 {
   transformResults<S, T, Attempted, Catching>(
     target,
@@ -72,10 +81,10 @@ export fn catching<S, T>(_ target: T) -> TransformedSurface<S, Same, Attempted>
 /// @typeparam T — Static target type inferred from `target` and proven to satisfy `S`.
 /// @param target — Target captured for each delivery.
 /// @returns A generated surface whose route results are `Option<R>`.
-export fn quieting<S, T>(_ target: T) -> TransformedSurface<S, Same, Maybe>
+export fn quieting<S, T>(_ target: T) -> ResultSurface<S, Maybe>
   where S |= Protocol,
         T <: S,
-        TransformedSurface<S, Same, Maybe> |= Protocol
+        ResultSurface<S, Maybe> |= Protocol
 {
   transformResults<S, T, Maybe, Quieting>(
     target,
@@ -97,10 +106,10 @@ export fn quieting<S, T>(_ target: T) -> TransformedSurface<S, Same, Maybe>
 export fn measuring<S, T>(
   _ target: T,
   clock: Clock,
-) -> TransformedSurface<S, Same, Measured>
+) -> ResultSurface<S, Measured>
   where S |= Protocol,
         T <: S,
-        TransformedSurface<S, Same, Measured> |= Protocol
+        ResultSurface<S, Measured> |= Protocol
 {
   transformResults<S, T, Measured, Timed>(
     target,
@@ -113,7 +122,7 @@ export fn measuring<S, T>(
 /// A call captures its arguments without delivering to the target. Calling the
 /// returned `() -> R` thunk starts a fresh delivery with those arguments;
 /// target errors are raised when the thunk runs. The returned
-/// `TransformedSurface<S, Same, Deferred>` is a generated surface, not the
+/// `ResultSurface<S, Deferred>` is a generated surface, not the
 /// source protocol `S` or the target's nominal type `T`.
 ///
 /// @typeparam S — Caller-approved source protocol that `T` must satisfy.
@@ -121,13 +130,15 @@ export fn measuring<S, T>(
 /// @param target — Target captured for deferred delivery.
 /// @returns A generated surface whose route results are repeatable `() -> R`
 /// thunks.
-export fn deferring<S, T>(_ target: T) -> TransformedSurface<S, Same, Deferred>
+export fn deferring<S, T>(_ target: T) -> ResultSurface<S, Deferred>
   where S |= Protocol,
         T <: S,
-        TransformedSurface<S, Same, Deferred> |= Protocol
+        ResultSurface<S, Deferred> |= Protocol
 {
   transformResults<S, T, Deferred, Postponing>(
     target,
     via: Postponing(),
   )
 }
+
+export ResultSurface

@@ -13,7 +13,7 @@ The direct transformation layer is already independent of the ordinary
 carries its source protocol `S` explicitly.
 
 All four operations require an explicit source protocol `S` and a static target
-type `T` proven to satisfy it. They return a generated `TransformedSurface`,
+type `T` proven to satisfy it. They return a generated `ResultSurface<S, F>` (an alias over `TransformedSurface<S, Same, F>`),
 not an instance of the target's nominal type or the original source surface.
 Selectors and argument types are preserved; each routable result is mapped
 uniformly.
@@ -50,11 +50,11 @@ keeps the public API semantic—callers choose the operation they want—while t
 implementation centralizes the `S`, `T <: S`, `TransformSend`, and
 `TransformedSurface` constraints.
 
-They are ordinary composable operations. Nesting is outside-in: applying
-`measuring<S>` and then `catching<MeasuredS>` produces a surface whose
-result is `Result<(value: R, elapsed: Duration), Error>`. The second call must
-name the already-transformed source surface explicitly; target type inference
-still handles its concrete proxy type.
+They are ordinary composable operations. Nesting is outside-in. For example,
+`measuring<S>` followed by `catching<ResultSurface<S, Measured>>` produces
+`Result<(value: R, elapsed: Duration), Error>`. `ResultSurface` hides the
+identity argument-map plumbing while keeping the outer operation's source
+surface explicit; the concrete proxy target type is still inferred.
 
 Callers select only the source protocol `S`; the target type `T` is inferred
 from the target argument and then checked against `T <: S`. The implementation
