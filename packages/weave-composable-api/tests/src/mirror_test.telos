@@ -53,6 +53,12 @@ suite.case("a method index answers by base name, kind, holder and shape") || {
   let accounts = Accounts()
   let index = MethodIndex.of(accounts.class)
   Test.expectEqual(index.named(Symbol("describe")).size, 2, "both describe overloads")
+  let all = index.all
+  let describe = index.named(Symbol("describe"))
+  all.clear
+  describe.clear
+  Test.expectEqual(index.count > 0, true, "mutating all snapshot cannot mutate the index")
+  Test.expectEqual(index.named(Symbol("describe")).size, 2, "mutating named snapshot cannot mutate the index")
   Test.expectEqual(index.rest.size, 1, "one rest declaration")
   Test.expectEqual(index.exact.size + index.rest.size, index.count, "exact and rest partition the table")
   Test.expect(index.withLabel(Symbol("amount")).size >= 2, "deposit and withdraw take amount")

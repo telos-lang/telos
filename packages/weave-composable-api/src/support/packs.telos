@@ -13,17 +13,9 @@ class Packs {
   Self.values(_ pack: Pack<*: Dynamic>) -> List<Dynamic> {
     let out = List<Dynamic>()
     let mut view: PositionalPackView<Dynamic> = pack.positionalView
-    let mut done = false
-    while not done {
-      match view {
-        PositionalPackView::Empty => {
-          done = true
-        }
-        PositionalPackView::Entry(value, rest) => {
-          out.append(value)
-          view = rest.positionalView
-        }
-      }
+    while let PositionalPackView::Entry(value, rest) = view {
+      out.append(value)
+      view = rest.positionalView
     }
     out
   }
@@ -38,38 +30,16 @@ class Packs {
   Self.typed<T>(_ pack: Pack<*: T>) -> List<T> {
     let out = List<T>()
     let mut view: PositionalPackView<Dynamic> = pack.positionalView
-    let mut done = false
-    while not done {
-      match view {
-        PositionalPackView::Empty => {
-          done = true
-        }
-        PositionalPackView::Entry(value, rest) => {
-          out.append(value)
-          view = rest.positionalView
-        }
-      }
+    while let PositionalPackView::Entry(value, rest) = view {
+      out.append(value)
+      view = rest.positionalView
     }
     out
   }
 
   /// The type descriptors of a descriptor pack, in slot order.
   Self.types(_ pack: Pack<*: TypeDescriptor>) -> List<TypeDescriptor> {
-    let out = List<TypeDescriptor>()
-    let mut view: PositionalPackView<Dynamic> = pack.positionalView
-    let mut done = false
-    while not done {
-      match view {
-        PositionalPackView::Empty => {
-          done = true
-        }
-        PositionalPackView::Entry(value, rest) => {
-          out.append(value)
-          view = rest.positionalView
-        }
-      }
-    }
-    out
+    Packs.typed<TypeDescriptor>(pack)
   }
 
   /// Number of positional values in `pack`.

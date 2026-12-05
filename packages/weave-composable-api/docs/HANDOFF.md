@@ -43,6 +43,7 @@ evidence and rerun probes before assigning ownership.
 - `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the read-only observation surface for cache counters/size. `Memoize.store` remains only as a compatibility escape hatch pending root-surface cleanup.
 - `Registry.stats` is the immutable observation surface for handler/cache counts; `Registry.choices` remains compatibility-only.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
+- `MethodIndex` collection queries return detached lists and use standard iterator/filter operations; pack traversal uses refutable `while let` rather than flag-driven loops.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, and `MemoPolicy` separate reusable configuration from fresh runtime attachment state; memo rules are copied and validated at the configuration/attachment boundary.
 - Memo invalidation removes matching bounded-LRU entries immediately; there is no selector epoch map or stale-entry retention.
