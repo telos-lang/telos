@@ -2653,6 +2653,65 @@ fn apply_generic_callable_in_context(
         }
     }
 
+    // PROXY-S-SELECT-ONCE: ordinary Proxy creation selects its source
+    // protocol before argument lower bounds or handler conformances can affect
+    // inference. Explicit S is already fixed in `var_map`; otherwise a
+    // concrete contextual protocol selects S, and synthesis mode defaults to
+    // the creator-view `T::Surface`. The subsequent `T <: S` and
+    // `I |= Intercept<S>` obligations only validate that frozen choice.
+    if row_session.is_none()
+        && let Some(proxy_callable) = target.callable.as_ref()
+        && let Some(source_index) = crate::core_surface::proxy_of_surface_parameter(proxy_callable)
+        && let Some(target_index) = crate::core_surface::proxy_of_target_parameter(proxy_callable)
+    {
+        let source_parameter = var_map.keys().copied().find(|parameter| {
+            let data = ctx.store.type_parameter(*parameter);
+            data.index == source_index && matches!(&data.owner, TypeParameterOwner::Callable(owner) if owner == proxy_callable)
+        });
+        let target_parameter = var_map.keys().copied().find(|parameter| {
+            let data = ctx.store.type_parameter(*parameter);
+            data.index == target_index && matches!(&data.owner, TypeParameterOwner::Callable(owner) if owner == proxy_callable)
+        });
+        if let (Some(source_parameter), Some(target_parameter)) = (source_parameter, target_parameter)
+            && !fixed_generics.iter().any(|(parameter, _)| *parameter == source_parameter)
+        {
+            let contextual_surface = expected
+                .ty()
+                .filter(|ty| crate::types::projection::is_protocol_form(ctx.store, *ty));
+            let (selected_surface, origin) = if let Some(expected_ty) = contextual_surface {
+                (
+                    InferenceTerm::Canonical(expected_ty),
+                    ConstraintOrigin::ExpectedResult { expression: call_id },
+                )
+            } else {
+                let target_form = ctx.store.parameter_form(target_parameter);
+                let default_surface = ctx.store.type_member_projection(
+                    crate::types::type_member::TypeLevelProjection {
+                        subject: crate::types::type_member::ProjectionSubject::Type(target_form),
+                        selector: crate::types::type_member::TypeMemberSelector::named("Surface"),
+                        arguments: Box::new([]),
+                        source_declaration: None,
+                        viewer: Some(ctx.current_module.clone()),
+                    },
+                    KindId::TYPE,
+                );
+                (
+                    session_handle
+                        .borrow()
+                        .type_id_to_inference(default_surface, &var_map, ctx.store),
+                    ConstraintOrigin::Explicit,
+                )
+            };
+            if let Some(source_term) = var_map.get(&source_parameter).cloned() {
+                session_handle.borrow_mut().add_constraint(
+                    InferenceRelation::Equivalent(source_term, selected_surface),
+                    origin,
+                    None,
+                );
+            }
+        }
+    }
+
     let mandatory_constraints = mandatory_start..session_handle.borrow().constraint_count();
     let mut lane_args_by_param: Vec<Vec<(usize, ApplicationArgument<'_>, TypedExpression)>> = vec![Vec::new(); signature.parameters.len()];
 

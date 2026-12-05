@@ -11,15 +11,15 @@ use crate::vm::VM;
 
 /// Signature: `Proxy::rawSynthesize(_,_)`
 ///
-/// Builds an intercepting proxy over the target. The stub shape is the
-/// promised surface `T::Surface` (PROXY-SHAPE-FROM-S): a structural `T`
-/// supplies compiler-certified creation evidence on the send that called
-/// `Proxy(of:via:)`, and a nominal `T` is shaped from its reified class. The
-/// target's own class never shapes the proxy. The handler is the witness that
-/// `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries
-/// the authority of the module that called `Proxy(of:via:)`
-/// (PROXY-AUTHORITY).
-#[telos_native_macros::primitive(Proxy, "rawSynthesize(_,_)", side = class, visibility = internal, types = "<T, I>(T, I) -> Unknown")]
+/// Builds an intercepting proxy over the target. Generic slot 0 is the
+/// caller-selected source protocol `S` of `Proxy<S, T, I>(of:via:)`
+/// (PROXY-SHAPE-FROM-S). A ground structural `S` may also supply
+/// compiler-certified selector evidence; otherwise the runtime reifies `S`
+/// (including `T::Surface` as `SurfaceOf(T)`). The target's own class never
+/// widens the proxy. The handler is the witness already proved for
+/// `I |= Intercept<S>`. The proxy carries the authority of the module that
+/// called `Proxy(of:via:)` (PROXY-AUTHORITY).
+#[telos_native_macros::primitive(Proxy, "rawSynthesize(_,_)", side = class, visibility = internal, types = "<S, T, I>(T, I) -> Unknown")]
 pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [target, interceptor] = args else {
         return Err(RuntimeError::Arity {

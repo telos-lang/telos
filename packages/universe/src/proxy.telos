@@ -7,25 +7,34 @@ from universe.callable.dispatch import Intercept, Intercepted, Protocol, Transfo
 /// Synthesizes transparent behavioral proxies over existing targets.
 export class Proxy {
   /// Wraps `target` in a generated proxy whose every routable entry is
-  /// delivered to `interceptor`. The result has the target's surface, not its
-  /// nominal type (INT-RESULT-IS-SURFACE).
+  /// delivered to `interceptor`. The caller-selected source protocol `S`
+  /// determines the exposed surface (INT-RESULT-IS-SURFACE,
+  /// PROXY-SHAPE-FROM-S).
   ///
-  /// @param target — The value to wrap.
+  /// `S` is selected exactly once: an explicit type argument wins, then an
+  /// expected result protocol, then the creator-view surface of `T`. The
+  /// target and interceptor validate that selection; neither chooses it.
+  ///
+  /// @param target — The value to wrap; it must satisfy `S`.
   /// @param interceptor — The handler that receives every intercepted call.
-  /// @returns A proxy exposing the target's surface.
-  Self<T, I>(of target: T, via interceptor: I) -> T::Surface
-    where I |= Intercept<T::Surface>
+  /// @returns A proxy exposing exactly `S`.
+  Self<S, T, I>(of target: T, via interceptor: I) -> S
+    where S |= Protocol,
+          T <: S,
+          I |= Intercept<S>
   {
-    Proxy.rawSynthesize(target, interceptor)
+    Proxy.rawSynthesize<S, T, I>(target, interceptor)
   }
 
   /// Builds the generated proxy type and instance. The static evidence is
-  /// checked by `Self(of:via:)`; this member only performs synthesis.
+  /// checked by `Self(of:via:)`; this member only performs synthesis. `S`
+  /// is forwarded explicitly so the native frame reifies the selected source
+  /// surface rather than deriving one from `T` or `I`.
   ///
   /// @param target — The value to wrap.
   /// @param interceptor — The handler that receives every intercepted call.
   /// @returns The generated proxy.
-  internal native Self.rawSynthesize<T, I>(_ target: T, _ interceptor: I) -> T::Surface
+  internal native Self.rawSynthesize<S, T, I>(_ target: T, _ interceptor: I) -> S
 
   /// Wraps `target` in a generated transforming proxy whose exposed surface
   /// is `TransformedSurface<S, FA, FR>`: every routable arm of the source

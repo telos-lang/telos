@@ -199,12 +199,8 @@ impl<S> Intercept<S> for Gate {
 }
 
 class Wrap {
-  // Pin the promised surface at the actual Proxy creation site. The current
-  // Universe facade has not yet migrated to the ratified explicit/inferred
-  // Self<S,T,I> constructor, so a typed helper parameter is today's supported
-  // way to make S unambiguous to creation-evidence lowering.
   Self.over(_ target: Compute, via gate: Gate) -> Compute::Surface {
-    Proxy(of: target, via: gate)
+    Proxy<Compute>(of: target, via: gate)
   }
 }
 
@@ -796,6 +792,7 @@ fn capability_attenuate_rejects_dynamic_target() {
         "Capability.attenuate<Reader>(target)",
         "Capability.attenuate<Reader, Dynamic>(target)",
         "Proxy(of: target, via: Gate())",
+        "Proxy<Reader>(of: target, via: Gate())",
     ] {
         let source = format!(
             r#"
@@ -1060,14 +1057,9 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-class Wrap {
-  Self.over(_ reader: Reader, via gate: Gate) -> Reader::Surface {
-    Proxy(of: reader, via: gate)
-  }
-}
 let file = File()
 let gate = Gate()
-let proxy = Wrap.over(file, via: gate)
+let proxy = Proxy<Reader>(of: file, via: gate)
 let read = proxy.read()
 let leaked: Dynamic = proxy
 let wrote = (|| { leaked.write(99) }).attempt().isErr
@@ -1079,6 +1071,136 @@ let missed = if wrote { 1 } else { 0 }
         run_project_ints("proxyshape", source, &["read", "untouched", "calls", "missed"]),
         vec![Some(7), Some(7), Some(1), Some(1)]
     );
+}
+
+/// PROXY-S-CONTEXT: a protocol result expectation selects S at creation time,
+/// before the target's wider surface can become proxy shape.
+#[test]
+fn proxy_of_contextual_result_selects_source_surface_before_creation() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Reader {
+  read() -> Int; ...
+}
+class File {
+  mut _data: Int
+  init Self() { _data = 7 }
+  read() -> Int { _data }
+  write(_ n: Int) -> Unit { _data = n }
+}
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+class Wrap {
+  Self.over(_ file: File, via gate: Gate) -> Reader {
+    Proxy(of: file, via: gate)
+  }
+}
+let file = File()
+let proxy = Wrap.over(file, via: Gate())
+let read = proxy.read()
+let erased: Dynamic = proxy
+let writeRejected = (|| { erased.write(99) }).attempt().isErr
+let untouched = file.read()
+let rejected = if writeRejected { 1 } else { 0 }
+"#;
+    assert_eq!(
+        run_project_ints("proxycontextsource", source, &["read", "untouched", "rejected"]),
+        vec![Some(7), Some(7), Some(1)],
+        "contextual Reader must select proxy shape at creation rather than coerce a wider File proxy afterward"
+    );
+}
+
+/// A generic wrapper must preserve symbolic S all the way through ordinary
+/// Proxy creation; explicit-S cannot be a literal-call-site special case.
+#[test]
+fn proxy_of_generic_wrapper_preserves_symbolic_source_surface() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, Protocol
+
+protocol Reader {
+  read() -> Int; ...
+}
+class File {
+  mut _data: Int
+  init Self() { _data = 7 }
+  read() -> Int { _data }
+  write(_ n: Int) -> Unit { _data = n }
+}
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+class Wrap {
+  Self.over<S, T, I>(_ target: T, via interceptor: I) -> S
+    where S |= Protocol,
+          T <: S,
+          I |= Intercept<S>
+  {
+    Proxy<S>(of: target, via: interceptor)
+  }
+}
+let file = File()
+let proxy = Wrap.over<Reader>(file, via: Gate())
+let read = proxy.read()
+let erased: Dynamic = proxy
+let writeRejected = (|| { erased.write(99) }).attempt().isErr
+let untouched = file.read()
+let rejected = if writeRejected { 1 } else { 0 }
+"#;
+    assert_eq!(
+        run_project_ints("proxygenericwrapper", source, &["read", "untouched", "rejected"]),
+        vec![Some(7), Some(7), Some(1)],
+        "symbolic S must survive wrapper forwarding and remain the generated proxy's authority boundary"
+    );
+}
+
+/// Explicit S still requires the target to satisfy T <: S.
+#[test]
+fn proxy_of_explicit_source_rejects_ineligible_target() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Reader {
+  read() -> Int
+}
+class Writer {
+  init Self() {}
+  write(_ n: Int) -> Unit {}
+}
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+let proxy = Proxy<Reader>(of: Writer(), via: Gate())
+"#;
+    let error = compile_capability_project("proxyinvalidtarget", source)
+        .1
+        .expect_err("explicit source protocol must not legalize an ineligible target");
+    assert!(error.contains("type.generic.constraint_unsatisfied"), "{error}");
 }
 
 /// PROXY-ROOT-LOCAL: a reserved root selector the target overrides is still

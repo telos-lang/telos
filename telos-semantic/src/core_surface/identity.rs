@@ -96,14 +96,21 @@ pub fn runtime_test_carrier_operation(callable: &crate::identity::CallableId) ->
     }
 }
 
-/// Index of the target type parameter `T` of `Proxy<T, I>(of:via:)`,
-/// identified by Universe identity.
+/// Index of the caller-selected source protocol `S` of
+/// `Proxy<S, T, I>(of:via:)`, identified by Universe identity.
 ///
-/// The promised surface of the generated proxy is `T::Surface` at the
-/// creating call (PROXY-SHAPE-FROM-S). Unlike attenuation's `P`, `T` stays a
-/// runtime generic argument.
-pub fn proxy_of_target_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+/// `S` is both the static authority boundary and runtime exposed-surface
+/// evidence (PROXY-SHAPE-FROM-S). Target `T` and handler `I` validate this
+/// already-selected protocol; neither is allowed to select it.
+pub fn proxy_of_surface_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
     class_member_of(callable, UniverseKey::Proxy, "call(of,via)").then_some(0)
+}
+
+/// Index of the target type parameter `T` of `Proxy<S, T, I>(of:via:)`,
+/// identified by Universe identity. `T` proves target eligibility and remains
+/// separate from the selected source protocol `S`.
+pub fn proxy_of_target_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    class_member_of(callable, UniverseKey::Proxy, "call(of,via)").then_some(1)
 }
 
 /// Index of the result map `FR: Type -> Type` of
@@ -128,11 +135,10 @@ pub fn proxy_argument_map_parameter(callable: &crate::identity::CallableId) -> O
 
 /// Index of the parameter that supplies the promised source surface of a
 /// generated-proxy creation callable that wraps a target with a handler:
-/// `T` of `Proxy<T, I>(of:via:)` (whose surface is `T::Surface`) or the
-/// explicit source protocol `S` of `Proxy.transforming<S, T, FA, FR, X>(of:via:)`
-/// (PROXY-SHAPE-FROM-S).
-pub fn proxy_handler_target_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
-    proxy_of_target_parameter(callable).or_else(|| proxy_transforming_callable(callable).then_some(0))
+/// `S` of ordinary `Proxy<S, T, I>(of:via:)` or `S` of
+/// `Proxy.transforming<S, T, FA, FR, X>(of:via:)` (PROXY-SHAPE-FROM-S).
+pub fn proxy_handler_surface_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    proxy_of_surface_parameter(callable).or_else(|| proxy_transforming_callable(callable).then_some(0))
 }
 
 /// Whether `callable` is `Proxy.transforming<S, T, FA, FR, X>(of:via:)`.
