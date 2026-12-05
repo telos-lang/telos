@@ -44,6 +44,7 @@ evidence and rerun probes before assigning ownership.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `CircuitPolicy`, `RateLimitPolicy`, and `RetryPolicy.attach` separate reusable configuration from fresh runtime attachment state; `Memoize` snapshots caller-owned rules on construction.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.
+- `RetryExhaustedError` preserves `selector`, `attempts`, and the final downstream `cause`; its `message` remains a compatibility rendering.
 - `WeaveError` policy failures are terminal to `@retry`.
 - Circuit breakers distinguish neutral policy rejection from represented downstream failure:
   `DownstreamFailureError` counts toward the circuit, while other `WeaveError` outcomes are neutral.

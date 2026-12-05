@@ -133,13 +133,22 @@ suite.case("retry delivers again until success and records backoff") || {
   Test.expectEqual(sleeper.pauses.size, 2, "mutating a pause snapshot cannot mutate the sleeper")
 }
 
-suite.case("retry exhaustion and non-retryable errors") || {
+suite.case("retry exhaustion preserves its final downstream cause") || {
   let sleeper = RecordingSleeper()
   let flaky = Flaky(failures: 5)
   let exhausted = Weave.of(flaky).with(Retry(RetryPolicy.attempts(2), sleeper: sleeper)).build
-  let message = Test.expectRaises("two attempts are not enough", || { exhausted.fetch(1) })
-  Test.expectContains(message, "after 2 attempts", "exhaustion message")
+  let outcome = Attempt.run<Int>(|| { exhausted.fetch(1) })
+  Test.expect(outcome.isErr, "two attempts are not enough")
+  let error = outcome.unwrapErr
+  Test.expect(error is RetryExhaustedError, "exhaustion has its dedicated error type")
+  if error is RetryExhaustedError {
+    Test.expectEqual(error.attempts, 2, "structured attempt count")
+    Test.expectEqual("\(error.selector)", "fetch(_)", "structured selector")
+    Test.expectContains(error.cause.message, "transient", "final downstream cause is retained")
+    Test.expectContains(error.message, "after 2 attempts", "compatibility message remains informative")
+  }
   Test.expectEqual(flaky.calls, 2, "no more deliveries than attempts")
+
   let stubborn = RetryPolicy(
     maxAttempts: 5,
     backoff: Backoff::Immediate,

@@ -218,7 +218,9 @@ impl<S> Intercept<S> for Retry {
     }
     self.noteExhausted
     throw RetryExhaustedError(
-      "\(inv.selector) failed after \(policy.maxAttempts) attempts: \(last.unwrap.message)"
+      selector: inv.selector,
+      attempts: policy.maxAttempts,
+      cause: last.unwrap,
     )
   }
 }

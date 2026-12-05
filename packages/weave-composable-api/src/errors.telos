@@ -1,5 +1,7 @@
 //! Failures raised by weave interceptors, registries, and replay tools.
 
+from universe.selector import Selector
+
 /// Root of every error that weave itself raises. Errors raised by a woven
 /// target are never wrapped in this type unless a policy says so.
 base class WeaveError is Error {}
@@ -29,7 +31,41 @@ class QuotaExceededError is RateLimitedError {}
 base class DownstreamFailureError is WeaveError {}
 
 /// A `Retry` policy used every attempt and the last downstream attempt still failed.
-class RetryExhaustedError is DownstreamFailureError {}
+///
+/// The final downstream `Error` remains available as structured data rather
+/// than being flattened into message text.
+class RetryExhaustedError is DownstreamFailureError {
+  _selector: Selector
+  _attempts: Int
+  _cause: Error
+
+  init Self(selector: Selector, attempts: Int, cause: Error) {
+    super()
+    _selector = selector
+    _attempts = attempts
+    _cause = cause
+  }
+
+  /// Exact caller selector whose delivery exhausted the policy.
+  selector -> Selector {
+    _selector
+  }
+
+  /// Total attempts that were consumed.
+  attempts -> Int {
+    _attempts
+  }
+
+  /// Final downstream error raised by the last attempt.
+  cause -> Error {
+    _cause
+  }
+
+  /// Compatibility rendering including the final cause message.
+  message -> String {
+    "\(_selector) failed after \(_attempts) attempts: \(_cause.message)"
+  }
+}
 
 /// A revoked capability was used.
 class RevokedError is WeaveError {}
