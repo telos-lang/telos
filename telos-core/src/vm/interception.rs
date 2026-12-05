@@ -207,6 +207,8 @@ pub(crate) struct StructuralProxyRoute {
     pub(crate) selected_result: RuntimeTypeRef,
     site_arguments: Vec<RuntimeTypeRef>,
     site_result: RuntimeTypeRef,
+    // Preserve arm boundaries: FR<A | B> need not equal FR<A> | FR<B>.
+    site_arm_results: Vec<RuntimeTypeRef>,
 }
 
 /// Where the source arm of a capture is selected.
@@ -719,7 +721,8 @@ impl VM {
         };
         if entry.optional || matching.next().is_some()
             || entry.domain != telos_common::selector::SurfaceRestDomain::Declared(domain.clone())
-            || entry.arms.as_ref() != arms.as_ref()
+            || entry.arms.as_ref() != spec.source_rest_arms.as_deref().unwrap_or(arms.as_ref())
+            || entry.arms.len() != arms.len()
         {
             return Err(RuntimeError::NotAllowed("symbolic proxy stub disagrees with source declaration".into()).into());
         }
@@ -842,8 +845,9 @@ impl VM {
         let site_arguments = (0..arguments.len()).map(|index| {
             self.runtime_join(contracts.iter().map(|(lanes, _)| lanes[index]).collect())
         }).collect();
-        let site_result = self.runtime_join(contracts.iter().map(|(_, result)| *result).collect());
-        Ok(Some(StructuralProxyRoute { selected_arguments, selected_result, site_arguments, site_result }))
+        let site_arm_results = contracts.iter().map(|(_, result)| *result).collect::<Vec<_>>();
+        let site_result = self.runtime_join(site_arm_results.clone());
+        Ok(Some(StructuralProxyRoute { selected_arguments, selected_result, site_arguments, site_result, site_arm_results }))
     }
 
     /// Captures an intercepted call in heap-owned storage.
@@ -1024,7 +1028,8 @@ impl VM {
                                 // Mapping it again would compute FR<FR<R>>.
                                 site_result
                             } else {
-                                self.mapped_route_result(transform, request.selector, &resolved.generics, site_pack, site_result, site_kind)?
+                                self.mapped_route_result(transform, request.selector, &resolved.generics, site_pack, site_result, site_kind,
+                                    structural_route.as_ref().map(|route| route.site_arm_results.as_slice()))?
                             };
                             // Admitted mapped route monotonicity: the selected
                             // exposed arm refines the exposed Site.
@@ -1299,8 +1304,10 @@ impl VM {
         site_pack: RuntimeTypeRef,
         site_result: RuntimeTypeRef,
         site_kind: crate::typing::overlay::RuntimeCallEvidenceKind,
+        source_arm_results: Option<&[RuntimeTypeRef]>,
     ) -> Result<RuntimeTypeRef, RuntimeError> {
-        let members = self.union_members(site_result).unwrap_or_else(|| vec![site_result]);
+        let members = source_arm_results.map(|results| results.to_vec())
+            .unwrap_or_else(|| self.union_members(site_result).unwrap_or_else(|| vec![site_result]));
         let mut mapped = Vec::with_capacity(members.len());
         for member in members {
             let key = self.call_key_type(

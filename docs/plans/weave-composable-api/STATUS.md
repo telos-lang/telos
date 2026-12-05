@@ -1337,6 +1337,73 @@ open positional element capture; preserve exact shadows, source-owned
 generic authority, independent target selection, and per-layer pinned
 result contracts. H and REP-07.7 remain open.
 
+### REP-07.6-G continuation: ordinary and result-mapped symbolic composition
+
+Ordinary symbolic stacking now consumes the generated target's exposed
+behavioral contract through the same complete source coverage proof used
+for a non-generated target. The target's own stub performs its independent
+source admission and handler delivery; neither layer copies the other
+layer's hidden method handles. A narrower outer Int source wraps an inner
+Int | String source over an Any complete-rest target. The guest trace
+12534 proves outer-enter, inner-enter, target, inner-exit, outer-exit.
+A Dynamic String send to the outer proxy is denied without changing the
+trace; the inner proxy independently accepts the String.
+
+Result-only transformations (identity FA) now support ground positional
+rest declarations with one source arm per domain. Mapped stubs retain the
+certified original source arms separately from their exposed mapped arms.
+The shared exact specialization boundary authenticates against the original
+declaration, then specializes the exposed contracts for reflection and
+target admission. Publication uses the common structural result mapping
+kernel for exact and rest arms, preserves all parameter/role/flag metadata,
+and requires the mapped symbolic callable to remain ground. Class cache
+identity includes the closed FR. Public creation still checks the canonical
+handler and identity argument-map evidence. No persisted schema/ABI changes.
+
+Structural site fallback preserves the individual source arm results
+before joining them. FR<A | B> for one union-returning arm is not generally
+FR<A> | FR<B>. A compiler-projected exposed Site remains already mapped;
+an unprojected structural Site maps the retained arm results exactly once.
+The nominal fallback still uses its existing union-member approximation.
+
+The transforming guest fixture verifies direct Pair<Int>, ordinary
+interception over the mapped source, two result-transforming layers
+(Pair<Pair<Int>>), and a single union-returning source arm mapped to
+Pair<Int | String>. A host-originated send without compiler-projected
+Site evidence exercises the latter mapping fallback. It returns the
+expected pair. The original target executes through its independently
+selected complete-rest body in each case.
+
+Verification:
+- cargo check -p telos-core passed on the initial mapped integration;
+  final fresh unit and integration builds succeeded.
+- Guest symbolic positional Proxy suite: 6/6 passed.
+- Internal symbolic Proxy suite: 2/2 passed.
+- VM interception unit tests: 10/10 passed.
+- git diff --check passed. Universe refresh succeeded.
+- Initial transforming fixture used public field shorthand but initialized
+  the wrong storage names; fixed with explicit private storage and getters.
+  A test-only access to the private VM stack was removed in favor of the
+  public send API. Final fixture passes.
+- Logs: /tmp/telos-rep076g-stack.log, /tmp/telos-rep076g-transform2.log,
+  /tmp/telos-rep076g-final-guest2.log, /tmp/telos-rep076g-unit.log,
+  /tmp/telos-rep076g-interception.log.
+
+Remaining restrictions: mapped multi-arm rest entries are explicitly
+rejected until mapped-domain specificity is proved; non-identity FA
+remains unsupported. Labeled/split/complete source publication and restricted
+whole-Pack lanes are still gated. Generic and linked/Family coverage
+remain open. Mixed transformed exact-shadow combinations, malicious
+mapped handler returns, source-free transformation and deeper stacks are
+not exhaustively tested here. Prior seven integration failures and nominal
+generated membership failure were not rerun/resolved.
+
+Next: extend the source-owned publication slice to the remaining physical
+rest layouts and finite/open lane roles, then REP-07.6-H generic, linked
+artifact and Family/reflection integration. Do not claim full REP-07.6-G
+acceptance beyond the verified single-arm result-only transformation and
+ordinary positional stacking slice; REP-07 remains open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

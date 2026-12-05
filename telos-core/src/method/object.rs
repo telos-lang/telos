@@ -464,6 +464,9 @@ pub struct ProxyStubRuntimeSpec {
     /// Declaration envelope of a source-owned symbolic stub. The cache key
     /// uses this domain, while Signature uses the physical declaration spelling.
     pub exposed_rest_domain: Option<telos_common::selector::SelectorDomain>,
+    /// Original certified rest arms when the exposed arms are result-mapped.
+    /// None means the exposed arms themselves are the source declaration.
+    pub source_rest_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
     /// What the stub does with an incoming send.
     pub delivery: ProxyStubDelivery,
     /// Hidden instance slot holding the wrapped target.

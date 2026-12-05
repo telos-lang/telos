@@ -1435,6 +1435,163 @@ let wide = gate.wide
     assert_result_type_error(&vm, module_binding(&vm, module, "error"), "collect(_,_)", "Int", "String");
 }
 
+/// REP-07.6-G: the outer symbolic source is narrower than the inner
+/// source, which is itself narrower than the complete-rest target.
+#[test]
+fn symbolic_positional_proxy_stack_preserves_each_layer() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Outer {
+  collect(*items: Int) -> Int
+  ...
+}
+protocol Inner {
+  collect(*items: Int | String) -> Int
+  ...
+}
+class Trace {
+  mut _value: Int
+  init Self() { _value = 0 }
+  mark(_ digit: Int) -> Unit { _value = _value * 10 + digit }
+  value -> Int { _value }
+}
+class Target {
+  _trace: Trace
+  init Self(_ trace: Trace) { _trace = trace }
+  collect(***items: Any) -> Int {
+    _trace.mark(5)
+    items.positionalSize * 10 + items.labeledSize
+  }
+}
+class Gate {
+  _trace: Trace
+  _enter: Int
+  _exit: Int
+  init Self(_ trace: Trace, _ enter: Int, _ exit: Int) {
+    _trace = trace
+    _enter = enter
+    _exit = exit
+  }
+  enter() -> Unit { _trace.mark(_enter) }
+  exit() -> Unit { _trace.mark(_exit) }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.enter()
+    let result = inv.proceed()
+    self.exit()
+    result
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let trace = Trace()
+let inner = Proxy<Inner>(of: Target(trace), via: Gate(trace, 2, 3))
+let outer = Proxy<Outer>(of: inner, via: Gate(trace, 1, 4))
+let result = outer.collect(7, 8)
+let order = trace.value
+let leaked = Opaque.pass(outer)
+let denied = (|| { leaked.collect(Opaque.pass("outside")) }).attempt().isErr
+let rejected = if denied { 1 } else { 0 }
+let unchanged = trace.value
+let innerResult = inner.collect("allowed")
+let innerOrder = trace.value
+"#;
+    assert_eq!(
+        run_project_ints("symbolicproxystack", source, &["result", "order", "rejected", "unchanged", "innerResult", "innerOrder"]),
+        vec![Some(20), Some(12534), Some(1), Some(12534), Some(10), Some(12534253)],
+    );
+}
+
+/// REP-07.6-G: a mapped rest declaration preserves the positional domain
+/// and maps each source result exactly once. The outer ordinary layer
+/// consumes the inner mapped contract, not the hidden target's Int result.
+#[test]
+fn symbolic_positional_proxy_transform_and_stack() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+
+type Same<T> = T
+
+class Pair<+T> {
+  _first: T
+  _second: T
+  init Self(_ a: T, _ b: T) {
+    _first = a
+    _second = b
+  }
+  first -> T { _first }
+  second -> T { _second }
+}
+protocol Collector {
+  collect(*items: Int) -> Int
+  ...
+}
+protocol MappedCollector {
+  collect(*items: Int) -> Pair<Int>
+  ...
+}
+protocol MixedCollector {
+  collect(*items: Int) -> Int | String
+  ...
+}
+class Target {
+  collect(***items: Any) -> Int {
+    items.positionalSize * 10 + items.labeledSize
+  }
+}
+class Doubler {}
+impl<S> TransformSend<S, Same, Pair> for Doubler {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= MappedArmOf<S, Same, Pair>
+  {
+    let result = t.proceed(with: t.arguments)
+    Pair(result, result)
+  }
+}
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+let inner = Proxy.transforming<Collector, Target, Same, Pair, Doubler>(of: Target(), via: Doubler())
+let direct: Pair<Int> = inner.collect(1, 2)
+let directValue = direct.first
+let outer = Proxy<MappedCollector>(of: inner, via: Gate())
+let stacked = outer.collect(1, 2, 3)
+let stackedValue = stacked.second
+let nested = Proxy.transforming<MappedCollector, MappedCollector, Same, Pair, Doubler>(of: inner, via: Doubler())
+let twice: Pair<Pair<Int>> = nested.collect(1, 2, 3, 4)
+let twiceValue = twice.first.second
+let mixed = Proxy.transforming<MixedCollector, Target, Same, Pair, Doubler>(of: Target(), via: Doubler())
+let mixedDirect: Pair<Int | String> = mixed.collect(1)
+"#;
+    let (_scratch, program) = compile_capability_project("symbolicproxytransform", source);
+    let program = program.expect("symbolic transforming proxy compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("symbolic transforming proxy executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(["directValue", "stackedValue", "twiceValue"].map(|name| module_binding(&vm, module, name).as_int()),
+        [Some(20), Some(30), Some(40)]);
+    // A host send has no compiler-projected exposed Site contract. One
+    // source arm returns a union; do not distribute FR over that union.
+    let mixed = module_binding(&vm, module, "mixed");
+    let collect = vm.get_or_intern("collect(_,_)");
+    let first = vm.get_or_intern("first");
+    let pair = vm.send_dynamic(mixed, collect, &[Value::int(1), Value::int(2)]).expect("FR<Int | String> is the unprojected site result");
+    assert_eq!(vm.send_dynamic(pair, first, &[]).unwrap().as_int(), Some(20));
+}
+
 /// PROXY-S-CONTEXT: a protocol result expectation selects S at creation time,
 /// before the target's wider surface can become proxy shape.
 #[test]

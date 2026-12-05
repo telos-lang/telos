@@ -585,6 +585,29 @@ impl VM {
             Some(RestLayout::new(positional_count, labels.into_boxed_slice(), RestMode::Positional { param_index: index }))))
     }
 
+    /// Maps the result of each source-owned callable without changing its
+    /// parameters, lane roles, or flags. Used by exact and symbolic stubs.
+    fn map_structural_proxy_result_arms(
+        &mut self,
+        arms: &mut [crate::typing::overlay::RuntimeSurfaceRouteArm],
+        result_map: RuntimeTypeRef,
+    ) -> PhResult<()> {
+        use crate::typing::overlay::{RuntimeOverlayTypeNode as Node, RuntimeStaticArgument};
+        for arm in arms {
+            let (parameters, source_result) = crate::typing::environment::runtime_surface_callable_parts(
+                arm.signature, &self.runtime_typing_context, &self.typing_registry,
+            ).ok_or_else(|| RuntimeError::NotAllowed("structural transforming proxy has an unreifiable source arm".into()))?;
+            let applied = self.runtime_typing_context.overlay.type_ref(Node::Applied {
+                origin: result_map, arguments: Box::new([RuntimeStaticArgument::Term(source_result)]),
+            });
+            let return_type = crate::typing::environment::normalize_type_preserving_unbound(
+                applied, &mut self.runtime_typing_context, &self.typing_registry,
+            ).ok_or_else(|| RuntimeError::NotAllowed("structural transforming proxy result contract cannot be normalized".into()))?;
+            arm.signature = self.runtime_typing_context.overlay.type_ref(Node::Callable { parameters, return_type });
+        }
+        Ok(())
+    }
+
     /// Returns the generated proxy type for `key`, synthesizing it on a miss.
     fn proxy_type(&mut self, key: ProxyTypeKey, target_class: ClassId) -> PhResult<ClassId> {
         if let Some(class) = self.proxy_types.get(&key) {
@@ -617,8 +640,14 @@ impl VM {
                 &mut self.runtime_typing_context, &self.typing_registry, row,
             ).map_err(|error| RuntimeError::NotAllowed(format!("structural proxy rest publication is not certified: {error:?}")))?;
             for entry in entries.iter() {
-                if key.mode != ProxySynthesisMode::Intercepting || key.transform.is_some() {
-                    return Err(RuntimeError::NotAllowed("symbolic proxy transformation is not supported".into()).into());
+                // First mapped slice is single-arm. Do not assume an
+                // arbitrary FR preserves the specificity of overloaded arms.
+                if match (key.mode, key.transform) {
+                    (ProxySynthesisMode::Intercepting, None) => false,
+                    (ProxySynthesisMode::Transforming, Some(_)) => entry.arms.len() != 1,
+                    _ => true,
+                } {
+                    return Err(RuntimeError::NotAllowed("symbolic proxy mapping requires a certified single source arm and closed result map".into()).into());
                 }
                 let encoded = telos_common::selector::SurfaceRestDomain::Declared(entry.domain.clone()).encode();
                 let symbol = self.get_or_intern(&encoded);
@@ -626,14 +655,32 @@ impl VM {
                     return Err(RuntimeError::NotAllowed("symbolic proxy cache key omits a required source domain".into()).into());
                 }
                 let signature = self.positional_proxy_rest_signature(entry)?;
-                rest_plans.insert(symbol, (signature, entry.clone()));
+                let mut exposed = entry.arms.iter().map(|arm| arm.arm).collect::<Vec<_>>();
+                let source_rest_arms = if let Some(result_map) = key.transform {
+                    let original = exposed.clone().into_boxed_slice();
+                    self.map_structural_proxy_result_arms(&mut exposed, result_map)?;
+                    // The symbolic declaration must still be fully ground
+                    // after mapping; do not publish a deferred result recipe.
+                    for arm in &exposed {
+                        let ground = crate::typing::environment::instantiate_ground_type_recipe(
+                            RuntimeTypeRecipe::Closed(arm.signature),
+                            &RuntimeTypeEnvironment::new(Vec::new()),
+                            &mut self.runtime_typing_context, &self.typing_registry,
+                        ).ok_or_else(|| RuntimeError::NotAllowed("mapped symbolic rest arm is not ground".into()))?;
+                        if !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, arm.signature, ground) {
+                            return Err(RuntimeError::NotAllowed("mapped symbolic rest arm changes under grounding".into()).into());
+                        }
+                    }
+                    Some(original)
+                } else { None };
+                rest_plans.insert(symbol, (signature, entry.clone(), exposed.into_boxed_slice(), source_rest_arms));
             }
             // Exact source shadows must actually be published. A symbolic
             // fallback may not silently reopen a shadow omitted from the key.
             for exact in row.entries.iter().filter(|entry| !rest_plans.is_empty() && !entry.optional) {
                 let selector = telos_common::selector::Selector::try_decode_exact(&exact.selector)
                     .map_err(|_| RuntimeError::NotAllowed("structural proxy source contains an invalid exact selector".into()))?;
-                if rest_plans.values().any(|(_, entry)| entry.domain.contains(&selector)) {
+                if rest_plans.values().any(|(_, entry, _, _)| entry.domain.contains(&selector)) {
                     let symbol = self.get_or_intern(&exact.selector);
                     if !key.shape.iter().any(|&(candidate, method)| candidate == symbol && method.is_none()) {
                         return Err(RuntimeError::NotAllowed("symbolic proxy cache key omits a required exact shadow".into()).into());
@@ -669,6 +716,7 @@ impl VM {
                 source_surface: key.surface,
                 exposed_arms: None,
                 exposed_rest_domain: None,
+                source_rest_arms: None,
                 delivery,
                 target_slot: TARGET_SLOT,
             });
@@ -684,14 +732,15 @@ impl VM {
                 generated.native_repr = true;
             }
             for &(selector, target_method) in key.shape.iter() {
-                if let Some((signature, entry)) = rest_plans.get(&selector) {
+                if let Some((signature, entry, exposed, source_rest_arms)) = rest_plans.get(&selector) {
                     let mut stub = MethodObject::new(signature.clone(), MethodKind::ProxyStub, Some(class));
                     stub.visibility = MemberVisibility::Public;
                     stub.access_owner = None;
                     stub.origin = RuntimeAccessOrigin::none();
                     stub.proxy_stub = Some(Arc::new(ProxyStubRuntimeSpec {
-                        exposed_arms: Some(entry.arms.iter().map(|arm| arm.arm).collect()),
+                        exposed_arms: Some(exposed.clone()),
                         exposed_rest_domain: Some(entry.domain.clone()),
+                        source_rest_arms: source_rest_arms.clone(),
                         ..(*spec).clone()
                     }));
                     let method = self.heap.alloc(Object::Method(Box::new(stub)));
@@ -766,23 +815,7 @@ impl VM {
                         return Err(RuntimeError::Internal("structural proxy stub has no routable source arm".into()).into());
                     }
                     if let (ProxySynthesisMode::Transforming, Some(result_map)) = (key.mode, key.transform) {
-                        for arm in &mut arms {
-                            let (parameters, source_result) = crate::typing::environment::runtime_surface_callable_parts(
-                                arm.signature, &self.runtime_typing_context, &self.typing_registry,
-                            ).ok_or_else(|| RuntimeError::NotAllowed("structural transforming proxy has an unreifiable source arm".into()))?;
-                            let applied = self.runtime_typing_context.overlay.type_ref(
-                                crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
-                                    origin: result_map,
-                                    arguments: Box::new([crate::typing::overlay::RuntimeStaticArgument::Term(source_result)]),
-                                }
-                            );
-                            let return_type = crate::typing::environment::normalize_type_preserving_unbound(
-                                applied, &mut self.runtime_typing_context, &self.typing_registry,
-                            ).ok_or_else(|| RuntimeError::NotAllowed("structural transforming proxy result contract cannot be normalized".into()))?;
-                            arm.signature = self.runtime_typing_context.overlay.type_ref(
-                                crate::typing::overlay::RuntimeOverlayTypeNode::Callable { parameters, return_type }
-                            );
-                        }
+                        self.map_structural_proxy_result_arms(&mut arms, result_map)?;
                     }
                     Arc::new(ProxyStubRuntimeSpec { exposed_arms: Some(arms.into_boxed_slice()), ..(*spec).clone() })
                 } else {
@@ -997,9 +1030,12 @@ impl VM {
             };
             let mut symbolic_keys = Vec::with_capacity(rest.len());
             if !rest.is_empty() {
-                if mode != ProxySynthesisMode::Intercepting || generated_target_class.is_some() {
-                    return Err(RuntimeError::NotAllowed("symbolic proxy transformation or stacking is not yet supported".into()).into());
+                if mode == ProxySynthesisMode::Transforming && (transform.is_none() || rest.iter().any(|entry| entry.arms.len() != 1)) {
+                    return Err(RuntimeError::NotAllowed("symbolic proxy mapping requires single source arms and a closed result map".into()).into());
                 }
+                // A generated target is eligible only through the same full
+                // source coverage proof. Its exposed stubs, never its hidden
+                // target, supply the independently selected target contract.
                 let required = only.ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy creation has no certified source scope".into()))?;
                 for entry in rest.iter() {
                     // Preflight supported layout even on cache hits; target
@@ -1196,9 +1232,10 @@ impl VM {
             {
                 return Err(RuntimeError::NotAllowed("symbolic proxy activation has an invalid raw argument window".into()).into());
             }
-            if !matches!(spec.delivery, ProxyStubDelivery::Intercept { .. }) || state.transform.is_some()
-                || self.generated_proxy_source_surface(target).is_some() {
-                return Err(RuntimeError::NotAllowed("symbolic proxy activation requires ordinary non-stacked interception".into()).into());
+            if !matches!(spec.delivery, ProxyStubDelivery::Intercept { .. })
+                || state.transform.is_some() != spec.source_rest_arms.is_some()
+            {
+                return Err(RuntimeError::NotAllowed("symbolic proxy activation disagrees with its published mapping".into()).into());
             }
         }
         let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
@@ -1468,7 +1505,7 @@ let labeledOnly = LabeledOnly()
         assert!(vm.proxy_type(ProxyTypeKey { shape: Box::new([]), ..key.clone() }, target_class).is_err(),
             "a missing required symbolic identity must fail before allocation");
         assert!(vm.proxy_type(ProxyTypeKey { mode: ProxySynthesisMode::Transforming, ..key.clone() }, target_class).is_err(),
-            "symbolic transforming publication remains gated");
+            "symbolic transforming publication requires a closed map and single arm");
         let class = vm.proxy_type(key.clone(), target_class).expect("publish certified source rest stub");
         assert_eq!(class, vm.proxy_type(key.clone(), narrow.class(&vm)).unwrap(),
             "generated source identity must not retain a target class");
@@ -1703,7 +1740,7 @@ let labeledOnly = LabeledOnly()
         let mut stub = MethodObject::new(crate::method::Signature::new(selector, crate::method::SignatureKind::Method(0), 0), MethodKind::ProxyStub, None);
         let source = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.object_class);
         stub.proxy_stub = Some(Arc::new(ProxyStubRuntimeSpec {
-            source_surface: source, exposed_arms: Some(Box::new([])), exposed_rest_domain: None, delivery: ProxyStubDelivery::Forward, target_slot: TARGET_SLOT,
+            source_surface: source, exposed_arms: Some(Box::new([])), exposed_rest_domain: None, source_rest_arms: None, delivery: ProxyStubDelivery::Forward, target_slot: TARGET_SLOT,
         }));
         let method = vm.heap.alloc(Object::Method(Box::new(stub)));
         let recipe = crate::typing::RuntimeCallEnvironmentRecipe {
