@@ -1,231 +1,38 @@
-# RTO-010 — Use a compact DispatchKey for warm inline-cache guards
+# RTO-010 — Add DispatchKey without stealing current Some-specialization metadata
 
-Priority: **P1–P2**  
-State: **OPEN — existing design already available**  
-Existing authority: `docs/implementation/PERF004-value-representation/PERF004.C1-object-value-dispatch-key/PERF004.C1.P1-dispatch-key-in-value-performance.md`  
-Depends on: RTO-001 re-ranking; coordinate RTO-009 Value metadata budget.
+Priority: **P1–P2 / enabling**  
+State: **OPEN — existing PERF004 design requires representation correction**  
+Depends on: RTO-001; preferably after RTO-002 removes larger call-site work.  
+Canonical owner: PERF004.C1 DispatchKey program.
+
+## Critical current-state correction
+
+The existing PERF004 DispatchKey document assumes `Value.meta` bits 40–63 are reserved.
+
+That assumption is stale on the current branch.
+
+Current `telos-core/src/value/repr.rs` uses:
+
+```text
+meta bits  0..=7   ValueTag
+meta bits  8..=39  Some depth
+meta bits 40..=63  SPEC_MASK: Some specialization
+reserved bits       none
+```
+
+`without_some_wrappers` clears both depth and specialization.
+
+Therefore RTO-010 must amend/reconcile PERF004 before implementation. It may not simply allocate the upper 24 bits unconditionally.
 
 ## Problem
 
-Ordinary monomorphic inline caches remove repeated hierarchy lookup, but the warm path still needs receiver behavior identity. For heap values `Value::class(vm)` can require:
-
-- ObjRef decode;
-- heap SlotMap lookup;
-- `Object` variant match;
-- instance/class/descriptor lookup;
-- ADT/Data registry lookup.
-
-A cache hit should ideally need only a compact equality token.
-
-## Do not redesign from scratch
-
-The existing PERF004 DispatchKey analysis already defines the intended abstraction:
-
-> a compact, stable, VM-local identity for one runtime behavior class, used to guard dispatch caches.
-
-RTO-010 should execute/revalidate that design against the current Value/wrapper layout rather than invent another class key.
-
-Key requirements from that design remain:
-
-- injective mapping from live runtime behavior class identity to key;
-- no truncation of `ClassId`;
-- no key reuse within one VM;
-- key is behavior identity, not method-table epoch;
-- method/world invalidation remains a separate version/authority check;
-- wrapper effective behavior may override base-value key while preserving the underlying key.
-
-## Current integration points
-
-- `telos-core/src/value/repr.rs`: metadata bit allocation;
-- `telos-core/src/value/mod.rs::Value::class`;
-- every Value construction path;
-- heap object -> Value wrapping;
-- ADT/Data singleton and heap representations;
-- Option/native unary wrappers;
-- `telos-core/src/chunk.rs::InlineCache`;
-- `vm/dispatch.rs::invoke_at` probe/refill;
-- bootstrap class/descriptor allocation.
-
-## Fast path target
+Warm ordinary send currently computes:
 
 ```rust
-let receiver_key = receiver.dispatch_key(self?);
-let cached = site_cache
-    .filter(|entry| {
-        entry.dispatch_key == receiver_key
-            && entry.world_generation == captured_generation
-    });
+receiver_class = receiver.class(self)
 ```
 
-The strongest implementation has no heap read on the guard.
-
-Whether `dispatch_key()` needs `VM` depends on final immediate/wrapper representation. The existing design prefers embedding enough information in Value metadata.
-
-## Metadata coordination
-
-RTO-009 may also want compact descriptor metadata. Before either implementation, publish a single Value metadata allocation table covering:
-
-- tag;
-- Option/Result/unary wrapper state;
-- DispatchKey;
-- compact-data representation bits, if any;
-- reserved future bits.
-
-Do not land two independent bit allocations.
-
-## Bootstrap and dynamic classes
-
-Assign keys monotonically.
-
-Core behavior classes may use fixed well-known keys if bootstrap can prove stable mapping.
-
-Dynamically created classes receive fresh keys. Exhaustion must fail explicitly; never wrap/reuse.
-
-A class method redefinition does **not** change the key. Dispatch-world/version invalidates the cached method separately.
-
-## Representation equivalence
-
-The same semantic behavior class must produce the same effective key across physical representations:
-
-- immediate Int and heap LargeInt -> Int behavior key;
-- singleton and heap form of same ADT/data behavior where semantics say behavior identity is same;
-- wrapper outer behavior -> wrapper key;
-- unwrapped base -> original base key.
-
-Tests must explicitly cover these pairs.
-
-## GC and lifetime
-
-Because keys are never reused within a VM, collecting a class/object cannot cause an old cache entry to match a different future class. Cache entries that retain method handles still follow existing GC/world rooting rules.
-
-Do not make DispatchKey itself a GC root.
-
-## Measurement
-
-RTO-001 should quantify:
-
-- ordinary IC hits;
-- `Value::class` calls on cache hits;
-- profile share of class derivation.
-
-If the current share is low, implementation may remain P2. The architectural cleanup still enables later PIC/direct dispatch work, but complexity must remain modest.
-
-## Verification
-
-- all immediate primitive classes;
-- ordinary instances;
-- class objects/metaclasses;
-- ADT singleton/case;
-- Data singleton/heap object;
-- LargeInt;
-- Some/Result/unary wrappers;
-- existential wrapper;
-- class creation/redefinition;
-- old inline cache after world publication;
-- key namespace exhaustion boundary in a synthetic unit test.
-
-Structural gate:
-
-- warm ordinary cache hit performs zero general `Value::class(vm)` calls.
-
-Performance:
-
-- bare send;
-- object-heavy monomorphic send;
-- Ecom pricing/fiscal after RTO-002 to avoid attributing selector work to this ticket.
-
-## Acceptance
-
-Land only under the existing PERF004 representation contract and with a single coordinated metadata layout. Record whether the measured whole-workload benefit is low-single-digit, larger, or neutral; do not inherit historical percentages as current evidence.
-
-
-## Reconcile the existing PERF004 design with current Value code
-
-Before implementation, re-audit `telos-core/src/value/repr.rs` because the earlier DispatchKey proposal was written against a specific metadata layout.
-
-Produce a table:
-
-```text
-bits 0..?
-  tag
-bits ?..?
-  wrapper/option metadata
-bits ?..?
-  currently reserved
-payload interpretation by tag
-```
-
-Then allocate DispatchKey width based on actual maximum live behavior identities, not convenience.
-
-If 24 bits remains available, document the maximum ~16.7M-key namespace and explicit exhaustion behavior. If layout changed, revise the proposal.
-
-## Key assignment ownership
-
-There should be one VM authority:
-
-```rust
-struct DispatchKeyAllocator {
-    next: ...
-}
-```
-
-Key assignment occurs when a behavior class/descriptor is installed.
-
-Map:
-
-- primitive built-ins;
-- dynamic classes;
-- metaclasses/class objects;
-- Data descriptors;
-- ADT variants/cases if behavior differs;
-- wrappers.
-
-Do not assign keys opportunistically at `Value` construction; that would require lookup and defeat the point.
-
-## Immediate values
-
-Immediate primitives can embed fixed well-known keys.
-
-For heap LargeInt, Value should still expose Int behavior key without looking up the object if metadata can retain it.
-
-This is an important test because numeric values cross immediate/heap representation at overflow.
-
-## Object references
-
-A general `Value::obj(id)` constructor currently may know only ObjRef, not behavior key.
-
-To avoid heap lookup on every send, the key must be available when the Value is created.
-
-Options:
-
-1. encode key into Value alongside ObjRef;
-2. encode behavior key in ObjRef/slot metadata accessible without object variant lookup;
-3. use specialized Value constructors for behavior-bearing object categories.
-
-Audit every `Value::obj` call site before selecting the design. A partial migration that silently uses UNKNOWN keys and falls back to `class(vm)` can preserve correctness but dilute performance; measure fallback frequency.
-
-## Wrapper semantics
-
-For wrappers such as Option/Existential:
-
-- effective dispatch behavior may be wrapper behavior;
-- underlying base value still needs recovery;
-- unwrapping should restore original key.
-
-Define APIs explicitly:
-
-```rust
-value.dispatch_key()
-value.base_dispatch_key()
-value.with_dispatch_key(...)
-value.wrap_with_effective_dispatch_key(...)
-```
-
-Names should match existing PERF004 proposal/current style.
-
-## Inline cache shape
-
-Current cache:
+before probing:
 
 ```rust
 InlineCache {
@@ -235,51 +42,265 @@ InlineCache {
 }
 ```
 
-Potential target:
+For heap values this can require SlotMap lookup, Object discrimination and descriptor lookup simply to test whether the monomorphic cache hits.
+
+A compact behavior token is still the right optimization, but its storage must coexist with Some specialization.
+
+## Recommended solution — normative
+
+Use the 24-bit `SPEC_MASK` field as a **depth-discriminated union**:
+
+```text
+some_depth > 0:
+    bits 40..63 = existing Some specialization
+
+some_depth == 0:
+    bits 40..63 = optional DispatchKey
+```
+
+Key value 0 means `UNKNOWN` / not embedded.
+
+This keeps `Value` at 16 bytes and preserves the existing wrapper representation.
+
+## DispatchKey contract
+
+`DispatchKey` is:
+
+- VM-local;
+- nonzero when assigned;
+- unique for one effective runtime behavior identity;
+- monotonically allocated;
+- never reused during the VM lifetime;
+- not a ClassId truncation;
+- not a method/world epoch;
+- not portable artifact identity.
+
+Use a 24-bit checked namespace and fail cleanly on exhaustion.
+
+ClassId remains the reflection/hierarchy authority.
+
+## Wrapper rules
+
+Because the same bits have two meanings, every wrapper transition must be explicit.
+
+### Base -> Some
+
+When wrapping an unwrapped value:
+
+1. set depth;
+2. clear embedded DispatchKey bits;
+3. write Some specialization if one is present.
+
+A base key must never be misread as a Some specialization.
+
+### Some -> base
+
+`without_some_wrappers` already clears depth + specialization.
+
+The unwrapped result therefore has `DispatchKey::UNKNOWN`.
+
+That is correct. Dispatch can derive/cache the key lazily on the next send.
+
+Do not attempt to preserve both a 24-bit base key and 24-bit Some specialization in the same `Value` in the first implementation.
+
+### Effective key of wrapped values
+
+A wrapped `Some` has the well-known wrapper behavior key derived from its wrapper state/core class, not from the SPEC field.
+
+The SPEC field remains type-specialization data while wrapped.
+
+## Key access API
+
+Conceptually:
 
 ```rust
-InlineCache {
-    key: DispatchKey,
+fn embedded_dispatch_key(self) -> Option<DispatchKey>
+fn dispatch_key_fast(self, core_keys: &CoreDispatchKeys) -> Option<DispatchKey>
+fn with_dispatch_key(self, key: DispatchKey) -> Self
+```
+
+Rules:
+
+- wrapped Some -> fixed Some behavior key;
+- immediate Int/Float/Symbol/etc. -> fixed well-known key derived from tag; no bits required;
+- unwrapped Obj/DataSingleton/AdtSingleton -> embedded key if present;
+- UNKNOWN -> caller must use slow `Value::class(vm)` and obtain authoritative class key.
+
+Avoid making `Value::dispatch_key` require `&mut VM`; keep the fast accessor representation-local.
+
+## Class/key ownership
+
+Add `DispatchKey` to the runtime behavior/class descriptor authority.
+
+One VM allocator owns dynamic key assignment.
+
+Assign well-known keys to primordial behavior classes during bootstrap, then monotonically allocate dynamic behavior keys.
+
+Data/ADT descriptors use the key of their `behavior_class`; they do not invent separate keys unless their runtime behavior is actually distinct.
+
+## Object publication
+
+Current `Value::obj(ObjRef)` often lacks behavior information.
+
+Do not make a flag-day migration mandatory.
+
+Add keyed publication APIs where the constructor knows the behavior:
+
+```text
+Value::obj_with_dispatch_key(...)
+Value::data_singleton_with_key(...)
+...
+```
+
+and permit UNKNOWN as a correct slow-path state.
+
+Migrate high-frequency guest-visible object construction paths incrementally.
+
+A send on UNKNOWN:
+
+1. derives `ClassId` via existing `Value::class`;
+2. obtains authoritative class DispatchKey;
+3. uses that key for the current cache comparison/fill.
+
+The copied Value itself does not have to be mutated in place for correctness.
+
+## Inline cache
+
+After the key substrate is correct:
+
+```rust
+struct InlineCache {
+    dispatch_key: DispatchKey,
     method: ObjRef,
     version: u64,
 }
 ```
 
-Keep `version` separate.
-
-If miss handling still needs `ClassId`, derive it only on miss:
+Warm keyed hit:
 
 ```text
-key guard hit -> no class lookup
-key guard miss -> receiver.class(vm) -> generic lookup
+receiver.dispatch_key_fast()
+ -> integer key compare
+ -> generation compare
+ -> cached method
 ```
 
-This is the core win.
+No `Value::class`.
 
-## Cache refill correctness
+UNKNOWN receiver:
 
-When generic lookup resolves receiver class and method:
+```text
+slow Value::class
+ -> authoritative class key
+ -> normal lookup/cache refill
+```
 
-- obtain the class's authoritative DispatchKey;
-- populate cache with key + world generation;
-- never derive key by truncating/transmuting ClassId.
+This permits gradual construction-site migration.
 
-Route heads retain existing special treatment.
+RTO-002 may move this cache into sparse `ExecutableInvokeSite`; RTO-010 should target that location if RTO-002 lands first.
 
-## Key exhaustion
+## Semantic sameness — mandatory correction
 
-Even if practically unreachable, define behavior:
+Current `Value::same_bits` compares both representation words exactly and is used by `===`-related semantics.
 
-- VM construction/install returns typed/internal resource error;
-- never wrap to zero;
-- never reuse collected class key.
+DispatchKey is optimization metadata and must **not change user-visible sameness**.
 
-Add a test with an artificially tiny key width/allocator limit rather than allocating millions of classes.
+Therefore change sameness logic so:
 
-## Performance interpretation
+- when `some_depth == 0`, DispatchKey bits are masked before representation sameness comparison;
+- when `some_depth > 0`, bits 40–63 remain Some specialization and retain whatever semantic role the current wrapper contract gives them.
 
-DispatchKey is likely an enabling optimization more than the largest standalone Ecom win.
+Similarly audit:
 
-It becomes more valuable after RTO-002 removes selector/layout work because then class derivation represents a larger fraction of the remaining warm-send prefix.
+- semantic equality;
+- Hash;
+- rendering;
+- raw-word debug helpers;
+- artifact constant capture.
 
-Therefore benchmark it in that order and do not reject it solely because pre-RTO-002 whole-program gain is small.
+Current `PartialEq`/`Hash` already largely ignore SPEC for base values, but do not assume every consumer does.
+
+Two otherwise identical Values, one keyed and one UNKNOWN, must behave identically to guest code.
+
+## Artifact boundary
+
+DispatchKey is never durable.
+
+Artifact capture of an immediate/runtime Value must not turn the VM-local key into stable identity.
+
+Loaded values receive keys from the fresh VM's behavior registry or remain UNKNOWN until publication/dispatch.
+
+## Cross-representation invariants
+
+When behavior is the same, key is the same:
+
+- immediate Int and heap LargeInt;
+- Data singleton and positive-arity Data of same behavior class;
+- ADT singleton/case where runtime behavior class is the same;
+- multiple objects of one user class.
+
+Class objects use their metaclass behavior key, not their instance behavior key.
+
+## Implementation sequence
+
+### RTO-010A — amend PERF004 + key allocator/class rows
+
+No Value/IC change.
+
+### RTO-010B — depth-discriminated SPEC field APIs
+
+Add key encode/decode and wrapper transition tests. Keep dispatch unchanged.
+
+### RTO-010C — semantic-metadata masking
+
+Fix `same_bits`/semantic-sameness and audit equality/hash/artifact behavior before any key is guest-visible.
+
+### RTO-010D — keyed high-frequency construction paths
+
+Populate keys where behavior is already known.
+
+### RTO-010E — switch invoke-site IC guard
+
+Use DispatchKey on keyed values; UNKNOWN falls back to current class derivation.
+
+### RTO-010F — broaden publication coverage
+
+Only as measurements justify.
+
+## Structural acceptance
+
+For a keyed warm receiver:
+
+```text
+Value::class(vm) for IC guard -> 0
+heap lookup for IC guard      -> 0
+DispatchKey extraction        -> 1
+world generation compare      -> 1
+```
+
+For UNKNOWN receivers, correctness remains identical with the slow class path.
+
+## Correctness tests
+
+- Value remains 16 bytes;
+- Some specialization survives nesting;
+- wrapping a keyed value does not reinterpret key as specialization;
+- unwrapping yields semantically identical UNKNOWN-key base;
+- keyed vs UNKNOWN `===` is identical;
+- keyed vs UNKNOWN equality/hash identical;
+- dynamic classes/metaclasses;
+- Int immediate/LargeInt;
+- Data/ADT singleton and heap forms;
+- GC;
+- world invalidation;
+- route heads;
+- source-free artifact;
+- tiny allocator-limit key exhaustion test.
+
+## Stop conditions
+
+- Do not use bits 40–63 unconditionally.
+- Do not widen Value.
+- Do not truncate ClassId/ObjRef.
+- Do not require every object construction path to migrate before the IC can use keys.
+- If RTO-002 plus profiling makes class derivation negligible, re-rank before undertaking the broad publication migration.

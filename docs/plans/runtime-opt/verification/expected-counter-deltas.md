@@ -1,185 +1,157 @@
 # Expected structural counter deltas by ticket
 
-## Purpose
+Wall-clock timing is interpreted only after the mechanism-specific counters move as expected.
 
-Wall-clock timing alone does not prove that an optimization removed the intended work. This document defines the expected direction of structural counters.
+## RTO-002
 
-Exact values come from RTO-001; the arrows define the mechanism.
+Warm fixed ordinary send:
 
-## RTO-002 — predecoded invocation sites
-
-For repeated warm fixed ordinary calls:
-
-| Counter | Before | After target |
-|---|---:|---:|
-| hot selector decode | >0/call if current path reached | **0/call** |
-| invocation layout construction | >0/call | **0/call** |
-| label Vec allocation/copy | >0 for labeled/rest cases | **0 on fixed hot path** |
-| ordinary IC hit | unchanged or higher | unchanged semantic rate |
-| generic lookup on cache hit | 0 already | 0 |
-| artifact invocation metadata bytes | baseline | may increase, quantify |
-
-If wall time improves but decode/layout counters do not fall, the change is not RTO-002.
-
-## RTO-003 — numeric specialization
-
-For specialized immediate Int sites:
-
-| Counter | Target |
+| Counter/storage | Target |
 |---|---:|
-| BilateralPreferReflected executed | decrease for specialized site |
-| TryInvokeExact | decrease for specialized site |
-| Arm/Disarm bilateral candidate | decrease where eliminated |
-| method/native activation | decrease if primitive boundary bypassed |
-| generic bilateral fallback | only guard misses |
-| immediate numeric result count | same semantic operation count |
-| BigInt promotion | unchanged for same inputs |
+| selector decode / call | 0 |
+| invocation-layout construction / call | 0 |
+| label allocation / call | 0 |
+| send-site HashMap lookup / call | 0 |
+| IC semantic hit/miss | unchanged |
+| dense IC bytes for non-invoke instructions | removed |
+| invoke-site index bytes | compact per instruction |
 
-Bytecodes/operator should decrease.
+## RTO-003
 
-## RTO-004 — selected direct invocation
-
-For a direct selected target:
+Specialized single-candidate Int hit:
 
 ```text
-ordinary hierarchy lookup -> 0
-ordinary IC probe -> 0
-selector decode -> 0
-selected activation -> unchanged semantic count
-environment materialization -> unchanged when required, 0 when proven empty
-checked boundary -> unchanged when required
+bilateral preference/probe bytecodes -> 0 for that hit
+method/native activation            -> 0 if kernel invoked directly
+numeric kernel count                -> same semantic operation count
+generic bilateral path              -> guard misses only
+BigInt promotion/errors             -> same for same inputs
 ```
 
-## RTO-005 — live exact Family
+## RTO-004
 
-On valid live-world cache hit:
+Selected direct Callable:
 
 ```text
-exact Family selector decode -> 0
-label Vec build -> 0
-hierarchy/world method lookup -> 0
-target-cache hit -> 1
-world generation guard -> 1
-selected activation -> 1
+selector decode             -> 0
+ordinary IC probe           -> 0
+hierarchy lookup            -> 0
+Family creation             -> 0
+selected activation         -> 1
+required checked/env work   -> unchanged
 ```
 
-After method publication:
+## RTO-005
+
+Exact live Family cache hit:
 
 ```text
-old cache hit -> 0
-cache miss/refresh -> 1
-new target activation -> 1
+selector decode             -> 0
+label allocation            -> 0
+hierarchy lookup            -> 0
+world-generation guard      -> 1
+Family target cache hit     -> 1
+selected activation         -> 1
 ```
 
-For `BoundMethod`, method lookup should already be zero before the ticket.
+After publication, stale cache must miss and refresh.
 
-## RTO-006 — Data component projection
+BoundMethod current-world lookup remains 0.
 
-For fixed materialized Data:
+## RTO-006
+
+Slice A materialized Data:
 
 ```text
-GetDataComponent semantic count -> same
-Object::Data classification -> ideally once/access
-descriptor lookup -> decrease
-component_slots mapping lookup -> decrease/0 for prepared exact accessor
-ProductLayout lookup -> decrease if accessor stores needed layout facts
-ProductStorage load -> same
-represented Rep.read path -> semantically unchanged
+Data classification/access  -> <=1
+descriptor lookup            -> <=1
+component mapping            -> <=1
+ProductStorage/Rep read      -> 1
 ```
 
-For virtualized product:
+Slice B exact prepared hit, if authorized:
 
 ```text
-GetDataComponent -> 0
-ProductStorage load -> 0
-local/scalar slot load -> replaces it
+registry component lookup    -> 0
+component mapping            -> 0
+descriptor guard             -> 1
+storage/Rep read             -> 1
 ```
 
-## RTO-007 — frame/IP registerization
-
-Tight loop:
+Existing virtualized product:
 
 ```text
-dispatch iterations -> same
-canonical frame.ip stores -> decrease
-top-frame structural reloads -> decrease
-frame transition synchronizations -> proportional to calls/returns/fibers/safepoints
+GetDataComponent             -> 0
+ProductStorage read          -> 0
+scalar frame-slot read       -> 1
 ```
 
-If compiler-generated assembly already eliminates loads/stores, source counters may not reflect useful work; profiler/assembly is authoritative.
+## RTO-007
 
-## RTO-008 — safepoint/polling
-
-Idle execution:
+Stage A:
 
 ```text
-logical safepoints -> may remain same
-reactor channel probes -> sharply decrease
-OS readiness polls -> 0 unless active/deadline due
-full heap refresh -> 0
-slow runtime-work service -> only pending work
+source-level full CallFrame copy / opcode -> 0
+canonical frame.ip update                 -> unchanged
 ```
 
-Active event workloads must preserve event count and bounded latency.
+Do not claim fewer IP writes unless Stage B is separately implemented.
 
-## RTO-009 — product scalar replacement / residual materialization
+## RTO-008
 
-After LANG005 P2 on eligible sites:
+First reactor patch, pure compute:
 
 ```text
-source Data constructions -> same
-virtualized product decisions -> increase
-ConstructData executed -> decrease
-DataObject allocations -> decrease
-ProductStorage materializations -> decrease
-component scalar slot reads -> increase
+worker-channel try_recv / opcode -> 0
+OS zero-timeout poll / opcode    -> 0
+slow reactor service             -> 0
+GC legal safepoint               -> unchanged
+execution-control semantics      -> unchanged
 ```
 
-Only remaining materialized constructions are candidates for compact representation.
+Full-heap allocation-budget refresh does **not** target zero until OPT-013 accounting lands.
 
-## RTO-010 — DispatchKey
+## RTO-009
 
-Warm ordinary IC hit:
+Phase A only observes existing LANG005 behavior; it does not expect virtualization to increase.
+
+If residual `CompactDataI32` lands for eligible in-range values:
 
 ```text
-Value::class(vm) for cache guard -> 0
-DispatchKey read -> 1
-IC hit/miss semantic outcome -> same
-heap lookup solely for receiver class guard -> 0
+DataObject allocations           -> 0 for those values
+ProductStorage construction      -> 0
+heap GC edge                     -> 0
+semantic descriptor identity     -> unchanged
 ```
 
-Generic miss still derives ClassId for lookup.
+## RTO-010
 
-## RTO-011 — allocation/GC
-
-Desired direction depends on upstream optimizations.
-
-After product/call cleanup:
+For **keyed** warm receiver:
 
 ```text
-Data allocations/order -> decrease
-host selector/layout temporary allocation -> decrease after RTO-002
-GC cycles -> may decrease
-GC time/order -> decrease or stay negligible
-survivor ratio -> semantic workload dependent
+Value::class(vm) for IC guard    -> 0
+heap lookup for IC guard         -> 0
+DispatchKey extraction           -> 1
+world generation compare         -> 1
 ```
 
-OPT-013 accounting work separately targets:
+For UNKNOWN-key receiver, slow `Value::class` remains correct.
+
+Wrapper specialization and guest equality/sameness must not change.
+
+## RTO-011
+
+If small-arity Data host-buffer optimization lands:
 
 ```text
-full-heap byte refresh during execution control -> 0
-byte gauge update -> O(1) mutation/allocation work
+Rust Vec allocations for ConstructData arity<=8 -> 0
+guest DataObject count                           -> unchanged by this slice
 ```
 
-## Use during implementation
+Collector metrics are evidence, not an automatic target to reduce.
 
-For each patch:
+## RTO-001 / measurement rule
 
-1. select the relevant rows;
-2. capture before values;
-3. implement;
-4. capture after values;
-5. explain any counter that did not move as predicted;
-6. only then interpret wall time.
+Counts come from feature-enabled builds. Timing comes from default builds.
 
-A timing win with the wrong counter movement may be unrelated noise or an accidental secondary optimization.
+A timing win whose intended structural counter does not move is not attributed to the ticket without a separate explanation.

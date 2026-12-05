@@ -73,17 +73,17 @@ Current runtime already has:
 - nullary `Value::data_singleton`;
 - exact component and product-slot access.
 
-LANG005 P2 already owns the stronger optimization for non-escaping immutable products:
+LANG005 C1 checkpoint records the product optimizer **complete and production-enabled**:
 
-> keep the product logical/scalar in frame slots and materialize through ProductLayout/ProductStorage only when execution requires a runtime Value.
+> non-escaping products remain logical/scalar in Value frame slots and materialize through ProductLayout/ProductStorage only when required.
 
-It also explicitly relies on TDR-0081 forbidding observable allocation identity for `data`.
+It explicitly relies on TDR-0081 forbidding observable allocation identity for `data`.
 
 **RTO consequence:**
 
-- RTO-006 should optimize the existing descriptor/storage projection path and consume LANG005 P2 virtualized products.
-- RTO-009 should no longer lead with a new `Value` tag for `Money`. The first representation optimization is **LANG005 P2 scalar replacement/allocation sinking**.
-- A compact materialized `Value` representation is a later residual optimization only for values that must escape/materialize and still dominate allocation.
+- RTO-001/RTO-009 count existing `Virtualize` / `Materialize(MaterializationReason)` decisions; they do not implement a second scalar-replacement pass.
+- RTO-006 optimizes only residual materialized descriptor/storage projection.
+- RTO-009 may add a compact materialized representation only after remaining allocation is measured.
 
 ## Direct statically selected calls — callable/module function program
 
@@ -130,17 +130,11 @@ Existing artifact work establishes several critical rules:
 
 ## Dispatch/value representation — PERF004
 
-Existing authority:
+Existing authority contains the DispatchKey concept, but its historical bit-allocation assumption is stale.
 
-```text
-docs/implementation/PERF004-value-representation/
-  PERF004.C1-object-value-dispatch-key/
-    PERF004.C1.P1-dispatch-key-in-value-performance.md
-```
+Current `Value.meta` uses bits 40–63 as `SPEC_MASK` for Some specialization and has no free reserved bits.
 
-This owns the DispatchKey concept and `Value` metadata constraints.
-
-**RTO consequence:** RTO-010 is an execution/ranking ticket around that design, not a competing representation proposal.
+**RTO consequence:** RTO-010 retains PERF004's behavior-key concept but must amend its physical layout: SPEC is Some specialization while wrapped and may hold DispatchKey only while unwrapped. DispatchKey is non-semantic metadata and must not affect `===`/equality/hash.
 
 ## Interpreter and runtime execution — PERF001/PERF002/PERF003
 
@@ -173,7 +167,7 @@ MEMM001 owns GC correctness/rooting. OPT-013 owns logical byte accounting and pr
 | 006 | LANG005 P1/P2 | direct/virtual component projection |
 | 007 | PERF001 | current frame/IP cost |
 | 008 | OPT-012 | current polling/safepoint cost |
-| 009 | **LANG005 P2 first**, PERF004 only for residual materialized representation | eliminate product materialization |
+| 009 | completed LANG005 optimizer + PERF004 only for residual materialized representation | attribute materialization; compact residual one-field Data only if justified |
 | 010 | PERF004 C1 | cheap dispatch guard |
 | 011 | OPT-013 + MEMM001 | Ecom allocation/GC attribution |
 | 012 | future PERF | tiering after structured interpreter |

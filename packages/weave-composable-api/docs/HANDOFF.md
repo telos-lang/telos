@@ -12,7 +12,18 @@ The replacement candidate exposes `weave_composable_api.catching`,
 `weave_composable_api.deferring` over explicit protocol surfaces. Their source
 and root exports are in place, but no verification has been run. Continue from
 [`docs/plans/weave-composable-api`](../../../docs/plans/weave-composable-api/README.md);
-focused verification of the direct transformations remains outstanding. The direct layer now shares one typed construction kernel and has a `direct_transforms` runtime probe.
+focused verification of the direct transformations remains outstanding. The
+direct layer shares one typed construction kernel and has a `direct_transforms`
+runtime probe.
+
+Ordinary `Proxy` explicit-source support has now been implemented in source on
+this branch: `Proxy<S, T, I>(of:via:)` selects `S` before target/handler
+validation, lowering projects creation shape from `S`, and native synthesis
+reifies `S` in generic slot 0. This is **not execution-proven yet**. The
+focused verification script now runs both `proxy_creation --run` and
+`direct_transforms --run`. Do not add layered `weave(target, ...)` overloads
+until those gates are green and the canonical Universe artifact has been
+regenerated for the changed callable ABI.
 
 ## Status
 
@@ -55,8 +66,8 @@ evidence and rerun probes before assigning ownership.
 - Sleeper implementations, low-level transform handlers/maps, and `Bench`/`BenchResult` are advanced-submodule APIs rather than root exports; semantic result maps remain root-visible.
 - Generic support helpers (`Attempt`, `Packs`, `Lru`) are support-submodule APIs rather than root exports; `Viewer` remains root-visible as a semantic reflection choice.
 - Stateful runtime engines/resources (`Memoize`, `Retry`, `Circuit`/`CircuitBreaker`, `TokenBucket`/`RateLimiter`, `Budget`/`Metered`, `Contracts`) are `.intercept` APIs; root exposes reusable policies and immutable observations.
-- Root exposes targetless semantic layer factories (`tracing`, `timing`, `retrying`, `memoizing`, `circuitBreaking`, `rateLimiting`, `quotaLimiting`, `contracting`, `gating`, `spying`, `stubbing`, `recording`, `rewriting`, `substituting`). Concrete interceptor classes live in advanced submodules; applying heterogeneous layers directly to a target remains gated on explicit-`S` ordinary Proxy.
-- `weave(target)` is implemented and law-tested as exact identity. No layered `weave` overload exists yet; adding one with current ordinary Proxy semantics would violate the explicit-source-surface contract.
+- Root exposes targetless semantic layer factories (`tracing`, `timing`, `retrying`, `memoizing`, `circuitBreaking`, `rateLimiting`, `quotaLimiting`, `contracting`, `gating`, `spying`, `stubbing`, `recording`, `rewriting`, `substituting`). Concrete interceptor classes live in advanced submodules; applying heterogeneous layers directly to a target remains gated on verification of ordinary explicit-`S` Proxy.
+- `weave(target)` is implemented and law-tested as exact identity. No layered `weave` overload exists yet; add them only after the new ordinary `Proxy<S, T, I>` path is compile/runtime-proven.
 - Focused package tests consume semantic layer factories rather than demoted concrete layer classes; rewrite and substitute factories both have typed-pack regressions.
 - Composition order is law-tested with memoization/quota: `.with(inner).with(outer)` means `outer(inner(target))`; future `weave(target, outer, inner)` must preserve the same nesting while listing outer-first.
 - `Multimethod.add` snapshots caller-owned parameter lists, cache capacity is strictly positive, and message dispatch derives exact runtime argument types through the standard iterator pipeline.
@@ -80,16 +91,108 @@ evidence and rerun probes before assigning ownership.
 - Attribute order is control-flow order: a cache hit skips every mediator below the cache.
 - Mutable runtime cache/policy state is never an executable-artifact payload.
 
+## Static closure while runtime optimizer work is in flight
+
+The explicit-source Proxy implementation received a static correctness pass
+while unrelated runtime optimizer work was being developed locally. These
+changes are committed but remain **uncompiled and unexecuted**:
+
+- `0e6cdccb38` — preserve ordinary structural `S` as the interception source
+  type instead of substituting the target's exact runtime type.
+- `f6561a672f` — let a rigid generic expected result `S where S |= Protocol`
+  select ordinary Proxy `S` before the `T::Surface` default.
+- `1e07705f02` — recover the required/routable selector scope from a grounded
+  runtime structural surface when a generic wrapper had no ground creation-site
+  selector projection.
+- `f8d35b4453` — keep the checked creator-view `T <: S` proof at the creation
+  boundary rather than re-running it inside the Universe native frame under a
+  different viewer.
+
+- `9b02f56903` — require ordinary `rawSynthesize` to receive reified runtime
+  source `S`; a missing call-environment binding now fails closed instead of
+  silently falling back to the target type.
+- `959224f2d3` — retain transforming Proxy source `S` in the runtime generic
+  environment and forward it into `rawTransform<S,T,X>`. Transforming
+  interception now uses selected source `S`, not target `T`, as its
+  source-surface identity; generic structural S uses the same runtime scope
+  recovery as ordinary Proxy.
+
+The `proxy_creation` runtime probe now covers both direct
+`Proxy<Service>(...)` and a generic contextual wrapper that deliberately calls
+`Proxy(of:...)` without spelling `S`; it also checks that a target-only
+`hidden()` selector is not exposed.
+
+### Known cross-cutting Proxy gaps — do not misdiagnose as optimizer failures
+
+These are statically visible in the current runtime and require coordinated
+runtime changes. Do not paper over them in Weave.
+
+1. **Route-domain and route-arm narrowing are not yet source-surface exact.**
+   `VM::proxy_stub_shape` restricts structural Proxy creation by selector, but
+   `VM::proxy_type` clones the selected target method signature/callable
+   metadata into the generated stub. Later,
+   `VM::surface_route_site` derives the proven Site contract from the live
+   target route candidates. If `T` has extra overload arms under a selector
+   also present in `S`, those target-only arms can still influence the
+   generated stub and Site contract.
+   
+   Rest entries expose the same problem at selector-domain level. Surface rows
+   carry canonical `SelectorPattern` domains, while runtime target rest methods
+   carry `RestLayout` and `*`/`**`/`***` transport spellings. The current
+   VM only uses a same-base heuristic to decide whether a target rest method is
+   in an S-derived scope; even a more exact admission test would be insufficient
+   if the generated stub then copied the target's broader `RestLayout`.
+   
+   The correct fix is to synthesize exact selector/rest domains and route
+   contracts/arms from grounded `S`, then use `T` only as implementation
+   eligibility/forwarding evidence. Selector filtering alone is insufficient.
+
+2. **Generated proxy type identity still contains per-creator/world data.**
+   `ProxyTypeKey` currently includes `access_class`, `access_origin`, the
+   exact handler witness, and a shape containing target method `ObjRef`s.
+   The authoritative Proxy spec requires semantic synthesis-recipe identity and
+   explicitly excludes creator authority and process-local DispatchWorld
+   identity. Fixing this requires moving creator authority out of type-level
+   stub metadata into per-instance state and replacing target-method handles in
+   the canonical identity with source-surface/generated-ABI identities. Do not
+   simply remove the fields from the cache key: stubs currently read authority
+   from `ProxyStubRuntimeSpec`, so that would make class reuse unsound.
+
+3. **Runtime structural membership lacks the captured creator authority form.**
+   Interception membership ultimately calls
+   `value_satisfies_runtime_surface(..., viewer: Option<&ModuleId>)`, while a
+   generated proxy retains `RuntimeAccessOrigin`. Passing `None` can
+   under-approximate a creator-visible behavioral surface; inventing a module
+   from the native frame would be incorrect. The relation/membership boundary
+   needs either an explicit `RuntimeAccessOrigin` entry point or stable creator
+   viewer identity carried alongside the proxy. This should be solved together
+   with per-instance authority storage.
+
+Until those three seams are addressed and the focused gates are executed,
+explicit-`S` Proxy is **source-implemented, not specification-complete**.
+Layered `weave(target, ...)` remains gated.
+
 ## Focused package gates
 
-From the repository root:
+The ordinary Proxy callable ABI changed in this continuation, so regenerate
+the canonical Universe artifact before trusting package results. From the
+repository root:
 
 ```sh
+packages/weave-composable-api/scripts/probe.sh tools
 packages/weave-composable-api/scripts/verify.sh
 ```
 
-The script orchestrates the focused Archon package gates plus
-`scripts/probe.sh attribute-negative`. Run the benchmark separately when performance numbers, rather
+`probe.sh tools` rebuilds the local Archon/Telos binaries and runs
+`telos universe ensure --state packages/universe/.telos --output artifacts/universe.telosc`.
+Do not commit a stale pre-explicit-S Universe artifact.
+
+The verification script orchestrates the focused Archon package gates, the explicit-source
+`proxy_creation --run --strict` discriminator, the direct-transform runtime
+probe in strict mode, and `scripts/probe.sh attribute-negative`. Runtime probe
+execution errors now fail the script, and `verify.sh` also requires each
+probe's explicit `##probe ... pass` marker; a zero exit that prints `FAIL` is
+not accepted as verification. Run the benchmark separately when performance numbers, rather
 than compile validity, are required:
 
 ```sh

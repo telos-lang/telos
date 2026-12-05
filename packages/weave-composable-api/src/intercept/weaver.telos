@@ -1,8 +1,10 @@
 //! Compatibility fluent proxy stacks.
 //!
 //! New composable APIs should prefer direct semantic operations and reusable
-//! policy attachment. This builder remains while ordinary `Proxy` still lacks
-//! caller-selected explicit `S`; it is not the target public shape.
+//! policy attachment. Ordinary `Proxy` now has a source implementation for
+//! caller-selected explicit `S`, but this builder remains the compatibility
+//! oracle until that capability passes the focused compile/runtime gates and
+//! direct layered `weave(target, ...)` reaches behavioral parity.
 
 from universe.proxy import Proxy
 from universe.callable.dispatch import Intercept, Protocol, TransformedSurface, TransformSend as Transformer
@@ -12,9 +14,10 @@ from universe.type.type import Type
 /// A value together with the interceptors layered over it.
 ///
 /// `Weaver<P>` holds a value whose static type is the surface `P`. Every
-/// layer is an ordinary `Proxy.of`, so the stacking law of
-/// `typed-interception.md` applies: the layer added last runs first and the
-/// target runs last (`Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, `a`, `x`).
+/// layer is an ordinary explicit-source `Proxy<P::Surface>(of:via:)`, so the
+/// stacking law of `typed-interception.md` applies: the layer added last runs
+/// first and the target runs last (`outer(inner(target))` runs outer, inner,
+/// target, then unwinds in reverse).
 ///
 /// ```telos
 /// let retryPolicy = RetryPolicy.attempts(3)
@@ -38,7 +41,10 @@ class Weaver<P> {
   with<I>(_ interceptor: I) -> Weaver<P::Surface>
     where I |= Intercept<P::Surface>
   {
-    Weaver<P::Surface>(Proxy(of: _value, via: interceptor), layers: _layers + 1)
+    Weaver<P::Surface>(
+      Proxy<P::Surface>(of: _value, via: interceptor),
+      layers: _layers + 1,
+    )
   }
 
   /// Adds a transformer layer outside the current ones. `F` names the result

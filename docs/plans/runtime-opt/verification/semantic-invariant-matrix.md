@@ -79,3 +79,28 @@ Before merging an optimization:
 3. note which generic fallback remains authoritative;
 4. record whether the fast path can observe world publication;
 5. record GC roots introduced/retained by new caches.
+
+
+## DispatchKey metadata invisibility
+
+RTO-010 adds an invariant not captured by the original table: optimization metadata must not become guest value state.
+
+For unwrapped Values:
+
+```text
+same semantic value + embedded DispatchKey
+===
+same semantic value + UNKNOWN key
+```
+
+must produce the same guest-visible result.
+
+Audit `Value::same_bits`, semantic `===`, equality, Hash, rendering, wrapper transitions and artifact capture.
+
+When `some_depth > 0`, bits 40–63 retain their existing Some-specialization meaning and are not DispatchKey metadata.
+
+## RTO-007 staged invariant
+
+RTO-007 Stage A does **not** change canonical-IP synchronization. It only removes the source-level full `CallFrame` copy.
+
+The stronger frame-transition synchronization rows apply only if Stage B local-IP work is separately authorized by profile/assembly evidence.

@@ -3,8 +3,10 @@
 //! These functions construct behavior-preserving interceptors without applying
 //! them to a target. They are usable today with the compatibility
 //! `Weave.of(...).with(...)` path and are intentionally shaped to become the
-//! arguments of future `weave(target, ...)` composition once ordinary
-//! `Proxy` supports caller-selected explicit source surfaces.
+//! arguments of direct `weave(target, ...)` composition. Ordinary `Proxy`
+//! now has a source implementation for caller-selected explicit source
+//! surfaces; layered overloads remain gated on focused verification of that
+//! compiler/runtime capability.
 
 from universe.selector import SelectorPattern
 from universe.time.clock import Clock, SystemClock
@@ -195,8 +197,9 @@ export fn substituting<A>(
 /// Identity composition: applying no behavioral layers returns `target`
 /// unchanged, with its exact nominal type and object identity.
 ///
-/// Layered overloads are intentionally absent until ordinary `Proxy` supports
-/// caller-selected explicit source surface `S`.
+/// Layered overloads remain intentionally absent until the new ordinary
+/// `Proxy<S, T, I>` source-surface path passes its focused compile/runtime
+/// gates. Do not replace this identity law with a proxy operation.
 export fn weave<T>(_ target: T) -> T {
   target
 }

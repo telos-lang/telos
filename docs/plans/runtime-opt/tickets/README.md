@@ -1,106 +1,112 @@
 # Runtime optimization ticket register
 
-## Dependency graph
+## Current dependency graph
 
 ```text
 RTO-001 attribution
    |
-   +--> RTO-002 predecoded call sites
-   |       +--> RTO-004 selected direct invoke
-   |       +--> RTO-005 bound exact calls
-   |       +--> RTO-006 component access (shared executable metadata style)
+   +--> RTO-002 sparse prepared invoke sites
+   |       +--> RTO-004 selected callable target pool
+   |       +--> RTO-005 exact live Family cache
    |
-   +--> RTO-003 numeric specialization
+   +--> RTO-003 one guarded Int operator
    |
-   +--> RTO-007 frame/registerization
-   +--> RTO-008 safepoint polling
+   +--> RTO-006 residual materialized Data projection
+   +--> RTO-007 CallFrame-copy audit
+   +--> RTO-008 reactor/safepoint service
    +--> RTO-011 allocation/GC attribution
+             |
+             +--> RTO-009 residual compact Data only if justified
 
-LANG005.C1.P2 product virtualization
-   +--> RTO-006 component projection integration
-   +--> RTO-009 residual compact materialization (only if still needed)
+LANG005.C1.P2/P3 product virtualization is already COMPLETE and production-enabled.
+RTO-009 does not own a new scalar-replacement implementation.
 
-RTO-002 + RTO-003 + RTO-004 + RTO-007
-   +--> RTO-012 tiering/JIT readiness
+RTO-010 DispatchKey is implementation-independent of RTO-009's proposed payload-packed
+compact Data design, but both touch Value and should not be landed concurrently.
 
-RTO-010 DispatchKey is independent implementation-wise but should be re-ranked by RTO-001.
+RTO-002 + RTO-003 + RTO-004 + RTO-005 + stable product semantics
+   +--> RTO-012 baseline native-tier readiness
 ```
 
 ## Tickets
 
-| ID | Title | Priority | State | Main benchmark |
+| ID | Recommended solution | Priority | State | Main discriminator |
 |---|---|---:|---|---|
-| [RTO-001](RTO-001-ecom-runtime-attribution.md) | Attribute Ecom guest runtime | P0 | Open | all |
-| [RTO-002](RTO-002-predecoded-call-sites.md) | Predecode call-site shape | P0–P1 | Open | pricing + call micro |
-| [RTO-003](RTO-003-numeric-operator-specialization.md) | Guarded numeric specialization | P0–P1 | Open | fiscal |
-| [RTO-004](RTO-004-statically-selected-direct-invoke.md) | Direct selected invocation | P0–P1 | Open | selected-call micro + Ecom |
-| [RTO-005](RTO-005-bound-exact-call-fast-path.md) | Exact bound call fast path | P1 | Open | pricing |
-| [RTO-006](RTO-006-component-field-access-specialization.md) | Component/field specialization | P1 | Open | pricing/fiscal |
-| [RTO-007](RTO-007-interpreter-frame-registerization.md) | Frame/IP registerization | P1 | Open | fiscal + tight loop |
-| [RTO-008](RTO-008-safepoint-polling-fast-path.md) | Safepoint/poll fast path | P1 | Open | all + latency |
-| [RTO-009](RTO-009-compact-immutable-data-values.md) | Compact immutable nominal data | P1–P2 | Open / evidence-gated | pricing |
-| [RTO-010](RTO-010-dispatch-key-inline-cache-guard.md) | DispatchKey IC guard | P1–P2 | Open / existing design | send-heavy |
-| [RTO-011](RTO-011-ecom-allocation-gc-pressure.md) | Ecom allocation/GC pressure | P1–P2 | Open | pricing stress |
-| [RTO-012](RTO-012-tiering-and-jit-readiness.md) | Tiering/JIT readiness | P2 | Deferred | future suite |
+| [RTO-001](RTO-001-ecom-runtime-attribution.md) | Zero-cost-off VM/Heap counters; reuse opcode histogram; time only default builds | P0 | Open | all |
+| [RTO-002](RTO-002-predecoded-call-sites.md) | Sparse `invoke_sites` pool; prepared shape + IC; remove dense per-opcode IC array | P0–P1 | Open | ordinary-call micro + Ecom |
+| [RTO-003](RTO-003-numeric-operator-specialization.md) | One compiler-authorized guarded Int operator; existing bilateral sequence is the miss path | P0–P1 | Open | fiscal |
+| [RTO-004](RTO-004-statically-selected-direct-invoke.md) | Reuse one stable executable-callable target pool; start with trait-selected Callable | P1 | Open | selected-call micro |
+| [RTO-005](RTO-005-bound-exact-call-fast-path.md) | If Ecom uses exact live Family: prepared shape + world-generation monomorphic target cache | P1 | Open / trace-gated | pricing |
+| [RTO-006](RTO-006-component-field-access-specialization.md) | First eliminate duplicate Data descriptor/layout work; prepared exact accessor only if still hot | P1 | Open | pricing/fiscal |
+| [RTO-007](RTO-007-interpreter-frame-registerization.md) | Remove full `CallFrame` source copy first; local IP only after assembly/profile proof | P1 | Measurement-gated | tight loop/fiscal |
+| [RTO-008](RTO-008-safepoint-polling-fast-path.md) | Event-signal worker ingress + bounded poll cadence; keep GC/control semantics explicit | P1 | Open | compute + latency |
+| [RTO-009](RTO-009-compact-immutable-data-values.md) | Attribute existing LANG005 materialization; if still dominant, payload-pack descriptor + i32 in a dedicated Data tag | P1 attr / P2 repr | Evidence-gated | pricing |
+| [RTO-010](RTO-010-dispatch-key-inline-cache-guard.md) | Reconcile live SPEC field; use bits 40–63 as unwrapped DispatchKey / wrapped Some specialization union | P1–P2 | Open / PERF004 correction required | send-heavy |
+| [RTO-011](RTO-011-ecom-allocation-gc-pressure.md) | Guest/host allocation attribution; remove small-arity Data Vec temporaries before collector changes | P1–P2 | Open | pricing stress |
+| [RTO-012](RTO-012-tiering-and-jit-readiness.md) | Stabilize Tier 1; only then run a small baseline Cranelift spike | P2 | Deferred | future |
 
-## Ticket discipline
+## Important corrected facts
 
-Each ticket must close with:
+### LANG005 is already implemented
 
-- source changes mapped to named symbols/files;
-- semantic invariants preserved;
-- structural evidence that intended hot work disappeared;
-- focused correctness tests;
-- controlled release measurement;
-- documentation update stating whether the hypothesis was confirmed, disproved or superseded.
+The current LANG005 checkpoint records C0–C5 complete, production `ProductOptimizationMode::Enabled`, Data/Tuple/Record/Variant virtualization, allocation sinking and materialization reasons.
 
-Do not keep an optimization solely because it sounds conventional. If the measured mechanism is absent or neutral and the change adds complexity, close/defer the ticket with evidence.
+Any ticket that proposes "implement scalar replacement" is stale.
 
+### Family is not BoundMethod
 
-## Implementation complexity and risk
+Current `FamilyObject` is a live publication/selector capability. `BoundMethodObject` retains a frozen binding. RTO-005 may cache live Family lookup under a world-generation guard but cannot freeze it.
 
-| Ticket | Expected implementation breadth | Semantic risk | Recommended first slice |
-|---|---|---|---|
-| RTO-001 | medium, cross-cutting instrumentation | low if recorder-only | opcode + Invoke counters |
-| RTO-002 | high, compiler/artifact/VM | medium | fixed ordinary call-site shape |
-| RTO-003 | medium | high around bilateral semantics | one Int operator |
-| RTO-004 | high | high around authority/worlds | existing trait-selected target |
-| RTO-005 | medium-high | high around captured world semantics | Ecom exact bound apply |
-| RTO-006 | medium | medium | direct Data component |
-| RTO-007 | medium-high | high control-flow risk | IP local state only |
-| RTO-008 | medium | high concurrency/latency risk | idle reactor notification |
-| RTO-009 | very high representation reach | very high | descriptor abstraction before compact value |
-| RTO-010 | high representation reach | medium-high | metadata/key allocator + one cache |
-| RTO-011 | medium instrumentation/accounting; collector work varies | high GC safety | Ecom allocation profile |
-| RTO-012 | very high | very high | design/spike only after readiness |
+### Data already has direct bytecodes
+
+`ConstructData`, `GetDataComponent` and `GetDataProductSlot` already exist. RTO-006 removes residual descriptor/layout work; it does not invent direct Data access.
+
+### Value bits 40–63 are not free
+
+They are `SPEC_MASK` for Some specialization when wrapped. The old PERF004 bit-allocation prose is stale. RTO-010 defines the required coexistence strategy.
+
+## Implementation risk and first bounded patch
+
+| Ticket | Semantic risk | First bounded patch |
+|---|---|---|
+| RTO-001 | low | send/operator/product/reactor counters behind feature |
+| RTO-002 | medium | move ICs to sparse invoke-site pool without changing dispatch |
+| RTO-003 | high | one single-candidate Int operator |
+| RTO-004 | high | one trait-selected Callable target |
+| RTO-005 | high | trace Ecom object, then exact live-Family cache only |
+| RTO-006 | low-medium | one-pass Data slot resolver, no schema change |
+| RTO-007 | low for A / high for B | eliminate whole-frame source copy |
+| RTO-008 | high concurrency risk | worker ingress signal + no-source fast path |
+| RTO-009 | very high representation risk | attribution only |
+| RTO-010 | high representation reach | amend key/Some bit contract before IC |
+| RTO-011 | low-medium attribution | object/descriptor allocation counters |
+| RTO-012 | very high | no implementation until readiness gate |
 
 ## Parallelism guidance
 
-Safe parallel work is limited by shared VM seams.
+Reasonably independent:
 
-Can often proceed independently:
+- RTO-001 instrumentation;
+- RTO-006 Slice A one-pass Data projection;
+- RTO-011 allocation attribution.
 
-- RTO-001 instrumentation with documentation/audit;
-- RTO-003 numeric authority analysis;
-- RTO-011 allocation profiling.
+Avoid parallel implementation at shared seams:
 
-Should not be implemented concurrently without coordination:
+- RTO-002 and RTO-004 both reshape executable invocation metadata;
+- RTO-004 and RTO-005 converge on selected activation;
+- RTO-007 and RTO-008 modify the interpreter-loop prefix;
+- RTO-009 and RTO-010 both modify `Value` if residual compact Data is authorized.
 
-- RTO-002 and RTO-004 both modify executable invocation metadata;
-- RTO-004 and RTO-005 both modify selected activation;
-- RTO-007 and RTO-008 both modify `run_until_inner`;
-- RTO-009 and RTO-010 both modify `Value` representation.
+## Ticket discipline
 
-Prefer sequential patches at those shared seams so performance and correctness attribution remains clear.
+A ticket closes with:
 
-## Canonical implementation promotion
+- named source symbols/files;
+- exact semantic authority used by the fast path;
+- exact slow fallback;
+- structural counters proving the intended work disappeared;
+- focused correctness/differential coverage;
+- controlled release measurement;
+- explicit retain/revert/defer decision.
 
-When an RTO ticket is accepted for implementation:
-
-1. identify the owning PERF/MEMM/other canonical program;
-2. link the RTO analysis/ticket;
-3. copy only the accepted implementation tasks/invariants into the canonical program as required;
-4. leave RTO as the research/ranking context;
-5. record achieved result under optimization logs after verification.
-
-This prevents `docs/plans/runtime-opt` from becoming a competing lifecycle system.
+Do not retain an optimization because it is conventional. A complex structurally correct but timing-neutral patch should normally be reverted or deferred unless it is required shared infrastructure with independently justified value.

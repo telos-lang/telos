@@ -1,301 +1,214 @@
-# RTO-005 — Make exact callable capabilities cheap while preserving live-vs-frozen semantics
+# RTO-005 — Cache live exact Family resolution without changing capability semantics
 
 Priority: **P1**  
-State: **OPEN**  
+State: **OPEN — Ecom representation trace required first**  
 Primary workload: pricing.  
-Depends on: RTO-001, RTO-002; coordinate RTO-004.  
-Existing owner: OPT-011 Family/callable execution.
+Depends on: RTO-001 and RTO-002.  
+Canonical owner: OPT-011 / callable-Family runtime semantics.
 
 ## Problem
 
-Ecom pricing binds:
+Pricing creates:
 
 ```telos
 let apply = &policy.apply(_)
 ```
 
-once, then invokes `apply(...)` 10,000 or 100,000 times.
+once and then invokes it 10,000 or 100,000 times.
 
-An exact acquired capability has already paid selector-domain and access acquisition cost. The current source makes an important semantic distinction: a live exact `FamilyObject` does **not** freeze an old Method, while `BoundMethodObject` does retain a frozen binding. Repeated invocation should therefore remove invariant selector/shape work and use a world-guarded target cache for live Family without changing that distinction.
+Current runtime semantics distinguish three capability families that must not be collapsed:
 
-The current runtime has multiple representations and paths for:
+### Live `FamilyObject`
 
-- `Family`;
-- `UnboundFamily`;
-- `MethodFamily`;
-- `BoundMethodFamily`;
-- blocks/closures;
-- associated/acquired callable references.
-
-RTO-005 must identify which representation Ecom's bound reference uses and make its steady-state `call` path minimal.
-
-## Required audit
-
-Trace `&policy.apply(_)` from compiler lowering through:
-
-- bytecode emitted for acquisition;
-- heap object created;
-- stored receiver;
-- selector/family descriptor;
-- dispatch-world lease/capture;
-- environment/evidence retained;
-- `VM::activate_function`;
-- Family activation helpers;
-- eventual `call_selected_method_at_site`.
-
-Record RTO-001 counters for candidate scans, encode/decode, world captures and method lookups per bound invocation.
-
-## Target representations by capability kind
-
-Do not force all callable references into one representation.
-
-### Live exact Family
-
-Current `FamilyObject` already retains:
-
-```text
-receiver
-exact selector/spec
-access/origin authority
-optional conditional/trait evidence
-```
-
-Add/reuse:
-
-```text
-predecoded invocation shape
-disposable current-world target cache
-world generation/authority guard
-```
-
-The cached Method is an optimization, not the capability's semantic identity.
-
-### Frozen BoundMethod
-
-Current `BoundMethodObject` already retains:
-
-```text
-method/route head
-capture-time route arm snapshot
-receiver
-conformance environment
-```
-
-Do not add current-world lookup to it. Optimize only activation overhead if measured.
-
-### Pattern/MethodFamily forms
-
-Keep their member/snapshot semantics separate. They may need shape-keyed caches later, but are not the Ecom exact-call first target.
-
-## Exact vs pattern Family
-
-This ticket must not optimize wildcard/pattern Family values by pretending they are exact.
-
-Separate paths:
-
-- live exact Family -> predecoded shape + world-guarded cached target + selected activation;
-- frozen BoundMethod -> direct captured binding activation;
-- unbound exact Family -> bind receiver, preserve live authority, then use exact Family path;
-- pattern/multi-selector Family -> current candidate selection/publication lease, possibly with its own future shape cache.
-
-The runtime type should be able to tell which form it has without decoding selector text.
-
-## Invocation path
-
-Desired repeated live exact Family call:
-
-```text
-load Family capability
-validate arguments against predecoded RTO-002 shape
-capture/read current dispatch-world generation
-probe receiver-fixed exact-target cache
-cache hit -> selected activation
-cache miss -> existing live Family resolver -> refill
-```
-
-No per-call on a valid hit:
-
-- selector encoding/decoding;
-- label-vector construction;
-- full hierarchy lookup;
-- candidate vector construction.
-
-For BoundMethod, the method is already frozen; there should be no hierarchy lookup even before RTO-005.
-
-## Live-world versus frozen semantics are now a required differential
-
-Current source establishes:
-
-- live `FamilyObject`: retains contract/publication authority, not an old Method/world;
-- `BoundMethodObject`: frozen Method/route binding;
-- `MethodFamilyObject`: immutable captured method-family snapshot.
-
-The implementation must preserve these three categories.
-
-The remaining Ecom question is which category `&policy.apply(_)` lowers to on the active branch. Capture the disassembly/runtime object rather than inferring from syntax alone.
-
-## Stack/reentry safety
-
-Use the existing stack window and activation machinery. If the bound receiver must be inserted/rearranged, preserve:
-
-- GC rooting;
-- native reentry;
-- checked return boundaries;
-- exception cleanup;
-- fiber suspension;
-- non-local return rules for blocks.
-
-Avoid temporary `Vec<Value>` unless reentry safety requires ownership.
-
-## Verification
-
-Functional:
-
-- bound exact instance method;
-- unbound exact then bind;
-- separately acquired exact reference;
-- method redefinition after acquisition;
-- old/new world invocation comparison;
-- private/access-controlled method acquired legally;
-- generic method with environment evidence;
-- throwing method;
-- nested reentry/fiber;
-- pattern Family remains dynamic.
-
-Structural:
-
-- live exact Family cache hit: zero selector decode and zero label allocation;
-- live exact Family cache hit: zero hierarchy/method lookup after the world/key guard;
-- live exact Family publication change: cache miss/refresh and correct new behavior;
-- BoundMethod: zero current-world lookup before and after optimization;
-- pattern Family: no semantic simplification into exact behavior.
-
-Performance:
-
-- exact-bound microbench;
-- `pricingEnterpriseBatch`;
-- `pricingStressBatch`.
-
-## Exit criteria
-
-If Ecom's `apply` already enters an exact selected target with negligible overhead, document that evidence and close/narrow the ticket rather than invent another representation.
-
-
-## Trace the Ecom case as the first implementation fixture
-
-Use the exact pricing source as the diagnostic fixture:
-
-```telos
-let policy = DiscountPolicy(1000, Money(0))
-let apply = &policy.apply(_)
-...
-apply(Money(...))
-```
-
-The implementer should capture:
-
-1. acquisition bytecode for `&policy.apply(_)`;
-2. heap object variant created;
-3. fields stored in that object;
-4. how `apply(...)` lowers;
-5. which branch of `activate_function`/Family activation it enters;
-6. candidate selection and selector/layout work on each call.
-
-Add a disassembly/example to the evidence folder. This prevents optimizing the wrong Family category.
-
-## Exact capability state model
-
-Split the conceptual state into four layers:
-
-### Semantic identity
-
-- original selector/operation;
-- exact vs pattern acquisition;
-- side (instance/class);
-- stable callable/requirement identity if available.
-
-### Bound value
+Retains:
 
 - receiver;
-- viewer/access authority if retained.
+- exact selector or pattern;
+- access/origin authority;
+- optional conditional/trait evidence;
+- publication lease for patterns.
 
-### Dispatch authority
+The source explicitly states that a live Family retains a **contract dependency, not an old Method or world**.
 
-- live Family: current-world/publication authority + refreshable target cache;
-- BoundMethod/MethodFamily snapshot: frozen binding/snapshot;
-- selected method handle only where the capability semantics actually freeze one.
+### Frozen `BoundMethodObject`
 
-### Invocation shape
+Retains:
 
-- predecoded RTO-002 layout;
-- fixed/rest/labeled information;
-- call-environment recipe.
+- Method/route head;
+- capture-time route-arm snapshot;
+- receiver;
+- conformance environment.
 
-The runtime object need not store these as four structs, but the code should make it clear which fields answer which question.
+It already reconstructs a frozen `FrozenMethodBinding` and does not perform current-world method discovery.
 
-## Avoid accidental candidate re-enumeration
+### Captured `MethodFamilyObject` / `BoundMethodFamilyObject`
 
-Current helper `selectors_for_bound_method_family` can build selector/layout vectors for a Family pattern. That is appropriate for a pattern Family.
+Retain an immutable family snapshot with separate semantics.
 
-An exact bound capability should have a discriminator that lets `activate_function` skip this function entirely.
+The first task is to prove which object `&policy.apply(_)` produces on the current branch.
 
-Do not optimize `selectors_for_bound_method_family` first if the Ecom object should never need it.
+## Recommended solution — normative
 
-## Acquisition-time work budget
+If Ecom produces the expected **live exact Family**, add:
 
-It is acceptable for exact acquisition to do more invariant work once:
+1. one owned/prepared exact invocation shape;
+2. one monomorphic **world-generation target cache** on the Family;
+3. an exact fast path in `activate_function` / Family activation that avoids cloning/decoding the full Family state.
 
-```text
-acquire
- -> validate exact selector/domain
- -> validate/capture access authority
- -> retain/precompute invocation shape
- -> allocate callable capability
+Do not convert the Family into a BoundMethod.
+
+## Exact Family cache
+
+A Family is already bound to one receiver, so the cache does not need a receiver-class polymorphism table.
+
+Conceptually:
+
+```rust
+#[derive(Clone, Copy)]
+struct ExactFamilyTargetCache {
+    method: ObjRef,
+    world_generation: u64,
+}
+
+struct FamilyObject {
+    ...
+    exact_shape: Option<Arc<PreparedInvocationShape>>,
+    exact_cache: Cell<Option<ExactFamilyTargetCache>>,
+}
 ```
 
-For a live Family, do **not** freeze the current Method merely to make acquisition more expensive once; method publication remains live semantics.
+Use the actual existing interior-mutability conventions. The important properties are:
 
-The payoff comes from repeated invocation.
+- cache is VM-local and disposable;
+- cache belongs to the heap Family object, not to a temporary clone;
+- it stores no portable semantic authority;
+- generation mismatch falls back to the current live resolver.
 
-However acquisition must not eagerly materialize large generic environments if they are only needed after later type arguments become known. Retain recipe/evidence appropriately.
+If `FamilyObject::Clone` remains necessary elsewhere, do not update a cache on a temporary cloned Family and lose the write. Read/write the cache on the heap object identified by its `ObjRef`.
 
-## Invocation-time work budget
+## Prepared exact shape
 
-Target for a closed live exact Family:
+Exact Family activation currently decodes its selector and reconstructs:
+
+- invocation kind;
+- positional count;
+- label Symbols.
+
+Do that once at acquisition.
+
+Prefer sharing the RTO-002 `PreparedInvocationShape` type.
+
+Because a Family can outlive the acquiring callable/chunk, the Family must own an `Arc` or equivalent independently rooted immutable shape; it must not borrow a chunk-local slice.
+
+For an exact selector, shape preparation is bounded and deterministic.
+
+## Hot exact-Family path
+
+The exact path should run **before cloning the full `FamilyObject`**.
+
+Conceptually:
 
 ```text
-load capability
- -> predecoded shape check
- -> cheap world/key guard
- -> cached selected activation
+Function.call receives Family ObjRef
+ -> inspect exact Family fields
+ -> validate caller ArgumentView against prepared shape
+ -> capture/read current dispatch world
+ -> cache generation == world generation?
+      yes:
+        cached direct method?
+          -> selected activation
+        cached route head?
+          -> re-associate head with this dispatch world's frozen route arms
+          -> selected route activation
+      no:
+        -> existing live exact-Family resolver
+        -> refill cache
+        -> selected activation
 ```
 
-A world read/guard remains necessary because the Family is live. The expensive resolver is avoided only on a valid cache hit.
+No selector decode or label allocation occurs on a valid cache hit.
 
-Target for BoundMethod:
+## Route heads
 
-```text
-load frozen binding + receiver
- -> selected/captured activation
-```
+Do not cache a route head as though its mutable heap arm table were a self-contained direct method.
 
-No world lookup should be introduced.
+Current ordinary-send code already documents the rule:
 
-## Publication differential test
+- direct cached Method may execute under the captured matching generation;
+- route head must be associated with the dispatch world's frozen arm array before arm selection.
 
-Maintain two explicit fixtures.
+RTO-005 uses the same rule.
 
-Live Family:
+The cache may store the route-head `ObjRef`, but the hit path must recover the world-correct binding/arm view from the captured world.
+
+## Cache refill
+
+On generation mismatch:
+
+1. run the existing live exact Family resolution;
+2. preserve access/origin authority and trait/conditional semantics;
+3. obtain the selected current-world Method/head;
+4. set `ExactFamilyTargetCache { method, generation }`;
+5. activate through the shared selected-activation seam.
+
+Do not add a second method-lookup implementation.
+
+## BoundMethod scope
+
+A `BoundMethodObject` already has the target.
+
+RTO-001 should benchmark it separately.
+
+If BoundMethod call overhead is material, optimize only:
+
+- avoid avoidable binding reconstruction/copies;
+- reuse RTO-002 prepared lane information where applicable;
+- reuse selected activation.
+
+Do not add a current-world cache to BoundMethod.
+
+## Pattern Family scope
+
+Pattern Family remains out of scope for the first implementation.
+
+It has:
+
+- member inventory;
+- publication lease;
+- selector pattern;
+- exact/rest routing.
+
+A future shape-keyed cache can be considered only after the exact path is measured.
+
+## Ecom trace gate
+
+Before code, capture:
+
+1. bytecode emitted for `&policy.apply(_)`;
+2. heap object variant created;
+3. whether exact or pattern `FamilySpec` is used;
+4. bytecode emitted for `apply(...)`;
+5. `activate_function` branch taken;
+6. exact selector-decode count;
+7. current-world lookup count.
+
+If Ecom already uses `BoundMethod`, rewrite/narrow this ticket around measured activation cost instead of implementing the live-Family cache speculatively.
+
+## Differential publication tests
+
+### Live Family
 
 ```text
 install M1
 acquire exact Family F
 call F -> M1
-publish M2
-call F -> current live-Family semantics, normally M2
+publish legal M2
+call F -> current live-Family behavior (M2 when ordinary publication semantics select M2)
 ```
 
-Frozen BoundMethod:
+The second call must miss/refresh the stale cache.
+
+### Frozen BoundMethod
 
 ```text
 install M1
@@ -304,40 +217,53 @@ publish M2
 call B -> M1 frozen binding
 ```
 
-These tests protect against collapsing distinct capability semantics.
+These two tests are mandatory and should live beside each other.
 
-## GC/rooting considerations
+## Other correctness tests
 
-If exact capability stores:
+- exact labeled method;
+- getter/call shape mismatch;
+- private/protected method legally acquired;
+- generic call-environment/evidence;
+- trait-backed exact Family;
+- route head;
+- throwing method;
+- forced GC between acquisition and invocation;
+- fiber/reentry;
+- source-free artifact acquisition and execution.
 
-- receiver ObjRef/Value;
-- method ObjRef;
-- historical world/route metadata;
-- environment/evidence handles;
+## Structural acceptance
 
-the object's trace implementation must retain all necessary roots.
-
-If method handles are already kept alive by world/callable structures, document that ownership rather than double-rooting arbitrarily.
-
-Forced GC between acquisition and invocation is mandatory coverage.
-
-## Interaction with RTO-004
-
-RTO-004 and RTO-005 should share the selected activation seam, but differ in how they obtain authority:
+For a repeated valid exact-Family hit:
 
 ```text
-RTO-004: compiler/executable proof -> selected target
-RTO-005: runtime acquisition capability -> selected target
+selector decode                 -> 0
+label Vec construction          -> 0
+hierarchy/method lookup          -> 0
+target cache hit                 -> 1
+world generation guard           -> 1
+selected activation              -> 1
 ```
 
-Do not merge the authority types merely because both end in the same method.
+After publication:
 
-## Additional benchmark
+```text
+old cache accepted               -> 0
+resolver/refill                  -> 1
+new behavior observed            -> yes
+```
 
-Create a microbenchmark with:
+## Performance gates
 
-- direct ordinary method send;
-- bound exact method created once then called N times;
-- pattern Family call if supported.
+- live exact Family microbenchmark;
+- frozen BoundMethod microbenchmark;
+- pattern Family control;
+- pricing 10k;
+- pricing 100k.
 
-This distinguishes whether the bound abstraction has become as cheap as it should be and ensures pattern semantics are not accidentally optimized into exact behavior.
+## Stop conditions
+
+- If Ecom's exact Family path is already lookup-free and selector decoding is negligible, close/narrow the ticket.
+- Do not freeze a live Family target.
+- Do not optimize pattern Family by pretending it is exact.
+- Do not store an escaping Family shape as a borrowed chunk reference.

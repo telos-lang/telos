@@ -91,17 +91,13 @@ Potential outcomes:
 
 Do not implement quickening until one of these is established.
 
-## Q3 — Can ordinary call-site structural shape be made portable without selector-text duplication?
+## Q3 — RESOLVED: do not duplicate ordinary call shape in the first portable schema
 
-RTO-002 should identify the canonical portable representation of:
+RTO-002 keeps the existing durable selector/instruction identity and reconstructs prepared base/kind/positionals/labels once during source-free materialization.
 
-- base selector;
-- positional count;
-- labels;
-- getter/method/setter/subscript kind;
-- setter lane.
+The in-memory Chunk stores the prepared shape in its sparse invoke-site pool.
 
-The artifact may retain encoded selector text for identity/reflection while storing a compact structural projection. The validator must prove the two agree rather than treating them as independent truth.
+Only introduce durable shape duplication if a later native/profiled tier demonstrates that load-time reconstruction itself is a material problem.
 
 ## Q4 — Which current calls already have exact target evidence?
 
@@ -176,22 +172,24 @@ For a value such as `FiscalAmount<C>`, determine where runtime type/conformance 
 
 This decides whether compact generic data can exist without a heap sidecar.
 
-## Q10 — What is the current Value metadata budget, primarily for DispatchKey and any later compact materialized data?
+## Q10 — RESOLVED for the current branch: no reserved meta bits exist
 
-Because RTO-009 now prioritizes scalar replacement, compact Data no longer automatically consumes Value bits.
+Current `Value.meta` is:
 
-RTO-010 still requires an exact layout audit, and any later compact Data representation must coordinate with it.
+```text
+0..7   tag
+8..39  Some depth
+40..63 Some specialization / SPEC_MASK
+```
 
-Document:
+RTO-010's recommended coexistence is:
 
-- current tag bits;
-- wrapper bits;
-- reserved bits;
-- payload interpretation;
-- maximum key namespace;
-- compatibility with LargeInt/Float/Object references.
+- wrapped (`some_depth > 0`): bits 40–63 remain Some specialization;
+- unwrapped: bits 40–63 may contain a nonzero DispatchKey, with zero meaning UNKNOWN.
 
-If the budget is too tight, prefer descriptor indirection or a different representation strategy rather than squeezing unsafe truncation into fixed bits.
+RTO-009's proposed residual `CompactDataI32` packs descriptor + signed i32 into `payload` and does not consume meta bits.
+
+Remaining open work is implementation verification of every wrapper transition and guest-visible sameness/hash behavior, not bit-budget discovery.
 
 ## Q11 — Which frame fields are truly hot?
 

@@ -20,25 +20,29 @@ Every optimization that bypasses generic runtime work must carry a guard or comp
 - runtime generic/conformance environments;
 - historical dispatch-world capture.
 
-## RTO-D003 — Structural call metadata belongs in the executable
+## RTO-D003 — Prepared call metadata belongs in the in-memory executable, but need not duplicate portable selector data
 
-Selector kind, base selector, positional count, label identities/order, setter lane, call boundary classification, and known static call evidence are not properties that should be recovered from encoded text at every execution. They should be represented in chunk/prototype call-site metadata and validated during lowering/admission.
+Selector kind, base selector, positional count, label identities/order, setter lane and call-boundary classification are not properties that should be recovered from encoded text at every execution.
 
-Encoded selector text remains canonical for reflection/wire identity where required. The optimization is to stop parsing it on the hot path, not to invent a second selector language.
+RTO-002 stores them in a sparse in-memory invoke-site pool.
+
+For the first implementation, source-free materialization reconstructs that prepared shape once from the already-durable selector + instruction arity. Do not add redundant portable shape fields or a schema bump solely for derived hot metadata.
+
+Encoded selector identity remains canonical for artifact/reflection purposes.
 
 ## RTO-D004 — Static semantic proof may authorize faster execution
 
 A compiler-proven exact callable or selected trait/route target may lower to a more direct executable operation when the artifact carries sufficient identity and world/invalidation authority. Lack of proof falls back to ordinary dynamic dispatch. This preserves Telos's dynamic model while allowing precise code to run precisely.
 
-## RTO-D005 — Numeric specialization preserves the generic bilateral floor
+## RTO-D005 — Numeric specialization starts with one semantically single-candidate site
 
-Immediate integer arithmetic may use guarded specialized execution. The generic bilateral operator semantics remain authoritative when:
+The first RTO-003 implementation may specialize only a bilateral site whose semantic plan proves one exact executable orientation/target.
 
-- either operand is not the expected immediate representation;
-- core operator behavior is not covered by the optimization authority;
-- reflected/subclass preference is relevant;
-- overflow requires exact promotion;
-- interception or another observable dynamic mechanism applies.
+It executes the existing exact numeric kernel under target/world guards and falls through to the unchanged bilateral sequence on guard failure.
+
+Two-candidate adaptive quickening is follow-on work, not the first implementation.
+
+Overflow remains inside the exact shared numeric kernel; it is not permission to wrap or change Int semantics.
 
 ## RTO-D006 — Do not replace GC before proving GC is dominant
 
@@ -48,9 +52,16 @@ Pricing allocation pressure is a hypothesis. Fiscal is already expensive without
 
 A JIT should consume compact structured executable metadata. It should not spend engineering complexity optimizing around selector parsing, boxed invocation layouts, or opaque generic call preparation that the interpreter could have eliminated first.
 
-## RTO-D008 — Optimize exact bound capabilities as capabilities
+## RTO-D008 — Live Family is cached live; BoundMethod remains frozen
 
-A bound exact `Family`/method reference is not treated as an ordinary source spelling that must restart discovery on every call. Its runtime representation may retain receiver, selected callable, call shape, environment and world lease required to invoke directly. Capture/history semantics remain mandatory.
+Current runtime semantics are explicit:
+
+- an exact `FamilyObject` retains receiver/selector/access publication authority and resolves against live dispatch semantics;
+- a `BoundMethodObject` retains a frozen Method/route binding.
+
+RTO-005 may retain a prepared shape and a disposable `{method, world_generation}` cache on an exact live Family. Generation mismatch must execute the existing live resolver.
+
+It may not freeze the first selected Method merely to make repeated calls cheaper.
 
 ## RTO-D009 — Representation optimizations are nominally transparent
 
@@ -99,18 +110,30 @@ The runtime does not need to make diagnostics, reflection, malformed-artifact re
 
 Optimization should remove repeated cost from successful steady-state execution, not obscure every cold path.
 
-## RTO-D015 — Representation and dispatch specialization share one metadata budget
+## RTO-D015 — Current Value bits 40–63 are Some specialization, not reserved
 
-`Value` metadata is a scarce global resource. DispatchKey, wrapper state, compact-data descriptors and future immediate representations must be designed together. No RTO ticket owns bits independently.
+On the current branch:
 
-The first representation-changing implementation must publish an explicit bit allocation and exhaustion strategy.
+```text
+meta 0..7   = ValueTag
+meta 8..39  = Some depth
+meta 40..63 = Some specialization (SPEC_MASK)
+```
+
+There are no free reserved metadata bits.
+
+RTO-010 therefore uses bits 40–63 as a depth-discriminated union: Some specialization when wrapped, optional DispatchKey only when unwrapped. RTO-009's recommended compact one-field Data representation uses payload bits, not these metadata bits.
+
+Any future representation plan must preserve this ownership explicitly.
 
 
-## RTO-D016 — LANG005.C1.P2 owns product scalar replacement
+## RTO-D016 — LANG005 scalar replacement is already complete; RTO-009 owns only attribution/residual representation
 
-For non-escaping `data` products, the canonical first optimization is the existing LANG005 representation-aware product optimizer.
+Current LANG005 checkpoint records C0–C5 complete and production `ProductOptimizationMode::Enabled`.
 
-RTO-009 does not create a parallel scalar-replacement engine. Its compact materialized representation work is residual and evidence-gated after LANG005 P2.
+RTO-009 therefore begins by counting existing `Virtualize` / `Materialize(MaterializationReason)` decisions on Ecom. It does not implement another scalar-replacement engine.
+
+Only residual materialized values may justify the later compact representation.
 
 ## RTO-D017 — Live Family and frozen BoundMethod must remain distinct
 
@@ -150,3 +173,49 @@ Do not create independent direct-target pool types for every feature unless thei
 `GetDataComponent` and `GetDataProductSlot` are already direct data/product operations.
 
 RTO-006 optimizes descriptor/layout/projection cost and integrates virtual products. It does not reclassify ordinary Data component reads as a missing direct-dispatch feature.
+
+
+## RTO-D021 — Invoke-site metadata uses sparse per-site storage
+
+RTO-002 should replace the dense per-instruction `Chunk::caches: Vec<Cell<Option<InlineCache>>>` with:
+
+```text
+compact instruction -> invoke-site index
++
+sparse invoke-site pool containing prepared shape + mutable IC
+```
+
+This removes hot selector/layout reconstruction and also stops paying a full IC cell for non-invoke instructions.
+
+The first implementation keeps bytecode operands and portable selector identity unchanged.
+
+## RTO-D022 — Interpreter frame optimization begins with full-copy elimination, not local IP
+
+RTO-007 Stage A removes the source-level full `CallFrame` copy and retains canonical `frame.ip` updates.
+
+Local IP/registerized frame state is a second stage only if optimized assembly/profile still shows material frame/IP traffic after RTO-008.
+
+The existing closure-only callable-hoist guard is never extended to IP.
+
+## RTO-D023 — Reactor optimization is event/cadence driven, not one monolithic pending-work word
+
+RTO-008 keeps three contracts distinct:
+
+- execution control;
+- GC safepoint legality;
+- reactor ingress.
+
+The first optimization gives worker/external completions an atomic ingress signal and polls timers/pollables on a bounded bytecode cadence. Execution-control deadline/cancellation semantics are unchanged in the first patch.
+
+## RTO-D024 — DispatchKey optimization metadata is semantically invisible
+
+A Value carrying an embedded DispatchKey and the otherwise identical UNKNOWN-key Value must compare identically under guest-visible equality, hashing and exact-sameness semantics.
+
+In particular, `Value::same_bits`/`===` behavior must mask DispatchKey bits when `some_depth == 0`; while wrapped, the same bits remain Some-specialization data and retain current wrapper semantics.
+
+
+## RTO-D025 — Runtime intrinsic fast paths have one reusable architecture
+
+RTO-003 remains the first measured numeric specialization slice, but reusable intrinsic identity, guard bytecode, kernel execution, Float/mixed Number expansion, standard-library intrinsic catalog and portable validation are owned by [`docs/plans/runtime-intrinsics-fast-path/`](../runtime-intrinsics-fast-path/README.md).
+
+RTO-004 remains the path for exact selected calls that still require callable activation semantics. Runtime intrinsics are used only when semantic proof authorizes bypassing activation and executing the canonical kernel directly.

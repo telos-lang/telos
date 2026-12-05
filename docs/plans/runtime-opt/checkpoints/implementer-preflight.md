@@ -78,13 +78,13 @@ Good examples:
 - specialize one Int operator;
 - cache one exact live Family target by world generation;
 - eliminate duplicate Data descriptor lookup;
-- localize interpreter IP.
+- eliminate the full CallFrame source copy before considering local IP.
 
 Avoid combining:
 
 - call-site schema + direct call + DispatchKey;
 - numeric quickening + frame rewrite;
-- product scalar replacement + new Value tag + GC rewrite.
+- product-optimizer changes + new Value tag + GC rewrite.
 
 Attribution matters.
 

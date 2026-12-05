@@ -1,353 +1,214 @@
-# RTO-011 — Quantify and reduce Ecom allocation/GC pressure
+# RTO-011 — Attribute residual allocation pressure and remove the cheapest proven sources first
 
-Priority: **P1–P2**  
-State: **OPEN / measurement-first**  
-Existing owner: [OPT-013](../../optimization/tickets/OPT-013-guest-heap-allocation-and-collection.md), MEMM001  
-Depends on: RTO-001 counters; informs RTO-009.
+Priority: **P1–P2 / evidence-driven**  
+State: **OPEN — measurement first**  
+Primary workload: pricing; fiscal is the control.  
+Depends on: RTO-001; coordinate completed LANG005 optimizer and OPT-013/MEMM001.
 
 ## Problem
 
-Pricing's 10k -> 100k scaling shows a modest per-order slowdown and the source appears to create multiple `Money` values per iteration. This suggests allocation/GC pressure, but the fiscal benchmark proves allocation cannot explain all runtime cost.
-
-RTO-011 is deliberately narrower than "replace the collector." It answers:
-
-1. what does Ecom allocate?
-2. which objects survive?
-3. how much benchmark time is allocator/GC?
-4. which pressure is removable through representation vs collector tuning?
-
-## Required counters
-
-Per benchmark and per order/application:
-
-- heap object allocations by `Object` category;
-- logical payload bytes;
-- backing capacity where tracked;
-- temporary Rust allocations on VM paths if profiler can attribute them;
-- GC requested/serviced;
-- roots and edges traced;
-- live objects/bytes before/after;
-- swept objects/bytes;
-- mark/sweep duration;
-- max pause;
-- allocation-trigger threshold evolution.
-
-Explicitly identify:
-
-- `Data`/`Money`;
-- bound Family object (should be one-time, not per order);
-- lists/temporary collections;
-- strings (should be near zero in hot pricing if RTO-002 succeeds);
-- BigInt (fiscal common case should normally stay immediate unless overflow).
-
-## Reconcile OPT-013 accounting
-
-OPT-013 already owns continuous logical retained-byte accounting and byte-sensitive pressure.
-
-RTO-011 should use that work rather than build Ecom-specific accounting.
-
-Important known problems to preserve in scope:
-
-- object-count GC trigger does not model large few-object pressure;
-- mutable payload growth can leave live-byte estimate stale;
-- full refresh is O(heap);
-- collection can perform a separate survivor-byte pass.
-
-Ecom evidence should help prioritize which of these matter to real application execution.
-
-## Allocation lifetime analysis
-
-For each high-frequency object category classify:
-
-- dies before next GC;
-- survives one collection;
-- long-lived;
-- shared/frozen;
-- created solely as an intermediate value.
-
-This determines the right optimization:
-
-- intermediate one-field data -> RTO-009 / future scalar replacement;
-- temporary call metadata -> RTO-002/RTO-005;
-- collector scratch -> MEMM001;
-- genuinely long-lived objects -> representation density, not nursery alone.
-
-## Collector options — evidence order
-
-### First: accounting and threshold
-
-Implement OPT-013's O(1) mutation-aware logical byte gauge and byte pressure if not already landed.
-
-### Second: remove unnecessary allocation
-
-RTO-002/RTO-005/RTO-009 should reduce objects before tuning collection.
-
-### Third: collector micro-cost
-
-Measure root-vector allocation, mark scratch, sweep passes and retained-capacity behavior. Reuse scratch only with generational ObjRef correctness.
-
-### Last: nursery/generational collector
-
-Only open a generational/moving collector implementation if evidence shows:
-
-- high short-lived allocation rate remains after representation work;
-- mark/sweep pause/throughput is a material fraction;
-- write barrier/root model can preserve semantics;
-- expected gain justifies large complexity.
-
-No automatic collector rewrite is authorized by this ticket.
-
-## GC safety invariants
-
-Preserve MEMM001:
-
-- collection only at coherent safepoints;
-- every live guest handle rooted;
-- native reentry temp roots;
-- open/closed upvalues;
-- parked/running fibers;
-- current and historical dispatch worlds;
-- typing/conformance environments that retain handles;
-- reflection/proxy/storage registries.
-
-## Verification workloads
-
-- Ecom pricing 10k/100k;
-- fiscal as low-allocation control;
-- small immutable data churn;
-- mostly-live heap;
-- large Buffer/Bytes;
-- fiber churn;
-- forced GC with captured closure/world.
-
-## Decision thresholds
-
-Do not hard-code a required GC percentage, but use findings to choose:
-
-- if GC + allocation is small: prioritize execution core, defer collector work;
-- if allocation is high but GC low: representation/allocation fast path first;
-- if GC pause/trace dominates: execute OPT-013/MEMM001 improvements;
-- if short-lived objects dominate after RTO-009: evaluate nursery design.
-
-## Acceptance
-
-The ticket closes with an attributable allocation/GC profile and either:
-
-- implemented measured improvements under OPT-013/MEMM001; or
-- an evidence-backed decision that collector changes are not currently a priority.
-
-"GC is probably slow" is not an acceptable outcome.
-
-
-## Separate guest-heap allocation from Rust host allocation
-
-Ecom runtime cost can come from two allocation domains:
+Pricing may still create many short-lived materialized Data values, but two allocation domains must be separated:
 
 ### Guest heap
 
-Examples:
-
-- Money/Data objects;
+- `DataObject`;
 - Family/callable objects;
 - closures;
 - LargeInt;
-- strings/lists created by guest semantics.
-
-Owned by `Heap`/MEMM001.
+- strings/collections.
 
 ### Rust host temporaries
 
-Examples:
+Current Data construction includes concrete host allocation candidates such as:
 
-- selector-decoding `String`/`Vec`;
-- temporary label vectors;
-- route viable-arm vectors;
-- argument/environment copies;
-- profiler/metrics storage.
-
-These may not appear in guest heap counters but still affect runtime.
-
-RTO-001 plus an allocator/profile tool should distinguish them. RTO-002 may reduce host allocation without changing guest object counts.
-
-## Ecom allocation hypothesis table
-
-Before measurement, record hypotheses explicitly:
-
-| Source expression | Expected category | Frequency hypothesis |
-|---|---|---|
-| `Money(1000 + ...)` | Data | 1/order |
-| `DiscountPolicy.apply -> Money(...)` | Data | up to 1/order |
-| `total.plus -> Money(...)` | Data | 1/order |
-| bound `apply` | Family/callable | once/benchmark |
-| ordinary arithmetic | immediate Int | no guest alloc unless overflow |
-| selector/layout | Rust host temp | potentially per call today |
-
-Then compare actual counters. Any discrepancy is valuable architecture evidence.
-
-## Allocation-site attribution
-
-For high-frequency guest object categories, add an optional coarse allocation-site ID or descriptor ID.
-
-Avoid storing full source spans per allocation. A small enum/category is enough:
-
-```text
-DataConstruction
-Closure
-FamilyAcquisition
-LargeIntPromotion
-Message/DNU
-RuntimeMetadata
-Other
+```rust
+self.stack.drain(...).collect::<Vec<Value>>()
 ```
 
-For Data, descriptor ID can reveal Money specifically.
+followed by argument→component remapping that can allocate another component `Vec`.
 
-## Survivor analysis implementation
+Selector/layout reconstruction and other runtime helpers can also allocate host temporaries.
 
-At GC, optionally count survivors/reclaimed by category.
+Guest-heap counters do not see these costs.
 
-This can be done during sweep without storing per-object lifetime histories.
+## Current accounting caveat
 
-For example:
+`Heap::live_estimated_bytes` is updated at object insertion and periodically recomputed.
+
+Current `estimated_object_bytes` only adds owned-capacity estimates for selected object variants; `Object::Data` falls through the generic case, so ProductStorage backing is not fully represented by that logical byte estimate.
+
+Mutable capacity changes can also make insertion-time estimates stale; OPT-013 owns continuous mutation-aware accounting.
+
+Therefore do not interpret current `live_estimated_bytes` as exact RSS or complete Data bytes.
+
+## Recommended solution — phase 1: attribution only
+
+### Guest allocation counters
+
+Under RTO-001's feature-gated counters, classify `Heap::insert` by object category.
+
+For Data additionally count descriptor ID.
+
+At collection record by category:
+
+- live/surviving;
+- reclaimed.
+
+No per-object lifetime timestamp is required.
+
+### Data logical-byte estimator
+
+Before using byte-normalized Data evidence, extend the logical estimator to include `DataObject/ProductStorage` backing according to its actual storage representation.
+
+Keep the estimate explicitly labeled **logical estimated bytes**, not allocator RSS.
+
+Broad mutable-capacity accounting remains OPT-013.
+
+### Host allocation evidence
+
+Use an allocator/profile tool or coarse feature-gated counters at known construction sites.
+
+Do not instrument every Rust allocation manually.
+
+At minimum inspect:
+
+- `ConstructData` argument `Vec`;
+- argument-to-component remap `Vec`;
+- selector/layout temporary allocations before RTO-002;
+- route/candidate temporary vectors;
+- BigInt allocations.
+
+## Required Ecom report
+
+For pricing:
 
 ```text
-Money allocated 300k
-Money survived GC 2
-Money reclaimed 299,998
+Money source constructions/order
+Money virtualized/order
+Money materialized/order
+Money DataObject allocations/order
+Money logical bytes/order
+Money survivor ratio
+
+host temporary allocations in Data construction/order
+
+collections
+objects marked/swept
+GC wall share / pause distribution
+Heap::alloc / ProductStorage / ConstructData profile share
 ```
 
-would strongly support compact representation or nursery/scalar replacement.
+Fiscal provides the non-Data-allocation control.
 
-If most Money objects are reclaimed before a GC because heap threshold is large, allocation cost may dominate more than tracing.
+## Recommended solution — phase 2: remove host Data-construction temporaries if they are hot
 
-## GC trigger analysis
+If small-arity Data construction host allocation is material, reuse the project's existing "inline common arity, heap fallback for large arity" principle.
 
-Record each collection's trigger:
+Implement a small fixed argument buffer, conceptually:
 
-- object-count threshold;
-- explicit force;
+```rust
+enum DataArguments {
+    Inline { len: u8, values: [Value; 8] },
+    Heap(Vec<Value>),
+}
+```
+
+or reuse an existing primitive-ABI small-argument container if it is suitable.
+
+For arity <= 8:
+
+1. copy the argument stack window into the fixed buffer;
+2. truncate the stack;
+3. map arguments into another fixed component buffer when component count <= 8;
+4. pass a slice to `ProductStorage::from_values` / representation builder;
+5. allocate no Rust `Vec`.
+
+Large arity falls back to current Vec logic.
+
+Do not optimize Money by name; the path is generic Data construction.
+
+If represented Data construction requires continuation-owned values, copy the small buffer into the continuation's required owned form only where the continuation actually needs ownership.
+
+## Recommended solution — phase 3: use upstream structural optimizations before collector redesign
+
+Order:
+
+1. completed LANG005 virtualization attribution;
+2. RTO-002 host selector/layout cleanup;
+3. RTO-009 residual compact Data only if justified;
+4. small-arity construction temporary removal;
+5. OPT-013 proportional byte accounting/pressure;
+6. only then reconsider collector architecture.
+
+Do not jump directly to a nursery/generational collector.
+
+## When a nursery becomes justified
+
+Open a separate collector design only if, after the work above:
+
+- guest allocation rate remains high;
+- most allocated objects die young;
+- mark/sweep time is a top residual runtime cost;
+- repeated tracing of the live old set is visible;
+- expected write-barrier cost is acceptable.
+
+RTO-011 itself does not implement the nursery.
+
+## GC phase timing
+
+If GC is material, split coarse collection timing into:
+
+- root enumeration;
+- mark;
+- sweep;
+- post-accounting/side-table pruning.
+
+One timestamp per phase is acceptable.
+
+Never time per object.
+
+## Trigger attribution
+
+Record collection trigger:
+
+- ordinary object-count threshold;
+- stress mode;
 - allocation/resource limit;
-- test/host request.
+- explicit `System.gc`/test.
 
-Once byte-sensitive pressure lands, record byte threshold separately.
+Do not attribute teardown/explicit collection to steady-state pricing.
 
-This prevents attributing an explicit benchmark teardown GC to steady-state pressure.
+## Correctness
 
-## Collector phase timing
+Allocation optimizations must preserve:
 
-If practical, split:
+- stack/root safety while values are copied out of the operand window;
+- reentry constraints;
+- represented Data continuation ownership;
+- generic descriptor mapping;
+- source argument evaluation order;
+- GC stress;
+- allocation-budget semantics.
 
-```text
-root enumeration
-mark
-sweep
-post-accounting
-side-table pruning
-```
+## Structural acceptance
 
-Use one timestamp per phase, not per object.
-
-This identifies whether OPT-013's extra accounting pass or root construction is material.
-
-## RTO-009 decision example
-
-Suppose pricing stress shows:
+If small-arity host-buffer work lands:
 
 ```text
-~300k Money objects
-<1% survive
-15% wall time in GC
-significant time in Heap::alloc
+Rust Vec allocations for arity<=8 ConstructData -> 0
+guest DataObject count                          -> unchanged by this slice
+semantic construction result                   -> unchanged
 ```
 
-Then RTO-009 has strong evidence.
-
-If instead:
+If RTO-009 lands:
 
 ```text
-~300k Money objects
-GC <2% wall
-call/operator profile dominates
+eligible residual DataObject allocations -> 0
 ```
 
-RTO-009 may still help allocation throughput, but RTO-003/005/007 should remain ahead.
+## Stop conditions
 
-## Nursery decision evidence
-
-A nursery is justified only if, after representation work:
-
-- short-lived heap allocation remains high;
-- survivor ratio is low;
-- mark/sweep traverses many old/live objects repeatedly;
-- write barrier overhead is likely smaller than saved tracing.
-
-Create a dedicated design ticket/program at that point. Do not implement a nursery inside RTO-011 as an unreviewed extension.
-
-## Memory correctness
-
-Logical byte accounting must distinguish:
-
-- object header/slot storage;
-- owned capacity;
-- shared backing counted once;
-- runtime metadata outside guest heap.
-
-Document approximation error. The project does not need allocator-exact bytes to make pressure proportional, but it must not label logical estimates as exact RSS.
-
-
-## Add virtual-product attribution
-
-Because LANG005 P2 is the preferred first product optimization, allocation evidence should include compiler/runtime materialization decisions.
-
-For each relevant Data constructor site report:
-
-```text
-source constructions
-virtualized constructions
-materializations
-heap allocations
-```
-
-Where possible classify materialization reason:
-
-- call argument;
-- call result;
-- capture/storage;
-- reflection;
-- dynamic/unknown use;
-- represented storage;
-- optimizer-disabled fallback.
-
-This tells us whether remaining allocation is a GC problem or a call/escape-analysis problem.
-
-## ProductStorage-specific allocation accounting
-
-A materialized Data value can incur:
-
-- `Vec<Value>`/argument collection in `ConstructData`;
-- mapping into component slots;
-- `ProductStorage::from_values`;
-- DataObject allocation;
-- Heap slot allocation.
-
-Guest-heap object counters alone may miss temporary Rust allocations used during construction.
-
-Use profiler/allocator attribution to determine whether reducing DataObject count also eliminates the dominant host allocation.
-
-## Construction path structural target
-
-For a closed Data constructor whose descriptor cache is warm:
-
-```text
-descriptor resolution:
-  cache hit
-
-then either:
-  virtual product -> no runtime construction
-or
-  materialized -> minimal ProductStorage + DataObject
-```
-
-Repeated exact-type metadata/descriptor composition should not occur for a closed cached construction.
-
-If RTO-001 observes otherwise, that becomes a concrete subtask under LANG005/data runtime rather than a generic GC issue.
+- If GC is <noise after upstream allocation removal, close the collector part.
+- Do not call logical estimated bytes RSS.
+- Do not rewrite the collector inside this ticket.
+- Do not add per-allocation source spans or heavy profiler metadata to production hot paths.

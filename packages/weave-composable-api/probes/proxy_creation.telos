@@ -1,27 +1,46 @@
-// Question: can any proxy creation survive lowering to an executable artifact?
-// Healthy: no diagnostics (and `--run` prints 1).
-// Blocks: `archon build` of weave, and every target that depends on it. `Weaver.with` and `Gate`
-// create proxies, so the library cannot lower. Source: telos-core/src/artifact/project.rs, the
-// `proxy_creation_sites` guard (ExecutableProjectionError::UnportableProxyCreation).
-// Needs `--run`: `archon check --example` does not lower the example, only its library. The probe
-// itself holds one creation site, so `probe.sh probe proxy_creation --run` fails with and without
-// `--keep-proxy`.
+// Question: does ordinary Proxy preserve the selected source protocol through
+// explicit selection and generic contextual selection, all the way through
+// semantic lowering, executable artifact construction, and runtime synthesis?
+// Healthy: no diagnostics and --run prints `##probe proxy-creation pass`. Svc has a wider nominal
+// surface than Service, while Pass conforms only to Intercept<Service>.
+// Neither explicit nor contextual creation may widen to Svc::Surface.
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, Protocol
+
+protocol Service {
+  go(_ x: Int) -> Int; ...
+}
 
 class Svc {
   go(_ x: Int) -> Int { x }
+  hidden() -> Int { 99 }
 }
 
 data Pass()
 
-impl<S> Intercept<S> for Pass {
-  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+impl Intercept<Service> for Pass {
+  intercept<Site, Arm>(around inv: Invocation<Service, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<Service>, Arm |= Intercepted<Service>
   {
     inv.proceed()
   }
 }
 
-let proxied = Proxy(of: Svc(), via: Pass())
-System.print("\(proxied.go(1))")
+class Wrap {
+  Self.over<S, T, I>(_ target: T, via interceptor: I) -> S
+    where S |= Protocol,
+          T <: S,
+          I |= Intercept<S>
+  {
+    // The expected result is the rigid generic protocol S. This deliberately
+    // omits Proxy<S>: contextual S must beat the T::Surface default.
+    Proxy(of: target, via: interceptor)
+  }
+}
+
+let explicit = Proxy<Service>(of: Svc(), via: Pass())
+let contextual = Wrap.over<Service>(Svc(), via: Pass())
+let erased: Dynamic = contextual
+let hiddenRejected = (|| { erased.hidden() }).attempt().isErr
+let ok = explicit.go(1) == 1 and contextual.go(2) == 2 and hiddenRejected
+System.print("##probe proxy-creation \(if ok { "pass" } else { "FAIL" })")

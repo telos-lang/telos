@@ -11,6 +11,7 @@
 #
 # Probe flags (after the probe name):
 #   --run                   `archon run` the probe instead of only checking it.
+#   --strict                propagate `archon run` failure instead of diagnostic best-effort mode.
 #   --legacy-proxy-shadow   historical-only: replace current `Proxy(of:via:)` calls with the old
 #                           `Proxy.of(...)` spelling used to investigate the superseded
 #                           UnportableProxyCreation blocker.
@@ -76,17 +77,18 @@ prepare_copy() { # prepare_copy <keep-proxy 0|1>
   rm -rf "$work/.telos"                       # build state belongs to the real package
   edit "$work/Archon.toml" "s#path = \"../testkit\"#path = \"$root/packages/testkit\"#"
   if [ "$1" = 0 ]; then
-    edit "$work/src/intercept/gate.telos" 's/Proxy(of: target, via: Gate(revoker))/Proxy.of(target, via: Gate(revoker))/'
-    edit "$work/src/intercept/weaver.telos" 's/Proxy(of: _value, via: interceptor)/Proxy.of(_value, via: interceptor)/'
+    edit "$work/src/intercept/gate.telos" 's/Proxy<T::Surface>(of: target, via: Gate(revoker))/Proxy.of(target, via: Gate(revoker))/'
+    edit "$work/src/intercept/weaver.telos" 's/Proxy<P::Surface>(of: _value, via: interceptor)/Proxy.of(_value, via: interceptor)/'
   fi
 }
 
 cmd_probe() {
-  name="${1:?usage: probe.sh probe <name> [--run] [--keep-proxy]}"; shift
-  run=0; keep=1
+  name="${1:?usage: probe.sh probe <name> [--run] [--strict] [--keep-proxy]}"; shift
+  run=0; keep=1; strict=0
   for flag in "$@"; do
     case "$flag" in
       --run) run=1 ;;
+      --strict) strict=1 ;;
       --keep-proxy) keep=1 ;;
       --legacy-proxy-shadow) keep=0 ;;
       *) echo "unknown flag $flag" >&2; exit 2 ;;
@@ -98,8 +100,13 @@ cmd_probe() {
   cp "$src" "$work/examples/service_stack.telos"   # the probe replaces the example in the copy only
   echo "probe $name (scratch copy: $work, keep-proxy=$keep)"
   if [ "$run" = 1 ]; then
-    "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
-      --diagnostic-detail compact --example service_stack 2>&1 || true
+    if [ "$strict" = 1 ]; then
+      "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
+        --diagnostic-detail compact --example service_stack 2>&1
+    else
+      "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
+        --diagnostic-detail compact --example service_stack 2>&1 || true
+    fi
   else
     archon_check "$work/Archon.toml" --example service_stack | tally
   fi

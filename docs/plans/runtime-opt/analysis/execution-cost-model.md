@@ -68,8 +68,8 @@ RTO-003 aims for:
 C_op_fast =
   C_operand_guards
 + C_authority_guard
-+ C_checked_machine_op
-+ C_overflow_fallback_if_needed
++ C_shared_exact_numeric_kernel
++ C_generic_bilateral_fallback_only_on_guard_miss
 ```
 
 The fast path is justified only if its guard cost is materially smaller than the generic operator machinery.
@@ -87,7 +87,7 @@ C_data_materialized =
 + C_gc_pressure_accounting
 ```
 
-The canonical first optimization is LANG005 P2:
+The existing production LANG005 optimizer already provides the preferred no-materialization lane:
 
 ```text
 C_data_virtual =

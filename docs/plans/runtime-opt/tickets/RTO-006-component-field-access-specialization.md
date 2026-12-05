@@ -1,290 +1,244 @@
-# RTO-006 — Optimize existing direct Data/component projection
+# RTO-006 — Remove redundant work from existing Data component projection
 
 Priority: **P1**  
-State: **OPEN**  
-Depends on: RTO-001 for ranking; coordinate representation work in RTO-009.
+State: **OPEN — direct Data bytecodes already exist**  
+Primary workloads: pricing and fiscal.  
+Depends on: RTO-001.  
+Canonical owner: LANG005 Data/ProductStorage runtime.
 
 ## Problem
 
-Both Ecom benchmarks repeatedly read small immutable fields/components:
+Telos already has direct Data execution:
 
-- `Money.minorUnits`;
-- `DiscountPolicy.basisPoints` and `minimum`;
-- `Rate.numerator` / `denominator`;
-- data/enum payloads and static `Rounding` cases.
-
-The runtime already has dedicated Data bytecodes and direct `ProductStorage` projection. The remaining question is how much descriptor/layout/component mapping and duplicate classification is still paid per read, and how often LANG005 P2 can avoid a materialized product entirely.
-
-Ordinary user getters remain method dispatch; this ticket is primarily about the existing Data/product execution path.
-
-## Distinguish semantic access categories
-
-Before implementation, classify:
-
-1. ordinary class instance stored field;
-2. `data` component projection;
-3. ADT case payload;
-4. singleton/zero-payload data/enum;
-5. hidden/internal layout slot;
-6. user-defined getter method;
-7. structural/protocol projection;
-8. foreign/transplanted method field access with representation guard.
-
-Only categories whose semantics are storage projection may bypass method dispatch.
-
-## Existing executable substrate
-
-Current bytecodes already include:
-
-- `GetDataComponent`;
-- `GetDataProductSlot`;
 - `ConstructData`;
-- `LoadDataSingleton`.
+- `LoadDataSingleton`;
+- `GetDataComponent`;
+- `GetDataProductSlot`.
 
-Do not add another direct component opcode merely to restate these semantics.
+Ordinary Data component reads therefore do **not** need a new field-dispatch optimization.
 
-The useful additional executable metadata, if measurement justifies it, is a **prepared component accessor** that can cache/reconstruct:
-
-```text
-semantic DataComponentId
-expected exact descriptor / descriptor cache
-physical product slot
-represented-slot information
-layout facts needed for load
-```
-
-Portable artifacts carry stable semantic identity; VM-local descriptor IDs remain materialized/cache state.
-
-## Fast path
-
-Materialized exact Data:
+The current `GetDataComponent` handler can, however, perform duplicated work:
 
 ```text
-Value
- -> classify Data once
- -> descriptor guard/cache
- -> prepared product slot
- -> represented Rep.read OR ProductStorage load
- -> push Value
+opcode handler:
+  classify receiver as Object::Data
+  read descriptor
+  read storage layout
+  inspect represented_slots
+  maybe start represented read
+
+fallback helper:
+  classify receiver again
+  look up descriptor again
+  look up ProductLayout
+  map declaration component -> product slot again
+  ProductStorage::load_component
 ```
 
-Virtualized LANG005 product:
+This repeated descriptor/layout/mapping work is multiplied across `Money`, `DiscountPolicy` and `Rate` arithmetic.
 
-```text
-component identity
- -> scalar local/frame slot
-```
+LANG005 product virtualization can eliminate some component reads entirely; RTO-006 only optimizes the residual materialized path.
 
-There is already no selector/method lookup for ordinary `GetDataComponent`; success is reducing descriptor/layout/mapping work or eliminating materialization.
+## Recommended solution — normative
 
-If the guard fails because an operation is executed against a foreign/incompatible representation, preserve the current representation error rather than reading arbitrary storage.
+Implement in two strictly ordered slices.
 
-## Interaction with RTO-009
+### Slice A — one-pass materialized Data projection, no schema change
 
-LANG005 P2 may keep eligible products virtual, and only residual RTO-009 work may introduce another materialized representation. Component access must therefore remain representation-independent at the descriptor/product-plan level:
-
-```text
-Money descriptor
-  heap representation -> slot load
-  compact representation -> payload extract
-```
-
-Do not hard-code `Money` or assume every data value is an `Object::Data`.
-
-## Reflection
-
-Reflection must still report the semantic component and nominal data type independently of storage. Direct access metadata should retain stable semantic component identity where existing reflection/debugger APIs need it.
-
-## Compiler/lowering map
-
-Audit:
-
-- field/component expression lowering in `telos-core/src/compiler/lib/`;
-- data/ADT construction lowering specs in `chunk.rs`;
-- storage representation registry;
-- `Bytecode::GetField` and `SetField` handlers;
-- data/ADT registry component lookup;
-- semantic selected component targets.
-
-RTO-004's selected trait component target may be able to reuse the same direct projection primitive.
-
-## Correctness tests
-
-- normal class field;
-- immutable data component;
-- ADT variant payload;
-- singleton data/enum;
-- generic data component;
-- structural requirement selecting a data component;
-- hidden slot;
-- incompatible foreign layout;
-- user getter with same apparent name must still dispatch;
-- reflection before/after optimization;
-- GC with referenced payload;
-- source-denied loaded artifact.
-
-## Structural counters
-
-RTO-001/RTO-006 should distinguish:
-
-- direct slot/payload load;
-- data registry lookup;
-- method getter dispatch;
-- representation guard failure.
-
-Success means repeated proven component reads stop touching generic lookup paths.
-
-## Performance gates
-
-- field/data microbench;
-- `signedFiscalRoundingBatch` for Rate fields;
-- pricing for Money/Policy fields;
-- generic/structural cases for regression.
-
-Do not retain a new opcode if direct projection is rare and code-footprint cost outweighs dispatch savings.
-
-
-## Source-level categories should map to different executable operations
-
-A major implementation risk is treating all dotted reads as "field access."
-
-The compiler should distinguish the semantic target before lowering:
-
-```text
-stored class field
-data component
-ADT payload
-user getter
-trait requirement selected to data component
-dynamic structural/member send
-```
-
-Only storage projections are candidates for direct component access.
-
-A user getter can have arbitrary behavior and remains a method call even if its name matches a stored component.
-
-## Leverage existing executable trait selection
-
-`ExecutableTraitSelectionTarget` already has:
+Refactor Data access around one internal resolver:
 
 ```rust
-DataComponent(DataComponentId)
-```
-
-This means the runtime already represents a semantic decision that a requirement is fulfilled by a data component rather than a callable.
-
-RTO-006 should make that target execute through the same prepared component descriptor used by direct source component reads.
-
-Do not synthesize a closure/method wrapper solely to reuse call machinery if a direct projection is semantically correct.
-
-## Descriptor cache model
-
-`ExecutableSemanticPool` already stores:
-
-- `data_constructions`;
-- `data_construction_caches: Cell<Option<RuntimeDataDescriptorId>>`.
-
-A similar install/lazy-cache pattern may work for component descriptors:
-
-```rust
-struct ExecutableDataComponent {
-    declaration/component identity,
-    descriptor slot,
-    expected representation/layout,
+struct ResolvedDataSlot {
+    descriptor: RuntimeDataDescriptorId,
+    layout: ProductLayoutId,
+    product_slot: u32,
+    represented: Option<(RuntimeRepresentationId, RuntimeTypeRef)>,
 }
 ```
 
-At runtime, cache the resolved `RuntimeDataDescriptorId` or direct component layout index.
+Exact fields can differ.
 
-The cache must be invalidated/rebuilt according to data descriptor lifetime, not ordinary method-world publication unless those are coupled.
+Add a helper conceptually like:
 
-## Representation guard
-
-For heap data, the fast path may be:
-
-```text
-Value -> data object -> descriptor id == expected -> fields[index]
+```rust
+resolve_data_component_slot(receiver, logical_component)
+    -> Result<(DataObjectRef/View, ResolvedDataSlot), RuntimeError>
 ```
 
-For future compact data:
+The opcode then:
 
-```text
-Value -> compact-data tag/descriptor -> inline payload extract
+1. classifies the receiver once;
+2. resolves descriptor/component slot once;
+3. if represented, starts the existing represented `Rep.read` path;
+4. otherwise loads directly from the already-resolved `ProductStorage`.
+
+`get_data_component` / `get_data_product_slot` should reuse this resolver or become thin wrappers.
+
+Do not add a new bytecode in Slice A.
+
+### Slice B — prepared exact component accessor, only if RTO-001 shows registry/mapping cost remains material
+
+For compiler-proven exact Data component sites add an executable prepared accessor.
+
+Conceptually:
+
+```rust
+struct ExecutableDataComponentAccess {
+    component: DataComponentId,
+    logical_index: u32,
+    cache: Cell<Option<PreparedDataComponent>>,
+}
+
+struct PreparedDataComponent {
+    descriptor: RuntimeDataDescriptorId,
+    product_slot: u32,
+    representation: PreparedSlotRepresentation,
+}
 ```
 
-The executable component target should not care which physical path is used beyond a descriptor/representation dispatch.
+The portable authority remains `DataComponentId` / existing stable Data semantic identity.
 
-## Construction/access symmetry
+VM-local descriptor IDs are reconstructed and never serialized.
 
-Data construction and component access should share one representation descriptor.
+## Exact-site hot path
 
-A descriptor should answer:
+For a closed/exact materialized Data receiver:
 
-- how to construct;
-- how many components;
-- component physical order;
-- whether payload contains GC references;
-- behavior/nominal identity;
-- compact vs heap representation.
+```text
+receiver
+ -> Data descriptor id
+ -> expected descriptor == prepared descriptor?
+      yes -> prepared product slot -> ProductStorage load / Rep.read
+      no  -> generic descriptor/component resolver
+             -> refresh only when semantically legal
+```
 
-This is the foundation for RTO-009. Avoid adding a component-only shortcut that later conflicts with compact construction.
+For generic/template Data, descriptor identity may vary per invocation. Do not incorrectly pin one specialization.
 
-## Hot Ecom access inventory
+Use either:
 
-RTO-001/RTO-006 should count component IDs or at least categories for:
+- no cache for template sites; or
+- a one-entry descriptor→prepared-slot cache if measurement justifies it.
 
-- `Money.minorUnits`;
-- `DiscountPolicy.basisPoints`;
-- `DiscountPolicy.minimum`;
-- `Rate.numerator`;
-- `Rate.denominator`.
+Do not add an unbounded specialization map per call site.
 
-If these dominate, prioritize direct descriptor caching.
+## LANG005 virtual products
 
-## Generic data caution
+The existing product optimizer is already complete and production-enabled.
 
-For generic data, a component's *physical slot* can remain fixed while its runtime type evidence varies.
+For a virtualized product:
 
-Direct storage access is still possible, but checked/reflective operations may need environment/evidence.
+```text
+component projection -> virtual scalar Value frame slot
+```
 
-Do not make direct slot access contingent on erasing generic semantics; separate physical projection from type interpretation.
+No `GetDataComponent`, descriptor lookup or `ProductStorage` access should execute.
 
-## Error equivalence
+RTO-001 must count `ProductOptimizationDecision` / `MaterializationReason` so RTO-006 is not blamed for work the compiler should have removed.
 
-The current runtime may produce specific internal/user-visible errors for:
+## Trait-selected DataComponent
 
-- wrong representation;
-- stale descriptor;
-- invalid foreign receiver;
-- malformed artifact component index.
+`ExecutableTraitSelectionTarget::DataComponent` already expresses that a requirement is fulfilled by a Data component rather than a callable.
 
-The specialized path must preserve classification. A bounds panic is never an acceptable replacement for a validated runtime error.
+Route it through the same prepared/generic Data projection substrate.
 
-## Suggested stages
+Do not synthesize a Method/closure merely to reuse call activation.
 
-### A. Data component descriptor
+## Represented physical slots
 
-Resolve a source-proven component to descriptor + index, but still use heap representation.
+A represented component can require `StorageRepresentation` / `Rep.read`.
 
-### B. Trait-selected DataComponent
+Knowing the logical component statically does not authorize synchronous raw storage access.
 
-Route `ExecutableTraitSelectionTarget::DataComponent` through A.
+The prepared accessor records enough information to enter the existing represented-slot continuation exactly as the current generic path does.
 
-### C. Component bytecode/site specialization
+## Semantic categories that remain separate
 
-Remove generic registry lookup on repeated access.
+Do not mix into this ticket:
 
-### D. Compact representation integration
+- ordinary mutable class fields;
+- user getters;
+- ADT payloads unless they already share ProductStorage helpers;
+- hidden attribute storage;
+- foreign receiver layout guards.
 
-RTO-009 teaches the descriptor how to extract an inline payload.
+A user getter remains a call even if its surface name resembles a Data component.
 
-## Evidence
+## Source-free artifacts
 
-Report:
+If Slice B adds executable metadata:
 
-- component reads/application;
-- descriptor/registry lookups before/after;
-- method sends avoided for trait-selected components;
-- heap accesses before/after;
-- code/artifact size change;
-- pricing/fiscal runtime change.
+- persist stable Data component identity, or reconstruct it from existing portable trait/data projection;
+- materialize VM-local descriptor/cache state fresh;
+- validate component belongs to the declared Data owner;
+- reject invalid component indexes/owner mismatch;
+- no source fallback.
+
+Slice A requires no artifact change.
+
+## Counters
+
+For each benchmark report:
+
+- `GetDataComponent`;
+- `GetDataProductSlot`;
+- Data classification count;
+- descriptor lookup count;
+- ProductLayout lookup count;
+- component-slot mapping count;
+- represented reads;
+- ProductStorage loads;
+- virtual scalar projections.
+
+## Structural acceptance
+
+### Slice A
+
+One ordinary materialized component read performs:
+
+```text
+Data classification           <= 1
+descriptor lookup             <= 1
+component mapping             <= 1
+ProductStorage load            1, unless represented
+```
+
+No fallback helper repeats those steps.
+
+### Slice B
+
+For prepared exact descriptor hit:
+
+```text
+registry component lookup      -> 0
+declaration->slot mapping      -> 0
+representation discovery       -> 0
+descriptor guard               -> 1
+storage/Rep read               -> 1
+```
+
+## Correctness tests
+
+- fixed non-generic Data;
+- generic Data with multiple exact descriptors;
+- nested Data;
+- represented physical component;
+- trait-selected DataComponent;
+- wrong receiver;
+- malformed artifact component identity;
+- forced GC;
+- reflection/type test/equality unaffected;
+- product optimizer Enabled versus Disabled differential tests.
+
+## Performance gates
+
+- materialized one-field Data read microbenchmark;
+- represented Data read control;
+- fiscal Rate component workload;
+- pricing Money/Policy workload.
+
+## Stop conditions
+
+- If Slice A removes the repeated work and remaining Data projection is below noise, do not build Slice B.
+- Do not add another direct Data bytecode.
+- Do not consume Value metadata for component access; that is a separate representation concern.

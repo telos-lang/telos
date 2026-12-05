@@ -1,342 +1,275 @@
-# RTO-009 — Eliminate immutable product materialization; compact residual values only if needed
+# RTO-009 — Attribute residual product materialization; compact one-field Data only if still justified
 
-Priority: **P1 for LANG005 P2 qualification; P2 for residual compact materialization**  
-State: **OPEN — canonical scalar-replacement plan exists; compact Value representation evidence-gated**  
+Priority: **P1 attribution / P2 residual representation**  
+State: **OPEN — LANG005 scalar replacement is already COMPLETE and enabled**  
 Primary workload: pricing.  
-Existing owner: PERF004 value representation; coordinate RTO-010 metadata budget.
+Depends on: RTO-001/RTO-011 evidence.  
+Canonical owners: LANG005 product optimizer; PERF004 only for any residual Value representation.
 
-## Problem
+## Critical current-state correction
 
-Ecom pricing repeatedly constructs small immutable `data` values such as `Money(Int)`. The repository already owns the primary solution: LANG005.C1.P2 can keep non-escaping products virtual as scalar frame slots and materialize only at an escape boundary.
+LANG005.C1.P2 is not future work.
 
-Therefore this ticket has two layers:
+Current checkpoint/source establish:
 
-1. **P1:** qualify/complete canonical scalar replacement/allocation sinking for Ecom;
-2. **P2:** only if materialized products remain a dominant cost, evaluate a more compact materialized representation.
+- C0–C5 complete;
+- positive-arity Data scalar replacement and allocation sinking complete;
+- recursive nested product virtualization complete;
+- exact enum virtualization complete;
+- `ProductOptimizationMode::Enabled` is the production default;
+- `ProductPlanner`, `ProductFunctionPlan`, `VirtualProductKind`, virtual leaf slots and `MaterializationReason` are implemented in `telos-core/src/compiler/lib/product_opt.rs`.
 
-The optimization target is "avoid aggregate materialization," not "put Money into Value metadata" specifically.
+Therefore this ticket must not "implement scalar replacement."
 
-## Evidence gate
+Its first job is to explain **why Ecom's hot Money constructions still materialize**.
 
-Before **compact materialized representation** work, RTO-001/RTO-011 must report:
+## Current optimizer boundary
 
-- source Data construction count;
-- LANG005 virtualized construction count;
-- remaining materialization count;
-- exact `Money`/Data heap allocation count;
-- materialization reasons/escape boundaries;
-- bytes allocated;
-- survival rate;
-- GC/allocation time;
-- component-read frequency.
+The optimizer is intentionally conservative.
 
-LANG005 P2 qualification itself can proceed earlier because it is already the canonical product-optimizer program.
+Existing materialization reasons include:
 
-## Representation budget audit — residual phase only
+- mutable/reassigned/captured/global binding;
+- dynamic/unproven construction;
+- expanded arguments;
+- no profitable virtual use;
+- multiple whole-value uses;
+- repeated-loop whole-value use;
+- enum whole-value observation;
+- leaf budget exceeded.
 
-Scalar replacement does not require new `Value` bits.
+A particularly relevant existing rule is:
 
-Only if the residual compact-materialization phase chooses an inline Value representation must it coordinate with:
+> if a whole-value use occurs in a deeper loop than the binding's creation loop, allocation sinking bails out to canonical eager materialization.
 
-- current tags/wrappers;
-- RTO-010 DispatchKey;
-- existing immediate ADT/Data singleton encodings.
+Ecom also passes/returns `Money` across method boundaries, which can force whole-value materialization in an intraprocedural optimizer.
 
-Do not consume metadata bits merely because `Money` has one field.
+## Recommended solution — phase 1: materialization attribution
 
-## Candidate strategies after scalar replacement
-
-### A. Canonical LANG005 P2 virtualization — **first choice**
-
-Keep the product logical/scalar and materialize through ProductLayout/ProductStorage only on escape.
-
-Pros:
-
-- removes aggregate allocation entirely;
-- no Value metadata cost;
-- canonical program already exists;
-- prepares future escape analysis.
-
-Cons:
-
-- intraprocedural analysis cannot eliminate all call-boundary materializations.
-
-### B. Inline payload + compact nominal descriptor key
-
-Use `Value.payload` for the immediate field and metadata for a compact descriptor/representation key.
-
-Pros:
-
-- no heap allocation;
-- very fast component read;
-- natural for one immediate payload.
-
-Cons:
-
-- metadata budget;
-- descriptor namespace/invalidation;
-- nested references cannot fit;
-- must coexist with wrapper/dispatch metadata.
-
-### C. Dedicated compact-data immediate family
-
-Add a Value tag whose payload identifies a compact-data entry/descriptor plus encoded payload where possible.
-
-Pros: explicit representation class.  
-Cons: payload partitioning and descriptor limits.
-
-### D. Small-object arena/slab
-
-Keep `Value` as handle but allocate eligible data in a denser arena with lower per-object cost.
-
-Pros: less invasive to Value; supports more payload shapes.  
-Cons: still allocation/GC/indirection; separate tracing/storage complexity.
-
-### E. Interprocedural/JIT scalar replacement
-
-Longer term, extend scalar replacement across inlined call boundaries in an optimizing tier.
-
-For the current interpreter, strategy A is already selected by the canonical LANG005 program. Strategies B–D are residual alternatives only after measurement.
-
-## Eligibility contract
-
-Initial compact representation should be conservative.
-
-Potential requirements:
-
-- `data` is immutable;
-- fixed arity;
-- no hidden mutable storage;
-- payload is immediate/non-GC reference, or tracing format explicitly handles references;
-- nominal descriptor is stable and installed;
-- no observable reference identity;
-- construction evidence can be represented/recovered;
-- reflection can reconstruct declaration/component identity.
-
-Generic data such as `FiscalAmount<C>` raises an additional question: the value may require runtime type/conformance evidence even when payload is an Int. Compact storage must not erase that evidence.
-
-Start with closed non-generic shapes unless evidence model is solved.
-
-## Semantic invariants
-
-A compact `Money(100)` must behave exactly like the heap representation for:
-
-- `value.class` / nominal behavior;
-- method dispatch;
-- trait/protocol conformance;
-- component access;
-- equality/hash;
-- pattern matching / type tests;
-- reflection;
-- Option/Result wrapping;
-- serialization or host boundary if values cross it;
-- GC (including proving no hidden reference is missed).
-
-Physical representation must never leak through public equality or reflection unless the language explicitly exposes it.
-
-## Descriptor design
-
-Prefer a stable VM-local representation descriptor mapping to semantic data identity. It must be injective for live behavior identities and validated at artifact install.
-
-Do not use truncated semantic IDs without collision proof.
-
-RTO-010 may allow the behavior `DispatchKey` to double as part of the descriptor lookup only if behavior identity uniquely determines the storage layout needed. Keep behavior and layout version distinct if layout can vary independently.
-
-## Construction/access lowering
-
-RTO-006 should consume a representation descriptor and choose:
-
-- inline payload extract;
-- heap slot read;
-- other future representation.
-
-Constructors should similarly select the representation at install/lowering time, not perform repeated shape analysis.
-
-## Migration strategy
-
-1. Add representation descriptor abstraction with heap representation only.
-2. Teach component access/construction to go through descriptor.
-3. Add one compact eligible shape behind feature/experiment.
-4. Differential-test heap vs compact representation.
-5. Expand eligibility only with evidence.
-
-This sequence avoids a large one-shot Value rewrite.
-
-## Verification
-
-Differential tests across forced representations:
-
-- construction;
-- method call;
-- equality/hash;
-- pattern/type test;
-- reflection;
-- collections as keys;
-- Option wrapping/unwrapping;
-- generic rejection/handling;
-- artifact load;
-- GC stress;
-- conversion/printing.
-
-Performance:
-
-- synthetic one-field-data churn;
-- pricing 10k/100k;
-- peak RSS;
-- allocations/order;
-- GC cycles/time.
-
-## Acceptance
-
-The first production compact representation must show a clear allocation/memory or throughput benefit and retain complete nominal semantics. If metadata complexity is high for a small win, keep the descriptor abstraction and defer inlining to a future compiler/JIT.
-
-
-## Start by defining representation semantics, not a tag
-
-The first artifact from this ticket should be a representation design table, not code.
-
-For each current Value category record:
-
-| Category | Payload bits | Metadata bits | Heap? | Behavior identity source | GC references? |
-|---|---:|---:|---:|---|---:|
-| Int | ... | ... | no | core Int | no |
-| Float | ... | ... | no | core Float | no |
-| ObjRef | ... | ... | yes | heap object/class/descriptor | yes |
-| Data | ... | ... | current representation | descriptor | depends |
-| wrappers | ... | ... | mixed | wrapper/base | depends |
-
-Then evaluate compact-data candidates against RTO-010 DispatchKey requirements.
-
-## The semantic question: value identity
-
-Before inlining `Money`, verify whether Telos `data` values have object identity observable through:
-
-- identity comparison operator;
-- object IDs/debug APIs;
-- weak references;
-- reflection;
-- hashing default.
-
-If data semantics are structural/nominal value semantics, compact representation is straightforward conceptually. If identity leaks, eligibility must exclude identity-observable data or provide a semantic identity abstraction.
-
-## Descriptor as central abstraction
-
-A robust representation descriptor may contain:
-
-```rust
-struct RuntimeDataRepresentation {
-    behavior_key/class,
-    semantic_data_id,
-    component_count,
-    layout_kind: HeapSlots | InlineI64 | InlineBits | ...,
-    gc_shape,
-    component access descriptors,
-}
-```
-
-Construction, component access, type test and reflection consult the same descriptor.
-
-This is more scalable than special-casing one-field data in `Value::class`, constructor code, matcher, printer and reflection separately.
-
-## Eligibility derivation
-
-Compute compact eligibility once at data descriptor installation.
-
-A conservative first rule might be:
+Extend RTO-001 compiler counters to record, by hot constructor/declaration:
 
 ```text
-non-generic
-immutable
-exactly one component
-component runtime representation == immediate Int/Bool/etc.
-no identity semantics
-no custom storage/reification requirement
+source construction count
+Virtualize count
+Materialize reason counts
+ephemeral projection count
+rematerialization count
 ```
 
-Record the chosen layout in the descriptor.
+For Ecom, report separately:
 
-The compiler should not guess layout independently; artifacts name semantic data, runtime installation chooses validated representation.
+- `Money`;
+- `DiscountPolicy`;
+- `Rate`.
 
-## Generic evidence strategy options
+Then correlate with runtime:
 
-For future generic compact data, options include:
+- `ConstructData`;
+- `DataObject` allocation;
+- `ProductStorage` construction.
 
-### Descriptor specialization
-
-Create a distinct runtime descriptor for `FiscalAmount<USD>`, `FiscalAmount<EUR>`, etc., so the descriptor itself retains type identity.
-
-Cost: descriptor cardinality.
-
-### Side metadata/evidence handle
-
-Compact payload carries an evidence/descriptor key in metadata.
-
-Cost: metadata bits and possible registry lookup.
-
-### Restrict compactness to closed non-generic data initially
-
-Lowest risk and recommended first production slice.
-
-The plan should explicitly choose the third until evidence shows generic data is necessary for benchmark value.
-
-## Pattern matching/type tests
-
-Audit match/type-test code that currently assumes data is heap-backed.
-
-The descriptor API must support:
-
-- classify nominal data identity;
-- extract component;
-- compare singleton/case where applicable.
-
-A compact value should not be accidentally classified as primitive Int just because its payload is an integer.
-
-This is where DispatchKey/behavior identity becomes important.
-
-## Hash/equality
-
-If data equality is derived structurally, compact and heap forms must hash/compare identically.
-
-Differential test:
+The output should answer:
 
 ```text
-force heap Money(100)
-force compact Money(100)
-assert ==, hash equality, map key interchangeability
+Money source constructions/order
+Money virtualized/order
+Money materialized/order
+top MaterializationReason
 ```
 
-Even if production never mixes representations, this test proves representation transparency.
+## Decision tree after attribution
 
-## Artifact boundary
+### If most Money is virtualized
 
-Artifacts should encode semantic data construction, not "inline i64 Money" as a permanent ABI unless the artifact schema intentionally includes representation choice.
+Do not implement a new representation. Close/narrow RTO-009 and optimize other runtime costs.
 
-Prefer:
+### If materialization is primarily caused by call arguments/results
+
+Prioritize RTO-004/RTO-005 and later interprocedural inlining/escape analysis.
+
+A compact representation can still help the interpreter, but it should not displace a more general call-boundary solution without evidence.
+
+### If one-field Data materialization remains high and allocation/storage is material
+
+Implement the residual compact representation below.
+
+## Recommended residual representation — normative
+
+Use a **dedicated immediate one-field signed-32 Data tag**, not the scarce `meta` specialization bits.
+
+Conceptually:
 
 ```text
-artifact DataConstructorId
- -> runtime descriptor install
- -> current VM chooses layout
+ValueTag::CompactDataI32
+
+payload bits  0..31  RuntimeDataDescriptorId
+payload bits 32..63  component i32 bits
+meta bits             existing tag/wrapper fields
 ```
 
-This keeps future representation changes possible without changing source semantics.
+This preserves the current 16-byte `Value` and avoids conflict with RTO-010.
 
-## Memory accounting
+The representation is generic over eligible descriptors; it must never special-case the source name `Money`.
 
-Compact values should reduce guest heap object counts, but may increase descriptor tables.
+## Eligibility
 
-Report both:
+A runtime Data descriptor is eligible only when all are true:
 
-- heap objects/bytes eliminated;
-- new descriptor metadata bytes;
-- artifact/code size changes.
+1. exactly one logical component;
+2. immutable `data` value semantics;
+3. component's semantic/runtime representation is Int-compatible;
+4. exact Data identity is recoverable from `RuntimeDataDescriptorId`;
+5. no represented-storage contract requires `Rep.read`;
+6. current component value fits signed 32 bits.
 
-Do not claim memory improvement from object-count reduction alone.
+If the value does not fit i32, use the existing materialized `DataObject + ProductStorage` path.
 
-## Interaction with escape analysis
+This gives a representation choice per value without changing language semantics.
 
-RTO-009 is interpreter-level representation specialization. A future JIT may scalar-replace even multi-field data.
+### Why i32 first
 
-Design descriptors so native tiers can query field layout and materialize a heap/boxed value on deoptimization/reflection when needed.
+A 32/32 payload split is simple and reversible:
 
-Do not embed assumptions that only the interpreter can understand.
+- descriptor remains full u32;
+- common monetary/unit values fit;
+- no meta-bit conflict;
+- no side table;
+- overflow/fallback is explicit.
+
+Do not squeeze a wider payload by truncating descriptor identity.
+
+If Ecom data frequently exceeds i32, reject this representation and choose another design from new evidence rather than silently narrowing semantics.
+
+## Construction
+
+`construct_data_value` becomes the single representation selection boundary:
+
+```text
+descriptor + one component
+ -> descriptor eligible?
+ -> component is immediate Int and fits i32?
+      yes -> CompactDataI32
+      no  -> existing ProductStorage + DataObject
+```
+
+All source/runtime construction routes must converge here or an equivalent canonical descriptor-owned boundary.
+
+Do not let compiler source lowering choose the physical tag independently.
+
+## Component access
+
+`get_data_component` / RTO-006's resolver supports:
+
+```text
+CompactDataI32
+ -> verify descriptor/component index
+ -> sign-extend payload i32
+ -> Value::int
+
+DataObject
+ -> existing ProductStorage path
+```
+
+Trait-selected `DataComponent` uses the same representation-independent accessor.
+
+## Behavior/type/reflection
+
+For `CompactDataI32`:
+
+- `Value::class` resolves `descriptor.behavior_class`;
+- runtime exact type comes from descriptor;
+- Data type tests/pattern matching see the same descriptor identity;
+- reflection reports the same semantic Data/component identity;
+- rendering is representation-independent.
+
+The immediate tag is physical storage, not a new semantic type.
+
+## Equality, hashing and `===`
+
+LANG005 has already established representation-independent product semantics.
+
+Mandatory differential tests:
+
+```text
+compact D(42)
+heap-forced D(42)
+
+semantic ==           identical
+hash                  identical
+=== / semantic_same   identical according to current transparent-Data law
+type tests            identical
+pattern matching      identical
+reflection            identical
+```
+
+Do not rely on raw `Value` tag equality for Data semantics.
+
+## Option/wrapper interaction
+
+A compact base value may be wrapped by the current `Some` depth/specialization machinery exactly as another immediate base value is.
+
+`without_some_wrappers` must recover the same compact tag/payload.
+
+No DispatchKey bits are required for RTO-009.
+
+## GC
+
+Compact values contain no ObjRef and therefore add no GC edge.
+
+The descriptor is a VM registry identity whose behavior class is already rooted by the Data registry.
+
+Heap fallback remains traced as today.
+
+## Source-free artifacts
+
+Artifacts encode semantic Data construction, not `CompactDataI32`.
+
+The loaded VM chooses the representation at runtime from the installed descriptor and component value.
+
+No artifact schema change should be required merely for this representation.
+
+## Implementation sequence
+
+### RTO-009A — attribution only
+
+Land counters and Ecom report. No representation changes.
+
+### RTO-009B — descriptor eligibility
+
+Add a tested derived eligibility query to Data descriptor/runtime representation logic.
+
+### RTO-009C — compact construction/access
+
+Add tag, constructors/extractors, canonical construction choice and RTO-006 access.
+
+### RTO-009D — semantic surface parity
+
+Update class/type/equality/hash/render/reflection/pattern paths and differential tests.
+
+### RTO-009E — benchmark and retain/revert
+
+Measure pricing and generic Data controls.
+
+## Structural acceptance
+
+For eligible residual one-field values within i32 range:
+
+```text
+DataObject allocation          -> 0
+ProductStorage construction    -> 0
+heap GC edge                   -> 0
+component registry identity    -> preserved
+```
+
+For out-of-range values:
+
+```text
+existing heap path             -> unchanged
+```
+
+## Stop conditions
+
+- If LANG005 already removes most hot Money materialization, do not implement compact Data.
+- If residual Money does not fit i32 often enough, do not widen/truncate identities speculatively.
+- Do not use `meta` bits reserved by current Some specialization/RTO-010 planning.
+- Do not special-case Money.

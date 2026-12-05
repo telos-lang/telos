@@ -167,7 +167,7 @@ For virtualized Data, the best component read is a scalar local read, not a fast
 ### `telos-core/src/value/repr.rs`
 ### `telos-core/src/chunk.rs::InlineCache`
 
-A warm ordinary send currently needs behavior identity before the IC predicate. The existing PERF004 DispatchKey design proposes a compact VM-local behavior key in `Value` metadata. RTO-010 treats that design as the authoritative starting point.
+A warm ordinary send currently needs behavior identity before the IC predicate. PERF004's DispatchKey **concept** remains the starting point, but its old claim that the upper 24 metadata bits are reserved is stale: current `Value` uses them for Some specialization. RTO-010 defines the corrected depth-discriminated layout and semantic-metadata masking.
 
 ## Heap and GC
 

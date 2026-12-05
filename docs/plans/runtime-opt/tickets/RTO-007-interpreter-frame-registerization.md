@@ -1,298 +1,205 @@
-# RTO-007 — Registerize interpreter frame/IP state and reduce activation footprint
+# RTO-007 — Eliminate full CallFrame hot-loop copies; localize IP only if proven necessary
 
-Priority: **P1**  
-State: **OPEN / measure first**  
-Depends on: RTO-001; implement after RTO-002/RTO-004 if their changes alter call-entry shape.  
-Existing owner: PERF001 hot-path work.
+Priority: **P1 after reprofile**  
+State: **OPEN / measurement-gated**  
+Depends on: RTO-001; RTO-008 before any aggressive local-IP design.  
+Canonical owner: PERF001/U-HOTPATH.
 
 ## Problem
 
-`run_until_inner` already hoists the active `Rc<Callable>`, but each interpreter iteration still reads canonical frame state to recover the active closure, IP and stack offset, and writes IP through the frame around control-flow operations.
+`run_until_inner` already performs the successful first-generation optimization:
 
-Historical performance analysis in the repository identified frame/IP handling as a residual interpreter cost after earlier hot-path cuts. The current loop deliberately does **not** hoist IP under the closure-id guard because two frames/fibers can execute the same closure at different instruction pointers.
+- hoists `Rc<Callable>`;
+- guards it by active closure identity;
+- intentionally keeps `ip` and `stack_offset` canonical in the live frame.
 
-The next optimization must use frame identity, not closure identity.
-
-## First measurement
-
-RTO-001 should report:
-
-- total dispatch iterations;
-- frame changes;
-- call/return frequency;
-- fiber switches;
-- native reentry transitions;
-- exception/non-local-return transitions;
-- time/sample share attributable to `run_until_inner` outside opcode bodies.
-
-If the workload spends little time in loop mechanics after RTO-002/RTO-003, defer this ticket.
-
-## Target model
-
-Maintain a loop-local hot state tied to exact frame identity:
+Current source still executes:
 
 ```rust
-struct HotFrameState {
-    identity: FrameIdentity,
+let frame = *self.frames.last().unwrap();
+let closure_id = frame.closure;
+let ip = frame.ip;
+let stack_offset = frame.stack_offset;
+...
+self.frames.last_mut().unwrap().ip += 1;
+```
+
+`CallFrame` is a large `Copy` record containing call context, source metadata, generation, non-local-return state, type/conformance environments and checked-return boundaries.
+
+The source-level copy may or may not become a real 100+ byte machine copy after LLVM optimization. That must be established before a risky frame-state rewrite.
+
+## Recommended solution — normative
+
+### Stage A — remove the full-frame source copy only
+
+This is the first implementation.
+
+Replace the whole-record copy with a narrow scoped read:
+
+```rust
+let frame_index = self.frames.len() - 1;
+let (closure_id, ip, stack_offset, generation) = {
+    let frame = &self.frames[frame_index];
+    (frame.closure, frame.ip, frame.stack_offset, frame.generation)
+};
+```
+
+Read only fields actually needed by the dispatch prefix.
+
+Continue updating canonical `frame.ip` exactly as today.
+
+Do not change fiber, traceback, exception or safepoint semantics in Stage A.
+
+Then inspect optimized assembly/profile and benchmark.
+
+### Stage B — local IP cursor only if Stage A evidence still shows frame/IP traffic
+
+Do **not** implement Stage B merely because local IP looks conventional for interpreters.
+
+If needed, use existing activation identity:
+
+```text
+(current fiber ObjRef, frame index, frame generation)
+```
+
+not closure identity.
+
+Conceptually:
+
+```rust
+struct ActiveFrameCursor {
+    fiber: ObjRef,
+    frame_index: usize,
+    generation: u64,
+    closure: ObjRef,
     callable: Rc<Callable>,
     ip: usize,
     stack_offset: usize,
 }
 ```
 
-The identity must distinguish two activations of the same closure. Candidate sources:
+The VM already has monotonic frame generations and `FrameToken`; do not invent another activation-ID system.
 
-- frame generation already minted by `new_call_frame`;
-- depth + generation token;
-- existing `FrameToken` semantics where appropriate.
+## Why Stage B is coupled to RTO-008
 
-Do not invent a pointer identity that becomes invalid on `Vec<CallFrame>` reallocation.
+Canonical `frame.ip` is observable by:
 
-## Synchronization contract
-
-The implementation must enumerate every transition that can change active frame state:
-
-- source method call / frame push;
-- ordinary return;
+- traceback/error capture;
+- resource termination;
+- calls/reentry;
+- exception unwind;
 - non-local return;
-- exception/control unwind;
-- block/native nested `run_until`;
-- native primitive that enters a frame;
-- fiber switch/resume;
-- scheduler root/child handoff;
-- reactor completion that resumes work;
-- any operation that truncates/replaces `self.frames`.
+- fibers;
+- diagnostics.
 
-For each transition define whether hot state is:
+Today execution-control and safepoint service occur every opcode before execution.
 
-1. stored to canonical frame then invalidated;
-2. replaced from new top frame;
-3. unchanged.
+A local IP that writes back every opcode before those services gains little.
 
-This transition table must be in code comments/tests before shipping.
+RTO-008 should first make slow service conditional. Then Stage B can keep IP local across pure same-frame stretches and synchronize at real observation/transition boundaries.
 
-## IP update strategy
+## Stage B synchronization contract
 
-The desired common loop:
+If Stage B proceeds, enumerate every bytecode/control path and classify it.
 
-```text
-opcode = callable.code[ip]
-ip += 1
-execute opcode using local ip
-```
+### Must synchronize before operation
 
-Canonical frame IP is synchronized at boundaries that can observe or replace it.
+Any operation that may:
 
-However diagnostics, traceback, errors, interruption and GC may observe frame state. Audit every reader of `frame.ip` and determine whether it requires exact per-opcode canonical storage.
+- push/replace/truncate frames;
+- call native code that re-enters;
+- raise/propagate an error visible to traceback;
+- switch/yield a fiber;
+- perform non-local return;
+- enter a slow runtime service that may terminate execution;
+- expose stack-walk/debug state.
 
-If asynchronous observation can only happen at safepoints, synchronize before slow safepoint service rather than every opcode.
+### Can remain local
 
-## Hot/cold frame split
+Only bytecodes proven not to observe canonical frame state and not to transfer execution.
 
-Only after measuring `CallFrame` footprint/cache effects, consider separating rarely-read metadata:
+Do not use a runtime generic `needs_sync()` branch on every opcode if it costs as much as the write being removed. Prefer explicit synchronization in the relatively cold/complex opcode arms or generated classification that the optimizer can fold.
 
-Hot candidates:
+## Same-closure recursion/fiber hazard
 
-- closure;
-- ip;
-- stack offset;
-- generation;
-- minimal environment IDs needed by every call.
+Never key local IP by closure.
 
-Cold candidates:
-
-- caller source range;
-- checked return boundary;
-- callee return integrity;
-- foreign receiver guard;
-- capability/access metadata used only by special calls.
-
-Do not split fields that are frequently used by ordinary activation merely to make the struct aesthetically smaller.
-
-A sidecar must preserve one-to-one lifecycle and GC tracing.
-
-## No unsafe first
-
-The existing callable hoist deliberately uses `Rc` to avoid borrowing `self.heap` or using raw pointers. Continue that policy.
-
-Do not introduce:
-
-- raw pointer to frame in a reallocatable Vec;
-- pointer to chunk without lifetime ownership;
-- computed-goto-like unsafe dispatch as part of this ticket.
-
-If safe registerization cannot measure, close the ticket rather than escalating to unsafe.
-
-## Correctness tests
-
-Mandatory:
-
-- nested recursion in same closure/method;
-- two fibers executing same closure at different IPs;
-- call then immediate return;
-- block call and non-local return;
-- caught and uncaught exception;
-- native reentry that enters source frame;
-- checked return boundary;
-- runtime type environment retained through frame;
-- GC safepoint during active frame;
-- cancellation/resource-control interruption;
-- traceback/source span after failure.
-
-## Structural gate
-
-In the steady-state tight-loop case:
-
-- no full frame copy/reload solely to obtain IP each opcode;
-- callable remains hoisted;
-- canonical IP synchronization count is proportional to defined transitions/safepoints, not blindly every instruction.
-
-## Performance gate
-
-Use:
-
-- tight local arithmetic loop;
-- bare send;
-- fiscal Ecom benchmark;
-- fiber same-closure stress;
-- exception/non-local-return correctness workloads.
-
-Report both throughput and any regression in error/interrupt latency.
-
-## Stop condition
-
-If frame/IP work is below measurement noise after higher-level call/operator optimizations, keep current simpler design. This ticket is not justification for a complex interpreter core without a measured gain.
-
-
-## Current source context
-
-`run_until_inner` already contains the key first-generation optimization: the active `Rc<Callable>` is hoisted and refreshed by a one-compare guard rather than re-derived from the heap every instruction.
-
-That means RTO-007 must preserve this design and target only the remaining canonical-frame traffic.
-
-Before changing code, identify the exact loop fragment that:
-
-- reads the top frame;
-- reads/updates `ip`;
-- reads `stack_offset`;
-- detects closure/frame change;
-- refreshes the hoisted callable.
-
-Record generated assembly or profiler samples for the release build if practical. The historical perf log is useful context, not proof of current cost.
-
-## Frame identity options
-
-### Frame generation token
-
-If `CallFrame` already carries a monotonic generation/token, this is ideal. The local hot state can compare generation before reusing IP/callable.
-
-### Frame depth + generation
-
-Depth alone is unsafe because a frame can return and another activation occupy the same depth. Pair with a generation.
-
-### Address identity
-
-Avoid. `Vec<CallFrame>` can reallocate, and Rust references/pointers across mutable VM operations are difficult to keep sound.
-
-The implementation should prefer a stable logical identity already used for non-local return/home-frame semantics if its lifecycle matches activation identity.
-
-## Canonical frame observability audit
-
-Search every reader of:
-
-- `frame.ip`;
-- top-frame closure;
-- stack offset;
-- source span derived from current IP.
-
-Classify each as:
-
-1. interpreter-internal and can use local hot state;
-2. slow-path diagnostic at safepoint/error;
-3. asynchronous observer;
-4. control-transfer code requiring exact canonical state.
-
-This audit determines writeback frequency.
-
-If traceback creation can happen immediately from an opcode error without first synchronizing, the opcode/error path must store local IP before propagating.
-
-## Transition table requirement
-
-The implementation PR/documentation should include a table like:
-
-| Transition | Store old hot IP? | Load new frame? | Callable refresh? |
-|---|---:|---:|---:|
-| ordinary same-frame opcode | no | no | no |
-| jump | local only | no | no |
-| source call push | yes | yes | yes |
-| return | yes/remove | yes caller | yes |
-| native reentry | yes | on resume | maybe |
-| exception unwind | yes | yes | yes |
-| non-local return | yes | yes | yes |
-| fiber switch | yes | yes | yes |
-| slow safepoint service | yes if observer needs it | no unless switch | no |
-
-Do not implement until the actual transition set is complete.
-
-## Hot/cold frame split decision
-
-Measure `size_of::<CallFrame>()` on the current branch and list every field.
-
-Then estimate cache-line footprint for the active frame.
-
-A split is worth considering only if:
-
-- frame is large enough to span multiple cache lines;
-- cold fields are touched rarely;
-- frame push/pop copies/initialization are measurable.
-
-A split can increase pointer chasing and allocations. It is not automatically faster.
-
-## Interaction with recursive and same-closure frames
-
-A closure-id guard is insufficient:
+Counterexample:
 
 ```text
 frame A: closure C, ip 20
-call recursively
+recursive call
 frame B: closure C, ip 0
 ```
 
-Any hot-state reuse keyed only by C will execute the wrong instruction stream position.
+and two fibers can run the same closure at different IPs.
 
-This case should be a dedicated unit/integration test.
+Frame generation + index + current fiber identity avoids that ambiguity.
 
-## Interaction with fibers
+## No hot/cold CallFrame split in this ticket
 
-Fiber suspension must serialize the hot IP into the canonical parked frame before another fiber becomes active.
+Do not simultaneously split `CallFrame` into multiple allocations/records.
 
-On resume, hot state is rebuilt from that fiber's top frame.
+A split can:
 
-Test two fibers alternating inside the same callable to catch accidental closure-keyed reuse.
+- increase pointer chasing;
+- complicate tracing/walk/debugging;
+- make frame push/pop slower.
 
-## Error/source-span correctness
+Only open that work if frame construction/cache-line measurements after Stage A/B justify it.
 
-A local IP often points to the *next* instruction after fetch. Existing code uses conventions such as `ip.saturating_sub(1)` for source range.
+## Measurements
 
-Preserve exact semantics when moving IP local. A one-instruction source-span drift is a correctness bug for diagnostics and semantic-site lookup.
+Before Stage A record:
 
-Add tests that assert source ranges/error locations around:
+- `size_of::<CallFrame>()`;
+- release assembly around the loop if practical;
+- dispatch-loop samples;
+- no-call tight loop throughput;
+- fiscal;
+- pricing.
 
-- failing send;
-- divide by zero;
-- explicit raise;
-- non-local return misuse.
+After Stage A compare the same.
 
-## Performance evidence
+If assembly already keeps only the needed fields in registers and timing is neutral, close RTO-007 as compiler-effective registerization.
 
-Measure three levels:
+## Correctness tests
 
-1. no-call tight loop — maximum interpreter-loop sensitivity;
-2. fiscal — realistic arithmetic/call workload;
-3. pricing — ensures frame changes/calls do not regress.
+Stage A should be semantically mechanical but still run:
 
-Also record frame transition counts. A speedup with increased transition bookkeeping should be explainable.
+- recursion;
+- same-closure recursion;
+- runtime error source span;
+- divide/operation error span;
+- exception catch/unwind;
+- non-local return;
+- native reentry;
+- fiber switch/resume;
+- two fibers in same closure at different IPs;
+- checked return boundary;
+- generic/conformance environments.
 
-## Stop condition refinement
+Stage B additionally needs explicit canonical-IP assertions around every transition.
 
-If generated release code already keeps top-frame fields in registers due to LLVM optimization despite source-level loads, source refactoring may not help. Assembly/profiler evidence should be allowed to close RTO-007 as "compiler already performs effective registerization."
+## Structural acceptance
+
+Stage A:
+
+```text
+source-level full CallFrame copy per opcode -> 0
+canonical ip update semantics               -> unchanged
+```
+
+Stage B, if executed:
+
+```text
+canonical frame.ip writes in pure hot loop -> materially reduced
+synchronizations                            -> proportional to observation/transition boundaries
+```
+
+## Stop conditions
+
+- If optimized assembly shows no full-frame copy and timing is neutral, stop.
+- Do not implement unsafe raw pointers into `Vec<CallFrame>`.
+- Do not hoist IP under the existing closure-only guard.
+- Do not combine this ticket with computed-goto/threaded dispatch.

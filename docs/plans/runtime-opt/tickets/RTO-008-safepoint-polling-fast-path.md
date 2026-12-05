@@ -1,314 +1,263 @@
-# RTO-008 — Make the idle safepoint path a cheap predicate
+# RTO-008 — Make idle safepoints cheap without weakening GC or execution control
 
-Priority: **P1**  
-State: **OPEN / source-confirmed residual work**  
-Existing owner: [OPT-012](../../optimization/tickets/OPT-012-interpreter-safepoints-and-execution-control.md)  
-Depends on: RTO-001 counters; OPT-013 for precise byte accounting.
+Priority: **P1 after RTO-001 reprofile**  
+State: **OPEN — source-confirmed per-opcode service work**  
+Canonical owners: OPT-012 execution control, reactor concurrency program, OPT-013/MEMM001 for heap accounting.
 
 ## Problem
 
-The interpreter correctly centralizes collection and runtime progress at coherent safepoints. Current `run_until_inner` reaches:
-
-- `check_execution_control()`;
-- `service_gc_safepoint()`;
-
-on interpreter-loop cadence.
-
-OPT-012 already confirms two expensive subcases:
-
-- allocation-limited execution periodically recomputes live estimated bytes by scanning the heap;
-- reactor ingress is probed every dispatch iteration, with an OS readiness poll possible when active.
-
-The optimization goal is **not fewer legal safepoints**. It is a cheap idle predicate and event-driven slow service.
-
-## Target design
-
-Conceptually maintain a compact pending-work word:
+Every interpreter iteration currently executes:
 
 ```text
-GC_PENDING
-REACTOR_INGRESS_PENDING
-REACTOR_DEADLINE_DUE
-CANCEL_PENDING
-RESOURCE_SLOW_CHECK
-SCHEDULER_PROGRESS
+check_execution_control()
+service_gc_safepoint()
 ```
 
-Common loop:
-
-```rust
-charge_exact_step_if_enabled();
-
-if unlikely(self.pending_runtime_work() != 0) {
-    self.service_runtime_work_safepoint()?;
-}
-```
-
-Exact instruction/resource accounting remains as required. The pending word only avoids expensive service when no work exists.
-
-## GC
-
-Preserve:
-
-- collection only at coherent safepoints;
-- allocation merely latches pressure;
-- exhaustive root enumeration;
-- temp-root discipline for reentrant native calls.
-
-With OPT-013 incremental byte accounting, allocation control can read an O(1) gauge. Do not perform a full heap refresh every N instructions.
-
-## Reactor
-
-Move from per-opcode polling to notification/deadline-driven service.
-
-A race-safe model must handle:
-
-1. producer enqueues completion;
-2. producer sets pending/wakes consumer;
-3. consumer drains queue;
-4. consumer clears/rechecks pending without losing an enqueue racing with clear.
-
-If OS readiness requires periodic poll while active, maintain a bounded instruction/time deadline rather than zero-timeout polling every opcode.
-
-Mandatory service boundaries include:
-
-- idle/blocking transition;
-- explicit scheduler pump;
-- timer deadline;
-- external-progress wait;
-- before sleeping;
-- any existing semantic point that guarantees responsiveness.
-
-## Cancellation/resource control
-
-Do not batch away exact step semantics. If a configured limit says the Nth operation must stop, preserve that boundary.
-
-Possible optimization:
-
-- cheap `Option`/flag test in unrestricted mode;
-- exact counter increment in controlled mode;
-- slow allocation/time checks only when their cadence/flag requires.
-
-Do not create a "fast run" API with subtly different termination semantics unless the mode distinction is explicit in the public execution contract.
-
-## Interaction with RTO-007
-
-If IP becomes loop-local, synchronize canonical frame state before entering slow safepoint service if diagnostics/cancellation can observe it.
-
-The fast pending-bit test itself should not force a frame writeback.
-
-## Instrumentation
-
-Measure:
-
-- safepoint iterations;
-- slow-service entries;
-- channel `try_recv`;
-- OS polls;
-- GC pending checks/taken;
-- control checks;
-- cancellation latency;
-- reactor completion latency;
-- timer lateness.
-
-## Verification
-
-Correctness workloads:
-
-- no reactor sources;
-- active worker completion;
-- active pollable;
-- timer;
-- completion racing with drain/clear;
-- cancellation;
-- exact step limit;
-- allocation limit;
-- forced GC;
-- fiber scheduling;
-- native reentry;
-- idle wait/wakeup.
-
-Performance workloads:
-
-- fiscal;
-- tight no-call loop;
-- pricing;
-- active reactor benchmark separately.
-
-## Acceptance
-
-- idle normal execution performs no channel/OS poll per opcode;
-- allocation-limited execution performs no periodic full-heap refresh;
-- GC remains legal only at coherent safepoints;
-- no lost completion/wakeup;
-- p95/p99 event/cancellation latency stays within an explicit bound recorded in evidence;
-- throughput improvement is measured separately from latency.
-
-Do not trade event correctness or resource enforcement for benchmark throughput.
-
-
-## Separate three different polling concerns
-
-Current loop-level service combines concerns that have different correctness requirements.
-
-### GC pressure
-
-Needs:
-
-- coherent safepoint;
-- prompt enough service to bound heap growth.
-
-Does not require channel/OS polling.
+Current source shows three different costs.
 
 ### Execution control
 
-May include:
+When disabled, `check_execution_control` is a cheap Option branch.
 
-- exact instruction step budget;
-- allocation budget;
-- cancellation;
-- perhaps time/deadline policy.
+When enabled, every opcode can pay:
 
-Step charging can be exact every opcode while expensive budget work is conditional.
+- cancellation AtomicBool Acquire;
+- step increment/limit;
+- `Instant::now()` deadline check;
+- allocation-limit logic.
 
-### Reactor/scheduler progress
+With allocation limits, every 256 steps the current code calls `refresh_live_estimated_bytes()`, an O(heap) scan, because mutation accounting is not yet fully trustworthy.
 
-Needs bounded external-event latency, not necessarily per-opcode OS polling.
+### GC
 
-The optimized design should not retain one monolithic helper merely because the current implementation has one call site.
+`gc_due_at_safepoint` preserves the legal safepoint contract and optional stress cadence.
 
-## Pending-work word implementation
+This is semantically load-bearing.
 
-A possible representation:
+### Reactor
+
+`service_gc_safepoint` also calls `reactor.poll_ingress_safepoint(32)` every opcode.
+
+That function:
+
+- performs a zero-timeout OS poll every opcode when any reactor registration is active;
+- always probes the worker completion MPSC channel.
+
+This is the first concrete optimization target.
+
+## Recommended solution — normative
+
+Do **not** replace all three concerns with one opaque "pending work" bit.
+
+Implement three independent fast predicates so each semantic contract remains visible.
+
+### 1. Keep disabled execution control as-is
+
+```text
+execution_control == None -> one predictable branch
+```
+
+Do not add atomics for executions that have no host budget/cancellation.
+
+For the first RTO-008 patch, keep exact step/cancellation/deadline behavior unchanged.
+
+Allocation-budget scan removal belongs to OPT-013 once continuous mutation-aware byte accounting is correct.
+
+### 2. Keep GC safepoint legality unchanged
+
+Continue checking the GC latch/stress cadence at the legal dispatch boundary.
+
+Do not move collection into allocation or mid-opcode code.
+
+A later micro-optimization can inline the common `!gc_pending && stress_disabled` predicate if measurement justifies it.
+
+### 3. Make reactor ingress event/cadence driven
+
+Introduce a reactor ingress signal plus a bounded poll cadence.
+
+#### Worker/external completions
+
+Replace raw cross-thread completion notification with a wrapper/shared signal:
 
 ```rust
-bitflags! {
-    struct RuntimeWork: u8 {
-        const GC = 1 << 0;
-        const REACTOR = 1 << 1;
-        const CANCEL = 1 << 2;
-        const RESOURCE = 1 << 3;
-        const SCHEDULER = 1 << 4;
-    }
+struct ReactorIngressSignal {
+    pending: AtomicBool,
+    // existing mio Waker integration
 }
 ```
 
-This is conceptual. If atomics are unnecessary because all mutation occurs on the VM thread except producer wakeups, separate:
+Any worker/external completion producer must:
 
-- VM-local bitset;
-- atomic reactor/cancellation notification.
+1. enqueue completion;
+2. set `pending = true` with Release;
+3. wake the poller when the VM can be blocked.
 
-Avoid making every opcode perform multiple atomic loads if one combined cheap read can suffice.
+The VM safepoint checks the signal with Acquire and drains ingress only when set.
 
-## Reactor race protocol
+If `completion_sender()` is public/internal API returning a raw `Sender`, replace it with a sender wrapper so external producers cannot enqueue without setting the flag.
 
-The implementation should document a lost-wakeup-proof algorithm.
+Use a lost-wakeup-safe clear-and-recheck protocol.
 
-A common pattern:
+#### Pollables and timers
 
-```text
-producer:
-  enqueue completion
-  set pending flag
-  wake VM if sleeping
+OS descriptor readiness cannot set the VM's flag without a separate polling thread.
 
-consumer:
-  drain queue
-  clear pending
-  memory fence / recheck queue or flag
-  if raced enqueue -> continue drain
+When pollable/timer registrations are active, use a small VM-local countdown, initially e.g. **256 bytecodes**, to bound nonblocking poll cadence.
+
+On countdown expiry:
+
+- perform zero-timeout poll;
+- process due timer state as required;
+- reset countdown.
+
+Tune the constant using p95/p99 latency and throughput evidence; do not silently increase it later.
+
+Worker-only workloads can respond immediately to the ingress flag without polling every bytecode.
+
+## Reactor API target
+
+Conceptually:
+
+```rust
+fn safepoint_ingress_due(&mut self) -> bool {
+    if self.ingress_pending.swap(false, Acquire) {
+        return true;
+    }
+    if self.has_pollable_or_timer_sources() {
+        return self.poll_countdown_expired();
+    }
+    false
+}
 ```
 
-Exact ordering depends on channel implementation.
+Then:
 
-Write a stress test with many producer/consumer races. A performance optimization that occasionally strands a completion is unacceptable.
-
-## Poll cadence
-
-If active OS pollables need periodic zero-timeout polling because no producer can set a flag, use a deadline/counter.
-
-Examples:
-
-- every N bytecodes;
-- every M microseconds;
-- at backward branches/calls plus idle boundaries.
-
-The choice should be driven by latency measurements. A hybrid time/instruction cadence may be best.
-
-Do not choose N from intuition and stop there.
-
-## Allocation budget integration
-
-OPT-012/013 identify the worst case: periodic full-heap byte refresh.
-
-After continuous logical accounting exists, `check_execution_control` should read:
-
-```text
-current_live_logical_bytes
-current_allocated_since_gc
-configured_limit
+```rust
+if self.reactor.safepoint_ingress_due() {
+    self.reactor.poll_ingress_safepoint(32);
+}
 ```
 
-in O(1).
+Exact ownership/naming should follow the reactor module.
 
-If over threshold:
+Do not poll the MPSC channel merely to discover whether work exists when producers can signal it.
 
-1. latch GC/limit work;
-2. service at safepoint;
-3. collect once if policy allows reclamation;
-4. evaluate post-GC gauge;
-5. raise typed resource error if still over.
+## Lost-wakeup protocol
 
-No second O(H) recount should be necessary.
+A producer may race with the VM clearing the flag.
 
-## Exact step accounting
+The consumer must use one of the standard safe patterns:
 
-If fused bytecodes count as one VM instruction today, preserve that contract unless the resource specification says logical operations rather than bytecodes.
+```text
+drain
+clear pending
+Acquire/recheck queue or pending
+if raced work exists -> drain again
+```
 
-Do not optimize by charging every N instructions in bulk if an error/limit must trigger at an exact boundary.
+or equivalent ordering proven for the chosen channel/waker design.
 
-A cheap decrement/check can remain per opcode while reactor/GC work becomes event-driven.
+Add a high-iteration producer/consumer race test.
 
-## Latency benchmark design
+## Execution-control follow-on
 
-Create a benchmark where a worker completion arrives while the VM runs a long arithmetic loop.
+After OPT-013 makes `live_estimated_bytes` mutation-aware and O(1), remove the every-256-step full heap refresh from allocation-budget enforcement.
+
+Then allocation budget becomes:
+
+```text
+cheap current logical bytes read
+ -> over limit?
+      force one legal GC
+      compare post-GC O(1) gauge
+      terminate if still over
+```
+
+Do not remove the scan workaround before the byte gauge is correct for mutable capacity changes.
+
+### Deadline checks
+
+Do not cadence deadline checks in the first patch.
+
+If RTO-001 shows `Instant::now()` is material under controlled execution, open a bounded-deadline subtask with an explicit maximum overshoot contract. Do not weaken deadlines incidentally while optimizing the reactor.
+
+## Counters
+
+Count per bytecode:
+
+- reactor signal checks;
+- worker-channel `try_recv`;
+- zero-timeout OS polls;
+- countdown-triggered polls;
+- completions drained;
+- GC due checks;
+- collections;
+- active execution-control checks;
+- deadline clock reads;
+- allocation full-heap refreshes.
+
+## Latency benchmark
+
+Run a CPU loop while an external worker completion arrives.
 
 Measure:
 
-- completion-to-observation latency;
+- completion enqueue → guest observation latency;
 - p50/p95/p99;
 - loop throughput.
 
-Repeat with:
+Repeat:
 
-- no active source;
-- one active pollable;
-- many completions;
-- timer.
+- no reactor source;
+- worker-only source;
+- timer;
+- pollable descriptor;
+- mixed sources.
 
-This produces the throughput/latency curve needed to select cadence.
+The optimization is accepted only if throughput improves without violating the selected latency bound.
 
-## Interaction with sleeping/idle VM
+## Correctness tests
 
-Before the VM blocks waiting for external work, it must:
+- worker completion race;
+- completion just before/after flag clear;
+- active pollable readiness;
+- timer expiry;
+- cancellation;
+- exact step limit;
+- deadline;
+- allocation limit;
+- GC stress mode;
+- fiber scheduler;
+- idle wait / wake-before-sleep race;
+- native reentry.
 
-- publish sleeping state;
-- recheck pending notifications;
-- avoid race where a completion arrives just before sleep.
+## Structural acceptance
 
-Reuse existing reactor wake primitives rather than inventing a second sleep protocol.
-
-## Structural success
-
-The strongest evidence is:
+Pure compute with no active reactor source:
 
 ```text
-normal idle arithmetic:
-  service_gc_safepoint calls: may remain logical safepoint count
-  reactor channel probes: near 0 / cadence-bound
-  OS polls: 0 unless active deadline due
-  full heap refreshes: 0
-
-active reactor:
-  polls proportional to selected cadence/events, not bytecodes
+worker channel probes / opcode -> 0
+OS polls / opcode               -> 0
+reactor slow service            -> 0
 ```
+
+Worker-only active source with no completion:
+
+```text
+channel probes / opcode         -> 0
+OS polls / opcode               -> 0
+atomic ingress check            -> bounded cheap check
+```
+
+Pollable/timer source:
+
+```text
+OS polls -> cadence/event proportional, not opcode proportional
+```
+
+## Stop conditions
+
+- Do not change GC safepoint legality.
+- Do not make cancellation/deadline approximate in the first implementation.
+- Do not remove allocation refresh until OPT-013 accounting is correct.
+- Do not add a background polling thread merely to avoid zero-timeout polls; that changes the concurrency architecture substantially.

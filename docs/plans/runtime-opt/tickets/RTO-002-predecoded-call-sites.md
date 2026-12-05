@@ -1,348 +1,284 @@
-# RTO-002 — Predecode executable call-site shape
+# RTO-002 — Build sparse prepared invocation sites and remove warm-call reconstruction
 
 Priority: **P0–P1**  
-State: **OPEN**  
-Depends on: RTO-001 for magnitude; design is source-supported independently.  
-Existing owners: OPT-011, PERF002, executable artifact lowering.
+State: **OPEN — source-confirmed repeated work**  
+Primary workloads: pricing and fiscal; broadly applicable to all sends.  
+Depends on: RTO-001 for before/after counters.  
+Canonical owners: PERF002 inline caches, executable artifact/materialization architecture.
 
 ## Problem
 
-The ordinary send path already has a monomorphic inline cache, but the cache does not eliminate all work that precedes it.
+A warm monomorphic `Invoke` is not currently a minimal operation.
 
-At the current `vm/dispatch.rs::invoke_at` seam the runtime:
+`VM::invoke_at` performs immutable site work before the ordinary inline cache can win:
 
-- computes receiver behavior identity;
-- loads the selector symbol from constants;
-- calls `invocation_layout_for_selector`;
-- captures dispatch-world state;
-- reads executable send-site metadata;
-- calls `decode_selector` to identify base/kind for Family handling;
-- may build labels/layout structures again for rest fallback.
+```text
+receiver.class(self)
+selector constant lookup
+invocation_layout_for_selector(selector, arity)
+source range
+dispatch-world capture
+dispatch_send_site_at(ip)        // HashMap + clone
+decode_selector(selector text)
+Family/subscript classification
+optional environment work
+ordinary IC probe
+```
 
-This means a warm cache-hit call can still pay selector parsing and invocation-shape construction that are invariant for the call site.
+A cached rest-method path decodes the selector again to reconstruct positional/label lanes.
 
-## Architectural direction
+The selector shape, call kind, label order and send-boundary classification are properties of the executable call site. They should not be reconstructed per invocation.
 
-Represent executable call shape once during lowering/admission.
+There is a second issue: `Chunk::caches` currently allocates one `Cell<Option<InlineCache>>` for **every bytecode instruction**, even though only invocation sites use it. Historical audit measured that cell at 24 bytes.
 
-Do **not** introduce a second semantic definition of argument lanes. Reuse or compactly project the existing authorities:
+## Recommended solution — normative
 
-- `ExecutableSendSite` in `telos-core/src/chunk.rs`;
-- `InvocationLayout` in `telos-core/src/method/object.rs`;
-- selector structure from `telos_common::selector::Selector`;
-- portable executable call-site/prototype metadata;
-- existing exact invocation targets in semantic lowering.
+Replace the dense per-instruction invocation cache array with a **sparse invoke-site pool plus a compact instruction→site index**, and store prepared immutable call shape beside the mutable IC.
 
-A candidate runtime record:
+Do not add a new bytecode operand or durable artifact site ID in the first implementation.
+
+### Chunk representation
+
+Conceptually:
 
 ```rust
-struct ExecutableInvocationSite {
-    selector: Symbol,
+const NO_INVOKE_SITE: u32 = u32::MAX;
+
+struct PreparedInvocationShape {
     base: Symbol,
-    layout: ExecutableInvocationLayout,
-    kind: SignatureKindCompact,
-    send_site: ExecutableSendSiteId,
-    flags: InvocationSiteFlags,
+    kind: PreparedSignatureKind,
+    positional_count: u16,
+    labels: Box<[Symbol]>,
+    has_setter_value: bool,
+}
+
+struct ExecutableInvokeSite {
+    selector: Symbol,
+    shape: PreparedInvocationShape,
+
+    // Existing semantic authority, moved/referenced here.
+    boundary: Option<ExecutableSendSite>,
+    call_environment: Option<u16>,
+
+    // VM-local mutable state.
+    cache: Cell<Option<InlineCache>>,
+}
+
+struct Chunk {
+    code: Vec<Bytecode>,
+
+    // Parallel to code; 4 bytes/instruction, sentinel for non-invokes.
+    invoke_site_for_ip: Vec<u32>,
+    invoke_sites: Vec<ExecutableInvokeSite>,
+
+    // remove the old dense caches Vec<Cell<Option<InlineCache>>>
+    ...
 }
 ```
 
-The exact type names should follow existing artifact conventions.
+If the project prefers a compact newtype over raw `u32`, use it. Do not force `u16` unless the compiler already guarantees fewer than 65,535 invocation sites per chunk.
 
-## Required facts to precompute
+### Why this is preferred
 
-At minimum:
+It simultaneously:
 
-- selector symbol;
-- named base or subscript classification;
-- method/getter/setter/subscript kind;
-- structural positional count;
-- label symbols in physical order;
-- setter-value presence;
-- physical arity where fixed;
-- rest-family eligibility;
-- Family gateway eligibility for `call` / getter forms;
-- proven/checked/unrecorded send boundary;
-- link to existing call-environment recipe;
-- optional selected target metadata used by RTO-004.
+1. moves selector/layout decoding out of the hot path;
+2. removes the per-instruction 24-byte inline-cache slot for non-invokes;
+3. gives every invocation one natural home for boundary/environment/cache metadata;
+4. preserves current instruction-index ownership used throughout `Chunk`;
+5. avoids widening `Bytecode`;
+6. requires no new portable semantic identity because shape is derivable from existing durable selector + instruction operands.
 
-## Storage design
+## Preparation and artifact strategy
 
-Prefer chunk-owned dense metadata indexed by an explicit site ID or instruction-local ordinal.
+### Source compilation
 
-Avoid:
+At call emission/finalization, create one `ExecutableInvokeSite` from the already-known selector and arity.
 
-- VM-global hash maps keyed by source range;
-- reparsing encoded selector strings during artifact load and again during execution;
-- allocating one boxed label list per invocation;
-- duplicating full `ExecutableSendSite` payload in every instruction if a shared pool already exists.
+Intern label Symbols once.
 
-If labels must be stored separately, use a chunk-level compact label pool and `start + count` references.
+Do not retain owned selector strings.
 
-## Lowering changes
+### Source-free artifact materialization
 
-Audit all producers of `Bytecode::Invoke`, specialized invoke forms and artifact prototypes.
+**Do not add duplicate portable selector-shape fields in the first version.**
 
-Likely files:
-
-- `telos-core/src/compiler/lib/`;
-- `telos-core/src/modules/semantic_lowering/`;
-- `telos-core/src/chunk.rs`;
-- `telos-compiler-artifact` executable prototype schema/validation;
-- artifact capture/relocation code.
-
-For source-compiled and loaded-artifact execution, the same structured site must result. Do not create an optimization that only works when running directly from source.
-
-## VM migration
-
-Refactor `invoke_at` to consume the structured site:
-
-```text
-site = callable.chunk.invocation_site(site_id)
-receiver = stack[receiver_idx]
-...
-```
-
-The warm path should not call `decode_selector` or allocate label storage.
-
-Slow paths may still use encoded selector text for diagnostics, reflection, dNU message construction or dynamic selector operations.
-
-Rest fallback should consume the predecoded base/labels rather than decode again.
-
-## Compatibility
-
-If the artifact wire schema changes:
-
-- bump/extend the executable schema deliberately;
-- validate site indices, label ranges, arity/kind consistency, selector equivalence and recipe references;
-- reject malformed sites before execution;
-- preserve source spans and cache-site ownership;
-- retain old-version migration only if project artifact compatibility policy requires it.
-
-## Invariants
-
-- Getter and zero-argument method remain distinct.
-- Setter value is a separate physical lane.
-- Label order is exact and not canonicalized in a way that changes invocation semantics.
-- Rest-family matching sees the same structural positionals/labels.
-- Dynamic `perform`/runtime-computed selectors still use the generic dynamic path.
-- dNU receives the original selector identity.
-- Family wildcard/pattern semantics are unchanged.
-- Checked call-site contracts remain attached to the exact source executable site.
-
-## Verification
-
-Focused differential tests:
-
-- positional method;
-- labeled method with reordered-label rejection;
-- getter vs method;
-- setter;
-- subscript get/set;
-- rest positional/labeled/split/complete;
-- exact ordinary cache hit;
-- cache miss then hit;
-- dNU;
-- private/protected access;
-- interception;
-- checked/proven boundary;
-- source-denied loaded artifact.
-
-Structural gate:
-
-```text
-after warmup on an ordinary fixed call:
-  selector_decode_count == 0
-  invocation_layout_build_count == 0
-  label_copy_count == 0
-```
-
-for each repeated invocation.
-
-## Expected effect
-
-This ticket removes invariant semantic reconstruction from every call. Its benefit should compound with RTO-004/RTO-005 because direct and bound calls can consume the same site record.
-
-Do not promise a percentage before RTO-001. If Ecom shows few calls or zero layout allocations, narrow the implementation to the proven hot subpaths.
-
-
-## Current-source execution trace to eliminate
-
-The present ordinary `invoke_at` sequence establishes a concrete baseline:
-
-```rust
-let receiver = self.unwrap_existential(...);
-let receiver_class = receiver.class(self);
-let selector_sym = callable.chunk.constants[selector_idx as usize].as_symbol().unwrap();
-let layout = self.invocation_layout_for_selector(selector_sym, arity)?;
-let source_range = callable.chunk.span_at(cache_ip);
-let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
-let send_site = callable.chunk.dispatch_send_site_at(cache_ip);
-let (selector_base, _, kind) = decode_selector(self.resolve_symbol(selector_sym));
-...
-let cached = callable.chunk.caches[cache_ip]
-    .get()
-    .filter(|slot| slot.class == receiver_class
-        && slot.version == dispatch_world.generation());
-```
-
-The important observation is ordering: the runtime has already reconstructed layout and selector kind before the ordinary cache can win.
-
-A cached rest method also decodes the selector again to recover positionals and labels. RTO-002 should make this impossible for a fixed executable site.
-
-## Recommended data-model refinement
-
-Do not immediately replace `ExecutableSendSite`. Add a structurally focused record that can reference it.
-
-For example:
-
-```rust
-pub struct ExecutableInvocationSite {
-    pub selector_constant: u16,
-    pub selector: Symbol, // runtime/reconstructed form if appropriate
-    pub base: Symbol,
-    pub layout: InvocationLayoutId,
-    pub kind: ExecutableSignatureKind,
-    pub boundary_site: u16,
-    pub flags: ExecutableInvocationFlags,
-}
-```
-
-And a chunk-level compact layout pool:
-
-```rust
-pub struct ExecutableInvocationLayout {
-    pub positional: u16,
-    pub labels_start: u32,
-    pub labels_len: u16,
-    pub setter_value: bool,
-}
-```
-
-This is illustrative. Before implementing, inspect whether existing `InvocationLayout` can be shared cheaply via `Arc`/index without storing duplicate labels.
-
-### Why a site ID is preferable to overloading `cache_ip`
-
-Today several tables are indexed by instruction position. That is simple but can force dense side arrays or make only Invoke opcodes meaningful entries.
-
-An explicit site ID can:
-
-- give portable validation a bounded pool;
-- let multiple specialized opcodes reuse the same structural site;
-- avoid per-opcode dense metadata;
-- make future JIT/deopt metadata clearer.
-
-However, adding a site operand increases bytecode/artifact footprint. Measure the trade-off against the existing dense `cache_ip` convention before deciding.
-
-## Artifact projection design
-
-The portable form should contain structural data in a schema that can be validated independently of the VM interner.
-
-Suggested portable fields:
-
-```text
-encoded selector identity
-signature kind
-positional count
-ordered label strings/symbol refs
-setter lane flag
-send-site semantic reference
-optional selected-target reference
-```
+The portable instruction already contains the selector/arity information from which the shape is deterministically derivable.
 
 During materialization:
 
-1. intern selector/base/labels once;
-2. build compact runtime layout;
-3. validate encoded selector matches structural projection;
-4. store site in `Chunk`.
+1. validate/relocate selector as today;
+2. decode it **once**;
+3. intern base/label Symbols;
+4. construct the prepared site;
+5. attach relocated `ExecutableSendSite` and call-environment recipe references;
+6. initialize cache empty.
 
-Do not call the same selector decoder again at every invocation.
+This avoids an artifact schema bump solely for redundant derived data.
 
-## Compiler implementation sequence
+If future native tiers need a durable stable site identity, add that later; it is not required to remove current interpreter overhead.
 
-### Step 1 — build site from existing selector lowering
+## Hot `invoke_at` target
 
-At bytecode emission time, the compiler already knows selector and arity. Construct the invocation site at the same point.
-
-### Step 2 — attach site to Invoke
-
-Choose either:
-
-- `Invoke { arity, site }`; or
-- keep selector operand and add site side table keyed by instruction.
-
-Avoid having both independently mutable.
-
-### Step 3 — artifact capture
-
-Teach prototype capture to write the structured site.
-
-### Step 4 — artifact validation
-
-Validate:
-
-- index ranges;
-- arity;
-- label uniqueness/order rules already required by selector semantics;
-- setter lane;
-- kind;
-- consistency with encoded selector.
-
-### Step 5 — VM migration
-
-Replace calls to `invocation_layout_for_selector` and hot `decode_selector` with direct site reads.
-
-### Step 6 — remove redundant hot helpers only after all executable producers migrate
-
-Keep generic selector decode for dynamic sends, reflection, diagnostics and tests.
-
-## Environment ordering opportunity
-
-Current `invoke_at` can materialize type/conformance environments before the ordinary cache result is acted on.
-
-After site restructuring, audit whether environment materialization can be delayed until the selected target is known and only when the target actually requires it.
-
-Do not fold this silently into RTO-002 if it changes authority rules; record it as a measured sub-result or RTO-004 follow-up.
-
-## Multi-path reuse
-
-Design the site representation so it can also serve:
-
-- trait-selected invocation;
-- existential requirement invocation;
-- exact bound callable activation;
-- conditional invocation;
-- rest fallback.
-
-For example, the current existential path constructs a selector from a semantic requirement and then rebuilds layout. It should eventually consume the same prepared layout concept.
-
-## Specific regression risks
-
-1. Getter vs zero-arg method conflation.
-2. Setter value accidentally counted as ordinary label/positional.
-3. Subscript get/set losing distinct kind.
-4. Rest fallback labels reordered.
-5. Family gateway detection moved too early or too broadly.
-6. Source span detached from the original instruction.
-7. Checked `ExecutableSendSite` row mismatched after bytecode fusion.
-8. Artifact source-free reconstruction producing different Symbol identities.
-9. Cache arrays no longer aligned after superinstruction fusion.
-
-Every one should have a focused test or validator assertion.
-
-## Completion evidence example
-
-A successful report should be able to say:
+The fixed ordinary path should become approximately:
 
 ```text
-pricingStressBatch:
-  1,800,012 ordinary invokes
-  1,799,990 IC hits
-  selector decodes in Invoke hot path: before 1,800,012; after 0
-  invocation layout builds: before 1,800,012; after 0
-  call-site metadata bytes: +X
-  artifact bytes: +Y%
-  runtime median: A -> B
+site = chunk.invoke_site(cache_ip)
+receiver = unwrap existential
+dispatch world = capture/read required authority
+
+Family gateway?
+  use site.shape.kind/base without decode
+
+ordinary:
+  receiver behavior guard
+  site.cache probe
+  hit -> selected activation using prepared shape
+  miss -> generic resolver using prepared shape -> refill
 ```
 
-The exact counts are unknown today; this illustrates the required evidence shape.
+No successful fixed warm call should execute:
+
+- `decode_selector`;
+- `invocation_layout_for_selector`;
+- label `Vec` construction;
+- `send_sites` HashMap lookup;
+- `ExecutableSendSite` clone merely to discover the boundary.
+
+## Boundary API cleanup
+
+Current `dispatch_send_site_at` clones the enum; checked rows contain an `Arc`.
+
+The prepared site should own or reference the boundary once.
+
+Prefer changing activation/dispatch helpers to accept:
+
+```rust
+Option<&ExecutableSendSite>
+```
+
+where ownership is unnecessary.
+
+Clone only when a continuation/interception object must retain the site beyond the current call.
+
+Do not move checked-boundary logic out of the semantic path; only remove repeated lookup/clone.
+
+## Rest calls
+
+Prepared shape already contains:
+
+- positional count;
+- ordered labels;
+- call kind.
+
+On a cached rest-method hit, use those fields directly.
+
+The rest declaration still validates its own `RestLayout`; RTO-002 only removes reconstruction of the **caller** shape.
+
+## Family gateways
+
+The `call`, getter and subscript Family gateways currently rely on decoded base/kind.
+
+Use prepared site fields for classification.
+
+RTO-005 will separately optimize the target selection of an exact live Family.
+
+## Superinstruction fusion
+
+`Chunk::fuse_superinstructions` deliberately keeps instruction indices stable.
+
+When `GetLocal/Constant + Invoke` fuses:
+
+1. move/copy the invocation-site index from the original `Invoke` IP to the fused IP;
+2. clear the dead Invoke's site index;
+3. preserve source range/case provenance rules already handled by fusion;
+4. never duplicate the mutable inline cache into two executable sites.
+
+Add structural tests for this relocation.
+
+## Miss path
+
+RTO-002 must not create a second resolver.
+
+On IC miss, use the existing:
+
+- current/captured dispatch world;
+- hierarchy lookup;
+- route handling;
+- rest fallback;
+- dNU;
+- interception;
+- checked boundary;
+- environment materialization.
+
+The miss path receives the prepared shape rather than re-decoding selector text.
+
+## Implementation sequence
+
+### RTO-002A — sparse invoke-site pool
+
+Move `InlineCache` out of dense `Chunk::caches` and prove fusion/indexing correctness. Keep existing selector decoding temporarily.
+
+### RTO-002B — prepared shape
+
+Populate `PreparedInvocationShape` and remove hot `invocation_layout_for_selector` / `decode_selector` calls.
+
+### RTO-002C — boundary/environment consolidation
+
+Attach existing send-boundary/environment references to the prepared site and remove hot HashMap lookup/cloning.
+
+### RTO-002D — exact Family/rest consumers
+
+Convert rest and Family gateway shape checks to the prepared shape.
+
+Each slice should be separately benchmarkable.
+
+## Correctness matrix
+
+Cover:
+
+- fixed positional method;
+- labeled method;
+- getter versus zero-argument method;
+- setter;
+- subscript get/set;
+- rest method;
+- dNU;
+- route head;
+- checked send argument/result boundary;
+- interception;
+- call environment;
+- existential receiver;
+- live Family call gateway;
+- source-free artifact load;
+- fused `InvokeLocal` / `InvokeConst`;
+- malformed artifact selector/instruction combinations.
+
+## Structural acceptance
+
+For repeated fixed warm calls:
+
+```text
+selector decode / call                  -> 0
+InvocationLayout construction / call    -> 0
+label allocation / call                 -> 0
+send_sites HashMap lookup / call         -> 0
+ordinary IC semantic hit/miss behavior   -> unchanged
+```
+
+Additionally measure chunk memory:
+
+```text
+old dense invocation-cache bytes
+vs
+invoke_site_for_ip + sparse invoke_sites
+```
+
+The representation should normally reduce code-side memory, not merely move runtime work.
+
+## Stop conditions
+
+- Do not serialize VM-local caches.
+- Do not persist redundant selector-shape data unless materialization-time reconstruction proves materially expensive.
+- Do not add a second lane model beside `InvocationLayout`; prepared shape is an executable representation of the same contract.
+- If a proposed design increases `Bytecode` size, reject it unless a separate measured reason justifies the ABI cost.

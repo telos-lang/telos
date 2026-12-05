@@ -1,179 +1,180 @@
 # Runtime optimization implementation sequence
 
-This checkpoint document converts the ticket graph into bounded implementation batches. It is not a replacement for canonical implementation-program lifecycle metadata.
+This sequence selects bounded patches. It does not supersede canonical PERF/LANG/MEMM lifecycle documents.
 
-## Checkpoint 0 — Baseline and attribution
+## Checkpoint 0 — attribution
 
-Tickets: RTO-001.
+Ticket: RTO-001.
 
-Deliverables:
+Deliver:
 
-- same-revision release Ecom baseline;
-- opcode/send/operator/frame/allocation counters;
-- observer overhead measurement;
-- ranked profile hypotheses.
+- same-revision default release timing;
+- separate counter-enabled structural run;
+- opcode/send/operator/Family/product/frame/reactor/allocation counters;
+- LANG005 `MaterializationReason` report.
 
-Exit gate:
+Exit: dominant pricing and fiscal mechanisms are explainable.
 
-- can explain the dominant work of both pricing and fiscal with counters plus profiler evidence.
+## Checkpoint 1A — sparse invoke-site storage
 
-## Checkpoint 1 — Structured invocation site
+Ticket: RTO-002A.
 
-Tickets: first slice of RTO-002.
+Implement:
 
-Target one ordinary fixed-arity method call.
+1. `invoke_site_for_ip` compact index;
+2. sparse `invoke_sites` pool;
+3. move `InlineCache` from dense per-instruction array into invoke site;
+4. teach superinstruction fusion to relocate one site index;
+5. keep dispatch semantics unchanged.
 
-Implementation:
+Exit:
 
-1. define runtime invocation-site shape;
-2. lower it from selector once;
-3. serialize/reconstruct through artifact path;
-4. validate at admission;
-5. teach `invoke_at` to use it;
-6. preserve current cache/miss/Family semantics.
+- no duplicate/executable cache after fusion;
+- chunk memory does not regress and normally improves;
+- ordinary sends behave identically.
 
-Exit gate:
+## Checkpoint 1B — prepared invocation shape
 
-- warmed fixed call performs zero selector decode/layout construction;
-- source and source-free execution agree;
-- Ecom/microbench measured.
+Ticket: RTO-002B/C.
 
-Do not include direct selected targets yet unless schema design makes the field unavoidable.
+Implement:
 
-## Checkpoint 2 — Numeric specialization proof
+1. predecode selector base/kind/labels once;
+2. reconstruct at artifact materialization from existing durable selector/instruction;
+3. attach existing send boundary/environment reference to site;
+4. change hot helpers to borrow the site/boundary;
+5. remove warm selector/layout reconstruction.
 
-Tickets: first slice of RTO-003.
+Exit: fixed warm call has zero selector decode/layout allocation.
 
-Implementation:
+Do **not** add redundant portable shape fields unless later evidence requires them.
 
-1. select highest-count fiscal operator;
-2. document exact bilateral authority/invalidation rule;
-3. add one quickening/specialization state;
-4. use existing numeric exact kernel for overflow;
-5. force fallback cases in tests.
+## Checkpoint 2 — one Int specialization
 
-Exit gate:
+Ticket: RTO-003.
 
-- fiscal generic bilateral resolution count drops by the exact expected amount;
-- semantics unchanged under overrides/reflection/overflow cases;
-- measurable release benefit or ticket re-evaluation.
+Select one high-count operator whose semantic plan gives one exact candidate.
 
-## Checkpoint 3 — Selected call activation
+Implement guarded fast instruction + existing bilateral fallthrough.
 
-Tickets: RTO-004.
+Exit:
 
-Start with one existing exact executable target category, preferably one already represented in `ExecutableSemanticPool`.
+- expected bilateral/activation counts disappear on hit;
+- world/type guard misses execute unchanged generic semantics;
+- release timing is beneficial or patch is reconsidered.
 
-Implementation:
+## Checkpoint 3 — Ecom exact callable
 
-1. resolve/install exact target once;
-2. attach target to structured site;
-3. guard authority;
-4. call existing selected activation seam;
-5. skip hierarchy/IC lookup.
+Ticket: RTO-005.
 
-Exit gate:
+First trace `&policy.apply(_)`.
 
-- zero ordinary lookup/IC probe for that category;
-- checked/environment behavior unchanged;
-- source-free artifact works.
+If it is an exact live Family:
 
-## Checkpoint 4 — Exact bound callable
+1. own/share prepared shape at acquisition;
+2. add Family-local `{method, world_generation}` cache;
+3. exact fast path reads heap cache before cloning broad Family state;
+4. route heads re-associate with captured world's frozen arms;
+5. generation mismatch runs existing resolver/refills.
 
-Tickets: RTO-005.
+If it is already a BoundMethod, do not implement the Family cache for Ecom; re-rank from measured BoundMethod activation cost.
 
-Before code, resolve Q1 in `QUESTIONS.md`.
+## Checkpoint 4 — Data projection
 
-Implementation:
+Ticket: RTO-006A.
 
-1. trace acquisition object;
-2. distinguish exact from pattern Family;
-3. retain/reuse selected target/layout/world;
-4. direct repeated `call` to activation.
+Refactor materialized Data component resolution to classify/lookup/map once.
 
-Exit gate:
+Exit: one classification/descriptor/component mapping per generic materialized read.
 
-- Ecom `apply` path confirmed exact;
-- repeated calls do zero candidate enumeration/selector reconstruction;
-- historical/current-world behavior has focused tests.
+Only authorize RTO-006B prepared exact accessor if that residual remains hot.
 
-## Checkpoint 5 — Data/component execution and product virtualization
+## Checkpoint 5 — selected callable pool
 
-Tickets: RTO-006 plus canonical LANG005.C1.P2 qualification.
+Ticket: RTO-004.
 
-Implementation:
+Start with `ExecutableTraitSelectionTarget::Callable`.
 
-1. verify current LANG005 P2 state against the active branch;
-2. measure which Ecom Data constructions can remain virtual;
-3. use scalar component slots for virtualized products;
-4. eliminate duplicate descriptor/layout/component mapping work for materialized GetDataComponent;
-5. route exact trait-selected DataComponent through the same projection substrate;
-6. preserve represented-slot Rep.read semantics and getter dispatch as distinct behavior.
+Reuse/generalize stable executable target pool + lazy VM cache + selected activation.
 
-Exit gate:
+Exit: no ordinary hierarchy/IC for that category; source-free artifact parity.
 
-- virtualizable Ecom product constructions do not allocate;
-- materialized Rate/Money component reads avoid redundant descriptor work;
-- incompatible/represented layout behavior remains exact.
+## Checkpoint 6 — full reprofile
 
-## Checkpoint 6 — Reprofile
+Repeat Checkpoint 0.
 
-Before RTO-007 through RTO-011, rerun RTO-001.
+Re-rank:
 
-Required decision:
+- interpreter frame copy;
+- reactor/safepoint work;
+- receiver-class IC guard;
+- host/guest allocation;
+- residual Data materialization.
 
-- is remaining cost dominated by interpreter loop/frame, polling, allocation, or representation?
-
-The original ticket priority is allowed to change here.
-
-## Checkpoint 7A — Interpreter state
-
-Ticket: RTO-007.
-
-Only execute if frame/IP mechanics remain visible.
-
-## Checkpoint 7B — Safepoint polling
+## Checkpoint 7A — reactor ingress
 
 Ticket: RTO-008.
 
-Can proceed independently if per-opcode polling remains measurable and latency contract is known.
+First patch:
 
-## Checkpoint 7C — DispatchKey
+- worker/external ingress signal;
+- no-source/worker-only fast path;
+- bounded poll cadence for timer/pollable sources;
+- no execution-control semantic change.
+
+Only later remove allocation-limit scans after OPT-013 continuous byte accounting is correct.
+
+## Checkpoint 7B — CallFrame source copy
+
+Ticket: RTO-007 Stage A.
+
+Read only closure/IP/stack offset/generation instead of copying whole frame.
+
+Inspect assembly and timing.
+
+Do not localize IP unless evidence remains after RTO-008.
+
+## Checkpoint 7C — DispatchKey substrate
 
 Ticket: RTO-010.
 
-Only after Value metadata budget is coordinated with RTO-009.
+Before IC changes:
 
-## Checkpoint 8 — Residual allocation and representation
+1. amend stale PERF004 bit assumption;
+2. implement depth-discriminated SPEC/DispatchKey contract;
+3. mask non-semantic key metadata from `===`;
+4. add class key allocator;
+5. key selected construction paths.
 
-Tickets: RTO-011, then the residual compact-materialization portion of RTO-009 only if justified.
+Then switch sparse invoke-site IC to key guard with UNKNOWN fallback.
 
-LANG005 P2 scalar replacement should already have been qualified at Checkpoint 5.
+## Checkpoint 8 — residual allocation
 
-Order:
+Ticket: RTO-011.
 
-1. profile remaining materialized Data allocations and GC;
-2. classify why each hot product still materializes;
-3. prefer call/inlining/escape improvements when materialization is caused by call boundaries;
-4. evaluate one compact materialized representation only if residual allocation remains dominant;
-5. broaden representation only after differential tests.
+Measure guest Data and Rust host temporaries.
 
-## Checkpoint 9 — Post-M2 architecture review
+If hot, first remove small-arity Data constructor Vec temporaries.
 
-Evaluate whether Telos has reached the structured-executable interpreter target:
+Coordinate OPT-013 before collector redesign.
 
-- predecoded sites;
-- numeric specialization;
-- direct selected calls;
-- cheap exact bound calls;
-- direct components;
-- measured interpreter loop;
-- coherent Value metadata.
+## Checkpoint 9 — residual compact Data
 
-Only then revisit RTO-012.
+Ticket: RTO-009.
 
-## Checkpoint 10 — Tiering/JIT spike
+Only if materialized one-field Data still dominates:
+
+- descriptor eligibility;
+- `CompactDataI32` payload = descriptor u32 + signed i32;
+- heap fallback out of range;
+- representation-independent semantic parity.
+
+If evidence does not support it, close/defer.
+
+## Checkpoint 10 — native tier review
 
 Ticket: RTO-012.
 
-A spike is authorized only if remaining steady-state overhead justifies native compilation and the deoptimization metadata is stable.
+Only after Tier-1 metadata and guards stabilize and interpreter overhead remains material.
+
+First experiment: two-function baseline Cranelift spike, not full Ecom and not optimizing JIT.

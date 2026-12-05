@@ -26,7 +26,7 @@ Answers:
 
 Current ordinary inline caches already carry a version/generation.
 
-A historical captured callable may intentionally reference an older world.
+A frozen capability such as BoundMethod may intentionally retain an older binding/snapshot; a live Family does not.
 
 ### Executable target identity
 
@@ -77,27 +77,28 @@ Fallback:
 - generic method lookup;
 - refill cache if current world permits.
 
-### Class C — adaptive semantic specialization
+### Class C — compiler-authorized numeric specialization
 
-Example: RTO-003 numeric quickening.
+First RTO-003 slice.
 
 Authority:
 
+- semantic bilateral plan proves one exact candidate;
 - operand representation;
-- built-in behavior/world guard.
+- selected-target/world guard.
 
 Invalidation:
 
 - non-Int operand;
-- changed behavior authority;
-- reflected/override/interception condition;
-- overflow for a machine-width-only subpath.
+- changed target/world authority.
 
 Fallback:
 
-- generic bilateral dispatch or exact BigInt kernel as appropriate.
+- unchanged existing bilateral sequence.
 
-Quickening state is disposable.
+Overflow is not inherently an invalidation: the fast instruction reuses the canonical exact integer helper and therefore may promote to BigInt exactly as the selected primitive does.
+
+A later adaptive two-candidate quickening state, if added, remains disposable.
 
 ### Class D — compiler-selected current-world target
 
@@ -245,7 +246,8 @@ Examples:
 - populate IC, publish a new method world, call again;
 - quicken numeric site, execute with non-Int/reflected operand;
 - select exact current-world target, mutate relevant class/world;
-- acquire historical callable, mutate current world, verify old callable remains old;
+- capture a frozen BoundMethod/MethodFamily snapshot, mutate current world, verify the frozen capability remains frozen;
+- acquire a live Family, mutate current world, verify its cache refreshes and live semantics observe the valid publication;
 - compact data descriptor, load artifact with incompatible descriptor and ensure admission rejects it.
 
 Performance tests without invalidation tests are insufficient.

@@ -1,160 +1,198 @@
-# Executable call-site metadata contract
+# Executable invocation-site contract
 
 ## Goal
 
-Define one structured invocation-site concept that can be reused by ordinary sends, selected calls, bound exact calls and future native tiers.
+One hot ordinary invocation should have one prepared in-memory record containing:
 
-This is an architectural contract, not an exact Rust schema.
+- immutable call shape;
+- existing send-boundary/environment references;
+- mutable monomorphic cache.
 
-## Current problem
+The record is sparse: non-invoke bytecodes should not pay the full cache/site footprint.
 
-The VM currently derives several immutable facts from selector text at execution time:
+## Current source facts
 
-```text
-selector symbol
- -> decode
- -> base name
- -> SignatureKind
- -> positional/label lanes
- -> InvocationLayout
- -> Family special-case classification
-```
-
-Those facts are properties of the executable site.
-
-## Proposed logical split
-
-### Invocation shape
-
-Immutable and validated:
+`Chunk` currently has:
 
 ```text
-selector identity
-base selector
-kind
-fixed arity
-positional count
-ordered labels
-setter-value lane
-rest/family eligibility flags
+code: Vec<Bytecode>
+caches: Vec<Cell<Option<InlineCache>>>       // one slot per instruction
+gcaches: Vec<Cell<Option<GlobalCache>>>
+send_sites: HashMap<ip, ExecutableSendSite>
+resolved_call_environments: HashMap<ip, u16>
+ExecutableSemanticPool
 ```
 
-### Caller boundary
+`invoke_at` currently decodes selector/layout before the IC.
 
-Existing `ExecutableSendSite`:
+Superinstruction fusion intentionally preserves instruction indices.
 
-```text
-Proven / Checked / Unrecorded
-caller surface
-caller Message<A,R> contract
-```
-
-### Environment recipe
-
-Optional existing `RuntimeCallEnvironmentRecipe`.
-
-### Target hint/authority
-
-Optional:
-
-```text
-none                     // ordinary dynamic
-selected target          // RTO-004
-bound/captured target    // RTO-005 representation owns this
-conditional/associated target
-```
-
-### Runtime cache
-
-Disposable:
-
-```text
-DispatchKey/ClassId
-Method ObjRef
-world generation
-quickening state
-```
-
-Portable artifacts should not serialize current-VM ObjRefs or adaptive cache state.
-
-## Conceptual schema
+## Recommended representation
 
 ```rust
-struct ExecutableInvocationSite {
+const NO_INVOKE_SITE: u32 = u32::MAX;
+
+struct PreparedInvocationShape {
     selector: Symbol,
-    shape: InvocationShapeId,
-    boundary: ExecutableSendSiteId,
-    call_environment: Option<CallEnvironmentRecipeId>,
-    target: Option<ExecutableTargetId>,
-    flags: InvocationFlags,
+    base: Symbol,
+    kind: PreparedSignatureKind,
+    positional_count: u16,
+    labels: Box<[Symbol]>,
+    has_setter_value: bool,
+}
+
+struct ExecutableInvokeSite {
+    shape: PreparedInvocationShape,
+    boundary: Option<ExecutableSendSite>,
+    call_environment: Option<u16>,
+    cache: Cell<Option<InlineCache>>,
+}
+
+struct Chunk {
+    code: Vec<Bytecode>,
+    invoke_site_for_ip: Vec<u32>,
+    invoke_sites: Vec<ExecutableInvokeSite>,
+    // old dense caches removed
 }
 ```
 
-`InvocationShape` can be deduplicated by selector structural identity.
+Names are illustrative; ownership is normative.
 
-A site may still carry source-range association through the existing instruction-span table.
+## Why instruction->site indexing is preferred
 
-## Portable form
+The runtime already owns call-related metadata by instruction index.
 
-Use stable/portable selector representation and stable target refs.
+A compact parallel integer:
 
-Materialization performs:
+- is one bounds-checked indexed load;
+- preserves fusion/source coordinates;
+- avoids HashMap lookup;
+- costs far less than one full IC Cell per instruction;
+- needs no new bytecode operand.
 
-1. validate portable shape;
-2. intern selector/base/labels;
-3. build/deduplicate runtime InvocationShape;
-4. relocate boundary recipes;
-5. resolve target stable IDs or create lazy target cache;
-6. initialize runtime caches empty.
+A separate durable site ID is unnecessary for the first interpreter optimization.
 
-## Validation invariants
+## Source construction
 
-- selector encoding and structural shape agree;
-- `kind` agrees with positional/label/setter layout;
-- arity fits opcode stack contract;
-- labels are in exact invocation order;
-- boundary index belongs to same prototype;
-- call-environment recipe belongs to same semantic pool/prototype coordinate;
-- selected target kind is legal for opcode;
-- DataComponent target cannot be activated as callable;
-- source-free reconstruction needs no source AST/checker state.
+The compiler creates the site when/finally after emitting an invocation.
 
-## Ordinary warm path
+Shape is decoded/constructed once while selector structure is available.
+
+Boundary and call-environment authority remain the existing types; they are relocated into/referenced by the site rather than rediscovered from HashMaps each call.
+
+## Artifact materialization
+
+Do **not** duplicate prepared shape into the portable schema initially.
+
+Existing durable data already contains:
+
+- selector;
+- arity/instruction kind;
+- send-boundary rows;
+- call-environment recipes.
+
+Materialization:
+
+1. validates/relocates those existing fields;
+2. decodes selector once;
+3. interns base/labels;
+4. creates the in-memory prepared site;
+5. initializes cache empty.
+
+This satisfies source-free parity without a schema bump solely for derived data.
+
+## Fusion
+
+When an `Invoke` at `p+1` is fused into `p`:
 
 ```text
-site = invocation_sites[id]
+invoke_site_for_ip[p]     = invoke_site_for_ip[p+1]
+invoke_site_for_ip[p+1]   = NO_INVOKE_SITE
+```
+
+There is one mutable cache/site, never two.
+
+Any send/case metadata whose executable coordinate follows the invocation must retain current relocation invariants.
+
+## Boundary ownership
+
+The site should own/reference `ExecutableSendSite` so the hot path does not:
+
+- HashMap lookup;
+- clone the enum/Arc solely to discover its boundary.
+
+Helpers should accept a borrowed boundary unless a continuation needs ownership.
+
+## Environment ownership
+
+Store a compact pool reference/none on the site.
+
+Do not materialize an environment before a receiver/world guard that can already fail unless the environment is required for correct resolution.
+
+## Warm ordinary path
+
+```text
+site = chunk.invoke_site(ip)
 receiver = stack[...]
-key = receiver.dispatch_key/class
-world = current/captured world token
-cache = site.cache
+world = required DispatchWorld capture
 
-if cache matches:
-    activate(cache.method, site.shape, site.boundary, ...)
-else:
-    generic_resolve(site, receiver, world)
+gateway? -> classify from site.shape
+
+ordinary:
+  receiver key/class
+  site.cache guard
+  hit  -> selected activation using site shape/boundary
+  miss -> canonical generic resolver using same site -> refill
 ```
 
-No selector parsing.
+No selector parsing/label allocation.
 
-## Direct selected path
+## Rest path
+
+The site contains caller positional/label shape.
+
+A cached rest method validates its declaration against that prepared caller shape; it does not decode the caller selector again.
+
+## Family path
+
+The call gateway's method/getter/setter/subscript classification comes from the prepared site.
+
+An escaping exact Family may own an `Arc<PreparedInvocationShape>` at acquisition. It cannot borrow a Chunk-local record whose lifetime may not match the Family.
+
+## Selected targets
+
+RTO-004 target identity remains a separate executable pool.
+
+A direct instruction logically combines:
 
 ```text
-site.target = selected exact target
-
-validate target/world guard
-activate selected target
+prepared invocation site
++
+selected executable callable target
 ```
 
-No ordinary hierarchy lookup/IC probe.
+Do not put every possible target category into the ordinary site record merely for convenience.
 
-## Bound exact path
+## DispatchKey
 
-The bound capability can retain/reference the same `InvocationShape`.
+If RTO-010 lands, `InlineCache` inside the sparse site uses `DispatchKey` rather than ClassId.
 
-It should not own a duplicate label vector.
+UNKNOWN-key Values retain class derivation/fallback.
+
+## Validation
+
+Because prepared shape is derived rather than independently serialized, there is no selector-vs-shape portable consistency problem in the first version.
+
+Admission still validates:
+
+- selector operand domain;
+- arity;
+- boundary row ownership;
+- environment recipe ownership;
+- selected-target reference ownership where applicable.
 
 ## Future native tier
 
-Native code can refer to stable `InvocationSiteId` as its deoptimization/runtime helper identity.
+A native tier may assign a stable deopt/profile coordinate to the bytecode IP + invoke-site index.
 
-This is why the site should be a durable executable concept rather than an optimization-only ad hoc struct.
+That future requirement does not justify a new portable invocation-site identity today.
