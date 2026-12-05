@@ -30,7 +30,11 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
         .into());
     };
     let authority = vm.proxy_creator_authority();
-    let surface = vm.current_native_generic_type(0);
+    let surface = vm.current_native_generic_type(0).ok_or_else(|| {
+        RuntimeError::Message(
+            "Proxy.rawSynthesize has no reified source surface S in its runtime generic environment".into(),
+        )
+    })?;
     let creation = vm.proxy_creation_site().map(|(spec, _, _, closure)| (spec, closure));
     let only = creation
         .as_ref()
@@ -40,7 +44,7 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
         creation.as_ref().map(|(spec, closure)| (spec.as_ref(), *closure)),
         InterceptionHandlerKind::Interceptor,
     )?;
-    vm.synthesize_proxy(*target, Some((*interceptor, handler)), None, surface, only.as_deref(), authority)
+    vm.synthesize_proxy(*target, Some((*interceptor, handler)), None, Some(surface), only.as_deref(), authority)
 }
 
 /// Signature: `Proxy::rawTransform(_,_)`
