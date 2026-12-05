@@ -47,7 +47,7 @@ from .mirror import TypeText, Mirror, MethodIndex
 from .mirror import CompatIssue, CompatReport, SurfaceCompat, Conformance
 from .mirror import Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
 from .dispatch import MultimethodCase, ArmNode, Multimethod
-from .dispatch import Handles, Binding, Registry
+from .dispatch import Handles, Binding, RegistryStats, Registry
 from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Spy, Stubs, Stubbing
 from .testing import Take, Tape, Recording, Divergence, Replay, Expect
@@ -75,7 +75,7 @@ export TypeText, Mirror, MethodIndex
 export CompatIssue, CompatReport, SurfaceCompat, Conformance
 export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
 export MultimethodCase, ArmNode, Multimethod
-export Handles, Binding, Registry
+export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Spy, Stubs, Stubbing
 export Take, Tape, Recording, Divergence, Replay, Expect

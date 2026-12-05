@@ -41,6 +41,7 @@ evidence and rerun probes before assigning ownership.
 - `Circuit.state` is observationally pure; cooldown eligibility is reported without claiming the half-open probe.
 - `CallLog.calls`, `CallLog.of`, `Tape.takes`, and `Registry.bindings` return detached list snapshots rather than mutable backing collections.
 - `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the read-only observation surface for cache counters/size. `Memoize.store` remains only as a compatibility escape hatch pending root-surface cleanup.
+- `Registry.stats` is the immutable observation surface for handler/cache counts; `Registry.choices` remains compatibility-only.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `CircuitPolicy`, `RateLimitPolicy`, and `RetryPolicy.attach` separate reusable configuration from fresh runtime attachment state; `Memoize` snapshots caller-owned rules on construction.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.

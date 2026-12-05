@@ -6,11 +6,11 @@ expose .delegation
 expose .reflective
 
 from .multimethod import MultimethodCase, ArmNode, Multimethod
-from .registry import Handles, Binding, Registry
+from .registry import Handles, Binding, RegistryStats, Registry
 from .delegation import Composite, Broadcast, Failover
 from .reflective import Send
 
 export MultimethodCase, ArmNode, Multimethod
-export Handles, Binding, Registry
+export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover
 export Send

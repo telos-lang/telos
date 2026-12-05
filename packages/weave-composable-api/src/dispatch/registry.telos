@@ -42,6 +42,24 @@ data Binding(
   method: DynamicMethod,
 )
 
+/// Immutable observation of registry and dispatch-cache state.
+data RegistryStats(
+  /// Registered handler bindings.
+  bindings: Int,
+
+  /// Cached exact command-type choices.
+  cachedChoices: Int,
+
+  /// Choice-cache lookups that hit.
+  choiceHits: Int,
+
+  /// Choice-cache lookups that missed.
+  choiceMisses: Int,
+
+  /// Cached choices evicted by the LRU bound.
+  choiceEvictions: Int,
+)
+
 /// Dispatches a command object to the most specific handler of its exact type.
 ///
 /// Handlers are found by reflection. `bind` reads one method's signature from
@@ -78,7 +96,20 @@ class Registry {
     _bindings.iter.toList
   }
 
-  /// The cache of command type to binding index.
+  /// Immutable registry/cache statistics.
+  stats -> RegistryStats {
+    RegistryStats(
+      bindings: _bindings.size,
+      cachedChoices: _choices.size,
+      choiceHits: _choices.hits,
+      choiceMisses: _choices.misses,
+      choiceEvictions: _choices.evictions,
+    )
+  }
+
+  /// Compatibility escape hatch for the mutable choice cache.
+  ///
+  /// New code should prefer `stats`.
   choices -> Lru<TypeDescriptor, Int> {
     _choices
   }
@@ -249,4 +280,4 @@ class Registry {
   }
 }
 
-export Handles, Binding, Registry
+export Handles, Binding, RegistryStats, Registry
