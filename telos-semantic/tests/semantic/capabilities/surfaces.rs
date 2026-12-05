@@ -670,3 +670,49 @@ class RestProbe {
     );
     f.assert_no_error_diagnostics();
 }
+
+#[test]
+fn declared_protocol_rest_preserves_open_pack_value_contracts() {
+    let f = fixture(
+        r#"
+protocol PackRoutes {
+    pos(*items: *Pack<*: Int>) -> Int
+    lab(**items: **Pack<**: Int>) -> Int
+    complete(***items: ***Pack<***: Int>) -> Int
+    finite(***items: ***Pack<Int, String>) -> Int
+    ...
+}
+class PackTarget {
+    pos(*items: *Pack<*: Int>) -> Int { 1 }
+    lab(**items: **Pack<**: Int>) -> Int { 2 }
+    complete(***items: ***Pack<***: Int>) -> Int { 3 }
+    finite(***items: ***Pack<Int, String>) -> Int { 4 }
+}
+class PackProbe {
+    Self.cast(_ x: PackTarget) -> PackRoutes { x }
+    Self.run(_ x: PackRoutes) -> Int {
+        x.pos(1, 2) + x.lab(option: 1) + x.complete(1, option: 2) + x.finite(1, "ok")
+    }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
+fn declared_protocol_rest_rejects_incompatible_pack_products() {
+    let f = fixture(
+        r#"
+protocol PackRoutes {
+    complete(***items: ***Pack<***: Int>) -> Int
+    finite(***items: ***Pack<Int, String>) -> Int
+    ...
+}
+class PackProbe {
+    Self.badElement(_ x: PackRoutes) -> Int { x.complete("bad") }
+    Self.badArity(_ x: PackRoutes) -> Int { x.finite(1) }
+}
+"#,
+    );
+    assert!(f.analysis.snapshot.has_errors());
+}

@@ -2662,6 +2662,31 @@ impl TypeStore {
             )
     }
 
+    /// Project a concrete proper Pack value contract, retaining open remainders.
+    /// Abstract operands must be authenticated separately by retained evidence.
+    pub fn project_proper_rest_pack(&mut self, ty: TypeId, mode: RestMode) -> Option<Result<TypeId, PackFormationError>> {
+        let TypeData::Pack(pack) = self.get(ty).clone() else {
+            return None;
+        };
+        let (pos, lab) = match mode {
+            RestMode::Positional => (true, false),
+            RestMode::Labeled => (false, true),
+            RestMode::Complete => return Some(Ok(ty)),
+            RestMode::None => return None,
+        };
+        Some(
+            self.open_pack(
+                pack.elements
+                    .iter()
+                    .filter(|element| if element.label.is_none() { pos } else { lab })
+                    .cloned()
+                    .collect(),
+                if pos { pack.positional_remainder } else { AnonymousTupleRemainder::None },
+                if lab { pack.labeled_remainder } else { AnonymousTupleRemainder::None },
+            ),
+        )
+    }
+
     /// Whether a rest lane contract holds a proper Pack-typed term rather than
     /// a projected lane (see [`Self::is_abstract_whole_pack_operand`]).
     pub fn is_whole_pack_lane(&self, lane: TypeId) -> bool {

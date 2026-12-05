@@ -6190,6 +6190,43 @@ pub fn resolve_type_form(
     }
 }
 
+/// Prove a mode-specific Pack upper bound from retained generic evidence.
+fn protocol_rest_pack_bound(store: &mut TypeStore, site: &TypeFormationSite, operand: TypeId, mode: RestMode) -> bool {
+    use crate::types::store::AnonymousTupleRemainder::{None as Closed, Unconstrained};
+    let (pos, lab) = match mode {
+        RestMode::Positional => (Unconstrained, Closed),
+        RestMode::Labeled => (Closed, Unconstrained),
+        RestMode::Complete => (Unconstrained, Unconstrained),
+        RestMode::None => return false,
+    };
+    let Ok(top) = store.open_pack(Box::new([]), pos, lab) else { return false };
+    let hierarchy = crate::types::relation::MapTypeHierarchy::default();
+    let mut queue = vec![operand];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(ty) = queue.pop() {
+        if !seen.insert(ty) {
+            continue;
+        }
+        if matches!(store.get(ty), TypeData::Pack(_) | TypeData::PackFromPacks { .. }) && crate::types::relation::is_subtype(store, &hierarchy, ty, top) {
+            return true;
+        }
+        if let Some(evidence) = site.generic_evidence.as_ref() {
+            for constraint in evidence.constraints() {
+                if let GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(lower),
+                    upper: TypeTerm::Canonical(upper),
+                } = constraint
+                {
+                    if *lower == ty || evidence.are_types_equivalent(store, *lower, ty).is_proven() {
+                        queue.push(*upper);
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 #[allow(clippy::too_many_arguments)]
 fn resolve_protocol_type_form(
     store: &mut TypeStore,
@@ -6287,20 +6324,41 @@ fn resolve_protocol_type_form(
                             TypeFormResolution::Ready(ty) => ty,
                             other => return Err(other),
                         };
-                        let empty_pos = match store.type_pack(Box::default()) {
-                            Ok(p) => p,
-                            Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
-                        };
-                        let empty_lab = match store.labeled_type_pack(Box::default()) {
-                            Ok(p) => p,
-                            Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
-                        };
-                        match param.rest_mode {
-                            RestMode::Positional => match store.project_positionals(operand) {
-                                Ok(pos) => match store.pack_from_packs(pos, empty_lab) {
-                                    Ok(pack) => pack,
-                                    Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
-                                },
+                        if let Some(proper) = store.project_proper_rest_pack(operand, mode) {
+                            match proper {
+                                Ok(pack) => pack,
+                                Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                            }
+                        } else if store.is_abstract_whole_pack_operand(operand) {
+                            if !protocol_rest_pack_bound(store, site, operand, mode) {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::AnnotationUnsupported,
+                                    "abstract protocol whole-pack rest lane requires a retained Pack bound for its capture mode",
+                                    lane.range,
+                                ));
+                                return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                            }
+                            operand
+                        } else {
+                            let projected = match mode {
+                                RestMode::Positional => store.project_positionals(operand).and_then(|pos| {
+                                    let lab = store.labeled_type_pack(Box::new([]))?;
+                                    store.pack_from_packs(pos, lab)
+                                }),
+                                RestMode::Labeled => store.project_labeled(operand).and_then(|lab| {
+                                    let pos = store.type_pack(Box::new([]))?;
+                                    store.pack_from_packs(pos, lab)
+                                }),
+                                RestMode::Complete => store.project_complete(operand).and_then(|complete| {
+                                    let pos = store.project_positionals(complete)?;
+                                    let lab = store.project_labeled(complete)?;
+                                    store.pack_from_packs(pos, lab)
+                                }),
+                                RestMode::None => unreachable!(),
+                            };
+                            match projected {
+                                Ok(pack) => pack,
                                 Err(error) => {
                                     diagnostics.push(SemanticDiagnostic::error_in(
                                         current_module.clone(),
@@ -6309,84 +6367,8 @@ fn resolve_protocol_type_form(
                                         lane.range,
                                     ));
                                     return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
-                                }
-                            },
-                            RestMode::Labeled => match store.project_labeled(operand) {
-                                Ok(lab) => match store.pack_from_packs(empty_pos, lab) {
-                                    Ok(pack) => pack,
-                                    Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
-                                },
-                                Err(error) => {
-                                    diagnostics.push(SemanticDiagnostic::error_in(
-                                        current_module.clone(),
-                                        DiagnosticCode::AnnotationUnsupported,
-                                        format!("invalid protocol rest lane: {error}"),
-                                        lane.range,
-                                    ));
-                                    return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
-                                }
-                            },
-                            RestMode::Complete => {
-                                if store.is_abstract_whole_pack_operand(operand) {
-                                    let mut queue = vec![operand];
-                                    let mut seen = std::collections::BTreeSet::new();
-                                    let mut bounded = false;
-                                    while let Some(ty) = queue.pop() {
-                                        if !seen.insert(ty) {
-                                            continue;
-                                        }
-                                        if matches!(store.get(ty), TypeData::Pack(_) | TypeData::PackFromPacks { .. }) {
-                                            bounded = true;
-                                            break;
-                                        }
-                                        if let Some(evidence) = site.generic_evidence.as_ref() {
-                                            for constraint in evidence.constraints() {
-                                                if let GenericConstraint::Subtype {
-                                                    lower: TypeTerm::Canonical(lower),
-                                                    upper: TypeTerm::Canonical(upper),
-                                                } = constraint
-                                                {
-                                                    if *lower == ty || evidence.are_types_equivalent(store, *lower, ty).is_proven() {
-                                                        queue.push(*upper);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if !bounded {
-                                        diagnostics.push(SemanticDiagnostic::error_in(
-                                            current_module.clone(),
-                                            DiagnosticCode::AnnotationUnsupported,
-                                            "abstract protocol whole-pack rest lane requires a retained Pack bound",
-                                            lane.range,
-                                        ));
-                                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
-                                    }
-                                    operand
-                                } else {
-                                    match store.project_complete(operand) {
-                                        Ok(complete) => match (store.project_positionals(complete), store.project_labeled(complete)) {
-                                            (Ok(pos), Ok(lab)) => match store.pack_from_packs(pos, lab) {
-                                                Ok(pack) => pack,
-                                                Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
-                                            },
-                                            (Err(error), _) | (_, Err(error)) => {
-                                                return Err(TypeFormResolution::InternalFailure(error.to_string()));
-                                            }
-                                        },
-                                        Err(error) => {
-                                            diagnostics.push(SemanticDiagnostic::error_in(
-                                                current_module.clone(),
-                                                DiagnosticCode::AnnotationUnsupported,
-                                                format!("invalid protocol rest lane: {error}"),
-                                                lane.range,
-                                            ));
-                                            return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
-                                        }
-                                    }
                                 }
                             }
-                            RestMode::None => unreachable!(),
                         }
                     }
                 }

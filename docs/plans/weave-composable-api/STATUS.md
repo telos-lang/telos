@@ -574,6 +574,31 @@ resolution before enabling source-owned rest stubs. Re-run the new source
 fixture once the host has sufficient free space. REP-07.5 is not closed,
 and REP-07.6–07.7 remain open.
 
+### REP-07.5 continuation: proper Pack lanes and route authentication
+
+The host storage blocker is resolved (68 GiB available at initialization;
+70 GiB after the focused integration build). The concrete proper Pack
+projection now retains the selected lane's fixed entries and remainder,
+or the entire Pack for complete capture. Both authored protocol and nominal
+signature formation use this operation; the closed type-level projection
+APIs are unchanged. Abstract protocol operands require retained evidence of
+the mode-specific Pack bound; symbolic products that cannot be proven
+remain unresolved. Structural sends now authenticate equality of the declared
+domain and its formal layout, reject empty arm sets and non-routable declared
+arms, and reject rest formals in exact row entries.
+
+Verification: initial `RUSTFLAGS='' cargo check -p telos-semantic` passed;
+`RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0'
+--config 'profile.test.incremental=false' test -p telos-semantic --test
+semantic protocol_rest -- --nocapture` passed all three tests, including the
+previously blocked authored protocol fixture and new positive/negative
+proper Pack fixtures. An initial new fixture used unsupported mixed fixed
+entries and anonymous remainder syntax; it was corrected to authored
+`Pack<*: Int>` syntax. No schema changes or shared cache deletion occurred.
+Exact specialization, cross-layout coverage, acquisition, projection parity,
+and source-owned execution remain open. The full runtime and package gates
+have not run.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

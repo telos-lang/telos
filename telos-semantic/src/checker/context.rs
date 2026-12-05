@@ -5912,28 +5912,34 @@ impl<'a> CheckingContext<'a> {
         let missing = ResolvedDispatchResult::Missing { visited_owners: Box::new([]) };
         use crate::types::row::EffectiveSurfaceRoute;
         use telos_common::selector::SurfaceRestDomain;
-        let (minimum, arms) = match row.effective_route(selector) {
-            EffectiveSurfaceRoute::Exact(entry) if !entry.optional => (selector, entry.arms.as_ref()),
+        let (minimum, arms, declared) = match row.effective_route(selector) {
+            EffectiveSurfaceRoute::Exact(entry) if !entry.optional => (selector, entry.arms.as_ref(), None),
             EffectiveSurfaceRoute::Declared(entry) if !entry.optional && entry.arms.len() == 1 => {
                 let SurfaceRestDomain::Declared(domain) = &entry.domain else {
                     return Some(missing);
                 };
-                (domain.fixed(), entry.arms.as_ref())
+                (domain.fixed(), entry.arms.as_ref(), Some(&entry.domain))
             }
             _ => return Some(missing),
         };
+        if arms.is_empty() {
+            return Some(missing);
+        }
         let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
         let mut candidates = Vec::with_capacity(arms.len());
         for arm in arms {
             let TypeData::Callable(callable) = self.store.get(arm.signature).clone() else {
                 return Some(ResolvedDispatchResult::Dynamic);
             };
-            if minimum != selector || callable.parameters.iter().any(|p| p.is_rest()) {
-                // A declaration shape is not sufficient: validate the actual
-                // arm layout before the ordinary argument binder checks values.
-                if crate::types::row::declared_rest_domain(minimum.clone(), &callable.parameters).is_none_or(|domain| !domain.contains(selector)) {
+            if let Some(domain) = declared {
+                if !arm.routable
+                    || crate::types::row::declared_rest_domain(minimum.clone(), &callable.parameters).as_ref() != Some(domain)
+                    || !domain.contains(selector)
+                {
                     return Some(missing);
                 }
+            } else if callable.parameters.iter().any(|p| p.is_rest()) {
+                return Some(missing);
             }
             let parameters = callable
                 .parameters

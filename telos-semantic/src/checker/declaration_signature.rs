@@ -602,11 +602,15 @@ fn parameter_fact(
                     let form = crate::types::annotation::resolve_type_form(ctx.store, ctx.declarations, resolver, site, &lane.operand, &mut diagnostics);
                     let lane_id = match form {
                         TypeFormResolution::Ready(operand_ty) => {
-                            let projected = match parameter.rest_mode {
-                                RestMode::Positional => ctx.store.project_positionals(operand_ty),
-                                RestMode::Labeled => ctx.store.project_labeled(operand_ty),
-                                RestMode::Complete => ctx.store.project_complete(operand_ty),
-                                RestMode::None => unreachable!(),
+                            let projected = if let Some(proper) = ctx.store.project_proper_rest_pack(operand_ty, parameter.rest_mode) {
+                                proper
+                            } else {
+                                match parameter.rest_mode {
+                                    RestMode::Positional => ctx.store.project_positionals(operand_ty),
+                                    RestMode::Labeled => ctx.store.project_labeled(operand_ty),
+                                    RestMode::Complete => ctx.store.project_complete(operand_ty),
+                                    RestMode::None => unreachable!(),
+                                }
                             };
                             match projected {
                                 Ok(p) => Some(p),
