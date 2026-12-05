@@ -342,17 +342,76 @@ rest-mode identity regression 1/1. `git diff --check` passed. The prior
 Family/K04 integration gates have not been rerun against these schema changes;
 refresh Universe before treating integration results as current.
 
-REP-07 is **not** closed. Scoped callable representations still carry legacy
-Boolean rest flags, and structural callable metadata does not yet distinguish
-an element constraint from a whole-pack lane constraint. Protocol rest
-members must project a source-owned selector domain rather than a minimum
-exact selector. Carry those products through scoped metadata/artifacts and
-runtime surface construction, then synthesize and admit rest proxy routes
-using the source contracts, never the target's wider signature. Preserve the
-existing rejection in `structural_proxy_stub_shape`,
-`structural_proxy_contracts`, and descriptor projection until this is proven.
-Add positive positional/labeled/complete and negative widened-target tests,
-including package loading without source. REP-08/09/10/14 remain open.
+## REP-07.3 checkpoint: scoped callable rest-mode transport
+
+Implemented in `750aab259`. Scoped semantic callable parameters carry
+`RestMode` rather than Boolean rest flags. Beta reduction, inference,
+substitution, conformance identity, and API signature rendering retain that
+mode. Type metadata schema 24, type-graph schema 9, and semantic-world schema
+53 transport exact scoped modes. Executable schema 34 and bytecode ABI 18
+are unchanged. Fixed scoped callable rows retain their old wire payload.
+The legacy Boolean-only rest form is rejected by semantic import and cannot
+ground a runtime scoped callable; it is not reinterpreted as positional.
+
+Verification:
+- `RUSTFLAGS='' cargo check -p telos-core`: passed.
+- `cargo test -p telos-semantic --lib exact_scoped_callable_modes_survive_type_graph_and_beta_reduction`: 1/1.
+- `cargo test -p telos-semantic --lib scoped_callable_rest_modes_have_distinct_metadata_fingerprints`: 1/1.
+- `cargo test -p telos-core --lib scoped_callable_runtime_instantiation_preserves_exact_rest_modes`: 1/1.
+- `cargo test -p telos-type-meta --test schema_compat`: 28/28.
+- `git diff --check`: passed.
+
+A broad direct semantic test-binary invocation (755 selected) aborted on
+`bootstrap_catalog_owned_bool_constructors_survive_source_settlement` with
+a stack overflow. Unlike Cargo, that invocation did not inherit the project's
+`RUST_MIN_STACK=33554432` setting from `.cargo/config.toml`. Retrying that
+exact test with the configured stack passed (1/1, 86.31 s). No completed
+full semantic-suite result is claimed. Logs: `/tmp/telos-rep07-scoped-*.log`.
+The Universe artifact has not been refreshed and Family/K04/interception/
+Weave integration acceptance remains pending on the new schemas.
+
+### Next: REP-07.4 source-owned rest value contracts
+
+REP-07 is **not** closed. Exact rest *mode* does not determine whether a
+parameter's type is an element constraint or a whole-pack lane. In
+`telos-semantic/src/signature.rs`, declaration-owned `ParameterContract` and
+`RestValueContract` already distinguish Fixed, Unconstrained, Element, Lane,
+and Invalid; `dispatch.rs` has the corresponding knowledge-level contract.
+Use these as the semantic source rather than guessing a lane from whether a
+`TypeId` happens to denote Pack.
+
+1. Extend canonical/scoped callable parameters with an explicit rest-value
+   contract kind (or a lossless equivalent). A pack-valued element and a
+   lane of the same Pack type must have different identities. Keep fixed
+   parameters separate, preserve unannotated/unconstrained authority, and
+   reject unavailable/invalid contracts rather than widening them. Preserve
+   the kind through inference, rigid/local types, substitution, beta
+   reduction, metadata and type-graph export/import, runtime overlays and
+   portable executable recipes with explicit version gates.
+2. Fix `checker/associated.rs::callable_type_from_signature` and
+   `checker/call.rs::{callable_type_signature_for_selector,callable_value_target}`
+   to transport the existing declaration rest contracts instead of using
+   only `parameter.ty` and `with_rest` (the latter defaults to an element).
+   Fix `types/annotation.rs::resolve_protocol_param` to preserve whether
+   source syntax was an element or a lane, and ensure callable subtyping
+   compares compatible domains, not unrelated type IDs.
+3. REP-07.5: construct symbolic required rest entries in protocol rows and
+   nominal behavioral projection rather than publishing only the minimum
+   exact selector. Derive a precise `SelectorDomain` from ordered fixed
+   slots and independent positional/labeled rest lanes; a single-gap
+   `SelectorPattern` alone is insufficient for split/complete lane authority.
+   Update row coverage and exact/rest precedence without widening optional
+   or open-tail routes.
+4. REP-07.6: synthesize source-owned stubs and select complete source-arm
+   argument contracts; validate the target supports the selected domain,
+   but never copy the wider target signature as the source's authority.
+   Preserve fail-closed behavior of `structural_proxy_stub_shape`,
+   `structural_proxy_contracts`, and descriptor projection until these
+   products exist end to end.
+5. REP-07.7: test empty/nonempty positional, labeled, split and complete
+   captures, Pack-valued elements versus whole-Pack lanes, exact/rest
+   precedence, optional/unopened-lane rejection, widened targets, and
+   source-free package loading. REP-08/09/10/14 remain open.
 
 ## Mandatory next gate
 
