@@ -632,7 +632,8 @@ impl VM {
                 .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
                 .collect::<Box<[_]>>();
             let arm_pack = self.selector_pack_type(request.selector, &lanes);
-            let (site_pack, site_result, contract, site_mode) = match request.source_site.as_ref() {
+            let transform = request.transform.as_deref();
+            let (site_pack, site_result, contract, site_mode, site_contract_is_exposed) = match request.source_site.as_ref() {
                 Some(crate::chunk::ExecutableSendSite::Checked { caller_contract, .. }) => {
                     // A Checked send site was not statically proven against S:
                     // it exposes `CallSite<S>` (never `Call<S>`).
@@ -651,7 +652,7 @@ impl VM {
                     let mut contract = (*caller_contract.message_construction).clone();
                     contract.exact_type = None;
                     contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
-                    (site_pack, site_result, Some(Arc::new(contract)), InterceptionSiteMode::Checked)
+                    (site_pack, site_result, Some(Arc::new(contract)), InterceptionSiteMode::Checked, transform.is_some())
                 }
                 // A statically bound send carries Proven evidence: the checker
                 // proved it against `S`'s entry. The Site is that route's
@@ -674,7 +675,10 @@ impl VM {
                     // publish additional overload arms that are not in S.
                     let site_pack = self.instantiate_in_environment(caller_contract.arguments, request.caller_environment)?;
                     let site_result = self.instantiate_in_environment(caller_contract.result, request.caller_environment)?;
-                    (site_pack, site_result, None, InterceptionSiteMode::Proven)
+                    // For transforming proxies this caller contract already
+                    // names the exposed TransformedSurface route. Preserve
+                    // that fact so FA/FR are not applied a second time below.
+                    (site_pack, site_result, None, InterceptionSiteMode::Proven, transform.is_some())
                 }
                 Some(crate::chunk::ExecutableSendSite::Proven {
                     caller_contract: None,
@@ -686,10 +690,9 @@ impl VM {
                     // above. Structural S still needs source-surface arm/domain
                     // synthesis when no certified A/R pair was exportable.
                     let (site_pack, site_result) = self.surface_route_site(request.selector, &resolved, &lanes)?;
-                    (site_pack, site_result, None, InterceptionSiteMode::Proven)
+                    (site_pack, site_result, None, InterceptionSiteMode::Proven, false)
                 }
             };
-            let transform = request.transform.as_deref();
             // A transforming proxy's checked caller contract is the exposed
             // caller's: it never constrains the source arm.
             if site_mode == InterceptionSiteMode::Proven
@@ -735,17 +738,35 @@ impl VM {
                         // A proven exposed site is the exposed route's
                         // declared contract: `FR` of the source route's.
                         InterceptionSiteMode::Proven => {
-                            let mapped = self.mapped_route_result(transform, request.selector, &resolved.generics, site_pack, site_result, site_kind)?;
+                            let exposed_site_result = if site_contract_is_exposed {
+                                // The compiler-recorded Proven contract is
+                                // already on TransformedSurface<S, FA, FR>.
+                                // Mapping it again would compute FR<FR<R>>.
+                                site_result
+                            } else {
+                                self.mapped_route_result(transform, request.selector, &resolved.generics, site_pack, site_result, site_kind)?
+                            };
                             // Admitted mapped route monotonicity: the selected
                             // exposed arm refines the exposed Site.
-                            if !crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, exposed_result, mapped)
-                                .unwrap_or_else(|| {
-                                    crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, exposed_result, mapped)
-                                })
-                            {
+                            if !crate::typing::relation::subtype(
+                                &self.runtime_typing_context,
+                                &self.typing_registry,
+                                &self.heap,
+                                exposed_result,
+                                exposed_site_result,
+                            )
+                            .unwrap_or_else(|| {
+                                crate::typing::inspect::subtype(
+                                    &self.runtime_typing_context,
+                                    &self.typing_registry,
+                                    &self.heap,
+                                    exposed_result,
+                                    exposed_site_result,
+                                )
+                            }) {
                                 return Err(RuntimeError::Internal("selected exposed arm does not refine its exposed route result".into()).into());
                             }
-                            mapped
+                            exposed_site_result
                         }
                         InterceptionSiteMode::Checked => site_result,
                     };
