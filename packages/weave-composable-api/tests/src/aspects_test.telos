@@ -255,12 +255,24 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
 }
 
 
+suite.case("policy factories express scope and selector matching directly") || {
+  let double = Selector.parse("double(_)").unwrap
+  let add = Selector.parse("add(_,_)").unwrap
+  let retry = RetryPolicy.attempts(3, matching: SelectorPattern.from(#double(_)))
+  Test.expect(retry.covers(double), "matching retry covers its selector")
+  Test.expect(not retry.covers(add), "matching retry passes unrelated selectors through")
+
+  let whole = CircuitPolicy.whole(threshold: 2, cooldown: Duration.seconds(1))
+  let perSelector = CircuitPolicy.perSelector(threshold: 2, cooldown: Duration.seconds(1))
+  Test.expect(whole.scope == BreakerScope::Whole, "whole factory encodes shared circuit scope")
+  Test.expect(perSelector.scope == BreakerScope::PerSelector, "perSelector factory encodes exact-selector scope")
+}
+
 suite.case("reusable policies create fresh runtime attachment state") || {
   let clock = ManualClock(0)
   let selector = Selector.parse("double(_)").unwrap
 
-  let circuitPolicy = CircuitPolicy(
-    scope: BreakerScope::Whole,
+  let circuitPolicy = CircuitPolicy.whole(
     threshold: 1,
     cooldown: Duration.seconds(5),
   )
@@ -299,8 +311,7 @@ suite.case("policy observations never allocate selector state") || {
   let clock = ManualClock(0)
   let selector = Selector.parse("double(_)").unwrap
 
-  let breaker = CircuitPolicy(
-    scope: BreakerScope::PerSelector,
+  let breaker = CircuitPolicy.perSelector(
     threshold: 2,
     cooldown: Duration.seconds(1),
   ).attach(clock: clock)

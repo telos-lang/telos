@@ -4,7 +4,7 @@
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration
 from weave_composable_api import (
-  BreakerScope, CircuitPolicy, Handles, Histogram, Inspector, MemoPolicy, Mirror,
+  CircuitPolicy, Handles, Histogram, Inspector, MemoPolicy, Mirror,
   Registry, RetryPolicy, SurfaceCompat, Timing, Tracer, Tracing, Viewer, Weave, catching,
 )
 from universe.selector import SelectorPattern
@@ -46,8 +46,7 @@ let clock = SystemClock.instance
 // Reusable policy values contain configuration only. Each attachment below
 // creates fresh mutable runtime state for this service.
 let retryPolicy = RetryPolicy.attempts(3)
-let circuitPolicy = CircuitPolicy(
-  scope: BreakerScope::PerSelector,
+let circuitPolicy = CircuitPolicy.perSelector(
   threshold: 3,
   cooldown: Duration.seconds(1),
 )

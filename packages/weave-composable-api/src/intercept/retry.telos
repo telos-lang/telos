@@ -121,6 +121,16 @@ impl RetryPolicy {
     )
   }
 
+  /// Immediate retries restricted to selectors matching `pattern`.
+  Self.attempts(_ attempts: Int, matching pattern: SelectorPattern) -> RetryPolicy {
+    RetryPolicy(
+      maxAttempts: attempts,
+      backoff: Backoff.none,
+      retryable: |error| { not (error is WeaveError) },
+      pattern: Option<SelectorPattern>::Some(pattern)
+    )
+  }
+
   /// Whether the policy covers `selector`.
   covers(_ selector: Selector) -> Bool {
     match pattern {

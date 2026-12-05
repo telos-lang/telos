@@ -198,6 +198,24 @@ class CircuitPolicy {
   threshold -> Int { _threshold }
 
   cooldown -> Duration { _cooldown }
+
+  /// One circuit shared by every selector.
+  Self.whole(threshold: Int, cooldown: Duration) -> CircuitPolicy {
+    CircuitPolicy(
+      scope: BreakerScope::Whole,
+      threshold: threshold,
+      cooldown: cooldown,
+    )
+  }
+
+  /// Independent circuit state for each exact selector.
+  Self.perSelector(threshold: Int, cooldown: Duration) -> CircuitPolicy {
+    CircuitPolicy(
+      scope: BreakerScope::PerSelector,
+      threshold: threshold,
+      cooldown: cooldown,
+    )
+  }
 }
 
 /// Rejects calls while a circuit is open. Rejections raise `CircuitOpenError`
