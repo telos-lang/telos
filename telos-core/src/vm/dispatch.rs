@@ -2208,7 +2208,7 @@ impl VM {
         let (conformance_environment, binding, type_environment) = self.materialize_trait_environment_in_world(receiver, &spec, &dispatch_world)?;
         let selector = self.interner.intern(&spec.requirement.selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
-        self.call_world_binding_with_selector_as_and_environments(
+        self.call_world_binding_with_selector_as_and_environments_at_site(
             &receiver,
             &binding,
             arity as usize,
@@ -2218,6 +2218,8 @@ impl VM {
             self.current_caller_authority(),
             type_environment,
             conformance_environment,
+            None,
+            Some(&spec),
         )
     }
 

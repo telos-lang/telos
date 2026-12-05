@@ -935,17 +935,21 @@ class Sub is Base {
 }
 class Capture {
   Self.make(_ value: Base) -> Dynamic { &value.formatted() }
+  Self.direct(_ value: Base) -> String { value.formatted() }
 }
 let baseFamily = Capture.make(Base())
 let subFamily = Capture.make(Sub())
 let baseResult = baseFamily()
 let subResult = subFamily()
+let directSubResult = Capture.direct(Sub())
 "#,
     );
     let base_result = module_binding(&mut vm, module, "baseResult");
     let sub_result = module_binding(&mut vm, module, "subResult");
     assert_eq!(base_result.to_string(&vm), "[base]");
     assert_eq!(sub_result.to_string(&vm), "[sub]");
+    let direct_sub_result = module_binding(&mut vm, module, "directSubResult");
+    assert_eq!(direct_sub_result.to_string(&vm), "[sub]");
 }
 
 #[test]

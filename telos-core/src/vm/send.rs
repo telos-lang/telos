@@ -686,6 +686,7 @@ impl VM {
             type_environment,
             conformance_environment,
             None,
+            None,
         )
     }
 
@@ -702,12 +703,13 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
+        selected_trait: Option<&crate::chunk::ExecutableTraitInvocationSpec>,
     ) -> VmDriveResult<()> {
         let method = match self.resolve_world_binding_method(binding, arity, caller_authority)? {
             WorldBindingResolution::Selected(method) => method,
             WorldBindingResolution::Consumed => return Ok(()),
         };
-        self.call_selected_method_at_site(
+        self.call_method_with_selector_as_and_environments_and_boundary(
             callee,
             method,
             arity,
@@ -718,7 +720,10 @@ impl VM {
             type_environment,
             conformance_environment,
             send_site,
+            None,
             Some(SelectedSend { binding, world: None }),
+            None,
+            selected_trait,
         )
     }
 
@@ -948,6 +953,7 @@ impl VM {
             None,
             selected_send,
             None,
+            None,
         )
     }
 
@@ -1141,6 +1147,7 @@ impl VM {
         checked_return_override: Option<crate::frame::CheckedReturnBoundary>,
         selected_send: Option<SelectedSend<'_>>,
         forwarding_caller: Option<(Option<ClassId>, RuntimeAccessOrigin)>,
+        selected_trait: Option<&crate::chunk::ExecutableTraitInvocationSpec>,
     ) -> VmDriveResult<()> {
         // Capability entry permission and ambient forwarding permission are
         // distinct: a native gateway must never borrow a Family's viewer.
@@ -1200,7 +1207,17 @@ impl VM {
         let receiver_idx = self.stack.len() - arity - 1;
         let receiver = self.stack[receiver_idx];
         let (mut type_environment, mut conformance_environment) = (type_environment, conformance_environment);
-        if type_environment == crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY
+        let selected_default = if let Some(spec) = selected_trait {
+            crate::typing::runtime_conformance::prepare_selected_monomorphic_trait_default_environment(
+                self, method, receiver, spec, type_environment, conformance_environment,
+            ).map_err(crate::error::VmDriveError::classify)?
+        } else {
+            None
+        };
+        if let Some((types, conformances)) = selected_default {
+            type_environment = types;
+            conformance_environment = conformances;
+        } else if type_environment == crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY
             && conformance_environment == crate::typing::RuntimeConformanceEnvironmentId::EMPTY
         {
             let leaf = self.resolve_inherited_alias_leaf(method, "dynamic dispatch alias has no delegate")?;
@@ -1452,6 +1469,7 @@ impl VM {
                     checked_return,
                     selected_send,
                     forwarding_caller,
+                    selected_trait,
                 )
             }
             MethodKind::ModuleProjection(projection) => match projection {
@@ -1538,6 +1556,7 @@ impl VM {
                         checked_return,
                         None,
                         forwarding_caller,
+                        None,
                     )
                 }
             },
@@ -1730,6 +1749,7 @@ impl VM {
                 crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
                 crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                 send_site,
+                None,
             )?;
         } else {
             let (name, _, kind) = decode_selector(self.resolve_symbol(selector));
@@ -3422,6 +3442,10 @@ impl VM {
                 world: Some(capture),
             }),
             Some(caller),
+            match trait_dispatch {
+                Some(crate::heap::TraitFamilyDispatch::Selected(entry)) => Some(entry.invocation.as_ref()),
+                _ => None,
+            },
         )?;
         if self.frames.len() > before {
             if let Some(carrier_evidence) = existential_erase_evidence
@@ -3711,6 +3735,7 @@ impl VM {
                         binding: &binding,
                         world: Some(capture),
                     }),
+                    None,
                     None,
                 )
             }

@@ -670,6 +670,125 @@ pub(crate) fn specialize_callable_ref_environment(
     Ok(SpecializedCallableEnvironment { type_environment, type_env })
 }
 
+/// Preserve the checked receiver-conformance selection for a monomorphic
+/// default activation. Nominal inheritance does not establish a new trait
+/// conformance: the checked selection can authorize a default on a Base
+/// receiver whose dynamic class is Sub, without asserting Sub |= Trait.
+/// Re-index only the implicit lexical Self witnesses; other obligations
+/// continue through the ordinary specialization and completion path.
+pub(crate) fn prepare_selected_monomorphic_trait_default_environment(
+    vm: &mut VM,
+    method: ObjRef,
+    receiver: Value,
+    spec: &crate::chunk::ExecutableTraitInvocationSpec,
+    type_environment: RuntimeTypeEnvironmentId,
+    conformance_environment: RuntimeConformanceEnvironmentId,
+) -> PhResult<Option<(RuntimeTypeEnvironmentId, RuntimeConformanceEnvironmentId)>> {
+    use crate::chunk::ExecutableTraitSelectionTarget;
+    if !spec.selection_is_trait_default {
+        return Ok(None);
+    }
+    let ExecutableTraitSelectionTarget::Callable(selected) = &spec.selection else {
+        return Err(RuntimeError::Internal("selected trait default is not a callable".into()).into());
+    };
+    let leaf = vm.resolve_inherited_alias_leaf(method, "selected trait default alias has no delegate")?;
+    vm.ensure_method_semantics(leaf)?;
+    let Some(call_ref) = vm.typing_registry.method_semantics.get(leaf) else {
+        return Ok(None);
+    };
+    let actual = vm.typing_registry.get_pool(call_ref.pool)
+        .and_then(|pool| pool.bundle.callables.get(call_ref.record.0 as usize))
+        .and_then(|record| RuntimeTypes::callable_identity(&vm.typing_registry, &record.callable));
+    if actual.as_ref() != Some(selected) || selected.side != DispatchSide::Instance {
+        return Ok(None);
+    }
+    let Some(owner) = selected.owner.try_declaration() else {
+        return Ok(None);
+    };
+    let Some(snapshot) = callable_semantic_snapshot(&vm.typing_registry, call_ref.pool, Some(selected)).cloned() else {
+        return Ok(None);
+    };
+    let Some(surface) = snapshot.trait_surfaces.get(owner) else {
+        return Ok(None);
+    };
+    let Some(signature) = snapshot.callable_signatures.get(selected) else {
+        return Ok(None);
+    };
+    let nontrivial = |signature: &telos_semantic::types::parameter::GenericSignature| {
+        !signature.parameters.is_empty() || !signature.constraints.is_empty()
+    };
+    if surface.generic_signature.as_ref().is_some_and(nontrivial)
+        || signature.generics.as_ref().is_some_and(nontrivial)
+        || !surface.associated_types.is_empty()
+        || !surface.transitive_supertraits.is_empty()
+    {
+        return Ok(None);
+    }
+    let lexical = GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
+        .map_err(|error| RuntimeError::Internal(format!("selected default receiver layout: {error:?}")))?;
+    let body = crate::modules::semantic_lowering::trait_default_body_evidence_layout(selected, &snapshot)
+        .map_err(|error| RuntimeError::Internal(format!("selected default body layout: {error:?}")))?;
+    if body.constraints() != lexical.constraints() || body.layout() != lexical.layout() {
+        return Ok(None);
+    }
+    let receiver_ty = value_receiver_runtime_type(vm, receiver);
+    if !receiver_is_proven_monomorphic_exact(vm, call_ref.pool, receiver_ty) {
+        return Ok(None);
+    }
+    let projected = vm.runtime_conformance_environments.get(conformance_environment)
+        .ok_or_else(|| RuntimeError::Internal("selected default conformance environment is unavailable".into()))?;
+    let mut slots = projected.slots.to_vec();
+    let prefix = body.layout().len();
+    let mut selected_witnesses = BTreeMap::new();
+    for (requirement, _) in surface.iter() {
+        let raw = surface.requirement_slot(requirement)
+            .ok_or_else(|| RuntimeError::Internal("selected default requirement lacks a canonical slot".into()))?;
+        let expected = prefix.checked_add(raw as usize)
+            .and_then(|index| u16::try_from(index).ok())
+            .ok_or_else(|| RuntimeError::Internal("selected default requirement slot overflow".into()))?;
+        let Some((_, actual)) = spec.requirement_slots.iter().find(|(candidate, _)| candidate == requirement) else {
+            return Err(RuntimeError::Internal("selected default is missing a required witness coordinate".into()).into());
+        };
+        // Other projection forms may use a different prefix (e.g. a
+        // specialized checked call). Do not reinterpret that layout.
+        if *actual != expected {
+            return Ok(None);
+        }
+        let target = spec.requirement_target(requirement)
+            .ok_or_else(|| RuntimeError::Internal("selected default requirement has no certified target".into()))?;
+        let witness = projected.slot(expected)
+            .ok_or_else(|| RuntimeError::Internal("selected default requirement witness is absent".into()))?;
+        if !witness.selection.as_ref().is_some_and(|selection| {
+            &selection.target == target && selection.selector == requirement.selector
+        }) {
+            return Err(RuntimeError::Internal("selected default requirement witness disagrees with certified target".into()).into());
+        }
+        selected_witnesses.insert(requirement.clone(), witness);
+    }
+    for (key, index) in body.layout().slots.iter() {
+        let witness = selected_witnesses.get(&key.requirement)
+            .ok_or_else(|| RuntimeError::Internal("selected default lexical witness is absent".into()))?;
+        let index = usize::from(*index);
+        if slots.len() <= index {
+            slots.resize(index + 1, None);
+        }
+        if slots[index].as_ref().is_some_and(|existing| existing.selection != witness.selection) {
+            return Err(RuntimeError::Internal("selected default lexical witness conflicts with projected evidence".into()).into());
+        }
+        slots[index] = Some(witness.clone());
+    }
+    let projected_types = vm.runtime_type_environments.get(type_environment).cloned()
+        .ok_or_else(|| RuntimeError::Internal("selected default type environment is unavailable".into()))?;
+    if projected_types.self_type.is_some_and(|ty| {
+        !crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, receiver_ty)
+    }) {
+        return Err(RuntimeError::Internal("selected default projected Self conflicts with receiver".into()).into());
+    }
+    let types = vm.runtime_type_environments.intern(projected_types.with_self_type(Some(receiver_ty)));
+    let conformances = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots));
+    Ok(Some((types, conformances)))
+}
+
 fn specialize_trait_owner_bindings(
     snapshot: &SemanticSnapshot,
     store: &mut TypeStore,
