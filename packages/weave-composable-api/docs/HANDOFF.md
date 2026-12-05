@@ -47,6 +47,7 @@ evidence and rerun probes before assigning ownership.
 - Direct result-transform calls expose only explicit source `S`; `T` is inferred from the target argument (`catching<S>(target)`, etc.).
 - `measuring<S>(target)` defaults to `SystemClock.instance`; `measuring<S>(target, clock:)` remains the deterministic overload.
 - Direct result transforms compose outside-in without the builder; `ResultSurface<S, F>` is the public spelling for the inner transformed source, while the generated target type remains inferred.
+- Direct result-transform façades are law-tested against the low-level compatibility transform path: both expose the same generated proxy type, so the semantic façade adds no extra proxy layer.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
 - `MethodIndex` collection queries return detached lists and use standard iterator/filter operations; pack traversal uses refutable `while let` rather than flag-driven loops.
 - Recorder mutation hooks (`Tracer.enter/leave/append`, `CallLog.append`, `Tape.append`) are internal; public APIs expose observation/control semantics rather than backing-state mutation.

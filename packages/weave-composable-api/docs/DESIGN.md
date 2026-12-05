@@ -152,7 +152,7 @@ been run against this package copy.
 | INT-MESSAGE-CALLER / MSG-CALLER-TYPED | `Tracing`, `Recording` | `interception_test`, `tape_test` |
 | INT-MESSAGE-LAZY / INT-ARGUMENT-VIEW | `LeanTiming` vs `Tracing` | `intercept_overhead` (rows differ by one `message`) |
 | INT-PROCEED-REPEATABLE, INT-TARGET-RESELECTS | `Retry`, `Postponing`, `Twice` | `aspects_test`, `transformers_test`, `interception_test` |
-| XFORM-UNIFORM, XFORM-NO-REKEY | `Catching`, `Timed`, `Postponing`, `Quieting`; direct `catching<S>`, `measuring<S>`, `deferring<S>`, `quieting<S>` with target `T` inferred; direct outside-in composition | `transformers_test`, `direct_transforms` probe |
+| XFORM-UNIFORM, XFORM-NO-REKEY | `Catching`, `Timed`, `Postponing`, `Quieting`; direct `catching<S>`, `measuring<S>`, `deferring<S>`, `quieting<S>` with target `T` inferred; direct outside-in composition; façade/low-level generated-type identity | `transformers_test`, `direct_transforms` probe |
 | INT-STUB-PER-ROUTE | `Weaver` | `capability_test` (rest stays symbolic) |
 | INT-RESULT-IS-SURFACE | fixtures `Ledger`/`Teller` | `capability_test`, `compat_test` |
 | PROXY-EXACT-GENERATED, PROXY-CLASS-AGREES, REFL-NO-UNWRAP | `Mirror` | `capability_test`, `stress_test` (shared generated type) |

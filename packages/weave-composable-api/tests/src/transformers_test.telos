@@ -5,6 +5,7 @@ from weave_composable_api import (
   Attempted,
   Deferred,
   Measured,
+  Mirror,
   ResultSurface,
   Weave,
   catching,
@@ -81,6 +82,26 @@ suite.case("direct deferring delays delivery and reuses captured arguments") || 
   Test.expectEqual(thunk.call(), 5, "first delivery uses captured arguments")
   Test.expectEqual(thunk.call(), 5, "second delivery reuses captured arguments")
   Test.expectEqual(counter.runs, 2, "each thunk call delivers again")
+}
+
+suite.case("direct result transform facade adds no extra proxy surface") || {
+  let direct = catching<Accounts::Surface>(Accounts())
+  let compatibility = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
+
+  Test.expect(Mirror.of(direct).isGenerated, "direct facade returns a generated proxy surface")
+  Test.expect(
+    Mirror.of(direct).descriptor == Mirror.of(compatibility).descriptor,
+    "direct facade and low-level transform share the same generated type",
+  )
+
+  match direct.deposit("a", amount: 5) {
+    Result::Ok(value) => Test.expectEqual(value, 5, "direct facade result")
+    Result::Error(_) => Test.expect(false, "direct deposit should succeed")
+  }
+  match compatibility.deposit("a", amount: 5) {
+    Result::Ok(value) => Test.expectEqual(value, 5, "compatibility path result")
+    Result::Error(_) => Test.expect(false, "compatibility deposit should succeed")
+  }
 }
 
 suite.case("catching turns raised errors into results on a new surface") || {

@@ -50,6 +50,11 @@ keeps the public API semantic—callers choose the operation they want—while t
 implementation centralizes the `S`, `T <: S`, `TransformSend`, and
 `TransformedSurface` constraints.
 
+The façade is intentionally zero-overhead at the proxy-structure level:
+`catching<S>(target)` produces the same generated proxy type as the low-level
+`Weave.of(target).transforming<Attempted>(Catching()).build` path; it does not
+wrap that proxy in an additional façade object.
+
 They are ordinary composable operations. Nesting is outside-in. For example,
 `measuring<S>` followed by `catching<ResultSurface<S, Measured>>` produces
 `Result<(value: R, elapsed: Duration), Error>`. `ResultSurface` hides the
