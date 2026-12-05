@@ -2906,6 +2906,12 @@ impl VM {
             )));
         }
         let Some(call_ref) = self.typing_registry.method_semantics.get(method) else {
+            // A generated structural stub has no declaration-owned generic
+            // binder yet. The builtin compatibility exception must not turn
+            // a selector match into authorization of an arbitrary recipe.
+            if matches!(self.heap.method(method).kind, crate::method::MethodKind::ProxyStub) {
+                return Err(RuntimeError::NotAllowed("specialized proxy route has no certified source callable binder".into()));
+            }
             if matches!(
                 recipe.callable.owner.enclosing_declaration().map(|declaration| &declaration.module.project),
                 Some(telos_type_meta::identity::StableProjectRef::Builtin { .. })

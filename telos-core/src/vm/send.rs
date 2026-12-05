@@ -1015,6 +1015,7 @@ impl VM {
         receiver_idx: usize,
         arity: usize,
         type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        origin: RuntimeAccessOrigin,
     ) -> PhResult<()> {
         let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
         let leaf = self.resolve_inherited_alias_leaf(method, "checked entry inherited alias has no delegate")?;
@@ -1027,7 +1028,7 @@ impl VM {
         let Some(contract) = crate::typing::arm_contract::argument_contract(self, leaf, &environment, &exact_selector, arity, false)? else {
             return Ok(());
         };
-        let viewer = self.current_viewer_module().map(|module_obj| self.heap.module(module_obj).id.clone());
+        let viewer = self.membership_viewer_for_origin(origin)?;
         let projected_slots = crate::typing::arm_contract::project_argument_slots(self, &contract, &exact_selector);
         let is_assigned_kind = matches!(
             exact_selector.kind,
@@ -1302,7 +1303,7 @@ impl VM {
             }
         }
         if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. })) {
-            self.check_checked_entry_arguments(method, selector, receiver_idx, arity, type_environment)?;
+            self.check_checked_entry_arguments(method, selector, receiver_idx, arity, type_environment, caller_authority.1)?;
         }
         if self.heap.method(method).attribute_chain.is_some() {
             return self.enter_method_attribute_chain(

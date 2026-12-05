@@ -151,6 +151,7 @@ pub struct ProxyTransformSpec {
 /// another creator's privileges or witness.
 #[derive(Debug, Clone)]
 pub struct ProxyInstanceRuntimeState {
+    pub(crate) source_surface: RuntimeTypeRef,
     pub(crate) access_class: Option<ClassId>,
     pub(crate) access_origin: RuntimeAccessOrigin,
     pub(crate) handler: Option<Arc<GeneratedProxyHandler>>,
@@ -187,30 +188,13 @@ impl ProxyTypeKey {
 pub(crate) type ProxyTransformInputs<'a> = (&'a ExecutableProxyCreationSpec, RuntimeTypeEnvironmentId, ProxyMappedResultLaw);
 
 impl VM {
-    /// Source surface of a generated proxy instance, if `value` is one.
+    /// Source identity is retained by the authenticated instance, not inferred
+    /// from an arbitrary class method or a reverse search of the class cache.
     pub(crate) fn generated_proxy_source_surface(&self, value: Value) -> Option<RuntimeTypeRef> {
-        let obj = value.as_obj()?;
-        if !matches!(self.heap.try_get(obj), Some(Object::Instance(_))) {
-            return None;
+        match self.heap.try_get(value.as_obj()?)? {
+            Object::Instance(instance) => Some(instance.proxy_state.as_ref()?.source_surface),
+            _ => None,
         }
-        let class = value.class(self);
-        if let Some(surface) = self
-            .heap
-            .class(class)
-            .methods
-            .values()
-            .find_map(|&method| self.heap.method(method).proxy_stub.as_ref().map(|spec| spec.source_surface))
-        {
-            return Some(surface);
-        }
-        self.proxy_types.iter().find_map(|(key, &cls)| (cls == class).then_some(key.surface))
-    }
-
-    /// Only ordinary interception preserves its source surface unchanged.
-    /// Transforming and attenuating proxies establish membership from exposed routes.
-    pub(crate) fn generated_proxy_preserves_source_surface(&self, value: Value) -> bool {
-        let class = value.class(self);
-        self.proxy_types.iter().any(|(key, &candidate)| candidate == class && key.mode == ProxySynthesisMode::Intercepting)
     }
 
     /// Lexical authority of the compiler-certified send that created the
@@ -945,6 +929,7 @@ impl VM {
                 None
             };
             let state = Arc::new(ProxyInstanceRuntimeState {
+                source_surface: surface,
                 access_class,
                 access_origin,
                 handler: handler.clone(),
@@ -1010,6 +995,9 @@ impl VM {
         let receiver = self.stack[receiver_idx];
         let (slots, state) = match receiver.as_obj().and_then(|id| self.heap.try_get(id)) {
             Some(Object::Instance(instance)) => {
+                if self.heap.method(method).holder != Some(instance.class) {
+                    return Err(RuntimeError::NotAllowed("proxy stub receiver does not belong to its generated class".into()).into());
+                }
                 let state = instance
                     .proxy_state
                     .clone()
@@ -1018,6 +1006,11 @@ impl VM {
             }
             _ => return Err(RuntimeError::Internal("proxy stub activated on a receiver that is not a generated proxy".into()).into()),
         };
+        if !crate::typing::identity::equivalent(
+            &self.runtime_typing_context, &self.typing_registry, state.source_surface, spec.source_surface,
+        ) {
+            return Err(RuntimeError::NotAllowed("proxy stub source contract disagrees with its instance".into()).into());
+        }
         let slot = |index: u16| {
             slots
                 .get(usize::from(index))
@@ -1138,5 +1131,85 @@ impl VM {
             }
         }
         Ok(())
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::compile::{EntrySelection, ProgramCompiler};
+    use crate::typing::membership::{ReflectedMembership, reflected_value_membership_with_viewer};
+    use crate::typing::overlay::RuntimeOverlayTypeNode;
+
+    #[test]
+    fn generated_proxy_membership_observes_installed_routes_not_source_identity() {
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(r#"
+class Target {
+  init Self() {}
+  visible() -> Int = 7
+  module secret() -> Int = 42
+}
+let target = Target()
+"#))).expect("compile source surface fixture");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("run source surface fixture");
+        let module = vm.module_registry.get(&program.entry).unwrap().object;
+        let viewer = vm.heap.module(module).id.clone();
+        let target_symbol = vm.get_or_intern("target");
+        let target = vm.heap.module(module).get(target_symbol).unwrap();
+        let target_class = target.class(&vm);
+        let source = crate::typing::reify::runtime_type_of_value(&mut vm, target);
+        let surface = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::SurfaceOf(source));
+        // Synthesize exactly the route shape an external creator can acquire.
+        // No handler is required for this membership-only VM fixture.
+        let shape = vm.proxy_stub_shape(target_class, None, RuntimeAccessOrigin::none());
+        let visible = vm.get_or_intern("visible()");
+        let secret = vm.get_or_intern("secret()");
+        assert!(shape.iter().any(|(selector, _)| *selector == visible));
+        assert!(!shape.iter().any(|(selector, _)| *selector == secret));
+        let key = ProxyTypeKey {
+            surface: source, mode: ProxySynthesisMode::Intercepting, transform: None,
+            shape: shape.iter().map(|&(selector, method)| (selector, Some(method))).collect(),
+        };
+        let class = vm.proxy_type(key, target_class).expect("synthesize generated type");
+        let mut instance = InstanceObject::new(class, vm.heap.class(class).field_count);
+        instance.proxy_state = Some(Arc::new(ProxyInstanceRuntimeState {
+            source_surface: source, access_class: None, access_origin: RuntimeAccessOrigin::none(), handler: None, transform: None,
+        }));
+        instance.slots[usize::from(TARGET_SLOT)] = target;
+        let proxy = Value::obj(vm.heap.alloc(Object::Instance(instance)));
+        assert_eq!(vm.generated_proxy_source_surface(proxy), Some(source));
+        assert_eq!(reflected_value_membership_with_viewer(&mut vm, proxy, surface, None), ReflectedMembership::Member);
+        assert_eq!(reflected_value_membership_with_viewer(&mut vm, target, surface, Some(&viewer)), ReflectedMembership::Member);
+        assert_eq!(reflected_value_membership_with_viewer(&mut vm, proxy, surface, Some(&viewer)), ReflectedMembership::NotMember,
+            "an external creator's proxy cannot acquire omitted module-only members through source-type identity");
+        let forged = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(class, vm.heap.class(class).field_count))));
+        assert!(vm.generated_proxy_source_surface(forged).is_none(), "class identity alone is not instance creation evidence");
+    }
+
+    #[test]
+    fn structural_stub_rejects_unowned_builtin_specialization_recipe() {
+        use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableModuleRef, StableProjectRef};
+        let mut vm = VM::new_kernel();
+        let selector = vm.get_or_intern("value()");
+        let mut stub = MethodObject::new(crate::method::Signature::new(selector, crate::method::SignatureKind::Method(0), 0), MethodKind::ProxyStub, None);
+        let source = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.object_class);
+        stub.proxy_stub = Some(Arc::new(ProxyStubRuntimeSpec {
+            source_surface: source, exposed_arms: Some(Box::new([])), delivery: ProxyStubDelivery::Forward, target_slot: TARGET_SLOT,
+        }));
+        let method = vm.heap.alloc(Object::Method(Box::new(stub)));
+        let recipe = crate::typing::RuntimeCallEnvironmentRecipe {
+            callable: StableCallableRef {
+                owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+                    module: StableModuleRef { project: StableProjectRef::Builtin { namespace: "universe".into(), version: "1".into() }, path: Box::new(["unrelated".into()]) },
+                    path: Box::new(["Owner".into()]),
+                }),
+                side: StableDispatchSide::Instance, selector: "value()".into(),
+            },
+            bindings: Box::new([]), conformance_slots: Box::new([]),
+        };
+        let error = vm.validate_specialized_call(&recipe, method).expect_err("selector identity is not binder authority");
+        assert!(format!("{error:?}").contains("no certified source callable binder"));
     }
 }

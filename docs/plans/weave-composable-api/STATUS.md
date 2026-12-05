@@ -177,6 +177,45 @@ still require separate work. The new result-refinement helper shares the
 existing runtime subtype/nominal fallback policy; structural result proofs
 under lexical visibility remain a separate coverage concern.
 
+### REP-04/06 exposed membership and reflective entry checkpoint
+
+Proxy source identity is now instance-owned; generated class identity alone
+is not evidence of proxy construction. SurfaceOf membership no longer
+accepts an ordinary proxy merely because its source nominal type matches:
+the actual installed behavioral contracts are checked under the requested
+viewer. Stub activation authenticates the generated receiver class and its
+retained source identity. DynamicMethod argument admission and activation
+use the same explicit origin; checked entry argument admission also uses
+the explicit caller origin. Metadata-free structural stubs reject
+specialized call recipes, including the ordinary builtin fallback, until
+source-owned generic binder certification is available.
+
+Verified locally:
+
+- `cargo test -p telos-core --lib vm::proxy::tests -- --nocapture`:
+  **2 passed, 0 failed** (25.77 seconds), covering omitted module-only
+  source entries, unauthenticated instances and forged builtin recipes.
+- `RUSTFLAGS='' TELOS_TEST_FULL_TELOSC_PATH=/tmp/telos-rep02-full-universe.telosc cargo test -p telos-core --test core language::typed_interception -- --nocapture`:
+  **47 passed, 0 failed, 1 ignored** (32.05 seconds).
+- `git diff --check`: passed.
+
+Broader gates are red. K04 specialization/conformance: **1 passed,
+5 failed**, all five failing at inherited Any method signature reification
+in effectiveMethods (receiver-to-Any specialization reports
+TargetNotReachable for doesNotUnderstand). Family runtime: **52 passed,
+4 failed**: two generic restriction wrappers report missing certified
+restriction evidence; repeated/empty restriction membership asserts false
+instead of true; inherited Printable default family reports missing
+subclass conformance. These runs include concurrent local runtime
+conformance work. No isolated baseline comparison has been performed;
+the failures cannot yet be attributed to this tranche or certified as
+pre-existing. Do not mark reflection/Family acceptance green.
+
+Remaining: positive source-owned structural generic specialization and
+overloaded exact-arm reflection, broader Family authority coverage,
+class/project-only membership origins, structural rest contracts, nominal
+and attenuation route products, and the distinct K04/Family blockers above.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and

@@ -2945,13 +2945,14 @@ fn captured_generic_environment_with_receiver(
     message: Value,
     selector: &Selector,
     arguments: &[Value],
+    origin: RuntimeAccessOrigin,
 ) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
     const CONTEXT: &str = "DynamicMethod#invoke(_:on:)";
     vm.ensure_method_semantics(method)?;
     let fixed = vm.message_fixed_generics(message)?;
     let generics = fix_route_generics_with_receiver(vm, &[method], fixed, receiver_type, selector, arguments, CONTEXT)?;
     let environment = route_arm_environment_with_receiver(vm, &[method], method, &generics, receiver_type, CONTEXT)?;
-    let arm = checked_route_arm(vm, method, environment, selector, arguments, CONTEXT)?
+    let arm = checked_route_arm_as(vm, method, environment, selector, arguments, CONTEXT, origin)?
         .ok_or_else(|| RuntimeError::Message("DynamicMethod captured arm does not admit the Message argument values".into()))?;
     Ok(arm.environment)
 }
@@ -3248,7 +3249,14 @@ pub fn dynamic_method_invoke(vm: &mut VM, receiver: &Value, args: &[Value]) -> c
         ))
         .into());
     }
-    let type_environment = captured_generic_environment_with_receiver(vm, method, Some(target_ty), message, &selector, &physical_arguments)
+    // Argument admission and activation must use the same authority. Public
+    // methods do not lend their acquisition viewer to an unrelated invoker.
+    let authority = if vm.heap.method(method).visibility == crate::method::MemberVisibility::Public {
+        vm.current_native_caller_authority()
+    } else {
+        acquired_authority
+    };
+    let type_environment = captured_generic_environment_with_receiver(vm, method, Some(target_ty), message, &selector, &physical_arguments, authority.1)
         .map_err(crate::error::VmDriveError::classify)?;
     let conformance_environment = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
         vm,
@@ -3261,11 +3269,6 @@ pub fn dynamic_method_invoke(vm: &mut VM, receiver: &Value, args: &[Value]) -> c
     .map_err(crate::error::VmDriveError::classify)?;
 
     let viewer_module = vm.current_viewer_module();
-    let authority = if vm.heap.method(method).visibility == crate::method::MemberVisibility::Public {
-        vm.current_native_caller_authority()
-    } else {
-        acquired_authority
-    };
     let result = vm.invoke_captured_method_with_selector_as(
         method,
         target,
@@ -4608,18 +4611,6 @@ fn instantiated_selection_signature(
 
 /// Check an exact selector against one instantiated arm without constructing
 /// reflection descriptors. The returned contract is suitable for activation.
-pub(crate) fn checked_route_arm(
-    vm: &mut VM,
-    arm: ObjRef,
-    environment_id: crate::typing::RuntimeTypeEnvironmentId,
-    selector: &Selector,
-    arguments: &[Value],
-    context: &str,
-) -> PhResult<Option<InstantiatedArm>> {
-    let origin = vm.current_native_caller_authority().1;
-    checked_route_arm_as(vm, arm, environment_id, selector, arguments, context, origin)
-}
-
 pub(crate) fn checked_route_arm_as(
     vm: &mut VM,
     arm: ObjRef,
