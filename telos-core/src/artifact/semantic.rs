@@ -371,6 +371,7 @@ pub(crate) fn project_semantic_pool(
             .map(|handler| match handler {
                 crate::chunk::ExecutableProxyCreationHandler::Exact {
                     kind,
+                    coordinate,
                     handler_invocation_slot,
                     site_parameter,
                     arm_parameter,
@@ -385,16 +386,20 @@ pub(crate) fn project_semantic_pool(
                             ),
                         );
                     }
-                    Ok(PortableProxyCreationHandlerV1::Exact {
+                    Ok(PortableProxyCreationHandlerV1::ExactAt {
                         kind: portable_interception_handler_kind(*kind),
+                        wrapper: coordinate.wrapper.clone(),
+                        evidence_slot: coordinate.slot,
                         handler_invocation: *handler_invocation_slot,
                         site_parameter: portable_type_parameter(site_parameter),
                         arm_parameter: portable_type_parameter(arm_parameter),
                         live: portable_interception_handler_live(live),
                     })
                 }
-                crate::chunk::ExecutableProxyCreationHandler::Forwarded(kind) => Ok(PortableProxyCreationHandlerV1::Forwarded {
+                crate::chunk::ExecutableProxyCreationHandler::Forwarded { kind, coordinate } => Ok(PortableProxyCreationHandlerV1::ForwardedAt {
                     kind: portable_interception_handler_kind(*kind),
+                    wrapper: coordinate.wrapper.clone(),
+                    evidence_slot: coordinate.slot,
                 }),
             })
             .transpose()?;

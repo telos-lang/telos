@@ -347,18 +347,19 @@ impl<'vm> Compiler<'vm> {
                 let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
                 let ip = chunk.code.len() - 1;
                 let handler = match &spec.handler {
-                    Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Exact(handler)) => {
+                    Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Exact { handler, coordinate }) => {
                         let slot = chunk.executable_semantics.add_trait_invocation(handler.handler_invocation.clone(), range)?;
                         Some(crate::chunk::ExecutableProxyCreationHandler::Exact {
                             kind: handler.kind,
+                            coordinate: coordinate.clone(),
                             handler_invocation_slot: u32::from(slot),
                             site_parameter: handler.ground_bindings.site_parameter.clone(),
                             arm_parameter: handler.ground_bindings.arm_parameter.clone(),
                             live: handler.live.clone(),
                         })
                     }
-                    Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Forwarded(kind)) => {
-                        Some(crate::chunk::ExecutableProxyCreationHandler::Forwarded(*kind))
+                    Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Forwarded { kind, coordinate }) => {
+                        Some(crate::chunk::ExecutableProxyCreationHandler::Forwarded { kind: *kind, coordinate: coordinate.clone() })
                     }
                     None => None,
                 };

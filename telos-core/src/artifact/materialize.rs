@@ -803,8 +803,10 @@ impl<'a> ExecutableMaterializer<'a> {
                         .handler
                         .as_ref()
                         .map(|handler| match handler {
-                            telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::Exact {
+                            telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::ExactAt {
                                 kind,
+                                wrapper,
+                                evidence_slot,
                                 handler_invocation,
                                 site_parameter,
                                 arm_parameter,
@@ -818,15 +820,20 @@ impl<'a> ExecutableMaterializer<'a> {
                                 }
                                 Ok(crate::chunk::ExecutableProxyCreationHandler::Exact {
                                     kind: interception_handler_kind(kind),
+                                    coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate { wrapper: wrapper.clone(), slot: *evidence_slot },
                                     handler_invocation_slot: *handler_invocation,
                                     site_parameter: super::semantic_materialize::type_parameter(site_parameter)?,
                                     arm_parameter: super::semantic_materialize::type_parameter(arm_parameter)?,
                                     live: super::semantic_materialize::interception_handler_live(live)?,
                                 })
                             }
-                            telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::Forwarded { kind } => {
-                                Ok(crate::chunk::ExecutableProxyCreationHandler::Forwarded(interception_handler_kind(kind)))
+                            telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::ForwardedAt { kind, wrapper, evidence_slot } => {
+                                Ok(crate::chunk::ExecutableProxyCreationHandler::Forwarded {
+                                    kind: interception_handler_kind(kind),
+                                    coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate { wrapper: wrapper.clone(), slot: *evidence_slot },
+                                })
                             }
+                            _ => Err(internal("legacy proxy creation has no certified handler evidence coordinate")),
                         })
                         .transpose()?;
                     let transform = portable_spec

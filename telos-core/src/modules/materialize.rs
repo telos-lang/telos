@@ -515,7 +515,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         if let Some(transform) = &mut spec.transform {
             *transform = remap_runtime_type_recipe(*transform, pool_id);
         }
-        if let Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Exact(handler)) = &mut spec.handler {
+        if let Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Exact { handler, .. }) = &mut spec.handler {
             remap_trait_invocation(&mut Arc::make_mut(handler).handler_invocation, pool_id);
         }
     }

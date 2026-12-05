@@ -429,6 +429,7 @@ pub enum ExecutableProxyCreationHandler {
     /// and `ExecutableSemanticPool.runtime_trait_invocations`.
     Exact {
         kind: InterceptionHandlerKind,
+        coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate,
         handler_invocation_slot: u32,
         site_parameter: StableTypeParameterRef,
         arm_parameter: StableTypeParameterRef,
@@ -438,7 +439,10 @@ pub enum ExecutableProxyCreationHandler {
     /// Statically verified forwarded/derived `Intercept` or `TransformSend`
     /// bound; runtime resolves the witness from `Proxy`'s activation
     /// `conformance_environment`.
-    Forwarded(InterceptionHandlerKind),
+    Forwarded {
+        kind: InterceptionHandlerKind,
+        coordinate: crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate,
+    },
 }
 
 /// Runtime-owned Family restriction evidence attached to one certified

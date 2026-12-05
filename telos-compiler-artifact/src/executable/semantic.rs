@@ -432,6 +432,20 @@ tagged!(PortableProxyCreationHandlerV1 {
     1 => Forwarded {
         kind: PortableInterceptionHandlerKindV1
     },
+    2 => ExactAt {
+        kind: PortableInterceptionHandlerKindV1,
+        wrapper: StableCallableRef,
+        evidence_slot: u16,
+        handler_invocation: u32,
+        site_parameter: PortableTypeParameterRefV1,
+        arm_parameter: PortableTypeParameterRefV1,
+        live: PortableInterceptionHandlerLiveV1
+    },
+    3 => ForwardedAt {
+        kind: PortableInterceptionHandlerKindV1,
+        wrapper: StableCallableRef,
+        evidence_slot: u16
+    },
 });
 
 // Portable compiler-certified creation evidence for one proxy/capability send.

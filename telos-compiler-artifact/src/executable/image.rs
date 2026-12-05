@@ -244,6 +244,13 @@ impl ExecutableImageV1 {
         })
     }
 
+    /// Reports whether a proxy creation transports a certified handler coordinate.
+    pub fn requires_executable_schema_v33(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| pool.proxy_creation_specs.iter().any(|spec| {
+            matches!(&spec.handler, Some(PortableProxyCreationHandlerV1::ExactAt { .. } | PortableProxyCreationHandlerV1::ForwardedAt { .. }))
+        }))
+    }
+
     /// Reports whether any binding-initialization provenance anchor requires
     /// executable schema 32.
     pub fn requires_executable_schema_v32(&self) -> bool {
@@ -565,7 +572,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17
             }
-            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 | super::EXECUTABLE_SCHEMA_V32 => {
+            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 | super::EXECUTABLE_SCHEMA_V32 | super::EXECUTABLE_SCHEMA_V33 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18
             }
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
@@ -621,6 +628,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V33 && self.requires_executable_schema_v33() {
+            return Err(invalid("proxy handler evidence coordinates require executable schema 33"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V32 && self.requires_executable_schema_v32() {
             return Err(invalid(
@@ -908,11 +918,37 @@ impl ExecutableImageV1 {
                 }
             }
             for site in &prototype.proxy_creation_sites {
-                if (site.spec as usize) >= semantic_pool.proxy_creation_specs.len() {
+                let Some(spec) = semantic_pool.proxy_creation_specs.get(site.spec as usize) else {
                     return Err(invalid(format!(
                         "prototype row {index} proxy-creation site references absent spec {}",
                         site.spec
                     )));
+                };
+                if let Some(handler) = &spec.handler {
+                    let (wrapper, evidence_slot) = match handler {
+                        PortableProxyCreationHandlerV1::ExactAt { wrapper, evidence_slot, .. }
+                        | PortableProxyCreationHandlerV1::ForwardedAt { wrapper, evidence_slot, .. } => (wrapper, *evidence_slot),
+                        _ => continue, // legacy records are rejected by semantic admission
+                    };
+                    let Some(PortableInstructionV1::InvokeSpecialized { operand2, .. }) = prototype.code.get(site.instruction as usize) else {
+                        return Err(invalid(format!("prototype row {index} proxy handler coordinate is not attached to a specialized invocation")));
+                    };
+                    let Some(environment) = semantic_pool.call_environments.get(*operand2 as usize) else {
+                        return Err(invalid(format!("prototype row {index} proxy handler call environment is absent")));
+                    };
+                    if &environment.callable != wrapper || environment.conformance_slots.get(usize::from(evidence_slot)).is_none() {
+                        return Err(invalid(format!("prototype row {index} proxy handler coordinate does not belong to its call environment")));
+                    }
+                    if let PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. } = handler {
+                        let invocation = semantic_pool.trait_invocations.get(*handler_invocation as usize)
+                            .ok_or_else(|| invalid("proxy handler invocation is absent"))?;
+                        let slot = &environment.conformance_slots[usize::from(evidence_slot)];
+                        if !matches!((slot, &invocation.selection),
+                            (PortableConformanceSlotV1::Selection { callable, .. } | PortableConformanceSlotV1::DerivedConditional { callable, .. }, PortableTraitSelectionTargetV1::Callable { callable: selected }) if callable == selected)
+                        {
+                            return Err(invalid(format!("prototype row {index} proxy handler coordinate selects a different callable: recipe {slot:?}, invocation {:?}", invocation.selection)));
+                        }
+                    }
                 }
             }
             for site in &prototype.family_restriction_sites {
@@ -1400,6 +1436,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V30
             | super::EXECUTABLE_SCHEMA_V31
             | super::EXECUTABLE_SCHEMA_V32
+            | super::EXECUTABLE_SCHEMA_V33
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -2255,7 +2292,7 @@ impl PortableSemanticPoolV1 {
         }
         let trait_len = self.trait_invocations.len();
         for spec in &self.proxy_creation_specs {
-            if let Some(PortableProxyCreationHandlerV1::Exact { handler_invocation, .. }) = &spec.handler {
+            if let Some(PortableProxyCreationHandlerV1::Exact { handler_invocation, .. } | PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. }) = &spec.handler {
                 if (*handler_invocation as usize) >= trait_len {
                     return Err(invalid(format!(
                         "proxy-creation handler trait invocation reference {} is out of bounds",

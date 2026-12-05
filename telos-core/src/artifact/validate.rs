@@ -558,7 +558,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
-        EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32,
+        EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -590,6 +590,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V30
             | EXECUTABLE_SCHEMA_V31
             | EXECUTABLE_SCHEMA_V32
+            | EXECUTABLE_SCHEMA_V33
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -643,12 +644,15 @@ fn validate_bilateral_probe_shape(prototype_index: usize, prototype: &PortablePr
     Ok(())
 }
 
-pub(crate) fn validate_package_executable_image(
+// The package snapshot owns local callable bodies; the composed admitted
+// prefix owns the complete signature and trait layouts needed for proof.
+pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     image: Arc<ExecutableImageV1>,
     scope: &BTreeSet<StableModuleRef>,
     prefixes: &[&ExecutableImageV1],
     admitted_conformance: &BTreeSet<StableImplRef>,
     snapshot: &telos_semantic::SemanticSnapshot,
+    proof_snapshot: &telos_semantic::SemanticSnapshot,
     limits: &ExecutableImageLimitsV1,
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
     image.validate_structure(limits)?;
@@ -689,8 +693,9 @@ pub(crate) fn validate_package_executable_image(
     // bytecode attaches runtime predicates.
     let route_arms = validate_typed_routes(&image, Some(snapshot))?;
     validate_package_trait_invocations(&image)?;
+    validate_proxy_handler_coordinates(&image, proof_snapshot)?;
     validate_case_trait_sites(&image, snapshot)?;
-    if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() {
+    if image.requires_executable_schema_v16() || image.requires_executable_schema_v18() || image.requires_executable_schema_v33() {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
             ..Default::default()
@@ -713,6 +718,7 @@ pub(crate) fn validate_package_executable_image(
             }
         }
         let activations = collect_executable_provenance(&image, &context, false)?;
+        validate_proxy_handler_sites(&image, snapshot, proof_snapshot, &activations)?;
         validate_acquired_family_sites(&image, snapshot, &activations)?;
     }
     Ok(ValidatedExecutableImage {
@@ -721,6 +727,18 @@ pub(crate) fn validate_package_executable_image(
         route_arms,
         attributes: None,
     })
+}
+
+#[cfg(test)]
+pub(crate) fn validate_package_executable_image(
+    image: Arc<ExecutableImageV1>,
+    scope: &BTreeSet<StableModuleRef>,
+    prefixes: &[&ExecutableImageV1],
+    admitted_conformance: &BTreeSet<StableImplRef>,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    limits: &ExecutableImageLimitsV1,
+) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
+    validate_package_executable_image_with_proof_snapshot(image, scope, prefixes, admitted_conformance, snapshot, snapshot, limits)
 }
 
 fn validate_package_trait_invocations(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
@@ -847,6 +865,8 @@ pub(crate) fn validate_executable_image(
     validate_required_declarations(&image, &context)?;
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
+    validate_proxy_handler_coordinates(&image, formal_image.snapshot())?;
+    validate_proxy_handler_sites(&image, formal_image.snapshot(), formal_image.snapshot(), &activations)?;
     validate_case_trait_sites(&image, formal_image.snapshot())?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
@@ -6601,26 +6621,199 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             validate_type_parameter_identity(context, pool_index, "type-parameter class receiver", row, parameter)?;
         }
         for (row, spec) in pool.proxy_creation_specs.iter().enumerate() {
-            if let Some(PortableProxyCreationHandlerV1::Exact {
-                handler_invocation,
-                site_parameter,
-                arm_parameter,
-                ..
-            }) = &spec.handler
-            {
-                if (*handler_invocation as usize) >= pool.trait_invocations.len() {
-                    return Err(ExecutableValidationError::InvalidSemanticProduct {
-                        pool: pool_index,
-                        family: "proxy creation spec",
-                        row,
-                        detail: format!("handler invocation {handler_invocation} is out of bounds"),
-                    });
-                }
+            if let Some(PortableProxyCreationHandlerV1::ExactAt { site_parameter, arm_parameter, .. }) = &spec.handler {
                 validate_type_parameter_identity(context, pool_index, "proxy-creation handler site parameter", row, site_parameter)?;
                 validate_type_parameter_identity(context, pool_index, "proxy-creation handler arm parameter", row, arm_parameter)?;
             }
             if let Some(transform) = &spec.transform {
                 validate_runtime_type_recipe(pool_index, "proxy creation transform", row, pool, transform)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Re-certify the consumed evidence against the checked call, rather than
+/// accepting an arbitrary in-bounds caller slot with the same selector.
+/// Source ranges locate the checked expression; lexical activation provenance
+/// and its full discharged conformance key determine the authorized slot.
+fn validate_proxy_handler_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    proof_snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    use telos_semantic::checker::analysis::GenericCallConformanceSource as Source;
+    use telos_semantic::generic_evidence::GenericEvidenceSlotKey;
+    use telos_semantic::identity::SourceOwner;
+    use telos_semantic::metadata::stable_identity::from_stable_module;
+
+    if !image.requires_executable_schema_v33() {
+        return Ok(());
+    }
+    let mut modules = BTreeSet::new();
+    for (index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.proxy_creation_sites.is_empty() {
+            modules.insert(from_stable_module(prototype_module(image, index)?).map_err(ExecutableValidationError::PackageAuthority)?);
+        }
+    }
+    let mut sites = BTreeMap::<_, Vec<_>>::new();
+    for (caller, analysis) in snapshot.executable_analyses() {
+        let module = caller.owner.module();
+        if !modules.contains(module) {
+            continue;
+        }
+        for expression in analysis.expressions.values() {
+            let Some(specialization) = expression.call_specialization.as_ref() else { continue };
+            if telos_semantic::core_surface::proxy_handler_surface_parameter(&specialization.callable).is_none() {
+                continue;
+            }
+            sites.entry((module.clone(), expression.range.start as u64, expression.range.end as u64))
+                .or_default().push((caller, analysis, specialization));
+        }
+    }
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if prototype.proxy_creation_sites.is_empty() {
+            continue;
+        }
+        let module = from_stable_module(prototype_module(image, prototype_index)?).map_err(ExecutableValidationError::PackageAuthority)?;
+        let lexical = activations.get(prototype_index).and_then(Option::as_ref).map(|activation| &activation.conformance_caller);
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+        for site in &prototype.proxy_creation_sites {
+            let instruction = site.instruction as usize;
+            let invalid = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index, instruction, operand: "proxy handler evidence", detail: detail.to_owned(),
+            };
+            let spec = pool.proxy_creation_specs.get(site.spec as usize).ok_or_else(|| invalid("missing proxy creation spec"))?;
+            let Some(handler) = &spec.handler else { continue };
+            let (kind, wrapper, evidence_slot, exact_invocation) = match handler {
+                PortableProxyCreationHandlerV1::ExactAt { kind, wrapper, evidence_slot, handler_invocation, .. } => (kind, wrapper, *evidence_slot, Some(*handler_invocation)),
+                PortableProxyCreationHandlerV1::ForwardedAt { kind, wrapper, evidence_slot } => (kind, wrapper, *evidence_slot, None),
+                _ => return Err(invalid("legacy coordinate-free handler")),
+            };
+            let kind = match kind {
+                telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1::Interceptor => crate::modules::semantic_lowering::InterceptionHandlerKind::Interceptor,
+                telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1::Transformer => crate::modules::semantic_lowering::InterceptionHandlerKind::Transformer,
+            };
+            let (_, requirement) = crate::modules::semantic_lowering::canonical_proxy_handler_coordinate(proof_snapshot, kind)
+                .map_err(|_| invalid("canonical handler obligation unavailable"))?;
+            let span = prototype.spans.get(instruction).ok_or_else(|| invalid("missing source span"))?;
+            let candidates = sites.get(&(module.clone(), span.start, span.end)).ok_or_else(|| invalid("no checked proxy creation at this site"))?;
+            let mut matching = candidates.iter().filter(|(caller, analysis, checked)| {
+                to_stable_callable(&checked.callable) == *wrapper && match lexical {
+                    Some(ProvenanceFact::Exact(Some(owner))) => to_stable_callable(caller) == *owner,
+                    Some(ProvenanceFact::Exact(None)) => matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
+                        || caller.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>"),
+                    _ => false,
+                }
+            });
+            let (caller, _, checked) = matching.next().ok_or_else(|| invalid("proxy creation has no checked lexical authority"))?;
+            if matching.next().is_some() {
+                return Err(invalid("ambiguous checked proxy creation"));
+            }
+            let mut bindings = checked.conformances.iter().filter(|binding| binding.callee_conformance.trait_ref.declaration == requirement.owner);
+            let binding = bindings.next().ok_or_else(|| invalid("checked call lacks the handler obligation"))?;
+            if bindings.next().is_some() {
+                return Err(invalid("checked call carries ambiguous handler obligations"));
+            }
+            let Some(PortableInstructionV1::InvokeSpecialized { operand2, .. }) = prototype.code.get(instruction) else {
+                return Err(invalid("handler has no specialized call environment"));
+            };
+            let environment = pool.call_environments.get(*operand2 as usize).ok_or_else(|| invalid("missing call environment"))?;
+            let slot = environment.conformance_slots.get(usize::from(evidence_slot)).ok_or_else(|| invalid("missing handler slot"))?;
+            match &binding.source {
+                Source::Forwarded { caller_conformance } => {
+                    if exact_invocation.is_some() {
+                        return Err(invalid("forwarded proof cannot certify an exact handler record"));
+                    }
+                    let evidence = crate::modules::compile::callable_generic_evidence(proof_snapshot, caller)
+                        .map_err(|_| invalid("caller evidence layout unavailable"))?;
+                    let key = GenericEvidenceSlotKey::new(caller_conformance.clone(), requirement.clone());
+                    let expected = crate::modules::semantic_lowering::caller_evidence_slot_for(&evidence, caller, &key, proof_snapshot)
+                        .ok_or_else(|| invalid("checked handler proposition has no caller evidence coordinate"))?;
+                    if !matches!(slot, PortableConformanceSlotV1::Forwarded { slot } if *slot == expected) {
+                        return Err(invalid("forwarded handler slot disagrees with checked subject and trait arguments"));
+                    }
+                }
+                Source::Exact { evidence } => {
+                    let selected = evidence.requirements.get(&requirement).and_then(telos_semantic::trait_dispatch::selected_callable)
+                        .ok_or_else(|| invalid("checked handler conformance has no selected callable"))?;
+                    let expected = to_stable_callable(&selected);
+                    let invocation = exact_invocation.and_then(|index| pool.trait_invocations.get(index as usize))
+                        .ok_or_else(|| invalid("exact proof lacks its invocation record"))?;
+                    if invocation.source_impl != to_stable_impl(&evidence.source_impl)
+                        || !matches!(&invocation.selection, PortableTraitSelectionTargetV1::Callable { callable } if *callable == expected)
+                        || !matches!(slot, PortableConformanceSlotV1::Selection { callable, .. } | PortableConformanceSlotV1::DerivedConditional { callable, .. } if *callable == expected)
+                    {
+                        return Err(invalid("exact handler selection disagrees with the checked conformance"));
+                    }
+                }
+                Source::Derived { evidence } => {
+                    let selected = evidence.requirements().get(&requirement).and_then(telos_semantic::trait_dispatch::selected_callable)
+                        .ok_or_else(|| invalid("checked derived handler conformance has no selected callable"))?;
+                    let expected = to_stable_callable(&selected);
+                    if exact_invocation.is_some()
+                        || !matches!(slot, PortableConformanceSlotV1::DerivedConditional { callable, .. } if *callable == expected)
+                    {
+                        return Err(invalid("derived handler selection disagrees with the checked conformance"));
+                    }
+                }
+                Source::CompilerDerived { .. } => return Err(invalid("compiler-derived obligation cannot supply an interception handler")),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Shared semantic admission for package and formal executable images.
+/// Structural validation ties each creation row to its call-entry recipe;
+/// this check ties the coordinate to the canonical wrapper obligation.
+fn validate_proxy_handler_coordinates(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    for (pool_index, pool) in image.semantic_pools.iter().enumerate() {
+        for (row, spec) in pool.proxy_creation_specs.iter().enumerate() {
+            if let Some(handler) = &spec.handler {
+                use telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1;
+                use crate::modules::semantic_lowering::InterceptionHandlerKind;
+                let invalid = |detail: String| ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index, family: "proxy creation spec", row, detail,
+                };
+                let (kind, wrapper, evidence_slot) = match handler {
+                    PortableProxyCreationHandlerV1::ExactAt { kind, wrapper, evidence_slot, .. }
+                    | PortableProxyCreationHandlerV1::ForwardedAt { kind, wrapper, evidence_slot } => (kind, wrapper, evidence_slot),
+                    _ => return Err(invalid("legacy handler has no canonical evidence coordinate; rebuild artifact".into())),
+                };
+                let kind = match kind {
+                    PortableInterceptionHandlerKindV1::Interceptor => InterceptionHandlerKind::Interceptor,
+                    PortableInterceptionHandlerKindV1::Transformer => InterceptionHandlerKind::Transformer,
+                };
+                let (expected, requirement) = crate::modules::semantic_lowering::canonical_proxy_handler_coordinate(snapshot, kind)
+                    .map_err(|error| invalid(error.to_string()))?;
+                if expected.wrapper != *wrapper || expected.slot != *evidence_slot {
+                    return Err(invalid("proxy handler coordinate does not match the canonical wrapper layout".into()));
+                }
+                if let PortableProxyCreationHandlerV1::ExactAt { handler_invocation, site_parameter, arm_parameter, .. } = handler {
+                    let invocation = pool.trait_invocations.get(*handler_invocation as usize)
+                        .ok_or_else(|| invalid(format!("handler invocation {handler_invocation} is out of bounds")))?;
+                    if invocation.requirement.owner != to_stable_declaration(&requirement.owner)
+                        || invocation.requirement.selector != requirement.selector.encode()
+                        || invocation.requirement.side != StableDispatchSide::Instance
+                    {
+                        return Err(invalid("proxy handler invocation names a different requirement".into()));
+                    }
+                    let PortableTraitSelectionTargetV1::Callable { callable } = &invocation.selection else {
+                        return Err(invalid("proxy handler does not select a callable".into()));
+                    };
+                    let owns = |parameter: &PortableTypeParameterRefV1, index| {
+                        parameter.index == index
+                            && matches!(&parameter.owner, PortableTypeParameterOwnerV1::Callable { owner } if owner == callable)
+                    };
+                    if !owns(site_parameter, 0) || !owns(arm_parameter, 1) {
+                        return Err(invalid("proxy handler Site/Arm roles do not belong to the selected callable".into()));
+                    }
+                }
             }
         }
     }
@@ -10422,6 +10615,42 @@ class Compare {
             type_test_surfaces: Vec::new(),
             variant_constructions: Vec::new(),
             provenance: None,
+        }
+    }
+
+    #[test]
+    fn proxy_handler_coordinates_reject_forged_wrapper_slot_and_legacy_rows() {
+        use crate::modules::semantic_lowering::{InterceptionHandlerKind, canonical_proxy_handler_coordinate};
+        use telos_compiler_artifact::executable::semantic::{PortableInterceptionHandlerKindV1, PortableProxyCreationSpecV1};
+        let image = telos_semantic::canonical_image::canonical_universe_formal_image().expect("canonical Universe");
+        let snapshot = image.snapshot();
+        for (kind, portable_kind) in [
+            (InterceptionHandlerKind::Interceptor, PortableInterceptionHandlerKindV1::Interceptor),
+            (InterceptionHandlerKind::Transformer, PortableInterceptionHandlerKindV1::Transformer),
+        ] {
+            let (coordinate, _) = canonical_proxy_handler_coordinate(snapshot, kind).expect("canonical proxy coordinate");
+            let mut executable = empty_image();
+            let mut pool = empty_semantic_pool();
+            let handler = PortableProxyCreationHandlerV1::ForwardedAt {
+                kind: portable_kind.clone(), wrapper: coordinate.wrapper.clone(), evidence_slot: coordinate.slot,
+            };
+            pool.proxy_creation_specs.push(PortableProxyCreationSpecV1 {
+                selectors: None, handler: Some(handler.clone()), transform: None, argument_map_identity: false,
+            });
+            executable.semantic_pools.push(pool);
+            assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_ok());
+            executable.semantic_pools[0].proxy_creation_specs[0].handler = Some(PortableProxyCreationHandlerV1::ForwardedAt {
+                kind: portable_kind.clone(), wrapper: coordinate.wrapper.clone(), evidence_slot: coordinate.slot.checked_add(1).unwrap(),
+            });
+            assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_err());
+            let mut wrong_wrapper = coordinate.wrapper;
+            wrong_wrapper.selector = "rawSynthesize(_,_)".into();
+            executable.semantic_pools[0].proxy_creation_specs[0].handler = Some(PortableProxyCreationHandlerV1::ForwardedAt {
+                kind: portable_kind.clone(), wrapper: wrong_wrapper, evidence_slot: coordinate.slot,
+            });
+            assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_err());
+            executable.semantic_pools[0].proxy_creation_specs[0].handler = Some(PortableProxyCreationHandlerV1::Forwarded { kind: portable_kind });
+            assert!(validate_proxy_handler_coordinates(&executable, snapshot).is_err());
         }
     }
 

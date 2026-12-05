@@ -11,7 +11,7 @@ use telos_core::vm::interception::InterceptionRequest;
 
 const INVOCATION_SOURCE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, Protocol
 
 class Target {
   init Self() {}
@@ -57,10 +57,8 @@ let target = Target()
 let handler = Handler()
 "#;
 
-/// Source-site proxy creation for the membership fixture. Package artifacts
-/// cannot yet carry proxy-creation evidence (`artifact/project.rs`), and a
-/// Dynamic `Proxy(of:via:)` send has no certified handler, so the source-free
-/// test omits it and checks capability authority only.
+/// Source-site proxy creation for the membership fixture. Both source and
+/// source-free execution must consume the checked handler evidence.
 const INVOCATION_PROXY_SOURCE: &str = "let proxied = Proxy(of: target, via: handler)\n";
 
 const ARTIFACT_ROUTE_SOURCE: &str = r#"
@@ -99,14 +97,33 @@ fn invocation_frame_grounds_arm_arguments_and_result_for_membership() {
 
 #[test]
 fn invocation_membership_survives_source_free_package_loading() {
-    use crate::modules_package_chain_support::{full_universe, package};
+    use crate::modules_package_chain_support::{full_universe, package, with_edited_executable};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::{PortableConformanceSlotV1, PortableProxyCreationHandlerV1};
     use telos_compiler_artifact::limits::ValidationLimits;
     use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
 
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("temporary project");
     let universe = full_universe(&limits, scratch.path());
-    let source = format!("{INVOCATION_SOURCE}\n{ARTIFACT_ROUTE_SOURCE}");
+    let source = format!(
+        "{INVOCATION_SOURCE}{INVOCATION_PROXY_SOURCE}\n{ARTIFACT_ROUTE_SOURCE}{}",
+        r#"
+protocol ComputeSurface {
+  compute(_ value: Int, debug flag: Bool) -> Int; ...
+}
+class ForwardProxy {
+  Self.wrap<S, T, I, J>(_ target: T, via handler: I, other: J) -> S
+    where S |= Protocol, T <: S, I |= Intercept<S>, J |= Intercept<S>
+  {
+    Proxy<S>(of: target, via: handler)
+  }
+}
+let directResult = proxied.compute(7, debug: false)
+let forwarded = ForwardProxy.wrap<ComputeSurface>(target, via: handler, other: Handler())
+let forwardedResult = forwarded.compute(9, debug: true)
+"#
+    );
     let project = package(
         &scratch.path().join("packages"),
         "typedinterception",
@@ -115,7 +132,31 @@ fn invocation_membership_survives_source_free_package_loading() {
     );
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build interception package");
     std::fs::remove_dir_all(project.join("src")).expect("remove package source");
+    // Both caller obligations have the same trait and selector, but distinct
+    // generic subjects. The alternate slot is in bounds and structurally valid.
+    let forged = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let mut changed = 0;
+        for prototype in &image.prototypes {
+            let pool = &mut image.semantic_pools[prototype.semantics.0 as usize];
+            for site in &prototype.proxy_creation_sites {
+                let Some(PortableProxyCreationHandlerV1::ForwardedAt { evidence_slot, .. }) =
+                    &pool.proxy_creation_specs[site.spec as usize].handler else { continue };
+                let PortableInstructionV1::InvokeSpecialized { operand2, .. } = prototype.code[site.instruction as usize] else {
+                    panic!("proxy creation must specialize its call environment");
+                };
+                let slot = &mut pool.call_environments[operand2 as usize].conformance_slots[usize::from(*evidence_slot)];
+                let PortableConformanceSlotV1::Forwarded { slot } = slot else { panic!("expected checked caller forwarding") };
+                assert!(*slot <= 1, "two canonical Intercept obligations");
+                *slot = 1 - *slot;
+                changed += 1;
+            }
+        }
+        assert_eq!(changed, 1);
+    });
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load interception package without source");
+    let error = load_package_telosc_from_bytes(&forged, &universe, &[], &limits)
+        .err().expect("in-bounds forwarding of the wrong handler subject must be rejected");
+    assert!(format!("{error}").contains("forwarded handler slot disagrees with checked subject and trait arguments"), "{error:?}");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     loaded.install_into(&mut vm).expect("initialize interception package without source");
     let module = vm
@@ -124,6 +165,8 @@ fn invocation_membership_survives_source_free_package_loading() {
         .find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
         .map(|(_, record)| record.object)
         .expect("loaded entry module");
+    assert_eq!(module_binding(&vm, module, "directResult").as_int(), Some(8));
+    assert_eq!(module_binding(&vm, module, "forwardedResult").as_int(), Some(10));
     assert_invocation_membership(&mut vm, module);
     assert_source_free_route_selection(&mut vm, module);
 }

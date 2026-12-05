@@ -2220,12 +2220,62 @@ pub struct FamilyRestrictionSpec {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ProxyCreationHandlerSpec {
     /// Exact conformance witness proved at this creating send.
-    Exact(Arc<InterceptionHandlerInvocationSpec>),
+    Exact {
+        handler: Arc<InterceptionHandlerInvocationSpec>,
+        coordinate: ProxyHandlerEvidenceCoordinate,
+    },
     /// Statically verified forwarded/derived `Intercept` or `TransformSend`
     /// bound (for example inside a generic wrapper like `Weaver.with<I>`).
     /// Runtime resolves the exact witness from `Proxy`'s activation
     /// `conformance_environment`.
-    Forwarded(InterceptionHandlerKind),
+    Forwarded {
+        kind: InterceptionHandlerKind,
+        coordinate: ProxyHandlerEvidenceCoordinate,
+    },
+}
+
+/// The wrapper identity authenticates the coordinate system. The handler
+/// kind determines its unique canonical requirement and conformance obligation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProxyHandlerEvidenceCoordinate {
+    pub wrapper: telos_type_meta::identity::StableCallableRef,
+    pub slot: u16,
+}
+
+/// Shared lowering/admission authority; never used by runtime activation.
+pub(crate) fn canonical_proxy_handler_coordinate(
+    snapshot: &SemanticSnapshot,
+    kind: InterceptionHandlerKind,
+) -> Result<(ProxyHandlerEvidenceCoordinate, telos_semantic::traits::TraitRequirementId), ProjectionError> {
+    use telos_semantic::identity::DispatchSide;
+    let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
+    let (wrapper, trait_owner, requirement) = match kind {
+        InterceptionHandlerKind::Interceptor => ("call(of,via)", ids.interceptor, "intercept(around)"),
+        InterceptionHandlerKind::Transformer => ("transforming(of,via)", ids.transformer, "transformSend(around)"),
+    };
+    let callable = CallableId::new(
+        telos_semantic::core_surface::identity::universe_declaration(telos_native_meta::UniverseKey::Proxy),
+        Selector::try_decode_exact(wrapper).expect("canonical proxy wrapper selector"),
+        DispatchSide::Class,
+    );
+    let layout = crate::modules::compile::callable_generic_evidence(snapshot, &callable)
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
+    let mut matches = layout.layout().slots.iter().filter(|(key, _)| {
+        key.conformance.trait_ref.declaration == trait_owner
+            && key.requirement.owner == trait_owner
+            && key.requirement.side == DispatchSide::Instance
+            && key.requirement.selector.encode() == requirement
+    });
+    let Some((key, slot)) = matches.next() else {
+        return Err(ProjectionError::GenericEvidenceLayout("proxy wrapper is missing canonical handler evidence".into()));
+    };
+    if matches.next().is_some() {
+        return Err(ProjectionError::GenericEvidenceLayout("proxy wrapper handler evidence is ambiguous".into()));
+    }
+    Ok((ProxyHandlerEvidenceCoordinate {
+        wrapper: telos_semantic::metadata::stable_identity::to_stable_callable(&callable),
+        slot: *slot,
+    }, key.requirement.clone()))
 }
 
 /// Compiler-certified creation evidence attached to a generated-proxy send.
@@ -2508,8 +2558,8 @@ fn project_proxy_creation_selectors(
 ///
 /// Exact conformance evidence carries the selected handler invocation, its
 /// requirement targets and stable `Site`/`Arm` roles. Forwarded or derived
-/// generic evidence carries only the handler kind here; runtime resolves the
-/// exact witness from the creating activation's conformance environment. No
+/// generic evidence carries the handler kind and canonical wrapper coordinate;
+/// runtime reads the exact witness from the creating activation's environment. No
 /// handler is rediscovered by name or by target inspection.
 fn project_proxy_creation_handler(
     specialization: &telos_semantic::checker::analysis::CallSpecialization,
@@ -2519,54 +2569,52 @@ fn project_proxy_creation_handler(
     if telos_semantic::core_surface::proxy_handler_surface_parameter(&specialization.callable).is_none() {
         return Ok(None);
     }
-    let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
-    let mut forwarded_kind = None;
-    for conformance in specialization.conformances.iter() {
-        match &conformance.source {
-            telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
-                if !ids.is_interception_handler_trait(&evidence.exact_trait_ref.declaration) {
-                    continue;
-                }
-                let Some((requirement, template)) = evidence.requirements.iter().find(|(requirement, _)| {
-                    requirement.side == telos_semantic::identity::DispatchSide::Instance
-                        && matches!(requirement.selector.encode().as_str(), "intercept(around)" | "transformSend(around)")
-                }) else {
-                    continue;
-                };
-                let view = evidence
-                    .requirement_views
-                    .get(requirement)
-                    .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
-                let selection = telos_semantic::trait_dispatch::TraitDispatchSelection {
-                    source_impl: evidence.source_impl.clone(),
-                    source_head: evidence.source_head.clone(),
-                    exact_target: evidence.exact_target,
-                    exact_trait_ref: evidence.exact_trait_ref.clone(),
-                    requirement: requirement.clone(),
-                    callable: telos_semantic::trait_dispatch::selected_callable(template),
-                    signature: view.signature.clone(),
-                    evidence_fingerprint: evidence.fingerprint,
-                    evidence: telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(Arc::clone(evidence)),
-                    selection: template.clone(),
-                    requirement_targets: evidence.requirements.clone(),
-                };
-                if let Some(spec) = project_interception_handler_invocation_spec(&selection, snapshot, projects)? {
-                    return Ok(Some(ProxyCreationHandlerSpec::Exact(Arc::new(spec))));
-                }
-            }
-            telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { .. }
-            | telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { .. } => {
-                let decl = &conformance.callee_conformance.trait_ref.declaration;
-                if *decl == ids.interceptor {
-                    forwarded_kind = Some(InterceptionHandlerKind::Interceptor);
-                } else if *decl == ids.transformer {
-                    forwarded_kind = Some(InterceptionHandlerKind::Transformer);
-                }
-            }
-            telos_semantic::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => {}
-        }
+    let kind = if telos_semantic::core_surface::proxy_transforming_callable(&specialization.callable) {
+        InterceptionHandlerKind::Transformer
+    } else {
+        InterceptionHandlerKind::Interceptor
+    };
+    let (coordinate, requirement) = canonical_proxy_handler_coordinate(snapshot, kind)?;
+    if coordinate.wrapper != telos_semantic::metadata::stable_identity::to_stable_callable(&specialization.callable) {
+        return Err(ProjectionError::GenericEvidenceLayout("proxy handler coordinate belongs to a different callable".into()));
     }
-    Ok(forwarded_kind.map(ProxyCreationHandlerSpec::Forwarded))
+    let mut bindings = specialization.conformances.iter().filter(|binding| {
+        binding.callee_conformance.trait_ref.declaration == requirement.owner
+    });
+    let Some(binding) = bindings.next() else {
+        return Ok(None);
+    };
+    if bindings.next().is_some() {
+        return Err(ProjectionError::GenericEvidenceLayout("proxy creation carries ambiguous handler conformance bindings".into()));
+    }
+    match &binding.source {
+        telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
+            let template = evidence.requirements.get(&requirement)
+                .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
+            let view = evidence.requirement_views.get(&requirement)
+                .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
+            let selection = telos_semantic::trait_dispatch::TraitDispatchSelection {
+                source_impl: evidence.source_impl.clone(),
+                source_head: evidence.source_head.clone(),
+                exact_target: evidence.exact_target,
+                exact_trait_ref: evidence.exact_trait_ref.clone(),
+                requirement: requirement.clone(),
+                callable: telos_semantic::trait_dispatch::selected_callable(template),
+                signature: view.signature.clone(),
+                evidence_fingerprint: evidence.fingerprint,
+                evidence: telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(Arc::clone(evidence)),
+                selection: template.clone(),
+                requirement_targets: evidence.requirements.clone(),
+            };
+            Ok(project_interception_handler_invocation_spec(&selection, snapshot, projects)?
+                .map(|handler| ProxyCreationHandlerSpec::Exact { handler: Arc::new(handler), coordinate }))
+        }
+        telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { .. }
+        | telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { .. } => {
+            Ok(Some(ProxyCreationHandlerSpec::Forwarded { kind, coordinate }))
+        }
+        telos_semantic::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => Ok(None),
+    }
 }
 
 /// Semantic expected-type atoms for one route slot, projected to runtime handles.

@@ -116,6 +116,34 @@ contracts must fail closed rather than inherit target authority. Do not treat
 the previous fixture result as verification of these changes or enable
 additional Weave composition on that basis.
 
+### REP-02 executable evidence checkpoint
+
+The V33 executable artifact records now transport a stable Proxy wrapper
+identity and the canonical callee evidence slot. Exact and forwarded
+creation share this coordinate; the VM no longer reconstructs the wrapper
+layout by scanning semantic snapshots. Artifact admission authenticates the
+coordinate against the checked wrapper, requirement and call environment.
+Source-free admission composes the already admitted semantic prefix for
+signature and trait layouts, retaining the package-local checked body census.
+
+Verified locally:
+
+- `cargo test -p telos-core --lib proxy_handler_coordinates_reject_forged_wrapper_slot_and_legacy_rows -- --nocapture`:
+  1 passed, 0 failed.
+- `cargo test -p telos-core --test core invocation_membership_survives_source_free_package_loading -- --nocapture`:
+  1 passed, 0 failed. The fixture executes both exact and forwarded proxy
+  creation without package source and rejects an in-bounds substitution of
+  the other handler subject's conformance slot.
+- `git diff --check`: passed.
+
+This checkpoint does not establish arbitrary hostile bytecode operand
+provenance or re-certify every nested implementation type binding. The site
+validator uses the checked lexical caller and its published expression facts,
+with source ranges locating the expression. Full REP-02 adversarial coverage
+must still address relocation between otherwise legitimate sites and forged
+type-binding recipes; full interception and package verification remain
+separate gates.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and

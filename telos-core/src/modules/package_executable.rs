@@ -391,7 +391,11 @@ fn freeze_full_package(
             Some((image.project, compiler.identity.clone())),
             vec![project],
         );
-        crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &image.snapshot, &executable_limits)
+        crate::artifact::validate::validate_package_executable_image_with_proof_snapshot(
+            decoded, &expected, &prefixes, &admitted, &image.snapshot,
+            &image.snapshot,
+            &executable_limits,
+        )
             .and_then(|validated| {
                 validated.with_attributes(
                     captured_executable.attributes.as_ref().cloned().map(Arc::new),
@@ -843,13 +847,32 @@ fn admit_package_set_with_target(
                     )
                     .collect::<Vec<_>>();
                 let snapshot = generation.snapshot.as_ref();
+                // The local body census is intentionally separate from the
+                // complete signature/trait layout authority. Compose only the
+                // already authenticated semantic prefix through this package,
+                // never a later dependent or host source snapshot.
+                let proof_snapshot = if image.requires_executable_schema_v33() {
+                    let mut proof_generations = Vec::new();
+                    for admitted_generation in base.generations() {
+                        proof_generations.push(Arc::clone(&admitted_generation.snapshot));
+                        if Arc::ptr_eq(&admitted_generation.snapshot, &generation.snapshot) {
+                            break;
+                        }
+                    }
+                    telos_semantic::ExternalSemanticSessionSeed::compose_artifact_prefix_snapshot(
+                        &generation.snapshot, &proof_generations,
+                    )
+                } else {
+                    Arc::clone(&generation.snapshot)
+                };
                 Some(
-                    crate::artifact::validate::validate_package_executable_image(
+                    crate::artifact::validate::validate_package_executable_image_with_proof_snapshot(
                         Arc::clone(image),
                         &claim.scope,
                         &prefixes,
                         &admitted,
                         snapshot,
+                        &proof_snapshot,
                         &ExecutableImageLimitsV1::default(),
                     )
                     .and_then(|validated| {

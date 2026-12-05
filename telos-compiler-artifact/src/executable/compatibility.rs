@@ -461,6 +461,15 @@ impl ExecutableCompatibilityV1 {
         Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V32, super::PORTABLE_BYTECODE_ABI_V18)
     }
 
+    /// Builds schema 33 compatibility for certified proxy handler evidence.
+    pub fn current_v33(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V33, super::PORTABLE_BYTECODE_ABI_V18)
+    }
+
     pub fn current_v29(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

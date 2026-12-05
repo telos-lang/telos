@@ -231,51 +231,43 @@ impl VM {
     ///
     /// Forwarded creation evidence deliberately carries no materialized
     /// method selection of its own: the checked call projected the caller's
-    /// witness into the callee's `GenericEvidenceLayout`. Reconstruct that
-    /// deterministic layout from the canonical Universe callable identity and
-    /// index the active frame environment directly. This avoids rediscovering
-    /// authority by selector when several same-selector conformances are in
-    /// scope.
+    /// witness into the callee's `GenericEvidenceLayout`. The compiler
+    /// certifies the coordinate at the creating send, and artifact admission
+    /// authenticates it against the canonical wrapper layout. Activation only
+    /// authenticates the wrapper frame and reads the designated slot.
     fn proxy_handler_witness(
         &self,
         kind: InterceptionHandlerKind,
+        coordinate: &crate::modules::semantic_lowering::ProxyHandlerEvidenceCoordinate,
         expected_target: Option<&ExecutableTraitSelectionTarget>,
     ) -> Option<RuntimeConformanceSlot> {
         let frame = self.frames.last()?;
         let environment = self.runtime_conformance_environments.get(frame.conformance_environment)?;
-        let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
-        let (wrapper_selector, trait_declaration, requirement_selector) = match kind {
-            InterceptionHandlerKind::Interceptor => ("call(of,via)", ids.interceptor, "intercept(around)"),
-            InterceptionHandlerKind::Transformer => ("transforming(of,via)", ids.transformer, "transformSend(around)"),
+        let (wrapper_selector, requirement_selector) = match kind {
+            InterceptionHandlerKind::Interceptor => ("call(of,via)", "intercept(around)"),
+            InterceptionHandlerKind::Transformer => ("transforming(of,via)", "transformSend(around)"),
         };
-        let callable = telos_semantic::identity::CallableId::new(
+        let canonical_wrapper = telos_semantic::identity::CallableId::new(
             telos_semantic::core_surface::identity::universe_declaration(telos_native_meta::UniverseKey::Proxy),
             telos_common::selector::Selector::try_decode_exact(wrapper_selector).ok()?,
             telos_semantic::identity::DispatchSide::Class,
         );
-
-        // Several loaded packages can publish the Universe declaration.
-        // They must agree on its evidence layout. Do not make snapshot
-        // iteration order another source of witness authority.
-        let mut coordinate = None;
-        for snapshot in self.typing_registry.semantic_snapshots() {
-            let Ok(evidence) = crate::modules::compile::callable_generic_evidence(snapshot, &callable) else {
-                continue;
-            };
-            let mut candidates = evidence.layout().slots.iter().filter(|(key, _)| {
-                key.conformance.trait_ref.declaration == trait_declaration
-                    && key.requirement.owner == trait_declaration
-                    && key.requirement.side == telos_semantic::identity::DispatchSide::Instance
-                    && key.requirement.selector.encode() == requirement_selector
-            });
-            let Some((_, slot)) = candidates.next() else { continue };
-            if candidates.next().is_some() || coordinate.is_some_and(|previous| previous != *slot) {
-                return None;
-            }
-            coordinate = Some(*slot);
+        if coordinate.wrapper != telos_semantic::metadata::stable_identity::to_stable_callable(&canonical_wrapper) {
+            return None;
         }
-
-        let witness = environment.slots.get(usize::from(coordinate?))?.as_ref()?.clone();
+        // Authenticate the active wrapper itself, not merely a slot in an
+        // arbitrary native caller's environment.
+        let crate::frame::CallContext::Class { class } = frame.context else { return None };
+        let telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) = &coordinate.wrapper.owner else { return None };
+        if self.typing_registry.declaration_for_nominal(class) != Some(owner) {
+            return None;
+        }
+        let selector = self.interner.find(wrapper_selector)?;
+        let wrapper_method = self.heap.class(self.heap.class(class).class).get_method(selector)?;
+        if !matches!(self.heap.method(wrapper_method).kind, MethodKind::Closure(closure) if closure == frame.closure) {
+            return None;
+        }
+        let witness = environment.slot(coordinate.slot)?;
         let selection = witness.selection.as_deref()?;
         if selection.selector.encode() != requirement_selector
             || expected_target.is_some_and(|target| target != &selection.target)
@@ -306,6 +298,7 @@ impl VM {
         match handler_spec {
             ExecutableProxyCreationHandler::Exact {
                 kind: certified_kind,
+                coordinate,
                 handler_invocation_slot,
                 site_parameter,
                 arm_parameter,
@@ -331,7 +324,7 @@ impl VM {
                 };
                 let selector = invocation.requirement.selector.encode();
                 let witness = self
-                    .proxy_handler_witness(kind, Some(&invocation.selection))
+                    .proxy_handler_witness(kind, coordinate, Some(&invocation.selection))
                     .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
                 let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
                     .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
@@ -351,7 +344,7 @@ impl VM {
                     arm_position,
                 }))
             }
-            ExecutableProxyCreationHandler::Forwarded(forwarded_kind) => {
+            ExecutableProxyCreationHandler::Forwarded { kind: forwarded_kind, coordinate } => {
                 if *forwarded_kind != kind {
                     return Err(RuntimeError::Internal(format!(
                         "generated proxy creation expected a {kind:?} handler; the creating send forwarded a {forwarded_kind:?}",
@@ -363,7 +356,7 @@ impl VM {
                     InterceptionHandlerKind::Transformer => "transformSend(around)",
                 };
                 let witness = self
-                    .proxy_handler_witness(kind, None)
+                    .proxy_handler_witness(kind, coordinate, None)
                     .ok_or_else(|| RuntimeError::Internal(format!(
                         "generated proxy creation has no canonical forwarded conformance witness for `{selector}`"
                     )))?;
