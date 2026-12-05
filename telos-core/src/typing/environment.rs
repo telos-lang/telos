@@ -411,6 +411,22 @@ pub fn instantiate_type_preserving_unbound(
     instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::PreserveUnbound, 0)
 }
 
+/// Normalizes a runtime type expression without erasing parameters that are
+/// intentionally unbound in the current activation.
+///
+/// Unlike `instantiate_type_preserving_unbound`, this still walks an empty
+/// environment so reducible overlay applications (notably a closed type
+/// lambda applied to a method-generic result template) are normalized while
+/// free method parameters and `Self` remain symbolic.
+pub(crate) fn normalize_type_preserving_unbound(
+    ty: RuntimeTypeRef,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<RuntimeTypeRef> {
+    let empty = RuntimeTypeEnvironment::new(Vec::new());
+    instantiate_type_ref(ty, &empty, context, registry, RecipeInstantiationMode::PreserveUnbound, 0)
+}
+
 /// Grounds one compiler-prelowered mapped-result recipe `FR<Arm::Result>`
 /// against an actual call key (XFORM-UNIFORM: `ExposedArm::Result ==
 /// FR<ExposedArm::Source::Result>`).

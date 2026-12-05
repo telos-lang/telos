@@ -29,21 +29,19 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
         }
         .into());
     };
-    let authority = vm.proxy_creator_authority();
     let surface = vm.current_native_generic_type(0).ok_or_else(|| {
         RuntimeError::Message(
             "Proxy.rawSynthesize has no reified source surface S in its runtime generic environment".into(),
         )
     })?;
-    let creation = vm.proxy_creation_site().map(|(spec, _, _, closure)| (spec, closure));
+    let Some((creation, authority, _, creator_closure)) = vm.proxy_creation_site() else {
+        return Err(RuntimeError::Message("Proxy.rawSynthesize has no compiler-certified creation evidence at this call site".into()).into());
+    };
     let only = creation
+        .selectors
         .as_ref()
-        .and_then(|(spec, _)| spec.selectors.as_ref())
         .map(|selectors| selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
-    let handler = vm.proxy_creation_handler(
-        creation.as_ref().map(|(spec, closure)| (spec.as_ref(), *closure)),
-        InterceptionHandlerKind::Interceptor,
-    )?;
+    let handler = vm.proxy_creation_handler(Some((creation.as_ref(), creator_closure)), InterceptionHandlerKind::Interceptor)?;
     vm.synthesize_proxy(*target, Some((*interceptor, handler)), None, Some(surface), only.as_deref(), authority)
 }
 
@@ -69,13 +67,12 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
         }
         .into());
     };
-    let authority = vm.proxy_creator_authority();
     let surface = vm.current_native_generic_type(0).ok_or_else(|| {
         RuntimeError::Message(
             "Proxy.rawTransform has no reified source surface S in its runtime generic environment".into(),
         )
     })?;
-    let Some((creation, _, creator_env, creator_closure)) = vm.proxy_creation_site() else {
+    let Some((creation, authority, creator_env, creator_closure)) = vm.proxy_creation_site() else {
         return Err(RuntimeError::Message("Proxy.transforming has no compiler-certified creation evidence at this call site".into()).into());
     };
     if !creation.argument_map_identity {

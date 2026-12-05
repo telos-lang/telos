@@ -189,36 +189,50 @@ impl VM {
         self.proxy_types.iter().find_map(|(key, &cls)| (cls == class).then_some(key.surface))
     }
 
-    /// Lexical authority of the code that called the currently executing
-    /// source member (PROXY-AUTHORITY).
+    /// Lexical authority of the compiler-certified send that created the
+    /// currently executing proxy/capability (PROXY-AUTHORITY).
     ///
-    /// `Proxy(of:via:)` and `Capability.attenuate` are source members that
-    /// call an internal native. The active frame is therefore the Universe
-    /// member's own; the frame below it belongs to the creating call site.
+    /// Keep authority coupled to the same creation-site record that supplies
+    /// proxy synthesis evidence; callers must not independently reconstruct a
+    /// viewer from the Universe native frame.
     pub(crate) fn proxy_creator_authority(&self) -> (Option<ClassId>, RuntimeAccessOrigin) {
-        let Some(frame) = self.frames.len().checked_sub(2).and_then(|index| self.frames.get(index)) else {
-            return (None, RuntimeAccessOrigin::none());
-        };
-        let closure = self.heap.closure(frame.closure);
-        (closure.lexical_class, self.access_origin_for_module(closure.module))
+        self.proxy_creation_site()
+            .map(|(_, authority, _, _)| authority)
+            .unwrap_or((None, RuntimeAccessOrigin::none()))
     }
 
     /// Handler witness proved by the creating call of `Proxy(of:via:)`.
     ///
     /// Ordinary `Proxy<S, T, I>(of:via:)` requires `I |= Intercept<S>`, so its
     /// activation carries the selected witness for the trait's one
-    /// requirement as conformance evidence. The frame contract is the one
-    /// [`VM::proxy_creator_authority`] relies on: the active frame is the
-    /// Universe member's own. `None` means that frame carries no handler
-    /// evidence.
-    pub(crate) fn proxy_creator_handler_witness(&self, handler_selector: &str) -> Option<RuntimeConformanceSlot> {
+    /// requirement as conformance evidence. Selection provenance, not the
+    /// materialized method's selector text, identifies that witness. Exact
+    /// creation evidence additionally requires the same compiler-selected
+    /// callable target. `None` means the active Universe member frame carries
+    /// no matching canonical handler evidence.
+    pub(crate) fn proxy_creator_handler_witness(
+        &self,
+        handler_selector: &str,
+        expected_target: Option<&ExecutableTraitSelectionTarget>,
+    ) -> Option<RuntimeConformanceSlot> {
         let frame = self.frames.last()?;
         let environment = self.runtime_conformance_environments.get(frame.conformance_environment)?;
         environment
             .slots
             .iter()
             .flatten()
-            .find(|slot| self.resolve_symbol(self.heap.method(slot.method).signature.selector) == handler_selector)
+            .find(|slot| {
+                let Some(selection) = slot.selection.as_deref() else {
+                    return false;
+                };
+                if selection.selector.encode().as_ref() != handler_selector {
+                    return false;
+                }
+                match expected_target {
+                    Some(target) => &selection.target == target,
+                    None => true,
+                }
+            })
             .cloned()
     }
 
@@ -268,7 +282,7 @@ impl VM {
                 };
                 let selector = invocation.requirement.selector.encode();
                 let witness = self
-                    .proxy_creator_handler_witness(&selector)
+                    .proxy_creator_handler_witness(&selector, Some(&invocation.selection))
                     .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
                 let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
                     .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
@@ -300,7 +314,7 @@ impl VM {
                     InterceptionHandlerKind::Transformer => "transformSend(around)",
                 };
                 let witness = self
-                    .proxy_creator_handler_witness(selector)
+                    .proxy_creator_handler_witness(selector, None)
                     .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
                 let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
                     .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
@@ -378,12 +392,18 @@ impl VM {
             self.universe.classes.value_class,
         ];
         let mut shape: Vec<(Symbol, ObjRef)> = Vec::new();
+        let mut seen = Vec::new();
         let mut class = Some(shape_class);
         while let Some(current) = class.filter(|current| !roots.contains(current)) {
             for (&selector, &method) in self.heap.class(current).methods.iter() {
-                if shape.iter().any(|(seen, _)| *seen == selector) {
+                // Ordinary lookup stops at the most-derived declaration even
+                // when that declaration is inaccessible. A proxy must not
+                // skip a denied override and resurrect an accessible parent
+                // implementation of the same selector.
+                if seen.contains(&selector) {
                     continue;
                 }
+                seen.push(selector);
                 let selector_text = self.resolve_symbol(selector);
                 if let Some(only) = only {
                     let is_rest = self.heap.method(method).signature.rest.is_some();
@@ -411,6 +431,10 @@ impl VM {
             }
             class = self.heap.class(current).superclass;
         }
+        // Class dictionaries are hash-backed; canonicalize the retained shape
+        // so proxy cache identity and stub installation do not depend on map
+        // iteration order or an unrelated dictionary rehash.
+        shape.sort_by(|(left, _), (right, _)| self.resolve_symbol(*left).cmp(self.resolve_symbol(*right)));
         shape.into_boxed_slice()
     }
 
@@ -495,12 +519,17 @@ impl VM {
             for &(selector, target_method) in key.shape.iter() {
                 // Ensure canonical callable metadata is bound on the target entry
                 // (including rest declarations and deferred-module classes) before
-                // synthesizing the stub's caller-facing contract.
-                let _ = self.ensure_method_semantics(target_method);
-                let source_callable = self.typing_registry.method_semantics.get(target_method);
+                // synthesizing the stub's caller-facing contract. Failure here
+                // is a synthesis failure; silently dropping semantic metadata can
+                // produce a proxy stub whose reflected/checked contract differs
+                // from the source entry.
+                self.ensure_method_semantics(target_method)?;
+                let semantic_source_method =
+                    self.resolve_inherited_alias_leaf(target_method, "generated proxy source inherited alias has no exact delegate")?;
+                let source_callable = self.typing_registry.method_semantics.get(semantic_source_method);
                 let stub_result_override = match (key.mode, key.transform) {
                     (ProxySynthesisMode::Transforming, Some(result_map)) => {
-                        crate::primitive::route_reflection::arm_result_template(self, target_method).map(|source_result| {
+                        crate::primitive::route_reflection::arm_result_template(self, semantic_source_method).map(|source_result| {
                             let applied = self
                                 .runtime_typing_context
                                 .overlay
@@ -508,17 +537,19 @@ impl VM {
                                     origin: result_map,
                                     arguments: Box::new([crate::typing::overlay::RuntimeStaticArgument::Term(source_result)]),
                                 });
-                            let empty_env = RuntimeTypeEnvironment::new(Vec::new());
-                            crate::typing::environment::instantiate_type_recipe(
-                                RuntimeTypeRecipe::Template(applied),
-                                &empty_env,
+                            // Result templates may still contain method-local
+                            // generic parameters. Normalize the closed result
+                            // map application without erasing those free
+                            // parameters to Dynamic.
+                            crate::typing::environment::normalize_type_preserving_unbound(
+                                applied,
                                 &mut self.runtime_typing_context,
                                 &self.typing_registry,
                             )
                             .unwrap_or(applied)
                         })
                     }
-                    _ => self.typing_registry.method_semantics.result_override(target_method),
+                    _ => self.typing_registry.method_semantics.result_override(semantic_source_method),
                 };
                 let signature = self.heap.method(target_method).signature.clone();
                 let mut stub = MethodObject::new(signature, MethodKind::ProxyStub, Some(class));
