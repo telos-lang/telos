@@ -5273,6 +5273,32 @@ fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &M
 }
 
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
+    if call.method == "call"
+        && call.method_range.is_none()
+        && call.type_arguments.is_empty()
+        && let Expr::TypeForm(ann) = &call.object
+        && let telos_ast::ast::TypeAnnotationExpr::Application { origin, arguments, .. } = &ann.expr
+        && !arguments.is_empty()
+        && let telos_ast::ast::TypeAnnotationExpr::Reference(sym) = &origin.expr
+    {
+        let members: Vec<String> = sym.members.iter().map(|m| m.name.clone()).collect();
+        if let Some(decl) = ctx.resolver.resolve_type_name(&ctx.current_module, &sym.root, &members)
+            && ctx
+                .declaration_info(&decl)
+                .is_some_and(|info| info.class_object_type.is_some() && info.generic_binder_header.is_none())
+        {
+            let rewritten = MethodCallExpr {
+                object: Expr::TypeForm(origin.clone()),
+                method: call.method.clone(),
+                method_range: call.method_range,
+                args: call.args.clone(),
+                type_arguments: arguments.clone(),
+                invocation_authority: call.invocation_authority,
+                range: call.range,
+            };
+            return synthesize_method_call(ctx, &rewritten, expected);
+        }
+    }
     let recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
     ctx.stage_caller_surface(recv_typed.knowledge.ty());
     record_explicit_method_type_arguments(ctx, call);

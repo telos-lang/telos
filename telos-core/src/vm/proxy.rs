@@ -221,7 +221,7 @@ impl VM {
             let Some(selection) = slot.selection.as_deref() else {
                 return false;
             };
-            if selection.selector.encode().as_ref() != handler_selector {
+            if selection.selector.encode().as_str() != handler_selector {
                 return false;
             }
             match expected_target {

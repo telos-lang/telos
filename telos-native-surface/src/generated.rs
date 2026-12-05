@@ -26199,6 +26199,10 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[
                     ::telos_native_meta::TypeParameterSpec {
+                        name: "S",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
                         name: "T",
                         kind: ::telos_native_meta::KindSpec::Type,
                     },
@@ -26233,7 +26237,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. The stub shape is the\n promised surface `T::Surface` (PROXY-SHAPE-FROM-S): a structural `T`\n supplies compiler-certified creation evidence on the send that called\n `Proxy(of:via:)`, and a nominal `T` is shaped from its reified class. The\n target's own class never shapes the proxy. The handler is the witness that\n `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries\n the authority of the module that called `Proxy(of:via:)`\n (PROXY-AUTHORITY).",
+                " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. Generic slot 0 is the\n caller-selected source protocol `S` of `Proxy<S, T, I>(of:via:)`\n (PROXY-SHAPE-FROM-S). A ground structural `S` may also supply\n compiler-certified selector evidence; otherwise the runtime reifies `S`\n (including `T::Surface` as `SurfaceOf(T)`). The target's own class never\n widens the proxy. The handler is the witness already proved for\n `I |= Intercept<S>`. The proxy carries the authority of the module that\n called `Proxy(of:via:)` (PROXY-AUTHORITY).",
             ),
             conceptual: None,
         },
@@ -26264,6 +26268,10 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "S",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
                     ::telos_native_meta::TypeParameterSpec {
                         name: "T",
                         kind: ::telos_native_meta::KindSpec::Type,

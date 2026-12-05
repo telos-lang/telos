@@ -388,21 +388,36 @@ pub(crate) fn canonical_type_eq(context: &TypingContextData, registry: &RuntimeT
     Some(left_id == right_id)
 }
 
+pub(crate) fn build_decl_to_class(adapter: &mut RuntimeTypes<'_>) -> HashMap<DeclarationId, ClassId> {
+    let mut decl_to_class = HashMap::new();
+    for loaded in adapter.registry.pools() {
+        for declaration in loaded.bundle.declarations.iter() {
+            let Some(sub_decl) = adapter.declaration(&declaration.declaration) else {
+                continue;
+            };
+            if let Some(class) = adapter.registry.resolve_nominal(&declaration.declaration) {
+                decl_to_class.entry(sub_decl).or_insert(class);
+            }
+        }
+    }
+    decl_to_class
+}
+
 /// Viewer-aware runtime hierarchy projecting nominal and metaclass behavioral
 /// surfaces into `TypeStore` on demand for `check_subtype_bounded`.
 pub(crate) struct RuntimeBehavioralHierarchy<'a> {
-    map: MapTypeHierarchy,
-    decl_to_class: HashMap<DeclarationId, ClassId>,
-    context: &'a TypingContextData,
-    registry: &'a RuntimeTypingRegistry,
-    heap: &'a Heap,
-    dispatch_world: &'a DispatchWorld,
-    interner: &'a Interner,
-    any_class: ClassId,
-    object_class: ClassId,
-    viewer_origin: RuntimeAccessOrigin,
-    parameter_records: &'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
-    static_domains: &'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
+    pub(crate) map: &'a MapTypeHierarchy,
+    pub(crate) decl_to_class: HashMap<DeclarationId, ClassId>,
+    pub(crate) context: &'a TypingContextData,
+    pub(crate) registry: &'a RuntimeTypingRegistry,
+    pub(crate) heap: &'a Heap,
+    pub(crate) dispatch_world: &'a DispatchWorld,
+    pub(crate) interner: &'a Interner,
+    pub(crate) any_class: ClassId,
+    pub(crate) object_class: ClassId,
+    pub(crate) viewer_origin: RuntimeAccessOrigin,
+    pub(crate) parameter_records: &'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
+    pub(crate) static_domains: &'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
 }
 
 impl<'a> RuntimeBehavioralHierarchy<'a> {
@@ -745,7 +760,7 @@ pub(crate) fn value_satisfies_surface_row_spec(
     };
 
     let hierarchy = RuntimeBehavioralHierarchy {
-        map,
+        map: &map,
         decl_to_class,
         context,
         registry,
@@ -825,7 +840,7 @@ pub(crate) fn value_satisfies_runtime_surface(
     };
 
     let hierarchy = RuntimeBehavioralHierarchy {
-        map,
+        map: &map,
         decl_to_class,
         context,
         registry,
@@ -889,7 +904,7 @@ pub(crate) fn runtime_type_satisfies_surface_term(
     let right_id = adapter.surface_type_term(right_term)?;
 
     let hierarchy = RuntimeBehavioralHierarchy {
-        map,
+        map: &map,
         decl_to_class,
         context,
         registry,
@@ -998,7 +1013,7 @@ pub(crate) fn method_callable_satisfies_target(
     }
 
     let hierarchy = RuntimeBehavioralHierarchy {
-        map,
+        map: &map,
         decl_to_class,
         context,
         registry,
@@ -1037,8 +1052,8 @@ pub(crate) struct RuntimeTypes<'a> {
     pub(crate) store: TypeStore,
     value_store: StaticValueStore,
     baseline: Option<&'a RuntimeMetadataHierarchy>,
-    parameter_records: &'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
-    static_domains: &'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
+    pub(crate) parameter_records: &'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>,
+    pub(crate) static_domains: &'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>,
     borrowed_parameter_records: Option<&'a HashMap<StableTypeParameterRef, (MetadataPoolId, usize)>>,
     borrowed_static_domains: Option<&'a HashMap<StableStaticDomainDeclarationRef, (MetadataPoolId, usize)>>,
     resolved_recipes: Option<&'a HashMap<RuntimeTypeRecipe, RuntimeTypeRef>>,
@@ -2135,6 +2150,16 @@ impl<'a> RuntimeTypes<'a> {
                         match &proj.selector {
                             TypeMemberSelectorRef::Named(name) if name.as_ref() == "Positionals" => self.store.project_positionals(subject).ok()?,
                             TypeMemberSelectorRef::Named(name) if name.as_ref() == "Labeled" => self.store.project_labeled(subject).ok()?,
+                            TypeMemberSelectorRef::Named(name) if name.as_ref() == "Surface" => self.store.type_member_projection(
+                                telos_semantic::types::type_member::TypeLevelProjection {
+                                    subject: telos_semantic::types::type_member::ProjectionSubject::Type(subject),
+                                    selector: telos_semantic::types::type_member::TypeMemberSelector::named("Surface"),
+                                    arguments: Box::new([]),
+                                    source_declaration: None,
+                                    viewer: None,
+                                },
+                                KindId::TYPE,
+                            ),
                             _ => return None,
                         }
                     }

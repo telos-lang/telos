@@ -449,6 +449,7 @@ let narrow = A1()
             transform: None,
             access_class: None,
             access_origin: Default::default(),
+            site_viewer_module: None,
         })
         .expect("VM captures selected route arm")
     };
@@ -535,6 +536,7 @@ let alternate = Vault()
             transform: None,
             access_class: Some(hidden.class(&vm)),
             access_origin: Default::default(),
+            site_viewer_module: None,
         })
         .expect("creator-private authority may capture the hidden target operation");
 
@@ -610,6 +612,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         arguments: vec![Value::int(7), Value::bool(false)],
         type_arguments: Some(Vec::new()),
         surface,
+        site_viewer_module: None,
         source_site: Some(telos_core::chunk::ExecutableSendSite::Checked {
             caller_surface: None,
             caller_contract: Arc::new(telos_core::chunk::CheckedCallSiteSpec {

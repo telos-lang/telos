@@ -2970,7 +2970,7 @@ impl InferenceSession {
                 if let Err(report) = control.charge_step() {
                     return Err(Box::new(InferenceOutcome::BudgetExceeded(report)));
                 }
-                if self.slot(rep).is_some_and(|slot| slot.substitution.is_none()) {
+                if self.slot(rep).is_some_and(|slot| slot.substitution.is_none() && slot.deferred_term.is_none()) {
                     let lowers = self.slot(rep).map(|slot| slot.lower_bounds.clone()).unwrap_or_default();
                     if !lowers.is_empty() {
                         let candidate = store.union(&lowers);

@@ -35,7 +35,7 @@ use crate::typing::handle::RuntimeTypeRef;
 use crate::typing::inspect;
 use crate::typing::overlay::RuntimeTypeOverlaySink;
 use crate::typing::registry::RuntimeTypingRegistry;
-use crate::typing::relation::{RuntimeHierarchyView, RuntimeMetadataHierarchy, RuntimeTypes};
+use crate::typing::relation::{RuntimeBehavioralHierarchy, RuntimeHierarchyView, RuntimeMetadataHierarchy, RuntimeTypes, build_decl_to_class};
 use crate::value::Value;
 use crate::vm::VM;
 
@@ -1162,6 +1162,7 @@ fn resolve_runtime_conformance_environment_impl(
 
         let mut proven_conformances: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> = BTreeMap::new();
         let mut fallback_slots: BTreeMap<GenericConformanceKey, bool> = BTreeMap::new();
+        let decl_to_class = build_decl_to_class(&mut adapter);
 
         for constraint in callee_evidence.constraints().iter() {
             let specialized_constraint = if let Some(self_id) = self_ty_id {
@@ -1171,13 +1172,27 @@ fn resolve_runtime_conformance_environment_impl(
             };
 
             let obligation = {
+                let behavioral_hierarchy = RuntimeBehavioralHierarchy {
+                    map: snapshot.hierarchy.as_ref(),
+                    decl_to_class: decl_to_class.clone(),
+                    context: &vm.runtime_typing_context,
+                    registry: &vm.typing_registry,
+                    heap: &vm.heap,
+                    dispatch_world: &vm.dispatch_world,
+                    interner: &vm.interner,
+                    any_class: vm.universe.classes.any_class,
+                    object_class: vm.universe.classes.object_class,
+                    viewer_origin: crate::method::RuntimeAccessOrigin::none(),
+                    parameter_records: adapter.parameter_records,
+                    static_domains: adapter.static_domains,
+                };
                 let mut proof_ctx = ConformanceProofContext::new(
                     None,
                     Some(&snapshot.conformance_index),
                     Some(&snapshot.conformance_witness_plans),
                     Some(&snapshot.trait_surfaces),
                     Some(&snapshot.declarations),
-                    Some(snapshot.hierarchy.as_ref()),
+                    Some(&behavioral_hierarchy),
                     Some(&mut adapter.store),
                 )
                 .with_derived_rules(Some(&snapshot.derived_conformance_rules));
@@ -1230,14 +1245,48 @@ fn resolve_runtime_conformance_environment_impl(
                     .into());
                 }
                 (GenericConstraint::Subtype { .. }, _, GenericObligationProof::Subtype(outcome)) if outcome.is_proven() => {}
-                (GenericConstraint::Subtype { lower, upper }, _, GenericObligationProof::Subtype(other)) => {
+                (
+                    GenericConstraint::Subtype { lower, upper },
+                    GenericConstraint::Subtype {
+                        lower: spec_lower,
+                        upper: spec_upper,
+                    },
+                    GenericObligationProof::Subtype(other),
+                ) => {
+                    let mut term_is_polymorphic = |term: &TypeTerm| match term {
+                        TypeTerm::Canonical(ty) => {
+                            let applied = substitution.apply(&mut adapter.store, *ty);
+                            contains_unresolved_terms(&adapter.store, applied)
+                        }
+                        TypeTerm::SelfType(_) | TypeTerm::Infer(_) => true,
+                    };
+                    if term_is_polymorphic(spec_lower) || term_is_polymorphic(spec_upper) {
+                        continue;
+                    }
                     return Err(RuntimeError::Message(format!(
                         "{context_label}: subtype constraint `{lower:?} <: {upper:?}` was not satisfied ({other:?})"
                     ))
                     .into());
                 }
                 (GenericConstraint::Equivalent { .. }, _, GenericObligationProof::Equivalent(outcome)) if outcome.is_proven() => {}
-                (GenericConstraint::Equivalent { left, right }, _, GenericObligationProof::Equivalent(other)) => {
+                (
+                    GenericConstraint::Equivalent { left, right },
+                    GenericConstraint::Equivalent {
+                        left: spec_left,
+                        right: spec_right,
+                    },
+                    GenericObligationProof::Equivalent(other),
+                ) => {
+                    let mut term_is_polymorphic = |term: &TypeTerm| match term {
+                        TypeTerm::Canonical(ty) => {
+                            let applied = substitution.apply(&mut adapter.store, *ty);
+                            contains_unresolved_terms(&adapter.store, applied)
+                        }
+                        TypeTerm::SelfType(_) | TypeTerm::Infer(_) => true,
+                    };
+                    if term_is_polymorphic(spec_left) || term_is_polymorphic(spec_right) {
+                        continue;
+                    }
                     return Err(RuntimeError::Message(format!(
                         "{context_label}: type equivalence constraint `{left:?} == {right:?}` was not satisfied ({other:?})"
                     ))

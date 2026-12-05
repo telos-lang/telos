@@ -3005,7 +3005,17 @@ impl<'vm> Compiler<'vm> {
             Expr::TypeForm(type_annotation) => {
                 let type_form_value = self
                     .lowering()
-                    .and_then(|lowering| lowering.type_form_values.get(&type_annotation.range))
+                    .and_then(|lowering| {
+                        lowering.type_form_values.get(&type_annotation.range).or_else(|| {
+                            if self.is_class_side_receiver
+                                && let telos_ast::ast::TypeAnnotationExpr::Application { origin, .. } = &type_annotation.expr
+                            {
+                                lowering.type_form_values.get(&origin.range)
+                            } else {
+                                None
+                            }
+                        })
+                    })
                     .cloned();
                 match type_form_value {
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { declaration }) => {
