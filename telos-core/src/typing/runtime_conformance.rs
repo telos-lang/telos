@@ -1190,12 +1190,14 @@ fn resolve_runtime_conformance_environment_impl(
                     // must fall through to prove_constraint below.
                     continue;
                 }
-                if required_slots.all(|(_, slot)| {
-                    projected_slots
-                        .get(*slot as usize)
-                        .and_then(|entry| entry.as_ref())
-                        .is_some()
-                }) {
+                if has_runtime_slots
+                    && required_slots.all(|(_, slot)| {
+                        projected_slots
+                            .get(*slot as usize)
+                            .and_then(|entry| entry.as_ref())
+                            .is_some()
+                    })
+                {
                     fallback_slots.insert(key, true);
                     continue;
                 }
