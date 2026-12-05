@@ -872,6 +872,7 @@ impl<'vm> Compiler<'vm> {
                     let slot = self.functions.last().unwrap().num_locals - 1;
                     self.emit(Bytecode::ReserveScratchLocal(slot as u16), *range);
                     self.emit(Bytecode::SetLocal(slot as u16), *range);
+                    self.attach_case_result_initialization_if_present(*range, slot as u16, mutable)?;
                 }
                 Ok(())
             }

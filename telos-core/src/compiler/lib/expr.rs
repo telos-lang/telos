@@ -827,7 +827,13 @@ impl<'vm> Compiler<'vm> {
                 return Err(CompilerError::Message("case-trait operation and match have different semantic owners".into()));
             }
             let case_local = self.functions.last().unwrap().case_witness_scopes.iter()
-                .find_map(|&(owner, arm, slot)| (owner == spec.match_range && arm == spec.arm_index).then_some(slot))
+                .find_map(|scope| {
+                    (scope.match_range == spec.match_range
+                        && scope.match_expression == spec.match_expression
+                        && scope.callable == spec.callable
+                        && scope.arm_index == spec.arm_index)
+                        .then_some(scope.case_local)
+                })
                 .ok_or_else(|| CompilerError::Message("case witness use is outside its matching arm".into()))?;
             self.compile_expr(binary_expr.left)?;
             self.compile_expr(binary_expr.right)?;

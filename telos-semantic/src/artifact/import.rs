@@ -3285,6 +3285,22 @@ fn import_checked_case_call_transfer(
     })
 }
 
+fn import_checked_case_result_binding(
+    row: &telos_compiler_artifact::semantic::world::CallableCheckedCaseResultBindingV1,
+    body: crate::identity::BodyId,
+    relocation: &TypeRelocation,
+    allocations: &mut AllocationBudget,
+) -> Result<crate::checker::analysis::CheckedCaseResultBinding, ArtifactError> {
+    Ok(crate::checker::analysis::CheckedCaseResultBinding {
+        binding: crate::identity::BindingId(row.binding),
+        producer: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.producer_expression)),
+        match_expression: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(row.match_expression)),
+        arm_index: row.arm_index,
+        variant: import_stable_variant_with_allocation_budget(&row.variant, allocations)?,
+        constructor_parameter: relocation.parameter(row.constructor_parameter)?,
+    })
+}
+
 fn import_callable_case_trait_dispatch(
     row: &telos_compiler_artifact::semantic::world::CallableCaseTraitDispatchV1,
     body: crate::identity::BodyId,
@@ -6740,6 +6756,18 @@ pub(super) fn import_callable_analysis_records(
             return Err(referential("callable sparse expression authority references an absent expression"));
         }
         let expressions = import_analysis_map(expression_entries, &mut child, "callable expression rows are not canonical")?;
+        let mut checked_case_result_bindings = child.vector(record.checked_case_result_bindings.0.len()).map_err(allocation_error)?;
+        for result in &record.checked_case_result_bindings.0 {
+            checked_case_result_bindings.push((
+                crate::identity::BindingId(result.binding),
+                import_checked_case_result_binding(result, body, relocation, &mut child)?,
+            ));
+        }
+        let checked_case_result_bindings = import_analysis_map(
+            checked_case_result_bindings,
+            &mut child,
+            "checked case result binding rows are not canonical",
+        )?;
         record_callable_import_allocation_diagnostic_stage(6, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
         let resolutions = import_callable_resolution_authority(record, body, relocation, store, source_plan_fingerprints, limits, &mut child)?;
         record_callable_import_allocation_diagnostic_stage(7, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
@@ -6841,6 +6869,7 @@ pub(super) fn import_callable_analysis_records(
             associated_resolutions: resolutions.associated_resolutions,
             callable_reference_resolutions: resolutions.callable_reference_resolutions,
             family_applications: resolutions.family_applications,
+            checked_case_result_bindings: child.arc(checked_case_result_bindings).map_err(allocation_error)?,
             match_resolutions: proofs.matches,
             pattern_site_resolutions: proofs.sites,
             local_proof_graph: proofs.graph,

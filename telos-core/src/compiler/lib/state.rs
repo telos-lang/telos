@@ -85,9 +85,19 @@ pub(crate) struct FunctionState {
     /// Active virtual products currently living across frame slots in this function body.
     pub(super) active_virtual_products: std::collections::BTreeMap<u16, super::product_opt::ActiveVirtualProduct>,
     /// The compiled product optimization plan for this function body.
-    /// Scrutinee locals of materialized match arms in this activation.
-    pub(super) case_witness_scopes: Vec<(SourceRange, u32, u16)>,
+    /// Scrutinee locals and semantic owner of materialized match arms in this activation.
+    pub(super) case_witness_scopes: Vec<CaseWitnessScope>,
     pub(super) product_plan: super::product_opt::ProductFunctionPlan,
+}
+
+/// Exact active match arm whose opened case local may authorize checked
+/// producer, initialization, and consumer anchors in the current function.
+pub(super) struct CaseWitnessScope {
+    pub(super) match_range: SourceRange,
+    pub(super) match_expression: telos_semantic::identity::ExpressionId,
+    pub(super) callable: telos_semantic::identity::CallableId,
+    pub(super) arm_index: u32,
+    pub(super) case_local: u16,
 }
 
 /// A single enclosing loop's control-flow context (ADR-0035 §3,

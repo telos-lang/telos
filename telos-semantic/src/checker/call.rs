@@ -2228,7 +2228,7 @@ fn checked_case_call_transfer(
 
     let actual_type = carrier_fact.knowledge.ty()?;
     let case_witness = ctx.active_case_witness.as_ref()?;
-    if !case_witness.checking_case_trait_operand {
+    if !case_witness.allows_call_transfer(call_expression, ctx.closure_capture_depth()) {
         return None;
     }
     let (match_expression, arm_index, case) = case_witness.transfer_subject(ctx.closure_capture_depth())?;
@@ -2496,7 +2496,7 @@ fn apply_generic_callable_in_context(
         && target.callable.is_some()
         && target.data_constructor_shape.is_none()
         && ctx.active_case_witness.as_ref().is_some_and(|case| {
-            case.checking_case_trait_operand && case.transfer_subject(ctx.closure_capture_depth()).is_some()
+            case.allows_call_transfer(call_id, ctx.closure_capture_depth())
         });
     let mut checked_case_call_argument_facts = Vec::new();
     let return_term = signature.return_type.ty().map(|return_type| {
@@ -4641,6 +4641,17 @@ fn effective_declaration_generics(ctx: &CheckingContext<'_>, target: &CallableAp
             .flatten()
             .and_then(|owner| ctx.declaration_generic_signature(&owner))
     })?;
+    if target.callable.as_ref().is_some_and(|callable| callable.side == crate::identity::DispatchSide::Class)
+        && target.specialization.as_ref().is_some_and(|dispatch| {
+            !dispatch.receiver_parameters_unsaturated
+                && declaration_generics
+                    .parameters
+                    .iter()
+                    .all(|parameter| dispatch.environment.argument(*parameter).is_some())
+        })
+    {
+        return None;
+    }
     let used_by_signature = callable_signature_mentions_parameters(ctx, target, &declaration_generics.parameters);
     let fixed_by_receiver = target
         .fixed_generics
@@ -5608,10 +5619,10 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
         return;
     };
     if callable.side == crate::identity::DispatchSide::Class
-        && !owner
-            .parameters
-            .iter()
-            .all(|&parameter| target.specialization.as_ref().and_then(|dispatch| dispatch.environment.argument(parameter)).is_some())
+        && target
+            .specialization
+            .as_ref()
+            .is_none_or(|dispatch| dispatch.receiver_parameters_unsaturated)
     {
         return;
     }
@@ -5785,7 +5796,7 @@ fn checked_case_call_result_remains_exact(ctx: &CheckingContext<'_>, expression:
     let Some(case_witness) = ctx.active_case_witness.as_ref() else {
         return false;
     };
-    if !case_witness.checking_case_trait_operand {
+    if !case_witness.allows_call_transfer(expression, ctx.closure_capture_depth()) {
         return false;
     }
     let Some((match_expression, arm_index, case)) = case_witness.transfer_subject(ctx.closure_capture_depth()) else {
@@ -6353,11 +6364,17 @@ fn apply_resolved_callable_unnormalized_inner(
         });
     let mut status = status;
     ctx.finish_call_sequence_publication(&mut status, causal_invalidity);
-    let checking_case_trait_operand = ctx
+    let current_expression = ctx.current_expression_id();
+    let case_call_transfer_context_active = ctx
         .active_case_witness
         .as_ref()
-        .is_some_and(|case| case.checking_case_trait_operand);
-    let local_type = if checking_case_trait_operand && has_gens {
+        .is_some_and(|case| case.has_case_transfer_context());
+    let can_transfer_case_result = current_expression.is_some_and(|expression| {
+        ctx.active_case_witness
+            .as_ref()
+            .is_some_and(|case| case.allows_call_transfer(expression, ctx.closure_capture_depth()))
+    });
+    let local_type = if case_call_transfer_context_active && can_transfer_case_result && has_gens {
         let inferred_local_type = if status.is_ready() && causal_invalidity == CausalInvalidity::Clean && knowledge.ty().is_some() {
             opened_nominal_argument_result(ctx, &target.signature, arguments, &local_types)
                 .or_else(|| local_type_from_arguments(ctx, knowledge.ty(), &local_types))
@@ -6380,7 +6397,7 @@ fn apply_resolved_callable_unnormalized_inner(
         } else {
             None
         }
-    } else if checking_case_trait_operand {
+    } else if case_call_transfer_context_active {
         // Only a checked generic call transfer can carry a case rigid out of
         // a call. Do not infer it from argument coincidences for other calls.
         None
@@ -6996,7 +7013,11 @@ pub(crate) fn apply_union_resolved_call(
         }
         ctx.finish_inference_context(owner.0);
     }
-    let local_type = if ctx.active_case_witness.as_ref().is_some_and(|witness| witness.checking_case_trait_operand) {
+    let local_type = if ctx
+        .active_case_witness
+        .as_ref()
+        .is_some_and(|witness| witness.has_case_transfer_context())
+    {
         // A union dispatch has no single checked callable transfer. Do not
         // reconstruct a case rigid from an arbitrary matching argument.
         None
@@ -7157,7 +7178,11 @@ pub(crate) fn analyze_unresolved_application(
             }
             _ => AnalysisStatus::Ready,
         });
-    let local_type = if ctx.active_case_witness.as_ref().is_some_and(|witness| witness.checking_case_trait_operand) {
+    let local_type = if ctx
+        .active_case_witness
+        .as_ref()
+        .is_some_and(|witness| witness.has_case_transfer_context())
+    {
         None
     } else {
         local_type_from_arguments(ctx, knowledge.ty(), &local_types)
@@ -7830,5 +7855,86 @@ mod parameter_use_tests {
         let constructor = store.intern_static_constructor(domain, owner, "Ready", Box::new([]));
         let static_data = store.static_data(domain, constructor, Box::new([])).expect("valid associated case");
         assert!(type_contains_any_parameter(&store, static_data, &[parameter]));
+    }
+
+    #[test]
+    fn finalize_owner_call_specialization_rejects_genuine_owner_binding_conflict() {
+        use super::{SourceRange, finalize_owner_call_specialization};
+        use crate::declarations::{DeclarationTypeBinding, DeclarationTypeInfo};
+        use crate::types::Variance;
+        use crate::types::parameter::GenericParameterMode;
+
+        let mut store = TypeStore::new();
+        let owner = owner("Box");
+        let parameter_owner = TypeParameterOwner::Declaration(owner.clone());
+        let parameter = store.intern_type_parameter(TypeParameterData {
+            owner: parameter_owner.clone(),
+            index: 0,
+            name: "T".into(),
+            kind: KindId::TYPE,
+            variance: Variance::Invariant,
+            mode: GenericParameterMode::Single,
+            source: None,
+            value_classifier: None,
+        });
+        let int_ty = store.nominal_type(self::owner("Int"));
+        let bool_ty = store.nominal_type(self::owner("Bool"));
+        let box_form = store.nominal_type(owner.clone());
+        let applied_int = store.intern_with_kind(
+            TypeData::Applied {
+                origin: box_form,
+                arguments: Box::new([StaticArgument::Term(int_ty)]),
+            },
+            KindId::TYPE,
+        );
+        let mut env = crate::types::environment::TypeEnvironment::new();
+        env.bind_param(parameter, int_ty).unwrap();
+
+        let selector = telos_common::selector::Selector::method("make", vec![telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Class);
+        let signature = CallableSignature::new(
+            selector,
+            vec![CallableParameter::new("value", TypeKnowledge::established(int_ty, EvidenceOrigin::CallableSignature))],
+            TypeKnowledge::established(applied_int, EvidenceOrigin::CallableSignature),
+        );
+        let mut target = CallableApplicationTarget::exact(callable.clone(), signature);
+        target.specialization = Some(crate::dispatch::DispatchSignatureSpecialization {
+            receiver: applied_int,
+            declaring_owner: owner.clone(),
+            environment: env,
+            path: Box::new([]),
+            unspecialized_return: TypeKnowledge::established(applied_int, EvidenceOrigin::CallableSignature),
+            receiver_parameters_unsaturated: false,
+        });
+
+        let hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        let resolver = crate::types::annotation::SimpleTypeResolver::new();
+        let mut declarations = DeclarationTypeTable::new();
+        declarations.insert(DeclarationTypeInfo {
+            declaration: owner.clone(),
+            form: box_form,
+            class_object_type: None,
+            kind: KindId::TYPE,
+            binding: DeclarationTypeBinding::ordinary(),
+            generic_binder_header: None,
+            generic_signature: Some(crate::types::parameter::GenericSignature::new(parameter_owner, Box::new([parameter]))),
+            supertype_template: None,
+        });
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, ModuleId::universe_root());
+        let expr_id = ctx.alloc_expression_id();
+        ctx.push_expression_owner(expr_id);
+        ctx.publish_call_specialization(
+            expr_id,
+            crate::checker::analysis::CallSpecialization {
+                callable,
+                bindings: Box::new([(parameter, StaticArgument::Term(bool_ty))]),
+                conformances: Box::new([]),
+            },
+        );
+        finalize_owner_call_specialization(&mut ctx, &target, SourceRange::new(0, 1));
+        assert!(
+            !ctx.analysis_incidents.is_empty(),
+            "genuine owner binding conflict must still publish an incident"
+        );
     }
 }

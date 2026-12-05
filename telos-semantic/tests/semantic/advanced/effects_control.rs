@@ -37,6 +37,7 @@ fn mock_callable(expressions: BTreeMap<ExpressionId, ExpressionAnalysis>) -> Cal
         body_range: RANGE,
         expressions: expressions.into(),
         bindings: BTreeMap::new().into(),
+        checked_case_result_bindings: Arc::new(Default::default()),
         binding_origins: BTreeMap::new().into(),
         for_iteration_lanes: Arc::new(BTreeMap::new().into()),
         positional_expansions: Arc::new(BTreeMap::new().into()),

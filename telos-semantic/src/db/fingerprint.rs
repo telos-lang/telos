@@ -2916,6 +2916,8 @@ fn callable_body_product_fingerprint_with_identity(analysis: &CallableAnalysis, 
         }
     }
 
+    hash_checked_case_result_bindings(&analysis.checked_case_result_bindings, identity, &mut hasher);
+
     hash_match_resolutions(&analysis.match_resolutions, identity, coordinates, &mut hasher);
     hash_pattern_site_resolutions(&analysis.pattern_site_resolutions, identity, coordinates, &mut hasher);
     hash_callable_proof_graph(&analysis.local_proof_graph, identity, &mut hasher);
@@ -3180,6 +3182,28 @@ fn hash_case_trait_dispatch(dispatch: Option<&crate::checker::analysis::CaseTrai
     dispatch.slot.hash(hasher);
     dispatch.left_expression.local.0.hash(hasher);
     dispatch.right_expression.local.0.hash(hasher);
+}
+
+/// Hashes the callable-local relation that transfers a checked case-call
+/// result into an immutable binding. These coordinates affect which values a
+/// case-trait operation is authorized to consume even when their types match.
+fn hash_checked_case_result_bindings(
+    bindings: &crate::checker::analysis::CheckedCaseResultBindingIndex,
+    identity: &PortableIdentity<'_>,
+    hasher: &mut impl Hasher,
+) {
+    bindings.len().hash(hasher);
+    for (binding, result) in bindings.iter() {
+        binding.hash(hasher);
+        result.binding.hash(hasher);
+        result.producer.owner.hash(hasher);
+        result.producer.local.0.hash(hasher);
+        result.match_expression.owner.hash(hasher);
+        result.match_expression.local.0.hash(hasher);
+        result.arm_index.hash(hasher);
+        result.variant.hash(hasher);
+        identity.type_parameter(result.constructor_parameter).hash(hasher);
+    }
 }
 
 /// Hashes checked generic-call transfer evidence. The call itself is
@@ -5800,6 +5824,39 @@ mod tests {
             entries.hash(&mut actual);
             assert_eq!(actual.finish(), expected.finish());
         }
+    }
+
+    #[test]
+    fn checked_case_result_binding_fingerprint_tracks_its_exact_producer() {
+        use crate::checker::analysis::{CheckedCaseResultBinding, CheckedCaseResultBindingIndex};
+        use crate::identity::{BindingId, BodyId, DeclarationId, ExpressionId, LocalExpressionId, ModuleId, VariantId};
+        use crate::types::id::TypeParameterId;
+
+        let callable_body = BodyId(9);
+        let owner = DeclarationId::new(ModuleId::universe_root(), "FingerprintCase".into());
+        let variant = VariantId::new(owner, telos_common::selector::Selector::getter("Case").expect("selector"));
+        let relation = |producer| {
+            CheckedCaseResultBindingIndex::from_source(std::collections::BTreeMap::from([(
+                BindingId(7),
+                CheckedCaseResultBinding {
+                    binding: BindingId(7),
+                    producer: ExpressionId::new(callable_body, LocalExpressionId(producer)),
+                    match_expression: ExpressionId::new(callable_body, LocalExpressionId(2)),
+                    arm_index: 0,
+                    variant: variant.clone(),
+                    constructor_parameter: TypeParameterId(3),
+                },
+            )]))
+        };
+        let store = TypeStore::new();
+        let identity = PortableIdentity::new(&store);
+        let hash = |bindings: &CheckedCaseResultBindingIndex| {
+            let mut hasher = StableHasher::new();
+            hash_checked_case_result_bindings(bindings, &identity, &mut hasher);
+            hasher.finish()
+        };
+
+        assert_ne!(hash(&relation(4)), hash(&relation(5)));
     }
 
     #[test]

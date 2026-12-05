@@ -43,6 +43,20 @@ class CaseOps {
     }
   }
 
+  equalThroughBindings(_ comparison: EqualityCase) -> Bool {
+    match comparison {
+      EqualityCase::Equal(left, right) => {
+        let leftValue = identity(left)
+        let rightValue = identity(right)
+        if leftValue == rightValue {
+          leftValue == leftValue
+        } else {
+          rightValue == rightValue
+        }
+      }
+    }
+  }
+
   notEqual(_ comparison: InequalityCase) -> Bool {
     match comparison {
       InequalityCase::NotEqual(left, right) => left != right
@@ -103,7 +117,7 @@ fn equal_case_certificate_uses_case_invoke_while_not_equal_stays_an_any_send() {
         .get(&equal_range)
         .expect("the exact `==` expression has case-trait authority");
     assert_eq!(equal_spec.operator, CaseTraitOperator::Equal);
-    assert_eq!(module.lowering.case_trait_invocations.len(), 2);
+    assert_eq!(module.lowering.case_trait_invocations.len(), 5);
     assert!(
         !module.lowering.case_trait_invocations.contains_key(&not_equal_range),
         "`!=` must not receive a case-trait certificate"
@@ -169,18 +183,41 @@ fn case_checked_call_operands_anchor_their_exact_resolved_invocations() {
         .get(&operation_range)
         .expect("the exact comparison expression has case-trait authority");
 
-    let left_transfer = match &case_spec.left.producer {
-        CaseTraitOperandProducer::CheckedCall { transfer, .. } => transfer,
+    let left_producer = match &case_spec.left.producer {
+        CaseTraitOperandProducer::CheckedCall { producer } => *producer,
         producer => panic!("expected checked-call provenance for the left operand, got {producer:?}"),
     };
-    let right_transfer = match &case_spec.right.producer {
-        CaseTraitOperandProducer::CheckedCall { transfer, .. } => transfer,
+    let right_producer = match &case_spec.right.producer {
+        CaseTraitOperandProducer::CheckedCall { producer } => *producer,
         producer => panic!("expected checked-call provenance for the right operand, got {producer:?}"),
     };
+    let left_call = module
+        .lowering
+        .checked_case_call_sites
+        .get(&(case_spec.callable.clone(), left_producer))
+        .expect("left producer has an independent producer-site row");
+    let right_call = module
+        .lowering
+        .checked_case_call_sites
+        .get(&(case_spec.callable.clone(), right_producer))
+        .expect("right producer has an independent producer-site row");
     assert_ne!(
         case_spec.left.expression, case_spec.right.expression,
         "the two call operands retain distinct expression identities"
     );
+    assert_ne!(left_call.expression, right_call.expression, "the producer sites have distinct expression identities");
+    assert_eq!(
+        module.lowering.checked_case_call_site_ranges.get(&left_call.range),
+        Some(&(case_spec.callable.clone(), left_producer)),
+        "the source range index resolves the exact left producer"
+    );
+    assert_eq!(
+        module.lowering.checked_case_call_site_ranges.get(&right_call.range),
+        Some(&(case_spec.callable.clone(), right_producer)),
+        "the source range index resolves the exact right producer"
+    );
+    let left_transfer = &left_call.transfer;
+    let right_transfer = &right_call.transfer;
     assert_eq!(left_transfer.target, right_transfer.target, "both operands call the same exact module function");
     assert_eq!(
         left_transfer.binder, right_transfer.binder,

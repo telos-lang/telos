@@ -249,6 +249,7 @@ pub struct DispatchSignatureSpecialization {
     pub environment: TypeEnvironment,
     pub path: Box<[ReceiverSpecializationStep]>,
     pub unspecialized_return: TypeKnowledge,
+    pub receiver_parameters_unsaturated: bool,
 }
 
 /// Canonical evidence that a dispatch result came from a conditional

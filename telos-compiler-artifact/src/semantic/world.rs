@@ -1978,6 +1978,37 @@ impl Wire for CallableCheckedCaseCallRowsV1 {
     }
 }
 
+// V52 binds an immutable local binding to the exact checked case-call
+// producer that initialized it. The row uses callable-local ordinals and
+// stable semantic identities; it contains no checker-local IDs or VM slots.
+record!(CallableCheckedCaseResultBindingV1 {
+    binding: u32,
+    producer_expression: u32,
+    match_expression: u32,
+    arm_index: u32,
+    variant: StableVariantRef,
+    constructor_parameter: ArtifactTypeParameterId,
+});
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableCheckedCaseResultBindingRowsV1(pub Vec<CallableCheckedCaseResultBindingV1>);
+
+impl Wire for CallableCheckedCaseResultBindingRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V52) {
+                Ok(Self::default())
+            } else {
+                Ok(Self(Vec::<CallableCheckedCaseResultBindingV1>::read(input)?))
+            }
+        })
+    }
+}
+
 record!(CallableAnalysisRecordV2 {
     callable: StableCallableRef,
     body_source_owner: Option<CallableAnalysisSourceOwnerV1>,
@@ -2015,6 +2046,7 @@ record!(CallableAnalysisRecordV2 {
     case_trait_dispatches: CallableCaseTraitDispatchRowsV1,
     checked_case_operators: CallableCheckedCaseOperatorRowsV1,
     checked_case_calls: CallableCheckedCaseCallRowsV1,
+    checked_case_result_bindings: CallableCheckedCaseResultBindingRowsV1,
 });
 
 impl CallableAnalysisRecordV2 {
@@ -2058,10 +2090,11 @@ impl CallableAnalysisRecordV2 {
             case_trait_dispatches: CallableCaseTraitDispatchRowsV1::default(),
             checked_case_operators: CallableCheckedCaseOperatorRowsV1::default(),
             checked_case_calls: CallableCheckedCaseCallRowsV1::default(),
+            checked_case_result_bindings: CallableCheckedCaseResultBindingRowsV1::default(),
         }
     }
 
-    /// This legacy conversion intentionally drops V48 case-trait authority.
+    /// This legacy conversion intentionally drops V48-V52 case-trait authority.
     /// Do not use it on a path that claims to preserve current semantic records.
     pub fn to_v1(&self) -> CallableAnalysisRecordV1 {
         CallableAnalysisRecordV1 {
@@ -3050,6 +3083,7 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) checked_case_operators: &'a [CallableCheckedCaseOperatorV1],
     pub(super) legacy_case_operators: bool,
     pub(super) checked_case_calls: &'a [CallableCheckedCaseCallTransferV1],
+    pub(super) checked_case_result_bindings: &'a [CallableCheckedCaseResultBindingV1],
     pub(super) conformance_evidence: &'a [CallableConformanceEvidenceNodeV1],
     pub(super) bindings: &'a [CallableBindingRowV1],
     pub(super) for_iteration_lanes: &'a [CallableForIterationLaneV1],
@@ -3088,6 +3122,7 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             checked_case_operators: &[],
             legacy_case_operators: true,
             checked_case_calls: &[],
+            checked_case_result_bindings: &[],
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3128,6 +3163,7 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             checked_case_operators: &record.checked_case_operators.rows,
             legacy_case_operators: record.checked_case_operators.legacy,
             checked_case_calls: &record.checked_case_calls.0,
+            checked_case_result_bindings: &record.checked_case_result_bindings.0,
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3767,14 +3803,101 @@ impl SemanticWorldValidationView<'_> {
                     return Err(invalid("checked case call carrier has no known canonical type"));
                 };
                 self.validate_checked_case_call_carrier_relation(transfer, *term, *carrier_actual_ty, carrier.formal_index)?;
-                if !analysis.case_trait_dispatches.iter().any(|certificate|
+                let direct_dependency = analysis.case_trait_dispatches.iter().any(|certificate|
                     (certificate.left_expression == transfer.expression || certificate.right_expression == transfer.expression)
                     && certificate.match_expression == transfer.match_expression
                     && certificate.arm_index == transfer.arm_index
                     && certificate.variant == transfer.variant
-                    && certificate.constructor_parameter == transfer.constructor_parameter)
-                {
+                    && certificate.constructor_parameter == transfer.constructor_parameter);
+                let binding_dependency = analysis.checked_case_result_bindings.iter().any(|result| {
+                    result.producer_expression == transfer.expression
+                        && result.match_expression == transfer.match_expression
+                        && result.arm_index == transfer.arm_index
+                        && result.variant == transfer.variant
+                        && result.constructor_parameter == transfer.constructor_parameter
+                        && analysis.case_trait_dispatches.iter().any(|certificate| {
+                            certificate.match_expression == result.match_expression
+                                && certificate.arm_index == result.arm_index
+                                && certificate.variant == result.variant
+                                && certificate.constructor_parameter == result.constructor_parameter
+                                && [certificate.left_expression, certificate.right_expression].iter().any(|operand| {
+                                    analysis.expressions.get(*operand as usize)
+                                        .is_some_and(|expression| expression.binding_read == Some(result.binding))
+                                })
+                        })
+                });
+                if !direct_dependency && !binding_dependency {
                     return Err(invalid("checked case call is outside the exact case certificate dependency closure"));
+                }
+            }
+            if analysis.checked_case_result_bindings.len() > limits.max_semantic_entries_per_family
+                || analysis
+                    .checked_case_result_bindings
+                    .windows(2)
+                    .any(|pair| pair[0].binding >= pair[1].binding)
+            {
+                return Err(invalid(
+                    "checked case result binding rows exceed their limit or are not strictly sorted",
+                ));
+            }
+            for result in analysis.checked_case_result_bindings {
+                use crate::semantic::type_store::TypeV1;
+
+                let binding = analysis.bindings.get(result.binding as usize)
+                    .ok_or_else(|| invalid("checked case result binding references an absent binding"))?;
+                if binding.mutable
+                    || !matches!(&binding.initialization, CallableInitializationStateV1::DefinitelyInitialized)
+                    || !matches!(&binding.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                    || !matches!(
+                        &binding.consistency,
+                        CallableBindingConsistencyV1::Unconstrained | CallableBindingConsistencyV1::Validated
+                    )
+                    || !matches!(&binding.authority, CallableBindingAuthorityV1::BodyLocalSource { .. })
+                {
+                    return Err(invalid("checked case result binding lacks immutable, initialized, validated local authority"));
+                }
+                let TypeKnowledgeV1::Known { ty, .. } = &binding.current else {
+                    return Err(invalid("checked case result binding has no canonical current type"));
+                };
+                if !matches!(self.type_graph.types.get(ty.0 as usize).map(|entry| &entry.form),
+                    Some(TypeV1::Parameter { parameter }) if *parameter == result.constructor_parameter)
+                    || self.type_graph.parameters.get(result.constructor_parameter.0 as usize).is_none()
+                {
+                    return Err(invalid("checked case result binding type does not match its constructor parameter"));
+                }
+                let transfer = analysis.checked_case_calls
+                    .binary_search_by_key(&result.producer_expression, |row| row.expression)
+                    .ok()
+                    .and_then(|index| analysis.checked_case_calls.get(index))
+                    .ok_or_else(|| invalid("checked case result binding references an absent checked producer"))?;
+                if transfer.match_expression != result.match_expression
+                    || transfer.arm_index != result.arm_index
+                    || transfer.variant != result.variant
+                    || transfer.constructor_parameter != result.constructor_parameter
+                {
+                    return Err(invalid("checked case result binding disagrees with its exact producer subject"));
+                }
+
+                let mut reachable = false;
+                for certificate in analysis.case_trait_dispatches {
+                    for operand in [certificate.left_expression, certificate.right_expression] {
+                        let expression = analysis.expressions.get(operand as usize)
+                            .ok_or_else(|| invalid("case-trait certificate references an absent operand expression"))?;
+                        if expression.binding_read != Some(result.binding) {
+                            continue;
+                        }
+                        if certificate.match_expression != result.match_expression
+                            || certificate.arm_index != result.arm_index
+                            || certificate.variant != result.variant
+                            || certificate.constructor_parameter != result.constructor_parameter
+                        {
+                            return Err(invalid("checked case result binding is consumed under a different case subject"));
+                        }
+                        reachable = true;
+                    }
+                }
+                if !reachable {
+                    return Err(invalid("checked case result binding is outside the exact case certificate dependency closure"));
                 }
             }
             callable_owner::validate_callable_owner(analysis, self, limits, allocations)?;
@@ -5425,7 +5548,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V50: u32 = 50;
 /// V51 independently authenticates checked case-operator expression identity
 /// and transports the exact checked-call carrier relation.
 pub const SEMANTIC_WORLD_SCHEMA_V51: u32 = 51;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V51;
+/// V52 transports immutable case-call result bindings and their producer relation.
+pub const SEMANTIC_WORLD_SCHEMA_V52: u32 = 52;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V52;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -8611,6 +8736,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
         }
         for rows in [
             record.for_iteration_lanes.len(),
+            record.checked_case_result_bindings.len(),
             record.positional_expansions.len(),
             record.known_invalid_positional_expansions.len(),
             record.type_tests.len(),
@@ -8644,6 +8770,10 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                 .windows(2)
                 .any(|pair| pair[0].expression >= pair[1].expression)
             || record.family_applications.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+            || record
+                .checked_case_result_bindings
+                .windows(2)
+                .any(|pair| pair[0].binding >= pair[1].binding)
             || record.for_iteration_lanes.iter().any(|row| row.expression as usize >= record.expressions.len())
             || record
                 .positional_expansions
@@ -8670,6 +8800,11 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
                 .iter()
                 .any(|row| row.expression as usize >= record.expressions.len())
             || record.family_applications.iter().any(|row| row.expression as usize >= record.expressions.len())
+            || record.checked_case_result_bindings.iter().any(|row| {
+                row.binding as usize >= record.bindings.len()
+                    || row.producer_expression as usize >= record.expressions.len()
+                    || row.match_expression as usize >= record.expressions.len()
+            })
         {
             return Err(invalid("callable resolution rows are not sorted or reference an absent expression"));
         }
@@ -8735,6 +8870,7 @@ impl<'a> CallableAnalysisOrdinalContext<'a> {
             record.associated_resolutions.len(),
             record.callable_reference_resolutions.len(),
             record.family_applications.len(),
+            record.checked_case_result_bindings.len(),
             record.entry_flow.bindings.len(),
             record.entry_flow.fields.len(),
             record.normal_returns.len(),
@@ -9646,9 +9782,35 @@ mod case_trait_dispatch_wire_tests {
         (decoded, input.reader.remaining())
     }
 
+    fn result_binding_row() -> CallableCheckedCaseResultBindingV1 {
+        let subject = row();
+        CallableCheckedCaseResultBindingV1 {
+            binding: 7,
+            producer_expression: 9,
+            match_expression: subject.match_expression,
+            arm_index: subject.arm_index,
+            variant: subject.variant,
+            constructor_parameter: subject.constructor_parameter,
+        }
+    }
+
+    fn decode_result_bindings(bytes: &[u8], schema: u32) -> (CallableCheckedCaseResultBindingRowsV1, usize) {
+        let mut allocations = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(schema),
+        };
+        let decoded = CallableCheckedCaseResultBindingRowsV1::read(&mut input).unwrap();
+        (decoded, input.reader.remaining())
+    }
+
     #[test]
     fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
-        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V51);
+        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V52);
         let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
         let mut writer = BinaryWriter::new();
         expected.write(&mut writer).unwrap();
@@ -9661,6 +9823,22 @@ mod case_trait_dispatch_wire_tests {
         let (legacy, remaining) = decode(&bytes, SEMANTIC_WORLD_SCHEMA_V47, ValidationLimits::default());
         assert!(legacy.rows().is_empty(), "V47 must not infer V48 authority");
         assert!(remaining > 0, "V47 must leave the V48-only bytes unconsumed");
+    }
+
+    #[test]
+    fn v52_result_binding_rows_round_trip_and_are_not_read_as_v51() {
+        let expected = CallableCheckedCaseResultBindingRowsV1(vec![result_binding_row()]);
+        let mut writer = BinaryWriter::new();
+        expected.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+
+        let (current, remaining) = decode_result_bindings(&bytes, SEMANTIC_WORLD_SCHEMA_V52);
+        assert_eq!(current, expected);
+        assert_eq!(remaining, 0);
+
+        let (legacy, remaining) = decode_result_bindings(&bytes, SEMANTIC_WORLD_SCHEMA_V51);
+        assert!(legacy.0.is_empty(), "V51 must not infer V52 binding provenance");
+        assert!(remaining > 0, "V51 must leave V52-only proof bytes for the enclosing decoder to reject");
     }
 
     #[test]

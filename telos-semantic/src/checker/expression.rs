@@ -75,6 +75,7 @@ pub(crate) fn analyze_expression_with_publication_for_argument(
     let algebraic_expected = super::algebraic_realization::arithmetic_region_expected(ctx, expr, expected);
     let effective_expected = algebraic_expected.as_ref().unwrap_or(expected);
     let expr_id = ctx.alloc_expression_id();
+    ctx.note_case_call_transfer_expression(expr_id);
     let missing_inference_owner = match expected {
         ExpectedType::Inference { context, .. } => match (ctx.inference_session(*context), ctx.current_inference_frame(*context)) {
             (Some(_), Some(frame)) => {
@@ -3397,6 +3398,13 @@ fn specialize_class_side_target(
     };
     let declaration_generics = ctx.declaration_generic_signature(declaration_owner);
     if let Some(generics) = declaration_generics {
+        let all_bound_by_receiver = matches!(ctx.store.get(receiver_form), TypeData::Applied { .. } | TypeData::ExactCase { .. })
+            && target.specialization.as_ref().is_some_and(|specialization| {
+                generics
+                    .parameters
+                    .iter()
+                    .all(|parameter| specialization.environment.argument(*parameter).is_some())
+            });
         if matches!(ctx.store.get(receiver_form), TypeData::Applied { .. } | TypeData::ExactCase { .. }) {
             if let Some(specialization) = target.specialization.as_ref() {
                 target.fixed_generics = generics
@@ -3406,7 +3414,9 @@ fn specialize_class_side_target(
                     .collect();
             }
         }
-        target.declaration_generics = Some(generics);
+        if !all_bound_by_receiver {
+            target.declaration_generics = Some(generics);
+        }
     }
     target
 }
@@ -4537,6 +4547,7 @@ fn family_callable_application_target(
                     environment: specialization.environment,
                     path: specialization.path,
                     unspecialized_return,
+                    receiver_parameters_unsaturated: specialization.receiver_parameters_unsaturated,
                 });
                 return Some(specialize_class_side_target(ctx, application_target, behavioral.receiver_application));
             }
@@ -6810,8 +6821,21 @@ pub(crate) struct ActiveCaseWitness {
     match_expression: crate::identity::ExpressionId,
     arm_index: u32,
     case: crate::types::CaseInstantiation,
+    arm_bindings: Box<[crate::match_semantics::PatternBindingResolution]>,
     closure_depth: usize,
-    pub(crate) checking_case_trait_operand: bool,
+    transfer_context: CaseCallTransferContext,
+}
+
+/// Scoped eligibility for certifying a generic call as carrying an opened
+/// case rigid through its result.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CaseCallTransferContext {
+    /// No call in the current expression context may create case transfer.
+    Disabled,
+    /// Preserve the existing immediate trait-operand behavior.
+    DirectTraitOperand,
+    /// Only the exact root initializer expression may create a transfer.
+    ImmutableBindingInitializer { root_expression: Option<crate::identity::ExpressionId> },
 }
 
 impl ActiveCaseWitness {
@@ -6821,6 +6845,103 @@ impl ActiveCaseWitness {
     ) -> Option<(crate::identity::ExpressionId, u32, &crate::types::CaseInstantiation)> {
         (self.closure_depth == closure_depth).then_some((self.match_expression, self.arm_index, &self.case))
     }
+
+    pub(crate) fn allows_call_transfer(&self, expression: crate::identity::ExpressionId, closure_depth: usize) -> bool {
+        if self.transfer_subject(closure_depth).is_none() {
+            return false;
+        }
+        match self.transfer_context {
+            CaseCallTransferContext::Disabled => false,
+            CaseCallTransferContext::DirectTraitOperand => true,
+            CaseCallTransferContext::ImmutableBindingInitializer { root_expression } => root_expression == Some(expression),
+        }
+    }
+
+    pub(crate) fn has_case_transfer_context(&self) -> bool {
+        !matches!(self.transfer_context, CaseCallTransferContext::Disabled)
+    }
+
+    pub(crate) fn replace_transfer_context(&mut self, context: CaseCallTransferContext) -> CaseCallTransferContext {
+        std::mem::replace(&mut self.transfer_context, context)
+    }
+
+    pub(crate) fn note_initializer_root(&mut self, expression: crate::identity::ExpressionId, closure_depth: usize) {
+        if self.closure_depth == closure_depth
+            && let CaseCallTransferContext::ImmutableBindingInitializer { root_expression: None } = self.transfer_context
+        {
+            self.transfer_context = CaseCallTransferContext::ImmutableBindingInitializer {
+                root_expression: Some(expression),
+            };
+        }
+    }
+}
+
+fn transfer_matches_case_subject(
+    transfer: &super::analysis::CheckedCaseCallTransfer,
+    active: &ActiveCaseWitness,
+    constructor_parameter: TypeParameterId,
+) -> bool {
+    transfer.match_expression == active.match_expression
+        && transfer.arm_index == active.arm_index
+        && transfer.variant == active.case.variant
+        && transfer.constructor_parameter == constructor_parameter
+}
+
+fn case_operand_has_provenance(
+    ctx: &CheckingContext<'_>,
+    operand: &TypedExpression,
+    active: &ActiveCaseWitness,
+    constructor_parameter: TypeParameterId,
+    rigid: crate::types::id::RigidTypeVariableId,
+) -> bool {
+    use crate::types::rigid::LocalType;
+    use crate::types::store::TypeData;
+
+    let Some(expression) = operand.expression_id else {
+        return false;
+    };
+    let Some(analysis) = ctx.expressions.get(&expression) else {
+        return false;
+    };
+    if let Some(binding) = operand.binding_read {
+        if analysis.binding_read != Some(binding) || !ctx.binding_is_live(binding) {
+            return false;
+        }
+
+        let direct_case_payload = active.arm_bindings.iter().any(|pattern_binding| {
+            pattern_binding.binding == binding
+                && pattern_binding.local_type.as_ref() == Some(&LocalType::Rigid(rigid))
+                && matches!(pattern_binding.knowledge.ty().map(|ty| ctx.store.get(ty)), Some(TypeData::Parameter(parameter)) if *parameter == constructor_parameter)
+        });
+        if direct_case_payload {
+            return true;
+        }
+
+        let Some(relation) = ctx.checked_case_result_binding(binding) else {
+            return false;
+        };
+        if relation.producer.owner != expression.owner
+            || relation.match_expression != active.match_expression
+            || relation.arm_index != active.arm_index
+            || relation.variant != active.case.variant
+            || relation.constructor_parameter != constructor_parameter
+        {
+            return false;
+        }
+        let Some(producer) = ctx.expressions.get(&relation.producer) else {
+            return false;
+        };
+        return producer.checked_case_call_transfer.as_ref().is_some_and(|transfer| {
+            transfer_matches_case_subject(transfer, active, constructor_parameter)
+                && producer.status.is_ready()
+                && producer.causal_invalidity == CausalInvalidity::Clean
+        });
+    }
+
+    analysis.checked_case_call_transfer.as_ref().is_some_and(|transfer| {
+        transfer_matches_case_subject(transfer, active, constructor_parameter)
+            && operand.local_type.as_ref() == Some(&LocalType::Rigid(rigid))
+    })
 }
 
 /// A case-local operator on the same opened subject can use one unambiguous
@@ -6874,6 +6995,11 @@ fn case_trait_requirement(
         return None;
     }
     let (&parameter, _) = active.case.local_rigids.iter().find(|(_, opened)| *opened == rigid)?;
+    if !case_operand_has_provenance(ctx, left, active, parameter, *rigid)
+        || !case_operand_has_provenance(ctx, right, active, parameter, *rigid)
+    {
+        return None;
+    }
     // Local result facts can flow through callable values for inference, but
     // that does not change the callable's own canonical value type. Require
     // both operands to be the exact case parameter before using κ as operator
@@ -7678,13 +7804,12 @@ fn analyze_binary_operand(
     expected: &ExpectedType,
     op: &BinaryOp,
 ) -> TypedExpression {
-    let previous = ctx.active_case_witness.as_mut().map(|case|
-        std::mem::replace(&mut case.checking_case_trait_operand, is_case_trait_operator(op)));
-    let typed = analyze_expression(ctx, operand, expected);
-    if let (Some(previous), Some(case)) = (previous, ctx.active_case_witness.as_mut()) {
-        case.checking_case_trait_operand = previous;
-    }
-    typed
+    let transfer_context = if is_case_trait_operator(op) {
+        CaseCallTransferContext::DirectTraitOperand
+    } else {
+        CaseCallTransferContext::Disabled
+    };
+    ctx.with_case_call_transfer_context(transfer_context, |ctx| analyze_expression(ctx, operand, expected))
 }
 
 fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &BinaryExpr, expected: &ExpectedType) -> TypedExpression {
@@ -9503,8 +9628,9 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
                             match_expression: expr_id,
                             arm_index: arm_index as u32,
                             case,
+                            arm_bindings: arm_bindings.clone().into_boxed_slice(),
                             closure_depth: ctx.closure_capture_depth(),
-                            checking_case_trait_operand: false,
+                            transfer_context: CaseCallTransferContext::Disabled,
                         }),
                         _ => None,
                     }

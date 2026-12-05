@@ -63,6 +63,7 @@ fn module_bindings_with_knowledge(explanation: Option<ExplanationId>, knowledge:
         body_source_owner: None,
         expressions: Default::default(),
         bindings,
+        checked_case_result_bindings: std::sync::Arc::new(Default::default()),
         binding_origins: Default::default(),
         for_iteration_lanes: Arc::new(Default::default()),
         positional_expansions: Arc::new(Default::default()),

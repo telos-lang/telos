@@ -175,6 +175,10 @@ pub enum PortableCaseAnchorKindV1 {
         case_local: u16,
         variant: u16,
     },
+    BindingInitialization {
+        binding: u32,
+        producer_expression: u32,
+    },
 }
 
 impl PortableCaseAnchorKindV1 {
@@ -211,10 +215,18 @@ impl PortableCaseAnchorKindV1 {
                 out.write_u16(case_local);
                 out.write_u16(variant);
             }
+            Self::BindingInitialization {
+                binding,
+                producer_expression,
+            } => {
+                out.write_u8(4);
+                out.write_u32(binding);
+                out.write_u32(producer_expression);
+            }
         }
     }
 
-    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+    fn read(input: &mut Decode<'_>, schema: u32) -> Result<Self, ArtifactError> {
         match input.reader.read_u8()? {
             0 => Ok(Self::VariantTest {
                 match_expression: input.reader.read_u32()?,
@@ -233,6 +245,10 @@ impl PortableCaseAnchorKindV1 {
                 expression: input.reader.read_u32()?,
                 case_local: input.reader.read_u16()?,
                 variant: input.reader.read_u16()?,
+            }),
+            4 if schema >= super::EXECUTABLE_SCHEMA_V32 => Ok(Self::BindingInitialization {
+                binding: input.reader.read_u32()?,
+                producer_expression: input.reader.read_u32()?,
             }),
             tag => Err(CodecError::InvalidTag {
                 type_name: "PortableCaseAnchorKindV1",
@@ -435,12 +451,19 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V31)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V32)
     }
 
     /// Reports whether any proven send-site row requires executable schema 10.
     pub fn has_proven_send_sites(&self) -> bool {
         self.send_sites.iter().any(|site| site.kind == PortableSendSiteKindV1::Proven)
+    }
+
+    /// Reports whether any case-provenance anchor requires executable schema 32.
+    pub fn has_binding_initialization_anchors(&self) -> bool {
+        self.case_provenance_anchors
+            .iter()
+            .any(|anchor| matches!(anchor.kind, PortableCaseAnchorKindV1::BindingInitialization { .. }))
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
@@ -478,6 +501,9 @@ impl PortablePrototypeV1 {
         }
         if schema < super::EXECUTABLE_SCHEMA_V31 && (!self.case_trait_sites.is_empty() || !self.case_provenance_anchors.is_empty()) {
             return Err(invalid("case-trait site and provenance rows require executable schema 31"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V32 && self.has_binding_initialization_anchors() {
+            return Err(invalid("binding-initialization provenance anchors require executable schema 32"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V8
             && self
@@ -704,7 +730,7 @@ impl PortablePrototypeV1 {
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V31)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V32)
     }
 
     pub(crate) fn decode_for_schema(
@@ -968,7 +994,7 @@ fn decode_inner(
         for _ in 0..count {
             anchors.push(PortableCaseProvenanceAnchorV1 {
                 instruction: input.reader.read_u32()?,
-                kind: PortableCaseAnchorKindV1::read(&mut input)?,
+                kind: PortableCaseAnchorKindV1::read(&mut input, schema)?,
             });
         }
         anchors
@@ -1030,6 +1056,7 @@ fn instruction_accepts_case_anchor(anchor: &PortableCaseProvenanceAnchorV1, inst
         (PortableCaseAnchorKindV1::VariantTest { .. }, PortableInstructionV1::IsVariant { .. }) => true,
         (PortableCaseAnchorKindV1::Payload { field, .. }, PortableInstructionV1::GetVariantPayload { operand0 }) => u32::from(*operand0) == field,
         (PortableCaseAnchorKindV1::BindingRead { .. }, PortableInstructionV1::GetLocal { .. }) => true,
+        (PortableCaseAnchorKindV1::BindingInitialization { .. }, PortableInstructionV1::SetLocal { .. }) => true,
         (
             PortableCaseAnchorKindV1::CheckedCall { .. },
             PortableInstructionV1::Invoke { .. }
@@ -1194,6 +1221,9 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
         }) {
             return Err(invalid("prototype case-provenance anchor is attached to an incompatible instruction"));
         }
+        if schema < super::EXECUTABLE_SCHEMA_V32 && row.has_binding_initialization_anchors() {
+            return Err(invalid("binding-initialization provenance anchors require executable schema 32"));
+        }
     }
     if row.name.len() > caps.max_string_bytes
         || row
@@ -1266,5 +1296,55 @@ fn validate_owner_string_limits(owner: &PrototypeOwnerV1, cap: usize) -> Result<
         PrototypeOwnerV1::ModuleInitializer { module: value } => module(value, cap),
         PrototypeOwnerV1::Callable { callable: value } => callable(value, cap),
         PrototypeOwnerV1::Nested { .. } => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v31_decoder_rejects_binding_initialization_anchor_tag() {
+        let mut writer = BinaryWriter::new();
+        PortableCaseAnchorKindV1::BindingInitialization {
+            binding: 1,
+            producer_expression: 2,
+        }
+        .write(&mut writer);
+        let bytes = writer.into_vec();
+
+        let limits = ValidationLimits::default();
+        let mut budget = AllocationBudget::new(1024);
+        let mut input = Decode {
+            reader: BinaryReader::new(&bytes),
+            limits,
+            allocations: &mut budget,
+            items_left: 16,
+            depth: 0,
+            semantic_world_schema: None,
+        };
+        assert!(matches!(
+            PortableCaseAnchorKindV1::read(&mut input, crate::executable::EXECUTABLE_SCHEMA_V31),
+            Err(ArtifactError::Codec(CodecError::InvalidTag {
+                type_name: "PortableCaseAnchorKindV1",
+                tag: 4,
+            }))
+        ));
+
+        let mut input_v32 = Decode {
+            reader: BinaryReader::new(&bytes),
+            limits,
+            allocations: &mut budget,
+            items_left: 16,
+            depth: 0,
+            semantic_world_schema: None,
+        };
+        assert_eq!(
+            PortableCaseAnchorKindV1::read(&mut input_v32, crate::executable::EXECUTABLE_SCHEMA_V32).unwrap(),
+            PortableCaseAnchorKindV1::BindingInitialization {
+                binding: 1,
+                producer_expression: 2,
+            }
+        );
     }
 }

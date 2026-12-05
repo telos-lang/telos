@@ -435,6 +435,7 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
         body_source_owner,
         expressions,
         bindings,
+        checked_case_result_bindings,
         binding_origins,
         for_iteration_lanes,
         positional_expansions,
@@ -480,6 +481,10 @@ fn relocate_with_mapping(analysis: &CallableAnalysis, relocation: Relocation<'_>
             }
         })
         || !observed_import_phases.is_empty()
+        // A result-binding row depends on its producer's checked call
+        // transfer. Relocation currently rejects such expression products,
+        // so reject the row as well and let the caller recompute the body.
+        || !checked_case_result_bindings.is_empty()
         || expressions.is_frozen()
         || bindings.is_frozen()
         || binding_origins.is_frozen()

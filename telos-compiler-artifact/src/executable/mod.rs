@@ -85,6 +85,8 @@ pub const EXECUTABLE_SCHEMA_V29: u32 = 29;
 pub const EXECUTABLE_SCHEMA_V30: u32 = 30;
 /// Executable case-trait invocation-site authority and operand provenance anchors.
 pub const EXECUTABLE_SCHEMA_V31: u32 = 31;
+/// Authenticated immutable case-call result binding initialization anchors.
+pub const EXECUTABLE_SCHEMA_V32: u32 = 32;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

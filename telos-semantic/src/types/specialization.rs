@@ -38,6 +38,7 @@ pub struct ReceiverSpecialization {
     pub target_owner: DeclarationId,
     pub environment: TypeEnvironment,
     pub path: Box<[ReceiverSpecializationStep]>,
+    pub receiver_parameters_unsaturated: bool,
 }
 
 /// Why receiver projection could not produce a canonical owner environment.
@@ -143,9 +144,11 @@ pub fn specialize_receiver_to_owner<C: SpecializationControl>(
     // owner-relative projector symbolic parameter forms so template
     // signatures can still be specialized and later inference can saturate
     // them.  Ordinary applied receivers already arrive with concrete args.
+    let mut receiver_parameters_unsaturated = false;
     if current_args.is_empty() && matches!(store.get(receiver), TypeData::Nominal { .. } | TypeData::ClassObject { .. }) {
         let mut index = 0;
         while let Some(parameter) = store.find_type_parameter_id(&super::parameter::TypeParameterOwner::Declaration(receiver_owner.clone()), index) {
+            receiver_parameters_unsaturated = true;
             // Row-kinded parameters have no `TypeData::Parameter` form; their
             // symbolic stand-in is an otherwise-empty row with the parameter as tail.
             if store.type_parameter(parameter).kind == super::id::KindId::RECORD_ROW {
@@ -192,6 +195,7 @@ pub fn specialize_receiver_to_owner<C: SpecializationControl>(
                 target_owner: target_owner.clone(),
                 environment: owner_environment,
                 path: path.into_boxed_slice(),
+                receiver_parameters_unsaturated,
             });
         }
 

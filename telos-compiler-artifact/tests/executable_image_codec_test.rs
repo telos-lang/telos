@@ -432,13 +432,69 @@ fn v31_case_rows_reject_bad_instruction_kinds_and_aggregate_caps() {
 }
 
 #[test]
+fn v32_binding_initialization_anchors_round_trip_and_reject_v31_encode_or_decode() {
+    let mut prototype = case_trait_prototype();
+    prototype.code.insert(5, PortableInstructionV1::SetLocal { operand0: 2 });
+    prototype.spans.insert(5, prototype.spans[0].clone());
+    for site in &mut prototype.case_trait_sites {
+        if site.instruction >= 5 {
+            site.instruction += 1;
+        }
+    }
+    for anchor in &mut prototype.case_provenance_anchors {
+        if anchor.instruction >= 5 {
+            anchor.instruction += 1;
+        }
+    }
+    prototype.case_provenance_anchors.push(PortableCaseProvenanceAnchorV1 {
+        instruction: 5,
+        kind: PortableCaseAnchorKindV1::BindingInitialization {
+            binding: 4,
+            producer_expression: 9,
+        },
+    });
+    prototype.case_provenance_anchors.sort_by_key(|anchor| anchor.instruction);
+
+    assert!(prototype.has_binding_initialization_anchors());
+    let encoded = prototype.encode().expect("V32 encodes BindingInitialization");
+    let decoded = decode_prototype(&encoded).expect("V32 decodes BindingInitialization");
+    assert_eq!(decoded, prototype);
+
+    // A-N19: encoding V32-only anchor under V31 is rejected.
+    let mut v31_image = case_trait_image();
+    v31_image.prototypes[1] = prototype.clone();
+    v31_image.compatibility = ExecutableCompatibilityV1::current_v31(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(
+        v31_image.validate_structure(&ExecutableImageLimitsV1::default()).is_err(),
+        "V31 image must reject V32 BindingInitialization anchors"
+    );
+    assert!(
+        v31_image.encode_unchecked().is_err(),
+        "V31 image encoder must reject V32 BindingInitialization anchors"
+    );
+
+    // Non-SetLocal anchor is rejected by structural validation.
+    let mut wrong_op = prototype.clone();
+    wrong_op.case_provenance_anchors.retain(|anchor| anchor.instruction != 5);
+    wrong_op.case_provenance_anchors.push(PortableCaseProvenanceAnchorV1 {
+        instruction: 0,
+        kind: PortableCaseAnchorKindV1::BindingInitialization {
+            binding: 4,
+            producer_expression: 9,
+        },
+    });
+    wrong_op.case_provenance_anchors.sort_by_key(|anchor| anchor.instruction);
+    assert!(wrong_op.encode().is_err(), "BindingInitialization requires SetLocal");
+}
+
+#[test]
 fn prototype_send_site_rejects_unknown_kind_tag() {
     let mut prototype = two_send_prototype();
     prototype.send_sites = vec![proven_site(1)];
     let mut bytes = prototype.encode().unwrap();
     // An absent surface and absent proven contract take three bytes after the
-    // kind tag. Three empty u32-counted row families follow the send-site row.
-    let tag = bytes.len() - 4 - 3 * size_of::<u32>();
+    // kind tag. Six empty u32-counted row families follow the send-site row.
+    let tag = bytes.len() - 4 - 6 * size_of::<u32>();
     assert_eq!(bytes[tag], 0);
     bytes[tag] = 2;
     assert!(matches!(

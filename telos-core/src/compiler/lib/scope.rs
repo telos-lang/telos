@@ -31,9 +31,13 @@ impl<'vm> Compiler<'vm> {
         crate::modules::semantic_lowering::CaseTraitOperandSpec,
     )> {
         let lowering = self.lowering()?;
-        let &(match_range, arm_index, _) = self.functions.last()?.case_witness_scopes.last()?;
+        let scope = self.functions.last()?.case_witness_scopes.last()?;
         let mut matching = lowering.case_trait_invocations.values().filter_map(|site| {
-            if site.match_range != match_range || site.arm_index != arm_index {
+            if site.callable != scope.callable
+                || site.match_expression != scope.match_expression
+                || site.match_range != scope.match_range
+                || site.arm_index != scope.arm_index
+            {
                 return None;
             }
             let mut operands = [&site.left, &site.right].into_iter().filter(|operand| operand.range == range);
@@ -42,7 +46,7 @@ impl<'vm> Compiler<'vm> {
                 return None;
             }
             let mut matches = lowering.matches.iter().filter(|(match_site, match_spec)| {
-                match_site.range == site.match_range
+                match_site.range == scope.match_range
                     && match_site.kind == crate::modules::semantic_lowering::LoweringSiteKind::Match
                     && match_spec.callable == site.callable
                     && match_spec.expression == site.match_expression
@@ -59,13 +63,17 @@ impl<'vm> Compiler<'vm> {
 
     fn active_case_scrutinee_binding_read_for_range(&self, range: SourceRange) -> Option<(telos_semantic::identity::CallableId, ExpressionId)> {
         let lowering = self.lowering()?;
-        let &(match_range, arm_index, _) = self.functions.last()?.case_witness_scopes.last()?;
+        let scope = self.functions.last()?.case_witness_scopes.last()?;
         let mut matching = lowering.case_trait_invocations.values().filter_map(|site| {
-            if site.match_range != match_range || site.arm_index != arm_index {
+            if site.callable != scope.callable
+                || site.match_expression != scope.match_expression
+                || site.match_range != scope.match_range
+                || site.arm_index != scope.arm_index
+            {
                 return None;
             }
             let mut matches = lowering.matches.iter().filter(|(match_site, match_spec)| {
-                match_site.range == site.match_range
+                match_site.range == scope.match_range
                     && match_site.kind == crate::modules::semantic_lowering::LoweringSiteKind::Match
                     && match_spec.callable == site.callable
                     && match_spec.expression == site.match_expression
@@ -86,33 +94,25 @@ impl<'vm> Compiler<'vm> {
     /// Finds an exact checked-call argument read in the active callable/arm.
     /// The outer call and its inner actuals have different expression IDs.
     fn active_case_call_argument_read_for_range(&self, range: SourceRange) -> Option<(telos_semantic::identity::CallableId, ExpressionId)> {
-        use crate::modules::semantic_lowering::{CaseTraitOperandProducer, LoweringSiteKind};
         let lowering = self.lowering()?;
-        let &(match_range, arm_index, _) = self.functions.last()?.case_witness_scopes.last()?;
-        let mut result = None;
-        for site in lowering.case_trait_invocations.values() {
-            if site.match_range != match_range || site.arm_index != arm_index {
-                continue;
+        let scope = self.functions.last()?.case_witness_scopes.last()?;
+        let mut matches = lowering.checked_case_call_sites.values().filter_map(|site| {
+            if site.callable != scope.callable
+                || site.match_expression != scope.match_expression
+                || site.match_range != scope.match_range
+                || site.arm_index != scope.arm_index
+            {
+                return None;
             }
-            let mut owners = lowering.matches.iter().filter(|(match_site, spec)| {
-                match_site.range == match_range && match_site.kind == LoweringSiteKind::Match
-                    && spec.callable == site.callable && spec.expression == site.match_expression
-            });
-            if owners.next().is_none() || owners.next().is_some() {
-                continue;
+            let mut reads = site.argument_reads.iter().filter(|read| read.range == range);
+            let read = reads.next()?;
+            if reads.next().is_some() {
+                return None;
             }
-            for operand in [&site.left, &site.right] {
-                let CaseTraitOperandProducer::CheckedCall { argument_reads, .. } = &operand.producer else { continue };
-                for read in argument_reads.iter().filter(|read| read.range == range) {
-                    let exact = (site.callable.clone(), read.expression);
-                    if result.as_ref().is_some_and(|previous| previous != &exact) {
-                        return None;
-                    }
-                    result = Some(exact);
-                }
-            }
-        }
-        result
+            Some((site.callable.clone(), read.expression))
+        });
+        let first = matches.next()?;
+        matches.all(|candidate| candidate == first).then_some(first)
     }
 
     /// Attaches a case operand's exact semantic read only when this variable
@@ -154,50 +154,136 @@ impl<'vm> Compiler<'vm> {
         ip: Option<usize>,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
-        let Some((site, operand)) = self.active_case_trait_operand_for_range(range) else {
+        let Some(lowering) = self.lowering() else {
             return Ok(());
         };
-        let crate::modules::semantic_lowering::CaseTraitOperandProducer::CheckedCall { transfer, .. } = &operand.producer else {
+        let Some((callable, expression)) = lowering.checked_case_call_site_ranges.get(&range).cloned() else {
             return Ok(());
         };
-        if transfer.match_expression != site.match_expression
-            || transfer.arm_index != site.arm_index
-            || transfer.variant != site.variant
-            || transfer.constructor_parameter != site.constructor_parameter
+        let site = lowering.checked_case_call_sites.get(&(callable.clone(), expression))
+            .filter(|site| site.callable == callable && site.expression == expression && site.range == range)
+            .cloned()
+            .ok_or_else(|| CompilerError::Message("checked case-call range index names no exact producer".into()))?;
+        let active = self.functions.last().and_then(|function| function.case_witness_scopes.last())
+            .ok_or_else(|| CompilerError::Message("checked case-call producer is outside its matching case scope".into()))?;
+        if site.callable != active.callable
+            || site.match_expression != active.match_expression
+            || site.match_range != active.match_range
+            || site.arm_index != active.arm_index
+            || site.transfer.match_expression != site.match_expression
+            || site.transfer.arm_index != site.arm_index
+            || site.transfer.variant != site.variant
+            || site.transfer.constructor_parameter != site.constructor_parameter
         {
-            return Err(CompilerError::Message("checked case-call transfer disagrees with the active match arm".into()));
+            return Err(CompilerError::Message("checked case-call producer disagrees with its active match arm".into()));
+        }
+        let mut match_owners = lowering.matches.iter().filter(|(match_site, match_spec)| {
+            match_site.range == site.match_range
+                && match_site.kind == crate::modules::semantic_lowering::LoweringSiteKind::Match
+                && match_spec.callable == site.callable
+                && match_spec.expression == site.match_expression
+        });
+        if match_owners.next().is_none() || match_owners.next().is_some() {
+            return Err(CompilerError::Message("checked case-call producer has no unique exact match owner".into()));
         }
         let Some(ip) = ip else {
-            return Err(CompilerError::Message("checked case-call transfer has no unique resolved invocation instruction".into()));
+            return Err(CompilerError::Message("checked case-call producer has no unique resolved invocation instruction".into()));
         };
-        let case_local = self
-            .functions
-            .last()
-            .unwrap()
-            .case_witness_scopes
-            .iter()
-            .find_map(|&(owner, arm, slot)| (owner == site.match_range && arm == site.arm_index).then_some(slot))
-            .ok_or_else(|| CompilerError::Message("checked case-call use is outside its matching arm".into()))?;
+        let case_local = active.case_local;
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let Some(Bytecode::InvokeResolvedAssociated { target, .. }) = chunk.code.get(ip) else {
-            return Err(CompilerError::Message("checked case-call transfer is not attached to an exact resolved invocation".into()));
+            return Err(CompilerError::Message("checked case-call producer is not attached to an exact resolved invocation".into()));
         };
         let emitted_target = chunk.executable_semantics.associated_target(*target);
         let crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. } = emitted_target else {
             return Err(CompilerError::Message("checked case-call transfer targets a non-behavioral invocation".into()));
         };
-        if callable != &transfer.target {
-            return Err(CompilerError::Message("checked case-call transfer target disagrees with the emitted invocation target".into()));
+        if callable != &site.transfer.target {
+            return Err(CompilerError::Message("checked case-call producer target disagrees with the emitted invocation target".into()));
         }
-        let variant = chunk.executable_semantics.add_variant_target(&transfer.variant, range)?;
+        let variant = chunk.executable_semantics.add_variant_target(&site.variant, range)?;
         chunk.register_case_provenance_anchor_at(
             ip,
             crate::chunk::CaseProvenanceAnchor {
                 callable: site.callable,
                 kind: crate::chunk::CaseProvenanceAnchorKind::CheckedCall {
-                    expression: operand.expression,
+                    expression: site.expression,
                     case_local,
                     variant,
+                },
+            },
+        )
+    }
+
+    /// Authenticates the exact initial write of a certified immutable result
+    /// binding. This is intentionally called only from named-local pattern
+    /// initialization after a fresh slot reservation and `SetLocal`.
+    pub(super) fn attach_case_result_initialization_if_present(
+        &mut self,
+        range: SourceRange,
+        slot: u16,
+        mutable: bool,
+    ) -> Result<(), CompilerError> {
+        let Some(lowering) = self.lowering() else {
+            return Ok(());
+        };
+        let Some((callable, binding)) = lowering.checked_case_result_initialization_ranges.get(&range).cloned() else {
+            return Ok(());
+        };
+        let spec = lowering.checked_case_result_initializations.get(&(callable.clone(), binding))
+            .filter(|spec| spec.callable == callable && spec.binding == binding && spec.declaration_range == range)
+            .cloned()
+            .ok_or_else(|| CompilerError::Message("case-result declaration range names no exact binding".into()))?;
+        if mutable {
+            return Err(CompilerError::Message("case-result initialization cannot target a mutable local".into()));
+        }
+        let function = self.functions.last().expect("compiler always has an active function");
+        let active = function.case_witness_scopes.last()
+            .ok_or_else(|| CompilerError::Message("case-result initialization is outside its matching case scope".into()))?;
+        if spec.callable != active.callable
+            || spec.match_expression != active.match_expression
+            || spec.match_range != active.match_range
+            || spec.arm_index != active.arm_index
+        {
+            return Err(CompilerError::Message("case-result initialization disagrees with its active match arm".into()));
+        }
+        let producer = lowering.checked_case_call_sites.get(&(spec.callable.clone(), spec.producer))
+            .filter(|producer| {
+                producer.callable == spec.callable
+                    && producer.expression == spec.producer
+                    && producer.match_expression == spec.match_expression
+                    && producer.match_range == spec.match_range
+                    && producer.arm_index == spec.arm_index
+                    && producer.variant == spec.variant
+                    && producer.constructor_parameter == spec.constructor_parameter
+            })
+            .ok_or_else(|| CompilerError::Message("case-result initialization has no matching checked producer".into()))?;
+        if lowering.checked_case_call_site_ranges.get(&producer.range) != Some(&(spec.callable.clone(), spec.producer)) {
+            return Err(CompilerError::Message("case-result producer has no exact source-range index".into()));
+        }
+        let slot_index = usize::from(slot);
+        if function.num_locals != slot_index + 1
+            || function.locals.get(slot_index).is_none_or(|local| local.is_mutable)
+        {
+            return Err(CompilerError::Message("case-result initialization did not target a fresh immutable local".into()));
+        }
+        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        let Some(ip) = chunk.code.len().checked_sub(1) else {
+            return Err(CompilerError::Message("case-result initialization has no emitted SetLocal".into()));
+        };
+        if !matches!(chunk.code.get(ip), Some(Bytecode::SetLocal(destination)) if *destination == slot)
+            || ip == 0
+            || !matches!(chunk.code.get(ip - 1), Some(Bytecode::ReserveScratchLocal(reserved)) if *reserved == slot)
+        {
+            return Err(CompilerError::Message("case-result initialization is not the SetLocal of a fresh reserved slot".into()));
+        }
+        chunk.register_case_provenance_anchor_at(
+            ip,
+            crate::chunk::CaseProvenanceAnchor {
+                callable: spec.callable,
+                kind: crate::chunk::CaseProvenanceAnchorKind::BindingInitialization {
+                    binding,
+                    producer: spec.producer,
                 },
             },
         )

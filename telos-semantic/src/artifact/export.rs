@@ -1276,28 +1276,72 @@ fn export_callable_checked_case_calls(
     analysis: &crate::checker::analysis::CallableAnalysis,
     ordinals: &CallableAnalysisOrdinalMap,
     types: &TypeExportContext<'_>,
-) -> Result<Vec<telos_compiler_artifact::semantic::world::CallableCheckedCaseCallTransferV1>, ArtifactError> {
-    use telos_compiler_artifact::semantic::world::{CallableCheckedCaseCallArgumentV1, CallableCheckedCaseCallTransferV1};
+) -> Result<(
+    Vec<telos_compiler_artifact::semantic::world::CallableCheckedCaseCallTransferV1>,
+    Vec<telos_compiler_artifact::semantic::world::CallableCheckedCaseResultBindingV1>,
+), ArtifactError> {
+    use telos_compiler_artifact::semantic::world::{
+        CallableCheckedCaseCallArgumentV1, CallableCheckedCaseCallTransferV1, CallableCheckedCaseResultBindingV1,
+    };
     let expression_ordinal = |id: &crate::identity::ExpressionId| {
         ordinals.expressions.get(id).copied()
             .ok_or_else(|| referential("checked case call references an expression outside its callable"))
     };
-    let mut operands = std::collections::BTreeSet::new();
-    for expression in analysis.expressions.values() {
-        if let Some(dispatch) = expression.case_trait_dispatch.as_deref() {
-            operands.insert(dispatch.left_expression);
-            operands.insert(dispatch.right_expression);
+    let mut producer_expressions = BTreeSet::new();
+    let mut result_bindings = BTreeSet::new();
+    for (operation_id, operation) in analysis.expressions.iter() {
+        let Some(dispatch) = operation.case_trait_dispatch.as_deref() else { continue };
+        if operation.id != *operation_id {
+            return Err(referential("case-trait operation map key disagrees with its expression identity"));
+        }
+        for operand_id in [dispatch.left_expression, dispatch.right_expression] {
+            let operand = analysis.expressions.get(&operand_id)
+                .ok_or_else(|| referential("case-trait certificate references an absent operand expression"))?;
+            if let Some(transfer) = &operand.checked_case_call_transfer {
+                if transfer.match_expression != dispatch.match_expression
+                    || transfer.arm_index != dispatch.arm_index
+                    || transfer.variant != dispatch.variant
+                    || transfer.constructor_parameter != dispatch.constructor_parameter
+                {
+                    return Err(referential("checked case call operand disagrees with its exact case certificate"));
+                }
+                producer_expressions.insert(operand_id);
+            }
+            let Some(binding_id) = operand.binding_read else { continue };
+            let Some(result) = analysis.checked_case_result_bindings.get(&binding_id) else { continue };
+            if result.binding != binding_id
+                || result.match_expression != dispatch.match_expression
+                || result.arm_index != dispatch.arm_index
+                || result.variant != dispatch.variant
+                || result.constructor_parameter != dispatch.constructor_parameter
+            {
+                return Err(referential("checked case result binding disagrees with its exact case certificate"));
+            }
+            let producer = analysis.expressions.get(&result.producer)
+                .ok_or_else(|| referential("checked case result binding references an absent producer expression"))?;
+            let Some(transfer) = &producer.checked_case_call_transfer else {
+                return Err(referential("checked case result binding references an uncertified producer"));
+            };
+            if transfer.match_expression != result.match_expression
+                || transfer.arm_index != result.arm_index
+                || transfer.variant != result.variant
+                || transfer.constructor_parameter != result.constructor_parameter
+            {
+                return Err(referential("checked case result binding disagrees with its checked producer subject"));
+            }
+            producer_expressions.insert(result.producer);
+            result_bindings.insert(binding_id);
         }
     }
     let mut rows = Vec::new();
-    for id in operands {
+    for id in producer_expressions {
         let expression = analysis.expressions.get(&id)
-            .ok_or_else(|| referential("checked case call operand expression is absent"))?;
+            .ok_or_else(|| referential("checked case call producer expression is absent"))?;
         let Some(transfer) = &expression.checked_case_call_transfer else { continue };
         if expression.id != id || !expression.status.is_ready()
             || expression.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
         {
-            return Err(referential("checked case call operand is not an exact clean ready expression"));
+            return Err(referential("checked case call producer is not an exact clean ready expression"));
         }
         if transfer.argument_bindings.iter().filter(|binding| **binding == transfer.carrier).count() != 1 {
             return Err(referential("checked case call carrier is not a unique exact argument"));
@@ -1322,7 +1366,25 @@ fn export_callable_checked_case_calls(
         });
     }
     rows.sort_unstable_by_key(|row| row.expression);
-    Ok(rows)
+    let mut binding_rows = Vec::with_capacity(result_bindings.len());
+    for binding in result_bindings {
+        let result = analysis.checked_case_result_bindings.get(&binding)
+            .ok_or_else(|| referential("checked case result binding disappeared during export"))?;
+        if result.binding != binding {
+            return Err(referential("checked case result binding key disagrees with its binding identity"));
+        }
+        binding_rows.push(CallableCheckedCaseResultBindingV1 {
+            binding: ordinals.bindings.get(&binding).copied()
+                .ok_or_else(|| referential("checked case result references a binding outside its callable"))?,
+            producer_expression: expression_ordinal(&result.producer)?,
+            match_expression: expression_ordinal(&result.match_expression)?,
+            arm_index: result.arm_index,
+            variant: to_stable_variant_with_context(&result.variant, types.identity_context()),
+            constructor_parameter: types.parameter(result.constructor_parameter)?,
+        });
+    }
+    binding_rows.sort_unstable_by_key(|row| row.binding);
+    Ok((rows, binding_rows))
 }
 
 fn export_callable_case_trait_dispatches(
@@ -6359,7 +6421,9 @@ pub fn export_semantic_world_v4_scoped(
         );
         portable.case_trait_dispatches.rows_mut().extend(case_trait_dispatches);
         portable.checked_case_operators.rows = export_callable_case_operators(analysis, &ordinals)?;
-        portable.checked_case_calls.0 = export_callable_checked_case_calls(analysis, &ordinals, types)?;
+        let (checked_case_calls, checked_case_result_bindings) = export_callable_checked_case_calls(analysis, &ordinals, types)?;
+        portable.checked_case_calls.0 = checked_case_calls;
+        portable.checked_case_result_bindings.0 = checked_case_result_bindings;
         callable_analyses.push(portable);
     }
 
@@ -7557,6 +7621,7 @@ mod callable_analysis_status_tests {
             bindings: Default::default(),
             binding_origins: Default::default(),
             for_iteration_lanes: std::sync::Arc::new(Default::default()),
+            checked_case_result_bindings: std::sync::Arc::new(Default::default()),
             positional_expansions: std::sync::Arc::new(Default::default()),
             known_invalid_positional_expansions: std::sync::Arc::new(Default::default()),
             sequence_literals: std::sync::Arc::new(Default::default()),
@@ -7974,6 +8039,7 @@ mod callable_analysis_status_tests {
             bindings: Default::default(),
             binding_origins: Default::default(),
             for_iteration_lanes: Arc::new(Default::default()),
+            checked_case_result_bindings: Arc::new(Default::default()),
             positional_expansions: Arc::new(Default::default()),
             known_invalid_positional_expansions: Arc::new(Default::default()),
             sequence_literals: Arc::new(Default::default()),
@@ -9458,7 +9524,7 @@ fn less<Y>(_ comparison: Comparison<Y>) -> Bool where Y |= Marker {
     }
 
     #[test]
-    fn source_free_import_preserves_checked_case_carrier_and_labeled_arguments() {
+    fn source_free_import_preserves_checked_case_result_binding_and_call_transfer() {
         use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 
         let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("carrier_probe").unwrap()]));
@@ -9475,7 +9541,10 @@ fn project<T>(_ carrier: Carrier<T>, on context: Context) -> T {
 class Compare {
     greater(_ pair: Pair) -> Bool {
         let context = Context::Current
-        match pair { Pair::Paired(left, right) => project(left, on: context) > project(right, on: context) }
+        match pair { Pair::Paired(left, right) => {
+            let first = project(left, on: context)
+            first > project(right, on: context)
+        } }
     }
 }
 "#);
@@ -9501,6 +9570,31 @@ class Compare {
         world.validate(&limits).unwrap();
         let owner = world.callable_analyses.iter().position(|analysis| !analysis.checked_case_calls.0.is_empty())
             .expect("carrier fixture exports checked-call evidence");
+        let result_owner = world.callable_analyses.iter().position(|analysis| !analysis.checked_case_result_bindings.0.is_empty())
+            .expect("immutable case result exports a V52 binding relation");
+        let result_record = &world.callable_analyses[result_owner];
+        assert_eq!(result_record.checked_case_result_bindings.0.len(), 1);
+        let wire_result = &result_record.checked_case_result_bindings.0[0];
+        assert!((wire_result.binding as usize) < result_record.bindings.len());
+        assert!((wire_result.producer_expression as usize) < result_record.expressions.len());
+        assert!((wire_result.match_expression as usize) < result_record.expressions.len());
+
+        let native_analysis = snapshot.callable_analyses.values()
+            .find(|analysis| !analysis.checked_case_result_bindings.is_empty())
+            .expect("native analysis retains the immutable result relation");
+        let native_result = native_analysis.checked_case_result_bindings.values().next().unwrap();
+        let native_binding = native_analysis.bindings.get(&native_result.binding).expect("result binding exists");
+        assert_eq!(native_binding.name.as_str(), "first");
+
+        let mut missing_result_producer = world.clone();
+        missing_result_producer.callable_analyses[result_owner].checked_case_calls.0.clear();
+        assert!(missing_result_producer.validate(&limits).unwrap_err().to_string().contains("absent checked producer"));
+        let mut missing_result_consumer = world.clone();
+        missing_result_consumer.callable_analyses[result_owner].case_trait_dispatches.rows_mut().clear();
+        assert!(
+            missing_result_consumer.validate(&limits).unwrap_err().to_string().contains("exact case certificate dependency closure"),
+            "the result producer must remain reachable through its exact case certificate"
+        );
         for mutation in 0..13 {
             let mut hostile = world.clone();
             let analysis = &mut hostile.callable_analyses[owner];
@@ -9540,7 +9634,7 @@ class Compare {
             }
             let error = hostile
                 .validate(&limits)
-                .expect_err(&format!("hostile V51 transfer mutation {mutation} must be rejected"));
+                .expect_err(&format!("hostile V52 transfer mutation {mutation} must be rejected"));
             let detail = error.to_string();
             let expected_fragment = match mutation {
                 0 => "exact ready callable expression",
@@ -9557,11 +9651,11 @@ class Compare {
             };
             assert!(
                 detail.contains(expected_fragment),
-                "hostile V51 transfer mutation {mutation} rejected for unexpected reason: {detail}"
+                "hostile V52 transfer mutation {mutation} rejected for unexpected reason: {detail}"
             );
         }
         // Valid one-to-one semantic argument/formal permutations must remain
-        // admissible in V51 (the narrower executable profile restricts order).
+        // admissible in the semantic world (the narrower executable profile restricts order).
         {
             let mut permuted = world.clone();
             let transfer = &mut permuted.callable_analyses[owner].checked_case_calls.0[0];
@@ -9571,10 +9665,19 @@ class Compare {
             transfer.carrier_argument_index = 1;
             permuted
                 .validate(&limits)
-                .expect("valid semantic argument permutation must remain admissible in V51");
+                .expect("valid semantic argument permutation must remain admissible");
         }
-        let bytes = world.encode().unwrap();
+        let bytes = world.encode().expect("V52 checked case result binding encodes");
+        assert_eq!(
+            bytes,
+            world.clone().encode().expect("repeat V52 semantic-world encoding"),
+            "serialization is deterministic"
+        );
         let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).unwrap();
+        assert_eq!(
+            decoded.callable_analyses[result_owner].checked_case_result_bindings,
+            result_record.checked_case_result_bindings
+        );
         let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
 
         fn transfers(snapshot: &crate::SemanticSnapshot) -> Vec<(usize, &crate::checker::analysis::CheckedCaseCallTransfer)> {
@@ -9609,6 +9712,42 @@ class Compare {
             assert_eq!((restored.argument_bindings[1].argument_index, restored.argument_bindings[1].formal_index), (1, 1));
             assert_eq!(restored.carrier.argument_expression.local, native.carrier.argument_expression.local);
         }
+
+        let restored_analysis = imported.snapshot.callable_analyses.values()
+            .find(|analysis| !analysis.checked_case_result_bindings.is_empty())
+            .expect("source-free import restores the immutable result relation");
+        let restored_binding = restored_analysis.bindings.values()
+            .find(|binding| binding.name.as_str() == native_binding.name.as_str())
+            .expect("imported result binding identity is present");
+        let restored_result = restored_analysis.checked_case_result_bindings.get(&restored_binding.binding)
+            .expect("imported result binding maps to its producer relation");
+        assert_eq!(restored_result.binding, restored_binding.binding, "binding identity matches relocated binding");
+        assert_eq!(restored_result.binding.0, wire_result.binding, "binding ordinal survives export/import");
+        assert_eq!(restored_result.producer.local, native_result.producer.local, "producer expression identity survives export/import");
+        assert_eq!(restored_result.match_expression.local, native_result.match_expression.local);
+        assert_eq!(restored_result.arm_index, native_result.arm_index);
+        assert_eq!(restored_result.variant, native_result.variant);
+        let restored_producer = restored_analysis.expressions.get(&restored_result.producer)
+            .expect("imported producer expression identity resolves");
+        let restored_transfer = restored_producer.checked_case_call_transfer.as_ref()
+            .expect("imported producer retains its checked-call certificate");
+        assert_eq!(restored_transfer.match_expression, restored_result.match_expression);
+        assert_eq!(restored_transfer.arm_index, restored_result.arm_index);
+        assert_eq!(restored_transfer.variant, restored_result.variant);
+        assert_eq!(restored_transfer.constructor_parameter, restored_result.constructor_parameter);
+        let restored_dispatch = restored_analysis.expressions.values()
+            .find_map(|expression| expression.case_trait_dispatch.as_deref())
+            .expect("source-free import restores the consuming case certificate");
+        assert!(
+            [restored_dispatch.left_expression, restored_dispatch.right_expression].iter().any(|operand| {
+                restored_analysis.expressions.get(operand)
+                    .is_some_and(|expression| expression.binding_read == Some(restored_result.binding))
+            }),
+            "the consuming case certificate still reads the imported result binding"
+        );
+        let native_parameter = snapshot.store.type_parameter(native_result.constructor_parameter);
+        let restored_parameter = imported.snapshot.store.type_parameter(restored_result.constructor_parameter);
+        assert_eq!((&restored_parameter.owner, restored_parameter.index), (&native_parameter.owner, native_parameter.index));
     }
 
     #[test]

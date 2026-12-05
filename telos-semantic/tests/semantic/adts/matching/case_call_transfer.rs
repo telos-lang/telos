@@ -210,7 +210,38 @@ fn native_checked_call_transfer_preserves_case_ordering_through_exact_generic_ca
     assert_eq!(context_bindings[0], context_bindings[1], "both calls pass the same local context binding");
 }
 
-fn assert_immutable_case_call_results(body: &str, operation_text: &str) {
+fn assert_binding_result_relation(
+    case: &AdtCase,
+    analysis: &CallableAnalysis,
+    binding_name: &str,
+    producer_text: &str,
+    dispatch: &telos_semantic::checker::analysis::CaseTraitDispatch,
+) -> telos_semantic::identity::BindingId {
+    let binding = analysis
+        .bindings
+        .values()
+        .find(|binding| binding.name == binding_name)
+        .unwrap_or_else(|| panic!("missing binding {binding_name:?}"));
+    let relation = analysis
+        .checked_case_result_bindings
+        .get(&binding.binding)
+        .expect("fresh immutable case result has a published binding relation");
+    let producer = unique_expression(case, analysis, producer_text);
+    let transfer = producer.checked_case_call_transfer.as_ref().expect("producer has checked case-call transfer");
+    assert_eq!(relation.binding, binding.binding);
+    assert_eq!(relation.producer, producer.id);
+    assert_eq!(relation.match_expression, transfer.match_expression);
+    assert_eq!(relation.arm_index, transfer.arm_index);
+    assert_eq!(relation.variant, transfer.variant);
+    assert_eq!(relation.constructor_parameter, transfer.constructor_parameter);
+    assert_eq!(relation.match_expression, dispatch.match_expression);
+    assert_eq!(relation.arm_index, dispatch.arm_index);
+    assert_eq!(relation.variant, dispatch.variant);
+    assert_eq!(relation.constructor_parameter, dispatch.constructor_parameter);
+    binding.binding
+}
+
+fn assert_immutable_case_call_results(body: &str, operation_text: &str, binding_producers: &[(&str, &str)]) {
     let source = SOURCE.replace(
         "Pair::Paired(left, right) => project(left, on: context) > project(right, on: context)",
         &format!("Pair::Paired(left, right) => {{\n                {body}\n            }}"),
@@ -222,7 +253,40 @@ fn assert_immutable_case_call_results(body: &str, operation_text: &str) {
         .case_trait_dispatch
         .as_ref()
         .expect("case-local ordering authority");
-    for text in ["project(left, on: context)", "project(right, on: context)"] {
+    let binding_ids = binding_producers
+        .iter()
+        .map(|(binding, producer)| assert_binding_result_relation(&case, compare, binding, producer, dispatch))
+        .collect::<Vec<_>>();
+    if binding_ids.len() == 2 {
+        assert_ne!(binding_ids[0], binding_ids[1], "each immutable binding has its own stable identity");
+        let first = compare
+            .checked_case_result_bindings
+            .get(&binding_ids[0])
+            .expect("first result relation");
+        let second = compare
+            .checked_case_result_bindings
+            .get(&binding_ids[1])
+            .expect("second result relation");
+        assert_ne!(first.producer, second.producer, "distinct bindings retain distinct producer identities");
+    }
+    let mut producer_texts = binding_producers.iter().map(|(_, producer)| *producer).collect::<Vec<_>>();
+    for operand_id in [dispatch.left_expression, dispatch.right_expression] {
+        let operand = compare.expressions.get(&operand_id).expect("case-trait dispatch names its exact operand expression");
+        if let Some(binding) = operand.binding_read {
+            assert!(
+                compare.checked_case_result_bindings.get(&binding).is_some(),
+                "an immutable result binding operand resolves through its binding-to-producer relation"
+            );
+        }
+        if operand.checked_case_call_transfer.is_some()
+            && let Some(text) = source_text(&case, operand)
+        {
+            producer_texts.push(text);
+        }
+    }
+    producer_texts.sort_unstable();
+    producer_texts.dedup();
+    for text in producer_texts {
         let call = unique_expression(&case, compare, text);
         let transfer = call.checked_case_call_transfer.as_ref().expect("exact producer transfer");
         assert_eq!(transfer.target, project_target(&case));
@@ -238,6 +302,7 @@ fn one_immutable_case_call_result_retains_its_exact_producer_and_case_subject() 
     assert_immutable_case_call_results(
         "let first = project(left, on: context)\n                first > project(right, on: context)",
         "first > project(right, on: context)",
+        &[("first", "project(left, on: context)")],
     );
 }
 
@@ -246,6 +311,84 @@ fn two_immutable_case_call_results_retain_their_exact_producers_and_case_subject
     assert_immutable_case_call_results(
         "let first = project(left, on: context)\n                let second = project(right, on: context)\n                first > second",
         "first > second",
+        &[("first", "project(left, on: context)"), ("second", "project(right, on: context)")],
+    );
+}
+
+#[test]
+fn redeclared_case_result_does_not_replace_the_original_binding_producer() {
+    let source = SOURCE.replace(
+        "Pair::Paired(left, right) => project(left, on: context) > project(right, on: context)",
+        "Pair::Paired(left, right) => {\n                let first = project(left, on: context)\n                let first = project(right, on: context)\n                first > project(right, on: context)\n            }",
+    );
+    let case = analyze_adt(&source);
+    let compare = comparison_analysis(&case, "first > project(right, on: context)");
+    let first = compare
+        .bindings
+        .values()
+        .find(|binding| binding.name == "first")
+        .expect("first binding retains its original declaration");
+    let relation = compare
+        .checked_case_result_bindings
+        .get(&first.binding)
+        .expect("the originally inserted binding retains its certified producer");
+    assert_eq!(
+        relation.producer,
+        unique_expression(&case, compare, "project(left, on: context)").id,
+        "the redeclared initializer cannot replace the relation for the retained binding identity"
+    );
+    assert_eq!(compare.checked_case_result_bindings.len(), 1, "redeclaration adds no second binding relation");
+}
+
+#[test]
+fn mutable_case_call_result_never_receives_binding_provenance() {
+    let source = SOURCE.replace(
+        "Pair::Paired(left, right) => project(left, on: context) > project(right, on: context)",
+        "Pair::Paired(left, right) => {\n                let mut first = project(left, on: context)\n                first > project(right, on: context)\n            }",
+    );
+    let case = analyze_adt(&source);
+    let operation_text = "first > project(right, on: context)";
+    let compare = comparison_analysis(&case, operation_text);
+    assert!(
+        unique_expression(&case, compare, operation_text).case_trait_dispatch.is_none(),
+        "a mutable binding cannot use case-result provenance"
+    );
+    assert!(compare.checked_case_result_bindings.is_empty(), "mutable bindings publish no case-result relation");
+}
+
+#[test]
+fn case_result_binding_provenance_does_not_cross_match_arms() {
+    let source = SOURCE
+        .replace(
+            "    Paired<T>(\n        _ left: Carrier<T>,\n        _ right: Carrier<T>,\n    ) -> Pair\n        where T |= OrderLike",
+            "    Paired<T>(\n        _ left: Carrier<T>,\n        _ right: Carrier<T>,\n    ) -> Pair\n        where T |= OrderLike\n\n    Other<T>(\n        _ value: Carrier<T>,\n    ) -> Pair\n        where T |= OrderLike",
+        )
+        .replace(
+            "Pair::Paired(left, right) => project(left, on: context) > project(right, on: context)",
+            "Pair::Paired(left, right) => {\n                let first = project(left, on: context)\n                first > project(right, on: context)\n            }\n            Pair::Other(value) => first > project(value, on: context)",
+        );
+    let case = analyze_adt(&source);
+    let operation_text = "first > project(value, on: context)";
+    let compare = comparison_analysis(&case, operation_text);
+    assert!(
+        unique_expression(&case, compare, operation_text).case_trait_dispatch.is_none(),
+        "the binding from another arm is not a live operand in this arm"
+    );
+    assert!(
+        compare
+            .checked_case_result_bindings
+            .values()
+            .all(|relation| relation.arm_index == 0),
+        "retained provenance records only the producer's originating arm"
+    );
+}
+
+#[test]
+fn repeated_reads_of_one_immutable_case_call_result_retain_its_producer() {
+    assert_immutable_case_call_results(
+        "let first = project(left, on: context)\n                first > first",
+        "first > first",
+        &[("first", "project(left, on: context)")],
     );
 }
 

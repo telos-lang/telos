@@ -1408,6 +1408,10 @@ pub struct CheckingContext<'a> {
     /// Query-local type views for live bindings. Durable flow state remains
     /// canonical and cannot contain rigid variables.
     local_binding_types: BTreeMap<BindingId, LocalType>,
+    /// Certified immutable case-call results retained for callable publication.
+    /// Live authority is granted only by `checked_case_result_binding`, which
+    /// also requires the exact binding to remain in lexical scope.
+    checked_case_result_bindings: BTreeMap<BindingId, crate::checker::analysis::CheckedCaseResultBinding>,
     /// Local types read by the currently analyzed closure from an enclosing
     /// scope. Closure environments are not existential packages, so these
     /// values must be rejected before the closure is published.
@@ -1627,6 +1631,7 @@ impl<'a> CheckingContext<'a> {
             active_local_constraints: Vec::new(),
             active_case_witness: None,
             local_binding_types: BTreeMap::new(),
+            checked_case_result_bindings: BTreeMap::new(),
             closure_capture_frames: Vec::new(),
 
             diagnostics: Vec::new(),
@@ -1778,6 +1783,7 @@ impl<'a> CheckingContext<'a> {
             active_local_constraints: Vec::new(),
             active_case_witness: None,
             local_binding_types: BTreeMap::new(),
+            checked_case_result_bindings: BTreeMap::new(),
             closure_capture_frames: Vec::new(),
             diagnostics: Vec::new(),
             module_routes: HashMap::new(),
@@ -1908,6 +1914,7 @@ impl<'a> CheckingContext<'a> {
             active_local_constraints: self.active_local_constraints.clone(),
             active_case_witness: self.active_case_witness.clone(),
             local_binding_types: self.local_binding_types.clone(),
+            checked_case_result_bindings: self.checked_case_result_bindings.clone(),
             closure_capture_frames: self.closure_capture_frames.clone(),
 
             diagnostics: Vec::new(),
@@ -2877,6 +2884,29 @@ impl<'a> CheckingContext<'a> {
 
     pub fn current_expression_id(&self) -> Option<ExpressionId> {
         self.expression_owners.last().copied()
+    }
+
+    pub(crate) fn with_case_call_transfer_context<R>(
+        &mut self,
+        context: super::expression::CaseCallTransferContext,
+        operation: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous = self
+            .active_case_witness
+            .as_mut()
+            .map(|witness| witness.replace_transfer_context(context));
+        let result = operation(self);
+        if let (Some(previous), Some(witness)) = (previous, self.active_case_witness.as_mut()) {
+            witness.replace_transfer_context(previous);
+        }
+        result
+    }
+
+    pub(crate) fn note_case_call_transfer_expression(&mut self, expression: ExpressionId) {
+        let closure_depth = self.closure_capture_depth();
+        if let Some(witness) = self.active_case_witness.as_mut() {
+            witness.note_initializer_root(expression, closure_depth);
+        }
     }
 
     /// Runs a dispatch probe while keeping semantic dependency tracking active,
@@ -4540,6 +4570,29 @@ impl<'a> CheckingContext<'a> {
         self.local_binding_types.insert(binding, local_type);
     }
 
+    pub(crate) fn publish_checked_case_result_binding(
+        &mut self,
+        relation: crate::checker::analysis::CheckedCaseResultBinding,
+    ) {
+        self.checked_case_result_bindings.insert(relation.binding, relation);
+    }
+
+    /// Returns case-result provenance only while the exact binding is in a
+    /// current lexical scope. Completed callable analysis retains the row for
+    /// portable consumers after the lexical scope closes.
+    pub(crate) fn checked_case_result_binding(
+        &self,
+        binding: BindingId,
+    ) -> Option<&crate::checker::analysis::CheckedCaseResultBinding> {
+        self.binding_is_live(binding)
+            .then(|| self.checked_case_result_bindings.get(&binding))
+            .flatten()
+    }
+
+    pub(crate) fn binding_is_live(&self, binding: BindingId) -> bool {
+        self.scopes.iter().any(|scope| scope.values().any(|info| info.id == binding))
+    }
+
     pub(crate) fn closure_capture_depth(&self) -> usize {
         self.closure_capture_frames.len()
     }
@@ -5371,17 +5424,26 @@ impl<'a> CheckingContext<'a> {
             let self_specialized = ctx.specialize_self_type(receiver, ty);
             crate::types::environment::TypeView::new(self_specialized, environment.clone()).materialize(ctx.store)
         };
+        let specialize_knowledge = |ctx: &mut Self, knowledge: TypeKnowledge| {
+            if let Some(ty) = knowledge.ty()
+                && let TypeData::Parameter(parameter) = ctx.store.get(ty)
+                && environment.is_dynamic(*parameter)
+            {
+                return TypeKnowledge::Dynamic(crate::types::evidence::DynamicReason::ExplicitEscape);
+            }
+            knowledge.map_type(|ty| specialize_type(ctx, ty))
+        };
         for parameter in &mut signature.parameters {
-            parameter.ty = parameter.ty.map_type(|ty| specialize_type(self, ty));
+            parameter.ty = specialize_knowledge(self, parameter.ty.clone());
             parameter.contract = match &parameter.contract {
                 crate::dispatch::CallableParameterContract::Fixed(ty) => {
-                    crate::dispatch::CallableParameterContract::Fixed(ty.map_type(|ty| specialize_type(self, ty)))
+                    crate::dispatch::CallableParameterContract::Fixed(specialize_knowledge(self, ty.clone()))
                 }
                 crate::dispatch::CallableParameterContract::Rest { mode, contract } => crate::dispatch::CallableParameterContract::Rest {
                     mode: *mode,
                     contract: match contract {
                         crate::dispatch::RestValueContractKnowledge::Element(ty) => {
-                            crate::dispatch::RestValueContractKnowledge::Element(ty.map_type(|ty| specialize_type(self, ty)))
+                            crate::dispatch::RestValueContractKnowledge::Element(specialize_knowledge(self, ty.clone()))
                         }
                         crate::dispatch::RestValueContractKnowledge::Lane(lane_id) => {
                             crate::dispatch::RestValueContractKnowledge::Lane(specialize_type(self, *lane_id))
@@ -5392,7 +5454,7 @@ impl<'a> CheckingContext<'a> {
                 },
             };
         }
-        signature.return_type = signature.return_type.map_type(|ty| specialize_type(self, ty));
+        signature.return_type = specialize_knowledge(self, signature.return_type.clone());
         if let Some(mut generics) = signature.generics.take() {
             generics.constraints = generics
                 .constraints
@@ -5540,6 +5602,7 @@ impl<'a> CheckingContext<'a> {
                 environment: capability.applicability.environment.clone(),
                 path: Box::new([]),
                 unspecialized_return,
+                receiver_parameters_unsaturated: false,
             }),
             conditional: member.is_conditionally_applicable.then_some(selection),
             conditional_capability: member.is_conditionally_applicable.then_some(capability),
@@ -6192,6 +6255,7 @@ impl<'a> CheckingContext<'a> {
                         environment: specialization.environment,
                         path: specialization.path,
                         unspecialized_return,
+                        receiver_parameters_unsaturated: specialization.receiver_parameters_unsaturated,
                     });
                     resolved.signature = signature;
                 }
@@ -6222,6 +6286,7 @@ impl<'a> CheckingContext<'a> {
                             environment: specialization.environment,
                             path: specialization.path,
                             unspecialized_return,
+                            receiver_parameters_unsaturated: specialization.receiver_parameters_unsaturated,
                         });
                         resolved.signature = signature;
                     }
@@ -6317,6 +6382,7 @@ impl<'a> CheckingContext<'a> {
                             environment,
                             path: receiver_spec.path,
                             unspecialized_return,
+                            receiver_parameters_unsaturated: receiver_spec.receiver_parameters_unsaturated,
                         }),
                         conditional: Some(selection),
                         conditional_capability: Some(capability),
@@ -6926,6 +6992,9 @@ impl<'a> CheckingContext<'a> {
             proof_predicates: std::sync::Arc::new(self.proof_predicates),
             sequence_literals: std::sync::Arc::new(self.sequence_literals),
             bindings,
+            checked_case_result_bindings: std::sync::Arc::new(
+                crate::checker::analysis::CheckedCaseResultBindingIndex::from_source(self.checked_case_result_bindings),
+            ),
             binding_origins,
             associated_resolutions: std::sync::Arc::new(self.associated_resolutions),
             callable_reference_resolutions: std::sync::Arc::new(self.callable_reference_resolutions),

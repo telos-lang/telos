@@ -558,7 +558,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, EXECUTABLE_SCHEMA_V15, EXECUTABLE_SCHEMA_V16,
         EXECUTABLE_SCHEMA_V17, EXECUTABLE_SCHEMA_V18, EXECUTABLE_SCHEMA_V19, EXECUTABLE_SCHEMA_V20, EXECUTABLE_SCHEMA_V21, EXECUTABLE_SCHEMA_V22,
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
-        EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31,
+        EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -589,6 +589,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V29
             | EXECUTABLE_SCHEMA_V30
             | EXECUTABLE_SCHEMA_V31
+            | EXECUTABLE_SCHEMA_V32
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -9400,6 +9401,261 @@ mod tests {
 
     pub(super) fn direct_case_provenance_fixture() -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {
         case_provenance_fixture(false, false)
+    }
+
+    pub(super) fn result_binding_case_provenance_fixture() -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {
+        use PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
+        use telos_compiler_artifact::executable::module::{PortableModuleV1, PortableSourceMapV1};
+        use telos_compiler_artifact::executable::prototype::{
+            PortableCaseAnchorKindV1 as A, PortableCaseProvenanceAnchorV1, PortableCaseTraitSiteV1,
+            PortableResolvedCallEnvironmentSiteV1, PrototypeId, SourceMapId,
+        };
+        use telos_compiler_artifact::executable::semantic::{
+            PortableCallEnvironmentV1, PortableRestModeV1, PortableTraitRequirementInvocationV1,
+            PortableTraitRequirementV1, PortableTypeBindingV1, PortableTypeRecipeId,
+        };
+
+        let source: Arc<str> = Arc::from(
+            r#"
+trait OrdLike { >(_ other: Self) -> Bool }
+data Carrier<T>(_ value: T)
+data Comparison {
+    Greater<X>(_ left: Carrier<X>, _ right: Carrier<X>) -> Comparison where X |= OrdLike
+}
+fn evaluate<T>(_ value: Carrier<T>, on context: Comparison) -> T { value.value }
+class Compare {
+    greater(_ comparison: Comparison, on context: Comparison) -> Bool {
+        match comparison {
+            Comparison::Greater(left, right) => {
+                let first = evaluate(left, on: context)
+                let second = evaluate(right, on: context)
+                first > second
+            }
+        }
+    }
+}
+"#,
+        );
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let semantic_module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+            telos_modules::ModuleComponent::from_identifier("object").unwrap(),
+        ]));
+        let snapshot = telos_semantic::analyze_single_module(semantic_module, source, Arc::new(parsed))
+            .unwrap()
+            .snapshot;
+        assert!(!snapshot.has_errors(), "fixture diagnostics: {:#?}", snapshot.diagnostics);
+        let (analysis, expression) = snapshot
+            .callable_analyses
+            .values()
+            .find_map(|analysis| {
+                analysis
+                    .expressions
+                    .values()
+                    .find(|expression| expression.case_trait_dispatch.is_some())
+                    .map(|expression| (analysis, expression))
+            })
+            .expect("fixture publishes case authority");
+        let dispatch = expression.case_trait_dispatch.as_deref().unwrap();
+        let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).unwrap();
+        let scrutinee = analysis
+            .match_resolutions
+            .get(&dispatch.match_expression)
+            .unwrap()
+            .scrutinee_expression
+            .unwrap();
+        let first_binding_id = analysis.expressions.get(&dispatch.left_expression).unwrap().binding_read.unwrap();
+        let second_binding_id = analysis.expressions.get(&dispatch.right_expression).unwrap().binding_read.unwrap();
+        let first_relation = analysis.checked_case_result_bindings.get(&first_binding_id).unwrap();
+        let second_relation = analysis.checked_case_result_bindings.get(&second_binding_id).unwrap();
+        let first_transfer = analysis.expressions.get(&first_relation.producer).unwrap().checked_case_call_transfer.as_ref().unwrap();
+        let second_transfer = analysis.expressions.get(&second_relation.producer).unwrap().checked_case_call_transfer.as_ref().unwrap();
+        let left_carrier = first_transfer.carrier.argument_expression;
+        let right_carrier = second_transfer.carrier.argument_expression;
+        let left_payload_binding = analysis.expressions.get(&left_carrier).unwrap().binding_read.unwrap();
+        let right_payload_binding = analysis.expressions.get(&right_carrier).unwrap().binding_read.unwrap();
+        let match_expression = ordinals.expression(dispatch.match_expression).unwrap();
+        let arm = dispatch.arm_index;
+
+        let code = vec![
+            I::ReserveScratchLocal { operand0: 3 },
+            I::ReserveScratchLocal { operand0: 4 },
+            I::GetLocal { operand0: 1 },
+            I::IsVariant { operand0: 0 },
+            I::JumpIfFalse { operand0: 24 },
+            I::GetLocal { operand0: 1 },
+            I::GetVariantPayload { operand0: 0 },
+            I::SetLocal { operand0: 3 },
+            I::Pop {},
+            I::GetLocal { operand0: 1 },
+            I::GetVariantPayload { operand0: 1 },
+            I::SetLocal { operand0: 4 },
+            I::Pop {},
+            I::GetLocal { operand0: 3 },
+            I::GetLocal { operand0: 2 },
+            I::InvokeResolvedAssociated { target: 0, arity: 2 },
+            I::ReserveScratchLocal { operand0: 5 },
+            I::SetLocal { operand0: 5 },
+            I::Pop {},
+            I::GetLocal { operand0: 4 },
+            I::GetLocal { operand0: 2 },
+            I::InvokeResolvedAssociated { target: 0, arity: 2 },
+            I::ReserveScratchLocal { operand0: 6 },
+            I::SetLocal { operand0: 6 },
+            I::Pop {},
+            I::GetLocal { operand0: 5 },
+            I::GetLocal { operand0: 6 },
+            I::InvokeCaseTraitRequirement { slot: 0, case_local: 1, variant: 0 },
+            I::Return {},
+            I::Nil {},
+            I::Return {},
+        ];
+        let mut prototype = probe_prototype(code);
+        prototype.owner = PrototypeOwnerV1::Callable {
+            callable: to_stable_callable(&analysis.callable),
+        };
+        prototype.arity = 2;
+        prototype.parameters.fixed_positionals = 2;
+        prototype.max_slots = 7;
+        prototype.case_trait_sites = vec![PortableCaseTraitSiteV1 {
+            instruction: 27,
+            operation: ordinals.expression(expression.id).unwrap(),
+        }];
+        prototype.resolved_call_environments = vec![
+            PortableResolvedCallEnvironmentSiteV1 { instruction: 15, environment: 0 },
+            PortableResolvedCallEnvironmentSiteV1 { instruction: 21, environment: 0 },
+        ];
+        prototype.case_provenance_anchors = vec![
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 2,
+                kind: A::BindingRead { expression: ordinals.expression(scrutinee).unwrap() },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 3,
+                kind: A::VariantTest { match_expression, arm },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 6,
+                kind: A::Payload {
+                    match_expression,
+                    arm,
+                    binding: ordinals.binding(left_payload_binding).unwrap(),
+                    field: 0,
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 10,
+                kind: A::Payload {
+                    match_expression,
+                    arm,
+                    binding: ordinals.binding(right_payload_binding).unwrap(),
+                    field: 1,
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 13,
+                kind: A::BindingRead { expression: ordinals.expression(left_carrier).unwrap() },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 14,
+                kind: A::BindingRead { expression: ordinals.expression(first_transfer.argument_bindings[1].argument_expression).unwrap() },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 15,
+                kind: A::CheckedCall {
+                    expression: ordinals.expression(first_relation.producer).unwrap(),
+                    case_local: 1,
+                    variant: 0,
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 17,
+                kind: A::BindingInitialization {
+                    binding: ordinals.binding(first_binding_id).unwrap(),
+                    producer_expression: ordinals.expression(first_relation.producer).unwrap(),
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 19,
+                kind: A::BindingRead { expression: ordinals.expression(right_carrier).unwrap() },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 20,
+                kind: A::BindingRead { expression: ordinals.expression(second_transfer.argument_bindings[1].argument_expression).unwrap() },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 21,
+                kind: A::CheckedCall {
+                    expression: ordinals.expression(second_relation.producer).unwrap(),
+                    case_local: 1,
+                    variant: 0,
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 23,
+                kind: A::BindingInitialization {
+                    binding: ordinals.binding(second_binding_id).unwrap(),
+                    producer_expression: ordinals.expression(second_relation.producer).unwrap(),
+                },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 25,
+                kind: A::BindingRead { expression: ordinals.expression(dispatch.left_expression).unwrap() },
+            },
+            PortableCaseProvenanceAnchorV1 {
+                instruction: 26,
+                kind: A::BindingRead { expression: ordinals.expression(dispatch.right_expression).unwrap() },
+            },
+        ];
+
+        let module = test_module();
+        let mut image = empty_image();
+        image.compatibility = ExecutableCompatibilityV1::current_v32(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        image.modules.push(PortableModuleV1 {
+            identity: module.clone(),
+            initializer: PrototypeId(0),
+            linked_reads: vec![],
+            source: SourceMapId(0),
+            eager: false,
+        });
+        image.source_maps.push(PortableSourceMapV1 {
+            logical_uri: "universe://object.telos".into(),
+            module: module.clone(),
+            line_starts: vec![0],
+            source_span: None,
+        });
+        image.bootstrap.deferred_modules.push(module.clone());
+        image.prototypes.push(probe_prototype(vec![I::Nil {}, I::Return {}]));
+        image.prototypes.push(prototype);
+        let mut pool = empty_semantic_pool();
+        pool.variant_targets.push(to_stable_variant(&dispatch.variant));
+        pool.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
+            requirement: PortableTraitRequirementV1 {
+                owner: to_stable_declaration(&dispatch.requirement.owner),
+                selector: dispatch.requirement.selector.encode(),
+                side: telos_semantic::metadata::stable_identity::to_stable_dispatch_side(dispatch.requirement.side),
+            },
+            requirement_slot: dispatch.slot,
+            call_environment: None,
+        });
+        let mut exporter = telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
+        let binder = crate::artifact::semantic::portable_type_parameter(&exporter.export_type_parameter(first_transfer.binder).unwrap());
+        let case_parameter = crate::artifact::semantic::portable_type_parameter(&exporter.export_type_parameter(first_transfer.constructor_parameter).unwrap());
+        let callable = to_stable_callable(&first_transfer.target);
+        pool.associated_targets.push(PortableInvocationTargetV1::Behavioral {
+            lookup_owner: to_stable_declaration(first_transfer.target.declaration_owner()),
+            callable: callable.clone(),
+            operation: crate::artifact::semantic::portable_operation(&crate::modules::semantic_lowering::behavioral_operation(&first_transfer.target)),
+            rest_mode: PortableRestModeV1::None,
+        });
+        pool.type_recipes.push(PortableTypeRecipeV1::Parameter { parameter: case_parameter });
+        pool.call_environments.push(PortableCallEnvironmentV1 {
+            callable,
+            bindings: vec![PortableTypeBindingV1 { parameter: binder, recipe: PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) } }],
+            conformance_slots: vec![],
+        });
+        image.semantic_pools.push(pool);
+        (image, BTreeSet::from([module]), snapshot)
     }
 
     fn case_provenance_fixture(checked_call: bool, carrier: bool) -> (ExecutableImageV1, BTreeSet<StableModuleRef>, Arc<telos_semantic::SemanticSnapshot>) {

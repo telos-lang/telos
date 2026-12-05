@@ -1369,6 +1369,7 @@ mod tests {
                 body_source_owner: Some(SourceOwner::Module(module.clone())),
                 expressions: AnalysisMap::new(),
                 bindings,
+                checked_case_result_bindings: Arc::new(AnalysisMap::new()),
                 binding_origins,
                 for_iteration_lanes: Arc::new(AnalysisMap::new()),
                 positional_expansions: Arc::new(AnalysisMap::new()),

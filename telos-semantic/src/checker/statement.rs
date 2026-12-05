@@ -620,7 +620,7 @@ fn bind_declaration_pattern(
     range: telos_common::range::SourceRange,
     explanation: Option<crate::identity::ExplanationId>,
     local_type: Option<LocalType>,
-) {
+) -> Option<crate::identity::BindingId> {
     match pattern {
         Pattern::Name { name, range: name_range } => {
             let has_contract = contract.is_some();
@@ -650,6 +650,7 @@ fn bind_declaration_pattern(
                     ctx.flow.set_binding_explanation(binding_id, explanation);
                 }
             }
+            return inserted.then_some(binding_id);
         }
         Pattern::Tuple { entries, .. } => {
             let mut positional_index = 0usize;
@@ -689,7 +690,7 @@ fn bind_declaration_pattern(
                     )
                 });
                 let component = ValueSemanticFact::new(knowledge);
-                bind_declaration_pattern(
+                let _ = bind_declaration_pattern(
                     ctx,
                     element,
                     component,
@@ -717,7 +718,7 @@ fn bind_declaration_pattern(
                     .unwrap_or_else(|| fact.knowledge.clone()),
             };
             for element in elements {
-                bind_declaration_pattern(
+                let _ = bind_declaration_pattern(
                     ctx,
                     element,
                     ValueSemanticFact::new(element_knowledge.clone()),
@@ -744,7 +745,7 @@ fn bind_declaration_pattern(
                 } else {
                     None
                 };
-                bind_declaration_pattern(
+                let _ = bind_declaration_pattern(
                     ctx,
                     rest,
                     ValueSemanticFact::new(rest_knowledge),
@@ -774,7 +775,7 @@ fn bind_declaration_pattern(
                         TypeKnowledge::Dynamic(reason) => TypeKnowledge::Dynamic(reason.clone()),
                         TypeKnowledge::Known(_) => TypeKnowledge::Unknown(UnknownReason::UncheckedExpression),
                     });
-                bind_declaration_pattern(
+                let _ = bind_declaration_pattern(
                     ctx,
                     &entry.pattern,
                     ValueSemanticFact::new(field_knowledge),
@@ -811,7 +812,7 @@ fn bind_declaration_pattern(
                 } else {
                     TypeKnowledge::Unknown(UnknownReason::UncheckedExpression)
                 };
-                bind_declaration_pattern(
+                let _ = bind_declaration_pattern(
                     ctx,
                     rest_pattern,
                     ValueSemanticFact::new(rest_knowledge),
@@ -828,6 +829,7 @@ fn bind_declaration_pattern(
         }
         _ => {}
     }
+    None
 }
 
 fn local_list_element(local_type: &LocalType) -> Option<LocalType> {
@@ -937,6 +939,68 @@ impl<'a> From<&'a LetBinding> for LetBindingParts<'a> {
     }
 }
 
+fn checked_case_result_binding(
+    ctx: &CheckingContext<'_>,
+    binding: LetBindingParts<'_>,
+    binding_id: crate::identity::BindingId,
+    initialization: crate::checker::flow::InitializationState,
+    bound_knowledge: &TypeKnowledge,
+    initializer: &TypedExpression,
+    causal_invalidity: CausalInvalidity,
+) -> Option<crate::checker::analysis::CheckedCaseResultBinding> {
+    use crate::types::rigid::LocalType;
+
+    if binding.kind != BindingKind::Let
+        || binding.kind.phase() != telos_ast::ast::BindingPhase::Runtime
+        || !matches!(binding.pattern, Pattern::Name { .. })
+        || initialization != crate::checker::flow::InitializationState::DefinitelyInitialized
+        || !initializer.status.is_ready()
+        || initializer.causal_invalidity != CausalInvalidity::Clean
+        || causal_invalidity != CausalInvalidity::Clean
+    {
+        return None;
+    }
+
+    let producer = initializer.expression_id?;
+    let (match_expression, arm_index, case) = ctx
+        .active_case_witness
+        .as_ref()?
+        .transfer_subject(ctx.closure_capture_depth())?;
+    if match_expression.owner != producer.owner {
+        return None;
+    }
+
+    let TypeData::Parameter(constructor_parameter) = ctx.store.get(bound_knowledge.ty()?) else {
+        return None;
+    };
+    let rigid = case.rigid_for(*constructor_parameter)?;
+    if initializer.local_type.as_ref() != Some(&LocalType::Rigid(rigid)) {
+        return None;
+    }
+
+    let producer_analysis = ctx.expressions.get(&producer)?;
+    if !producer_analysis.status.is_ready() || producer_analysis.causal_invalidity != CausalInvalidity::Clean {
+        return None;
+    }
+    let transfer = producer_analysis.checked_case_call_transfer.as_ref()?;
+    if transfer.match_expression != match_expression
+        || transfer.arm_index != arm_index
+        || transfer.variant != case.variant
+        || transfer.constructor_parameter != *constructor_parameter
+    {
+        return None;
+    }
+
+    Some(crate::checker::analysis::CheckedCaseResultBinding {
+        binding: binding_id,
+        producer,
+        match_expression,
+        arm_index,
+        variant: case.variant.clone(),
+        constructor_parameter: *constructor_parameter,
+    })
+}
+
 /// Checks a `let` binding: its initializer, annotation contract, and the
 /// declaration of its pattern in the current lexical scope.
 pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindingParts<'_>) {
@@ -984,8 +1048,22 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     };
 
     let (mut val_typed, init_state) = if let Some(expr) = &binding.value {
+        let case_result_initializer = matches!(binding.kind, BindingKind::Let)
+            && matches!(binding.pattern, Pattern::Name { .. })
+            && ctx
+                .active_case_witness
+                .as_ref()
+                .is_some_and(|case| case.transfer_subject(ctx.closure_capture_depth()).is_some());
+        let val_typed = if case_result_initializer {
+            ctx.with_case_call_transfer_context(
+                super::expression::CaseCallTransferContext::ImmutableBindingInitializer { root_expression: None },
+                |ctx| analyze_expression(ctx, expr, &expected_init),
+            )
+        } else {
+            analyze_expression(ctx, expr, &expected_init)
+        };
         (
-            analyze_expression(ctx, expr, &expected_init),
+            val_typed,
             crate::checker::flow::InitializationState::DefinitelyInitialized,
         )
     } else {
@@ -1216,6 +1294,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     } else {
         reconciliation.current
     };
+    let final_bound_knowledge = bound_knowledge.clone();
     // Ordinary bindings hold the reified value, not its class dispatch
     // origin. Keep explicit carrier bounds rather than leaking a narrower
     // initializer bound through a declared (possibly mutable) contract.
@@ -1230,7 +1309,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
     let (bound_knowledge, binding_denotation) = match carrier_contract {
         Some(contract) => (bound_knowledge.map_type(|_| contract.ty), None),
         None if contract_proven && applied_carrier.is_some() => (bound_knowledge, None),
-        None => (bound_knowledge, val_typed.denotation),
+        None => (bound_knowledge, val_typed.denotation.clone()),
     };
     if let Some((mut pattern, mut bindings)) = super::pattern::resolve_declaration_product(ctx, binding.pattern, &bound_knowledge, val_typed.local_type.clone())
     {
@@ -1285,7 +1364,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         return;
     }
     validate_declaration_pattern(ctx, binding.pattern);
-    bind_declaration_pattern(
+    let inserted_binding = bind_declaration_pattern(
         ctx,
         binding.pattern,
         ValueSemanticFact {
@@ -1293,7 +1372,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
             denotation: binding_denotation,
         },
         contract,
-        causal_invalidity,
+        causal_invalidity.clone(),
         binding.kind.is_mutable(),
         binding.kind.phase(),
         init_state,
@@ -1301,4 +1380,17 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)),
         val_typed.local_type.clone(),
     );
+    if let Some(binding_id) = inserted_binding
+        && let Some(relation) = checked_case_result_binding(
+            ctx,
+            binding,
+            binding_id,
+            init_state,
+            &final_bound_knowledge,
+            &val_typed,
+            causal_invalidity,
+        )
+    {
+        ctx.publish_checked_case_result_binding(relation);
+    }
 }

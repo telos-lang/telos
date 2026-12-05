@@ -735,16 +735,44 @@ pub struct CaseCallArgumentReadSpec {
     pub binding: BindingId,
 }
 
+/// Exact producer site for one checked call that transfers a case-local rigid.
+/// Producer indexing is independent from the later operand reads that consume
+/// the value, so one call can be anchored once and read by several operations.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedCaseCallSiteSpec {
+    pub callable: CallableId,
+    pub expression: ExpressionId,
+    pub range: SourceRange,
+    pub match_expression: ExpressionId,
+    pub match_range: SourceRange,
+    pub arm_index: u32,
+    pub variant: telos_semantic::identity::VariantId,
+    pub constructor_parameter: telos_semantic::types::id::TypeParameterId,
+    pub transfer: telos_semantic::checker::analysis::CheckedCaseCallTransfer,
+    pub argument_reads: Box<[CaseCallArgumentReadSpec]>,
+}
+
+/// Exact immutable local initialization that carries a checked call result
+/// into a case-trait operand. The binding identity is semantic authority;
+/// `declaration_range` is only the compiler's source attachment key.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedCaseResultInitializationSpec {
+    pub callable: CallableId,
+    pub binding: BindingId,
+    pub producer: ExpressionId,
+    pub declaration_range: SourceRange,
+    pub match_expression: ExpressionId,
+    pub match_range: SourceRange,
+    pub arm_index: u32,
+    pub variant: telos_semantic::identity::VariantId,
+    pub constructor_parameter: telos_semantic::types::id::TypeParameterId,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CaseTraitOperandProducer {
     BindingRead { binding: BindingId },
-    /// Checked call producer. The transfer retains the exact
-    /// argument-to-formal mapping and the active case subject that authorize
-    /// the call result as evidence for this operand.
-    CheckedCall {
-        transfer: telos_semantic::checker::analysis::CheckedCaseCallTransfer,
-        argument_reads: Box<[CaseCallArgumentReadSpec]>,
-    },
+    /// References the independently indexed exact producer invocation.
+    CheckedCall { producer: ExpressionId },
     Unsupported,
 }
 
@@ -2076,6 +2104,15 @@ pub struct ModuleLoweringSemantics {
     pub conditional_invocations: BTreeMap<LoweringSite, ConditionalInvocationSpec>,
     pub trait_invocations: BTreeMap<LoweringSite, TraitInvocationSpec>,
     pub trait_requirement_invocations: BTreeMap<LoweringSite, TraitRequirementInvocationSpec>,
+    /// Checked call producers reachable from case-trait operations, keyed by
+    /// exact semantic expression identity. The range index is only for AST
+    /// compilation-site attachment and must be unique within this module.
+    pub checked_case_call_sites: BTreeMap<(CallableId, ExpressionId), CheckedCaseCallSiteSpec>,
+    pub checked_case_call_site_ranges: BTreeMap<SourceRange, (CallableId, ExpressionId)>,
+    /// Case-correlated immutable binding initializers, keyed by semantic
+    /// binding identity and separately indexed by declaration source range.
+    pub checked_case_result_initializations: BTreeMap<(CallableId, BindingId), CheckedCaseResultInitializationSpec>,
+    pub checked_case_result_initialization_ranges: BTreeMap<SourceRange, (CallableId, BindingId)>,
     pub case_trait_invocations: BTreeMap<SourceRange, CaseTraitInvocationSpec>,
     pub existential_requirement_invocations: BTreeMap<LoweringSite, ExistentialRequirementInvocationSpec>,
     pub existential_packs: BTreeMap<SourceRange, ExistentialPackSpec>,
@@ -2756,6 +2793,10 @@ impl ModuleLoweringSemantics {
             conditional_invocations: BTreeMap::new(),
             trait_invocations: BTreeMap::new(),
             trait_requirement_invocations: BTreeMap::new(),
+            checked_case_call_sites: BTreeMap::new(),
+            checked_case_call_site_ranges: BTreeMap::new(),
+            checked_case_result_initializations: BTreeMap::new(),
+            checked_case_result_initialization_ranges: BTreeMap::new(),
             case_trait_invocations: BTreeMap::new(),
             existential_requirement_invocations: BTreeMap::new(),
             existential_packs: BTreeMap::new(),
@@ -3276,34 +3317,7 @@ pub(crate) fn project_case_trait_invocations(
                             "checked case-call transfer for operand {expression_id:?} disagrees with its exact call or active case subject"
                         )));
                     }
-                    let mut argument_reads = Vec::new();
-                    for argument in transfer.argument_bindings.iter() {
-                        let actual = analysis.expressions.get(&argument.argument_expression)
-                            .ok_or(ProjectionError::MissingSourceRange(argument.argument_expression))?;
-                        if actual.id != argument.argument_expression || !actual.status.is_ready()
-                            || actual.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean
-                        {
-                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
-                                "checked case-call argument {:?} is not an exact clean ready expression", argument.argument_expression
-                            )));
-                        }
-                        if let Some(binding) = actual.binding_read {
-                            argument_reads.push(CaseCallArgumentReadSpec {
-                                expression: actual.id,
-                                range: actual.range,
-                                binding,
-                            });
-                        }
-                    }
-                    if !argument_reads.iter().any(|read| read.expression == transfer.carrier.argument_expression) {
-                        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
-                            "checked case-call carrier {:?} has no exact binding read", transfer.carrier.argument_expression
-                        )));
-                    }
-                    CaseTraitOperandProducer::CheckedCall {
-                        transfer: transfer.clone(),
-                        argument_reads: argument_reads.into_boxed_slice(),
-                    }
+                    CaseTraitOperandProducer::CheckedCall { producer: expression_id }
                 } else if let Some(binding) = operand.binding_read {
                     CaseTraitOperandProducer::BindingRead { binding }
                 } else {
@@ -3343,6 +3357,231 @@ pub(crate) fn project_case_trait_invocations(
         }
     }
     Ok(projected)
+}
+
+/// Projects only the checked-call producers and immutable result bindings that
+/// are reachable from certified case-trait operands. Consumer operands retain
+/// their own identities; these indices locate the original producer and its
+/// exact initialization independently.
+fn project_case_provenance_sites(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    case_trait_invocations: &BTreeMap<SourceRange, CaseTraitInvocationSpec>,
+) -> Result<
+    (
+        BTreeMap<(CallableId, ExpressionId), CheckedCaseCallSiteSpec>,
+        BTreeMap<SourceRange, (CallableId, ExpressionId)>,
+        BTreeMap<(CallableId, BindingId), CheckedCaseResultInitializationSpec>,
+        BTreeMap<SourceRange, (CallableId, BindingId)>,
+    ),
+    ProjectionError,
+> {
+    use telos_semantic::checker::analysis::AnalysisStatus;
+    use telos_semantic::checker::causal::CausalInvalidity;
+    use telos_semantic::checker::flow::InitializationState;
+    use crate::modules::semantic_lowering::CaseTraitOperandProducer;
+
+    let mut call_sites = BTreeMap::new();
+    let mut call_site_ranges = BTreeMap::new();
+    let mut result_initializations = BTreeMap::new();
+    let mut initialization_ranges = BTreeMap::new();
+
+    for (caller, analysis) in snapshot.executable_analyses() {
+        if caller.owner.module() != module {
+            continue;
+        }
+        if caller != &analysis.callable {
+            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                "executable analysis owner {:?} disagrees with its index owner {:?}",
+                analysis.callable, caller
+            )));
+        }
+
+        for case_site in case_trait_invocations.values().filter(|site| &site.callable == caller) {
+            let mut producer_ids = BTreeSet::new();
+            for operand in [&case_site.left, &case_site.right] {
+                match &operand.producer {
+                    CaseTraitOperandProducer::CheckedCall { producer } => {
+                        if *producer != operand.expression {
+                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                                "checked case-call operand {:?} names a different producer {:?}",
+                                operand.expression, producer
+                            )));
+                        }
+                        producer_ids.insert(*producer);
+                    }
+                    CaseTraitOperandProducer::BindingRead { binding } => {
+                        let Some(relation) = analysis.checked_case_result_bindings.get(binding) else {
+                            continue;
+                        };
+                        if relation.binding != *binding
+                            || relation.match_expression != case_site.match_expression
+                            || relation.arm_index != case_site.arm_index
+                            || relation.variant != case_site.variant
+                            || relation.constructor_parameter != case_site.constructor_parameter
+                            || relation.producer.owner != case_site.match_expression.owner
+                        {
+                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                                "case-result binding {binding:?} disagrees with its consuming case operation"
+                            )));
+                        }
+                        let Some(binding_state) = analysis.bindings.get(binding) else {
+                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                                "case-result binding {binding:?} has no callable binding state"
+                            )));
+                        };
+                        if binding_state.binding != *binding
+                            || binding_state.mutable
+                            || binding_state.initialization != InitializationState::DefinitelyInitialized
+                            || binding_state.causal_invalidity != CausalInvalidity::Clean
+                        {
+                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                                "case-result binding {binding:?} is not a clean, immutable, initialized local"
+                            )));
+                        }
+                        let initialization = CheckedCaseResultInitializationSpec {
+                            callable: caller.clone(),
+                            binding: *binding,
+                            producer: relation.producer,
+                            declaration_range: binding_state.range,
+                            match_expression: relation.match_expression,
+                            match_range: case_site.match_range,
+                            arm_index: relation.arm_index,
+                            variant: relation.variant.clone(),
+                            constructor_parameter: relation.constructor_parameter,
+                        };
+                        let init_key = (caller.clone(), *binding);
+                        if let Some(previous) = result_initializations.insert(init_key.clone(), initialization.clone())
+                            && previous != initialization
+                        {
+                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                                "case-result binding {binding:?} has conflicting initialization authority"
+                            )));
+                        }
+                        if let Some(previous) = initialization_ranges.insert(binding_state.range, init_key.clone())
+                            && previous != init_key
+                        {
+                            return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                                "case-result declaration range {:?} identifies both {previous:?} and {init_key:?}",
+                                binding_state.range
+                            )));
+                        }
+                        producer_ids.insert(relation.producer);
+                    }
+                    CaseTraitOperandProducer::Unsupported => {}
+                }
+            }
+
+            for producer_id in producer_ids {
+                let Some(producer) = analysis.expressions.get(&producer_id) else {
+                    return Err(ProjectionError::MissingSourceRange(producer_id));
+                };
+                if producer.id != producer_id
+                    || !matches!(&producer.status, AnalysisStatus::Ready)
+                    || producer.causal_invalidity != CausalInvalidity::Clean
+                {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "checked case-call producer {producer_id:?} is not a clean ready expression"
+                    )));
+                }
+                let Some(transfer) = producer.checked_case_call_transfer.as_ref() else {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "case-result producer {producer_id:?} has no checked call transfer"
+                    )));
+                };
+                let specialization = producer.call_specialization.as_ref();
+                let target_matches = producer.callable.as_ref() == Some(&transfer.target)
+                    && specialization.is_some_and(|specialization| {
+                        specialization.callable == transfer.target
+                            && specialization.bindings.iter().filter(|(parameter, _)| *parameter == transfer.binder).count() == 1
+                    });
+                if !target_matches
+                    || transfer.match_expression != case_site.match_expression
+                    || transfer.arm_index != case_site.arm_index
+                    || transfer.variant != case_site.variant
+                    || transfer.constructor_parameter != case_site.constructor_parameter
+                    || transfer.argument_bindings.iter().filter(|argument| **argument == transfer.carrier).count() != 1
+                {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "checked case-call producer {producer_id:?} disagrees with its exact target or active case subject"
+                    )));
+                }
+                let match_analysis = analysis
+                    .expressions
+                    .get(&transfer.match_expression)
+                    .ok_or(ProjectionError::MissingSourceRange(transfer.match_expression))?;
+                if match_analysis.range != case_site.match_range {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "checked case-call producer {producer_id:?} has a stale match source range"
+                    )));
+                }
+
+                let mut argument_reads = Vec::new();
+                for argument in transfer.argument_bindings.iter() {
+                    let actual = analysis
+                        .expressions
+                        .get(&argument.argument_expression)
+                        .ok_or(ProjectionError::MissingSourceRange(argument.argument_expression))?;
+                    if actual.id != argument.argument_expression
+                        || !matches!(&actual.status, AnalysisStatus::Ready)
+                        || actual.causal_invalidity != CausalInvalidity::Clean
+                    {
+                        return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                            "checked case-call argument {:?} is not a clean ready expression",
+                            argument.argument_expression
+                        )));
+                    }
+                    if let Some(binding) = actual.binding_read {
+                        argument_reads.push(CaseCallArgumentReadSpec {
+                            expression: actual.id,
+                            range: actual.range,
+                            binding,
+                        });
+                    }
+                }
+                if !argument_reads
+                    .iter()
+                    .any(|read| read.expression == transfer.carrier.argument_expression)
+                {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "checked case-call carrier {:?} has no exact binding read",
+                        transfer.carrier.argument_expression
+                    )));
+                }
+
+                let call_site = CheckedCaseCallSiteSpec {
+                    callable: caller.clone(),
+                    expression: producer_id,
+                    range: producer.range,
+                    match_expression: case_site.match_expression,
+                    match_range: case_site.match_range,
+                    arm_index: case_site.arm_index,
+                    variant: case_site.variant.clone(),
+                    constructor_parameter: case_site.constructor_parameter,
+                    transfer: transfer.clone(),
+                    argument_reads: argument_reads.into_boxed_slice(),
+                };
+                let call_key = (caller.clone(), producer_id);
+                if let Some(previous) = call_sites.insert(call_key.clone(), call_site.clone())
+                    && previous != call_site
+                {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "checked case-call producer {producer_id:?} has conflicting case-site authority"
+                    )));
+                }
+                if let Some(previous) = call_site_ranges.insert(producer.range, call_key.clone())
+                    && previous != call_key
+                {
+                    return Err(ProjectionError::InvalidCaseTraitInvocation(format!(
+                        "checked case-call source range {:?} identifies both {previous:?} and {call_key:?}",
+                        producer.range
+                    )));
+                }
+            }
+        }
+    }
+
+    Ok((call_sites, call_site_ranges, result_initializations, initialization_ranges))
 }
 
 pub(crate) fn project_module_lowering_with_source(
@@ -3607,6 +3846,12 @@ pub(crate) fn project_module_lowering_with_source(
     let mut trait_invocations = BTreeMap::new();
     let mut trait_requirement_invocations = BTreeMap::new();
     let case_trait_invocations = project_case_trait_invocations(module, snapshot)?;
+    let (
+        checked_case_call_sites,
+        checked_case_call_site_ranges,
+        checked_case_result_initializations,
+        checked_case_result_initialization_ranges,
+    ) = project_case_provenance_sites(module, snapshot, &case_trait_invocations)?;
     let mut existential_requirement_invocations = BTreeMap::new();
     let mut existential_packs = BTreeMap::new();
     let mut contextual_realizations = BTreeMap::new();
@@ -4454,6 +4699,10 @@ pub(crate) fn project_module_lowering_with_source(
         conditional_invocations,
         trait_invocations,
         trait_requirement_invocations,
+        checked_case_call_sites,
+        checked_case_call_site_ranges,
+        checked_case_result_initializations,
+        checked_case_result_initialization_ranges,
         case_trait_invocations,
         existential_requirement_invocations,
         existential_packs,
@@ -11690,6 +11939,7 @@ mod tests {
             body_source_owner: None,
             expressions,
             bindings: Default::default(),
+            checked_case_result_bindings: Arc::new(Default::default()),
             binding_origins: Default::default(),
             for_iteration_lanes: Default::default(),
             positional_expansions: Default::default(),
@@ -11813,6 +12063,7 @@ mod tests {
             body_source_owner: None,
             expressions,
             bindings: Default::default(),
+            checked_case_result_bindings: Arc::new(Default::default()),
             binding_origins: Default::default(),
             for_iteration_lanes: Default::default(),
             positional_expansions: Default::default(),

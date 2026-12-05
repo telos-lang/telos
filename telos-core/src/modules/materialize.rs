@@ -1937,6 +1937,158 @@ mod tests {
     }
 
     #[test]
+    fn iteration_and_assumed_family_requirement_recipes_use_installed_module_pool() {
+        use crate::modules::semantic_lowering::{
+            CallableReferenceLoweringSpec, ForIterationLoweringSpec, ForIterationRequirementSpec, LoweringSite, LoweringSiteKind, ModuleLoweringSemantics,
+            PositionalExpansionLoweringSpec, TraitRequirementInvocationSpec,
+        };
+        use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+        use telos_common::{range::SourceRange, selector::Selector};
+        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
+        use telos_semantic::traits::TraitRequirementId;
+        use telos_semantic::types::id::TypeId;
+        use telos_type_meta::{StableTypeParameterOwnerRef, StableTypeParameterRef, type_node::TypeNodeId};
+
+        let module = telos_modules::ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "Strategy".into());
+        let selector = Selector::try_decode_exact("draw(drawData)").expect("selector");
+        let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+        let stable_callable = telos_semantic::metadata::stable_identity::to_stable_callable(&callable);
+        let parameter = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Callable(stable_callable.clone()),
+            index: 0,
+        };
+        let invocation = |node| TraitRequirementInvocationSpec {
+            requirement: TraitRequirementId {
+                owner: owner.clone(),
+                selector: selector.clone(),
+                side: DispatchSide::Instance,
+            },
+            requirement_slot: 0,
+            call_environment_recipe: Some(Arc::new(RuntimeCallEnvironmentRecipe {
+                callable: stable_callable.clone(),
+                bindings: Box::new([(
+                    parameter.clone(),
+                    RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                        pool: MetadataPoolId(0),
+                        node: TypeNodeId(node),
+                    }),
+                )]),
+                conformance_slots: Box::new([]),
+            })),
+        };
+        let span = SourceRange { start: 0, end: 1 };
+        let source = telos_modules::SourceId("test".into());
+        let mut lowering = ModuleLoweringSemantics::new(module);
+
+        lowering.for_iteration_lanes.insert(
+            span,
+            ForIterationLoweringSpec {
+                source: span,
+                item_type: TypeId(1),
+                iterator_type: TypeId(2),
+                iterator: ForIterationRequirementSpec::Requirement(invocation(301)),
+                next: ForIterationRequirementSpec::Requirement(invocation(302)),
+            },
+        );
+        lowering.positional_expansions.insert(
+            SourceRange { start: 2, end: 3 },
+            PositionalExpansionLoweringSpec {
+                source: SourceRange { start: 2, end: 3 },
+                item_type: TypeId(3),
+                iterator_type: TypeId(4),
+                iterator: ForIterationRequirementSpec::Requirement(invocation(303)),
+                next: ForIterationRequirementSpec::Requirement(invocation(304)),
+            },
+        );
+        let family_site = LoweringSite::new(
+            source.clone(),
+            SourceRange { start: 4, end: 5 },
+            LoweringSiteKind::CallableReference,
+        );
+        lowering.callable_references.insert(
+            family_site.clone(),
+            CallableReferenceLoweringSpec::MakeAssumedFamily {
+                invocation: invocation(305),
+            },
+        );
+        let pattern_family_site = LoweringSite::new(
+            source,
+            SourceRange { start: 6, end: 7 },
+            LoweringSiteKind::CallableReference,
+        );
+        lowering.callable_references.insert(
+            pattern_family_site.clone(),
+            CallableReferenceLoweringSpec::MakeUnboundFamily {
+                spec: telos_semantic::checker::associated::BehavioralFamilySpec::Pattern(
+                    telos_common::selector::SelectorPattern::try_decode_pattern("draw(...)").expect("pattern selector"),
+                ),
+                callable: false,
+                admitted_members: Box::new([]),
+                conditional_members: Box::new([]),
+                trait_invocation: None,
+                pattern_trait_invocations: Box::new([]),
+                pattern_assumed_invocations: Box::new([(0, invocation(306))]),
+                pattern_existential_invocations: Box::new([]),
+            },
+        );
+
+        let target_pool = MetadataPoolId(9);
+        remap_lowering_metadata_pool(&mut lowering, target_pool);
+
+        let remapped_recipe = |spec: &TraitRequirementInvocationSpec| {
+            spec.call_environment_recipe
+                .as_ref()
+                .expect("call environment recipe")
+                .bindings[0]
+                .1
+        };
+        let check_node = |spec: &TraitRequirementInvocationSpec, node| {
+            assert_eq!(
+                remapped_recipe(spec),
+                RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                    pool: target_pool,
+                    node: TypeNodeId(node),
+                })
+            );
+        };
+
+        let lane = &lowering.for_iteration_lanes[&span];
+        let ForIterationRequirementSpec::Requirement(iterator) = &lane.iterator else {
+            panic!("expected requirement-based iterator");
+        };
+        let ForIterationRequirementSpec::Requirement(next) = &lane.next else {
+            panic!("expected requirement-based next");
+        };
+        check_node(iterator, 301);
+        check_node(next, 302);
+
+        let expansion = &lowering.positional_expansions[&SourceRange { start: 2, end: 3 }];
+        let ForIterationRequirementSpec::Requirement(iterator) = &expansion.iterator else {
+            panic!("expected requirement-based positional iterator");
+        };
+        let ForIterationRequirementSpec::Requirement(next) = &expansion.next else {
+            panic!("expected requirement-based positional next");
+        };
+        check_node(iterator, 303);
+        check_node(next, 304);
+
+        let CallableReferenceLoweringSpec::MakeAssumedFamily { invocation } = &lowering.callable_references[&family_site] else {
+            panic!("expected assumed family");
+        };
+        check_node(invocation, 305);
+
+        let CallableReferenceLoweringSpec::MakeUnboundFamily {
+            pattern_assumed_invocations, ..
+        } = &lowering.callable_references[&pattern_family_site]
+        else {
+            panic!("expected pattern unbound family");
+        };
+        assert_eq!(pattern_assumed_invocations.len(), 1);
+        check_node(&pattern_assumed_invocations[0].1, 306);
+    }
+
+    #[test]
     fn attribute_physical_type_recipe_is_remapped_to_the_module_pool() {
         use crate::modules::semantic_lowering::{
             AttributeProtocolWitnessLoweringSpec, AttributeRepresentationLoweringSpec, ModuleLoweringSemantics, StaticConstantRuntimeDescriptor,

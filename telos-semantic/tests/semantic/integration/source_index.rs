@@ -1460,6 +1460,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
             ),
         )])
         .into(),
+        checked_case_result_bindings: Arc::new(Default::default()),
         binding_origins: BTreeMap::from([(binding_id, CallableBindingOrigin::BodyLocal)]).into(),
         for_iteration_lanes: Arc::new(BTreeMap::new().into()),
         positional_expansions: Arc::new(BTreeMap::new().into()),
@@ -1614,6 +1615,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
         body_range: SourceRange::new(0, source.len()),
         expressions: expressions.into(),
         bindings: bindings.into(),
+        checked_case_result_bindings: Arc::new(Default::default()),
         binding_origins: binding_origins.into(),
         for_iteration_lanes: Arc::new(BTreeMap::new().into()),
         positional_expansions: Arc::new(BTreeMap::new().into()),

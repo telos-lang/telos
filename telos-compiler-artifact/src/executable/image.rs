@@ -244,6 +244,12 @@ impl ExecutableImageV1 {
         })
     }
 
+    /// Reports whether any binding-initialization provenance anchor requires
+    /// executable schema 32.
+    pub fn requires_executable_schema_v32(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.has_binding_initialization_anchors())
+    }
+
     /// Reports whether direct variant construction carries a conformance environment.
     pub fn requires_executable_schema_v29(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
@@ -559,7 +565,9 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V27 | super::EXECUTABLE_SCHEMA_V28 | super::EXECUTABLE_SCHEMA_V29 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V17
             }
-            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18,
+            super::EXECUTABLE_SCHEMA_V30 | super::EXECUTABLE_SCHEMA_V31 | super::EXECUTABLE_SCHEMA_V32 => {
+                self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V18
+            }
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -613,6 +621,11 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V32 && self.requires_executable_schema_v32() {
+            return Err(invalid(
+                "binding-initialization provenance anchors require executable schema 32 and portable bytecode ABI 18",
+            ));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V31 && self.requires_executable_schema_v31() {
             return Err(invalid(
@@ -1386,6 +1399,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V29
             | super::EXECUTABLE_SCHEMA_V30
             | super::EXECUTABLE_SCHEMA_V31
+            | super::EXECUTABLE_SCHEMA_V32
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

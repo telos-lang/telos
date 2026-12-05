@@ -244,6 +244,7 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V29
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V30
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V31
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V32
                 }
                 SectionKind::Unknown(_) => true,
                 _ => schema_version == 1,

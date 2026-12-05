@@ -129,7 +129,13 @@ impl<'vm> Compiler<'vm> {
                 .last_mut()
                 .unwrap()
                 .case_witness_scopes
-                .push((range, arm_index, 0));
+                .push(super::state::CaseWitnessScope {
+                    match_range: range,
+                    match_expression: spec.expression,
+                    callable: spec.callable.clone(),
+                    arm_index,
+                    case_local: 0,
+                });
             let compiled_scrutinee = self.compile_expr(*node.value);
             self.functions.last_mut().unwrap().case_witness_scopes.pop();
             compiled_scrutinee?;
@@ -162,6 +168,23 @@ impl<'vm> Compiler<'vm> {
                 use crate::modules::semantic_lowering::CaseTraitOperandProducer;
                 let first = case_sites.next()?;
                 let mut bindings = std::collections::BTreeSet::new();
+                let checked_call_carrier = |producer| -> Option<Option<telos_semantic::identity::BindingId>> {
+                    let call_site = lowering.checked_case_call_sites.get(&(first.callable.clone(), producer))?;
+                    if call_site.callable != first.callable
+                        || call_site.match_expression != first.match_expression
+                        || call_site.arm_index != first.arm_index
+                        || call_site.variant != first.variant
+                    {
+                        return None;
+                    }
+                    Some(
+                        call_site
+                            .argument_reads
+                            .iter()
+                            .find(|read| read.expression == call_site.transfer.carrier.argument_expression)
+                            .map(|carrier| carrier.binding),
+                    )
+                };
                 for site in std::iter::once(first).chain(case_sites) {
                     if site.variant != first.variant {
                         return None;
@@ -169,11 +192,17 @@ impl<'vm> Compiler<'vm> {
                     for operand in [&site.left, &site.right] {
                         match &operand.producer {
                             CaseTraitOperandProducer::BindingRead { binding } => {
-                                bindings.insert(*binding);
+                                if let Some(init) = lowering.checked_case_result_initializations.get(&(first.callable.clone(), *binding)) {
+                                    if let Some(carrier_binding) = checked_call_carrier(init.producer)? {
+                                        bindings.insert(carrier_binding);
+                                    }
+                                } else {
+                                    bindings.insert(*binding);
+                                }
                             }
-                            CaseTraitOperandProducer::CheckedCall { transfer, argument_reads } => {
-                                if let Some(carrier) = argument_reads.iter().find(|read| read.expression == transfer.carrier.argument_expression) {
-                                    bindings.insert(carrier.binding);
+                            CaseTraitOperandProducer::CheckedCall { producer } => {
+                                if let Some(carrier_binding) = checked_call_carrier(*producer)? {
+                                    bindings.insert(carrier_binding);
                                 }
                             }
                             CaseTraitOperandProducer::Unsupported => {}
@@ -200,7 +229,13 @@ impl<'vm> Compiler<'vm> {
             self.commit_pattern_frame(&frame, arm.range)?;
 
             // Compile arm branch (inline for block, expr otherwise)
-            self.functions.last_mut().unwrap().case_witness_scopes.push((range, arm_spec.arm_index, scrutinee_slot));
+            self.functions.last_mut().unwrap().case_witness_scopes.push(super::state::CaseWitnessScope {
+                match_range: range,
+                match_expression: spec.expression,
+                callable: spec.callable.clone(),
+                arm_index: arm_spec.arm_index,
+                case_local: scrutinee_slot,
+            });
             self.compile_match_branch(arm.branch, arm.range)?;
             self.functions.last_mut().unwrap().case_witness_scopes.pop();
             self.emit(Bytecode::SetLocal(result_slot), arm.range);

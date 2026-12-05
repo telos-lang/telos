@@ -2194,6 +2194,7 @@ mod tests {
             bindings: Default::default(),
             binding_origins: Default::default(),
             for_iteration_lanes: Arc::new(Default::default()),
+            checked_case_result_bindings: Arc::new(Default::default()),
             positional_expansions: Arc::new(Default::default()),
             known_invalid_positional_expansions: Arc::new(Default::default()),
             sequence_literals: Arc::new(Default::default()),

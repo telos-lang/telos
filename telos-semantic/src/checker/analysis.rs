@@ -388,6 +388,33 @@ pub struct CheckedCaseCallTransfer {
     pub carrier: CheckedCaseCallArgumentBinding,
 }
 
+/// Certified relation between one immutable local result and the exact
+/// checked case-call expression that initialized it.
+///
+/// The row retains the case subject from the producer transfer so consumers
+/// can authenticate a binding read without reconstructing generic identity
+/// from its canonical type alone. The binding must be newly inserted,
+/// definitely initialized, immutable, and remain within the producer's case
+/// and closure scope when used as case-trait authority.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedCaseResultBinding {
+    /// Exact local binding initialized by the certified producer.
+    pub binding: BindingId,
+    /// Exact initializer expression carrying the checked call transfer.
+    pub producer: ExpressionId,
+    /// Match expression whose arm opened the transferred rigid.
+    pub match_expression: ExpressionId,
+    /// Arm index containing both producer and certified binding.
+    pub arm_index: u32,
+    /// Exact constructor variant that owns the transferred parameter.
+    pub variant: crate::identity::VariantId,
+    /// Constructor-owned generic parameter represented by the local rigid.
+    pub constructor_parameter: TypeParameterId,
+}
+
+/// Binding-indexed checked case-call result provenance within one callable.
+pub type CheckedCaseResultBindingIndex = AnalysisMap<BindingId, CheckedCaseResultBinding>;
+
 /// Evidence-backed semantic resolution for one `for` lane.
 ///
 /// The source expression is the stable key.  The compiler consumes the
@@ -875,6 +902,9 @@ pub struct CallableAnalysis {
     pub body_source_owner: Option<SourceOwner>,
     pub expressions: ExpressionAnalysisIndex,
     pub bindings: BindingAnalysisIndex,
+    /// Certified immutable locals whose values preserve exact case-call
+    /// result provenance from their initializer expressions.
+    pub checked_case_result_bindings: Arc<CheckedCaseResultBindingIndex>,
     /// Explicit storage authority for every binding state retained by this
     /// callable. `BindingId` remains body-local even when its origin is a
     /// module-owned global symbol.
@@ -1261,6 +1291,7 @@ mod callable_analysis_table_tests {
             body_source_owner: None,
             expressions: ExpressionAnalysisIndex::new(),
             bindings: super::BindingAnalysisIndex::new(),
+            checked_case_result_bindings: Arc::new(super::CheckedCaseResultBindingIndex::new()),
             binding_origins: CallableBindingOriginIndex::new(),
             for_iteration_lanes: Arc::new(super::ForIterationLaneResolutionIndex::new()),
             positional_expansions: Arc::new(super::PositionalExpansionIterationResolutionIndex::new()),

@@ -663,6 +663,38 @@ fn project_case_trait_metadata(
                 }
                 PortableCaseAnchorKindV1::BindingRead { expression: ordinal }
             }
+            crate::chunk::CaseProvenanceAnchorKind::BindingInitialization { binding, producer } => {
+                let binding_ordinal = identity_ordinals.binding(*binding).ok_or_else(|| SemanticProjectionError {
+                    family: "case_provenance_anchors",
+                    reason: format!("binding {binding:?} is outside the owning callable analysis"),
+                })?;
+                let producer_ordinal = expression_ordinal(*producer, "case_provenance_anchors")?;
+                let Some(relation) = analysis.checked_case_result_bindings.get(binding) else {
+                    return fail(
+                        "case_provenance_anchors",
+                        format!("binding {binding_ordinal} has no exact checked case-result binding relation"),
+                    );
+                };
+                if relation.producer != *producer {
+                    return fail(
+                        "case_provenance_anchors",
+                        format!(
+                            "binding {binding_ordinal} producer {producer_ordinal} disagrees with semantic relation {:?}",
+                            relation.producer
+                        ),
+                    );
+                }
+                if analysis.expressions.get(producer).is_none_or(|row| row.checked_case_call_transfer.is_none()) {
+                    return fail(
+                        "case_provenance_anchors",
+                        format!("binding-initialization producer {producer_ordinal} has no exact semantic transfer"),
+                    );
+                }
+                PortableCaseAnchorKindV1::BindingInitialization {
+                    binding: binding_ordinal,
+                    producer_expression: producer_ordinal,
+                }
+            }
             crate::chunk::CaseProvenanceAnchorKind::CheckedCall {
                 expression,
                 case_local,

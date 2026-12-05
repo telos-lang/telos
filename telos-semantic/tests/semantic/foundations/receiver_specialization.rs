@@ -440,3 +440,49 @@ fn explicit_dynamic_owner_argument_is_preserved_by_receiver_specialization() {
         Some(StaticArgument::Term(int_fixture.ty("Int")))
     );
 }
+
+#[test]
+fn class_side_owner_specialization_supports_unsaturated_and_dynamic_receivers_without_incidents() {
+    let source = r#"
+class Box<T> {
+    init Self.make(_ value: T) {}
+}
+
+class Probe {
+    unsaturated() -> Box<Int> {
+        Box.make(42)
+    }
+
+    dynamicApplied() -> Box<Dynamic> {
+        Box<Dynamic>.make(42)
+    }
+}
+"#;
+    let fixture = Fixture::new(source);
+    fixture.assert_no_error_diagnostics();
+    fixture.assert_no_internal_incidents();
+
+    let box_parameter = fixture
+        .analysis
+        .snapshot
+        .store
+        .find_type_parameter_id(&TypeParameterOwner::Declaration(fixture.decl("Box")), 0)
+        .expect("Box owner parameter");
+
+    let unsaturated = fixture.callable("Probe", "unsaturated", DispatchSide::Instance);
+    let unsaturated_call = fixture.expression(unsaturated, "Box.make(42)");
+    assert_eq!(
+        unsaturated_call
+            .call_specialization
+            .as_ref()
+            .and_then(|value| value.bindings.iter().find(|(id, _)| *id == box_parameter).map(|(_, arg)| *arg)),
+        Some(StaticArgument::Term(fixture.ty("Int")))
+    );
+
+    let dynamic_applied = fixture.callable("Probe", "dynamicApplied", DispatchSide::Instance);
+    let dynamic_call = fixture.expression(dynamic_applied, "Box<Dynamic>.make(42)");
+    assert!(matches!(
+        dynamic_call.status,
+        telos_semantic::checker::analysis::AnalysisStatus::DynamicBoundary(_)
+    ));
+}

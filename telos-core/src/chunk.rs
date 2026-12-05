@@ -52,6 +52,12 @@ pub enum CaseProvenanceAnchorKind {
     BindingRead {
         expression: ExpressionId,
     },
+    /// Exact one-time initialization that carries an authenticated checked
+    /// call result into an immutable local binding.
+    BindingInitialization {
+        binding: BindingId,
+        producer: ExpressionId,
+    },
     CheckedCall {
         expression: ExpressionId,
         case_local: u16,
@@ -978,6 +984,10 @@ impl Chunk {
             CaseProvenanceAnchorKind::VariantTest { .. } => matches!(self.code.get(ip), Some(Bytecode::IsVariant(_))),
             CaseProvenanceAnchorKind::Payload { .. } => matches!(self.code.get(ip), Some(Bytecode::GetVariantPayload(_))),
             CaseProvenanceAnchorKind::BindingRead { .. } => matches!(self.code.get(ip), Some(Bytecode::GetLocal(_))),
+            CaseProvenanceAnchorKind::BindingInitialization { .. } => match (self.code.get(ip), ip.checked_sub(1).and_then(|prior| self.code.get(prior))) {
+                (Some(Bytecode::SetLocal(destination)), Some(Bytecode::ReserveScratchLocal(reserved))) => destination == reserved,
+                _ => false,
+            },
             CaseProvenanceAnchorKind::CheckedCall { .. } => {
                 matches!(
                     self.code.get(ip),
@@ -1328,6 +1338,47 @@ mod tests {
         assert_eq!(chunk.code[0], Bytecode::InvokeLocal(2, 0, 8));
         assert!(!chunk.case_provenance_anchors.contains_key(&1));
         assert_eq!(chunk.case_provenance_anchors.get(&0), Some(&anchor));
+    }
+
+    #[test]
+    fn binding_initialization_anchor_stays_on_its_reserved_set_local() {
+        let producer = ExpressionId::new(telos_semantic::identity::BodyId(4), telos_semantic::identity::LocalExpressionId(9));
+        let anchor = CaseProvenanceAnchor {
+            callable: test_callable(),
+            kind: CaseProvenanceAnchorKind::BindingInitialization {
+                binding: BindingId(12),
+                producer,
+            },
+        };
+        let mut chunk = chunk_of(&[
+            Bytecode::ReserveScratchLocal(2),
+            Bytecode::SetLocal(2),
+            Bytecode::GetLocal(2),
+            Bytecode::Invoke(0, 8),
+        ]);
+        chunk.register_case_provenance_anchor_at(1, anchor.clone()).unwrap();
+
+        chunk.fuse_superinstructions().expect("fusion should leave initialization placement intact");
+
+        assert_eq!(chunk.code[1], Bytecode::SetLocal(2));
+        assert_eq!(chunk.case_provenance_anchors.get(&1), Some(&anchor));
+        assert!(!chunk.case_provenance_anchors.contains_key(&2));
+    }
+
+    #[test]
+    fn binding_initialization_anchor_requires_the_reserved_set_local() {
+        let anchor = CaseProvenanceAnchor {
+            callable: test_callable(),
+            kind: CaseProvenanceAnchorKind::BindingInitialization {
+                binding: BindingId(12),
+                producer: ExpressionId::new(telos_semantic::identity::BodyId(4), telos_semantic::identity::LocalExpressionId(9)),
+            },
+        };
+        let mut wrong_opcode = chunk_of(&[Bytecode::GetLocal(2)]);
+        assert!(wrong_opcode.register_case_provenance_anchor_at(0, anchor.clone()).is_err());
+
+        let mut unreserved_store = chunk_of(&[Bytecode::SetLocal(2)]);
+        assert!(unreserved_store.register_case_provenance_anchor_at(0, anchor).is_err());
     }
 
     #[test]

@@ -132,6 +132,7 @@ fn callable_analysis() -> CallableAnalysis {
         body_range: SourceRange { start: 0, end: 20 },
         expressions: BTreeMap::new().into(),
         bindings: BTreeMap::new().into(),
+        checked_case_result_bindings: Arc::new(Default::default()),
         binding_origins: BTreeMap::new().into(),
         for_iteration_lanes: Arc::new(BTreeMap::new().into()),
         positional_expansions: Arc::new(BTreeMap::new().into()),
