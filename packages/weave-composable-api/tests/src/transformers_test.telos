@@ -19,10 +19,21 @@ from .support import Test
 
 let suite = Suite("weave-transformers")
 
+suite.case("direct transform calls infer target type from the value argument") || {
+  let accounts = Accounts()
+  let safe = catching<Accounts::Surface>(accounts)
+  let optional = quieting<Accounts::Surface>(accounts)
+  match safe.deposit("inferred", amount: 2) {
+    Result::Ok(value) => Test.expectEqual(value, 2, "catching inferred T = Accounts")
+    Result::Error(_) => Test.expect(false, "deposit should succeed")
+  }
+  Test.expectEqual(optional.balance("inferred"), Option::Some(Option::Some(2)), "quieting inferred the same target type")
+}
+
 suite.case("direct catching maps errors and preserves every route kind") || {
   let accounts = Accounts()
   accounts.open("a", balance: 5)
-  let safe = catching<Accounts::Surface, Accounts>(accounts)
+  let safe = catching<Accounts::Surface>(accounts)
 
   match safe.deposit("a", amount: 3) {
     Result::Ok(balance) => Test.expectEqual(balance, 8, "success is Ok")
@@ -64,7 +75,7 @@ suite.case("direct catching maps errors and preserves every route kind") || {
 
 suite.case("direct deferring delays delivery and reuses captured arguments") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let later = deferring<Counter::Surface, Counter>(counter)
+  let later = deferring<Counter::Surface>(counter)
   let thunk = later.add(2, 3)
 
   Test.expectEqual(counter.runs, 0, "constructing the thunk does not deliver")
@@ -100,7 +111,7 @@ suite.case("the transformed surface keeps every selector of the source") || {
 suite.case("direct measuring pairs each result with its elapsed time") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
-  let svc = measuring<Counter::Surface, Counter>(counter, clock: clock)
+  let svc = measuring<Counter::Surface>(counter, clock: clock)
   let measured = svc.double(21)
   Test.expectEqual(measured.value, 42, "value")
   Test.expectEqual(measured.elapsed, Duration.milliseconds(3), "elapsed")
@@ -118,7 +129,7 @@ suite.case("postponing returns thunks that deliver on every call") || {
 
 suite.case("direct quieting maps failures to None") || {
   let accounts = Accounts()
-  let svc = quieting<Accounts::Surface, Accounts>(accounts)
+  let svc = quieting<Accounts::Surface>(accounts)
   Test.expectEqual(svc.deposit("a", amount: 1), Option::Some(1), "success")
   Test.expectEqual(svc.withdraw("a", amount: 9), Option<Int>::None, "failure")
 }

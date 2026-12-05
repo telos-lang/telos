@@ -48,7 +48,7 @@ fn transformResults<S, T, F: Type -> Type, X>(
 /// not the source protocol `S` or the target's nominal type `T`.
 ///
 /// @typeparam S — Caller-approved source protocol that `T` must satisfy.
-/// @typeparam T — Static target type satisfying `S`.
+/// @typeparam T — Static target type inferred from `target` and proven to satisfy `S`.
 /// @param target — Target captured for each delivery.
 /// @returns A generated surface whose route results are `Result<R, Error>`.
 export fn catching<S, T>(_ target: T) -> TransformedSurface<S, Same, Attempted>
@@ -69,7 +69,7 @@ export fn catching<S, T>(_ target: T) -> TransformedSurface<S, Same, Attempted>
 /// to retain the actual error value.
 ///
 /// @typeparam S — Caller-approved source protocol that `T` must satisfy.
-/// @typeparam T — Static target type satisfying `S`.
+/// @typeparam T — Static target type inferred from `target` and proven to satisfy `S`.
 /// @param target — Target captured for each delivery.
 /// @returns A generated surface whose route results are `Option<R>`.
 export fn quieting<S, T>(_ target: T) -> TransformedSurface<S, Same, Maybe>
@@ -90,7 +90,7 @@ export fn quieting<S, T>(_ target: T) -> TransformedSurface<S, Same, Maybe>
 /// observation transform, not an error boundary.
 ///
 /// @typeparam S — Caller-approved source protocol that `T` must satisfy.
-/// @typeparam T — Static target type satisfying `S`.
+/// @typeparam T — Static target type inferred from `target` and proven to satisfy `S`.
 /// @param target — Target captured for each delivery.
 /// @param clock — Clock used to measure delivery.
 /// @returns A generated surface whose route results pair values with duration.
@@ -117,7 +117,7 @@ export fn measuring<S, T>(
 /// source protocol `S` or the target's nominal type `T`.
 ///
 /// @typeparam S — Caller-approved source protocol that `T` must satisfy.
-/// @typeparam T — Static target type satisfying `S`.
+/// @typeparam T — Static target type inferred from `target` and proven to satisfy `S`.
 /// @param target — Target captured for deferred delivery.
 /// @returns A generated surface whose route results are repeatable `() -> R`
 /// thunks.

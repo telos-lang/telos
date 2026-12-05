@@ -83,7 +83,7 @@ for selector in histogram.selectors {
 }
 
 // The same target through a transformer: errors become data on a new surface.
-let safe = catching<Accounts::Surface, Accounts>(Accounts())
+let safe = catching<Accounts::Surface>(Accounts())
 match safe.withdraw("nobody", amount: 5) {
   Result::Ok(balance) => System.print("withdrew, balance \(balance)")
   Result::Error(error) => System.print("withdraw failed: \(error.message)")

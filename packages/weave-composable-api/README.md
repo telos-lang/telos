@@ -20,10 +20,10 @@ uniformly.
 
 | Function | Result mapping | Delivery |
 |---|---|---|
-| `catching<S, T>(target)` | `R` → `Result<R, Error>` | Immediate. Success becomes `Result::Ok`; raised errors become `Result::Error`. |
-| `quieting<S, T>(target)` | `R` → `Option<R>` | Immediate. Success becomes `Some`; raised errors become `None`. |
-| `measuring<S, T>(target, clock:)` | `R` → `(value: R, elapsed: Duration)` | Immediate. Errors still propagate; elapsed time covers target delivery. |
-| `deferring<S, T>(target)` | `R` → `() -> R` | Deferred. Arguments are captured; each thunk invocation starts a fresh target delivery. |
+| `catching<S>(target)` | `R` → `Result<R, Error>` | Immediate. Success becomes `Result::Ok`; raised errors become `Result::Error`. |
+| `quieting<S>(target)` | `R` → `Option<R>` | Immediate. Success becomes `Some`; raised errors become `None`. |
+| `measuring<S>(target, clock:)` | `R` → `(value: R, elapsed: Duration)` | Immediate. Errors still propagate; elapsed time covers target delivery. |
+| `deferring<S>(target)` | `R` → `() -> R` | Deferred. Arguments are captured; each thunk invocation starts a fresh target delivery. |
 
 ```telos
 from universe.time.clock import SystemClock
@@ -32,15 +32,15 @@ from weave_composable_api.fixtures import Accounts, Counter
 
 let accounts = Accounts()
 
-let safe = catching<Accounts::Surface, Accounts>(accounts)
-let optional = quieting<Accounts::Surface, Accounts>(accounts)
+let safe = catching<Accounts::Surface>(accounts)
+let optional = quieting<Accounts::Surface>(accounts)
 
-let measured = measuring<Accounts::Surface, Accounts>(
+let measured = measuring<Accounts::Surface>(
   accounts,
   clock: SystemClock.instance,
 )
 
-let deferred = deferring<Accounts::Surface, Accounts>(accounts)
+let deferred = deferring<Accounts::Surface>(accounts)
 let balanceLater = deferred.balance("alice")
 let balance = balanceLater.call()
 ```
@@ -50,9 +50,10 @@ keeps the public API semantic—callers choose the operation they want—while t
 implementation centralizes the `S`, `T <: S`, `TransformSend`, and
 `TransformedSurface` constraints.
 
-The explicit `T` in examples is provisional compiler-era syntax, not the
-desired long-term ergonomic contract. The package should eventually require at
-most explicit `S`, with `T` inferred from the target.
+Callers select only the source protocol `S`; the target type `T` is inferred
+from the target argument and then checked against `T <: S`. The implementation
+still names both type parameters internally because `Proxy.transforming`
+requires both pieces of evidence.
 
 ## Ordinary behavior-preserving wrappers
 
