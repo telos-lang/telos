@@ -197,7 +197,7 @@ pub enum RowTailPlan {
     Open,
 }
 
-/// Canonical callable type with plain parameters.
+/// Canonical monomorphic callable type.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CallablePlan {
     /// Parameters in declaration order.
@@ -206,18 +206,45 @@ pub struct CallablePlan {
     pub result: Box<DescriptorPlan>,
 }
 
-/// One plain callable parameter.
+/// One canonical callable parameter.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum ParameterPlan {
+pub enum ParameterPlan<T = DescriptorPlan> {
     /// A positional parameter.
-    Positional(DescriptorPlan),
+    Positional(T),
     /// A labeled parameter.
     Labeled {
         /// External label.
         label: Box<str>,
         /// Parameter type.
-        ty: DescriptorPlan,
+        ty: T,
     },
+    Rest { kind: RestKindPlan, contract: RestContractPlan<T> },
+}
+
+/// Exact rest roles must come from canonical metadata, never from the
+/// operand's type (an element can itself be a Pack).
+pub(super) fn plan_structural_rest<T, E: From<ReifyBlock>>(
+    mode: Option<telos_type_meta::declaration::RestModeRef>,
+    role: Option<telos_type_meta::declaration::RestValueKindRef>,
+    label: Option<&str>,
+    ty: impl FnOnce() -> Result<T, E>,
+) -> Result<ParameterPlan<T>, E> {
+    use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
+    let blocked = || ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane);
+    if label.is_some() { return Err(blocked().into()); }
+    let kind = match mode {
+        Some(M::Positional) => RestKindPlan::Positional,
+        Some(M::Labeled) => RestKindPlan::Labeled,
+        Some(M::Complete) => RestKindPlan::Complete,
+        _ => return Err(blocked().into()),
+    };
+    let contract = match role {
+        Some(R::Unconstrained) => RestContractPlan::Unconstrained,
+        Some(R::Element) => RestContractPlan::Element(ty()?),
+        Some(R::Lane) => RestContractPlan::Lane(ty()?),
+        None => return Err(blocked().into()),
+    };
+    Ok(ParameterPlan::Rest { kind, contract })
 }
 
 /// Canonical source declaration signature used by method/route reflection.
@@ -255,10 +282,10 @@ pub enum RestKindPlan {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RestContractPlan {
+pub enum RestContractPlan<T = DescriptorPlan> {
     Unconstrained,
-    Element(DescriptorPlan),
-    Lane(DescriptorPlan),
+    Element(T),
+    Lane(T),
 }
 
 /// Why a published slot or form has no exact `TypeDescriptor`.
@@ -729,9 +756,8 @@ impl Planner<'_> {
         let mut parameters = Vec::with_capacity(callable.parameters.len());
         for parameter in callable.parameters.iter() {
             if parameter.rest {
-                // Exact mode alone does not distinguish an element contract
-                // from a pack-lane contract. Keep descriptor projection closed.
-                return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
+                parameters.push(plan_structural_rest(parameter.exact_rest_mode(), parameter.rest_value, parameter.label.as_deref(), || self.node(parameter.ty, depth))?);
+                continue;
             }
             let ty = self.node(parameter.ty, depth)?;
             parameters.push(match &parameter.label {

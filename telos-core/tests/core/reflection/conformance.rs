@@ -350,3 +350,51 @@ fn effective_method_table_resolves_inherited_multi_arm_routes() {
     .expect("effective observation must preserve inherited arm identity and least-arm selection");
     assert_eq!(result.as_bool(), Some(true), "{}", result.to_string(&vm));
 }
+
+pub(super) const DECLARED_REST_REFLECTION_SOURCE: &str = r#"
+from universe.reflect.type_descriptor import TypeDescriptor, ParameterDescriptor
+protocol Complete {
+    collect(***items: Int) -> Int
+    ...
+}
+protocol Split {
+    collect(*items: Int, **options: Int) -> Int
+    ...
+}
+protocol Finite {
+    finite(***items: ***Pack<Int, String>) -> Int
+}
+base class Input {}
+class Narrow is Input {}
+class Router {
+    pick(_ value: Input, *items: Int) -> Int { 1 }
+    pick(_ value: Narrow, *items: Int) -> Int { 2 }
+}
+let complete = TypeDescriptor.reflect<Complete>()
+let split = TypeDescriptor.reflect<Split>()
+let finite = TypeDescriptor.reflect<Finite>().surface(viewedFrom: __module__)
+let reflected = TypeDescriptor.reflect<Router>().surface(viewedFrom: __module__)
+let exact = Selector.parse("pick(_,_,_)").unwrap
+let resolved = reflected.resolve(exact).unwrap.entry
+let wrong = finite.resolve(Selector.parse("finite(_)").unwrap)
+let right = finite.resolve(Selector.parse("finite(_,_)").unwrap).unwrap.entry
+let finiteParams = right.routes[0].signature.parameters
+let correctFirst = match finiteParams[0] {
+    ParameterDescriptor::Positional(t) => t == TypeDescriptor.reflect<Int>()
+    _ => false
+}
+let correctSecond = match finiteParams[1] {
+    ParameterDescriptor::Positional(t) => t == TypeDescriptor.reflect<String>()
+    _ => false
+}
+let res = complete.isSubtype(of: split, viewedFrom: __module__) and split.isSubtype(of: complete, viewedFrom: __module__) and resolved.routes.size == 2 and resolved.routes[0].signature.parameters.size == 3 and resolved.routes[1].signature.parameters.size == 3 and wrong.isNone and correctFirst and correctSecond
+"#;
+
+#[test]
+fn declared_rest_surface_reflection_preserves_layout_and_specializes_all_arms() {
+    let (result, vm) = eval_source(
+        DECLARED_REST_REFLECTION_SOURCE,
+        "res",
+    ).expect("declared rest surface reflection");
+    assert_eq!(result.as_bool(), Some(true), "{}", result.to_string(&vm));
+}

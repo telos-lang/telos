@@ -575,3 +575,11 @@ System.print(accSurface.resolve(Selector.parse("sum(_,_)").unwrap).isSome)
     );
     assert_eq!(output, "true\ntrue\ntrue\ntrue\ntrue\n");
 }
+
+
+#[test]
+fn declared_rest_surface_reflection_from_artifact() {
+    let main = format!("from universe.selector import Selector\n{}\nSystem.print(res)\n", super::reflection_conformance::DECLARED_REST_REFLECTION_SOURCE);
+    let (_, _, output) = run_from_artifact("declared_rest_reflection_pkg", &main);
+    assert_eq!(output, "true\n");
+}

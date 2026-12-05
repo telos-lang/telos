@@ -896,6 +896,50 @@ source-owned executable rest stubs. Whole-Pack shape confinement does not
 by itself establish dynamic value-contract admission against a narrowed
 source protocol.
 
+### REP-07.5-H continuation: declared rest descriptor reflection
+
+The canonical descriptor planner, runtime plan and inverse projector now
+retain exact RestKind and RestContractDescriptor roles for monomorphic
+callable types. Pack-valued elements remain distinct from whole-lane Pack
+contracts. The projector validates declaration layout, fixed labels and
+lane shape before constructing a declared SelectorDomain; legacy wildcard
+patterns cannot be upgraded to declaration authority. The runtime surface
+reifier emits one RestSurfaceEntry per arm (the existing Universe record
+has a singular declaration field). Projection regroups the entries by
+declared domain while retaining the individual arm flags and presence.
+The Universe descriptor schema is unchanged.
+
+Nominal method tables and class surface reflection enumerate frozen typed
+rest arms without reflecting the widened head or duplicating arms from
+the exact dictionary. Inherited alias metadata resolves through its
+frozen leaf. SurfaceDescriptor.resolve retains exact-entry precedence,
+specializes each compatible declared arm using the shared semantic rest
+specializer, and preserves its declaration origin. An incompatible
+concrete Pack shape is not resolved; distinct overlapping declaration
+domains are not guessed. Projectable rest-bearing descriptor subtyping
+uses the shared semantic relation instead of comparing legacy patterns.
+Generic callable descriptors, unresolved lane products and unsupported
+legacy forms still fail closed rather than manufacturing authority.
+
+Verification: the focused declared-rest descriptor round trip passed;
+the complete reflection conformance integration suite passed (13/13),
+including the new split/complete relation, multi-arm resolution and finite
+Pack specialization regression. Both the existing getter/rest artifact
+test and the new declared-rest reflection source-free package test passed.
+The broader descriptor projection group initially passed 6/7; its metadata
+census reported a non-equivalent Base node 2460 / overlay node 563.
+An isolated census rerun after the Universe fingerprint refresh passed.
+The initial parallel-run failure was not reproduced or independently
+diagnosed; improved source/projected-node assertion diagnostics remain.
+No aggregate all-green projection suite is claimed.
+
+Remaining reflection boundaries include generic and receiver-specialized
+nominal descriptors, abstract/bodyless rest inventory, recursive surfaces,
+exact-entry flag granularity and comprehensive descriptor identity
+acceptance. No persisted schema or ABI bump. REP-07.6 source-owned
+executable interception stubs remain gated on authenticated source
+argument/result contracts and distinct source/target rest materialization.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

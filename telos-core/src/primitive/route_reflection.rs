@@ -52,7 +52,7 @@ use crate::typing::context::TypingContextData;
 use crate::typing::relation::RuntimeTypes;
 use crate::value::Value;
 use crate::vm::VM;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
 use telos_modules::identity::ModuleId;
 use telos_semantic::identity::{DeclarationId, VariantId};
 use telos_semantic::route_kernel::{Admission, LeastArm, select_least_arm};
@@ -340,6 +340,7 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
             if include_inherited && !exact_seen.insert(selector_text.clone()) {
                 continue;
             }
+            if vm.heap.method(binding.head()).signature.rest.is_some() { continue; }
             let arms = match binding {
                 crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
                     .iter()
@@ -371,10 +372,10 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
         let mut rest = capture
             .world()
             .local_rest_methods(owner)
-            .map(|(base, binding)| (vm.resolve_symbol(base).to_owned(), binding.head()))
+            .map(|(base, binding)| (vm.resolve_symbol(base).to_owned(), binding))
             .collect::<Vec<_>>();
         rest.sort_by(|left, right| left.0.cmp(&right.0));
-        for (base, method) in rest {
+        for (base, binding) in rest {
             // `Any#send(_,***)` is the sealed root gateway (ROOT-SEALED), not a
             // user rest declaration.
             if owner == vm.universe.classes.any_class && base == "send" {
@@ -383,9 +384,16 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
             if include_inherited && !rest_seen.insert(base.clone()) {
                 continue;
             }
-            if vm.authorize_method_access_as(method, authority.0, authority.1).is_ok() {
-                let encoded = vm.resolve_symbol(vm.heap.method(method).signature.selector).to_owned();
-                captured.push((encoded, u16::MAX, method));
+            let arms = match binding {
+                crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms.iter().copied().collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| RuntimeError::Internal(format!("typed rest route {base} has an uninstalled arm")))?,
+                crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
+            };
+            for (rank, method) in arms.into_iter().enumerate() {
+                if vm.authorize_method_access_as(method, authority.0, authority.1).is_ok() {
+                    let encoded = vm.resolve_symbol(vm.heap.method(method).signature.selector).to_owned();
+                    captured.push((encoded, rank as u16, method));
+                }
             }
         }
 
@@ -556,6 +564,7 @@ fn dynamic_method_receiver_type_checked(vm: &VM, receiver: &Value) -> PhResult<O
 
 /// Exact semantic callable metadata attached to a live method object.
 fn method_callable_signature_ref(vm: &VM, method: ObjRef) -> PhResult<crate::typing::handle::RuntimeCallableSignatureRef> {
+    let method = vm.resolve_inherited_alias_leaf(method, "reflected inherited alias has no exact delegate")?;
     let callable = vm
         .typing_registry
         .method_semantics
@@ -1043,40 +1052,8 @@ fn find_exact_entry(vm: &VM, entries: &[Value], selector: &Selector) -> Option<V
 /// fixed count, an open one at least that many; labels are the fixed labels,
 /// optionally followed by extra labels when the labeled tail is open.
 fn rest_route_accepts(vm: &VM, route: Value, selector: &Selector) -> Option<bool> {
-    if variant_name(vm, route)? != "RestMethod" {
-        return Some(false);
-    }
-    let base = vm.case_payload_at(route, 0).ok()?.symbol_value()?;
-    let shape = vm.case_payload_at(route, 1).ok()?;
-    let shape_owner = routes_declaration("ParameterShape");
-    let count = data_component(vm, shape, &shape_owner, "positionalCount")?.as_int()?;
-    let positional_open = variant_name(vm, data_component(vm, shape, &shape_owner, "positionalTail")?)? == "Open";
-    let labeled_open = variant_name(vm, data_component(vm, shape, &shape_owner, "labeledTail")?)? == "Open";
-    let fixed_labels = vm
-        .pack_view_value(data_component(vm, shape, &shape_owner, "labels")?)?
-        .positionals()
-        .into_iter()
-        .map(|label| label.symbol_value().map(|symbol| vm.resolve_symbol(symbol).to_string()))
-        .collect::<Option<Vec<_>>>()?;
-    if !matches!(&selector.base, SelectorBase::Named(name) if *name == vm.resolve_symbol(base)) || selector.kind != SelectorKind::Method {
-        return Some(false);
-    }
-    let positional = selector.slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count() as i64;
-    let labels = selector
-        .slots
-        .iter()
-        .filter_map(|slot| match slot {
-            SelectorSlot::Label(label) => Some(label.clone()),
-            SelectorSlot::Positional => None,
-        })
-        .collect::<Vec<_>>();
-    let positional_ok = if positional_open { positional >= count } else { positional == count };
-    let labels_ok = if labeled_open {
-        labels.starts_with(&fixed_labels)
-    } else {
-        labels == fixed_labels
-    };
-    Some(positional_ok && labels_ok)
+    if variant_name(vm, route)? != "RestMethod" { return Some(false); }
+    Some(crate::typing::descriptor_project::rest_route_domain(vm, route).ok()?.contains(selector))
 }
 
 /// Looks up an exact selector entry without considering rest declarations.
@@ -1093,8 +1070,8 @@ pub fn surface_descriptor_lookup(vm: &mut VM, receiver: &Value, args: &[Value]) 
 /// Resolves an exact selector first, then a compatible rest declaration.
 ///
 /// An exact hit resolves with `DispatchRoute.Exact(selector)`. A rest hit is
-/// specialized to the requested selector: a one-arm `SurfaceEntry` whose route
-/// is the declaration contract, with the original `RestMethod` route retained
+/// specialized to the requested selector: all compatible arms of one
+/// declaration domain, with the original `RestMethod` route retained
 /// as `declarationRoute`. No pseudo-selector is manufactured.
 #[telos_native_macros::primitive(SurfaceDescriptor, "resolve(_)")]
 pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -1112,30 +1089,76 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
             return resolved.wrap_some();
         }
         let rest_owner = routes_declaration("RestSurfaceEntry");
+        let route_owner = routes_declaration("RouteDescriptor");
+        let mut matched_domain = None;
+        let mut resolved_route = None;
+        let mut resolved_presence = None;
+        let mut routes = Vec::new();
+        let mut all_final = true;
+        let mut all_routable = true;
         for rest in rest_entries.iter().copied() {
-            let component = |name: &str| data_component(vm, rest, &rest_owner, name);
-            let route = component("route").ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry lost its route".into()))?;
-            if rest_route_accepts(vm, route, &selector) != Some(true) {
-                continue;
+            let field = |name: &str| data_component(vm, rest, &rest_owner, name)
+                .ok_or_else(|| RuntimeError::Internal(format!("RestSurfaceEntry lost its {name}")));
+            let route = field("route")?;
+            let domain = crate::typing::descriptor_project::rest_route_domain(vm, route)
+                .map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
+            if !domain.contains(&selector) { continue; }
+            if matched_domain.as_ref().is_some_and(|previous| previous != &domain) {
+                return Ok(vm.none_value());
             }
-            let field = |name: &str| component(name).ok_or_else(|| RuntimeError::Internal(format!("RestSurfaceEntry lost its {name}")));
-            let (presence, declaration, routable, is_final) = (field("presence")?, field("declaration")?, field("routable")?, field("isFinal")?);
-            vm.stack.extend([route, presence, declaration]);
-            let routes = positional_pack(vm, vec![declaration]).map_err(|error| RuntimeError::Message(format!("surface route pack failed: {error:?}")))?;
-            vm.stack.push(routes);
-            let specialized = vm.construct_registered_data_named(
-                &routes_declaration("SurfaceEntry"),
-                [
-                    ("selector", requested),
-                    ("presence", presence),
-                    ("routes", routes),
-                    ("routable", routable),
-                    ("isFinal", is_final),
-                ],
-            )?;
-            vm.stack.push(specialized);
-            let resolved = vm.construct_registered_data_named(&resolution, [("entry", specialized), ("declarationRoute", route)])?;
-            return resolved.wrap_some();
+            matched_domain = Some(domain.clone());
+            let presence = field("presence")?;
+            if resolved_presence.is_some_and(|previous| !structural_value_eq(vm, previous, presence)) {
+                return Ok(vm.none_value());
+            }
+            resolved_presence = Some(presence);
+            resolved_route = Some(route);
+            let declaration = field("declaration")?;
+            let is_final = field("isFinal")?.as_bool().ok_or_else(|| RuntimeError::Internal("invalid finality".into()))?;
+            let routable = field("routable")?.as_bool().ok_or_else(|| RuntimeError::Internal("invalid routability".into()))?;
+            let signature = data_component(vm, declaration, &route_owner, "signature")
+                .ok_or_else(|| RuntimeError::Internal("missing rest signature".into()))?;
+            let origin = data_component(vm, declaration, &route_owner, "origin")
+                .ok_or_else(|| RuntimeError::Internal("missing rest origin".into()))?;
+            let signature = crate::typing::descriptor_project::callable(vm, signature, 0)
+                .map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
+            let (specialized, delta) = {
+                let mut adapter = RuntimeTypes::new(&vm.runtime_typing_context, &vm.typing_registry);
+                let ty = adapter.ty(signature).ok_or_else(|| RuntimeError::NotAllowed("rest signature is not a proper callable".into()))?;
+                let domain = telos_common::selector::SurfaceRestDomain::declared(domain).map_err(|err| RuntimeError::NotAllowed(err.to_string()))?;
+                let arm = telos_semantic::types::row::SurfaceRouteArm { signature: ty, is_final: false, routable: true };
+                let specialized = match telos_semantic::types::row::specialize_declared_rest_arm(&mut adapter.store, &domain, arm, &selector) {
+                    Ok(arm) => arm,
+                    Err(telos_semantic::types::row::RestSpecializationError::IncompatibleCapture) => continue,
+                    Err(err) => return Err(RuntimeError::NotAllowed(format!("rest signature cannot be specialized: {err:?}"))),
+                };
+                let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
+                let handle = adapter.to_runtime_type_ref(&mut overlay, specialized.signature).ok_or_else(|| RuntimeError::NotAllowed("specialized rest signature cannot be reified".into()))?;
+                (handle, overlay.finish())
+            };
+            vm.runtime_typing_context.overlay.commit_type_delta(delta);
+            let sig = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, specialized)
+                .map_err(|err| RuntimeError::NotAllowed(format!("specialized rest signature cannot be reified: {err:?}")))?;
+            vm.stack.push(sig);
+            let declaration = vm.construct_registered_data_named(&route_owner, [("signature", sig), ("origin", origin)])?;
+            vm.stack.push(declaration);
+            routes.push(declaration);
+            all_final &= is_final;
+            all_routable &= routable;
+        }
+        if let (Some(route), Some(presence)) = (resolved_route, resolved_presence) {
+            if !routes.is_empty() {
+                vm.stack.extend([route, presence]);
+                let routes = positional_pack(vm, routes).map_err(|error| RuntimeError::Message(format!("surface route pack failed: {error:?}")))?;
+                vm.stack.push(routes);
+                let specialized = vm.construct_registered_data_named(&routes_declaration("SurfaceEntry"), [
+                    ("selector", requested), ("presence", presence), ("routes", routes),
+                    ("routable", Value::bool(all_routable)), ("isFinal", Value::bool(all_final)),
+                ])?;
+                vm.stack.push(specialized);
+                let resolved = vm.construct_registered_data_named(&resolution, [("entry", specialized), ("declarationRoute", route)])?;
+                return resolved.wrap_some();
+            }
         }
         Ok(vm.none_value())
     })();
@@ -1198,8 +1221,8 @@ pub(crate) fn surface_descriptor_empty(vm: &mut VM) -> PhResult<Value> {
     construct_surface_descriptor(vm, Vec::new(), Vec::new(), true)
 }
 
-fn dispatch_route_for_pattern(vm: &mut VM, pattern: &SelectorPattern) -> PhResult<Value> {
-    let SelectorBase::Named(name) = &pattern.base else {
+fn dispatch_route_for_domain(vm: &mut VM, domain: &telos_common::selector::SelectorDomain) -> PhResult<Value> {
+    let SelectorBase::Named(name) = &domain.fixed().base else {
         return Err(RuntimeError::Internal("rest surface pattern has no named base".into()).into());
     };
     let route_owner = routes_declaration("DispatchRoute");
@@ -1207,26 +1230,17 @@ fn dispatch_route_for_pattern(vm: &mut VM, pattern: &SelectorPattern) -> PhResul
     let lane_owner = routes_declaration("LaneTail");
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
-        let positional_count = pattern
-            .prefix
-            .iter()
-            .chain(pattern.suffix.iter())
+        let positional_count = domain.fixed().slots.iter()
             .filter(|slot| matches!(slot, SelectorSlot::Positional))
             .count();
-        let label_values = pattern
-            .prefix
-            .iter()
-            .chain(pattern.suffix.iter())
+        let label_values = domain.fixed().slots.iter()
             .filter_map(|slot| match slot {
                 SelectorSlot::Label(label) => Some(Value::symbol(vm.get_or_intern(label))),
                 SelectorSlot::Positional => None,
             })
             .collect::<Vec<_>>();
-        let has_prefix_label = pattern.prefix.iter().any(|slot| matches!(slot, SelectorSlot::Label(_)));
-        let has_suffix_positional = pattern.suffix.iter().any(|slot| matches!(slot, SelectorSlot::Positional));
-        let is_any_named = matches!(pattern.kind, SelectorKindPattern::AnyNamed);
-        let positional_open = pattern.has_gap && !has_prefix_label;
-        let labeled_open = pattern.has_gap && (is_any_named || (has_prefix_label && !has_suffix_positional));
+        let positional_open = domain.positional_rest();
+        let labeled_open = domain.labeled_rest();
 
         let positional_tail = construct_variant(vm, &lane_owner, if positional_open { "Open" } else { "Closed" }, Vec::new())?;
         vm.stack.push(positional_tail);
@@ -1300,17 +1314,15 @@ pub(crate) fn surface_descriptor_for_runtime_surface(vm: &mut VM, row: &crate::t
 
         let mut rest_vals = Vec::with_capacity(row.rest_entries.len());
         for rest in row.rest_entries.iter() {
-            let Some(pattern) = rest.domain.legacy_pattern() else {
-                return Err(RuntimeError::NotAllowed("declared structural rest domain cannot yet be reflected losslessly".into()).into());
+            let telos_common::selector::SurfaceRestDomain::Declared(domain) = &rest.domain else {
+                return Err(RuntimeError::NotAllowed("legacy rest pattern has no exact declaration descriptor".into()).into());
             };
-            let route = dispatch_route_for_pattern(vm, pattern)?;
+            let route = dispatch_route_for_domain(vm, domain)?;
             vm.stack.push(route);
             let presence = construct_variant(vm, &presence_owner, if rest.optional { "Optional" } else { "Required" }, Vec::new())?;
             vm.stack.push(presence);
-            let arm = rest
-                .arms
-                .first()
-                .ok_or_else(|| RuntimeError::Internal("surface rest entry has no route arm".into()))?;
+            if rest.arms.is_empty() { return Err(RuntimeError::Internal("surface rest entry has no route arm".into()).into()); }
+            for arm in rest.arms.iter() {
             let signature = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
                 .map_err(|error| RuntimeError::Message(format!("surface rest entry signature cannot be reified: {error:?}")))?;
             vm.stack.push(signature);
@@ -1329,6 +1341,7 @@ pub(crate) fn surface_descriptor_for_runtime_surface(vm: &mut VM, row: &crate::t
             )?;
             vm.stack.push(rest_val);
             rest_vals.push(rest_val);
+            }
         }
 
         construct_surface_descriptor(vm, exact_vals, rest_vals, row.closed)
@@ -1438,6 +1451,7 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                 if crate::modules::semantic_lowering::is_initializer_body_selector(&selector_text) {
                     continue;
                 }
+                if vm.heap.method(binding.head()).signature.rest.is_some() { continue; }
                 let arms = match binding {
                     crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
                         .iter()
@@ -1474,18 +1488,25 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
             let mut rest = capture
                 .world()
                 .local_rest_methods(owner)
-                .map(|(base, binding)| (vm.resolve_symbol(base).to_owned(), binding.head()))
+                .map(|(base, binding)| (vm.resolve_symbol(base).to_owned(), binding))
                 .collect::<Vec<_>>();
             rest.sort_by(|left, right| left.0.cmp(&right.0));
-            for (base, method) in rest {
+            for (base, binding) in rest {
                 if owner == vm.universe.classes.any_class && base == "send" {
                     continue;
                 }
-                if !rest_seen.insert(base) {
+                if !rest_seen.insert(base.clone()) {
                     continue;
                 }
-                if vm.authorize_method_access_as(method, None, viewer).is_ok() {
-                    rest_collected.push((owner, method));
+                let arms = match binding {
+                    crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms.iter().copied().collect::<Option<Vec<_>>>()
+                        .ok_or_else(|| RuntimeError::Internal(format!("typed rest route {base} has an uninstalled arm")))?,
+                    crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
+                };
+                for method in arms {
+                    if vm.authorize_method_access_as(method, None, viewer).is_ok() {
+                        rest_collected.push((owner, method));
+                    }
                 }
             }
 
@@ -2545,8 +2566,14 @@ fn is_surface_descriptor_subtype(vm: &mut VM, cand_surf: Value, req_surf: Value,
     let result = (|| -> PhResult<bool> {
         let (cand_entries, cand_rest) = surface_entries(vm, &cand_surf)?;
         let (req_entries, req_rest) = surface_entries(vm, &req_surf)?;
+        if !cand_rest.is_empty() || !req_rest.is_empty() {
+            let (Ok(left), Ok(right)) = (
+                crate::typing::descriptor_project::surface(vm, cand_surf, depth + 1),
+                crate::typing::descriptor_project::surface(vm, req_surf, depth + 1),
+            ) else { return Ok(false); };
+            return Ok(crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right).unwrap_or(false));
+        }
         let entry_owner = routes_declaration("SurfaceEntry");
-        let rest_owner = routes_declaration("RestSurfaceEntry");
         let route_owner = routes_declaration("RouteDescriptor");
 
         for req_entry in req_entries {
@@ -2600,45 +2627,6 @@ fn is_surface_descriptor_subtype(vm: &mut VM, cand_surf: Value, req_surf: Value,
                 if !covered {
                     return Ok(false);
                 }
-            }
-        }
-
-        for req_r in req_rest {
-            let req_presence = data_component(vm, req_r, &rest_owner, "presence").and_then(|v| variant_name(vm, v));
-            let req_route =
-                data_component(vm, req_r, &rest_owner, "route").ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
-            let req_decl = data_component(vm, req_r, &rest_owner, "declaration")
-                .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.declaration is missing".into()))?;
-            let req_sig =
-                data_component(vm, req_decl, &route_owner, "signature").ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
-            let req_final = data_component(vm, req_r, &rest_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
-
-            let mut covered = false;
-            for &cand_r in &cand_rest {
-                let cand_presence = data_component(vm, cand_r, &rest_owner, "presence").and_then(|v| variant_name(vm, v));
-                if cand_presence.as_deref() == Some("Optional") && req_presence.as_deref() == Some("Required") {
-                    continue;
-                }
-                let cand_final = data_component(vm, cand_r, &rest_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
-                if req_final && !cand_final {
-                    continue;
-                }
-                let cand_route =
-                    data_component(vm, cand_r, &rest_owner, "route").ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
-                if !structural_value_eq(vm, cand_route, req_route) {
-                    continue;
-                }
-                let cand_decl = data_component(vm, cand_r, &rest_owner, "declaration")
-                    .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.declaration is missing".into()))?;
-                let cand_sig = data_component(vm, cand_decl, &route_owner, "signature")
-                    .ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
-                if is_callable_descriptor_subtype(vm, cand_sig, req_sig, viewer, depth + 1)? {
-                    covered = true;
-                    break;
-                }
-            }
-            if !covered && req_presence.as_deref() == Some("Required") {
-                return Ok(false);
             }
         }
 

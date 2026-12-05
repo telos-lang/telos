@@ -837,7 +837,7 @@ pub(crate) fn runtime_surface_callable_parts(
 
 /// Runtime concrete Pack shape, without treating unknown/optional or
 /// correlated products as unconstrained captures.
-fn runtime_rest_capture_shape(
+pub(crate) fn runtime_rest_capture_shape(
     ty: RuntimeTypeRef,
     context: &crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,

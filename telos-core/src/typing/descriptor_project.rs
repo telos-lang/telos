@@ -33,7 +33,7 @@ use crate::typing::overlay::{
 };
 use crate::value::Value;
 use crate::vm::VM;
-use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+use telos_common::selector::{Selector, SelectorBase, SelectorDomain, SelectorKind, SelectorSlot, SurfaceRestDomain, RestParameterShape};
 use telos_semantic::field_key::FieldKey;
 use telos_semantic::identity::DeclarationId;
 use telos_type_meta::identity::StableDeclarationRef;
@@ -453,9 +453,8 @@ fn field_key(vm: &VM, key: Value) -> Projected<FieldKey> {
     malformed("record field key is not a Symbol, String, Int, or Bool")
 }
 
-/// Projects a monomorphic, non-const `CallableSignature` with only positional
-/// and labeled parameters, the exact domain of the runtime callable overlay.
-fn callable(vm: &mut VM, signature: Value, depth: usize) -> Projected<RuntimeTypeRef> {
+/// Projects a monomorphic, non-const callable with authenticated rest roles.
+pub(crate) fn callable(vm: &mut VM, signature: Value, depth: usize) -> Projected<RuntimeTypeRef> {
     let owner = descriptor_owner("CallableSignature");
     if !positionals(vm, component(vm, signature, &owner, "generics")?, "callable generics")?.is_empty() {
         return unsupported("generic callable types have no exact runtime type form");
@@ -474,7 +473,29 @@ fn callable(vm: &mut VM, signature: Value, depth: usize) -> Projected<RuntimeTyp
                 Some(symbol_text(vm, payload(vm, parameter, 0, "Labeled")?, "parameter label")?),
                 payload(vm, parameter, 1, "Labeled")?,
             ),
-            "Rest" => return unsupported("runtime callable types do not retain an exact rest-parameter contract"),
+            "Rest" => {
+                use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
+                let kind = payload(vm, parameter, 0, "Rest")?;
+                let mode = match expect_case(vm, kind, "RestKind")?.as_str() {
+                    "Positional" => M::Positional, "Labeled" => M::Labeled, "Complete" => M::Complete,
+                    _ => return malformed("unknown RestKind"),
+                };
+                let contract = payload(vm, parameter, 1, "Rest")?;
+                let (role, ty) = match expect_case(vm, contract, "RestContractDescriptor")?.as_str() {
+                    "Unconstrained" => (R::Unconstrained, metadata_node(vm, "Top", |form| matches!(form, TypeNode::Any))?),
+                    "Element" => (R::Element, project(vm, payload(vm, contract, 0, "Element")?, depth)?),
+                    "Lane" => (R::Lane, project(vm, payload(vm, contract, 0, "Lane")?, depth)?),
+                    _ => return malformed("unknown RestContractDescriptor"),
+                };
+                if role == R::Lane && !crate::typing::environment::runtime_rest_capture_shape(ty, &vm.runtime_typing_context, &vm.typing_registry).is_some_and(|shape| {
+                    (mode != M::Positional || shape.labels.is_empty() && !shape.labeled_open)
+                    && (mode != M::Labeled || shape.positional_count == 0 && !shape.positional_open)
+                }) {
+                    return unsupported("rest lane has no compatible concrete Pack representation");
+                }
+                projected.push(RuntimeCallableParameter { label: None, ty, rest: true, rest_mode: Some(mode), rest_value: Some(role) });
+                continue;
+            }
             "Assigned" => return unsupported("assigned-value parameters have no runtime callable type form"),
             other => return malformed(format!("unknown ParameterDescriptor case `{other}`")),
         };
@@ -485,6 +506,14 @@ fn callable(vm: &mut VM, signature: Value, depth: usize) -> Projected<RuntimeTyp
             rest_mode: None,
             rest_value: None,
         });
+    }
+    // Validate the complete ordered parameter layout, including split
+    // captures and duplicate labels, before interning a callable.
+    if projected.iter().any(|p| p.rest) {
+        let domain = domain_for_parameters("call", &projected).ok_or_else(|| DescriptorProjectError::Malformed("invalid rest callable layout".into()))?;
+        if !domain.matches_parameter_layout(projected.iter().map(parameter_shape)) {
+            return malformed("invalid rest callable layout");
+        }
     }
     let return_type = project(vm, component(vm, signature, &owner, "result")?, depth)?;
     Ok(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
@@ -497,7 +526,36 @@ fn routes_owner(name: &str) -> DeclarationId {
     universe_declaration(&["reflect", "routes"], name)
 }
 
-fn rest_route_pattern(vm: &VM, route: Value) -> Projected<SelectorPattern> {
+fn parameter_shape(p: &RuntimeCallableParameter) -> (Option<&str>, Option<RestParameterShape>) {
+    use telos_type_meta::declaration::RestModeRef as M;
+    use RestParameterShape as S;
+    (p.label.as_deref(), match (p.exact_rest_mode(), p.rest_value) {
+        (Some(M::None), None) => Some(S::Fixed),
+        (Some(M::Positional), Some(_)) => Some(S::Positional),
+        (Some(M::Labeled), Some(_)) => Some(S::Labeled),
+        (Some(M::Complete), Some(_)) => Some(S::Complete),
+        _ => None,
+    })
+}
+
+fn domain_for_parameters(base: &str, parameters: &[RuntimeCallableParameter]) -> Option<SelectorDomain> {
+    use telos_type_meta::declaration::RestModeRef as M;
+    let mut labels = std::collections::HashSet::new();
+    let mut slots = Vec::new();
+    for p in parameters.iter().filter(|p| !p.rest) {
+        slots.push(match &p.label {
+            Some(label) if labels.insert(label) => SelectorSlot::Label(label.to_string()),
+            Some(_) => return None,
+            None => SelectorSlot::Positional,
+        });
+    }
+    let fixed = Selector::new(SelectorBase::Named(base.into()), SelectorKind::Method, slots.into_boxed_slice()).ok()?;
+    let pos = parameters.iter().any(|p| matches!(p.exact_rest_mode(), Some(M::Positional | M::Complete)));
+    let lab = parameters.iter().any(|p| matches!(p.exact_rest_mode(), Some(M::Labeled | M::Complete)));
+    SelectorDomain::try_with_rest(fixed, pos, lab).ok()
+}
+
+pub(crate) fn rest_route_domain(vm: &VM, route: Value) -> Projected<SelectorDomain> {
     let route_owner = routes_owner("DispatchRoute");
     if case_of(vm, route, &route_owner).as_deref() != Some("RestMethod") {
         return malformed("RestSurfaceEntry.route is not DispatchRoute.RestMethod");
@@ -525,36 +583,21 @@ fn rest_route_pattern(vm: &VM, route: Value) -> Projected<SelectorPattern> {
         .map(|label| symbol_text(vm, label, "ParameterShape label").map(|text| SelectorSlot::Label(text.into_string())))
         .collect::<Projected<Vec<_>>>()?;
 
-    let pattern = if positional_open && labeled_open && count == 0 && labels.is_empty() {
-        SelectorPattern::new(SelectorBase::Named(base.into_string()), SelectorKindPattern::AnyNamed, [], [], true)
-    } else if positional_open && !labeled_open {
-        let prefix = vec![SelectorSlot::Positional; count];
-        SelectorPattern::new(
-            SelectorBase::Named(base.into_string()),
-            SelectorKindPattern::Exact(SelectorKind::Method),
-            prefix,
-            labels,
-            true,
-        )
-    } else if labeled_open {
-        let mut prefix = vec![SelectorSlot::Positional; count];
-        prefix.extend(labels);
-        SelectorPattern::new(
-            SelectorBase::Named(base.into_string()),
-            SelectorKindPattern::Exact(SelectorKind::Method),
-            prefix,
-            [],
-            true,
-        )
-    } else {
-        return malformed("RestMethod ParameterShape has neither positionalTail nor labeledTail open");
+    if !(positional_open || labeled_open) || count.checked_add(labels.len()).is_none_or(|len| len > u8::MAX as usize) {
+        return malformed("invalid RestMethod lane count");
     }
-    .map_err(|error| DescriptorProjectError::Malformed(format!("invalid RestMethod pattern: {error}")))?;
-    Ok(pattern)
+    let mut slots = vec![SelectorSlot::Positional; count];
+    slots.extend(labels);
+    let fixed = Selector::new(SelectorBase::Named(base.into_string()), SelectorKind::Method, slots.into_boxed_slice())
+        .map_err(|error| DescriptorProjectError::Malformed(error.to_string()))?;
+    let domain = SelectorDomain::try_with_rest(fixed, positional_open, labeled_open)
+        .map_err(|error| DescriptorProjectError::Malformed(error.to_string()))?;
+    SurfaceRestDomain::declared(domain.clone()).map_err(|error| DescriptorProjectError::Malformed(error.to_string()))?;
+    Ok(domain)
 }
 
 /// Projects a `SurfaceDescriptor` value into `RuntimeOverlayTypeNode::Surface`.
-fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTypeRef> {
+pub(crate) fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTypeRef> {
     let surface_owner = routes_owner("SurfaceDescriptor");
     let tail_val = component(vm, surface_val, &surface_owner, "tail")?;
     let closed = match expect_case(vm, tail_val, "RowTail")?.as_str() {
@@ -592,6 +635,9 @@ fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTy
         for route_val in routes {
             let sig_val = component(vm, route_val, &route_owner, "signature")?;
             let signature = callable(vm, sig_val, depth)?;
+            let (parameters, _) = crate::typing::environment::runtime_surface_callable_parts(signature, &vm.runtime_typing_context, &vm.typing_registry)
+                .ok_or_else(|| DescriptorProjectError::Malformed("missing exact callable contract".into()))?;
+            if parameters.iter().any(|p| p.rest) { return malformed("exact surface entry contains a rest signature"); }
             arms.push(RuntimeSurfaceRouteArm { signature, is_final, routable });
         }
         entries.push(RuntimeSurfaceEntry {
@@ -605,7 +651,7 @@ fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTy
     let mut rest_entries = Vec::with_capacity(rest_vals.len());
     for rest_val in rest_vals {
         let route_val = component(vm, rest_val, &rest_owner, "route")?;
-        let pattern = rest_route_pattern(vm, route_val)?;
+        let domain = rest_route_domain(vm, route_val)?;
         let optional = match case_of(vm, component(vm, rest_val, &rest_owner, "presence")?, &presence_owner).as_deref() {
             Some("Required") => false,
             Some("Optional") => true,
@@ -620,13 +666,26 @@ fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTy
         let decl_val = component(vm, rest_val, &rest_owner, "declaration")?;
         let sig_val = component(vm, decl_val, &route_owner, "signature")?;
         let signature = callable(vm, sig_val, depth)?;
-        rest_entries.push(RuntimeSurfaceRestEntry {
-            domain: pattern.into(),
-            optional,
-            arms: Box::new([RuntimeSurfaceRouteArm { signature, is_final, routable }]),
-        });
+        let (parameters, _) = crate::typing::environment::runtime_surface_callable_parts(signature, &vm.runtime_typing_context, &vm.typing_registry)
+            .ok_or_else(|| DescriptorProjectError::Malformed("missing rest callable contract".into()))?;
+        if !domain.matches_parameter_layout(parameters.iter().map(parameter_shape)) {
+            return malformed("RestMethod shape disagrees with callable layout");
+        }
+        let domain = SurfaceRestDomain::declared(domain).map_err(|error| DescriptorProjectError::Malformed(error.to_string()))?;
+        let arm = RuntimeSurfaceRouteArm { signature, is_final, routable };
+        if let Some(entry) = rest_entries.iter_mut().find(|entry: &&mut RuntimeSurfaceRestEntry| entry.domain == domain) {
+            if entry.optional != optional { return malformed("inconsistent rest route presence"); }
+            let mut arms = entry.arms.to_vec();
+            if !arms.contains(&arm) { arms.push(arm); }
+            entry.arms = arms.into_boxed_slice();
+        } else {
+            rest_entries.push(RuntimeSurfaceRestEntry { domain, optional, arms: Box::new([arm]) });
+        }
     }
 
+    entries.sort_by(|a,b| a.selector.cmp(&b.selector));
+    if entries.windows(2).any(|pair| pair[0].selector == pair[1].selector) { return malformed("duplicate exact surface entry"); }
+    rest_entries.sort_by(|a,b| a.domain.cmp(&b.domain));
     Ok(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Surface(RuntimeSurfaceRow {
         is_recursive: false,
         entries: entries.into_boxed_slice(),
@@ -663,7 +722,9 @@ mod tests {
             || crate::typing::relation::canonical_type_eq(&vm.runtime_typing_context, &vm.typing_registry, ty, projected) == Some(true)
             || (crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, ty, projected) == Some(true)
                 && crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, projected, ty) == Some(true));
-        assert!(same, "{ty:?} projected to a non-equivalent {projected:?}");
+        assert!(same, "{ty:?} projected to a non-equivalent {projected:?}; source={:?}; projected={:?}",
+            match ty { RuntimeTypeRef::Base { pool, node } => vm.typing_registry.get_pool(pool).map(|p| format!("{:?}", p.bundle.types[node.0 as usize].form)), RuntimeTypeRef::Overlay(id) => vm.runtime_typing_context.overlay.type_node(id).map(|node| format!("{node:?}")) },
+            match projected { RuntimeTypeRef::Base { pool, node } => vm.typing_registry.get_pool(pool).map(|p| format!("{:?}", p.bundle.types[node.0 as usize].form)), RuntimeTypeRef::Overlay(id) => vm.runtime_typing_context.overlay.type_node(id).map(|node| format!("{node:?}")) });
         true
     }
 
@@ -775,6 +836,60 @@ mod tests {
         for ty in [a, b, union, intersection, tuple, record, callable] {
             assert!(round_trips(&mut vm, ty), "{ty:?} should be reifiable");
         }
+    }
+
+    #[test]
+    fn declared_rest_descriptors_round_trip_exact_lanes_roles_and_arms() {
+        use crate::typing::overlay::{RuntimePackRemainder as Tail, RuntimeSurfaceRestEntry, RuntimeSurfaceRouteArm, RuntimeSurfaceRow};
+        use telos_common::selector::{Selector, SelectorDomain, SurfaceRestDomain};
+        use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
+        let mut vm = VM::new();
+        let class = some_nominal_classes(&vm)[0];
+        let any = super::find_metadata_node(&vm, |form| matches!(form, telos_type_meta::type_node::TypeNode::Any)).expect("canonical Any");
+        let overlay = &mut vm.runtime_typing_context.overlay;
+        let ty = overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class });
+        let pack = overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
+            elements: Box::new([RuntimeTupleElement { label: None, ty }]),
+            positional_remainder: Tail::Typed(ty), labeled_remainder: Tail::None,
+        });
+        let fixed = |label: Option<&str>| RuntimeCallableParameter { label: label.map(Into::into), ty, rest: false, rest_mode: None, rest_value: None };
+        let capture = |mode, role, ty| RuntimeCallableParameter { label: None, ty, rest: true, rest_mode: Some(mode), rest_value: Some(role) };
+        let element = overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+            parameters: Box::new([fixed(None), capture(M::Positional, R::Element, pack), fixed(Some("mode")), capture(M::Labeled, R::Unconstrained, any)]),
+            return_type: ty,
+        });
+        let lane = overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+            parameters: Box::new([fixed(None), capture(M::Positional, R::Lane, pack), fixed(Some("mode")), capture(M::Labeled, R::Element, ty)]),
+            return_type: ty,
+        });
+        let domain = SurfaceRestDomain::declared(SelectorDomain::with_rest(Selector::try_decode_exact("collect(_,mode)").unwrap(), true, true)).unwrap();
+        let row = RuntimeSurfaceRow {
+            is_recursive: false, closed: true, entries: Box::new([]),
+            rest_entries: Box::new([RuntimeSurfaceRestEntry { domain: domain.clone(), optional: false, arms: Box::new([
+                RuntimeSurfaceRouteArm { signature: element, is_final: false, routable: true },
+                RuntimeSurfaceRouteArm { signature: lane, is_final: true, routable: false },
+            ]) }]),
+        };
+        let surface = overlay.type_ref(RuntimeOverlayTypeNode::Surface(row));
+        for callable in [element, lane] {
+            assert!(round_trips(&mut vm, callable), "rest callable must round trip");
+        }
+        let descriptor = reify_runtime_type(&mut vm, surface).expect("declared rest surface reifies");
+        vm.stack.push(descriptor);
+        let projected = project_type_descriptor(&mut vm, descriptor).expect("declared rest surface projects");
+        let RuntimeTypeRef::Overlay(projected) = projected else { panic!("expected overlay surface"); };
+        let Some(RuntimeOverlayTypeNode::Surface(row)) = vm.runtime_typing_context.overlay.type_node(projected) else { panic!("expected surface"); };
+        assert_eq!(row.rest_entries.len(), 1);
+        let entry = &row.rest_entries[0];
+        assert_eq!(entry.domain, domain);
+        assert_eq!(entry.arms.len(), 2);
+        for (actual, expected) in entry.arms.iter().zip([element, lane]) {
+            assert!(equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual.signature, expected)
+                || crate::typing::relation::canonical_type_eq(&vm.runtime_typing_context, &vm.typing_registry, actual.signature, expected) == Some(true));
+        }
+        assert!(!entry.arms[0].is_final && entry.arms[0].routable);
+        assert!(entry.arms[1].is_final && !entry.arms[1].routable);
+        vm.stack.pop();
     }
 
     #[test]

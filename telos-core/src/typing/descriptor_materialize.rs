@@ -452,7 +452,7 @@ enum RuntimePlan {
         tail: RowTailPlan,
     },
     Callable {
-        parameters: Vec<(Option<Box<str>>, RuntimePlan)>,
+        parameters: Vec<ParameterPlan<RuntimePlan>>,
         result: Box<RuntimePlan>,
     },
     Meta(Box<RuntimePlan>),
@@ -626,12 +626,13 @@ fn runtime_plan_with_binder(
                 RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
                     let mut planned = Vec::with_capacity(parameters.len());
                     for parameter in parameters {
-                        if parameter.rest {
-                            return Err(MaterializeError::UnsupportedRuntimeType(
-                                "runtime callable rest parameters do not retain an exact RestKind contract".into(),
-                            ));
-                        }
-                        planned.push((parameter.label, runtime_plan_with_binder(vm, parameter.ty, binder_owner, next)?));
+                        let planned_parameter = if parameter.rest {
+                            super::descriptor_plan::plan_structural_rest(parameter.exact_rest_mode(), parameter.rest_value, parameter.label.as_deref(), || runtime_plan_with_binder(vm, parameter.ty, binder_owner, next))?
+                        } else {
+                            let ty = runtime_plan_with_binder(vm, parameter.ty, binder_owner, next)?;
+                            match parameter.label { Some(label) => ParameterPlan::Labeled { label, ty }, None => ParameterPlan::Positional(ty) }
+                        };
+                        planned.push(planned_parameter);
                     }
                     Ok(RuntimePlan::Callable {
                         parameters: planned,
@@ -870,13 +871,12 @@ fn plan_runtime_base_node_with_binder(
                 TypeNode::Callable(callable) => {
                     let mut parameters = Vec::with_capacity(callable.parameters.len());
                     for parameter in callable.parameters.iter() {
-                        if parameter.rest {
-                            return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane).into());
-                        }
-                        parameters.push((
-                            parameter.label.clone(),
-                            plan_runtime_base_node_with_binder(vm, pool, parameter.ty, binder_owner, next)?,
-                        ));
+                        let ty = || plan_runtime_base_node_with_binder(vm, pool, parameter.ty, binder_owner, next);
+                        parameters.push(if parameter.rest {
+                            super::descriptor_plan::plan_structural_rest(parameter.exact_rest_mode(), parameter.rest_value, parameter.label.as_deref(), ty)?
+                        } else {
+                            match &parameter.label { Some(label) => ParameterPlan::Labeled { label: label.clone(), ty: ty()? }, None => ParameterPlan::Positional(ty()?) }
+                        });
                     }
                     Ok(RuntimePlan::Callable {
                         parameters,
@@ -1147,13 +1147,15 @@ fn runtime_plan_to_descriptor(plan: RuntimePlan) -> Outcome<DescriptorPlan> {
         RuntimePlan::Callable { parameters, result } => Ok(DescriptorPlan::Callable(crate::typing::descriptor_plan::CallablePlan {
             parameters: parameters
                 .into_iter()
-                .map(|(label, ty)| {
-                    let planned = runtime_plan_to_descriptor(ty)?;
-                    Ok(match label {
-                        Some(label) => ParameterPlan::Labeled { label, ty: planned },
-                        None => ParameterPlan::Positional(planned),
-                    })
-                })
+                .map(|parameter| Ok(match parameter {
+                    ParameterPlan::Positional(ty) => ParameterPlan::Positional(runtime_plan_to_descriptor(ty)?),
+                    ParameterPlan::Labeled { label, ty } => ParameterPlan::Labeled { label, ty: runtime_plan_to_descriptor(ty)? },
+                    ParameterPlan::Rest { kind, contract } => ParameterPlan::Rest { kind, contract: match contract {
+                        RestContractPlan::Unconstrained => RestContractPlan::Unconstrained,
+                        RestContractPlan::Element(ty) => RestContractPlan::Element(runtime_plan_to_descriptor(ty)?),
+                        RestContractPlan::Lane(ty) => RestContractPlan::Lane(runtime_plan_to_descriptor(ty)?),
+                    }},
+                }))
                 .collect::<Outcome<Vec<_>>>()?,
             result: Box::new(runtime_plan_to_descriptor(*result)?),
         })),
@@ -1406,17 +1408,21 @@ impl Materializer<'_> {
         self.data("RecordRowDescriptor", vec![("fields", fields), ("tail", tail)])
     }
 
-    fn runtime_callable_signature(&mut self, parameters: &[(Option<Box<str>>, RuntimePlan)], result: &RuntimePlan) -> Outcome<Value> {
+    fn runtime_callable_signature(&mut self, parameters: &[ParameterPlan<RuntimePlan>], result: &RuntimePlan) -> Outcome<Value> {
         let owner = descriptor_owner("ParameterDescriptor");
         let mut built = Vec::with_capacity(parameters.len());
-        for (label, ty) in parameters {
-            let ty = self.runtime_descriptor(ty)?;
-            built.push(match label {
-                Some(label) => {
+        for parameter in parameters {
+            built.push(match parameter {
+                ParameterPlan::Positional(ty) => {
+                    let ty = self.runtime_descriptor(ty)?;
+                    self.variant(owner.clone(), "Positional", vec![ty])?
+                }
+                ParameterPlan::Labeled { label, ty } => {
                     let label = Value::symbol(self.vm.get_or_intern(label));
+                    let ty = self.runtime_descriptor(ty)?;
                     self.variant(owner.clone(), "Labeled", vec![label, ty])?
                 }
-                None => self.variant(owner.clone(), "Positional", vec![ty])?,
+                ParameterPlan::Rest { kind, contract } => self.rest_parameter(*kind, contract, Self::runtime_descriptor)?,
             });
         }
         let parameters = self.pack(built)?;
@@ -1641,6 +1647,7 @@ impl Materializer<'_> {
                     let ty = self.descriptor(ty)?;
                     self.variant(owner.clone(), "Labeled", vec![label, ty])?
                 }
+                ParameterPlan::Rest { kind, contract } => self.rest_parameter(*kind, contract, Self::descriptor)?,
             });
         }
         let parameters = self.pack(parameters)?;
@@ -1727,31 +1734,29 @@ impl Materializer<'_> {
                 let ty = self.descriptor(ty)?;
                 self.variant(owner, "Assigned", vec![ty])
             }
-            SignatureParameterPlan::Rest { kind, contract } => {
-                let rest_kind = self.variant(
-                    descriptor_owner("RestKind"),
-                    match kind {
-                        RestKindPlan::Positional => "Positional",
-                        RestKindPlan::Labeled => "Labeled",
-                        RestKindPlan::Complete => "Complete",
-                    },
-                    vec![],
-                )?;
-                let contract_owner = descriptor_owner("RestContractDescriptor");
-                let contract = match contract {
-                    RestContractPlan::Unconstrained => self.variant(contract_owner, "Unconstrained", vec![])?,
-                    RestContractPlan::Element(descriptor) => {
-                        let descriptor = self.descriptor(descriptor)?;
-                        self.variant(contract_owner, "Element", vec![descriptor])?
-                    }
-                    RestContractPlan::Lane(descriptor) => {
-                        let descriptor = self.descriptor(descriptor)?;
-                        self.variant(contract_owner, "Lane", vec![descriptor])?
-                    }
-                };
-                self.variant(owner, "Rest", vec![rest_kind, contract])
-            }
+            SignatureParameterPlan::Rest { kind, contract } => self.rest_parameter(*kind, contract, Self::descriptor),
         }
+    }
+
+    fn rest_parameter<T>(&mut self, kind: RestKindPlan, contract: &RestContractPlan<T>, describe: impl FnOnce(&mut Self, &T) -> Outcome<Value>) -> Outcome<Value> {
+        let rest_kind = self.variant(descriptor_owner("RestKind"), match kind {
+            RestKindPlan::Positional => "Positional",
+            RestKindPlan::Labeled => "Labeled",
+            RestKindPlan::Complete => "Complete",
+        }, vec![])?;
+        let owner = descriptor_owner("RestContractDescriptor");
+        let contract = match contract {
+            RestContractPlan::Unconstrained => self.variant(owner, "Unconstrained", vec![])?,
+            RestContractPlan::Element(ty) => {
+                let descriptor = describe(self, ty)?;
+                self.variant(owner, "Element", vec![descriptor])?
+            }
+            RestContractPlan::Lane(ty) => {
+                let descriptor = describe(self, ty)?;
+                self.variant(owner, "Lane", vec![descriptor])?
+            }
+        };
+        self.variant(descriptor_owner("ParameterDescriptor"), "Rest", vec![rest_kind, contract])
     }
 
     /// Resolves an interned `TypeConstructor` of `declaration`.
