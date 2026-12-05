@@ -185,6 +185,29 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
     RateLimiter(capacity: 1, perSecond: 0, clock: clock)
   })
 
+  Test.expectRaises("retry rejects negative fixed delay", || {
+    Retry(
+      RetryPolicy(
+        maxAttempts: 2,
+        backoff: Backoff::Fixed(Duration.milliseconds(-1)),
+        retryable: |error| { true },
+        pattern: Option<SelectorPattern>::None,
+      ),
+      sleeper: NoSleeper(),
+    )
+  })
+  Test.expectRaises("retry rejects exponential factor below one", || {
+    Retry(
+      RetryPolicy(
+        maxAttempts: 2,
+        backoff: Backoff::Exponential(Duration.milliseconds(1), 0, Duration.milliseconds(10)),
+        retryable: |error| { true },
+        pattern: Option<SelectorPattern>::None,
+      ),
+      sleeper: NoSleeper(),
+    )
+  })
+
   Test.expectRaises("budget rejects negative capacity", || {
     Budget(-1)
   })
@@ -223,6 +246,8 @@ suite.case("reusable policies create fresh runtime attachment state") || {
   Test.expect(secondLimiter.admit(selector), "second limiter has fresh bucket state")
 
   let retryPolicy = RetryPolicy.attempts(3)
+  let productionRetry = retryPolicy.attach
+  Test.expectEqual(productionRetry.retries, 0, "default attachment starts with production sleeper and fresh state")
   let firstSleeper = RecordingSleeper()
   let secondSleeper = RecordingSleeper()
   let firstRetry = retryPolicy.attach(sleeper: firstSleeper)

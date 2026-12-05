@@ -19,6 +19,29 @@ data Backoff {
 }
 
 impl Backoff {
+  /// Rejects invalid delay domains before the policy executes.
+  validate -> Unit {
+    match self {
+      Backoff::Immediate => {}
+      Backoff::Fixed(delay) => {
+        if delay.isNegative {
+          throw Error("Retry: fixed backoff delay must not be negative, got \(delay)")
+        }
+      }
+      Backoff::Exponential(initial, factor, cap) => {
+        if initial.isNegative {
+          throw Error("Retry: exponential initial delay must not be negative, got \(initial)")
+        }
+        if factor < 1 {
+          throw Error("Retry: exponential factor must be at least 1, got \(factor)")
+        }
+        if cap.isNegative {
+          throw Error("Retry: exponential cap must not be negative, got \(cap)")
+        }
+      }
+    }
+  }
+
   /// The delay to wait after failed attempt number `attempt` (one-based).
   delay(afterAttempt attempt: Int) -> Duration {
     match self {
@@ -56,6 +79,24 @@ class NoSleeper is Sleeper {
 
   /// Returns immediately.
   pause(_ duration: Duration) -> Unit {
+    ()
+  }
+}
+
+/// Production sleeper backed by the runtime timer/reactor.
+///
+/// Zero delay remains synchronous; positive delays suspend the current fiber
+/// until `System.sleep` completes.
+class SystemSleeper is Sleeper {
+  init Self() {
+    super()
+  }
+
+  pause(_ duration: Duration) -> Unit {
+    if duration.nanoseconds <= 0 {
+      return ()
+    }
+    System.sleep(duration).await
     ()
   }
 }
@@ -124,6 +165,11 @@ impl RetryPolicy {
     }
   }
 
+  /// Creates fresh retry runtime state using the production sleeper.
+  attach -> Retry {
+    Retry(self, sleeper: SystemSleeper())
+  }
+
   /// Creates fresh retry runtime state using `sleeper`.
   attach(sleeper: Sleeper) -> Retry {
     Retry(self, sleeper: sleeper)
@@ -147,6 +193,7 @@ class Retry {
     if policy.maxAttempts < 1 {
       throw Error("Retry: maxAttempts must be at least 1, got \(policy.maxAttempts)")
     }
+    policy.backoff.validate
     _policy = policy
     _sleeper = sleeper
     _retries = 0
@@ -225,4 +272,4 @@ impl<S> Intercept<S> for Retry {
   }
 }
 
-export Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
+export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry

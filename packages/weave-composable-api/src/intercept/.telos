@@ -19,7 +19,7 @@ from .timing import TimingRecord, TimingSink, Timing, LeanTiming
 from .histogram import LatencyStats, Histogram
 from .tracing import Tracer, Tracing
 from .memoize import MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
-from .retry import Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
+from .retry import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 from .breaker import BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 from .limiter import TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
 from .contracts import Phase, Clause, Contracts
@@ -33,7 +33,7 @@ export TimingRecord, TimingSink, Timing, LeanTiming
 export LatencyStats, Histogram
 export Tracer, Tracing
 export MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
-export Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
+export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 export BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 export TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
 export Phase, Clause, Contracts

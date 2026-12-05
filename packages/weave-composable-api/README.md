@@ -63,6 +63,11 @@ explicit `S`. Until then the inherited `Weave` / `Weaver` surface remains
 available as compatibility and comparison machinery inside this replacement
 candidate.
 
+Stateful policy values are already reusable independently of that blocker:
+`CircuitPolicy.attach`, `RateLimitPolicy.attach`, and `RetryPolicy.attach`
+create fresh runtime state. The zero-argument retry attachment uses
+`SystemSleeper`; tests can inject `RecordingSleeper` or `NoSleeper` explicitly.
+
 ## Remaining package content
 
 The package also includes attributes, interceptors, reflection, dispatch,
