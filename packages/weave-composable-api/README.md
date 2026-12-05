@@ -63,7 +63,7 @@ explicit `S`. Until then the inherited `Weave` / `Weaver` surface remains
 available as compatibility and comparison machinery inside this replacement
 candidate.
 
-Stateful policy values are already reusable independently of that blocker:
+The service-stack example now constructs reusable policy values before attaching fresh runtime state. Stateful policy values are already reusable independently of the ordinary-Proxy blocker:
 `CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`, and
 `MemoPolicy.attach` create fresh runtime state. Memo policies copy and
 validate their rule configuration before attachment. The zero-argument retry
