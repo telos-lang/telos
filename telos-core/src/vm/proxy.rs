@@ -64,7 +64,7 @@ pub struct ProxyTypeKey {
     shape: Box<[(Symbol, ObjRef)]>,
 }
 
-/// Retained handler evidence of one generated proxy type
+/// Retained handler evidence of one generated proxy instance
 /// (PROXY-HANDLER-REQUIREMENT).
 ///
 /// The compiler projected the exact handler invocation at the creating send
@@ -117,13 +117,12 @@ pub struct ProxyMappedResultLaw {
     pub arm_parameter: StableTypeParameterRef,
 }
 
-/// Immutable proxy-construction product of one transforming proxy type.
+/// Immutable proxy-construction product of one transforming proxy instance.
 ///
 /// It belongs to the construction relation between the source surface `S`
 /// and the exposed surface `TransformedSurface<S, FA, FR>`, never to a route
-/// arm or to a handler's declared return type. Every stub of the generated
-/// type shares it; per-call state (target, transformer, selected arm) stays
-/// outside.
+/// arm or to a handler's declared return type. The instance owns it; generated
+/// stubs share no handler authority. Per-call state (selected arm) stays outside.
 #[derive(Debug, Clone)]
 pub struct ProxyTransformSpec {
     /// Source surface `S`: the target is selected, proceeded and forwarded
@@ -219,43 +218,9 @@ impl VM {
             .unwrap_or((None, RuntimeAccessOrigin::none()))
     }
 
-    /// Handler witness proved by the creating call of `Proxy(of:via:)`.
-    ///
-    /// Ordinary `Proxy<S, T, I>(of:via:)` requires `I |= Intercept<S>`, so its
-    /// activation carries the selected witness for the trait's one
-    /// requirement as conformance evidence. Selection provenance, not the
-    /// materialized method's selector text, identifies that witness. Exact
-    /// creation evidence additionally requires the same compiler-selected
-    /// callable target. `None` means the active Universe member frame carries
-    /// no matching canonical handler evidence.
-    fn proxy_exact_handler_witness(
-        &self,
-        handler_selector: &str,
-        expected_target: Option<&ExecutableTraitSelectionTarget>,
-    ) -> Option<RuntimeConformanceSlot> {
-        let frame = self.frames.last()?;
-        let environment = self.runtime_conformance_environments.get(frame.conformance_environment)?;
-        let mut matches = environment.slots.iter().flatten().filter(|slot| {
-            let Some(selection) = slot.selection.as_deref() else {
-                return false;
-            };
-            if selection.selector.encode().as_str() != handler_selector {
-                return false;
-            }
-            match expected_target {
-                Some(target) => &selection.target == target,
-                None => true,
-            }
-        });
-        let witness = matches.next()?.clone();
-        // Exact creation constrains both the requirement selector and the
-        // compiler-selected target. Never let slot ordering choose authority
-        // if malformed evidence presents more than one exact match.
-        matches.next().is_none().then_some(witness)
-    }
-
-    /// Exact conformance witness forwarded through the canonical generic
-    /// evidence coordinate of the active Universe Proxy wrapper.
+    /// Exact conformance witness at the canonical generic evidence coordinate
+    /// of the active Universe Proxy wrapper, for both direct and forwarded
+    /// creation. Never search materialized slots for a matching selector.
     ///
     /// Forwarded creation evidence deliberately carries no materialized
     /// method selection of its own: the checked call projected the caller's
@@ -264,7 +229,11 @@ impl VM {
     /// index the active frame environment directly. This avoids rediscovering
     /// authority by selector when several same-selector conformances are in
     /// scope.
-    fn proxy_forwarded_handler_witness(&self, kind: InterceptionHandlerKind) -> Option<RuntimeConformanceSlot> {
+    fn proxy_handler_witness(
+        &self,
+        kind: InterceptionHandlerKind,
+        expected_target: Option<&ExecutableTraitSelectionTarget>,
+    ) -> Option<RuntimeConformanceSlot> {
         let frame = self.frames.last()?;
         let environment = self.runtime_conformance_environments.get(frame.conformance_environment)?;
         let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
@@ -278,21 +247,35 @@ impl VM {
             telos_semantic::identity::DispatchSide::Class,
         );
 
-        let slot = self.typing_registry.semantic_snapshots().find_map(|snapshot| {
-            let evidence = crate::modules::compile::callable_generic_evidence(snapshot, &callable).ok()?;
+        // Several loaded packages can publish the Universe declaration.
+        // They must agree on its evidence layout. Do not make snapshot
+        // iteration order another source of witness authority.
+        let mut coordinate = None;
+        for snapshot in self.typing_registry.semantic_snapshots() {
+            let Ok(evidence) = crate::modules::compile::callable_generic_evidence(snapshot, &callable) else {
+                continue;
+            };
             let mut candidates = evidence.layout().slots.iter().filter(|(key, _)| {
                 key.conformance.trait_ref.declaration == trait_declaration
                     && key.requirement.owner == trait_declaration
                     && key.requirement.side == telos_semantic::identity::DispatchSide::Instance
                     && key.requirement.selector.encode() == requirement_selector
             });
-            let (_, slot) = candidates.next()?;
-            candidates.next().is_none().then_some(*slot)
-        })?;
+            let Some((_, slot)) = candidates.next() else { continue };
+            if candidates.next().is_some() || coordinate.is_some_and(|previous| previous != *slot) {
+                return None;
+            }
+            coordinate = Some(*slot);
+        }
 
-        let witness = environment.slots.get(usize::from(slot))?.as_ref()?.clone();
+        let witness = environment.slots.get(usize::from(coordinate?))?.as_ref()?.clone();
         let selection = witness.selection.as_deref()?;
-        (selection.selector.encode() == requirement_selector).then_some(witness)
+        if selection.selector.encode() != requirement_selector
+            || expected_target.is_some_and(|target| target != &selection.target)
+        {
+            return None;
+        }
+        Some(witness)
     }
 
     /// The exact handler of a handler-bearing proxy creation.
@@ -341,7 +324,7 @@ impl VM {
                 };
                 let selector = invocation.requirement.selector.encode();
                 let witness = self
-                    .proxy_exact_handler_witness(&selector, Some(&invocation.selection))
+                    .proxy_handler_witness(kind, Some(&invocation.selection))
                     .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
                 let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
                     .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
@@ -373,7 +356,7 @@ impl VM {
                     InterceptionHandlerKind::Transformer => "transformSend(around)",
                 };
                 let witness = self
-                    .proxy_forwarded_handler_witness(kind)
+                    .proxy_handler_witness(kind, None)
                     .ok_or_else(|| RuntimeError::Internal(format!(
                         "generated proxy creation has no canonical forwarded conformance witness for `{selector}`"
                     )))?;
@@ -382,10 +365,13 @@ impl VM {
                 if binder.len() != 2 {
                     return Err(RuntimeError::Internal("generated proxy handler witness must bind exactly <Site, Arm>".into()).into());
                 }
-                let callable = self
-                    .detached_method_objects
-                    .iter()
-                    .find_map(|(id, &method)| (method == witness.method).then(|| id.clone()));
+                // Selection provenance is retained in the witness itself.
+                // A reverse search of detached method objects is not a
+                // canonical mapping from evidence to callable identity.
+                let callable = match &witness.selection.as_deref().ok_or_else(|| RuntimeError::Internal("forwarded handler witness has no selection provenance".into()))?.target {
+                    ExecutableTraitSelectionTarget::Callable(callable) => Some(callable.clone()),
+                    _ => None,
+                };
                 Ok(Arc::new(GeneratedProxyHandler {
                     kind,
                     callable,
@@ -646,7 +632,7 @@ impl VM {
     /// target-type stand-in. `handler` is the witness the creating site proved
     /// for the interceptor; an intercepting or transforming proxy without one
     /// fails closed.
-    /// The creator's authority is captured in every stub (PROXY-AUTHORITY).
+    /// The creator's authority is captured in the instance (PROXY-AUTHORITY).
     pub(crate) fn synthesize_proxy(
         &mut self,
         target: Value,
