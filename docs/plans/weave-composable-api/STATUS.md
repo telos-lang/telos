@@ -325,6 +325,35 @@ to target-owned signatures. Preserve that rejection until source selector
 domain and per-lane callable pack constraints can both be validated by the
 same source-owned route product. REP-08/09/10/14 remain open.
 
+## REP-07 prerequisite: exact callable rest-mode transport
+
+Implemented in `90a31489f`. Canonical metadata schema 23 and executable
+schema 34 retain positional, labeled, and complete rest modes across metadata
+export/import, runtime overlay conversion, recipe capture and relocation.
+Executable bytecode ABI remains 18. Fixed parameters retain the existing
+representation. Legacy Boolean-only rest parameters may be decoded but do
+not certify an exact lane; exact runtime reconstruction fails closed. The
+metadata fingerprints and runtime type identities distinguish the modes.
+
+Verification on the local worktree: `cargo check -p telos-core` passed;
+metadata schema compatibility suite 28/28, executable image codec suite
+48/48, semantic rest-mode round-trip/fingerprint regression 1/1, and runtime
+rest-mode identity regression 1/1. `git diff --check` passed. The prior
+Family/K04 integration gates have not been rerun against these schema changes;
+refresh Universe before treating integration results as current.
+
+REP-07 is **not** closed. Scoped callable representations still carry legacy
+Boolean rest flags, and structural callable metadata does not yet distinguish
+an element constraint from a whole-pack lane constraint. Protocol rest
+members must project a source-owned selector domain rather than a minimum
+exact selector. Carry those products through scoped metadata/artifacts and
+runtime surface construction, then synthesize and admit rest proxy routes
+using the source contracts, never the target's wider signature. Preserve the
+existing rejection in `structural_proxy_stub_shape`,
+`structural_proxy_contracts`, and descriptor projection until this is proven.
+Add positive positional/labeled/complete and negative widened-target tests,
+including package loading without source. REP-08/09/10/14 remain open.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and
