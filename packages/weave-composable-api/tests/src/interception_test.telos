@@ -177,10 +177,13 @@ suite.case("nested intercepted calls form one call tree") || {
   Test.expectEqual(teller.payday("a", amount: 4), 5, "payday result")
   Test.expectEqual(tracer.count, 3, "payday, deposit, balance")
   Test.expectEqual(tracer.maxDepth, 2, "calls through the ledger nest under payday")
+  let records = tracer.records
   let depths = List<Int>()
-  for record in tracer.records {
+  for record in records {
     depths.append(record.depth)
   }
   Test.expectEqual(depths.join(","), "0,1,1", "pre-order depths")
+  records.clear
+  Test.expectEqual(tracer.count, 3, "mutating the record snapshot cannot mutate the tracer")
 }
 export suite

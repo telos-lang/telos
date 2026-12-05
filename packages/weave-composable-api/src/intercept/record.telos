@@ -80,9 +80,9 @@ class Recorder {
     _records.append(call)
   }
 
-  /// Every record in arrival order.
+  /// Every record in arrival order, as a detached snapshot.
   records -> List<CallRecord> {
-    _records
+    _records.iter.toList
   }
 
   /// Number of records.
@@ -92,24 +92,12 @@ class Recorder {
 
   /// Number of records for `selector`.
   countFor(_ selector: Selector) -> Int {
-    let mut total = 0
-    for record in _records {
-      if record.selector == selector {
-        total = total + 1
-      }
-    }
-    total
+    _records.count(where: |record| { record.selector == selector })
   }
 
   /// Number of failed records.
   failures -> Int {
-    let mut total = 0
-    for record in _records {
-      if record.failed {
-        total = total + 1
-      }
-    }
-    total
+    _records.count(where: |record| { record.failed })
   }
 
   /// Forgets every record.

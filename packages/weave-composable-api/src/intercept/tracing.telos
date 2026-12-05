@@ -13,14 +13,14 @@ class Tracer {
   _clock: Clock
   mut _depth: Int
   mut _sequence: Int
-  _records: List<CallRecord>
+  _records: List<Option<CallRecord>>
 
   /// Creates an empty tracer that times calls with `clock`.
   init Self(_ clock: Clock) {
     _clock = clock
     _depth = 0
     _sequence = 0
-    _records = List<CallRecord>()
+    _records = List<Option<CallRecord>>()
   }
 
   /// The clock used for timing.
@@ -29,8 +29,12 @@ class Tracer {
   }
 
   /// Marks the start of a call and returns its sequence number and depth.
+  ///
+  /// A placeholder is reserved immediately so completed nested calls can fill
+  /// their own slots without forcing a later sort.
   enter -> (sequence: Int, depth: Int) {
     let entry = (sequence: _sequence, depth: _depth)
+    _records.append(Option<CallRecord>::None)
     _sequence = _sequence + 1
     _depth = _depth + 1
     entry
@@ -41,35 +45,44 @@ class Tracer {
     _depth = _depth - 1
   }
 
-  /// Stores a completed record.
+  /// Stores a completed record in its call-start slot.
+  ///
+  /// Normal tracing reserves the slot in `enter`. The growth path also keeps
+  /// direct `CallSink.record` use total for a non-negative sequence.
   append(_ record: CallRecord) -> Unit {
-    _records.append(record)
-  }
-
-  /// Records in call-start order (pre-order of the tree).
-  records -> List<CallRecord> {
-    let sorted = List<CallRecord>()
-    for record in _records {
-      let mut index = sorted.size
-      while index > 0 and sorted.at(index - 1).sequence > record.sequence {
-        index = index - 1
-      }
-      sorted.insert(record, at: index)
+    while _records.size <= record.sequence {
+      _records.append(Option<CallRecord>::None)
     }
-    sorted
+    _records.at(record.sequence, put: Option<CallRecord>::Some(record))
+    if record.sequence >= _sequence {
+      _sequence = record.sequence + 1
+    }
   }
 
-  /// Number of records.
+  /// Completed records in call-start order (pre-order of the tree).
+  ///
+  /// Storage is already sequence-indexed, so reading records is linear and
+  /// performs no sorting.
+  records -> List<CallRecord> {
+    _records.iter
+      .filterMap<CallRecord>(|entry| { entry })
+      .toList
+  }
+
+  /// Number of completed records.
   count -> Int {
-    _records.size
+    _records.count(where: |entry| { entry.isSome })
   }
 
   /// Greatest depth reached, counting the outermost call as depth one.
   maxDepth -> Int {
     let mut deepest = 0
-    for record in _records {
-      if record.depth + 1 > deepest {
-        deepest = record.depth + 1
+    for entry in _records {
+      if entry.isSome {
+        let record = entry.unwrap
+        if record.depth + 1 > deepest {
+          deepest = record.depth + 1
+        }
       }
     }
     deepest
