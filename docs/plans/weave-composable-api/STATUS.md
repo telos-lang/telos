@@ -406,45 +406,52 @@ source-owned selector-domain coverage, and structural rest proxy stubs
 remain open. Full runtime Family/Weave and source-free integration have not
 been rerun.
 
-### Next: REP-07.4b canonical structural rest value contracts
+### REP-07.4b checkpoint: canonical structural rest value contracts
 
-REP-07 is **not** closed. Exact rest *mode* does not determine whether a
-parameter's type is an element constraint or a whole-pack lane. In
-`telos-semantic/src/signature.rs`, declaration-owned `ParameterContract` and
-`RestValueContract` already distinguish Fixed, Unconstrained, Element, Lane,
-and Invalid; `dispatch.rs` has the corresponding knowledge-level contract.
-Use these as the semantic source rather than guessing a lane from whether a
-`TypeId` happens to denote Pack.
+Implemented in `a5a3d7008`. Canonical and scoped callable parameters now
+carry the explicit `RestValueKindRef` role independently of the exact rest
+mode. Repeated Pack-valued elements and whole-Pack lanes retain distinct
+identities even with identical type operands. Declaration projection consumes
+the authoritative rest contract; reconstructed calls preserve its role and
+refuse unavailable contracts. Same-mode callable subtyping compares captured
+Pack domains contravariantly, not merely the constraint operands. Generic
+inference still conservatively requires matching roles. Nominal symbolic
+rest projection, mixed-layout coverage, and rest proxy synthesis remain open.
 
-1. Extend canonical/scoped callable parameters with an explicit rest-value
-   contract kind (or a lossless equivalent). A pack-valued element and a
-   lane of the same Pack type must have different identities. Keep fixed
-   parameters separate, preserve unannotated/unconstrained authority, and
-   reject unavailable/invalid contracts rather than widening them. Preserve
-   the kind through inference, rigid/local types, substitution, beta
-   reduction, metadata and type-graph export/import, runtime overlays and
-   portable executable recipes with explicit version gates.
-2. Fix `checker/associated.rs::callable_type_from_signature` and
-   `checker/call.rs::{callable_type_signature_for_selector,callable_value_target}`
-   to transport the existing declaration rest contracts instead of using
-   only `parameter.ty` and `with_rest` (the latter defaults to an element).
-   Fix `types/annotation.rs::resolve_protocol_param` to preserve whether
-   source syntax was an element or a lane, and ensure callable subtyping
-   compares compatible domains, not unrelated type IDs.
-3. REP-07.5: construct symbolic required rest entries in protocol rows and
+The role is transported through inference, rigid/local proofs, substitution,
+beta reduction, metadata, type graphs, runtime overlays, executable callable
+recipes, and nested surface type tests. Schema versions: type metadata 25,
+type graph 10, semantic world 54, executable image 35; bytecode ABI 18 is
+unchanged. Fixed and legacy role-less encodings remain representable; legacy
+absence does not authorize structural rest calls.
+
+Verification completed during this tranche:
+- Core compilation and diff check passed.
+- Three focused semantic role tests and two previous exact-mode tests passed.
+- Executable codec suite: 50/50; metadata schema compatibility: 28/28.
+- Local proof wire gate: 1/1; runtime role identity: 1/1.
+- Logs: `/tmp/telos-rep07b-*.log`.
+- Full source-free package, Family/K04, typed interception and Weave acceptance
+  have not been rerun. Refresh the canonical Universe artifact first.
+
+### Next: REP-07.5 source-owned symbolic selector domains
+
+REP-07 is **not** closed. The next steps are:
+
+1. REP-07.5: construct symbolic required rest entries in protocol rows and
    nominal behavioral projection rather than publishing only the minimum
    exact selector. Derive a precise `SelectorDomain` from ordered fixed
    slots and independent positional/labeled rest lanes; a single-gap
    `SelectorPattern` alone is insufficient for split/complete lane authority.
    Update row coverage and exact/rest precedence without widening optional
    or open-tail routes.
-4. REP-07.6: synthesize source-owned stubs and select complete source-arm
+2. REP-07.6: synthesize source-owned stubs and select complete source-arm
    argument contracts; validate the target supports the selected domain,
    but never copy the wider target signature as the source's authority.
    Preserve fail-closed behavior of `structural_proxy_stub_shape`,
    `structural_proxy_contracts`, and descriptor projection until these
    products exist end to end.
-5. REP-07.7: test empty/nonempty positional, labeled, split and complete
+3. REP-07.7: test empty/nonempty positional, labeled, split and complete
    captures, Pack-valued elements versus whole-Pack lanes, exact/rest
    precedence, optional/unopened-lane rejection, widened targets, and
    source-free package loading. REP-08/09/10/14 remain open.
