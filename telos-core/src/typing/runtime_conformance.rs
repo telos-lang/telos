@@ -1181,10 +1181,13 @@ fn resolve_runtime_conformance_environment_impl(
                     .filter(|(slot_key, _)| slot_key.conformance == key)
                     .peekable();
                 let has_runtime_slots = required_slots.peek().is_some();
-                if !has_runtime_slots {
-                    // A conformance with no executable requirement slots is a
-                    // compile-time obligation only. Semantic analysis already
-                    // admitted it; there is no runtime witness to complete.
+                if !has_runtime_slots && !allow_legacy_forwarding {
+                    // In the compiler-projected completion lane, semantic
+                    // analysis has already admitted this conformance and there
+                    // is no executable witness slot to materialize. The legacy
+                    // / dynamic resolver has no such proof authority: even an
+                    // empty/marker trait is still a semantic constraint and
+                    // must fall through to prove_constraint below.
                     continue;
                 }
                 if required_slots.all(|(_, slot)| {
