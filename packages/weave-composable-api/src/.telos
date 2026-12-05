@@ -79,4 +79,4 @@ export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Stubs
 export Take, Tape, Divergence, Replay, Expect
 export ResultSurface, catching, deferring, measuring, quieting
-export tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording, rewriting, substituting
+export tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording, rewriting, substituting, weave
