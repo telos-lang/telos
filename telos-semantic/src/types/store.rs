@@ -2668,6 +2668,14 @@ impl TypeStore {
         self.kind_of(lane) == KindId::TYPE
     }
 
+    /// Representation screening for structural whole-lane contracts. A
+    /// concrete operand must be a proper Pack, not merely any proper type.
+    /// Abstract operands still require their declaration-owned Pack bounds
+    /// and a proven relation at the eventual admission boundary.
+    pub fn is_structural_rest_lane_operand(&self, ty: TypeId) -> bool {
+        matches!(self.get(ty), TypeData::Pack(_) | TypeData::PackFromPacks { .. }) || self.is_abstract_whole_pack_operand(ty)
+    }
+
     pub fn project_complete(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
         if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK {
             return Ok(ty);

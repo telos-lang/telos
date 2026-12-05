@@ -1272,6 +1272,7 @@ mod typed_tests {
                                 .map(|ty| RouteSlot {
                                     label: None,
                                     rest: RestMode::None,
+                                    rest_value: None,
                                     ty: *ty,
                                 })
                                 .collect(),

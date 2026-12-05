@@ -434,6 +434,54 @@ Verification completed during this tranche:
 - Full source-free package, Family/K04, typed interception and Weave acceptance
   have not been rerun. Refresh the canonical Universe artifact first.
 
+### REP-07.5a foundation: declared selector shape algebra and role hardening
+
+This tranche establishes the shape-algebra kernel, not the full symbolic
+surface-row representation. `SelectorDomain` now supports checked method
+construction, exact domain-domain intersection and overlap, and conservative
+pattern restriction. Positional counts and ordered label prefixes are treated
+independently. Intersections that require more than 255 selector slots are
+empty; saturated selector envelopes contain only their minimum shape.
+Acquisition distinguishes an unchanged domain, an exact singleton, an empty
+intersection, and an unrepresentable partial symbolic intersection. It never
+substitutes the acquisition pattern for declaration-owned authority.
+
+Structural whole-lane operand screening now rejects concrete non-Pack proper
+types in declaration projection, structural call reconstruction and
+same-mode callable-domain comparison. Abstract Pack operands still require
+their retained bounds and eventual admission proof. Route-slot identity now
+includes the exact rest-value role and authoritative operand. Fixed-slot
+route ordering and inherited shadowing refuse unequal or unavailable rest
+contracts rather than ignoring them. This is conservative same-layout
+certification, not general rest-overload ordering.
+
+Verification on the existing feat/const-data worktree:
+- Baseline `cargo test -p telos-semantic --lib structural_rest_roles -- --nocapture`: 3/3.
+- Post-change `cargo test -p telos-common`: 60/60 (43 library, 7 Family pattern,
+  8 selector integration, 2 doctests).
+- Post-change `cargo test -p telos-semantic --lib structural_rest_roles -- --nocapture`: 3/3.
+- `cargo test -p telos-semantic --lib route_order_never_skips_distinct_rest_value_roles -- --nocapture`: 1/1.
+- Built semantic test binary, `RUST_MIN_STACK=33554432`, filter
+  `route_kernel::typed_tests`: 21/21.
+- `RUSTFLAGS='' cargo check -p telos-core`: passed with warnings.
+- `git diff --check`: passed.
+- Logs: `/tmp/telos-rep075-{baseline,common,selector,semantic,routes,route-kernel,core}.log`.
+
+No schema or bytecode ABI changes were made. Existing concurrent homepage,
+Weave, Universe artifact, runtime conformance and integration-test work is
+not part of this tranche. No Universe refresh or full source-free execution
+was performed.
+
+**Next executable task:** introduce an explicit declared-vs-legacy rest-domain
+product into canonical and scoped surface rows. Carry it losslessly through
+metadata, type graphs, runtime overlays and executable surface type-test
+products, including schema downgrade and canonicality validation, before
+publishing authored protocol rest methods as symbolic entries. Reuse the
+checked shape algebra above; do not encode a declared split/complete domain
+as a broad single-gap acquisition pattern. Continue with nominal projection,
+cross-layout argument-domain coverage, exact/rest precedence, and
+confinement. REP-07.5a is partial and REP-07.5–07.7 remain open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

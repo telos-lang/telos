@@ -145,6 +145,9 @@ impl CallableParameter {
                         };
                         store.pack_from_packs(pos, lab).ok()?
                     };
+                    if !store.is_structural_rest_lane_operand(ty) {
+                        return None;
+                    }
                     (ty, Some(R::Lane))
                 }
                 RestValueContractKnowledge::Invalid(_) => return None,
@@ -908,6 +911,7 @@ mod parent_tests {
                     parameters: Box::new([RouteSlot {
                         label: None,
                         rest: telos_ast::ast::RestMode::None,
+                        rest_value: None,
                         ty: TypeId(1),
                     }]),
                 },

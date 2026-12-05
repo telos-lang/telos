@@ -58,12 +58,21 @@ impl SelectorDomain {
     }
 
     pub fn with_rest(selector: Selector, positional_rest: bool, labeled_rest: bool) -> Self {
-        assert_eq!(selector.kind, SelectorKind::Method, "only methods admit rest lanes");
-        Self {
-            fixed: selector,
+        Self::try_with_rest(selector, positional_rest, labeled_rest).expect("invalid declared method selector domain")
+    }
+
+    /// Checked constructor for declaration and artifact boundaries. A shape
+    /// envelope does not certify the value contracts of its captured lanes.
+    pub fn try_with_rest(selector: Selector, positional_rest: bool, labeled_rest: bool) -> Result<Self, SelectorError> {
+        if selector.kind != SelectorKind::Method {
+            return Err(SelectorError::InvalidSyntax("only methods admit rest lanes".into()));
+        }
+        let fixed = Selector::new(selector.base, selector.kind, selector.slots)?;
+        Ok(Self {
+            fixed,
             positional_rest,
             labeled_rest,
-        }
+        })
     }
 
     pub fn fixed(&self) -> &Selector {
@@ -77,6 +86,9 @@ impl SelectorDomain {
     }
 
     pub fn contains(&self, selector: &Selector) -> bool {
+        if selector.slots.len() > u8::MAX as usize || validate_slots(&selector.slots).is_err() {
+            return false;
+        }
         if self.fixed == *selector {
             return true;
         }
@@ -99,7 +111,87 @@ impl SelectorDomain {
     /// Rest lanes are independent: matching the minimum selector alone is
     /// insufficient to prove containment of either variable lane.
     pub fn covers(&self, requested: &Self) -> bool {
-        self.contains(requested.fixed()) && (!requested.positional_rest || self.positional_rest) && (!requested.labeled_rest || self.labeled_rest)
+        self.contains(requested.fixed())
+            && (requested.fixed.slots.len() == u8::MAX as usize
+                || ((!requested.positional_rest || self.positional_rest) && (!requested.labeled_rest || self.labeled_rest)))
+    }
+
+    /// Exact intersection of two declared shape envelopes. Positional counts
+    /// intersect independently of the ordered label prefixes. A closed lane
+    /// must equal or extend the other lane's minimum; two open label lanes
+    /// intersect only when their fixed prefixes are compatible.
+    ///
+    /// This is shape algebra, not callable conformance or route precedence.
+    pub fn intersection(&self, other: &Self) -> Option<Self> {
+        if self.fixed.base != other.fixed.base || self.fixed.kind != other.fixed.kind {
+            return None;
+        }
+        if !self.positional_rest && !self.labeled_rest {
+            return other.contains(&self.fixed).then(|| self.clone());
+        }
+        if !other.positional_rest && !other.labeled_rest {
+            return self.contains(&other.fixed).then(|| other.clone());
+        }
+        let left_pos = self.fixed.slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+        let right_pos = other.fixed.slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+        let pos = left_pos.max(right_pos);
+        if (!self.positional_rest && pos != left_pos) || (!other.positional_rest && pos != right_pos) {
+            return None;
+        }
+        let left_labels = &self.fixed.slots[left_pos..];
+        let right_labels = &other.fixed.slots[right_pos..];
+        let labels = if left_labels.starts_with(right_labels) {
+            left_labels
+        } else if right_labels.starts_with(left_labels) {
+            right_labels
+        } else {
+            return None;
+        };
+        if (!self.labeled_rest && labels != left_labels) || (!other.labeled_rest && labels != right_labels) {
+            return None;
+        }
+        if pos + labels.len() > u8::MAX as usize {
+            return None;
+        }
+        let mut slots = vec![SelectorSlot::Positional; pos];
+        slots.extend_from_slice(labels);
+        let fixed = Selector::new(self.fixed.base.clone(), self.fixed.kind, slots.into_boxed_slice()).ok()?;
+        if fixed.slots.len() == u8::MAX as usize {
+            return Some(Self::exact(fixed));
+        }
+        Some(Self::with_rest(
+            fixed,
+            self.positional_rest && other.positional_rest,
+            self.labeled_rest && other.labeled_rest,
+        ))
+    }
+
+    /// Shape overlap does not establish value-domain overlap or route precedence.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        self.intersection(other).is_some()
+    }
+
+    /// Conservative acquisition: retain an unchanged declaration or an exact
+    /// singleton. Other partial intersections remain distinct from disjoint
+    /// acquisitions until their symbolic restriction is certified.
+    pub fn restrict(&self, pattern: &SelectorPattern) -> SelectorDomainRestriction {
+        if pattern.has_gap && self.is_within_pattern(pattern) {
+            return SelectorDomainRestriction::Domain(self.clone());
+        }
+        if !self.intersects(pattern) {
+            return SelectorDomainRestriction::Empty;
+        }
+        if !pattern.has_gap {
+            let mut slots = pattern.prefix.to_vec();
+            slots.extend_from_slice(&pattern.suffix);
+            if let Ok(selector) = Selector::new(self.fixed.base.clone(), self.fixed.kind, slots.into_boxed_slice())
+                && self.contains(&selector)
+                && pattern.matches(&selector)
+            {
+                return SelectorDomainRestriction::Domain(Self::exact(selector));
+            }
+        }
+        SelectorDomainRestriction::Unrepresentable
     }
 
     /// Prove that every selector in this declaration domain matches an
@@ -109,7 +201,7 @@ impl SelectorDomain {
         if !pattern.matches(&self.fixed) {
             return false;
         }
-        if !self.positional_rest && !self.labeled_rest {
+        if (!self.positional_rest && !self.labeled_rest) || self.fixed.slots.len() == u8::MAX as usize {
             return true;
         }
         if !pattern.has_gap {
@@ -169,6 +261,14 @@ impl SelectorDomain {
         }
         false
     }
+}
+
+/// A pattern acquisition is not itself a declaration-owned domain.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SelectorDomainRestriction {
+    Empty,
+    Domain(SelectorDomain),
+    Unrepresentable,
 }
 
 /// Closed union of certified selector domains. No open tail or implicit
@@ -1338,6 +1438,93 @@ mod selector_domain_tests {
         let pattern = |text| SelectorPattern::try_decode_pattern(text).unwrap();
         assert!(domain.intersects(&pattern("route(_,_,...,extra)")));
         assert!(!domain.intersects(&pattern("route(_,format,...)")));
+    }
+
+    #[test]
+    fn declared_domain_intersection_preserves_independent_lane_constraints() {
+        let selector = |text| Selector::try_decode_exact(text).unwrap();
+        let positional = SelectorDomain::with_rest(selector("route(_,mode,format)"), true, false);
+        let labeled = SelectorDomain::with_rest(selector("route(_,_,mode)"), false, true);
+        let expected = SelectorDomain::exact(selector("route(_,_,mode,format)"));
+        assert_eq!(positional.intersection(&labeled), Some(expected.clone()));
+        assert_eq!(labeled.intersection(&positional), Some(expected));
+        let incompatible = SelectorDomain::with_rest(selector("route(_,format)"), true, true);
+        assert!(!positional.overlaps(&incompatible));
+        let other = SelectorDomain::with_rest(selector("other(_,mode)"), true, true);
+        assert!(!positional.overlaps(&other));
+        let accessor = SelectorDomain::exact(selector("route"));
+        assert!(!positional.overlaps(&accessor));
+    }
+
+    #[test]
+    fn declared_domain_intersection_agrees_with_small_exhaustive_selector_corpus() {
+        let labels = [vec![], vec!["a"], vec!["b"], vec!["a", "a"], vec!["a", "b"], vec!["b", "a"], vec!["b", "b"]];
+        let selector = |pos, labels: &[&str]| {
+            let mut slots = vec![SelectorSlot::Positional; pos];
+            slots.extend(labels.iter().map(|label| SelectorSlot::Label((*label).into())));
+            Selector::method("route", slots.into_boxed_slice()).unwrap()
+        };
+        let mut domains = Vec::new();
+        let mut probes = Vec::new();
+        for pos in 0..=3 {
+            for labels in &labels {
+                let fixed = selector(pos, labels);
+                probes.push(fixed.clone());
+                if pos <= 2 && labels.len() <= 1 {
+                    for (p, l) in [(false, false), (true, false), (false, true), (true, true)] {
+                        domains.push(SelectorDomain::with_rest(fixed.clone(), p, l));
+                    }
+                }
+            }
+        }
+        for left in &domains {
+            for right in &domains {
+                let intersection = left.intersection(right);
+                assert_eq!(intersection, right.intersection(left));
+                assert_eq!(intersection.is_some(), probes.iter().any(|s| left.contains(s) && right.contains(s)));
+                if let Some(domain) = &intersection {
+                    assert!(left.covers(domain) && right.covers(domain));
+                }
+                for probe in &probes {
+                    assert_eq!(
+                        intersection.as_ref().is_some_and(|d| d.contains(probe)),
+                        left.contains(probe) && right.contains(probe)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn declared_domain_intersection_respects_selector_arity_limit() {
+        let fixed = Selector::method("route", vec![SelectorSlot::Positional; 255].into_boxed_slice()).unwrap();
+        let open = SelectorDomain::with_rest(fixed.clone(), true, true);
+        let exact = SelectorDomain::exact(fixed.clone());
+        assert!(exact.covers(&open));
+        assert_eq!(open.intersection(&open), Some(exact.clone()));
+        assert_eq!(open.restrict(&SelectorPattern::exact(&fixed)), SelectorDomainRestriction::Domain(exact));
+        let labeled = SelectorDomain::with_rest(Selector::try_decode_exact("route(label)").unwrap(), true, true);
+        assert!(!open.overlaps(&labeled));
+        let mut malformed = fixed;
+        malformed.slots = vec![SelectorSlot::Positional; 256].into_boxed_slice();
+        assert!(!open.contains(&malformed));
+        assert!(SelectorDomain::try_with_rest(malformed, true, true).is_err());
+        assert!(SelectorDomain::try_with_rest(Selector::getter("route").unwrap(), true, false).is_err());
+    }
+
+    #[test]
+    fn declared_domain_restriction_never_replaces_authority_with_pattern() {
+        let selector = |text| Selector::try_decode_exact(text).unwrap();
+        let domain = SelectorDomain::with_rest(selector("route(_,mode)"), true, true);
+        let pattern = |text| SelectorPattern::try_decode_pattern(text).unwrap();
+        assert_eq!(domain.restrict(&pattern("route(...)")), SelectorDomainRestriction::Domain(domain.clone()));
+        let acquired = selector("route(_,_,mode,extra)");
+        assert_eq!(
+            domain.restrict(&SelectorPattern::exact(&acquired)),
+            SelectorDomainRestriction::Domain(SelectorDomain::exact(acquired))
+        );
+        assert_eq!(domain.restrict(&pattern("route(_,format,...)")), SelectorDomainRestriction::Empty);
+        assert_eq!(domain.restrict(&pattern("route(_,_,...)")), SelectorDomainRestriction::Unrepresentable);
     }
 
     #[test]

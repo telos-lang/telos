@@ -719,7 +719,7 @@ fn callable_rest_capture_domain(store: &mut TypeStore, parameter: &super::store:
     use telos_ast::ast::RestMode as M;
     use telos_type_meta::declaration::RestValueKindRef as R;
     let remainder = match parameter.rest_value? {
-        R::Lane => return store.is_proper_type(parameter.ty).then_some(parameter.ty),
+        R::Lane => return store.is_structural_rest_lane_operand(parameter.ty).then_some(parameter.ty),
         R::Unconstrained if parameter.ty == store.any() => Unconstrained,
         R::Unconstrained => return None,
         R::Element if parameter.ty == store.any() => Unconstrained,

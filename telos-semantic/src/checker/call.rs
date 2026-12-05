@@ -664,7 +664,8 @@ pub(super) fn structural_formal_parameter_with_knowledge(
         R::Unconstrained if parameter.ty == store.any() => RestValueContractKnowledge::Unconstrained,
         R::Unconstrained => return None,
         R::Element => RestValueContractKnowledge::Element(knowledge),
-        R::Lane => RestValueContractKnowledge::Lane(parameter.ty),
+        R::Lane if store.is_structural_rest_lane_operand(parameter.ty) => RestValueContractKnowledge::Lane(parameter.ty),
+        R::Lane => return None,
     };
     Some(formal.with_contract(CallableParameterContract::Rest {
         mode: parameter.rest,
@@ -7816,6 +7817,18 @@ mod tests {
             ..lane.clone()
         };
         assert!(structural_formal_parameter(&store, &unknown).is_none());
+        for invalid_operand in [any, store.unit()] {
+            let malformed = CallableParameterType {
+                ty: invalid_operand,
+                ..lane.clone()
+            };
+            assert!(structural_formal_parameter(&store, &malformed).is_none());
+            assert!(
+                declared(RestValueContractKnowledge::Lane(invalid_operand))
+                    .structural_type(&mut store)
+                    .is_none()
+            );
+        }
         let element_ty = store.callable(CallableType {
             parameters: Box::new([elem]),
             return_type: any,

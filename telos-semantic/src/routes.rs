@@ -31,6 +31,7 @@ use std::sync::Arc;
 
 use telos_ast::ast::RestMode;
 use telos_common::range::SourceRange;
+use telos_type_meta::declaration::RestValueKindRef;
 
 use crate::dispatch::{CallableParameter, CallableSignature};
 use crate::identity::{CallableId, DeclarationId, DispatchSide, ImplId};
@@ -70,8 +71,10 @@ pub struct RouteSlot {
     pub label: Option<Box<str>>,
     /// Rest shape of the slot; rest slots never discriminate arms.
     pub rest: RestMode,
-    /// Canonical declared slot type.
+    /// Canonical fixed type or rest-value contract operand.
     pub ty: TypeId,
+    /// The exact value role, independent of the capture mode.
+    pub rest_value: Option<RestValueKindRef>,
 }
 
 /// Route-domain identity: alpha-normalized binder plus complete parameter pack.
@@ -385,6 +388,12 @@ impl RouteRelationEnv<'_> {
 
     /// Pointwise order of two equal-shape domains.
     pub fn domain_order(&mut self, left: &RouteDomainId, right: &RouteDomainId) -> Result<DomainOrder, ()> {
+        if left.binder != right.binder
+            || left.parameters.len() != right.parameters.len()
+            || left.parameters.iter().zip(right.parameters.iter()).any(|(l, r)| !route_slot_shapes_agree(l, r))
+        {
+            return Err(());
+        }
         let mut left_le = true;
         let mut right_le = true;
         for (l, r) in left.parameters.iter().zip(right.parameters.iter()) {
@@ -493,14 +502,32 @@ impl RouteRelationEnv<'_> {
     }
 }
 
-fn candidate_domain(candidate: &RouteCandidate) -> Result<RouteDomainId, RouteFormationError> {
+/// Rest captures do not discriminate arms. Only identical, available
+/// rest contracts may be skipped by the fixed-slot route order kernel.
+fn route_slot_shapes_agree(left: &RouteSlot, right: &RouteSlot) -> bool {
+    left.label == right.label
+        && left.rest == right.rest
+        && if left.rest == RestMode::None {
+            left.rest_value.is_none() && right.rest_value.is_none()
+        } else {
+            left.rest_value.is_some() && left.rest_value == right.rest_value && left.ty == right.ty
+        }
+}
+
+fn candidate_domain(store: &mut TypeStore, candidate: &RouteCandidate) -> Result<RouteDomainId, RouteFormationError> {
     let mut parameters = Vec::with_capacity(candidate.signature.parameters.len());
     for parameter in &candidate.signature.parameters {
-        let ty = parameter.ty.ty().ok_or(RouteFormationError::IncompleteSlot)?;
+        let (ty, rest_value) = if parameter.rest == RestMode::None {
+            (parameter.ty.ty().ok_or(RouteFormationError::IncompleteSlot)?, None)
+        } else {
+            let structural = parameter.structural_type(store).ok_or(RouteFormationError::IncompleteSlot)?;
+            (structural.ty, structural.rest_value)
+        };
         parameters.push(RouteSlot {
             label: parameter.external_label.as_deref().map(Box::from),
             rest: parameter.rest,
             ty,
+            rest_value,
         });
     }
     let arity = candidate
@@ -587,7 +614,7 @@ fn certify_route_contract(
 
     let mut domains = Vec::with_capacity(candidates.len());
     for candidate in candidates {
-        match candidate_domain(candidate) {
+        match candidate_domain(env.store, candidate) {
             Ok(domain) => domains.push(domain),
             Err(error) => {
                 errors.push(error);
@@ -611,7 +638,7 @@ fn certify_route_contract(
             return Err(errors);
         }
         for (left, right) in shape.parameters.iter().zip(domain.parameters.iter()) {
-            if left.rest != right.rest || left.label != right.label || (left.rest != RestMode::None && left.ty != right.ty) {
+            if !route_slot_shapes_agree(left, right) {
                 errors.push(RouteFormationError::RestMismatch);
                 return Err(errors);
             }
@@ -735,7 +762,7 @@ fn certify_route_contract(
     let mut predicates = vec![Vec::with_capacity(slot_count); count];
     for (arm, domain) in domains.iter().enumerate() {
         for slot in 0..slot_count {
-            let predicate = if matches!(env.store.get(domain.parameters[slot].ty), TypeData::Never) {
+            let predicate = if runtime_tested.contains(&slot) && matches!(env.store.get(domain.parameters[slot].ty), TypeData::Never) {
                 errors.push(RouteFormationError::Untestable { arm, slot });
                 RouteSlotPredicate::Always
             } else if runtime_tested.contains(&slot) {
@@ -1400,5 +1427,42 @@ impl RouteFormationError {
             Self::NonMonotoneResult { specific, .. } => *specific,
             _ => 1,
         }
+    }
+}
+
+#[cfg(test)]
+mod rest_domain_identity_tests {
+    use super::*;
+    use crate::types::relation::MapTypeHierarchy;
+
+    #[test]
+    fn route_order_never_skips_distinct_rest_value_roles() {
+        let mut store = TypeStore::new();
+        let any = store.any();
+        let pack = store.pack(Box::new([])).unwrap();
+        let domain = |role, ty| RouteDomainId {
+            binder: RouteBinder::EMPTY,
+            parameters: Box::new([RouteSlot {
+                label: None,
+                rest: RestMode::Complete,
+                ty,
+                rest_value: role,
+            }]),
+        };
+        let element = domain(Some(RestValueKindRef::Element), pack);
+        let lane = domain(Some(RestValueKindRef::Lane), pack);
+        let legacy = domain(None, pack);
+        let unconstrained = domain(Some(RestValueKindRef::Unconstrained), any);
+        let hierarchy = MapTypeHierarchy::default();
+        let mut env = RouteRelationEnv {
+            store: &mut store,
+            hierarchy: &hierarchy,
+        };
+        assert_ne!(element, lane);
+        assert_eq!(env.domain_order(&element, &element), Ok(DomainOrder::Equivalent));
+        assert_eq!(env.domain_order(&lane, &lane), Ok(DomainOrder::Equivalent));
+        assert_eq!(env.domain_order(&element, &lane), Err(()));
+        assert_eq!(env.domain_order(&legacy, &legacy), Err(()));
+        assert_eq!(env.domain_order(&lane, &unconstrained), Err(()));
     }
 }
