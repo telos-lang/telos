@@ -244,6 +244,36 @@ impl<S> Intercept<S> for RateLimiter {
   }
 }
 
+/// Reusable finite-quota configuration.
+///
+/// Every `attach` receives a fresh `Budget`. Construct and share `Budget`
+/// directly only when exhaustion is intentionally shared across attachments.
+class QuotaPolicy {
+  _limit: Int
+
+  init Self(_ limit: Int) {
+    if limit < 0 {
+      throw Error("QuotaPolicy: limit must not be negative, got \(limit)")
+    }
+    _limit = limit
+  }
+
+  /// Semantic factory for a finite number of admitted calls.
+  Self.calls(_ limit: Int) -> QuotaPolicy {
+    QuotaPolicy(limit)
+  }
+
+  limit -> Int {
+    _limit
+  }
+}
+
+/// Immutable point-in-time quota observation.
+data QuotaStats(
+  remaining: Int,
+  spent: Int,
+)
+
 /// A finite number of calls that may be shared by several proxies.
 ///
 /// Exhaustion is a quota failure, distinct from token-bucket rate limiting.
@@ -293,6 +323,14 @@ class Budget {
     }
     _remaining = _remaining + calls
   }
+
+  /// Captures remaining and spent calls without mutation.
+  snapshot -> QuotaStats {
+    QuotaStats(
+      remaining: _remaining,
+      spent: _spent,
+    )
+  }
 }
 
 /// Spends one `Budget` call per intercepted call.
@@ -301,6 +339,20 @@ class Budget {
 /// `RateLimitedError` subtype for compatibility with broad admission-control
 /// handlers.
 data Metered(_ budget: Budget)
+
+impl Metered {
+  /// Current quota counters.
+  stats -> QuotaStats {
+    self.budget.snapshot
+  }
+}
+
+impl QuotaPolicy {
+  /// Creates fresh runtime quota state.
+  attach -> Metered {
+    Metered(Budget(self.limit))
+  }
+}
 
 impl<S> Intercept<S> for Metered {
   intercept<Site, Arm>(
@@ -316,4 +368,4 @@ impl<S> Intercept<S> for Metered {
   }
 }
 
-export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
+export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered

@@ -23,7 +23,7 @@ from .tracing import Tracer, Tracing
 from .memoize import MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 from .retry import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 from .breaker import BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
-from .limiter import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
+from .limiter import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
 from .contracts import Phase, Clause, ContractPolicy, Contracts
 from .rewrite import Rewrite, Substitute
 from .transform import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
@@ -38,7 +38,7 @@ export Tracer, Tracing
 export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 export BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
-export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
+export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
 export Phase, Clause, ContractPolicy, Contracts
 export Rewrite, Substitute
 export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting

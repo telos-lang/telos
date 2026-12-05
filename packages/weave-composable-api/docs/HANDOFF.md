@@ -56,7 +56,8 @@ evidence and rerun probes before assigning ownership.
 - `Multimethod.stats` is the immutable observation surface for registered cases and cache state; scalar counters remain compatibility accessors.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `ContractPolicy` owns reusable clauses; each `attach` snapshots them into a `Contracts` interceptor with fresh checked/violation counters.
-- `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, and `MemoPolicy` are valid-by-construction reusable configurations; `attach` creates fresh runtime state, and memo rules are copied at the boundary.
+- `QuotaPolicy` creates a fresh `Budget` per attachment and exposes immutable `QuotaStats`; direct `Budget` construction remains the explicit shared-resource path.
+- `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, `MemoPolicy`, and `QuotaPolicy` are valid-by-construction reusable configurations; `attach` creates fresh runtime state, and memo rules are copied at the boundary.
 - Time-based memo/circuit/rate-limit policies provide production `attach` getters backed by `SystemClock.instance`, plus explicit `attach(clock:)` overloads for deterministic execution.
 - Policy construction favors semantic factories (`CircuitPolicy.whole`/`perSelector`, `RetryPolicy.attempts(..., matching:)`, `MemoPolicy.matching`) over raw configuration boilerplate.
 - `CallSelection` is the shared all-vs-pattern selector scope for reusable retry/memo policies and contract clauses; policies no longer encode `Option<SelectorPattern>` independently.

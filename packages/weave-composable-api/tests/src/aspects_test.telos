@@ -19,6 +19,7 @@ from weave_composable_api import (
   MemoRule,
   Metered,
   QuotaExceededError,
+  QuotaPolicy,
   RateLimitPolicy,
   RateLimiter,
   RetryExhaustedError,
@@ -245,6 +246,9 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
     MemoPolicy.everything(capacity: 0)
   })
 
+  Test.expectRaises("quota policy rejects negative limit", || {
+    QuotaPolicy.calls(-1)
+  })
   Test.expectRaises("budget rejects negative capacity", || {
     Budget(-1)
   })
@@ -306,6 +310,18 @@ suite.case("reusable policies create fresh runtime attachment state") || {
   Test.expect(not firstLimiter.admit(selector), "first limiter exhausts independently")
   Test.expectEqual(firstLimiter.stats.buckets, 1, "one selector bucket was created by admission")
   Test.expect(secondLimiter.admit(selector), "second limiter has fresh bucket state")
+
+  let quotaPolicy = QuotaPolicy.calls(1)
+  let firstQuota = quotaPolicy.attach
+  let secondQuota = quotaPolicy.attach
+  let quotaTarget = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let firstQuotaSvc = Weave.of(quotaTarget).with(firstQuota).build
+  let secondQuotaSvc = Weave.of(quotaTarget).with(secondQuota).build
+  Test.expectEqual(firstQuotaSvc.double(2), 4, "first quota attachment spends its call")
+  Test.expectRaises("first quota attachment is exhausted", || { firstQuotaSvc.double(2) })
+  Test.expectEqual(firstQuota.stats.spent, 1, "first quota reports one spent call")
+  Test.expectEqual(secondQuota.stats.spent, 0, "second quota starts fresh")
+  Test.expectEqual(secondQuotaSvc.double(3), 6, "second quota attachment admits independently")
 
   let retryPolicy = RetryPolicy.attempts(3)
   let productionRetry = retryPolicy.attach

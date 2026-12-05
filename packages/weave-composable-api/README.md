@@ -71,10 +71,10 @@ available as compatibility and comparison machinery inside this replacement
 candidate.
 
 The service-stack example now constructs reusable policy values before attaching fresh runtime state. Stateful policy values are already reusable independently of the ordinary-Proxy blocker:
-`CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`, and
-`MemoPolicy.attach` and `ContractPolicy.attach` create fresh runtime state. Configuration factories keep
+`CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`,
+`MemoPolicy.attach`, `QuotaPolicy.attach`, and `ContractPolicy.attach` create fresh runtime state. Configuration factories keep
 intent visible: `CircuitPolicy.whole` / `perSelector`,
-`RetryPolicy.attempts(..., matching:)`, and `MemoPolicy.matching`. Internally these policies share `CallSelection` for the same all-vs-pattern scope semantics. Memo policies copy and
+`RetryPolicy.attempts(..., matching:)`, `MemoPolicy.matching`, and `QuotaPolicy.calls`. Internally these policies share `CallSelection` for the same all-vs-pattern scope semantics. Memo policies copy and
 validate their rule configuration before attachment.
 Time-based policy `attach` getters use `SystemClock.instance`; deterministic code can call `attach(clock:)`. The zero-argument retry
 attachment uses `SystemSleeper`; tests can inject `RecordingSleeper` or

@@ -37,7 +37,7 @@ from .intercept import Tracer, Tracing
 from .intercept import MemoRule, MemoStats, MemoPolicy, Memoize
 from .intercept import RetryPolicy, Retry
 from .intercept import BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
-from .intercept import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
+from .intercept import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
 from .intercept import Phase, Clause, ContractPolicy, Contracts
 from .intercept import Rewrite, Substitute
 from .intercept import Attempted, Measured, Deferred, Maybe
@@ -64,7 +64,7 @@ export Tracer, Tracing
 export MemoRule, MemoStats, MemoPolicy, Memoize
 export RetryPolicy, Retry
 export BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
-export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
+export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
 export Phase, Clause, ContractPolicy, Contracts
 export Rewrite, Substitute
 export Attempted, Measured, Deferred, Maybe
