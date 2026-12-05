@@ -147,3 +147,7 @@ Aggregate counter mode should not itself dominate the microbenchmarks it is inte
 ## Closure
 
 Every P0/P1 SCO ticket has a direct structural counter/proxy, no duplicate SBUD telemetry exists, instrumentation tests prove counter semantics, and observability overhead is measured/bounded.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-001](../../semantic-compilation-next-wave/tickets/SCN-001-qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

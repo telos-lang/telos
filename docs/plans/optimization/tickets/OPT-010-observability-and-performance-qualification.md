@@ -84,3 +84,7 @@ See `../audits/2026-12-03-architecture-verification/performance-attribution.md`.
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-001](../../semantic-compilation-next-wave/tickets/SCN-001-qualification-baseline.md), [SCN-023](../../semantic-compilation-next-wave/tickets/SCN-023-final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Follow-up implementation detail (2026-12-05)
+
+Green verdict vs actual provider-free settlement vs value service must be separate; no-op stats cannot be default unmeasured. See [SCN-001](../../semantic-compilation-next-wave/tickets/SCN-001-qualification-baseline.md), [SCN-023](../../semantic-compilation-next-wave/tickets/SCN-023-final-qualification.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

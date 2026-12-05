@@ -112,3 +112,7 @@ After migration:
 ## Closure
 
 The final goal is **zero actual whole-workspace map materializations** on no-op/comment/private-body ordinary updates, not merely setting a counter to zero.
+
+## Follow-up implementation detail (2026-12-05)
+
+Existing persistent roots remain accepted; census residual container entry copies and scans, not root handle copies. See [SCN-024](../../semantic-compilation-next-wave/tickets/SCN-024-retained-session-delta-floor.md), [SCN-025](../../semantic-compilation-next-wave/tickets/SCN-025-live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

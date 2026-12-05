@@ -1,8 +1,8 @@
 # SCN-013 — Remove transactional whole QueryScheduler snapshots
 
-Priority: **P1 retained session**  
+Priority: **P1 retained session, conditional on production activation**  
 State: **PLANNED / not implemented by this program**  
-Dependencies: 001  
+Dependencies: 001A; production caller census  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
@@ -31,3 +31,9 @@ Move transactional membership bookkeeping into scheduler or expose journal-aware
 Random operation sequence vs snapshot oracle, enqueue/pop/clear rollback/commit, failpoint after revision begin, queue ordering parity. Large queue + one mutation yields O(1) journal entries and zero full snapshot entries; measure actual queue size and time.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Activation gate and concrete journal model
+
+The lazy clone is at [SemanticDb::scheduler_mut](../../../../telos-semantic/src/db/mod.rs); [QueryScheduler](../../../../telos-semantic/src/db/scheduler.rs) is only a BTreeSet wrapper. In the audited session.rs there are no scheduler_mut calls, and db/mod.rs uses it in transaction tests. Do a repository-wide caller census before prioritizing this as a hot retained-edit defect. If no production transactional caller exists, prefer a small encapsulation fix or explicitly defer the optimization; do not claim current runtime savings. The main retained-session cost may be SCN-024 instead.
+
+Use an ordered inverse log or first-touch prior membership, not both. For first-touch: capture whether key existed at transaction start before its first mutation; restore that membership on rollback. Enqueue existing key is no-op; pop records original membership; clear records each removed key only if not already touched. Reinsert/pop sequences restore the original state even if intermediate keys are reused. Avoid unbounded journal growth from repeated same-key mutations. Ensure rollback bypasses journaling, commit drops undo, and no mutable scheduler accessor bypasses the transaction. Add failpoint tests for partial clear/pop and empty queue. A clear of N members inherently touches N; assert delta complexity for a single mutation only. Compare actual cloned entry counts and allocations, not just structural operation count.

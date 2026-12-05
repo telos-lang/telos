@@ -37,3 +37,7 @@ These are source-confirmed local copies. The broader claim that parsing/re-deriv
 Implement the native no-result cursor advance separately from any token representation redesign. Instrument guest lookahead before memoizing it; grammar-sensitive angle/shift recognition must not be replaced with naive delimiter pairing.
 
 See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-020](../../semantic-compilation-next-wave/tickets/SCN-020-parser-consumption.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

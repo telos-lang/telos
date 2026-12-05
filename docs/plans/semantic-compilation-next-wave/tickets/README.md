@@ -25,3 +25,7 @@ Read [program register](../README.md) for priorities and dependencies; each Mark
 - [SCN-021 — Index active lexical locals and upvalue descriptors](SCN-021-lexical-symbol-index.md)
 - [SCN-022 — Profile remaining solver, static evaluation, query graph and lowering hotspots](SCN-022-remaining-hotspots-and-deferrals.md)
 - [SCN-023 — Qualify integrated speed, correctness and resource scaling](SCN-023-final-qualification.md)
+
+- [SCN-024 — Audit and eliminate retained-session global copy/scan floors](SCN-024-retained-session-delta-floor.md)
+- [SCN-025 — Implement revisioned live Universe source authority (ARTF003 S10)](SCN-025-live-universe-revisions.md)
+- [SCN-026 — Qualify incremental lowering and reconsider executable persistence (ARTF003 S13)](SCN-026-executable-cache-decision.md)

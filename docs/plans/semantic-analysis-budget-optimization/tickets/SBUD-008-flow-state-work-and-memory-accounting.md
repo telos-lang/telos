@@ -125,3 +125,7 @@ Collect both semantic charged work and flow structural work.
 - Parent cancellation reaches join/widen relation work.
 - Structural flow cost is observable and bounded by an explicit policy.
 - SBUD-004 reduces unnecessary join/widen/key work in counters.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-008](../../semantic-compilation-next-wave/tickets/SCN-008-cfg-dirty-worklist.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

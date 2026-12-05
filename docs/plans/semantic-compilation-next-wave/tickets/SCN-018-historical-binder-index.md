@@ -30,3 +30,9 @@ Index by owner/index plus exact semantic key or hash bucket with equality verifi
 Large history unrelated owner lookup scans only bucket, collision and edit/revert choose original ID, imported frozen prefix + overlay, variance/source update parity, rollback. Measure index bytes vs avoided scans.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Preserve canonical history behavior
+
+In [store.rs](../../../../telos-semantic/src/types/store.rs), current owner/index lookup can miss or mismatch; historical fallback searches all parameter IDs using same_parameter_semantics. Build a derived index keyed by owner/index and semantic discriminator only if exact equality verified. Start with owner/index → ordered historical IDs (already bounds unrelated history), then optionally fingerprint within bucket when same-owner histories dominate. Preserve first matching historical ID and equality behavior; no canonical allocation reorder. Source span/variance handling must follow existing same_parameter_semantics rather than guessed exclusion.
+
+Initialize frozen prefix index once, share immutable prefix across overlays, track new entries in overlay and transaction lifecycle. Import/admission and fork/resume must reconstruct valid index; don't serialize hash implementation details. Index can be dropped/rebuilt without changing IDs. Differential test against old linear oracle across randomized owner changes, reversion, collisions, repeated same-owner revisions, frozen/overlay forks and rollback. Measure cold new-parameter cost, edit history cost and retained index bytes. Existing historical reuse regression remains mandatory.

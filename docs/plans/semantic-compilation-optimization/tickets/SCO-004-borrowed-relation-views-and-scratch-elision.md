@@ -95,3 +95,7 @@ Any unavoidable visited/temporary structures should live in `RelationContext` an
 - no full obligation vector for ordered-product relation;
 - shape semantics and deterministic reducer behavior unchanged;
 - allocation/copy counters materially reduced.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-009](../../semantic-compilation-next-wave/tickets/SCN-009-definitive-relation-scope.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

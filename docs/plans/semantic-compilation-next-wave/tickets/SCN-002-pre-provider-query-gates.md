@@ -2,7 +2,7 @@
 
 Priority: **P0 incremental**  
 State: **PLANNED / not implemented by this program**  
-Dependencies: 001 (instrumentation)  
+Dependencies: 001A; 002A precedes 003, 002B consumes 003  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
@@ -31,3 +31,13 @@ Inventory every provider/producer (including pre-query session work), fingerprin
 Body-only edit: unrelated shell/signature/field/definition providers zero; changed signature/import must invalidate exactly affected producers; cold/warm diagnostics and canonical bytes equal. An unchanged recomputed fingerprint cuts off downstream work. S6/003 may co-develop; no circular dependency.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Integration against actual S6 state
+
+The [canonical S6 notes](../../../implementation/ARTF003-incremental-compilation/STATUS.md) name `signature_direct_input_fingerprint`, `hierarchy_edge_direct_input_fingerprint`, and `declaration_surface_root_input_fingerprint`. Retain these gates. DeclarationShell and CallableDefinition do not currently contain their own providers: `session.rs` constructs DeclarationTypeInfo/effective definitions in structural passes first. Moving a validation call just before inserting the completed product does not avoid that work.
+
+**Delivery sequence:** (a) characterize current pre-provider gates with existing `s6_body_only_edit_runs_no_hierarchy_or_signature_providers`; (b) move the structural decision to the declaration worklist boundary in session.rs, consuming SCN-003 summaries; (c) attach actual dependency recorder and retire removed keys; (d) ensure a changed direct input with equal product cuts off consumers; (e) compare allocation and provider counters including structural work outside DB. SCN-002A establishes the shared gate interface before SCN-003; SCN-002B completes shell/definition gating after 003. This is a staged dependency, not circular whole-ticket completion.
+
+Do not skip effective definitions when superclass/member changes alter the inherited surface. Module-level prepass still needs correct addition/removal and name-resolution input; use per-declaration dirty keys with conservative fallback when unknown. If a valid green value is absent, request it and record a provider execution even if evidence remains green. No arbitrary provider execution through an oracle that cannot access current inputs safely.
+
+Test changed declaration signature with unchanged body, superclass edit, constructor field lifecycle, imported alias rebinding, module deletion, and cold-equivalent diagnostics with stale prior source ranges. Inspect both direct query metrics and enclosing structural-pass metrics.

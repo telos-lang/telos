@@ -2,21 +2,23 @@
 
 **Branch:** feat/const-data. **Audit baseline:** ac98856b7b1c165fda97ef09ab5ff5b4956957be, 2026-12-05. Previous detailed source audit bdbd41e6971d69eb4d376b308484d59d9e8b10cf; one intervening commit had no relevant changes. Planning only; no compiler tests or benchmarks run here.
 
+**Revalidation:** `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; intervening changes from initial plan are runtime interception/proxy files only, not the audited optimization paths. The follow-up expands all original tasks, adds SCN-024–026 and corrects scope/activation rules. [Review record](verification/plan-review-2026-12-05.md).
+
 ## Mission and ownership
 
 Remove remaining project-scale fixed costs and repeated semantic work after bc7b29da26's major structural landing. Target cold build throughput, one-body edits in retained and new processes, unchanged CLI invocations and dependency DAG scaling separately. This is an execution decomposition referencing [OPT](../optimization/README.md), [SCO](../semantic-compilation-optimization/README.md), [SBUD](../semantic-analysis-budget-optimization/README.md) and [ARTF003](../../implementation/ARTF003-incremental-compilation/PROGRAM.md). The latter remains canonical implementation lifecycle; docs/spec remains normative. Do not implement a second query engine, CFG, artifact trust model, or scheduler. Existing implementation work is reused and verified, not redone. Runtime-only optimization is out of scope.
 
 ## Delivery order
 
-Start SCN-001 immediately, then three independent tracks with coordinated owners: incremental S6/S7 (002/003 co-developed), S8 (004), S9A (005), S9B/value reuse (006); flow 007 → 008, with 009 → 010 integrated and 011/012 resource gates; fixed overhead 013 and 014 → 015, 016 → 017. Then profile-gated 018–022. SCN-023 closes last. Do not wait for the entire baseline campaign before safe structural fixes, but capture per-ticket baseline before each change. Evidence-only green is not body provider avoidance if the value is unavailable. Durable admission reuse requires trusted provenance, not merely a digest.
+Start SCN-001 immediately, then three independent tracks with coordinated owners: incremental S6/S7 (002/003 co-developed), S8 (004), S9A (005), S9B/value reuse (006); flow 007 → 008, with 009 → 010 integrated and 011/012 resource gates; fixed overhead 013 and 014 → 015, 016 → 017. Profile-gated 018–022 and 024 follow the relevant baseline; 025 owns S10 and 026 owns S13. SCN-023 closes last, after applicable tasks or explicit evidence-based deferral. Do not wait for the entire baseline campaign before safe structural fixes, but capture per-ticket baseline before each change. Evidence-only green is not body provider avoidance if the value is unavailable. Durable admission reuse requires trusted provenance, not merely a digest.
 
 ## Ticket register
 
 | Task | Scope | Priority | Dependencies |
 |---|---|---|---|
 | [SCN-001](tickets/SCN-001-qualification-baseline.md) | Establish post-landing release baseline and attribution | P0 foundation | — |
-| [SCN-002](tickets/SCN-002-pre-provider-query-gates.md) | Finish ARTF003 S6 pre-provider reuse gates | P0 incremental | 001 (instrumentation) |
-| [SCN-003](tickets/SCN-003-source-syntax-summaries.md) | Introduce portable declaration/source summaries (ARTF003 S7) | P0 incremental | 002 foundation; may co-develop |
+| [SCN-002](tickets/SCN-002-pre-provider-query-gates.md) | Finish ARTF003 S6 pre-provider reuse gates | P0 incremental | 001A; 002B consumes 003 |
+| [SCN-003](tickets/SCN-003-source-syntax-summaries.md) | Introduce portable declaration/source summaries (ARTF003 S7) | P0 incremental | 002A; feeds 002B |
 | [SCN-004](tickets/SCN-004-open-world-candidate-buckets.md) | Partition open-world candidate authority (ARTF003 S8) | P0 incremental correctness | 002 |
 | [SCN-005](tickets/SCN-005-callable-body-evidence.md) | Certify cross-process CallableBody dependencies (ARTF003 S9A) | P0 incremental | 002, 003, 004 |
 | [SCN-006](tickets/SCN-006-body-value-reuse.md) | Enable measured body value reuse and package resumption locality (S9B/S12) | P0 incremental; gated | 005 |
@@ -26,7 +28,7 @@ Start SCN-001 immediately, then three independent tracks with coordinated owners
 | [SCN-010](tickets/SCN-010-probe-local-exact-reuse.md) | Reintroduce sound probe-local semantic helper reuse | P0/P1 flow | 007, 009; 008 for transfer integration |
 | [SCN-011](tickets/SCN-011-remaining-budget-coverage.md) | Qualify resource ownership, coverage and GADT/row search | P0 correctness / P1 scaling | 001; coordinate 008–010 |
 | [SCN-012](tickets/SCN-012-finite-grant-certification.md) | Finish finite iteration grant and static budget boundary | P0 correctness | 001, 011; coordinate 008 |
-| [SCN-013](tickets/SCN-013-scheduler-delta-journal.md) | Remove transactional whole QueryScheduler snapshots | P1 retained session | 001 |
+| [SCN-013](tickets/SCN-013-scheduler-delta-journal.md) | Remove transactional whole QueryScheduler snapshots | P1 retained session, conditional | 001A + production caller census |
 | [SCN-014](tickets/SCN-014-freshness-order-and-projection.md) | Reorder cheap freshness and remove duplicate object reads | P0 no-op / low risk | 001 |
 | [SCN-015](tickets/SCN-015-authenticated-admission-reuse.md) | Reuse admission across exact trust boundaries | P0 no-op; authority gated | 014 |
 | [SCN-016](tickets/SCN-016-shared-dependency-artifact-bytes.md) | Share immutable dependency artifact backing | P1 package / low risk | 001; coordinate 014/015 |
@@ -36,7 +38,10 @@ Start SCN-001 immediately, then three independent tracks with coordinated owners
 | [SCN-020](tickets/SCN-020-parser-consumption.md) | Eliminate discarded native parser token clones | P2 measure first | 001 |
 | [SCN-021](tickets/SCN-021-lexical-symbol-index.md) | Index active lexical locals and upvalue descriptors | P2 measure first | 001 |
 | [SCN-022](tickets/SCN-022-remaining-hotspots-and-deferrals.md) | Profile remaining solver, static evaluation, query graph and lowering hotspots | P2 conditional | 001; after 006/008/015 |
-| [SCN-023](tickets/SCN-023-final-qualification.md) | Qualify integrated speed, correctness and resource scaling | P0 release gate | 001–021 applicable; 022 only promoted work |
+| [SCN-023](tickets/SCN-023-final-qualification.md) | Qualify integrated speed, correctness and resource scaling | P0 release gate | applicable 001–022, 024–026; explicit deferrals |
+| [SCN-024](tickets/SCN-024-retained-session-delta-floor.md) | Audit and eliminate retained-session global copy/scan floors | P1 measured retained-session | 001; coordinate 002/003 and 013 |
+| [SCN-025](tickets/SCN-025-live-universe-revisions.md) | Implement revisioned live Universe source authority (ARTF003 S10) | P0 correctness / P1 retained Universe | 001; 003 summary contract; coordinate 005/006 |
+| [SCN-026](tickets/SCN-026-executable-cache-decision.md) | Qualify incremental lowering and reconsider executable persistence (ARTF003 S13) | P2 decision gate; P0 parity | 006; 001; coordinate 015/016 |
 
 See [ticket index](tickets/README.md), [status](STATUS.md), [decisions](DECISIONS.md), [verification matrix](verification/README.md). All tickets open as execution work; prior completed portions remain completed. Ranks are hypotheses about structural leverage, not measured speedups.
 
@@ -46,11 +51,17 @@ See [ticket index](tickets/README.md), [status](STATUS.md), [decisions](DECISION
 |---|---|---|
 | New-process body edit | 002–006 | pre-provider green with available values; dependency closure |
 | Cold/edited large function | 007–012 | node-local flow convergence, exact helper reuse |
-| Retained-session edit | 013, 007–010, 018 | delta-sized transaction and transfer work |
+| Retained-session edit | 024, 013 (if active), 007–010, 018 | delta-sized transaction and transfer work |
 | No-op CLI | 014–015 | no wasted incompatible admission; reuse only authorized receipts |
 | Multi-package | 016–017 | zero duplicate dependency byte copies; exact closure workers |
 | Generic/record/frontend | 018–022 | measured hotspots only |
+| Retained live Universe | 025 | isolated immutable source revisions |
+| Executable reuse | 026 | measured S13 decision after semantic locality |
 
 ## Implementation discipline
 
 Use isolated toolchain/Universe artifacts and build targets. Preserve concurrent changes; never force-push or reset shared state. Record source/producer fingerprints, changes and negative results. Update original ticket status with exact partial/structural/measured distinction; use links rather than duplicate work. Tests must establish history independence and clean/incremental artifact byte parity (or document separately approved nondeterminism), no stale evidence, and exact resource terminals. No budget increases to mask replay. No source edits authorized by creation of this plan.
+
+## Delivery and activation clarification
+
+See [dependency and patch order](architecture/delivery-order.md) for explicit hard prerequisites, co-development seams and conditional decision gates. SCN-013 is activation-gated by a caller census; no production scheduler_mut call was found in inspected session.rs, so it is not presumed a dominant hot path. SCN-024 investigates real retained-session floors. SCN-014 forced cold already skips prior byte loading, but currently still loads graph; preserve lowering/container reuse. SCN-015 durable receipt is optional research, never a required unsafe fast path. SCN-023 is a terminal qualification task; numerical IDs need not reflect execution order.

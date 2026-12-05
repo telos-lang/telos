@@ -41,3 +41,7 @@ See `../audits/2026-12-03-architecture-verification/build-and-artifact-pipeline.
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-006](../../semantic-compilation-next-wave/tickets/SCN-006-body-value-reuse.md), [SCN-014](../../semantic-compilation-next-wave/tickets/SCN-014-freshness-order-and-projection.md), [SCN-017](../../semantic-compilation-next-wave/tickets/SCN-017-package-dag-locality.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Follow-up implementation detail (2026-12-05)
+
+S13 decision follows semantic locality; exact lowering counts, not loaded module count. See [SCN-026](../../semantic-compilation-next-wave/tickets/SCN-026-executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

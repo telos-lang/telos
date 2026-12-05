@@ -32,3 +32,18 @@ Collect attributed data. If dominant, split follow-ups for incident subtype-edge
 Each promoted optimization requires source-confirmed defect, matched baseline, bounded correctness and locality test; defer otherwise. Record rejected experiments and reasons.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Promotion rules and candidate backlog
+
+This is a profiling/decision ticket, not permission to bundle unrelated rewrites. Promote one separately scoped child ticket only after actual attributed cost, reproducible fixture and correctness contract. Candidate anchors:
+
+| Candidate | Concrete inspection | Promotion evidence |
+|---|---|---|
+| Inference bounds/edges | [inference.rs](../../../../telos-semantic/src/checker/inference.rs) dirty subtype edges, bound-vector clones, watcher merge | repeated work per dirty variable, cloned bytes; preserve provenance and SCC termination |
+| Substitution | [substitution.rs](../../../../telos-semantic/src/types/substitution.rs) per-invocation memo | repeated same substitution across roots, exact authority/dependency replay; coordinate 010 |
+| Static evaluator | [machine.rs](../../../../telos-semantic/src/static_eval/machine.rs) application/call memo and logical fuel | repeated pure application work; preserve effects, authority and logical fuel |
+| Attribute forwarding | [compile.rs](../../../../telos-core/src/modules/compile.rs) attribute_forward_proofs/prove_receiver_attribute_forwards | signature/declaration scans and fresh control census; selector/side/rest-base and receiver descendant index only if complete |
+| Compact QueryId | db/key.rs, dependency.rs, scheduler.rs | rich-key allocation/comparison profile; deterministic stable keys remain external |
+| Semantic parallelism | session/provider graph | actual independent CPU work after locality; worker-local state, deterministic merge, shared worker/memory permits |
+
+For attribute forwarding, audit exact selector matching including rest signatures, receiver hierarchy, generic specialization/authority and negative candidates. Index candidate discovery, not selection semantics. Any default CheckerControl in authoritative proof path is a SCN-011 correctness audit, independent of profiling. For compact graph distinguish local integer IDs from stable portable identity; no serialization of process-local IDs. Parallelism cannot use shared Rc<RefCell<CheckerControl>> across workers; define explicit parent cancellation/resource allocation and deterministic failure semantics before changing concurrency. Defer speculative JIT/runtime-only changes. SCN-024 covers retained-session root copy floor and SCN-026 covers executable caching decision separately.

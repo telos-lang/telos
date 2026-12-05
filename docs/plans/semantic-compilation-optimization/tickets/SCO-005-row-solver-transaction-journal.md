@@ -45,3 +45,7 @@ Add explicit assertions from SBUD-001 that resource terminals never become seman
 ## Closure
 
 No whole solver clone in ordinary speculative solving; exact state rollback and exact operational/semantic outcome distinction.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-019](../../semantic-compilation-next-wave/tickets/SCN-019-row-streaming-diff.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

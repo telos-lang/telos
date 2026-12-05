@@ -2,7 +2,7 @@
 
 Priority: **P0 incremental**  
 State: **PLANNED / not implemented by this program**  
-Dependencies: 002 foundation; may co-develop  
+Dependencies: 002A shared gate interface; feeds 002B  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
@@ -17,7 +17,7 @@ Repeated structural walks and module-granular invalidation impose work even on b
 
 ## Source anchors
 
-`telos-ast structural hashing`; `telos-modules source products`; `telos-semantic/src/session.rs`; `db/key.rs`; `db/fingerprint.rs`; `ARTF003 S7`
+`telos-ast/src/structural_hash.rs`; `telos-modules/src/query.rs`; `telos-modules/src/source.rs`; `telos-semantic/src/session.rs`; `db/key.rs`; `db/fingerprint.rs`; `ARTF003 S7`
 
 Revalidate named symbols at implementation HEAD. Source-confirmed complexity is not a measured package-level speedup.
 
@@ -30,3 +30,19 @@ Define module, declaration, callable-signature, field and import syntax summarie
 Body edit, whitespace/range movement, add/delete, overload reorder, import alias and edit/revert fixtures; unaffected summary fingerprints remain equal; affected providers see changed direct inputs; deterministic encoding and cold parity.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Product layout and change classification
+
+Use [structural_hash.rs](../../../../telos-ast/src/structural_hash.rs), [module query products](../../../../telos-modules/src/query.rs), [source](../../../../telos-modules/src/source.rs) and [semantic session](../../../../telos-semantic/src/session.rs). Extend current portable fingerprint formulas; do not introduce a parallel syntax identity registry.
+
+| Summary (proposed name) | Inputs | Excluded from semantic fingerprint |
+|---|---|---|
+| ModuleSourceSummary | identity, declaration membership, import topology, module-level syntax roles | individual callable body payload |
+| DeclarationSyntaxSummary | owner key, kind, generic parameters, superclass/conformance/header, ordered members as semantically relevant | method bodies |
+| CallableSyntaxSummary | stable owner + callable discriminator, signature/effective-definition inputs, attributes affecting semantics | body except inferred signature dependency via checked product |
+| FieldSyntaxSummary | owner, name, modifiers, type annotation, lifecycle/initializer classification | unrelated member bodies |
+| ImportSyntaxSummary | import path/alias/filter, visibility/ordering if semantically relevant | comments |
+
+Keep body digest and attachment/range digest separately. A body edit can affect inferred return products despite unchanged signature syntax. Whitespace edits may shift every range: don't serve old diagnostic spans unless remapped or rebuilt. Include schema/producer version in durable encoding and distinguish absent optional value from empty. Use canonical stable identity even when overload insertion moves ordinal positions; if existing owner discriminator cannot disambiguate overloads safely, invalidate the affected owner bucket rather than guessing.
+
+Build summaries in changed parse/link modules, compare previous by stable key, emit added/changed/retired sets. Wire to SCN-002B. Demonstrate declaration-local work on a wide module, not only modules without structural changes. Avoid persisting duplicate entire ASTs.

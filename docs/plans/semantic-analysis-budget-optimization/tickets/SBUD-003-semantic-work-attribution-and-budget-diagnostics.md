@@ -162,3 +162,7 @@ Until this evidence exists, do not claim one subalgorithm is the dominant cost.
 - Trace data is bounded/opt-in.
 - Instrumentation reuses existing observability plumbing.
 - Scanner root cause can be ranked quantitatively.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-001](../../semantic-compilation-next-wave/tickets/SCN-001-qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

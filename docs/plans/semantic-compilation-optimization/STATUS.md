@@ -65,3 +65,7 @@ Every implementation records exact source identity, tests, structural counters, 
 ## 2026-12-05 — next-wave reconciliation (supersedes historical planning-state descriptions)
 
 The [semantic compilation next-wave program](../semantic-compilation-next-wave/README.md) records the residual tasks at audit baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. SCO-017 provenance-local merge is present in VarSlot; SCO-016 is partial (scheduler clone remains); SCO-012 requires candidate authority and checked-value availability. Remaining relation scope, binder history, row allocation and deferred tasks map to SCN. Historical findings and evidence below/above retain their original date and scope; neither historical OPEN nor CLOSED labels alone establish current acceptance. See the next-wave status and verification matrix for exact ownership and gates. No fresh release benchmark or production implementation is claimed by this documentation update.
+
+### Next-wave follow-up review
+
+SCN-024 covers residual persistent-root/entry copy costs, SCN-013 activated only after production caller census; SCN-026 qualifies existing lowering cache. See [26-task register](../semantic-compilation-next-wave/README.md) and [review record](../semantic-compilation-next-wave/verification/plan-review-2026-12-05.md). No compiler tests or measurements performed by this planning batch.

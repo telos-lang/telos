@@ -31,3 +31,16 @@ Start with exact relation results from 009 and substitution/rewrite results scop
 Same inputs hit; equal counts with different generic evidence, receiver, scope, expected type, mutable binding versions or candidates miss. Source/diagnostic publication exactly once; failure/blocked/cancelled not cached as proofs. Demonstrate saved work independently of 008.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Reuse boundaries and dependency replay
+
+The disabled whole-block cache in [control.rs](../../../../telos-semantic/src/checker/control.rs) is a regression test, not a template. A source operation can run under same local count but different binding types, expected type, trait constraints, receiver authority or static phase. Use exact immutable environment handle (with equality/identity proof) plus operation kind/inputs. For substitution, scope by canonical substitution map identity, store and projection assumptions; store only outputs that remain valid for the arena lifetime. For candidate lookup, require SCN-004-style complete read authority if reuse crosses dependency recorder.
+
+| Reusable candidate | Not reusable as-is |
+|---|---|
+| Definitive relation result under SCN-009 contract | InProgress/blocked/resource-terminal result |
+| Pure type substitution in same immutable authority | Allocated expression IDs and local binding IDs |
+| Candidate recipe with exact inputs/dependencies | Speculative diagnostics and witness publication |
+| Normalized immutable type/row product | Entire region output keyed by environment counts |
+
+Every cache hit must reproduce semantic dependency recording and budget/cancellation checks where appropriate. Separate immutable recipe from side effects; final authoritative pass replays effects only through standard checker publication. Add a collision/equal-count regression, stale branch-local proof, different receiver/projection mode and scope-exit test. Implement one helper at a time; if transfer-level cache yields no net win, retain only proven pure helper caches. Coordinate SCN-008 final-pass counters to avoid double-counting savings.

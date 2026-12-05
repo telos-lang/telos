@@ -136,3 +136,7 @@ This integrates with OPT-024 package-owned semantic reconstruction.
 ## Closure
 
 A body-local change must not invoke module lowering for unrelated runtime modules, and BuildStats must reflect actual reused executable modules rather than counting the entire program rebuilt.
+
+## Follow-up implementation detail (2026-12-05)
+
+Preserve existing ModuleLoweringCache; S13 decision requires actual lowering counters and parity, not a second cache. See [SCN-026](../../semantic-compilation-next-wave/tickets/SCN-026-executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

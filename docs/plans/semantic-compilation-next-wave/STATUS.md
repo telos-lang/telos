@@ -14,7 +14,7 @@
 | OPT-023 | Functional DAG scheduler; dependency closure and memory cap residual | SCN-017 |
 | OPT-024 | Package-owned resumption implemented structurally; body portability separate | SCN-005/006 |
 | OPT-031 | Borrowed loader and target info implemented; higher ownership seam copies | SCN-015/016 |
-| ARTF003 | S6 partly implemented, S7–S9 incomplete; S11 package resumption partly realized | SCN-002–006 |
+| ARTF003 | S6 partly implemented, S7–S9 incomplete; S10 live revision pending; S11 package resumption structurally present, qualification pending; S12 measured values and S13 decision pending | SCN-002–006, 025/026 |
 | OPT-010/SBUD-010 | Matched release qualification outstanding | SCN-001/023 |
 
 Prior structural closures are not timing claims. Revalidate symbols and status at implementation HEAD.
@@ -46,3 +46,13 @@ Prior structural closures are not timing claims. Revalidate symbols and status a
 - [ ] SCN-023 — Qualify integrated speed, correctness and resource scaling
 
 Each completion adds commit, tests and measured/structural evidence links here and in its parent ticket. Record blocked runs and reasons. Do not mark completed merely because scaffolding exists.
+
+## Follow-up review (2026-12-05)
+
+Review source revision: `2c6cce5e0994daae51f56980eff5a280ebaa32bf`. See [review findings](verification/plan-review-2026-12-05.md). No production source changes or measured qualification. SCN-013 activation requires real production caller census. SCN-012 now documents confirmed insertion-before-failure ordering. New tasks:
+
+- [ ] SCN-024 — Audit and eliminate retained-session global copy/scan floors
+- [ ] SCN-025 — Implement revisioned live Universe source authority (ARTF003 S10)
+- [ ] SCN-026 — Qualify incremental lowering and reconsider executable persistence (ARTF003 S13)
+
+Use PLANNED, IN_PROGRESS, BLOCKED, STRUCTURAL_VERIFIED, MEASURED_VERIFIED, CLOSED or DEFERRED_WITH_EVIDENCE with explicit evidence and unmet gates. Reconcile canonical ARTF003 status at authorized implementation checkpoints; do not relabel historic logs as new evidence.

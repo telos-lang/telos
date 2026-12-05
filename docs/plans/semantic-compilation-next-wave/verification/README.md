@@ -23,3 +23,18 @@ Existing ARTF003 provisional targets after certified value reuse: >=90% represen
 ## Evidence layout
 
 For each SCN task store raw stdout/stderr, commands, exit status, environment fingerprint, metrics and comparison summary in a task-specific evidence directory when executed. Link original OPT/SCO/SBUD and canonical implementation checkpoints. Separate STRUCTURAL_VERIFIED from MEASURED_VERIFIED. This file specifies future gates; it contains no new executable evidence.
+
+## Expanded matrix and operational protocol
+
+See [benchmark protocol](benchmark-protocol.md), [delivery order](../architecture/delivery-order.md) and [review record](plan-review-2026-12-05.md).
+
+| Case | Tickets | Gate |
+|---|---|---|
+| Recomputed-equal then green again; evidence-only missing value | 001–006 | distinct settlement/actual provider/value counters |
+| Corrupt/forged incomplete graph and stale proof | 004–006 | conservative recompute under defined trust model |
+| Grant cumulative overflow and retry; same key differing extent | 012 | no ledger or quota partial commit |
+| Retained one edit at varying total module count and held prior snapshot | 024 | copied entries/time and rollback parity |
+| Two live roots; edit/revert and concurrent edit | 025 | exact source isolation and coherent snapshot |
+| Lowering-only/container-only producer, exact module reuse | 014,026 | actual lowering counts, parity; S13 decision justified |
+
+Canonical S6 structural gate covers signature/shell work once available; full body-provider gate after S9 dependency certification and usable values. Record canonical >=90% denominator as all prior nodes plus eligible subset (separately); do not silently redefine target. Any no-go on value reuse leaves S9 performance gate blocked or explicitly ratified change. Conditional task deferral needs evidence, not synthetic success.

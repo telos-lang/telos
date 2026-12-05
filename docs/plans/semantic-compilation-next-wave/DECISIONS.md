@@ -15,3 +15,11 @@
 - Granularity of flow transfer read-set projection and relation/rewrite authority keys (007–010); start conservatively exact.
 - Memory permit policy and coordination across package/compiler workers (017/022).
 - Actual impact of row/parameter/parser/lexical/QueryId/attribute-proof optimizations; promote only after evidence.
+
+## Follow-up clarifications
+
+- A persisted evidence graph itself can be stale or forged; graph shape validation and digest do not prove dependency completeness. Establish cache trust or recompute; replay dependency reads on exact semantic memo hits.
+- Distinguish a green verdict from first provider-free settlement and actual value service. Early cutoff after execution is not avoided provider work.
+- SCN-013 is conditional on real use; a test-only scheduler path is not a measured retained-edit bottleneck. SCN-024 measures actual copied maps and scans, not root handle clones.
+- S10 live source revisions and S13 executable-cache decision are explicit tasks, not assumed completed by package resumption. Do not replace immutable embedded/artifact source with live state.
+- Grant ledger and quota mutation must commit atomically; distinguish per-instance allowance from root policy. No default budget increase.

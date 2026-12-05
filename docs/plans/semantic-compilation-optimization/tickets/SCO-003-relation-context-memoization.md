@@ -69,3 +69,7 @@ Counters: requests, hit/miss/in-progress, definitive inserts, uncached terminal 
 ## Closure
 
 Cost scales with unique definitive canonical pair/mode computations within the context, with exact resource/terminal semantics preserved.
+
+## Follow-up implementation detail (2026-12-05)
+
+Scope completed relation cache under exact dependency recorder or replay tracked reads; equal operands alone insufficient. See [SCN-009](../../semantic-compilation-next-wave/tickets/SCN-009-definitive-relation-scope.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

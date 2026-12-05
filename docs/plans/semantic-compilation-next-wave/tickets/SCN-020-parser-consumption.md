@@ -31,3 +31,9 @@ Introduce bump/consume_without_value maintaining prev_end and EOF sentinel, use 
 Parser AST/spans/errors and checkpoint restore parity including EOF, nested generic speculation and recovery; count clone payload bytes and release parser time before/after.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Native cursor migration
+
+Inspect [parser.rs](../../../../telos-ast/src/parser.rs) and actual token payload ownership. Add a private cursor bump that updates prev_end and cursor exactly as advance, including EOF sentinel, without cloning token. Keep owned advance for callers that use token; change eat/expect and discard-only paths individually. When a caller clones peek to extract payload, use bump after extraction rather than another full clone. Do not move tokens out of rewindable storage. Review checkpoints restore both cursor and previous-end, error recovery and trivia handling; separate lexer last-significant-token change into a measured follow-up. Guest Telos parser package is not the native compiler frontend.
+
+Test token stream and AST/span equality, invalid syntax diagnostics, empty/EOF, speculative generic syntax and rollback. Use token-clone count AND heap payload bytes; punctuation clone can be trivial. Measure native parser stage in cold/one-changed-module workloads, not whole build speed inferred from microbench. If no material improvement, keep minimal clean cursor change or defer.

@@ -31,3 +31,30 @@ Implement per-node incoming/outgoing abstract states, deterministic dirty queue 
 Legacy-vs-new differential flow facts, initialization, branch proofs, return/throw, exhaustion and unreachable behavior. Stable unrelated inner loop not reentered when effective inputs unchanged; localized node change avoids unrelated transfer; unsplit scanner under normal policy; no extra quota grants. Record transfer executions and replay avoided.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Operational solver design
+
+The current [loop solver](../../../../telos-semantic/src/checker/loop_analysis.rs) has MAX_LOOP_FIXPOINT_ITERATIONS = 8; exhaustion performs another probe and weakens unstable facts. A generic queue must preserve that semantic approximation and convergence boundary, not substitute a visit-count cap. Charge queue operations, joins, transfers and widening through existing shared control. Maintain loop-header/SCC round state separately from node execution counts; consult SBUD-012 before changing caps.
+
+Illustrative algorithm (not production API):
+
+~~~text
+seed entry state; enqueue entry
+while queue nonempty:
+    check cancellation / shared work authority
+    node = pop deterministic dirty node
+    input = join current reachable incoming edge lanes + entry seed
+    if loop header: apply existing widening policy
+    if full input and immutable transfer environment unchanged: skip
+    output = execute one transfer without publishing checked products
+    propagate terminal status (never treat failure as unreachable)
+    replace outgoing edge states, including removed/retracted lanes
+    enqueue only destinations of changed lanes
+on header exhaustion: weaken unstable facts using existing policy
+    propagate weakening to convergence within authorized policy
+run authoritative publication using stabilized inputs
+~~~
+
+Input comparison must include semantic authority and exact relevant flow state, not just current TypeId or fixpoint key unless equivalence is demonstrated. Edge state removal matters: a previously reachable break or branch can disappear. Joins must include entry and all backedges with scope filtering. Do not assume arbitrary typechecking transfers are monotone; compare outcomes against current oracle, specify conservative weakening if needed. Preserve evaluation of diagnostics for statically unreachable source according to current checker rules.
+
+Use `run_flow_probe` as existing isolation boundary initially, but measure its cloning/setup separately; calling it for every tiny node may cost more than replay. Incremental transfer execution cannot emit permanent bindings, diagnostics, witness rows or expression IDs. Stage final checked product assembly exactly once; if final pass must re-evaluate helper, account it. Implement simple while → while-let → runtime for → nested exits → static iteration with SCN-012. Explicitly count fallback use. Qualification requires unsplit scanner source fixture, changed inner-loop input negative control and a case where input unchanged but environment differs. Document node visits and charged operations at widths/depths 1, 2, 4, 8, 16.

@@ -88,3 +88,7 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [SCN-002](../../semantic-compilation-next-wave/tickets/SCN-002-pre-provider-query-gates.md), [SCN-003](../../semantic-compilation-next-wave/tickets/SCN-003-source-syntax-summaries.md), [SCN-004](../../semantic-compilation-next-wave/tickets/SCN-004-open-world-candidate-buckets.md), [SCN-005](../../semantic-compilation-next-wave/tickets/SCN-005-callable-body-evidence.md), [SCN-006](../../semantic-compilation-next-wave/tickets/SCN-006-body-value-reuse.md), [SCN-013](../../semantic-compilation-next-wave/tickets/SCN-013-scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Follow-up implementation detail (2026-12-05)
+
+Separate retained-session root costs from process-local scheduler activation. S10 root/revision isolation is explicit. See [SCN-024](../../semantic-compilation-next-wave/tickets/SCN-024-retained-session-delta-floor.md), [SCN-025](../../semantic-compilation-next-wave/tickets/SCN-025-live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

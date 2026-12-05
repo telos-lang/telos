@@ -37,3 +37,7 @@ Every `Chunk::add_instruction` still pushes one `Cell<Option<InlineCache>>` and 
 Do not replace dense cache arrays before measuring hot lookup and retained executable bytes; a compact site-index table must preserve direct cache access and instruction-index identity. Lexical scope indexing is a separate implementation slice and must preserve shadowing/capture/mutability semantics.
 
 See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-021](../../semantic-compilation-next-wave/tickets/SCN-021-lexical-symbol-index.md), [SCN-026](../../semantic-compilation-next-wave/tickets/SCN-026-executable-cache-decision.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

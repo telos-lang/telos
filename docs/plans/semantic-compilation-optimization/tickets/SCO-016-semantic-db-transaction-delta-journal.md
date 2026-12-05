@@ -130,3 +130,7 @@ Delta undo is the default recommendation because the database already uses it el
 ## Closure
 
 Normal transaction start must not clone scheduler or dirty_current. Work should scale with membership mutations made during the transaction while preserving exact rollback and deterministic scheduler behavior.
+
+## Follow-up implementation detail (2026-12-05)
+
+Scheduler clone is conditional on production use; session.rs has no scheduler_mut invocation in the inspected snapshot. Audit actual retained roots independently. See [SCN-024](../../semantic-compilation-next-wave/tickets/SCN-024-retained-session-delta-floor.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

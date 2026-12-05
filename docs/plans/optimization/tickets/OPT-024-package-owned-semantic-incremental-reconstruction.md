@@ -31,3 +31,7 @@ Compare cold and retained builds across body, signature, dependency, add/remove 
 ## Non-goals
 
 No scheduler redesign, reuse of stale IDs across stores or best-effort incremental publication.
+
+## Follow-up implementation detail (2026-12-05)
+
+Package resumption structural closure does not close S10/S12/S13. See [SCN-026](../../semantic-compilation-next-wave/tickets/SCN-026-executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.

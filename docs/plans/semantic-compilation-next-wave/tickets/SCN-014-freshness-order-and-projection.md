@@ -31,3 +31,18 @@ Under existing lock read manifest and compute source/producer/dependency build k
 Forced/producer cold no prior admission, unchanged still validates, corrupted object/projection repair, dependency change, stale manifest and failpoint recovery. Count reads/parses/admissions by disposition; no trust weakening.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Source-grounded disposition matrix
+
+[engine.rs](../../../../telos-core/src/incremental/engine.rs) currently reads/hash-validates previous bytes before scan_and_hash_sources, then computes build key, and loads prior_graph even if warm reuse is impossible. Forced cold already skips prior object reading: do not claim that as a new fix. Preserve separate producer-family reuse: frontend/semantic/shared incompatibility hard-cold; lowering-only can relower and container-only can reassemble. Never discard a valid semantic prior simply because a downstream producer changed.
+
+| Classification before prior load | Action |
+|---|---|
+| Forced/no valid manifest | No prior object or graph |
+| Frontend/semantic/shared producer mismatch | Hard cold; no prior object/graph |
+| Exact fresh inputs | Hash and admit exact prior once; repair projection from same immutable buffer |
+| Changed source, compatible prior | Validate prior, load graph only after eligibility |
+| Lowering-only/container-only change | Preserve relower/reassemble path and appropriate producer keys |
+| Dependency triple mismatch | Current package path cannot resume; reject early at package layer; SCN-006 may later certify narrower reuse |
+
+Do not reorder generic engine to hard-cold all dependency changes: other compilers may support compatible dependency reuse. Add an explicit caller policy or eligibility callback with manifest-only inspection. No-op projection check reads actual projection to verify digest; avoid second object read, not projection integrity. Preserve lock lifetime, staged generation and atomic current pointer publication. Detect source scan failures without changing previous successful output. If object is missing/corrupt, retain existing cold fallback and reason; graph missing/corrupt is advisory miss. Distinguish producer mismatch from invalid object in metrics without exposing invalid bytes. Test prior read/validate/graph-open call counts for each disposition and multiple producer differences. Source-index stat assumptions and source mutation race remain existing correctness requirements, not grounds to skip content hashing.

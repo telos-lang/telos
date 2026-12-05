@@ -150,3 +150,7 @@ Measure actual parameter fanout.
 ## Closure
 
 A large tree with a nonempty but irrelevant substitution must become approximately O(summary lookup), and one-leaf rewrites must allocate only the changed path rather than all structural child arrays.
+
+## Next-wave execution linkage (2026-12-05)
+
+Residual implementation/qualification: [SCN-010](../../semantic-compilation-next-wave/tickets/SCN-010-probe-local-exact-reuse.md), [SCN-022](../../semantic-compilation-next-wave/tickets/SCN-022-remaining-hotspots-and-deferrals.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.

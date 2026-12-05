@@ -37,3 +37,25 @@ Revalidate named symbols at implementation HEAD. Source-confirmed complexity is 
 Fixture matrix in ../verification/README.md. Verify counters against synthetic known work; observer-off/on comparison; identical semantic outputs. A no-op must not be mislabeled a provider recompute. Baseline commit and environment recorded; no estimated speedup accepted as a measured result.
 
 All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../STATUS.md). Do not mark measured closure without matched release evidence.
+
+## Patch-level instrumentation contract
+
+**Existing infrastructure:** `QueryMetrics::provider_executions`, `IncrementalRevision::providers_executed`, `BuildStats`, `PerfContext` and `PerfCounter`. The first two counters have different boundaries (DB providers vs dependency oracle execution); do not sum them unless disjointness is demonstrated. See [green.rs](../../../../telos-semantic/src/incremental/green.rs) and [execute.rs](../../../../telos-core/src/toolchain/execute.rs).
+
+| Counter | Increment at | Exclusion |
+|---|---|---|
+| provider_invocations | Actual provider entry | Reused result, mere request |
+| green_without_provider | First settlement of prior node, no provider executed for that node in revision | Recomputed equal result, repeated query requests |
+| value_served_without_provider | Successful read of a valid cached/current value before any execution | Evidence-only green, cache digest without admitted value |
+| evidence_only_green | Prior dependency fingerprint validated, value not served | Actual value hits |
+| early_cutoff | Executed provider returns unchanged product | No execution |
+| actual_lowered_modules | Entry to lowering for distinct runtime module | Loaded/admitted modules |
+| admission_count / bytes | Actual admission boundary; tag prefix/target/output | Container header-only parse |
+| state_copy_entries / bytes | Real copied container entries or backing bytes | Arc handle clone |
+
+Use revision-local settlement accounting, not a count of calls to try_mark_green. Separate exclusive phase time from nested inclusive time; sums of concurrent worker wall times are not end-to-end wall time. Add explicit counters to Unchanged reports rather than returning uninformative default stats. Test a red dependency that recomputes equal, then queries twice: one execution, one cutoff, zero provider-free settlement for that dependency. Test missing value after green. Check output serialization stability and budget/cancellation outcomes with recorder enabled and disabled.
+
+### Deliverables
+1. Counter dictionary and instrumentation PR; small exact-count fixture.
+2. Matched benchmark manifest + raw measurements using the [protocol](../verification/benchmark-protocol.md).
+3. Ranked phase attribution and per-task baseline references; do not block structurally justified fixes on all workloads finishing.

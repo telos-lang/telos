@@ -138,3 +138,7 @@ Reports must preserve distinct dimensions/authority.
 - Finite grants cannot increase hard capacity.
 - Static guest resource semantics remain unchanged from SEMA010.
 - Grant metrics appear in SBUD-003 output.
+
+## Follow-up implementation detail (2026-12-05)
+
+Confirmed grant failure ordering: finite_grants insert occurs before checked_grant_steps; failed quota update leaves entry. Require atomic quota + ledger, retry test and amount identity. See [SCN-012](../../semantic-compilation-next-wave/tickets/SCN-012-finite-grant-certification.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
