@@ -15,6 +15,7 @@ pub mod inspect;
 pub mod loader;
 pub mod membership;
 pub mod overlay;
+pub(crate) mod proxy_surface;
 pub mod registry;
 pub mod reify;
 pub(crate) mod relation;

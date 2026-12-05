@@ -454,6 +454,35 @@ impl VM {
         shape.into_boxed_slice()
     }
 
+    /// Prove required symbolic source entries and complete target coverage
+    /// under the creator's viewer. The certificate owns only source contracts;
+    /// target handles and capture layouts never become generated authority.
+    fn certify_structural_proxy_rest(
+        &mut self,
+        target: Value,
+        surface: RuntimeTypeRef,
+        origin: RuntimeAccessOrigin,
+    ) -> PhResult<Box<[crate::typing::proxy_surface::CertifiedProxyRestEntry]>> {
+        use crate::typing::membership::{ReflectedMembership, reflected_value_membership_with_viewer};
+        let Some(row) = crate::typing::environment::runtime_surface_row(
+            surface, &self.runtime_typing_context, &self.typing_registry,
+        ) else {
+            return Ok(Box::new([]));
+        };
+        let entries = crate::typing::proxy_surface::certify_proxy_rest_entries(
+            &mut self.runtime_typing_context, &self.typing_registry, &row,
+        ).map_err(|error| RuntimeError::NotAllowed(format!("structural proxy rest source is not certified: {error:?}")))?;
+        if !entries.is_empty() {
+            let viewer = self.membership_viewer_for_origin(origin)?;
+            match reflected_value_membership_with_viewer(self, target, surface, viewer.as_ref()) {
+                ReflectedMembership::Member => {}
+                ReflectedMembership::NotMember => return Err(RuntimeError::NotAllowed("target does not satisfy the required structural proxy source contract".into()).into()),
+                ReflectedMembership::Unavailable => return Err(RuntimeError::NotAllowed("target coverage for the structural proxy rest source is unavailable".into()).into()),
+            }
+        }
+        Ok(entries)
+    }
+
     /// Resolve the exact source selector scope without scanning target
     /// dictionaries. An implementation may accept a rest domain, but an
     /// exact source acquisition must still install an exact selector stub.
@@ -857,6 +886,15 @@ impl VM {
             };
             let target_class = shape_class;
             let (access_class, access_origin) = authority;
+            if mode != ProxySynthesisMode::Attenuating {
+                let rest = self.certify_structural_proxy_rest(target, surface, access_origin)?;
+                if !rest.is_empty() {
+                    // The current class rest index and invocation path still
+                    // need source-owned generated stub publication. A valid
+                    // certificate alone is not executable interception authority.
+                    return Err(RuntimeError::NotAllowed("certified structural proxy rest publication is not yet supported".into()).into());
+                }
+            }
             let shape = if mode == ProxySynthesisMode::Attenuating {
                 // Attenuation currently certifies exact selectors only. Resolve
                 // each certified selector in the same captured world and reject
@@ -1186,6 +1224,59 @@ let target = Target()
             "an external creator's proxy cannot acquire omitted module-only members through source-type identity");
         let forged = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(class, vm.heap.class(class).field_count))));
         assert!(vm.generated_proxy_source_surface(forged).is_none(), "class identity alone is not instance creation evidence");
+    }
+
+    #[test]
+    fn symbolic_proxy_certifies_complete_target_contract_not_just_base_name() {
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeSurfaceRestEntry, RuntimeSurfaceRouteArm, RuntimeSurfaceRow};
+        use telos_common::selector::{Selector, SelectorDomain, SurfaceRestDomain};
+        use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(r#"
+class Broad {
+    collect(***items: Any) -> Int { 42 }
+}
+class Narrow {
+    collect(*items: String) -> Int { 1 }
+}
+class IncompatibleShadow {
+    collect(***items: Any) -> Int { 42 }
+    collect(_ item: String) -> Int { 2 }
+}
+let broad = Broad()
+let narrow = Narrow()
+let shadow = IncompatibleShadow()
+"#))).expect("compile symbolic target coverage fixture");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("run symbolic target coverage fixture");
+        let module = vm.module_registry.get(&program.entry).unwrap().object;
+        let origin = vm.access_origin_for_module(module);
+        let target = |vm: &mut VM, name| {
+            let symbol = vm.get_or_intern(name);
+            vm.heap.module(module).get(symbol).unwrap()
+        };
+        let broad = target(&mut vm, "broad");
+        let narrow = target(&mut vm, "narrow");
+        let shadow = target(&mut vm, "shadow");
+        let int = crate::typing::reify::runtime_type_of_value(&mut vm, Value::int(1));
+        let signature = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+            parameters: Box::new([RuntimeCallableParameter {
+                label: None, ty: int, rest: true, rest_mode: Some(M::Positional), rest_value: Some(R::Element),
+            }]), return_type: int,
+        });
+        let domain = SurfaceRestDomain::declared(SelectorDomain::with_rest(Selector::try_decode_exact("collect()").unwrap(), true, false)).unwrap();
+        let surface = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Surface(RuntimeSurfaceRow {
+            is_recursive: false, closed: false, entries: Box::new([]),
+            rest_entries: Box::new([RuntimeSurfaceRestEntry {
+                domain, optional: false,
+                arms: Box::new([RuntimeSurfaceRouteArm { signature, is_final: false, routable: true }]),
+            }]),
+        }));
+        let plan = vm.certify_structural_proxy_rest(broad, surface, origin).expect("wider target covers source");
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].arms[0].arm.signature, signature);
+        for target in [narrow, shadow] {
+            assert!(vm.certify_structural_proxy_rest(target, surface, origin).is_err(), "incompatible target must not be certified");
+        }
     }
 
     #[test]

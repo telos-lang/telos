@@ -1008,6 +1008,103 @@ REP-07 is open. No symbolic Proxy, Family value-admission, transformation,
 stacking, linked-package, or package acceptance is claimed by this
 checkpoint. No persisted schema/ABI changes.
 
+### REP-07.6-B continuation: symbolic Proxy source certification
+
+`telos-core/src/typing/proxy_surface.rs` now certifies required
+declaration-owned symbolic source entries. A certificate retains the
+original runtime callable arm and the independently computed effective
+selector domain for that arm. It grounds the published signature in an
+empty environment, imports both original and grounded forms through
+`RuntimeTypes`, requires semantic identity and proper parameter/result
+types, and derives the effective domain using
+`effective_declared_rest_arm_domain`. Grounding does not authorize a
+different normalized promise. Element and whole-lane Pack roles remain
+distinct; finite shape authority does not become an open envelope.
+
+The first publication model rejects recursive source roots, legacy
+patterns, non-routable or unavailable required arms, overlapping
+declaration envelopes (including optional rest entries), reserved root
+operation intersections, and multiple required domains under one
+base. The latter restriction reflects the current single rest binding
+per base in the dispatch world. A required exact shadow is admitted
+only if all its arms are routable, grounded and match the exact fixed
+parameter layout; optional or unavailable shadows reject certification
+rather than falling through to broader rest authority. Optional-only
+rest entries produce no stub authority.
+
+`VM::certify_structural_proxy_rest` uses
+`reflected_value_membership_with_viewer` for the complete source
+surface against the actual target under the retained creator module
+viewer. Both definite mismatch and unavailable proof reject creation.
+This is the existing semantic structural coverage relation, not a
+target-base lookup, and the certificate has no target method handles.
+The synthesis path now invokes this check before generated class
+allocation. Nonempty certificates remain explicitly gated until
+executable publication and source argument admission are connected.
+
+Verification:
+- `env RUSTFLAGS='' cargo check -p telos-core` passed on the initial
+  certification integration; the subsequent fresh library test build
+  compiled the final exact-shadow and test additions.
+- `typing::proxy_surface::tests` passed 3/3. The initial run had a test
+  fixture error: it treated method `toString()` as the reserved getter
+  `toString`. The corrected test uses a rest domain containing the
+  reserved method `doesNotUnderstand(_)`.
+- `symbolic_proxy_certifies_complete_target_contract_not_just_base_name`
+  passed 1/1. An open positional Int source is covered by a complete
+  Any target; a narrower String target and a broader rest target with
+  an incompatible exact String shadow both fail certification.
+- Fresh serial typed interception integration group: 40 passed,
+  7 failed, 1 ignored (48 selected). The exact/nominal/structural
+  explicit-source Proxy, ordinary stacking, and existing rest-backed
+  checked-send fixtures passed. The generic Weave for-loop fixture
+  (`generic_weaver_for_loop_preserves_surface_across_zero_and_multiple_layers`)
+  failed at the two-layer deposit with "value does not satisfy the
+  selected interception contract"; isolated rerun reproduced it.
+  Six transforming-proxy fixtures failed before execution with
+  `type-test.unresolved-subject-type`:
+  `transforming_proxy_forwards_handler_evidence_through_generic_wrapper`,
+  `transforming_proxy_grounds_aliased_transform_through_generic_wrapper`,
+  `transforming_proxy_grounds_symbolic_higher_kinded_transform_through_generic_wrapper`,
+  `transforming_proxy_reduces_structural_alias_transform_through_generic_class`,
+  `transforming_proxy_rejects_site_only_mixed_result`, and
+  `transforming_proxy_returns_the_selected_exposed_arm_result`.
+  None reported the new symbolic certification/publication errors.
+  No prior-checkpoint baseline was rebuilt; these failures remain open
+  and are not attributed to a specific earlier change. The complete
+  interception gate is not green.
+- `git diff --check` passed. No persisted schema/ABI changes.
+- Logs: `/tmp/telos-rep076b-unit2.log`,
+  `/tmp/telos-rep076b-target.log`,
+  `/tmp/telos-rep076b-interception.log`,
+  `/tmp/telos-rep076b-weaverloop.log`.
+
+Next: REP-07.6-C/D/E. Retain a declared source-domain identity in the
+generated stub specification; use the canonical encoded domain in the
+class cache key, distinct from the runtime declaration spelling.
+Authenticate a shared source physical layout before using the existing
+rest index. A generated ProxyStub receives the raw exact invocation
+window; it must not execute that layout's Pack reshape. For the first
+executable slice restrict publication to monomorphic ordinary positional
+rest with fully open effective shape and shared physical coordinates.
+Leave whole-Pack restricted envelopes, incompatible multi-arm physical
+layouts, generic/recursive products, transformations and stacking
+blocked until their corresponding products are authenticated.
+
+Consume the certificate in synthesis rather than copying the target
+signature; publish its source-owned arms in runtime behavioral projection
+and nominal reflection. Specialize each viable declared arm for the
+incoming selector with the REP-07.6-A helper, retaining the distinction
+between definite exclusion and unavailable evidence. Update the
+checked/site/argument-template consumers as necessary. Only after the
+raw-window path, complete source-arm admission and independent target
+activation have positive and hostile regression coverage should the
+publication gate be removed.
+
+REP-07.6-B certifies source/target coverage but does not enable symbolic
+execution; REP-07 remains open. No claim of Family value admission,
+generic/linked-package acceptance or Weave package readiness.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:
