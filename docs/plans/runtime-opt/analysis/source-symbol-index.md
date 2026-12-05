@@ -191,17 +191,21 @@ Exact specialization-local projection; also supports Pack view.
 
 Tickets: RTO-006/RTO-009/RTO-011.
 
-### LANG005 P2 optimizer
+### `telos-core/src/compiler/lib/product_opt.rs` — implemented LANG005 optimizer
 
-Existing plan for:
+Current source includes:
 
-- virtual products;
-- scalar component frame slots;
-- escape/capture/use analysis;
-- allocation sinking;
-- rematerialization through ProductLayout/ProductStorage.
+- `ProductOptimizationMode::Enabled` by default;
+- `ProductFunctionPlan`;
+- `VirtualProductKind::{Data, Tuple, Record, Variant}`;
+- scalar leaf Value frame slots;
+- `ProductOptimizationDecision::{Virtualize, Materialize}`;
+- explicit `MaterializationReason`;
+- allocation sinking/rematerialization.
 
-RTO-009 should execute/coordinate this before new Value representation.
+Current LANG005 checkpoint records C0–C5 complete.
+
+RTO-001/RTO-009 instrument these existing decisions. Do not create another optimizer.
 
 ## Interpreter loop
 
@@ -230,7 +234,17 @@ Ticket: RTO-008.
 ### `Value::class`
 ### `telos-core/src/chunk.rs::InlineCache`
 
-Ticket: RTO-010 under PERF004.
+Current meta layout:
+
+```text
+0..7 tag
+8..39 Some depth
+40..63 Some specialization / SPEC_MASK
+```
+
+There are no reserved bits. RTO-010 must use the depth-discriminated SPEC/DispatchKey design and mask key metadata from guest sameness.
+
+RTO-002 may move `InlineCache` from the dense per-opcode array into sparse invoke-site records.
 
 ## Heap/GC
 

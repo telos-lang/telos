@@ -132,28 +132,30 @@ Correctness: Data/ProductStorage represented-slot semantics, generic specializat
 
 ### RTO-007
 
-Structural: frame/IP state is synchronized only at defined transitions rather than reloaded/stored generically each opcode.  
+Stage A structural: source-level full `CallFrame` copy is absent while canonical IP semantics remain unchanged.  
+Stage B is separately authorized only by assembly/profile evidence.  
 Correctness: fibers, nested reentry, exceptions, non-local return, same-closure different-IP.
 
 ### RTO-008
 
-Structural: expensive reactor/control service is not entered every opcode in the idle case; exact GC/legal safepoint semantics remain.  
-Correctness: latency/fairness/cancellation/resource limits.
+First-patch structural: pure compute performs zero worker-channel probes and zero OS polls per opcode; pollable/timer polling is cadence-bound. GC and execution-control semantics remain unchanged.  
+Correctness: lost-wakeup races, latency/fairness, cancellation/resource limits.
 
 ### RTO-009
 
-Structural first gate: LANG005 P2 virtualizes eligible products, reducing ConstructData/ProductStorage/DataObject materialization.  
-Residual compact-materialization gate: only remaining escaping values use any new compact representation.  
-Correctness: data nominal/value semantics, reflection/equality/hash/generic evidence/serialization and canonical ProductLayout/ProductStorage materialization boundary.
+Attribution gate: report existing LANG005 `Virtualize` / `Materialize(MaterializationReason)` decisions; do not claim newly implemented scalar replacement.  
+Residual compact gate, if authorized: eligible in-range one-field Data uses no DataObject/ProductStorage, while out-of-range values use the canonical heap fallback.  
+Correctness: compact/heap representation parity for class/type/reflection/equality/hash/`===`/patterns/serialization.
 
 ### RTO-010
 
-Structural: warm IC guard does not call general `Value::class(vm)`.  
-Correctness: wrappers, ADT/data singleton/heap representation parity, class mutation invalidation.
+Structural: a **keyed** warm IC guard does not call general `Value::class(vm)`; UNKNOWN-key values retain the slow path.  
+Correctness: Some depth/specialization, keyed-vs-UNKNOWN `===`/equality/hash parity, ADT/Data cross-representation keys, class/world invalidation.
 
 ### RTO-011
 
-Structural: allocation/GC metrics reconcile with documented logical accounting; ordinary mutations do not require full-heap scans.  
+Structural attribution: guest object counts, Data logical bytes and host temporary evidence reconcile. If small-arity Data buffering lands, ConstructData arity<=8 performs zero Rust Vec allocation.  
+Mutation-aware no-full-scan accounting remains OPT-013 rather than an implicit RTO-011 completion requirement.  
 Timing: pricing stress and dedicated churn.
 
 ## Statistical reporting

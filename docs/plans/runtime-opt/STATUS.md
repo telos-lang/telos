@@ -1,123 +1,122 @@
 # Runtime optimization status
 
-Status: **PLANNED**  
-Implementation changes: **none authorized by this planning commit**  
+Status: **PLANNED / source-grounded**  
+Implementation changes: **none in this planning workspace yet**  
 Target branch: `feat/const-data`
 
-## Current evidence
+## Current benchmark evidence
 
-The plan starts from the preliminary Ecom release measurements supplied during architecture review:
+Preliminary Ecom release measurements:
 
-- `pricingEnterpriseBatch`: 10,000 orders, 292.564 ms average.
-- `pricingStressBatch`: 100,000 orders, 3.134 s average.
-- `signedFiscalRoundingBatch`: 10,000 applications, 177.750 ms average.
+- `pricingEnterpriseBatch`: 10,000 orders, 292.564 ms.
+- `pricingStressBatch`: 100,000 orders, 3.134 s.
+- `signedFiscalRoundingBatch`: 10,000 applications, 177.750 ms.
 
-The same benchmark artifact was used for the reported debug/release comparison, but the hosts were not built from the same source revision and the debug run overlapped other compilation. The 10–20x observed host gap is therefore not an attributable optimization result.
+The prior debug/release comparison was not same-revision/same-host controlled, so it is not causal performance evidence.
 
-The release workload still gives a useful first-order diagnosis:
+Release scaling remains useful:
 
-- pricing scales approximately linearly from 10k to 100k;
-- per-order runtime rises only about 7%, so no obvious superlinear collapse is visible;
-- fiscal remains expensive despite avoiding the stream of `Money` allocations in pricing;
-- runtime-core call/operator/frame overhead must therefore be investigated before blaming GC alone.
+- pricing is approximately linear across 10k→100k;
+- fiscal remains expensive without the same stream of domain Data allocation;
+- runtime call/operator/interpreter costs are therefore first-order candidates, not only GC.
 
-## Source-level status
+## Corrected source-state facts
 
-Current source already contains several previously planned runtime optimizations. RTO tickets must preserve them and must not reopen completed work without new evidence:
+Already implemented:
 
-- shared `Rc<Callable>`;
-- hoisted callable in `run_until_inner`;
-- `vm-trace` compile-time gating;
-- inline native argument storage for common arities;
-- monomorphic ordinary-send inline caches;
-- fused `InvokeLocal` / `InvokeConst` and related superinstructions;
-- safepoint-latched GC.
+- shared `Rc<Callable>` and callable hoist in `run_until_inner`;
+- compile-time `vm-trace` gating;
+- `opcode-histogram`;
+- monomorphic send IC;
+- fused invoke superinstructions;
+- safepoint-latched GC;
+- LANG003 bilateral operator state machine;
+- dedicated Data construction/component bytecodes;
+- LANG005 C1 product scalar replacement/allocation sinking, production-enabled;
+- exact executable trait selection projections;
+- live Family versus frozen BoundMethod distinction.
 
-Known source-level residual work includes:
+Current residuals:
 
-- `invoke_at` derives receiver class, invocation layout, selector structure, dispatch-world capture and special-case classification before/around the cache path;
-- `invocation_layout_for_selector` and selector decode APIs reconstruct structure from encoded selector text;
-- ordinary operator execution has semantic paths outside the ordinary `Invoke` IC;
-- method entry retains runtime environment, checked-boundary, authority and frame machinery even when many fields are empty;
-- `service_gc_safepoint` and execution control are reached at interpreter-loop cadence;
-- payload-bearing domain data such as `Money` use general runtime object representation.
+- ordinary send reconstructs invocation layout/selector structure before IC;
+- dense `Chunk::caches` pays IC storage for every instruction;
+- exact live Family can decode shape/re-resolve target repeatedly;
+- bilateral integer work may still pay multiple bytecodes/activation before primitive kernel;
+- materialized Data component path can repeat descriptor/layout work;
+- interpreter copies a whole `CallFrame` source record each iteration;
+- reactor channel/OS ingress polling occurs at dispatch safepoint cadence;
+- execution-control allocation limits periodically full-scan heap;
+- current `Value` upper 24 meta bits are Some specialization, not free DispatchKey space.
 
 ## Gate states
 
 | Gate | State | Required evidence |
 |---|---|---|
-| RTO-G0 benchmark attribution | OPEN | Same-revision release samples + counters |
-| RTO-G1 call-site structure | BLOCKED on G0 ranking, design ready | decode/layout work count and zero semantic drift |
-| RTO-G2 numeric specialization | BLOCKED on G0 ranking; existing LANG003 substrate confirmed | bilateral-bytecode/operator mix + fallback tests |
-| RTO-G3 selected/direct call | BLOCKED on authority audit | exact world/invalidation contract |
-| RTO-G4 exact callable capability | BLOCKED on Ecom representation trace | live Family cache semantics vs frozen BoundMethod differential |
-| RTO-G5 frame/registerization | BLOCKED on G1/G3 profile | frame transition inventory |
-| RTO-G6 product optimization | LANG005 P2 canonical path identified; Ecom qualification open | virtualized/materialized product counts and residual allocation |
-| RTO-G7 JIT/tiering | DEFERRED | stable specialized executable IR |
+| G0 attribution | OPEN | same-revision release + feature-gated structural counters |
+| G1 prepared invoke sites | design now concrete | selector/layout/cell-memory counts + parity |
+| G2 numeric specialization | trace-gated | operator shape/frequency + exact target/world fallback |
+| G3 selected direct call | substrate exists | one trait-selected Callable through shared target pool |
+| G4 exact callable capability | Ecom trace required | prove `&policy.apply(_)` runtime object and lookup cost |
+| G5 frame loop | measurement-gated | assembly/profile proving full-frame/IP traffic |
+| G6 product residual | **LANG005 optimizer COMPLETE** | Ecom `MaterializationReason` + residual allocations |
+| G7 DispatchKey | design correction required | Some SPEC coexistence + semantic-sameness tests |
+| G8 JIT | DEFERRED | stable Tier-1 executable model + residual interpreter dominance |
+
+## Recommended implementation campaign
+
+### Patch A — RTO-001
+
+Feature-gated counts only. No runtime behavior change.
+
+### Patch B — RTO-002A/B
+
+Move ICs into sparse invoke sites, then precompute call shape. No direct-call semantics yet.
+
+### Patch C — RTO-003
+
+One highest-value semantically authorized Int operator. Existing bilateral code is the fallback.
+
+### Patch D — RTO-005 trace/cache and RTO-006A
+
+Trace the exact Ecom Family representation; if live exact, add its guarded target cache. Independently eliminate duplicate Data projection work.
+
+### Patch E — RTO-004
+
+Take one existing trait-selected Callable through the common executable-target/selected-activation path.
+
+### Reprofile
+
+Do not preserve the original priority order automatically.
+
+Choose next among:
+
+- RTO-008 reactor polling;
+- RTO-007 frame copy;
+- RTO-010 DispatchKey;
+- RTO-011 allocation;
+- RTO-009 residual compact Data.
 
 ## Completion criteria
 
-The workspace is not complete when one microbenchmark gets faster. It closes when:
+The runtime-opt program is successful when:
 
-1. the Ecom runtime lane is reproducibly attributable;
-2. generic semantics and optimized semantics have differential correctness coverage;
-3. warm ordinary sends no longer reconstruct selector/layout structure;
-4. common integer arithmetic avoids generic dispatch when its guards are satisfied;
-5. statically proven exact calls can avoid redundant dynamic resolution;
-6. live exact Families use a guarded minimal path while frozen BoundMethods retain frozen semantics;
-7. interpreter-loop and safepoint overhead are measured and reduced where material;
-8. LANG005 product virtualization is qualified on pricing, residual allocation/GC behavior is quantified, and further representation changes are evidence-driven;
-9. performance improvements are recorded under the parent optimization evidence/log policy.
+1. Ecom runtime cost is reproducibly attributable;
+2. warm ordinary invokes do not parse/rebuild call shape;
+3. selected numeric fast paths preserve bilateral fallback;
+4. compiler-selected exact calls can skip redundant resolution;
+5. live Family caches remain live-world and BoundMethods remain frozen;
+6. residual materialized Data access avoids duplicate descriptor work;
+7. existing LANG005 virtualization decisions are measured and understood;
+8. reactor/interpreter overhead is reduced only where measured;
+9. any Value representation work is compatible with current Some specialization and semantic sameness;
+10. results are recorded under the parent performance evidence policy.
 
+## Drift rule
 
-## Immediate execution sequence
+Before implementing a ticket:
 
-The practical next work should be divided into bounded patches rather than attempting the whole runtime program at once.
-
-### Patch A — observability contract
-
-Implement RTO-001 counters with no intended execution behavior change. The deliverable is a reproducible report for all three Ecom registrations and the existing VM microbenchmarks.
-
-### Patch B — executable call-site structure
-
-Implement the smallest RTO-002 slice that makes one repeated ordinary method call execute with zero selector decode and zero invocation-layout allocation after artifact load. Preserve the generic send on misses.
-
-This patch should deliberately avoid RTO-004 direct target selection until the structured call-site representation is stable.
-
-### Patch C — one numeric specialization
-
-Use RTO-001 evidence to select one fiscal-dominant operator. Implement one guarded specialization end-to-end, including invalidation/fallback tests. Do not add the full operator family at once.
-
-### Patch D — exact selected/live callable paths
-
-After RTO-002, independently implement:
-
-- one compiler-selected exact call category under RTO-004;
-- the Ecom exact callable capability under RTO-005 after tracing whether it is live Family or frozen BoundMethod.
-
-Share selected activation where appropriate, but do not merge their authority semantics.
-
-### Patch E — interpreter-core work
-
-Reprofile before RTO-007/RTO-008. Earlier patches may change the ranking substantially.
-
-### Patch F — product optimization and residual GC
-
-Qualify the existing LANG005.C1.P2 scalar-replacement/allocation-sinking path on Ecom, then measure residual materialization.
-
-Only after that evidence decide among:
-
-- more call/escape optimization;
-- residual compact materialized representation under RTO-009;
-- OPT-013/RTO-011 GC/accounting work.
-
-## Planning drift rule
-
-This is an active branch. Before implementing any RTO ticket:
-
-1. re-read the named source symbols;
-2. record current HEAD;
-3. compare against the plan's source assumptions;
-4. update the ticket when the source has already implemented or invalidated an assumption.
-
-A stale ticket should be corrected rather than mechanically executed.
+1. record current HEAD;
+2. re-read the named source symbols and canonical owner;
+3. compare source with the ticket;
+4. correct the ticket if source has already implemented or invalidated an assumption;
+5. do not mechanically execute stale prose.

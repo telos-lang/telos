@@ -2,7 +2,7 @@
 
 Status: **PLANNED — Ecom-driven, source-mapped, implementation not started**  
 Branch: `feat/const-data`  
-Planning source audit: refreshed against `56a479176ca2556ddda2e1c1160aaabde44172bd` before this expansion  
+Planning source audit: refreshed against `71e55f497cb1579cec48e806c7218859d6b5c00d` for the ticket solution audit  
 Benchmark execution artifact: `d50def8f84ef3610fbfedd7ed4a540a7db5ef9aa`  
 Scope: guest execution throughput and memory only; semantic/build latency is measured separately.
 
@@ -57,12 +57,13 @@ The remaining runtime cost is therefore expected to come from deeper execution a
 2. call-site classification and dispatch-world preparation before a warm inline-cache hit;
 3. general bilateral/operator machinery for common immediate numeric operations;
 4. frame construction and rich method-entry machinery;
-5. exact/bound Family calls that retain generic invocation machinery after acquisition;
-6. component/field access through general heap/object representation;
-7. per-opcode execution-control and reactor polling;
-8. heap allocation for small immutable nominal values such as `Money`;
-9. residual `Value::class(vm)` work on inline-cache guards;
-10. guest allocation/GC pressure once the execution-core costs above are reduced.
+5. live exact Family calls that still decode shape or re-resolve under the current world;
+6. residual descriptor/layout work in already-direct Data component access;
+7. whole-`CallFrame` source copying and other interpreter-loop mechanics if they survive optimized codegen;
+8. per-opcode reactor ingress polling and controlled-execution work;
+9. residual materialized Data after the already-enabled LANG005 optimizer;
+10. `Value::class(vm)` work on keyed inline-cache guards;
+11. guest/host allocation and GC pressure once the execution-core costs above are reduced.
 
 ## Optimization principles
 
@@ -107,30 +108,31 @@ cache miss / invalidated guard
   -> refill specialization/cache
 ```
 
-The desired common integer-operator path is:
+The first desired integer-operator fast path is deliberately narrower:
 
 ```text
-generic operator site
-  -> quickened guarded Int operation
-  -> exact machine-width result when valid
-  -> shared exact integer kernel on overflow/promotion
-  -> generic bilateral dispatch when guard/authority does not apply
+semantic bilateral plan proves one exact candidate
+  -> guarded Int fast instruction
+  -> shared exact integer kernel
+  -> existing bilateral bytecode sequence on any guard failure
 ```
+
+Adaptive two-candidate quickening is later work only if this first slice proves useful.
 
 ## Ticket register
 
 | ID | Work | Priority | Primary existing owner |
 |---|---|---:|---|
 | [RTO-001](tickets/RTO-001-ecom-runtime-attribution.md) | Ecom guest-runtime attribution harness and counters | P0 | OPT-010 |
-| [RTO-002](tickets/RTO-002-predecoded-call-sites.md) | Predecode selectors, layouts and call-site shape | P0–P1 | OPT-011 / PERF002 |
-| [RTO-003](tickets/RTO-003-numeric-operator-specialization.md) | Guarded integer operator specialization / quickening | P0–P1 | OPT-019 / PERF004 |
-| [RTO-004](tickets/RTO-004-statically-selected-direct-invoke.md) | Lower compiler-proven selected calls into guarded direct activation | P0–P1 | PERF002 / typed dispatch |
+| [RTO-002](tickets/RTO-002-predecoded-call-sites.md) | Sparse prepared invoke-site pool; move IC into per-invoke metadata | P0–P1 | OPT-011 / PERF002 |
+| [RTO-003](tickets/RTO-003-numeric-operator-specialization.md) | One compiler-authorized guarded Int operator with bilateral fallthrough | P0–P1 | OPT-019 / LANG003 |
+| [RTO-004](tickets/RTO-004-statically-selected-direct-invoke.md) | Shared stable executable-callable target pool; start with trait-selected Callable | P1 | PERF002 / typed dispatch |
 | [RTO-005](tickets/RTO-005-bound-exact-call-fast-path.md) | Exact callable capability fast path; preserve live Family vs frozen BoundMethod | P1 | OPT-011 |
 | [RTO-006](tickets/RTO-006-component-field-access-specialization.md) | Optimize existing Data component/product projection | P1 | LANG005 / data runtime |
-| [RTO-007](tickets/RTO-007-interpreter-frame-registerization.md) | Registerize frame/IP state and split hot/cold activation metadata | P1 | PERF001 |
-| [RTO-008](tickets/RTO-008-safepoint-polling-fast-path.md) | Cheap per-opcode safepoint/poll guard | P1 | OPT-012 |
-| [RTO-009](tickets/RTO-009-compact-immutable-data-values.md) | LANG005 scalar replacement first; compact residual materialization only if needed | P1–P2 | LANG005 / PERF004 |
-| [RTO-010](tickets/RTO-010-dispatch-key-inline-cache-guard.md) | Heap-free receiver guard for warm inline caches | P1–P2 | existing PERF004 DispatchKey plan |
+| [RTO-007](tickets/RTO-007-interpreter-frame-registerization.md) | Remove full CallFrame copy first; local IP only after proof | P1 | PERF001 |
+| [RTO-008](tickets/RTO-008-safepoint-polling-fast-path.md) | Event-signal worker ingress + bounded pollable/timer cadence | P1 | OPT-012 |
+| [RTO-009](tickets/RTO-009-compact-immutable-data-values.md) | Attribute already-enabled LANG005; residual descriptor+i32 Data tag only if justified | P1 attr / P2 repr | LANG005 / PERF004 |
+| [RTO-010](tickets/RTO-010-dispatch-key-inline-cache-guard.md) | DispatchKey sharing live SPEC field with Some specialization | P1–P2 | PERF004 correction |
 | [RTO-011](tickets/RTO-011-ecom-allocation-gc-pressure.md) | Ecom allocation/GC accounting and pressure reduction | P1–P2 | OPT-013 / MEMM001 |
 | [RTO-012](tickets/RTO-012-tiering-and-jit-readiness.md) | Define interpreter tiering and JIT prerequisites | P2 / deferred | future PERF program |
 
@@ -140,11 +142,11 @@ generic operator site
 
 **Phase 1 — remove semantic reconstruction:** RTO-002, RTO-003, RTO-004. These attack work that should not occur repeatedly in a hot loop.
 
-**Phase 2 — make calls/products/accessors cheap:** RTO-005, qualify LANG005.C1.P2 and RTO-006, then RTO-007 if frame cost remains visible. This phase reduces live callable, product materialization and component overhead after call-site preparation is cleaner.
+**Phase 2 — make calls/accessors cheap:** trace and optimize RTO-005, remove residual RTO-006 Data projection work, and implement one RTO-004 selected target. LANG005 virtualization is already implemented; measure its decisions instead of reimplementing it.
 
-**Phase 3 — whole-loop tax:** RTO-008 and RTO-010. These remove costs paid by every opcode/send, but should be ranked against fresh profiles rather than assumed dominant.
+**Phase 3 — reprofile whole-loop tax:** RTO-008, RTO-007 Stage A and RTO-010 only according to fresh evidence. RTO-010 first reconciles the live Some-specialization bit layout.
 
-**Phase 4 — residual representation and memory:** RTO-011 plus the compact-materialization portion of RTO-009 only after LANG005 P2 and allocation counts show residual value.
+**Phase 4 — residual representation and memory:** RTO-011, then RTO-009 compact materialization only if existing LANG005 decisions leave a dominant one-field Data allocation stream.
 
 **Phase 5 — tiering:** RTO-012 only after the executable representation is stable enough to serve as a JIT/baseline compiler input.
 
