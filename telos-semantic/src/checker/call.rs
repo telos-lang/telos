@@ -26,6 +26,22 @@ use telos_ast::ast::{ExpansionMode, Expr, PackItem, PackLabel, RestMode};
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
 
+fn retain_inference_prefix_failure(
+    ctx: &mut CheckingContext<'_>,
+    context: crate::checker::inference::InferenceContextId,
+    first_failure: &mut Option<crate::checker::inference::InferenceOutcome>,
+) {
+    if first_failure.is_some() {
+        return;
+    }
+    let Some(session) = ctx.inference_session(context) else {
+        return;
+    };
+    if let Err(outcome) = ctx.propagate_inference(&mut session.borrow_mut()) {
+        *first_failure = Some(*outcome);
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CallTargetAuthority {
     ExactDispatch,
@@ -2728,6 +2744,7 @@ fn apply_generic_callable_in_context(
 
     let mandatory_constraints = mandatory_start..session_handle.borrow().constraint_count();
     let mut lane_args_by_param: Vec<Vec<(usize, ApplicationArgument<'_>, TypedExpression)>> = vec![Vec::new(); signature.parameters.len()];
+    let mut propagation_failure = None;
 
     for (argument_index, argument) in args.iter().copied().enumerate() {
         let Some(role) = argument_roles.get(argument_index).cloned().flatten() else {
@@ -2853,7 +2870,7 @@ fn apply_generic_callable_in_context(
                         }
                     }
                     if argument_index + 1 < args.len() {
-                        let _ = ctx.inference_session(context).map(|session| ctx.propagate_inference(&mut session.borrow_mut()));
+                        retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
                     }
                     continue;
                 }
@@ -2893,7 +2910,7 @@ fn apply_generic_callable_in_context(
                 }
 
                 if argument_index + 1 < args.len() {
-                    let _ = ctx.inference_session(context).map(|session| ctx.propagate_inference(&mut session.borrow_mut()));
+                    retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
                 }
                 continue;
             }
@@ -2907,7 +2924,7 @@ fn apply_generic_callable_in_context(
                         record_generic_argument_capture(ctx, &typed);
                         lane_args_by_param[parameter_index].push((argument_index, argument, typed));
                         if argument_index + 1 < args.len() {
-                            let _ = ctx.inference_session(context).map(|session| ctx.propagate_inference(&mut session.borrow_mut()));
+                            retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
                         }
                         continue;
                     }
@@ -2915,7 +2932,7 @@ fn apply_generic_callable_in_context(
                         let typed = analyze_application_argument(ctx, argument, &ExpectedType::None);
                         record_generic_argument_capture(ctx, &typed);
                         if argument_index + 1 < args.len() {
-                            let _ = ctx.inference_session(context).map(|session| ctx.propagate_inference(&mut session.borrow_mut()));
+                            retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
                         }
                         continue;
                     }
@@ -3122,7 +3139,7 @@ fn apply_generic_callable_in_context(
         // session is retained; only its established substitutions are exposed
         // as contextual expectations to later arguments such as closures.
         if argument_index + 1 < args.len() {
-            let _ = ctx.inference_session(context).map(|session| ctx.propagate_inference(&mut session.borrow_mut()));
+            retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
         }
     }
 
@@ -3358,12 +3375,13 @@ fn apply_generic_callable_in_context(
         }
     }
 
-    let argument_outcome = ctx
-        .inference_session(context)
-        .map(|session| ctx.solve_inference_in_frame(&mut session.borrow_mut(), frame))
-        .unwrap_or(crate::checker::inference::InferenceOutcome::Blocked(
-            crate::types::outcome::BlockReason::RecursiveFixpoint,
-        ));
+    let argument_outcome = propagation_failure.unwrap_or_else(|| {
+        ctx.inference_session(context)
+            .map(|session| ctx.solve_inference_in_frame(&mut session.borrow_mut(), frame))
+            .unwrap_or(crate::checker::inference::InferenceOutcome::Blocked(
+                crate::types::outcome::BlockReason::RecursiveFixpoint,
+            ))
+    });
     let mut row_outcome = row_session
         .as_mut()
         .map(|rows| ctx.control.relation(|budget, cancellation| rows.solve_rows_for_query(budget, cancellation)));

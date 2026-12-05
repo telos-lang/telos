@@ -26195,7 +26195,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 labeled: &[],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            returns: &::telos_native_meta::TypeExprSpec::Parameter("S"),
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[
                     ::telos_native_meta::TypeParameterSpec {
@@ -26219,7 +26219,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                     labeled: &[],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                return_type: &::telos_native_meta::TypeExprSpec::Parameter("S"),
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,

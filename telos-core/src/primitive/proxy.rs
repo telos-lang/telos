@@ -19,7 +19,7 @@ use crate::vm::VM;
 /// widens the proxy. The handler is the witness already proved for
 /// `I |= Intercept<S>`. The proxy carries the authority of the module that
 /// called `Proxy(of:via:)` (PROXY-AUTHORITY).
-#[telos_native_macros::primitive(Proxy, "rawSynthesize(_,_)", side = class, visibility = internal, types = "<S, T, I>(T, I) -> Unknown")]
+#[telos_native_macros::primitive(Proxy, "rawSynthesize(_,_)", side = class, visibility = internal, types = "<S, T, I>(T, I) -> S")]
 pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [target, interceptor] = args else {
         return Err(RuntimeError::Arity {
