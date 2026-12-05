@@ -2675,9 +2675,23 @@ fn apply_generic_callable_in_context(
         if let (Some(source_parameter), Some(target_parameter)) = (source_parameter, target_parameter)
             && !fixed_generics.iter().any(|(parameter, _)| *parameter == source_parameter)
         {
-            let contextual_surface = expected
-                .ty()
-                .filter(|ty| crate::types::projection::is_protocol_form(ctx.store, *ty));
+            let contextual_surface = expected.ty().filter(|ty| {
+                if crate::types::projection::is_protocol_form(ctx.store, *ty) {
+                    return true;
+                }
+                // A rigid generic expected type is also a protocol context when
+                // lexical evidence proves it conforms to the canonical
+                // Protocol capability. This is the generic-wrapper form of
+                // PROXY-S-INFERENCE-ORDER: a return S with S |= Protocol must
+                // select S before target inference can default to T::Surface.
+                let expected_term = TypeTerm::Canonical(*ty);
+                let protocol = crate::core_surface::DispatchUniverseIds::new().protocol;
+                let evidence = ctx.effective_generic_evidence();
+                evidence.conformances().keys().any(|key| {
+                    key.trait_ref.declaration == protocol
+                        && (key.subject == expected_term || evidence.are_equivalent(&key.subject, &expected_term).is_proven())
+                })
+            });
             let (selected_surface, origin) = if let Some(expected_ty) = contextual_surface {
                 (
                     InferenceTerm::Canonical(expected_ty),
