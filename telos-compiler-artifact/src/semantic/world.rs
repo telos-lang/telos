@@ -4640,7 +4640,9 @@ impl SemanticWorldValidationView<'_> {
                             return Err(invalid("behavioral-family conditional selection disagrees with its captured target"));
                         }
                     }
-                    if !behavioral_spec_matches_operation(&family.spec, &member.operation) {
+                    if !behavioral_spec_matches_operation(&family.spec, &member.operation)
+                        && !self.behavioral_rest_capture_intersects(&family.spec, member, allocations)?
+                    {
                         return Err(invalid("behavioral-family capture contains an operation outside its selector specification"));
                     }
                 }
@@ -4648,6 +4650,73 @@ impl SemanticWorldValidationView<'_> {
             }
             SemanticDenotationV1::ModuleDescriptor { module } => crate::semantic::operational::validate_module(module, limits),
         }
+    }
+
+    /// A rest capture names the declaration minimum even when that minimum
+    /// does not satisfy the acquisition pattern. Only the actual local
+    /// callable signature may prove an intersecting declaration envelope.
+    /// Upstream identity authority alone does not authenticate rest layout.
+    fn behavioral_rest_capture_intersects(
+        &self,
+        spec: &BehavioralFamilySpecV1,
+        member: &CapturedBehavioralMemberV1,
+        allocations: &mut AllocationBudget,
+    ) -> Result<bool, ArtifactError> {
+        use telos_common::selector::{RestParameterShape as S, Selector, SelectorBase, SelectorDomain, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
+        let (BehavioralFamilySpecV1::Pattern { pattern }, InvocationTargetV1::Behavioral { callable }) = (spec, &member.target) else {
+            return Ok(false);
+        };
+        if self.external_callable_projects.is_some_and(|projects| projects.contains(stable_callable_project(callable))) {
+            return Ok(false);
+        }
+        let Some(signature) = self.callable_signatures.iter().find(|signature| &signature.callable == callable) else {
+            return Ok(false);
+        };
+        let TypeMemberSelectorV1::Named { name } = &pattern.base else { return Ok(false); };
+        let Ok(fixed) = Selector::try_decode_exact(&signature.selector) else { return Ok(false); };
+        if fixed.kind != SelectorKind::Method || fixed.base != SelectorBase::Named(allocations.string(name).map_err(ArtifactError::Allocation)?)
+            || member.operation.kind != SelectorKindV1::Method || member.operation.slots.len() != fixed.slots.len()
+            || !member.operation.slots.iter().zip(fixed.slots.iter()).all(|(portable, slot)| match (portable, slot) {
+                (SelectorSlotV1::Positional, SelectorSlot::Positional) => true,
+                (SelectorSlotV1::Label { label }, SelectorSlot::Label(actual)) => label.as_ref() == actual.as_str(),
+                _ => false,
+            })
+        {
+            return Ok(false);
+        }
+        let positional = signature.parameters.iter().any(|p| matches!(p.rest_mode, 1 | 3));
+        let labeled = signature.parameters.iter().any(|p| matches!(p.rest_mode, 2 | 3));
+        if !(positional || labeled) { return Ok(false); }
+        let Ok(domain) = SelectorDomain::try_with_rest(fixed, positional, labeled) else { return Ok(false); };
+        if !domain.matches_parameter_layout(signature.parameters.iter().map(|p| {
+            let shape = match (&p.contract, p.rest_mode) {
+                (ParameterContractV1::Fixed { .. }, 0) => Some(S::Fixed),
+                (ParameterContractV1::Rest { mode: 1, contract }, 1) if !matches!(contract, RestValueContractV1::Invalid { .. }) => Some(S::Positional),
+                (ParameterContractV1::Rest { mode: 2, contract }, 2) if !matches!(contract, RestValueContractV1::Invalid { .. }) => Some(S::Labeled),
+                (ParameterContractV1::Rest { mode: 3, contract }, 3) if !matches!(contract, RestValueContractV1::Invalid { .. }) => Some(S::Complete),
+                _ => None,
+            };
+            (p.external_label.as_deref(), shape)
+        })) { return Ok(false); }
+        let kind = match pattern.kind {
+            SelectorKindPatternV1::AnyNamed => SelectorKindPattern::AnyNamed,
+            SelectorKindPatternV1::Exact { kind: SelectorKindV1::Method } => SelectorKindPattern::Exact(SelectorKind::Method),
+            _ => return Ok(false),
+        };
+        let mut slots = |source: &[SelectorSlotV1]| -> Result<Box<[SelectorSlot]>, ArtifactError> {
+            let mut result = allocations.vector(source.len()).map_err(ArtifactError::Allocation)?;
+            for slot in source {
+                result.push(match slot {
+                    SelectorSlotV1::Positional => SelectorSlot::Positional,
+                    SelectorSlotV1::Label { label } => SelectorSlot::Label(allocations.string(label).map_err(ArtifactError::Allocation)?),
+                });
+            }
+            allocations.boxed_slice(result).map_err(ArtifactError::Allocation)
+        };
+        let prefix = slots(&pattern.prefix)?;
+        let suffix = slots(&pattern.suffix)?;
+        let Ok(pattern) = SelectorPattern::new(domain.fixed().base.clone(), kind, prefix, suffix, pattern.has_gap) else { return Ok(false); };
+        Ok(domain.intersects(&pattern))
     }
 
     /// Returns whether a dispatch through `trait_declaration` may name a

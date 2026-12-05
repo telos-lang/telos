@@ -795,20 +795,71 @@ fixture had an invalid temporary-receiver reference spelling, corrected to
 a local receiver binding. The existing exact-scope tamper regression
 originally mutated a noncanonical selector spelling; using canonical
 `transfer(_,limit)` now reaches semantic recertification and passes on an
-isolated rerun. The broader Family restriction group was launched; its
-complete final result is not yet recorded.
+isolated rerun. The broader Family restriction group subsequently finished
+with ten passes and that one stale fixture failure; the corrected fixture
+passed on its isolated rerun. No aggregate all-green rerun is claimed.
 
 Remaining: partial symbolic Pick / acquisition, whole-Pack effective-shape
 confinement, abstract and correlated argument products, full generic recipe
 readmission authentication, descriptor parity and source-owned executable
 rest stubs. REP-07 remains open.
 
+### REP-07.5-G continuation: partial symbolic acquisition and Pick
+
+Prefix-only selector-pattern intersections now produce a confined
+declaration envelope when representable. A required positional prefix
+promotes captured positional values into fixed arguments. A required label
+prefix also closes the positional lane at its exact required length.
+General suffix intersections on open lanes remain unresolved.
+
+`specialize_declared_rest_domain_arm` authenticates the original declaration
+layout, specializes each arm and reconstructs its fixed parameters and
+residual capture roles. Concrete whole-Pack residualization consumes only
+the promoted mandatory elements and anonymous remainder values, retaining
+the unconsumed mandatory elements and remaining open lanes. Closing a lane
+with unconsumed mandatory elements is rejected. Abstract Pack products
+remain unresolved. The same operation backs symbolic Surface Pick and
+nominal Family fragment formation. Explicit exact shadows and optional or
+unknown route authority retain their existing conservative treatment.
+The runtime acquisition inventory retains the original declaration key;
+the authenticated acquisition pattern and subsequent restriction scopes
+constrain the allowed activation shapes, not the physical method layout.
+
+Verification: core compilation passed; all 44 common unit tests, all 14
+Surface Pick unit tests, all 7 Family variance/certification unit tests,
+and all 31 type-relation unit tests passed. The new Pick regression proves
+direct exact specialization agrees with symbolic-then-exact specialization
+for element and concrete whole-Pack captures. The source-backed partial
+Family regression passed twice, including dynamic rejection below the
+acquired prefix and rejection of a shorter or labeled activation after
+further restriction. The source-free version initially exposed an independent semantic-world
+denotation validation defect: a captured declaration's minimum operation
+need not itself match the acquisition pattern. The new validation path
+authenticates the actual local callable signature, operation identity,
+rest-role layout and nonempty domain/pattern intersection; it does not infer
+rest authority from an upstream identity alone. Core compilation and the
+source-backed regression passed after that repair. The rebuilt source-free
+fixture widens the portable acquisition pattern without changing the
+declaration inventory and confirms checked-site admission rejects the
+mutation. Both final runtime fixtures passed (2/2) after the repair,
+including source-free installation and execution in a fresh VM. The
+broader 29-test semantic surface suite was launched against the rebuilt
+semantic integration binary; its complete result is not yet recorded.
+
+Remaining: cross-package partial rest capture authentication, whole-Pack
+effective-shape confinement for Family restriction
+(distinct from the implemented concrete Pack residualization), general
+suffix/intersection products, abstract correlated value products, generic
+artifact recipe authentication, runtime descriptor parity and source-owned
+executable interception stubs.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:
 
-1. REP-07.5: finish abstract/correlated cross-layout coverage, symbolic
-   Family restriction and partial symbolic Pick. Preserve declaration-owned
+1. REP-07.5: finish abstract/correlated cross-layout coverage, whole-Pack
+   effective-shape Family restriction, and remaining unrepresentable
+   symbolic Pick intersections. Preserve declaration-owned
    independent positional/labeled domains, exact/rest precedence, and
    optional/unknown exclusions. Extend the verified source-free typed-rest
    path to generic and cross-package inherited routes, and finish runtime

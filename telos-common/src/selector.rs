@@ -171,9 +171,11 @@ impl SelectorDomain {
         self.intersection(other).is_some()
     }
 
-    /// Conservative acquisition: retain an unchanged declaration or an exact
-    /// singleton. Other partial intersections remain distinct from disjoint
-    /// acquisitions until their symbolic restriction is certified.
+    /// Restrict a shape envelope by a single-gap pattern. Prefix-only
+    /// intersections are representable by a larger fixed prefix, possibly
+    /// closing the positional lane at the first required label. A suffix
+    /// constraint on an open lane need not be a declaration envelope.
+    /// The result is shape algebra only; callers must specialize contracts.
     pub fn restrict(&self, pattern: &SelectorPattern) -> SelectorDomainRestriction {
         if pattern.has_gap && self.is_within_pattern(pattern) {
             return SelectorDomainRestriction::Domain(self.clone());
@@ -189,6 +191,21 @@ impl SelectorDomain {
                 && pattern.matches(&selector)
             {
                 return SelectorDomainRestriction::Domain(Self::exact(selector));
+            }
+        }
+        if pattern.has_gap && pattern.suffix.is_empty() {
+            let pos = pattern.prefix.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+            let labels = &pattern.prefix[pos..];
+            let pattern_domain = Selector::new(self.fixed.base.clone(), self.fixed.kind, pattern.prefix.clone())
+                .ok()
+                .and_then(|fixed| Self::try_with_rest(fixed, labels.is_empty(), true).ok());
+            if let Some(pattern_domain) = pattern_domain
+                && let Some(retained) = self.intersection(&pattern_domain)
+                && retained.is_within_pattern(pattern)
+                && self.covers(&retained)
+                && (!retained.positional_rest() && !retained.labeled_rest() || SurfaceRestDomain::declared(retained.clone()).is_ok())
+            {
+                return SelectorDomainRestriction::Domain(retained);
             }
         }
         SelectorDomainRestriction::Unrepresentable
@@ -1709,7 +1726,15 @@ mod selector_domain_tests {
             SelectorDomainRestriction::Domain(SelectorDomain::exact(acquired))
         );
         assert_eq!(domain.restrict(&pattern("route(_,format,...)")), SelectorDomainRestriction::Empty);
-        assert_eq!(domain.restrict(&pattern("route(_,_,...)")), SelectorDomainRestriction::Unrepresentable);
+        assert_eq!(
+            domain.restrict(&pattern("route(_,_,...)")),
+            SelectorDomainRestriction::Domain(SelectorDomain::with_rest(selector("route(_,_,mode)"), true, true))
+        );
+        assert_eq!(
+            domain.restrict(&pattern("route(_,mode,extra,...)")),
+            SelectorDomainRestriction::Domain(SelectorDomain::with_rest(selector("route(_,mode,extra)"), false, true))
+        );
+        assert_eq!(domain.restrict(&pattern("route(...,extra)")), SelectorDomainRestriction::Unrepresentable);
     }
 
     #[test]

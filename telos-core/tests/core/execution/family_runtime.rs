@@ -2160,3 +2160,84 @@ fn source_free_symbolic_rest_family_restriction_rejects_widened_scope() {
         .expect("entry module");
     assert_symbolic_rest_restriction(&mut vm, module);
 }
+
+const PARTIAL_SYMBOLIC_FAMILY_SOURCE: &str = r#"
+from universe.callable.family import Family
+protocol AtLeastTwo {
+    collect(_ first: Int, _ second: Int, ***items: Int) -> Int
+}
+protocol AtLeastThree {
+    collect(_ first: Int, _ second: Int, _ third: Int, *items: Int) -> Int
+}
+class Collector {
+    collect(***items: Int) -> Int { 42 }
+}
+let collector = Collector()
+let family: Family<AtLeastTwo> = &collector.collect(_, _, ...)
+let narrowed = family.restrict<AtLeastThree>()
+let two: Int = family(1, 2)
+let four: Int = family(1, 2, 3, extra: 4)
+let three: Int = narrowed(1, 2, 3)
+"#;
+
+#[test]
+fn partial_symbolic_family_acquisition_retains_specialized_prefix_and_runtime_scope() {
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(scratch.path(), "partialfamily", &[], &[(".telos", "expose .main\n"), ("main.telos", PARTIAL_SYMBOLIC_FAMILY_SOURCE)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("partial nominal Family project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("partial Family executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_partial_symbolic_family(&mut vm, module);
+}
+
+fn assert_partial_symbolic_family(vm: &mut telos_core::vm::VM, module: telos_core::heap::ObjRef) {
+    for name in ["two", "four", "three"] {
+        assert_eq!(module_binding(vm, module, name), Value::int(42));
+    }
+    let family = module_binding(vm, module, "family");
+    let narrowed = module_binding(vm, module, "narrowed");
+    let one = vm.get_or_intern("call(_)");
+    let two = vm.get_or_intern("call(_,_)");
+    let label = vm.get_or_intern("call(_,_,_,extra)");
+    assert!(vm.send_dynamic(family, one, &[Value::int(1)]).is_err());
+    assert!(vm.send_dynamic(narrowed, two, &[Value::int(1), Value::int(2)]).is_err());
+    assert!(vm.send_dynamic(narrowed, label, &[Value::int(1); 4]).is_err());
+    assert_eq!(vm.send_dynamic(family, label, &[Value::int(1); 4]).unwrap(), Value::int(42));
+}
+
+#[test]
+fn source_free_partial_symbolic_family_acquisition_preserves_confined_prefix() {
+    use crate::modules_package_chain_support::{full_universe, package, remove_package_source, with_edited_executable};
+    use telos_compiler_artifact::limits::ValidationLimits;
+    use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "partialfamilyartifact", &[], &[(".telos", "expose .main\n"), ("main.telos", PARTIAL_SYMBOLIC_FAMILY_SOURCE)]);
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build partial symbolic Family package");
+    remove_package_source(&project);
+    // The original declaration key is unchanged. Broadening only the
+    // executable acquisition pattern must still fail checked-site admission.
+    let corrupted = with_edited_executable(&artifact.bytes, &limits, |image| {
+        use telos_compiler_artifact::executable::constant::{ConstantRecipeV1, SelectorBaseV1, SelectorSlotV1};
+        let pattern = image.constants.iter_mut().find_map(|constant| match constant {
+            ConstantRecipeV1::SelectorPattern { pattern }
+                if matches!(&pattern.base, SelectorBaseV1::Named { name } if name == "collect")
+                    && pattern.prefix == [SelectorSlotV1::Positional, SelectorSlotV1::Positional] && pattern.has_gap => Some(pattern),
+            _ => None,
+        }).expect("partial acquisition pattern");
+        pattern.prefix.pop();
+    });
+    let rejection = load_package_telosc_from_bytes(&corrupted, &universe, &[], &limits)
+        .err().expect("widened acquisition pattern must not be admitted");
+    assert!(format!("{rejection:?}").contains("selector pattern disagrees with checked acquisition"), "{rejection:?}");
+
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("admit source-free partial Family package");
+    let mut vm = universe.new_vm().expect("fresh VM");
+    loaded.install_into(&mut vm).expect("execute partial Family without source");
+    let module = vm.module_registry.iter()
+        .find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
+        .map(|(_, record)| record.object).expect("entry module");
+    assert_partial_symbolic_family(&mut vm, module);
+}

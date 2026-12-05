@@ -256,7 +256,8 @@ pub fn pick_known_surface(store: &mut TypeStore, surface: TypeId, pattern: &telo
             );
         }
     }
-    let selected = crate::types::row::pick_surface_fragment(store.surface_row(row_id), pattern)?;
+    let source = store.surface_row(row_id).clone();
+    let selected = crate::types::row::pick_surface_fragment(store, &source, pattern)?;
     Some(store.surface(selected))
 }
 

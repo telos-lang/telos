@@ -762,15 +762,6 @@ pub fn behavioral_family_protocol_fragment(
             };
             if callable.parameters.iter().any(|parameter| parameter.is_rest()) {
                 let candidate = crate::types::row::declared_rest_domain(selector.clone(), &callable.parameters).ok_or(AssociatedResolutionError)?;
-                // A partial acquisition cannot publish the original wider
-                // declaration as nominal authority. Preserve legacy behavior
-                // for bound references, but leave the fragment unresolved.
-                if let (BehavioralFamilySpec::Pattern(pattern), telos_common::selector::SurfaceRestDomain::Declared(declared)) = (specification, &candidate)
-                    && !declared.is_within_pattern(pattern)
-                {
-                    exact.push(arm);
-                    continue;
-                }
                 if domain.as_ref().is_some_and(|previous| previous != &candidate) {
                     return Err(AssociatedResolutionError);
                 }
@@ -796,13 +787,42 @@ pub fn behavioral_family_protocol_fragment(
         }
     }
     let row = SurfaceRowData::new(entries, rest_entries, crate::types::row::SurfaceRowTail::Closed).map_err(|_| AssociatedResolutionError)?;
+    if let BehavioralFamilySpec::Pattern(pattern) = specification {
+        if let Some(confined) = crate::types::row::pick_surface_fragment(ctx.store, &row, pattern) {
+            return Ok(ctx.store.surface(confined));
+        }
+        // Keep the legacy acquisition path for unrepresentable intersections.
+        // A rest callable in an exact entry is intentionally not eligible for
+        // nominal Family publication. Do not copy wider declared authority.
+        let mut legacy = row.entries.to_vec();
+        let mut rest_entries = Vec::new();
+        for entry in row.rest_entries.iter() {
+            let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
+                return Err(AssociatedResolutionError);
+            };
+            if domain.is_within_pattern(pattern) {
+                rest_entries.push(entry.clone());
+            } else if let Some(exact) = legacy.iter_mut().find(|exact| &exact.selector == domain.fixed()) {
+                let mut arms = exact.arms.to_vec();
+                arms.extend_from_slice(&entry.arms);
+                exact.arms = arms.into_boxed_slice();
+            } else {
+                legacy.push(SurfaceRowEntry {
+                    selector: domain.fixed().clone(),
+                    optional: false,
+                    arms: entry.arms.clone(),
+                });
+            }
+        }
+        let row = SurfaceRowData::new(legacy, rest_entries, crate::types::row::SurfaceRowTail::Closed).map_err(|_| AssociatedResolutionError)?;
+        return Ok(ctx.store.surface(row));
+    }
     Ok(ctx.store.surface(row))
 }
 
 /// Publish nominal Family<P> only for monomorphic, fully authenticated
-/// acquisition fragments. Partially intersecting symbolic rest domains retain
-/// the legacy bound representation until their callable contracts can be
-/// confined without widening.
+/// acquisition fragments. Representable prefix intersections use the same
+/// specialization as Surface::Pick; unresolved intersections stay legacy.
 pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisition: &BehavioralFamilyAcquisition) -> Option<TypeId> {
     for member in acquisition.members.iter() {
         let InvocationTargetId::Behavioral(callable) = &member.target else {
@@ -820,7 +840,15 @@ pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisiti
                         .get_surface(callable.declaration_owner())
                         .is_some_and(|surface| surface.get_callable(callable.side, selector).is_some())
             }
-            BehavioralFamilySpec::Pattern(pattern) => !pattern.matches(&callable.selector),
+            BehavioralFamilySpec::Pattern(pattern) => {
+                if pattern.matches(&callable.selector) {
+                    false
+                } else {
+                    !matches!(ctx.store.get(member.callable_type), TypeData::Callable(ty)
+                        if crate::types::row::declared_rest_domain(callable.selector.clone(), &ty.parameters)
+                            .is_some_and(|domain| matches!(domain, telos_common::selector::SurfaceRestDomain::Declared(domain) if domain.intersects(pattern))))
+                }
+            }
         } {
             return None;
         }
@@ -829,6 +857,12 @@ pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisiti
         return None;
     };
     let row = ctx.store.surface_row(*row_id);
+    if let BehavioralFamilySpec::Pattern(pattern) = &acquisition.specification
+        && row.entries.iter().any(|entry| !pattern.matches(&entry.selector))
+    {
+        return None;
+    }
+
     for entry in row.rest_entries.iter() {
         let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
             return None;

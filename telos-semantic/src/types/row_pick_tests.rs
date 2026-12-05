@@ -396,3 +396,97 @@ fn incomplete_exact_presence_never_grants_pick_authority() {
     assert!(pick(row.clone(), &SelectorPattern::exact(&selector)).is_none());
     assert!(pick(row, &SelectorPattern::try_decode_pattern("probe(...)").unwrap()).is_none());
 }
+
+#[test]
+fn partial_declared_rest_pick_residualizes_element_and_concrete_pack_contracts() {
+    use super::declared_rest_domain;
+    use crate::types::store::{AnonymousTupleRemainder as Rem, CallableParameterType as P, CallableType, PackTypeElement as E};
+    use telos_ast::ast::RestMode;
+    use telos_common::selector::SurfaceRestDomain;
+    use telos_type_meta::declaration::RestValueKindRef as R;
+    let mut store = TypeStore::new();
+    let unit = store.unit();
+    let any = store.any();
+    let pattern = SelectorPattern::try_decode_pattern("take(_,_,...)").unwrap();
+    let make = |store: &mut TypeStore, parameters: Vec<P>| {
+        let domain = declared_rest_domain(Selector::try_decode_exact("take()").unwrap(), &parameters).unwrap();
+        let signature = store.callable(CallableType {
+            parameters: parameters.into_boxed_slice(),
+            return_type: unit,
+        });
+        store.surface(
+            SurfaceRowData::new(
+                vec![],
+                vec![SurfaceRestEntry {
+                    domain,
+                    optional: false,
+                    arms: Box::new([SurfaceRouteArm {
+                        signature,
+                        is_final: false,
+                        routable: true,
+                    }]),
+                }],
+                SurfaceRowTail::Closed,
+            )
+            .unwrap(),
+        )
+    };
+    let element = make(&mut store, vec![P::new(unit).with_rest_value(RestMode::Complete, R::Element)]);
+    let confined = pick_known_surface(&mut store, element, &pattern).expect("prefix intersection");
+    let TypeData::Surface(id) = store.get(confined) else { panic!() };
+    let entry = &store.surface_row(*id).rest_entries[0];
+    let SurfaceRestDomain::Declared(domain) = &entry.domain else { panic!() };
+    assert_eq!(domain.fixed().encode(), "take(_,_)");
+    assert!(domain.positional_rest() && domain.labeled_rest());
+    let TypeData::Callable(sig) = store.get(entry.arms[0].signature) else {
+        panic!()
+    };
+    assert_eq!(
+        sig.parameters.as_ref(),
+        &[P::new(unit), P::new(unit), P::new(unit).with_rest_value(RestMode::Complete, R::Element)]
+    );
+    let exact = SelectorPattern::exact(&Selector::try_decode_exact("take(_,_,extra)").unwrap());
+    assert_eq!(
+        pick_known_surface(&mut store, element, &exact),
+        pick_known_surface(&mut store, confined, &exact)
+    );
+    let excluded = pick_known_surface(&mut store, confined, &SelectorPattern::exact(&Selector::try_decode_exact("take(_)").unwrap())).unwrap();
+    let TypeData::Surface(id) = store.get(excluded) else { panic!() };
+    assert!(store.surface_row(*id).entries.is_empty() && store.surface_row(*id).rest_entries.is_empty());
+
+    let pack = store.open_pack(Box::new([E::unlabeled(unit)]), Rem::Typed(any), Rem::Unconstrained).unwrap();
+    let lane = make(&mut store, vec![P::new(pack).with_rest_value(RestMode::Complete, R::Lane)]);
+    let confined = pick_known_surface(&mut store, lane, &pattern).expect("residual concrete Pack");
+    let TypeData::Surface(id) = store.get(confined) else { panic!() };
+    let entry = &store.surface_row(*id).rest_entries[0];
+    let TypeData::Callable(sig) = store.get(entry.arms[0].signature) else {
+        panic!()
+    };
+    assert_eq!(sig.parameters[0], P::new(unit));
+    assert_eq!(sig.parameters[1], P::new(any));
+    assert_eq!(sig.parameters[2].rest_value, Some(R::Lane));
+    let TypeData::Pack(residual) = store.get(sig.parameters[2].ty) else {
+        panic!()
+    };
+    assert!(residual.elements.is_empty());
+    assert_eq!(residual.positional_remainder, Rem::Typed(any));
+    assert_eq!(residual.labeled_remainder, Rem::Unconstrained);
+    assert_eq!(pick_known_surface(&mut store, lane, &exact), pick_known_surface(&mut store, confined, &exact));
+    let labeled = SelectorPattern::try_decode_pattern("take(_,extra,...)").unwrap();
+    let narrowed = pick_known_surface(&mut store, lane, &labeled).expect("label prefix closes positional lane");
+    let TypeData::Surface(id) = store.get(narrowed) else { panic!() };
+    let entry = &store.surface_row(*id).rest_entries[0];
+    let SurfaceRestDomain::Declared(domain) = &entry.domain else { panic!() };
+    assert!(!domain.positional_rest() && domain.labeled_rest());
+    let TypeData::Callable(sig) = store.get(entry.arms[0].signature) else {
+        panic!()
+    };
+    assert_eq!(sig.parameters[0], P::new(unit));
+    assert_eq!(sig.parameters[1], P::new(any).with_label("extra"));
+    assert_eq!(sig.parameters[2].rest, RestMode::Labeled);
+    let TypeData::Pack(residual) = store.get(sig.parameters[2].ty) else {
+        panic!()
+    };
+    assert_eq!(residual.positional_remainder, Rem::None);
+    assert_eq!(residual.labeled_remainder, Rem::Unconstrained);
+}

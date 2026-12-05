@@ -404,6 +404,164 @@ pub fn specialize_declared_rest_arm(
     Ok(SurfaceRouteArm { signature, ..arm })
 }
 
+/// Confine a declaration arm to a smaller symbolic envelope. Rebuild
+/// fixed and capture formals independently of their original physical
+/// coordinates; the executable retains the original declaration layout.
+/// Concrete whole-Pack products are residualized without flattening their
+/// mandatory elements or anonymous remainder types. Abstract products are
+/// deliberately unresolved.
+pub fn specialize_declared_rest_domain_arm(
+    store: &mut super::store::TypeStore,
+    original: &SurfaceRestDomain,
+    retained: &telos_common::selector::SelectorDomain,
+    arm: SurfaceRouteArm,
+) -> Result<SurfaceRouteArm, RestSpecializationError> {
+    use super::store::{AnonymousTupleRemainder as Rem, CallableParameterType as P, CallableType, TypeData};
+    use RestSpecializationError as E;
+    use telos_ast::ast::RestMode as M;
+    use telos_common::selector::SelectorSlot as S;
+    use telos_type_meta::declaration::RestValueKindRef as R;
+    let SurfaceRestDomain::Declared(source) = original else {
+        return Err(E::InvalidDeclaration);
+    };
+    if !source.covers(retained) {
+        return Err(E::OutsideDomain);
+    }
+    let Some(TypeData::Callable(callable)) = store.try_get(arm.signature).cloned() else {
+        return Err(E::Unresolved);
+    };
+    if declared_rest_domain(source.fixed().clone(), &callable.parameters).as_ref() != Some(original) {
+        return Err(E::InvalidDeclaration);
+    }
+    if source == retained {
+        return Ok(arm);
+    }
+    if !retained.positional_rest() && !retained.labeled_rest() {
+        return specialize_declared_rest_arm(store, original, arm, retained.fixed());
+    }
+    let mut fixed_pos = Vec::new();
+    let mut fixed_lab = Vec::new();
+    let mut captures = Vec::new();
+    for p in callable.parameters.iter() {
+        match (p.rest, p.label.as_ref()) {
+            (M::None, None) => fixed_pos.push(p.clone()),
+            (M::None, Some(_)) => fixed_lab.push(p.clone()),
+            (_, None) => captures.push(p.clone()),
+            _ => return Err(E::InvalidDeclaration),
+        }
+    }
+    let retained_pos = retained.fixed().slots.iter().take_while(|slot| **slot == S::Positional).count();
+    let extra_pos = retained_pos.checked_sub(fixed_pos.len()).ok_or(E::InvalidDeclaration)?;
+    let extra_labels = retained.fixed().slots.get(retained_pos + fixed_lab.len()..).ok_or(E::InvalidDeclaration)?;
+    let mut residual_pos = None;
+    let mut residual_lab = None;
+    let mut residual_complete = None;
+    for p in captures {
+        let pos = matches!(p.rest, M::Positional | M::Complete);
+        let lab = matches!(p.rest, M::Labeled | M::Complete);
+        let n = if pos { extra_pos } else { 0 };
+        let labels = if lab { extra_labels } else { &[] };
+        let keep_pos = pos && retained.positional_rest();
+        let keep_lab = lab && retained.labeled_rest();
+        let role = p.rest_value.ok_or(E::InvalidDeclaration)?;
+        let mut residual = p.clone();
+        match role {
+            R::Element | R::Unconstrained => {
+                if role == R::Unconstrained && p.ty != store.any() {
+                    return Err(E::InvalidDeclaration);
+                }
+                fixed_pos.extend((0..n).map(|_| P::new(p.ty)));
+                for slot in labels {
+                    let S::Label(label) = slot else {
+                        return Err(E::InvalidDeclaration);
+                    };
+                    fixed_lab.push(P::new(p.ty).with_label(label.as_str()));
+                }
+            }
+            R::Lane => {
+                let TypeData::Pack(pack) = store.get(p.ty).clone() else {
+                    return Err(E::Unresolved);
+                };
+                let k = pack.elements.iter().take_while(|element| element.label.is_none()).count();
+                let pos_elements = &pack.elements[..k];
+                let lab_elements = &pack.elements[k..];
+                let remainder_type = |r| match r {
+                    Rem::None => Err(E::IncompatibleCapture),
+                    Rem::Unconstrained => Ok(store.any()),
+                    Rem::Typed(ty) => Ok(ty),
+                };
+                if !pos && (!pos_elements.is_empty() || pack.positional_remainder != Rem::None)
+                    || !lab && (!lab_elements.is_empty() || pack.labeled_remainder != Rem::None)
+                {
+                    return Err(E::InvalidDeclaration);
+                }
+                for i in 0..n {
+                    let ty = match pos_elements.get(i) {
+                        Some(e) => e.ty,
+                        None => remainder_type(pack.positional_remainder)?,
+                    };
+                    fixed_pos.push(P::new(ty));
+                }
+                for (i, slot) in labels.iter().enumerate() {
+                    let S::Label(label) = slot else {
+                        return Err(E::InvalidDeclaration);
+                    };
+                    let ty = match lab_elements.get(i) {
+                        Some(e) if e.label.as_deref() == Some(label.as_str()) => e.ty,
+                        Some(_) => return Err(E::IncompatibleCapture),
+                        None => remainder_type(pack.labeled_remainder)?,
+                    };
+                    fixed_lab.push(P::new(ty).with_label(label.as_str()));
+                }
+                let remaining_pos = &pos_elements[n.min(pos_elements.len())..];
+                let remaining_lab = &lab_elements[labels.len().min(lab_elements.len())..];
+                if !keep_pos && !remaining_pos.is_empty() || !keep_lab && !remaining_lab.is_empty() {
+                    return Err(E::IncompatibleCapture);
+                }
+                if keep_pos || keep_lab {
+                    let elements = remaining_pos.iter().chain(remaining_lab.iter()).cloned().collect::<Vec<_>>();
+                    residual.ty = store
+                        .open_pack(
+                            elements.into_boxed_slice(),
+                            if keep_pos { pack.positional_remainder } else { Rem::None },
+                            if keep_lab { pack.labeled_remainder } else { Rem::None },
+                        )
+                        .map_err(|_| E::InvalidDeclaration)?;
+                }
+            }
+        }
+        match (keep_pos, keep_lab) {
+            (true, true) => {
+                residual.rest = M::Complete;
+                residual_complete = Some(residual);
+            }
+            (true, false) => {
+                residual.rest = M::Positional;
+                residual_pos = Some(residual);
+            }
+            (false, true) => {
+                residual.rest = M::Labeled;
+                residual_lab = Some(residual);
+            }
+            (false, false) => {}
+        }
+    }
+    let mut parameters = fixed_pos;
+    parameters.extend(residual_pos);
+    parameters.extend(fixed_lab);
+    parameters.extend(residual_lab);
+    parameters.extend(residual_complete);
+    let expected = SurfaceRestDomain::declared(retained.clone()).map_err(|_| E::InvalidDeclaration)?;
+    if declared_rest_domain(retained.fixed().clone(), &parameters).as_ref() != Some(&expected) {
+        return Err(E::InvalidDeclaration);
+    }
+    let signature = store.callable(CallableType {
+        parameters: parameters.into_boxed_slice(),
+        return_type: callable.return_type,
+    });
+    Ok(SurfaceRouteArm { signature, ..arm })
+}
+
 /// Resolution of the explicitly represented row, not a proof of the
 /// argument value contract or of absence from an unknown extension tail.
 #[derive(Clone, Copy, Debug)]
@@ -608,7 +766,7 @@ impl SurfaceRowData {
 /// Exact rest-backed routes require the route specializer, and a partially
 /// overlapping rest pattern requires a representable pattern intersection.
 /// Neither can be approximated safely by copying the original rest entry.
-pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) -> Option<SurfaceRowData> {
+pub fn pick_surface_fragment(store: &mut super::store::TypeStore, row: &SurfaceRowData, pattern: &SelectorPattern) -> Option<SurfaceRowData> {
     if !pattern.has_gap
         && let SelectorKindPattern::Exact(kind) = &pattern.kind
     {
@@ -632,7 +790,7 @@ pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) ->
     if row.tail != SurfaceRowTail::Closed {
         return None;
     }
-    let entries = row.entries.iter().filter(|entry| pattern.matches(&entry.selector)).cloned().collect::<Vec<_>>();
+    let mut entries = row.entries.iter().filter(|entry| pattern.matches(&entry.selector)).cloned().collect::<Vec<_>>();
     if entries.iter().any(|entry| entry.arms.is_empty()) {
         return None;
     }
@@ -651,9 +809,36 @@ pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) ->
             SurfaceRestDomain::Declared(domain) => match domain.restrict(pattern) {
                 SelectorDomainRestriction::Empty => {}
                 SelectorDomainRestriction::Domain(retained) if retained == *domain => rest_entries.push(rest.clone()),
-                // Narrowing the shape without specializing the callable would
-                // lose declaration-owned layout and whole-lane constraints.
-                _ => return None,
+                SelectorDomainRestriction::Domain(retained) => {
+                    if rest.optional || rest.arms.is_empty() || rest.arms.iter().any(|arm| !arm.routable) {
+                        return None;
+                    }
+                    let arms = rest
+                        .arms
+                        .iter()
+                        .map(|arm| specialize_declared_rest_domain_arm(store, &rest.domain, &retained, *arm).ok())
+                        .collect::<Option<Vec<_>>>()?;
+                    if !retained.positional_rest() && !retained.labeled_rest() {
+                        // Explicit exact entries retain precedence.
+                        if !entries.iter().any(|entry| &entry.selector == retained.fixed()) {
+                            if !matches!(row.effective_route(retained.fixed()), EffectiveSurfaceRoute::Declared(entry) if entry.domain == rest.domain) {
+                                return None;
+                            }
+                            entries.push(SurfaceRowEntry {
+                                selector: retained.fixed().clone(),
+                                optional: false,
+                                arms: arms.into_boxed_slice(),
+                            });
+                        }
+                    } else {
+                        rest_entries.push(SurfaceRestEntry {
+                            domain: SurfaceRestDomain::declared(retained).ok()?,
+                            optional: false,
+                            arms: arms.into_boxed_slice(),
+                        });
+                    }
+                }
+                SelectorDomainRestriction::Unrepresentable => return None,
             },
         }
     }
