@@ -81,3 +81,11 @@ Run the focused browser regression against a running site with `TELOS_SITE_URL=h
 The code viewer renders exact `///` and `//!` TelosDoc blocks inline by default. The Docs/Raw toolbar toggle restores original comment lines, and Copy source always returns the original text. Documentation uses Markdown, structured canonical tag sections, safe external links and visibly unresolved semantic references (compiler resolution is not yet wired into the website). Highlighting distinguishes syntactically recognizable fields, property methods, callable methods and keyword families; dotted accesses remain contextual when semantic identity is unknown.
 
 Source symbols support hover previews and click-to-declaration navigation using the catalogue's scoped source index. Unique targets use line-and-column fragment anchors; matching overloads present a chooser. The index follows imports, re-exports and explicit receiver types, but is not compiler-owned semantic resolution. Unresolved references remain ordinary syntax-highlighted text.
+
+## Global search
+
+The header's Search Telos button and Ctrl/Command+K open the same application-wide navigator as the source workspace's Go to symbol and Go to file buttons. Tabs cover All, Documents, Symbols, Modules, Files, and Actions. Switch tabs without losing the query; use Alt+Left/Right in the search field to cycle domains, arrows to select, Enter to activate, and Escape to close. Explicit query prefixes are `doc:`, `sym:`, `mod:`, `file:` and `>` (actions). The browser's Ctrl/Command+P and Ctrl/Command+T shortcuts are not intercepted.
+
+Document results are indexed from complete eligible Markdown pages in the book/spec snapshots, using heading identities shared with the renderer and page contents. Source, file, and module results use the existing eligible source catalogue, including its preview/published policy. Symbol results retain lexical provenance; they are not compiler-resolved. Actions run registered client commands, not server-side code. The unified server endpoint is `/api/search`; the prior source endpoint remains compatible.
+
+Run `TELOS_SITE_URL=http://127.0.0.1:3102 node tests/global-search-browser.mjs` against a running site.

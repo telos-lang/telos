@@ -5,10 +5,13 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||"/A
 const page=await browser.newPage({viewport:{width:1512,height:982}});page.setDefaultTimeout(15000);
 const errors=[];page.on("pageerror",e=>errors.push(e.message));
 const module="/source/packages/universe/src/collection/list.telos";
-const shortcut=async key=>page.evaluate(key=>window.dispatchEvent(new KeyboardEvent("keydown",{key,metaKey:true,bubbles:true,cancelable:true})),key);
 try{
  await page.goto(base+module);
  assert.equal(await page.locator(".source-nav input").count(),0);
+ for(const key of ["p","t"]) {
+  assert.equal(await page.evaluate(key=>window.dispatchEvent(new KeyboardEvent("keydown",{key,metaKey:true,bubbles:true,cancelable:true})),key),true);
+  assert.equal(await page.getByRole("dialog",{name:"Search Telos"}).count(),0);
+ }
  await page.getByRole("button",{name:"Go to symbol",exact:true}).click();
  const dialog=page.locator(".source-navigator");
  await dialog.waitFor();
@@ -52,7 +55,7 @@ try{
  await page.keyboard.press("ArrowUp");
  await page.keyboard.press("Enter");
  await page.waitForFunction(()=>!!document.querySelector(".source-symbol:target")&&document.querySelector(".source-symbol:target")?.textContent==="append");
- await shortcut("p");
+ await page.getByRole("button",{name:"Go to file",exact:true}).click();
  const input=page.getByRole("combobox",{name:"Search files"});
  await input.fill("universe/iteration/iter.telos:13");
  await page.waitForFunction(()=>document.querySelector('.navigator-result.active strong')?.textContent==="iter.telos"&&!document.querySelector(".navigator-spinner"));
@@ -61,7 +64,7 @@ try{
  await page.keyboard.press("Enter");
  await page.waitForURL("**/source/packages/universe/src/iteration/iter.telos#L13");
  await page.waitForFunction(()=>!!document.querySelector("#L13.line-selected"));
- await shortcut("t");await page.getByRole("combobox",{name:"Search symbols"}).waitFor();
+ await page.getByRole("button",{name:"Go to symbol",exact:true}).click();await page.getByRole("combobox",{name:"Search symbols"}).waitFor();
  await page.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});
  await page.getByRole("button",{name:"Toggle color theme"}).click();
  await page.getByRole("button",{name:"Go to file",exact:true}).click();await dialog.waitFor();

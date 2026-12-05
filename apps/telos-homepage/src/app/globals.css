@@ -1204,3 +1204,12 @@ body{font-size:14px;line-height:1.65;font-optical-sizing:auto;-webkit-font-smoot
 .source-editor-body.source-editor-diagrams{padding:16px 18px 24px}
 @media(max-width:1250px){.source-editor-body.source-editor-diagrams{padding:14px 14px 22px}}
 @media(max-width:700px){.source-editor-body.source-editor-diagrams{padding:10px 8px 18px}}
+
+/* Unified global search: shared navigator shell, responsive domain selector. */
+.global-search-dialog{width:min(1060px,calc(100vw - 32px));height:min(680px,calc(100dvh - 15vh - 24px))}
+.global-search-tabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:thin;flex:1}
+.global-search-tabs button{flex:none;white-space:nowrap}
+.global-search-dialog .navigator-result:disabled{opacity:.55;cursor:wait}
+.global-search-context{font-size:12px;color:var(--muted-foreground);margin-bottom:12px}
+.global-search-dialog .symbol-doc{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:700px){.global-search-dialog{width:calc(100vw - 20px);height:calc(100dvh - 24px)}.global-search-tabs button{gap:4px;padding:6px}.global-search-tabs button svg{display:none}}

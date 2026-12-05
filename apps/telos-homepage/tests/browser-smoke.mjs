@@ -16,9 +16,10 @@ try{
  assert(await page.locator('.tower-detail').innerText().then(s=>s.includes('Data')));
  await page.getByRole('button',{name:'On this page'}).click();
  await page.screenshot({path:'.generated/book.png'});
- await page.getByRole('button',{name:'Search book'}).click();
- await page.getByPlaceholder('Find a concept, chapter, or type…').fill('Associated-Stage Composition');
- await page.getByRole('link',{name:/Associated-Stage Composition/}).first().click();
+ await page.getByRole('button',{name:'Search Telos'}).click();
+ await page.getByRole('button',{name:'Documents',exact:true}).click();
+ await page.getByRole('combobox',{name:'Search documents'}).fill('Associated-Stage Composition');
+ await page.getByRole('option',{name:/Associated-Stage Composition/}).first().click();
  await page.getByRole('heading',{name:'Associated-Stage Composition',exact:true}).waitFor();
  await page.locator('.doc-diagram[data-diagram-kind=pipeline]').waitFor();
  await page.goto(base+'/atlas');
