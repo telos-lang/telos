@@ -18,15 +18,22 @@ Warm fixed ordinary send:
 
 ## RTO-003
 
-Specialized single-candidate Int hit:
+Specialized exact single-candidate numeric intrinsic hit:
 
 ```text
+TryRuntimeIntrinsic attempts         -> 1 per eligible execution
+TryRuntimeIntrinsic hits             -> common immediate lane
 bilateral preference/probe bytecodes -> 0 for that hit
-method/native activation            -> 0 if kernel invoked directly
-numeric kernel count                -> same semantic operation count
-generic bilateral path              -> guard misses only
-BigInt promotion/errors             -> same for same inputs
+TryInvokeExact / method lookup       -> 0 on hit
+method/native activation             -> 0 on hit
+numeric kernel count                 -> same semantic operation count
+generic bilateral path               -> representation/authority misses only
+LargeInt input                       -> fast-shape miss in first Int lane
+immediate overflow -> LargeInt       -> remains an intrinsic hit
+BigInt promotion/errors              -> same semantic results/errors
 ```
+
+The first exact-callable authority does not target a per-hit world-generation compare. Such a guard is introduced only for later virtual/current-world authority classes.
 
 ## RTO-004
 

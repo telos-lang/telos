@@ -12,7 +12,7 @@ RTO-001 may change every ranking below.
 |---:|---|---|---|---|
 | 1 | RTO-001 | foundational / confirmed need | low | every later decision needs structural attribution |
 | 2 | RTO-002 | very high / source-confirmed | medium | selector/layout/boundary work precedes warm IC; sparse sites also remove dense IC memory |
-| 3 | RTO-003 | very high for fiscal / frequency unmeasured | high | bilateral state machine can surround tiny Int kernels |
+| 3 | RTO-003 / RIF first numeric slice | very high for fiscal / frequency unmeasured | high | exact single-candidate operations can replace lookup/activation with one guarded intrinsic dispatch |
 | 4 | RTO-005 | very high for pricing if Ecom uses exact live Family | high | one acquired callable executes 10k/100k times |
 | 5 | RTO-006 | high if component reads dominate | low-medium first slice | direct bytecode exists, but source shows duplicate descriptor work |
 | 6 | RTO-004 | high strategic leverage | high | exact trait-selected Callable projection already exists |
@@ -72,7 +72,7 @@ After RTO-002, remeasure whether receiver class derivation is still worth a broa
 RTO-001
  -> RTO-002A sparse invoke sites
  -> RTO-002B prepared shape
- -> RTO-003 one Int operator
+ -> RTO-003 / RIF one exact numeric intrinsic
  -> RTO-005 Ecom exact-Family trace/cache
  -> RTO-006A one-pass Data projection
  -> RTO-004 one trait-selected Callable

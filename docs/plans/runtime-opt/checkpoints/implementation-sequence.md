@@ -49,19 +49,26 @@ Exit: fixed warm call has zero selector decode/layout allocation.
 
 Do **not** add redundant portable shape fields unless later evidence requires them.
 
-## Checkpoint 2 — one Int specialization
+## Checkpoint 2 — first numeric runtime intrinsic
 
 Ticket: RTO-003.
 
-Select one high-count operator whose semantic plan gives one exact candidate.
+Select one high-count operator whose semantic plan gives one exact `CandidateBinding::Exact` candidate.
 
-Implement guarded fast instruction + existing bilateral fallthrough.
+Implement it through the shared RIF substrate:
+
+1. publish exact runtime-intrinsic eligibility;
+2. use `TryRuntimeIntrinsic` with the first `ImmediateInt × ImmediateInt` fast shape;
+3. reuse the canonical numeric helper;
+4. branch on representation miss to the unchanged bilateral candidate path;
+5. preserve LargeInt inputs as generic Int semantics; overflow results may promote inside the intrinsic hit.
 
 Exit:
 
-- expected bilateral/activation counts disappear on hit;
-- world/type guard misses execute unchanged generic semantics;
-- release timing is beneficial or patch is reconsidered.
+- expected bilateral/lookup/activation counts disappear on hit;
+- LargeInt/representation misses execute unchanged generic semantics;
+- no artificial world-generation lookup is added for `CandidateBinding::Exact`;
+- release timing is beneficial or the patch is reconsidered.
 
 ## Checkpoint 3 — Ecom exact callable
 

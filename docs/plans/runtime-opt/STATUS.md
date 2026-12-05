@@ -54,7 +54,7 @@ Current residuals:
 |---|---|---|
 | G0 attribution | OPEN | same-revision release + feature-gated structural counters |
 | G1 prepared invoke sites | design now concrete | selector/layout/cell-memory counts + parity |
-| G2 numeric specialization | trace-gated | operator shape/frequency + exact target/world fallback |
+| G2 numeric runtime intrinsic | trace-gated | operator frequency + exact callable proof + fast representation shape + generic fallback |
 | G3 selected direct call | substrate exists | one trait-selected Callable through shared target pool |
 | G4 exact callable capability | Ecom trace required | prove `&policy.apply(_)` runtime object and lookup cost |
 | G5 frame loop | measurement-gated | assembly/profile proving full-frame/IP traffic |
@@ -72,9 +72,9 @@ Feature-gated counts only. No runtime behavior change.
 
 Move ICs into sparse invoke sites, then precompute call shape. No direct-call semantics yet.
 
-### Patch C — RTO-003
+### Patch C — RTO-003 / RIF
 
-One highest-value semantically authorized Int operator. Existing bilateral code is the fallback.
+One highest-value exact single-candidate numeric operation through the shared runtime-intrinsic substrate. The first Int lane uses `ImmediateInt × ImmediateInt`; LargeInt operands miss to existing bilateral code, while immediate overflow may promote to LargeInt inside the shared kernel.
 
 ### Patch D — RTO-005 trace/cache and RTO-006A
 
@@ -102,7 +102,7 @@ The runtime-opt program is successful when:
 
 1. Ecom runtime cost is reproducibly attributable;
 2. warm ordinary invokes do not parse/rebuild call shape;
-3. selected numeric fast paths preserve bilateral fallback;
+3. selected numeric runtime intrinsics preserve bilateral fallback and distinguish semantic Int from immediate representation;
 4. compiler-selected exact calls can skip redundant resolution;
 5. live Family caches remain live-world and BoundMethods remain frozen;
 6. residual materialized Data access avoids duplicate descriptor work;

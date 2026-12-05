@@ -9,7 +9,7 @@ RTO-001 attribution
    |       +--> RTO-004 selected callable target pool
    |       +--> RTO-005 exact live Family cache
    |
-   +--> RTO-003 one guarded Int operator
+   +--> RTO-003 first measured numeric runtime intrinsic (RIF substrate)
    |
    +--> RTO-006 residual materialized Data projection
    +--> RTO-007 CallFrame-copy audit
@@ -34,7 +34,7 @@ RTO-002 + RTO-003 + RTO-004 + RTO-005 + stable product semantics
 |---|---|---:|---|---|
 | [RTO-001](RTO-001-ecom-runtime-attribution.md) | Zero-cost-off VM/Heap counters; reuse opcode histogram; time only default builds | P0 | Open | all |
 | [RTO-002](RTO-002-predecoded-call-sites.md) | Sparse `invoke_sites` pool; prepared shape + IC; remove dense per-opcode IC array | P0–P1 | Open | ordinary-call micro + Ecom |
-| [RTO-003](RTO-003-numeric-operator-specialization.md) | One compiler-authorized guarded Int operator; existing bilateral sequence is the miss path | P0–P1 | Open | fiscal |
+| [RTO-003](RTO-003-numeric-operator-specialization.md) | One exact single-candidate numeric operation through RIF `TryRuntimeIntrinsic`; first shape is immediate Int × immediate Int | P0–P1 | Open | fiscal |
 | [RTO-004](RTO-004-statically-selected-direct-invoke.md) | Reuse one stable executable-callable target pool; start with trait-selected Callable | P1 | Open | selected-call micro |
 | [RTO-005](RTO-005-bound-exact-call-fast-path.md) | If Ecom uses exact live Family: prepared shape + world-generation monomorphic target cache | P1 | Open / trace-gated | pricing |
 | [RTO-006](RTO-006-component-field-access-specialization.md) | First eliminate duplicate Data descriptor/layout work; prepared exact accessor only if still hot | P1 | Open | pricing/fiscal |
@@ -46,6 +46,13 @@ RTO-002 + RTO-003 + RTO-004 + RTO-005 + stable product semantics
 | [RTO-012](RTO-012-tiering-and-jit-readiness.md) | Stabilize Tier 1; only then run a small baseline Cranelift spike | P2 | Deferred | future |
 
 ## Important corrected facts
+
+### RTO-003 uses the shared runtime-intrinsic architecture
+
+RTO-003 selects/measures the first numeric slice. Reusable operation identity, fast-shape proof, `TryRuntimeIntrinsic`, V33/V19 artifact persistence, Float expansion, and standard-library intrinsic planning live in [`runtime-intrinsics-fast-path`](../../runtime-intrinsics-fast-path/README.md).
+
+The first Int lane is a physical `ImmediateInt × ImmediateInt` optimization, not a claim that every static `Int` is immediate. LargeInt operands fall back; overflow results may promote inside the shared kernel.
+
 
 ### LANG005 is already implemented
 
@@ -71,7 +78,7 @@ They are `SPEC_MASK` for Some specialization when wrapped. The old PERF004 bit-a
 |---|---|---|
 | RTO-001 | low | send/operator/product/reactor counters behind feature |
 | RTO-002 | medium | move ICs to sparse invoke-site pool without changing dispatch |
-| RTO-003 | high | one single-candidate Int operator |
+| RTO-003 | high | one exact single-candidate numeric intrinsic; LargeInt input remains fallback |
 | RTO-004 | high | one trait-selected Callable target |
 | RTO-005 | high | trace Ecom object, then exact live-Family cache only |
 | RTO-006 | low-medium | one-pass Data slot resolver, no schema change |
