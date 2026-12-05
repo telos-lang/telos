@@ -32,9 +32,9 @@ from .errors import AmbiguousDispatchError, ReplayMismatchError
 from .support import Attempt, Packs, Viewer, Lru
 from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 from .intercept import Outcome, CallRecord, CallSink, Recorder
-from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, LatencyStats, Histogram
+from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 from .intercept import Tracer, Tracing
-from .intercept import MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
+from .intercept import MemoRule, MemoStats, MemoPolicy, Memoize
 from .intercept import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 from .intercept import BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 from .intercept import TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
@@ -46,7 +46,7 @@ from .intercept import Weaver, Weave
 from .mirror import TypeText, Mirror, MethodIndex
 from .mirror import CompatIssue, CompatReport, SurfaceCompat, Conformance
 from .mirror import Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
-from .dispatch import MultimethodCase, ArmNode, Multimethod
+from .dispatch import Multimethod
 from .dispatch import Handles, Binding, RegistryStats, Registry
 from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Spy, Stubs, Stubbing
@@ -60,9 +60,9 @@ export AmbiguousDispatchError, ReplayMismatchError
 export Attempt, Packs, Viewer, Lru
 export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 export Outcome, CallRecord, CallSink, Recorder
-export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, LatencyStats, Histogram
+export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 export Tracer, Tracing
-export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
+export MemoRule, MemoStats, MemoPolicy, Memoize
 export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 export BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 export TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
@@ -74,7 +74,7 @@ export Weaver, Weave
 export TypeText, Mirror, MethodIndex
 export CompatIssue, CompatReport, SurfaceCompat, Conformance
 export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
-export MultimethodCase, ArmNode, Multimethod
+export Multimethod
 export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Spy, Stubs, Stubbing

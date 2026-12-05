@@ -102,7 +102,7 @@ suite.case("law: memoization is transparent for pure functions and evaluates onc
     round = round + 1
   }
   Test.expectEqual(pure.evaluations, seen.size, "one evaluation per distinct argument")
-  Test.expectEqual(memo.store.hits + memo.store.misses, 400, "every call looked up")
+  Test.expectEqual(memo.stats.hits + memo.stats.misses, 400, "every call looked up")
 }
 
 suite.case("law: record then replay on a fresh instance never diverges") || {

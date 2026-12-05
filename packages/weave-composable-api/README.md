@@ -71,6 +71,14 @@ attachment uses `SystemSleeper`; tests can inject `RecordingSleeper` or
 `NoSleeper` explicitly. Retry delay schedules use the standard
 `universe.concurrency.Backoff` rather than a package-local duplicate.
 
+## Root API boundary
+
+The root namespace favors semantic operations, policies, observation snapshots,
+and primary utilities. Implementation-only records such as `MemoKey`,
+`MemoEntry`, `LatencyStats`, `MultimethodCase`, and `ArmNode` remain
+available from their advanced submodules but are no longer promoted from the
+package root.
+
 ## Remaining package content
 
 The package also includes attributes, interceptors, reflection, dispatch,

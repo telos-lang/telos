@@ -1,4 +1,8 @@
-//! Fluent proxy stacks.
+//! Compatibility fluent proxy stacks.
+//!
+//! New composable APIs should prefer direct semantic operations and reusable
+//! policy attachment. This builder remains while ordinary `Proxy` still lacks
+//! caller-selected explicit `S`; it is not the target public shape.
 
 from universe.proxy import Proxy
 from universe.callable.dispatch import Intercept, Protocol, TransformedSurface, TransformSend as Transformer
@@ -13,9 +17,10 @@ from universe.type.type import Type
 /// target runs last (`Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, `a`, `x`).
 ///
 /// ```telos
+/// let retryPolicy = RetryPolicy.attempts(3)
 /// let service = Weave.of(accounts)
 ///   .with(Timing(histogram, clock: clock))     // innermost
-///   .with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper()))
+///   .with(retryPolicy.attach)
 ///   .with(Contracts())                         // outermost: runs first
 ///   .build
 /// ```
