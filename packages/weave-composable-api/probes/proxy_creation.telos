@@ -1,9 +1,10 @@
 // Question: does ordinary Proxy preserve a caller-selected explicit source protocol
 // through semantic lowering, executable artifact construction, and runtime synthesis?
 // Healthy: no diagnostics and `--run` prints 1. The target has a wider nominal
-// surface than Service; the generated proxy must expose only Service.
+// surface than Service, while Pass conforms only to Intercept<Service>; using
+// the target runtime type as the interception surface must therefore fail this probe.
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Service {
   go(_ x: Int) -> Int; ...
@@ -16,9 +17,9 @@ class Svc {
 
 data Pass()
 
-impl<S> Intercept<S> for Pass {
-  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+impl Intercept<Service> for Pass {
+  intercept<Site, Arm>(around inv: Invocation<Service, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<Service>, Arm |= Intercepted<Service>
   {
     inv.proceed()
   }

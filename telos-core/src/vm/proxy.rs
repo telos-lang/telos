@@ -205,7 +205,7 @@ impl VM {
 
     /// Handler witness proved by the creating call of `Proxy(of:via:)`.
     ///
-    /// `Proxy(of:via:)` requires `I |= Intercept<T::Surface>`, so its
+    /// Ordinary `Proxy<S, T, I>(of:via:)` requires `I |= Intercept<S>`, so its
     /// activation carries the selected witness for the trait's one
     /// requirement as conformance evidence. The frame contract is the one
     /// [`VM::proxy_creator_authority`] relies on: the active frame is the
@@ -578,15 +578,20 @@ impl VM {
     /// Synthesizes a proxy over `target`.
     ///
     /// The stub shape comes from the promised surface, never from the
-    /// target's class (PROXY-SHAPE-FROM-S). `only` is the selector set of a
-    /// structural surface certified at the creating site; without it,
-    /// `surface` must be a reified nominal `S`, whose class fixes the shape so
-    /// a target of a subclass exposes only what `S` declares. With neither,
-    /// creation fails closed. `surface` is also the `S` interception reports;
-    /// for a structural surface, which has no runtime type form, the target's
-    /// exact runtime type stands in, since the creating site proved the target
-    /// satisfies `S`. `handler` is the witness the creating site proved for the
-    /// interceptor; an intercepting or transforming proxy without one fails closed.
+    /// target's method dictionary (PROXY-SHAPE-FROM-S). `only` is the selector
+    /// set of a structural surface certified at the creating site; without it,
+    /// a reified nominal surface or an already-generated proxy class supplies
+    /// the finite shape. With neither, creation fails closed.
+    ///
+    /// `surface` is also the exact source `S` interception reports. Ordinary
+    /// `Proxy<S, T, I>` therefore preserves a provided structural runtime type
+    /// form even when `only` supplies its selector set. Substituting the
+    /// target's exact runtime type here would widen handler authority and make
+    /// generated proxy identity/reflection depend on `T` instead of `S`.
+    /// Attenuation, which has no runtime `S` argument, retains its existing
+    /// target-type stand-in. `handler` is the witness the creating site proved
+    /// for the interceptor; an intercepting or transforming proxy without one
+    /// fails closed.
     /// The creator's authority is captured in every stub (PROXY-AUTHORITY).
     pub(crate) fn synthesize_proxy(
         &mut self,
@@ -653,8 +658,17 @@ impl VM {
                 }
             };
             let surface = match (only, nominal_surface, generated_target_class, surface) {
-                // A structural `S` has no runtime type form; the creating
-                // site proved `T <: S`, so the target's exact type stands in.
+                // Ordinary explicit-source Proxy must retain structural S as
+                // the source-surface identity even when selector evidence
+                // shapes the generated stubs. The creating site proved T <: S;
+                // re-checking the value against the reified S keeps runtime
+                // world changes fail-closed and prevents target-type widening.
+                (Some(_), _, _, Some(surface)) if mode == ProxySynthesisMode::Intercepting => {
+                    self.check_interception_value(target, surface)?;
+                    surface
+                }
+                // Attenuation has no runtime S argument; transforming Proxy
+                // retains its established source-surface transport path.
                 (Some(_), _, _, _) | (None, _, _, None) => crate::typing::reify::runtime_type_of_value(self, target),
                 (None, None, Some(proxy_class), Some(_)) => self
                     .runtime_typing_context
