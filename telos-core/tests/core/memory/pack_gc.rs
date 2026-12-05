@@ -16,10 +16,7 @@ fn settled_vm() -> VM {
 
 fn alloc_instance(vm: &mut VM) -> telos_core::heap::ObjRef {
     let class = vm.universe.classes.object_class;
-    vm.heap.alloc(Object::Instance(InstanceObject {
-        class,
-        slots: Vec::new().into_boxed_slice(),
-    }))
+    vm.heap.alloc(Object::Instance(InstanceObject::new(class, 0)))
 }
 
 #[test]
