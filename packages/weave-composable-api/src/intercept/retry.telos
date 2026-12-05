@@ -1,68 +1,16 @@
 //! Repeated delivery of one intercepted call.
 
+from universe.concurrency import Backoff
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api.errors import RetryExhaustedError, WeaveError
 from weave_composable_api.support import Attempt
 
-/// Delay schedule between attempts.
-data Backoff {
-  /// No delay.
-  Immediate
-
-  /// The same delay before every retry.
-  Fixed(_ delay: Duration)
-
-  /// `initial`, then multiplied by `factor` each retry, never above `cap`.
-  Exponential(_ initial: Duration, _ factor: Int, _ cap: Duration)
-}
-
-impl Backoff {
-  /// Rejects invalid delay domains before the policy executes.
-  validate -> Unit {
-    match self {
-      Backoff::Immediate => {}
-      Backoff::Fixed(delay) => {
-        if delay.isNegative {
-          throw Error("Retry: fixed backoff delay must not be negative, got \(delay)")
-        }
-      }
-      Backoff::Exponential(initial, factor, cap) => {
-        if initial.isNegative {
-          throw Error("Retry: exponential initial delay must not be negative, got \(initial)")
-        }
-        if factor < 1 {
-          throw Error("Retry: exponential factor must be at least 1, got \(factor)")
-        }
-        if cap.isNegative {
-          throw Error("Retry: exponential cap must not be negative, got \(cap)")
-        }
-      }
-    }
-  }
-
-  /// The delay to wait after failed attempt number `attempt` (one-based).
-  delay(afterAttempt attempt: Int) -> Duration {
-    match self {
-      Backoff::Immediate => Duration.nanoseconds(0)
-      Backoff::Fixed(delay) => delay
-      Backoff::Exponential(initial, factor, cap) => {
-        let mut nanoseconds = initial.nanoseconds
-        let mut step = 1
-        while step < attempt and nanoseconds < cap.nanoseconds {
-          nanoseconds = nanoseconds * factor
-          step = step + 1
-        }
-        if nanoseconds > cap.nanoseconds {
-          cap
-        } else {
-          Duration.nanoseconds(nanoseconds)
-        }
-      }
-    }
-  }
-}
+/// Retry delay schedules use the standard-library `universe.concurrency.Backoff`.
+///
+/// Universe owns validation, exponential saturation, and the canonical
+/// zero-based retry-index semantics.
 
 /// Where a `Retry` waits between attempts.
 base class Sleeper {
@@ -151,7 +99,7 @@ impl RetryPolicy {
   Self.attempts(_ attempts: Int) -> RetryPolicy {
     RetryPolicy(
       maxAttempts: attempts,
-      backoff: Backoff::Immediate,
+      backoff: Backoff.none,
       retryable: |error| { not (error is WeaveError) },
       pattern: Option<SelectorPattern>::None
     )
@@ -193,7 +141,6 @@ class Retry {
     if policy.maxAttempts < 1 {
       throw Error("Retry: maxAttempts must be at least 1, got \(policy.maxAttempts)")
     }
-    policy.backoff.validate
     _policy = policy
     _sleeper = sleeper
     _retries = 0
@@ -213,7 +160,7 @@ class Retry {
   /// Counts one retry and waits the policy's delay after `attempt`.
   pauseAfter(_ attempt: Int) -> Unit {
     _retries = _retries + 1
-    _sleeper.pause(_policy.backoff.delay(afterAttempt: attempt))
+    _sleeper.pause(_policy.backoff.delayFor(attempt - 1))
   }
 
   /// Counts one call whose every attempt failed.

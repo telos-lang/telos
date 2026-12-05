@@ -45,7 +45,7 @@ evidence and rerun probes before assigning ownership.
 - `CircuitPolicy`, `RateLimitPolicy`, and `RetryPolicy.attach` separate reusable configuration from fresh runtime attachment state; `Memoize` snapshots caller-owned rules on construction.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.
 - `RetryExhaustedError` preserves `selector`, `attempts`, and the final downstream `cause`; its `message` remains a compatibility rendering.
-- Delayed retries validate non-negative backoff domains and use `SystemSleeper`/`System.sleep` for production attachment; `NoSleeper` remains explicit test/override behavior.
+- Retry delay configuration uses `universe.concurrency.Backoff`; the package no longer maintains a parallel schedule type. Production attachment uses `SystemSleeper`/`System.sleep`, while `NoSleeper` remains explicit test/override behavior.
 - `WeaveError` policy failures are terminal to `@retry`.
 - Circuit breakers distinguish neutral policy rejection from represented downstream failure:
   `DownstreamFailureError` counts toward the circuit, while other `WeaveError` outcomes are neutral.

@@ -117,7 +117,7 @@ suite.case("retry delivers again until success and records backoff") || {
   let sleeper = RecordingSleeper()
   let policy = RetryPolicy(
     maxAttempts: 3,
-    backoff: Backoff::Exponential(Duration.milliseconds(10), 2, Duration.milliseconds(30)),
+    backoff: Backoff.exponential(Duration.milliseconds(10), Duration.milliseconds(30)),
     retryable: |error| { true },
     pattern: Option<SelectorPattern>::None
   )
@@ -151,7 +151,7 @@ suite.case("retry exhaustion preserves its final downstream cause") || {
 
   let stubborn = RetryPolicy(
     maxAttempts: 5,
-    backoff: Backoff::Immediate,
+    backoff: Backoff.none,
     retryable: |error| { false },
     pattern: Option<SelectorPattern>::None
   )
@@ -185,27 +185,11 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
     RateLimiter(capacity: 1, perSecond: 0, clock: clock)
   })
 
-  Test.expectRaises("retry rejects negative fixed delay", || {
-    Retry(
-      RetryPolicy(
-        maxAttempts: 2,
-        backoff: Backoff::Fixed(Duration.milliseconds(-1)),
-        retryable: |error| { true },
-        pattern: Option<SelectorPattern>::None,
-      ),
-      sleeper: NoSleeper(),
-    )
+  Test.expectRaises("standard Backoff rejects negative fixed delay", || {
+    Backoff.fixed(Duration.milliseconds(-1))
   })
-  Test.expectRaises("retry rejects exponential factor below one", || {
-    Retry(
-      RetryPolicy(
-        maxAttempts: 2,
-        backoff: Backoff::Exponential(Duration.milliseconds(1), 0, Duration.milliseconds(10)),
-        retryable: |error| { true },
-        pattern: Option<SelectorPattern>::None,
-      ),
-      sleeper: NoSleeper(),
-    )
+  Test.expectRaises("standard Backoff rejects maximum below initial", || {
+    Backoff.exponential(Duration.milliseconds(10), Duration.milliseconds(1))
   })
 
   Test.expectRaises("budget rejects negative capacity", || {
