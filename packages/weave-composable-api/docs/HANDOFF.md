@@ -43,6 +43,7 @@ evidence and rerun probes before assigning ownership.
 - `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the only public observation surface for cache counters/size; the mutable backing LRU is not exposed.
 - `Registry.stats` is the public observation surface for handler/cache counts; the mutable choice cache is not exposed.
 - `CircuitBreaker.stats(for:)` and `RateLimiter.stats` are pure immutable observations; reading an unseen per-selector breaker never allocates circuit state.
+- `TokenBucket` stores whole tokens plus exact nanosecond fractional credit; refill is capacity-aware and avoids forming an unbounded elapsed×rate intermediate.
 - Direct result-transform calls expose only explicit source `S`; `T` is inferred from the target argument (`catching<S>(target)`, etc.).
 - Direct result transforms compose outside-in without the builder; `ResultSurface<S, F>` is the public spelling for the inner transformed source, while the generated target type remains inferred.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.

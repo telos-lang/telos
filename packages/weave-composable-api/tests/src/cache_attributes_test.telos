@@ -929,7 +929,7 @@ suite.case("circuit half-open state admits exactly one probe and recovers determ
 }
 
 
-suite.case("token bucket refills against deterministic monotonic time") || {
+suite.case("token bucket preserves fractional refill credit exactly") || {
   let clock = ManualClock(0)
   let bucket = TokenBucket.of(capacity: 2, perSecond: 1, now: clock.now)
 
@@ -937,9 +937,19 @@ suite.case("token bucket refills against deterministic monotonic time") || {
   Test.expect(bucket.take(at: clock.now), "burst token two")
   Test.expect(not bucket.take(at: clock.now), "empty bucket rejects")
 
-  clock.advance(Duration.seconds(1))
-  Test.expect(bucket.take(at: clock.now), "one second refills one token")
-  Test.expect(not bucket.take(at: clock.now), "refilled token is consumed exactly once")
+  clock.advance(Duration.milliseconds(500))
+  Test.expect(not bucket.take(at: clock.now), "half a token is retained as credit but cannot be spent")
+  clock.advance(Duration.milliseconds(500))
+  Test.expect(bucket.take(at: clock.now), "two half-second intervals combine into one exact token")
+  Test.expect(not bucket.take(at: clock.now), "the exact refill produced only one token")
+
+  let fastClock = ManualClock(0)
+  let fast = TokenBucket.of(capacity: 3, perSecond: 2, now: fastClock.now)
+  Test.expect(fast.take(at: fastClock.now), "fast bucket burst one")
+  Test.expect(fast.take(at: fastClock.now), "fast bucket burst two")
+  Test.expect(fast.take(at: fastClock.now), "fast bucket burst three")
+  fastClock.advance(Duration.milliseconds(500))
+  Test.expect(fast.take(at: fastClock.now), "two tokens per second yields one token after half a second")
 }
 
 

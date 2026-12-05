@@ -6,12 +6,17 @@ from universe.time.clock import Clock, Instant
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api.errors import QuotaExceededError, RateLimitedError
 
-/// A token bucket measured in thousandths of a token so that refill stays in
-/// integer arithmetic.
+/// A token bucket with exact nanosecond refill credit.
+///
+/// Whole tokens are stored separately from the fractional refill numerator
+/// (denominator 1_000_000_000). Refill decomposes elapsed time and rate before
+/// multiplying, and saturates against remaining capacity before any potentially
+/// huge product is formed.
 class TokenBucket {
   _capacity: Int
   _perSecond: Int
-  mut _milli: Int
+  mut _tokens: Int
+  mut _credit: Int
   mut _last: Instant
 
   /// Holds `capacity` tokens and refills `perSecond` tokens each second.
@@ -22,9 +27,10 @@ class TokenBucket {
     if perSecond < 1 {
       throw Error("TokenBucket: perSecond must be greater than zero, got \(perSecond)")
     }
-    _capacity = capacity * 1000
-    _perSecond = perSecond * 1000
-    _milli = capacity * 1000
+    _capacity = capacity
+    _perSecond = perSecond
+    _tokens = capacity
+    _credit = 0
     _last = now
   }
 
@@ -33,21 +39,86 @@ class TokenBucket {
     TokenBucket(capacity: capacity, perSecond: perSecond, now: now)
   }
 
+  /// Adds `count * units` whole tokens, saturating before multiplication when
+  /// the result would fill the bucket. Returns true when the bucket became full.
+  internal addRepeated(_ units: Int, count: Int) -> Bool {
+    if units <= 0 or count <= 0 {
+      return false
+    }
+    let missing = _capacity - _tokens
+    if missing <= 0 {
+      _tokens = _capacity
+      _credit = 0
+      return true
+    }
+
+    // ceil(missing / units), written without `missing + units - 1` so no
+    // oversized addition is needed.
+    let repetitionsToFill = ((missing - 1) ~/ units) + 1
+    if count >= repetitionsToFill {
+      _tokens = _capacity
+      _credit = 0
+      return true
+    }
+
+    // Because count < repetitionsToFill, this product is strictly below the
+    // remaining capacity and cannot grow beyond the configured bucket domain.
+    _tokens = _tokens + (count * units)
+    false
+  }
+
+  /// Accounts for elapsed time exactly at nanosecond resolution.
+  internal refill(at now: Instant) -> Unit {
+    let elapsed = now.since(_last).nanoseconds
+    if elapsed <= 0 {
+      return ()
+    }
+
+    if _tokens >= _capacity {
+      _tokens = _capacity
+      _credit = 0
+      _last = now
+      return ()
+    }
+
+    let nanosPerSecond = 1_000_000_000
+    let seconds = elapsed ~/ nanosPerSecond
+    let nanos = elapsed % nanosPerSecond
+
+    if self.addRepeated(_perSecond, count: seconds) {
+      _last = now
+      return ()
+    }
+
+    // Split rate as q*1e9 + r. `nanos * r` is bounded by 1e18 regardless of
+    // the configured rate; the q component is capacity-capped before multiply.
+    let wholePerNano = _perSecond ~/ nanosPerSecond
+    let rateRemainder = _perSecond % nanosPerSecond
+    if self.addRepeated(wholePerNano, count: nanos) {
+      _last = now
+      return ()
+    }
+
+    let numerator = (nanos * rateRemainder) + _credit
+    let fractionalWhole = numerator ~/ nanosPerSecond
+    let nextCredit = numerator % nanosPerSecond
+    let missing = _capacity - _tokens
+
+    if fractionalWhole >= missing and missing > 0 {
+      _tokens = _capacity
+      _credit = 0
+    } else {
+      _tokens = _tokens + fractionalWhole
+      _credit = nextCredit
+    }
+    _last = now
+  }
+
   /// Takes one token at `now`; false when the bucket is empty.
   take(at now: Instant) -> Bool {
-    let elapsed = now.since(_last).nanoseconds
-    if elapsed > 0 {
-      let added = (elapsed * _perSecond) ~/ 1_000_000_000
-      if added > 0 {
-        _milli = _milli + added
-        if _milli > _capacity {
-          _milli = _capacity
-        }
-        _last = now
-      }
-    }
-    if _milli >= 1000 {
-      _milli = _milli - 1000
+    self.refill(at: now)
+    if _tokens > 0 {
+      _tokens = _tokens - 1
       true
     } else {
       false
@@ -56,7 +127,7 @@ class TokenBucket {
 
   /// Whole tokens currently available.
   available -> Int {
-    _milli ~/ 1000
+    _tokens
   }
 }
 
