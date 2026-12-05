@@ -42,6 +42,7 @@ evidence and rerun probes before assigning ownership.
 - `CallLog.calls`, `CallLog.of`, `Tape.takes`, and `Registry.bindings` return detached list snapshots rather than mutable backing collections.
 - `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the read-only observation surface for cache counters/size. `Memoize.store` remains only as a compatibility escape hatch pending root-surface cleanup.
 - `Registry.stats` is the immutable observation surface for handler/cache counts; `Registry.choices` remains compatibility-only.
+- `CircuitBreaker.stats(for:)` and `RateLimiter.stats` are pure immutable observations; reading an unseen per-selector breaker never allocates circuit state.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
 - `MethodIndex` collection queries return detached lists and use standard iterator/filter operations; pack traversal uses refutable `while let` rather than flag-driven loops.
 - Recorder mutation hooks (`Tracer.enter/leave/append`, `CallLog.append`, `Tape.append`) are internal; public APIs expose observation/control semantics rather than backing-state mutation.

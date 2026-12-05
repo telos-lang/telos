@@ -23,6 +23,14 @@ data BreakerState {
   Probing
 }
 
+/// Immutable point-in-time observation of one circuit.
+data CircuitSnapshot(
+  state: BreakerState,
+  failures: Int,
+  trips: Int,
+  rejected: Int,
+)
+
 /// A single closed, open, half-open state machine.
 class Circuit {
   _threshold: Int
@@ -86,6 +94,16 @@ class Circuit {
   /// Consecutive failures since the last success.
   failures -> Int {
     _failures
+  }
+
+  /// Captures the circuit's effective state and counters without mutation.
+  snapshot -> CircuitSnapshot {
+    CircuitSnapshot(
+      state: self.state,
+      failures: _failures,
+      trips: _trips,
+      rejected: _rejected,
+    )
   }
 
   /// Claims admission or raises `CircuitOpenError`.
@@ -203,7 +221,25 @@ class CircuitBreaker {
     _each = MutMap<Selector, Circuit>()
   }
 
+  /// Point-in-time state for `selector`, without creating selector state.
+  ///
+  /// Whole-scope breakers always return their single circuit. Per-selector
+  /// breakers return `None` until that selector has actually been admitted.
+  stats(for selector: Selector) -> Option<CircuitSnapshot> {
+    match _scope {
+      BreakerScope::Whole => Option<CircuitSnapshot>::Some(_whole.snapshot)
+      BreakerScope::PerSelector => {
+        match _each.get(selector) {
+          Option::Some(circuit) => Option<CircuitSnapshot>::Some(circuit.snapshot)
+          Option::None => Option<CircuitSnapshot>::None
+        }
+      }
+    }
+  }
+
   /// The circuit that serves `selector`.
+  ///
+  /// This is a control path: per-selector scope creates state on first use.
   circuitFor(_ selector: Selector) -> Circuit {
     match _scope {
       BreakerScope::Whole => _whole
@@ -264,4 +300,4 @@ impl<S> Intercept<S> for CircuitBreaker {
   }
 }
 
-export BreakerState, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
+export BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker

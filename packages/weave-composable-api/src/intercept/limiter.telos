@@ -83,6 +83,12 @@ class RateLimitPolicy {
   perSecond -> Int { _perSecond }
 }
 
+/// Immutable aggregate observation of one rate limiter.
+data RateLimiterStats(
+  buckets: Int,
+  rejected: Int,
+)
+
 /// Limits the call rate of each selector independently.
 class RateLimiter {
   _capacity: Int
@@ -109,6 +115,14 @@ class RateLimiter {
   /// Calls rejected so far.
   rejected -> Int {
     _rejected
+  }
+
+  /// Aggregate limiter state without creating selector buckets.
+  stats -> RateLimiterStats {
+    RateLimiterStats(
+      buckets: _buckets.size,
+      rejected: _rejected,
+    )
   }
 
   /// Takes a token for `selector`, creating its bucket on first use.
@@ -226,4 +240,4 @@ impl<S> Intercept<S> for Metered {
   }
 }
 
-export TokenBucket, RateLimitPolicy, RateLimiter, Budget, Metered
+export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered

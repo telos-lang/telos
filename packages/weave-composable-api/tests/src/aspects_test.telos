@@ -267,18 +267,20 @@ suite.case("reusable policies create fresh runtime attachment state") || {
   let firstBreaker = circuitPolicy.attach(clock: clock)
   let secondBreaker = circuitPolicy.attach(clock: clock)
   firstBreaker.circuitFor(selector).failed
-  let firstOpen = match firstBreaker.circuitFor(selector).state {
+  let firstOpen = match firstBreaker.stats(for: selector).unwrap.state {
     BreakerState::Open(_) => true
     _ => false
   }
   Test.expect(firstOpen, "first breaker owns its trip")
-  Test.expect(secondBreaker.circuitFor(selector).state === BreakerState::Closed, "second breaker starts fresh")
+  Test.expect(secondBreaker.stats(for: selector).unwrap.state === BreakerState::Closed, "second breaker starts fresh")
 
   let ratePolicy = RateLimitPolicy(capacity: 1, perSecond: 1)
   let firstLimiter = ratePolicy.attach(clock: clock)
   let secondLimiter = ratePolicy.attach(clock: clock)
+  Test.expectEqual(firstLimiter.stats.buckets, 0, "observing a fresh limiter creates no buckets")
   Test.expect(firstLimiter.admit(selector), "first limiter admits its first token")
   Test.expect(not firstLimiter.admit(selector), "first limiter exhausts independently")
+  Test.expectEqual(firstLimiter.stats.buckets, 1, "one selector bucket was created by admission")
   Test.expect(secondLimiter.admit(selector), "second limiter has fresh bucket state")
 
   let retryPolicy = RetryPolicy.attempts(3)
@@ -291,6 +293,28 @@ suite.case("reusable policies create fresh runtime attachment state") || {
   firstRetry.pauseAfter(1)
   Test.expectEqual(firstRetry.retries, 1, "first retry attachment records its retry")
   Test.expectEqual(secondRetry.retries, 0, "second retry attachment remains fresh")
+}
+
+suite.case("policy observations never allocate selector state") || {
+  let clock = ManualClock(0)
+  let selector = Selector.parse("double(_)").unwrap
+
+  let breaker = CircuitPolicy(
+    scope: BreakerScope::PerSelector,
+    threshold: 2,
+    cooldown: Duration.seconds(1),
+  ).attach(clock: clock)
+  Test.expect(breaker.stats(for: selector).isNone, "unseen breaker selector has no state")
+  Test.expect(breaker.stats(for: selector).isNone, "repeated observation still creates no state")
+  breaker.circuitFor(selector).succeeded
+  Test.expect(breaker.stats(for: selector).isSome, "control path creates selector state")
+
+  let limiter = RateLimitPolicy(capacity: 2, perSecond: 1).attach(clock: clock)
+  Test.expectEqual(limiter.stats.buckets, 0, "unseen limiter has no selector buckets")
+  let snapshot = limiter.stats
+  Test.expectEqual(snapshot.buckets, 0, "captured limiter observation is a value")
+  Test.expect(limiter.admit(selector), "admission creates a selector bucket")
+  Test.expectEqual(limiter.stats.buckets, 1, "control path owns bucket creation")
 }
 
 suite.case("memo policies snapshot configuration and attach fresh cache state") || {
@@ -335,8 +359,8 @@ suite.case("a circuit opens, rejects without delivering, and probes after cooldo
   clock.advance(Duration.seconds(2))
   Test.expectRaises("half-open probe fails", || { svc.fetch(1) })
   Test.expectEqual(flaky.calls, 3, "the probe was delivered")
-  let circuit = breaker.circuitFor(Selector.parse("fetch(_)").unwrap)
-  Test.expectEqual(circuit.trips, 2, "the failed probe reopened the circuit")
+  let stats = breaker.stats(for: Selector.parse("fetch(_)").unwrap).unwrap
+  Test.expectEqual(stats.trips, 2, "the failed probe reopened the circuit")
 }
 
 suite.case("proxy circuit ignores inner weave policy rejections") || {
@@ -364,7 +388,7 @@ suite.case("proxy circuit ignores inner weave policy rejections") || {
   Test.expectContains(secondQuota, "call budget", "policy rejection did not become CircuitOpenError")
   Test.expectEqual(counter.runs, 1, "neither rejected call reached the target")
   Test.expectEqual(
-    breaker.circuitFor(Selector.parse("double(_)").unwrap).failures,
+    breaker.stats(for: Selector.parse("double(_)").unwrap).unwrap.failures,
     0,
     "inner weave policy errors do not count as downstream failures"
   )
@@ -410,7 +434,7 @@ suite.case("a successful probe closes the circuit") || {
   Test.expectRaises("two", || { svc.fetch(1) })
   clock.advance(Duration.seconds(2))
   Test.expectEqual(svc.fetch(1), 4, "probe succeeds")
-  Test.expectEqual(breaker.circuitFor(Selector.parse("fetch(_)").unwrap).state, BreakerState::Closed, "closed again")
+  Test.expectEqual(breaker.stats(for: Selector.parse("fetch(_)").unwrap).unwrap.state, BreakerState::Closed, "closed again")
 }
 
 suite.case("token buckets and budgets reject without delivering") || {
