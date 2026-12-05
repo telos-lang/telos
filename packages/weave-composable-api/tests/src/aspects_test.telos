@@ -98,11 +98,31 @@ suite.case("memoization honors ttl and invalidation") || {
   Test.expectEqual(pure.evaluations, 2, "expired entry recomputes")
   Test.expectEqual(memo.expired, 1, "expiry counted")
   memo.invalidate(Selector.parse("square(_)").unwrap)
+  Test.expectEqual(memo.stats.entries, 0, "invalidation reclaims matching entries immediately")
   svc.square(2)
   Test.expectEqual(pure.evaluations, 3, "invalidated entry recomputes")
   memo.clear
   Test.expectEqual(memo.stats.entries, 0, "clear drops retained entries")
   Test.expectEqual(memo.stats.expired, 0, "clear resets memoization-local counters")
+}
+
+suite.case("memo invalidation removes only the selected route") || {
+  let clock = ManualClock(0)
+  let pure = Pure()
+  let memo = Memoize.everything(capacity: 8, clock: clock)
+  let svc = Weave.of(pure).with(memo).build
+
+  Test.expectEqual(svc.square(3), 9, "square miss")
+  Test.expectEqual(svc.concat("a", "b"), "ab", "concat miss")
+  Test.expectEqual(memo.stats.entries, 2, "two routes retained")
+  Test.expectEqual(pure.evaluations, 2, "two target evaluations")
+
+  memo.invalidate(Selector.parse("square(_)").unwrap)
+  Test.expectEqual(memo.stats.entries, 1, "only square entries were removed")
+  Test.expectEqual(svc.concat("a", "b"), "ab", "unrelated route remains cached")
+  Test.expectEqual(pure.evaluations, 2, "unrelated route was a hit")
+  Test.expectEqual(svc.square(3), 9, "invalidated route recomputes")
+  Test.expectEqual(pure.evaluations, 3, "only invalidated route ran again")
 }
 
 suite.case("memoization never caches errors or crosses type arguments") || {

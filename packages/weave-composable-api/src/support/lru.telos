@@ -107,6 +107,26 @@ class Lru<K |= Hash, V> {
     return ()
   }
 
+  /// Drops every entry whose key satisfies `predicate`.
+  ///
+  /// Matching keys are collected before mutation, so traversal never observes
+  /// a map being structurally changed beneath its cursor.
+  removeAll(where predicate: (K) -> Bool) -> Int {
+    let keys = _entries.iter
+      .filterMap<K>(|entry| {
+        if predicate.call(entry.key) {
+          Option<K>::Some(entry.key)
+        } else {
+          Option<K>::None
+        }
+      })
+      .toList
+    for key in keys {
+      _entries.remove(key)
+    }
+    keys.size
+  }
+
   /// Drops every entry and resets counters.
   clear -> Unit {
     _entries.clear

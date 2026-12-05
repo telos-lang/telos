@@ -1,6 +1,5 @@
 //! Result caching keyed by selector, generic arguments, and the selected arm's arguments.
 
-from universe.collection import MutMap
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
@@ -70,22 +69,19 @@ data MemoKey(
   /// Generic arguments fixed at the site.
   typeArguments: Pack<*: TypeDescriptor>,
 
-  /// Invalidation generation of `selector` when the entry was stored.
-  epoch: Int,
-
   /// The selected arm's arguments.
   arguments: Any,
 )
 
 impl MemoKey {
-  /// Hash over the selector, generic arguments, and epoch.
+  /// Hash over the selector and generic arguments.
   ///
   /// Argument values are deliberately omitted because arbitrary values do not
   /// carry universal `Hash` evidence. Hash collisions are resolved by
   /// the key's custom `Eq`; this is a distribution choice, not cache identity.
   hash -> Int {
     let modulus = 2147483647
-    let mut h = (selector.hash % modulus) * 31 + epoch % modulus
+    let mut h = selector.hash % modulus
     for t in Packs.types(typeArguments) {
       h = (h % modulus) * 31 + t.hash % modulus
     }
@@ -100,7 +96,6 @@ impl MemoKey {
 
     (self.selector === other.selector) and
       (self.typeArguments === other.typeArguments) and
-      (self.epoch === other.epoch) and
       (self.arguments === other.arguments)
   }
 }
@@ -146,7 +141,6 @@ class Memoize {
   _rules: List<MemoRule>
   _store: Lru<MemoKey, MemoEntry>
   _clock: Clock
-  _epochs: MutMap<Selector, Int>
   mut _expired: Int
 
   /// Creates a cache with a detached, validated snapshot of `rules`, at most `capacity` entries, expiring by `clock`.
@@ -158,7 +152,6 @@ class Memoize {
     _rules = snapshot
     _store = Lru<MemoKey, MemoEntry>(capacity)
     _clock = clock
-    _epochs = MutMap<Selector, Int>()
     _expired = 0
   }
 
@@ -208,21 +201,16 @@ class Memoize {
     _expired
   }
 
-  /// Makes every entry stored for `selector` unreachable. They age out by eviction.
+  /// Removes every retained entry for `selector` immediately.
   invalidate(_ selector: Selector) -> Unit {
-    let _ = _epochs.insert(self.epochOf(selector) + 1, for: selector)
+    _store.removeAll(where: |key| { key.selector === selector })
+    ()
   }
 
-  /// Drops every entry and resets memoization-local generations and counters.
+  /// Drops every entry and resets memoization-local counters.
   clear -> Unit {
     _store.clear
-    _epochs.clear
     _expired = 0
-  }
-
-  /// Current invalidation generation of `selector`.
-  epochOf(_ selector: Selector) -> Int {
-    _epochs.get(selector).unwrapOr(0)
   }
 
   /// The first rule that covers `selector`.
@@ -284,7 +272,7 @@ class Memoize {
 /// Reusable memoization configuration with no cache state.
 ///
 /// Construction snapshots and validates `rules`. Every `attach` call creates
-/// an independent `Memoize` store, invalidation epoch map, and counters.
+/// an independent `Memoize` store and counters.
 class MemoPolicy {
   _rules: List<MemoRule>
   _capacity: Int
@@ -346,7 +334,6 @@ impl<S> Intercept<S> for Memoize {
         let key = MemoKey(
           selector: selector,
           typeArguments: inv.typeArguments,
-          epoch: self.epochOf(selector),
           arguments: inv.arguments
         )
         match self.fresh(key) {

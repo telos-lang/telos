@@ -45,6 +45,7 @@ evidence and rerun probes before assigning ownership.
 - `Histogram.stats(for:)` returns an immutable `LatencySnapshot`; the mutable `LatencyStats.record` accumulator is internal to the package.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, and `MemoPolicy` separate reusable configuration from fresh runtime attachment state; memo rules are copied and validated at the configuration/attachment boundary.
+- Memo invalidation removes matching bounded-LRU entries immediately; there is no selector epoch map or stale-entry retention.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.
 - `RetryExhaustedError` preserves `selector`, `attempts`, and the final downstream `cause`; its `message` remains a compatibility rendering.
 - Retry delay configuration uses `universe.concurrency.Backoff`; the package no longer maintains a parallel schedule type. Production attachment uses `SystemSleeper`/`System.sleep`, while `NoSleeper` remains explicit test/override behavior.
