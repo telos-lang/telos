@@ -750,22 +750,59 @@ pub fn behavioral_family_protocol_fragment(
             routable: !contract.is_some_and(|signature| signature.is_intrinsic),
         });
     }
-    let entries = grouped
-        .into_iter()
-        .map(|(selector, arms)| SurfaceRowEntry {
-            selector,
-            optional: false,
-            arms: arms.into_boxed_slice(),
-        })
-        .collect();
-    let row = SurfaceRowData::closed(entries).map_err(|_| AssociatedResolutionError)?;
+    let mut entries = Vec::new();
+    let mut rest_entries = Vec::new();
+    for (selector, arms) in grouped {
+        let mut exact = Vec::new();
+        let mut rest = Vec::new();
+        let mut domain = None;
+        for arm in arms {
+            let TypeData::Callable(callable) = ctx.store.get(arm.signature) else {
+                return Err(AssociatedResolutionError);
+            };
+            if callable.parameters.iter().any(|parameter| parameter.is_rest()) {
+                let candidate = crate::types::row::declared_rest_domain(selector.clone(), &callable.parameters).ok_or(AssociatedResolutionError)?;
+                // A partial acquisition cannot publish the original wider
+                // declaration as nominal authority. Preserve legacy behavior
+                // for bound references, but leave the fragment unresolved.
+                if let (BehavioralFamilySpec::Pattern(pattern), telos_common::selector::SurfaceRestDomain::Declared(declared)) = (specification, &candidate)
+                    && !declared.is_within_pattern(pattern)
+                {
+                    exact.push(arm);
+                    continue;
+                }
+                if domain.as_ref().is_some_and(|previous| previous != &candidate) {
+                    return Err(AssociatedResolutionError);
+                }
+                domain = Some(candidate);
+                rest.push(arm);
+            } else {
+                exact.push(arm);
+            }
+        }
+        if !exact.is_empty() {
+            entries.push(SurfaceRowEntry {
+                selector,
+                optional: false,
+                arms: exact.into_boxed_slice(),
+            });
+        }
+        if let Some(domain) = domain {
+            rest_entries.push(crate::types::row::SurfaceRestEntry {
+                domain,
+                optional: false,
+                arms: rest.into_boxed_slice(),
+            });
+        }
+    }
+    let row = SurfaceRowData::new(entries, rest_entries, crate::types::row::SurfaceRowTail::Closed).map_err(|_| AssociatedResolutionError)?;
     Ok(ctx.store.surface(row))
 }
 
-/// Stage ordinary fixed-shape bound acquisitions on the nominal Family<P>
-/// representation. Generic and rest acquisitions still require the binder-
-/// and domain-aware fragment migration; do not misrepresent them as exact
-/// monomorphic protocols.
+/// Publish nominal Family<P> only for monomorphic, fully authenticated
+/// acquisition fragments. Partially intersecting symbolic rest domains retain
+/// the legacy bound representation until their callable contracts can be
+/// confined without widening.
 pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisition: &BehavioralFamilyAcquisition) -> Option<TypeId> {
     for member in acquisition.members.iter() {
         let InvocationTargetId::Behavioral(callable) = &member.target else {
@@ -792,19 +829,33 @@ pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisiti
         return None;
     };
     let row = ctx.store.surface_row(*row_id);
+    for entry in row.rest_entries.iter() {
+        let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
+            return None;
+        };
+        let BehavioralFamilySpec::Pattern(pattern) = &acquisition.specification else {
+            return None;
+        };
+        if !domain.is_within_pattern(pattern) || entry.arms.iter().any(|arm| !arm.routable) {
+            return None;
+        }
+    }
+    if row
+        .entries
+        .iter()
+        .flat_map(|entry| entry.arms.iter())
+        .any(|arm| !matches!(ctx.store.get(arm.signature), TypeData::Callable(callable) if callable.parameters.iter().all(|p| !p.is_rest())))
+    {
+        return None;
+    }
     let arm_signatures = row
         .entries
         .iter()
         .flat_map(|entry| entry.arms.iter())
-        .map(|arm| arm.signature)
-        .collect::<Vec<_>>();
+        .chain(row.rest_entries.iter().flat_map(|entry| entry.arms.iter()))
+        .map(|arm| arm.signature);
     for signature in arm_signatures {
-        let TypeData::Callable(callable) = ctx.store.get(signature) else {
-            return None;
-        };
-        if callable.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
-            || contains_type_parameter_through_projections(ctx.store, signature)
-        {
+        if !matches!(ctx.store.get(signature), TypeData::Callable(_)) || contains_type_parameter_through_projections(ctx.store, signature) {
             return None;
         }
     }

@@ -835,33 +835,68 @@ pub(crate) fn runtime_surface_callable_parts(
     }
 }
 
-/// Returns the exact required activation domain of a grounded protocol surface
-/// for generic Family restriction. This is deliberately narrower than general
-/// protocol projection: symbolic/rest and recursive cases stay unavailable
-/// until their route-coverage evidence can be represented end to end.
+/// Runtime mirror of confined_selector_scope for a grounded generic Q.
+/// No legacy pattern or whole-lane approximation can establish authority.
 pub(crate) fn confined_runtime_protocol_scope(
     subject: RuntimeTypeRef,
     context: &crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,
 ) -> Option<telos_common::selector::SelectorScope> {
-    use telos_common::selector::{Selector, SelectorDomain, SelectorScope};
-
+    use telos_common::selector::{RestParameterShape as S, Selector, SelectorDomain, SelectorScope, SurfaceRestDomain};
+    use telos_type_meta::declaration::{RestModeRef as M, RestValueKindRef as R};
     let row = runtime_surface_row(subject, context, registry)?;
-    if row.is_recursive || row.rest_entries.iter().any(|entry| !entry.optional) {
+    if row.is_recursive {
         return None;
     }
-    let required = row
-        .entries
-        .iter()
-        .filter(|entry| !entry.optional)
-        .map(|entry| Selector::try_decode_exact(&entry.selector).ok())
-        .collect::<Option<Vec<_>>>()?;
-    for rest in row.rest_entries.iter().filter(|entry| entry.optional) {
-        if required.iter().any(|selector| rest.domain.contains(selector)) {
+    let mut domains = Vec::new();
+    for entry in row.entries.iter().filter(|entry| !entry.optional) {
+        let selector = Selector::try_decode_exact(&entry.selector).ok()?;
+        if entry.arms.is_empty() || row.rest_entries.iter().any(|rest| rest.optional && rest.domain.contains(&selector)) {
             return None;
         }
+        for arm in entry.arms.iter() {
+            let (parameters, _) = runtime_surface_callable_parts(arm.signature, context, registry)?;
+            if parameters.iter().any(|p| p.exact_rest_mode() != Some(M::None) || p.rest_value.is_some()) {
+                return None;
+            }
+        }
+        domains.push(SelectorDomain::exact(selector));
     }
-    Some(SelectorScope::new(required.into_iter().map(SelectorDomain::exact).collect()))
+    for entry in row.rest_entries.iter().filter(|entry| !entry.optional) {
+        let SurfaceRestDomain::Declared(domain) = &entry.domain else {
+            return None;
+        };
+        if entry.arms.is_empty()
+            || row.rest_entries.iter().any(|rest| rest.optional && rest.domain.overlaps(&entry.domain))
+            || row.entries.iter().filter(|exact| exact.optional).any(|exact| {
+                Selector::try_decode_exact(&exact.selector)
+                    .ok()
+                    .is_none_or(|selector| entry.domain.contains(&selector))
+            })
+        {
+            return None;
+        }
+        for arm in entry.arms.iter() {
+            if !arm.routable {
+                return None;
+            }
+            let (parameters, _) = runtime_surface_callable_parts(arm.signature, context, registry)?;
+            if !domain.matches_parameter_layout(parameters.iter().map(|p| {
+                let shape = match (p.exact_rest_mode(), p.rest_value) {
+                    (Some(M::None), None) => Some(S::Fixed),
+                    (Some(M::Positional), Some(R::Element | R::Unconstrained)) => Some(S::Positional),
+                    (Some(M::Labeled), Some(R::Element | R::Unconstrained)) => Some(S::Labeled),
+                    (Some(M::Complete), Some(R::Element | R::Unconstrained)) => Some(S::Complete),
+                    _ => None,
+                };
+                (p.label.as_deref(), shape)
+            })) {
+                return None;
+            }
+        }
+        domains.push(domain.clone());
+    }
+    Some(SelectorScope::new(domains))
 }
 
 fn project_runtime_protocol_surface(

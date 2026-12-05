@@ -179,3 +179,72 @@ fn exact_family_restriction_certifies_only_visible_required_scope() {
     assert!(certify_exact_family_restriction(&mut store, &hierarchy, viewed, source, &mut budget, &cancel).is_err());
     assert!(certify_exact_family_restriction(&mut store, &hierarchy, source, requested, &mut budget, &cancel).is_err());
 }
+
+#[test]
+fn declared_rest_family_restriction_retains_only_authenticated_domains() {
+    use crate::types::family::certify_exact_family_restriction;
+    use crate::types::row::{SurfaceRestEntry, declared_rest_domain};
+    use crate::types::store::{CallableParameterType, TypeData};
+    use telos_ast::ast::RestMode;
+    use telos_type_meta::declaration::RestValueKindRef as Role;
+    let mut store = TypeStore::new();
+    let hierarchy = MapTypeHierarchy::new();
+    let any = store.any();
+    let unit = store.unit();
+    let make = |store: &mut TypeStore, mode, role, ty| {
+        let parameters = Box::new([CallableParameterType::new(ty).with_rest_value(mode, role)]);
+        let domain = declared_rest_domain(Selector::try_decode_exact("collect()").unwrap(), parameters.as_ref()).unwrap();
+        let signature = store.callable(CallableType { parameters, return_type: unit });
+        SurfaceRestEntry {
+            domain,
+            optional: false,
+            arms: Box::new([SurfaceRouteArm {
+                signature,
+                is_final: false,
+                routable: true,
+            }]),
+        }
+    };
+    let wide = make(&mut store, RestMode::Complete, Role::Element, any);
+    let narrow = make(&mut store, RestMode::Positional, Role::Element, unit);
+    let source = store.surface(SurfaceRowData::new(vec![], vec![wide], SurfaceRowTail::Closed).unwrap());
+    let requested = store.surface(SurfaceRowData::new(vec![], vec![narrow.clone()], SurfaceRowTail::Open).unwrap());
+    let family_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Family);
+    store.set_parameter_variance(family_decl.clone(), 0, Variance::Covariant);
+    let kind = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
+    let form = store.nominal_form(family_decl, kind);
+    let family = applied(&mut store, form, &[source]);
+    let mut budget = crate::types::outcome::QueryBudget::default();
+    let cancel = crate::types::outcome::CancellationToken::new();
+    let proof = certify_exact_family_restriction(&mut store, &hierarchy, family, requested, &mut budget, &cancel).unwrap();
+    assert_eq!(proof.retained_routes().len(), 1);
+    assert!(proof.retained_routes()[0].domain().positional_rest());
+    assert!(!proof.retained_routes()[0].domain().labeled_rest());
+    assert!(proof.scope().contains(&Selector::try_decode_exact("collect(_,_)").unwrap()));
+    assert!(!proof.scope().contains(&Selector::try_decode_exact("collect(name)").unwrap()));
+    let restricted = applied(&mut store, form, &[proof.effective_fragment()]);
+    assert!(certify_exact_family_restriction(&mut store, &hierarchy, restricted, source, &mut budget, &cancel).is_err());
+
+    let mut row = match store.get(requested) {
+        TypeData::Surface(id) => store.surface_row(*id).clone(),
+        _ => unreachable!(),
+    };
+    let signature = store.callable(CallableType {
+        parameters: Box::new([CallableParameterType::new(unit)]),
+        return_type: unit,
+    });
+    row.entries = Box::new([SurfaceRowEntry {
+        selector: Selector::try_decode_exact("collect(_)").unwrap(),
+        optional: true,
+        arms: Box::new([SurfaceRouteArm {
+            signature,
+            is_final: false,
+            routable: true,
+        }]),
+    }]);
+    assert!(row.confined_selector_scope(&store).is_none());
+    let finite_pack = store.pack(Box::new([crate::types::store::PackTypeElement::unlabeled(unit)])).unwrap();
+    let lane = make(&mut store, RestMode::Complete, Role::Lane, finite_pack);
+    let lane_row = SurfaceRowData::new(vec![], vec![lane], SurfaceRowTail::Closed).unwrap();
+    assert!(lane_row.confined_selector_scope(&store).is_none());
+}

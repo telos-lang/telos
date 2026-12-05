@@ -4784,7 +4784,7 @@ fn independent_callable_return_type(ctx: &CheckingContext<'_>, callable_type: Ty
     (!contains_any_type_parameter(ctx.store, callable.return_type)).then_some(callable.return_type)
 }
 
-/// Activates a fixed-shape nominal Family<P> using only the visible fragment.
+/// Activates a nominal Family<P> using only the visible fragment.
 /// Selector bases remain in P, while the activation syntax supplies its kind
 /// and slots. An open tail, an optional entry, or an ambiguous base does not
 /// establish an additional typed operation.
@@ -4806,21 +4806,51 @@ fn synthesize_nominal_family_activation(
         // have eagerly rewritten that projection when the Family was formed.
         let fragment = crate::checker::iteration::normalize_projection(ctx, fragment).type_id().unwrap_or(fragment);
         let TypeData::Surface(row) = ctx.store.get(fragment) else { return None };
-        let row = ctx.store.surface_row(*row);
-        let mut entries = row
+        use crate::types::row::{EffectiveSurfaceRoute, SurfaceRowTail, specialize_declared_rest_arm};
+        use telos_common::selector::SurfaceRestDomain;
+        let row = ctx.store.surface_row(*row).clone();
+        let mut selectors = row
             .entries
             .iter()
-            .filter(|entry| entry.selector.kind == operation.kind && entry.selector.slots == operation.slots);
-        let entry = entries.next()?;
-        // Exact entries take precedence over symbolic rest entries. An
-        // unrelated (or shadowed) rest contract elsewhere in P must not make
-        // this exact activation unusable.
-        if entries.next().is_some() || entry.optional {
+            .filter(|entry| entry.selector.kind == operation.kind && entry.selector.slots == operation.slots)
+            .map(|entry| entry.selector.clone())
+            .collect::<std::collections::BTreeSet<_>>();
+        // The established Family activation law prefers explicit exact
+        // entries. Only consult symbolic families when no exact operation
+        // has that shape; optional exact entries cannot authorize fallback.
+        if selectors.is_empty() {
+            for entry in row.rest_entries.iter() {
+                let SurfaceRestDomain::Declared(domain) = &entry.domain else {
+                    continue;
+                };
+                let Ok(selector) = Selector::new(domain.fixed().base.clone(), operation.kind, operation.slots.clone()) else {
+                    continue;
+                };
+                if domain.contains(&selector) {
+                    selectors.insert(selector);
+                }
+            }
+        }
+        if selectors.len() != 1 {
             return None;
         }
-        (!entry.arms.is_empty()).then(|| (entry.selector.clone(), entry.arms.to_vec()))
+        let selector = selectors.into_iter().next()?;
+        match row.effective_route(&selector) {
+            EffectiveSurfaceRoute::Exact(entry) if !entry.optional && !entry.arms.is_empty() => Some((selector, entry.arms.to_vec(), false)),
+            EffectiveSurfaceRoute::Declared(entry)
+                if row.tail == SurfaceRowTail::Closed && !entry.optional && !entry.arms.is_empty() && entry.arms.iter().all(|arm| arm.routable) =>
+            {
+                let arms = entry
+                    .arms
+                    .iter()
+                    .map(|arm| specialize_declared_rest_arm(ctx.store, &entry.domain, *arm, &selector).ok())
+                    .collect::<Option<Vec<_>>>()?;
+                Some((selector, arms, true))
+            }
+            _ => None,
+        }
     });
-    let Some((selector, arms)) = selected else {
+    let Some((selector, arms, specialized_rest)) = selected else {
         let result = analyze_unresolved_application(ctx, premise, arguments, UnresolvedApplicationReason::DispatchMissing);
         let mut typed: TypedExpression = result.into();
         if let Some(cause) = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
@@ -4867,7 +4897,14 @@ fn synthesize_nominal_family_activation(
     }
 
     let callable_type = arms[0].signature;
-    let Some(mut application_target) = family_callable_application_target(ctx, callable_type, denotation, authority, &operation, range) else {
+    let Some(mut application_target) = family_callable_application_target(
+        ctx,
+        callable_type,
+        if specialized_rest { None } else { denotation },
+        authority,
+        &operation,
+        range,
+    ) else {
         return analyze_unresolved_application(ctx, premise, arguments, UnresolvedApplicationReason::DispatchMissing).into();
     };
 

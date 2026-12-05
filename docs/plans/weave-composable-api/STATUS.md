@@ -761,6 +761,48 @@ parity, generic/cross-package rest route acceptance and source-owned
 interception stubs remain open. These tests do not prove the whole REP-07
 or Weave package gate.
 
+### REP-07.5-G continuation: symbolic Family restriction
+
+A retained restriction proof carries a `SelectorDomain` rather than only its
+minimum selector. Ground lowering derives required selector domains from the
+canonical row via `confined_selector_scope`; generic runtime specialization
+mirrors its optional-overlap, declared-layout and presence checks. Existing
+portable restriction records already encode positional/labeled lane flags.
+No new wire schema or bytecode instruction is required. The runtime retains
+its acquisition-inventory and previously restricted-scope containment checks;
+it does not reacquire behavior from the hidden receiver.
+
+Fully contained monomorphic broad rest acquisitions now publish a nominal
+`Family<P>` with declared rest entries. Nominal activation preserves explicit
+exact operation precedence and specializes an unambiguous required declared
+arm to the exact invocation shape using the shared rest specializer.
+Partially intersecting bound acquisitions retain the legacy path. Whole-Pack
+lane restriction is deliberately withheld because a finite or constrained
+whole-lane product may admit fewer shapes than its declaration envelope.
+Legacy patterns, optional/rest overlap, recursive and unknown captured tails
+remain unsupported as confined selector authority.
+
+Verification: the Family variance/certification unit group passed (7/7),
+including the new complete-to-positional restriction, non-expansion,
+optional-shadow and whole-lane rejection assertions. Initial core compilation
+passed. Both corrected source-backed and source-free symbolic restriction
+fixtures passed (2/2), covering ground and generic complete-to-positional
+restriction, empty/nonempty captures, repeated exact restriction and dynamic
+out-of-scope rejection, while preserving the original broad Family. The
+source-free test opens a portable positional scope's labeled lane and
+confirms canonical site recertification rejects it. The initial source
+fixture had an invalid temporary-receiver reference spelling, corrected to
+a local receiver binding. The existing exact-scope tamper regression
+originally mutated a noncanonical selector spelling; using canonical
+`transfer(_,limit)` now reaches semantic recertification and passes on an
+isolated rerun. The broader Family restriction group was launched; its
+complete final result is not yet recorded.
+
+Remaining: partial symbolic Pick / acquisition, whole-Pack effective-shape
+confinement, abstract and correlated argument products, full generic recipe
+readmission authentication, descriptor parity and source-owned executable
+rest stubs. REP-07 remains open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

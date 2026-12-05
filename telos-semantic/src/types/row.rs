@@ -540,6 +540,45 @@ impl SurfaceRowData {
         Some(required.with_tail(SurfaceRowTail::Closed))
     }
 
+    /// A closed scope is shape authority only. Every retained declaration
+    /// must have an authenticated callable layout. Whole-lane Pack contracts
+    /// can describe a strictly smaller shape set than the envelope; defer
+    /// those until effective-shape confinement is implemented.
+    pub fn confined_selector_scope(&self, store: &super::store::TypeStore) -> Option<telos_common::selector::SelectorScope> {
+        use super::store::TypeData;
+        use telos_common::selector::{SelectorDomain, SelectorScope};
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        if !matches!(self.tail, SurfaceRowTail::Closed | SurfaceRowTail::Open) {
+            return None;
+        }
+        let confined = self.confined_requirements()?;
+        let mut domains = Vec::new();
+        for entry in confined.entries.iter() {
+            if !entry.arms.iter().all(|arm| {
+                matches!(store.try_get(arm.signature), Some(TypeData::Callable(callable))
+                if callable.parameters.iter().all(|parameter| !parameter.is_rest()))
+            }) {
+                return None;
+            }
+            domains.push(SelectorDomain::exact(entry.selector.clone()));
+        }
+        for entry in confined.rest_entries.iter() {
+            let SurfaceRestDomain::Declared(domain) = &entry.domain else { return None };
+            if entry.arms.is_empty()
+                || !entry.arms.iter().all(|arm| {
+                    arm.routable
+                        && matches!(store.try_get(arm.signature), Some(TypeData::Callable(callable))
+                    if declared_rest_domain(domain.fixed().clone(), &callable.parameters).as_ref() == Some(&entry.domain)
+                    && callable.parameters.iter().all(|p| p.rest_value != Some(R::Lane)))
+                })
+            {
+                return None;
+            }
+            domains.push(domain.clone());
+        }
+        Some(SelectorScope::new(domains))
+    }
+
     /// Exact entries shadow every symbolic entry, even when optional.
     /// Legacy patterns and ambiguous symbolic matches establish no route.
     pub fn effective_route(&self, selector: &Selector) -> EffectiveSurfaceRoute<'_> {

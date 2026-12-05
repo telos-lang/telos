@@ -218,7 +218,8 @@ System.print(restricted(1))
             .expect("restriction site");
         let spec = &mut image.semantic_pools[site.0.0 as usize].family_restriction_specs[site.1.spec as usize];
         assert_eq!(spec.domains.len(), 1);
-        spec.domains[0].fixed = "transfer(_, limit: _)".into();
+        // Preserve canonical selector spelling so this reaches semantic recertification.
+        spec.domains[0].fixed = "transfer(_,limit)".into();
     });
     let error = match load_package_telosc_from_bytes(&edited, &universe, &[], &limits) {
         Ok(_) => panic!("tampered restriction scope must fail semantic recertification"),

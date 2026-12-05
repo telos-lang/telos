@@ -2052,3 +2052,111 @@ let result: Int = restricted(41)
     };
     assert_eq!(ctx.selector.encode(), "transfer(_,limit)");
 }
+
+const SYMBOLIC_REST_RESTRICTION_SOURCE: &str = r#"
+from universe.callable.dispatch import Protocol
+from universe.callable.family import Family
+protocol Both {
+    collect(***items: Int) -> Int
+}
+protocol Positional {
+    collect(*items: Int) -> Int
+}
+protocol Exact {
+    collect(_ first: Int) -> Int
+}
+class Narrowing {
+    Self.restrict<P, Q>(_ family: Family<P>) -> Family<Q::Closed>
+        where P |= Protocol, Q |= Protocol, P <: Q::Requirements::Open
+    { family.restrict<Q>() }
+}
+class Collector {
+    collect(***items: Int) -> Int { 42 }
+}
+let collector = Collector()
+let broad: Family<Both> = &collector.collect(...)
+let restricted = broad.restrict<Positional>()
+let generic = Narrowing.restrict<Both, Positional>(broad)
+let exact = restricted.restrict<Exact>()
+let empty: Int = restricted()
+let many: Int = restricted(1, 2)
+let genericResult: Int = generic(1, 2, 3)
+let exactResult: Int = exact(1)
+"#;
+
+#[test]
+fn symbolic_rest_family_restriction_confines_ground_and_generic_scopes() {
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "symbolicfamilyrestrict",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", SYMBOLIC_REST_RESTRICTION_SOURCE)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("symbolic Family restriction project compiles");
+    let mut vm = crate::vm_support::universe_vm();
+    vm.run_compiled(&program).expect("symbolic Family restriction executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_symbolic_rest_restriction(&mut vm, module);
+}
+
+fn assert_symbolic_rest_restriction(vm: &mut telos_core::vm::VM, module: telos_core::heap::ObjRef) {
+    for name in ["empty", "many", "genericResult", "exactResult"] {
+        assert_eq!(module_binding(vm, module, name), Value::int(42));
+    }
+    let broad = module_binding(vm, module, "broad");
+    let restricted = module_binding(vm, module, "restricted");
+    let generic = module_binding(vm, module, "generic");
+    let exact = module_binding(vm, module, "exact");
+    let labeled = vm.get_or_intern("call(extra)");
+    let call_two = vm.get_or_intern("call(_,_)");
+    assert_eq!(vm.send_dynamic(broad, labeled, &[Value::int(1)]).unwrap(), Value::int(42));
+    assert!(vm.send_dynamic(restricted, labeled, &[Value::int(1)]).is_err());
+    assert!(vm.send_dynamic(generic, labeled, &[Value::int(1)]).is_err());
+    assert!(vm.send_dynamic(exact, call_two, &[Value::int(1), Value::int(2)]).is_err());
+}
+
+#[test]
+fn source_free_symbolic_rest_family_restriction_rejects_widened_scope() {
+    use crate::modules_package_chain_support::{full_universe, package, remove_package_source, with_edited_executable};
+    use telos_compiler_artifact::limits::ValidationLimits;
+    use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "symbolicfamilyrestrictartifact",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", SYMBOLIC_REST_RESTRICTION_SOURCE)],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build symbolic Family package");
+    remove_package_source(&project);
+    let corrupted = with_edited_executable(&artifact.bytes, &limits, |image| {
+        let domain = image
+            .semantic_pools
+            .iter_mut()
+            .flat_map(|pool| &mut pool.family_restriction_specs)
+            .flat_map(|spec| &mut spec.domains)
+            .find(|domain| domain.fixed == "collect()" && domain.positional_rest && !domain.labeled_rest)
+            .expect("ground positional restriction");
+        domain.labeled_rest = true;
+    });
+    let rejection = load_package_telosc_from_bytes(&corrupted, &universe, &[], &limits)
+        .err()
+        .expect("widened portable Family scope must be rejected");
+    assert!(
+        format!("{rejection:?}").contains("portable Family restriction scope disagrees"),
+        "{rejection:?}"
+    );
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("admit source-free symbolic Family package");
+    let mut vm = universe.new_vm().expect("fresh VM");
+    loaded.install_into(&mut vm).expect("source-free Family restriction executes");
+    let module = vm
+        .module_registry
+        .iter()
+        .find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
+        .map(|(_, record)| record.object)
+        .expect("entry module");
+    assert_symbolic_rest_restriction(&mut vm, module);
+}

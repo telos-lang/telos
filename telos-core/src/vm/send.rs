@@ -2811,7 +2811,7 @@ impl VM {
 
     /// Resolves the effective scope authorized by one compiler-certified
     /// restriction site. Ground sites carry an explicit domain; generic sites
-    /// carry a protocol type recipe whose required exact selectors are derived
+    /// carry a protocol type recipe whose required selector domains are derived
     /// only after the caller's runtime type environment has been instantiated.
     pub(crate) fn family_restriction_scope(&mut self, spec: &crate::chunk::ExecutableFamilyRestrictionSpec) -> PhResult<telos_common::selector::SelectorScope> {
         let Some(scope_type) = spec.scope_type else {
@@ -2827,7 +2827,7 @@ impl VM {
         )
         .ok_or_else(|| {
             RuntimeError::NotAllowed(
-                "Family restriction protocol requires symbolic-rest, recursive, or optional/rest coverage not yet representable by certified runtime scope evidence"
+                "Family restriction protocol requires whole-lane, recursive, legacy-rest, or optional-overlap coverage not representable by certified runtime scope evidence"
                     .into(),
             )
             .into()

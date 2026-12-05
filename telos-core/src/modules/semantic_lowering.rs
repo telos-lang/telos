@@ -2422,20 +2422,13 @@ pub(crate) fn project_family_restriction_scope(
     specialization: &telos_semantic::checker::analysis::CallSpecialization,
     store: &telos_semantic::types::store::TypeStore,
 ) -> Option<telos_common::selector::SelectorScope> {
-    use telos_common::selector::{SelectorDomain, SelectorScope};
     use telos_semantic::types::store::TypeData;
 
     let requested = family_restriction_requested_type(specialization, store)?;
     let TypeData::Surface(row_id) = store.get(requested) else {
         return None;
     };
-    let confined = store.surface_row(*row_id).confined_requirements()?;
-    if !confined.rest_entries.is_empty() {
-        return None;
-    }
-    Some(SelectorScope::new(
-        confined.entries.iter().map(|entry| SelectorDomain::exact(entry.selector.clone())).collect(),
-    ))
+    store.surface_row(*row_id).confined_selector_scope(store)
 }
 
 pub(crate) fn project_family_restriction(

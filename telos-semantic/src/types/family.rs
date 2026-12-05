@@ -120,22 +120,26 @@ pub fn bound_family_fragment(store: &super::store::TypeStore, ty: TypeId) -> Opt
     Some(*fragment)
 }
 
-/// One exact route retained by a certified Family restriction.
+/// One declaration domain retained by a certified Family restriction.
 ///
 /// The source fragment is deliberately repeated in each proof row: the row is
 /// independently meaningful when restriction evidence is later transported to
 /// an executable call site. The promised arms are the closed callable contracts
-/// that the coverage proof established for this exact selector.
+/// that the coverage proof established for the retained domain.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RetainedFamilyRouteProof {
-    selector: telos_common::selector::Selector,
+    domain: telos_common::selector::SelectorDomain,
     source_fragment: TypeId,
     promised_arms: Box<[super::row::SurfaceRouteArm]>,
 }
 
 impl RetainedFamilyRouteProof {
+    /// Minimum selector; use domain() for authority checks.
     pub fn selector(&self) -> &telos_common::selector::Selector {
-        &self.selector
+        self.domain.fixed()
+    }
+    pub fn domain(&self) -> &telos_common::selector::SelectorDomain {
+        &self.domain
     }
     pub fn source_fragment(&self) -> TypeId {
         self.source_fragment
@@ -180,13 +184,13 @@ impl FamilyRestrictionEvidence {
 /// entry point. The proof product itself is now shaped for generalization.
 pub type ExactFamilyRestriction = FamilyRestrictionEvidence;
 
-/// Certify the exact-only slice of FAM-RESTRICT-COVERAGE and
+/// Certify the representable slice of FAM-RESTRICT-COVERAGE and
 /// FAM-RESTRICT-RESULT. A future call-site evidence product must retain this
 /// result (or a checked symbolic instantiation), rather than reconstructing
 /// it from the receiver in the compiler or VM.
 ///
-/// Rest-bearing targets are not silently approximated by their minimum
-/// selectors. This function is not yet a source-visible restriction API.
+/// Retain the declaration envelope, not merely its minimum selector.
+/// Unsupported effective-shape restrictions remain blocked.
 pub fn certify_exact_family_restriction(
     store: &mut super::store::TypeStore,
     hierarchy: &dyn super::relation::TypeHierarchy,
@@ -198,7 +202,7 @@ pub fn certify_exact_family_restriction(
     use super::outcome::{BlockReason, RelationFailure, RelationOutcome};
     use super::row::SurfaceRowTail;
     use super::store::TypeData;
-    use telos_common::selector::{SelectorDomain, SelectorScope};
+    use telos_common::selector::SelectorDomain;
 
     let Some(source_fragment) = bound_family_fragment(store, family) else {
         return Err(RelationOutcome::Refuted(RelationFailure::Custom(
@@ -216,26 +220,31 @@ pub fn certify_exact_family_restriction(
             "Family restriction requirements cannot yet be confined without losing optional/rest overlap information".into(),
         )));
     };
-    if !confined.rest_entries.is_empty() || confined.entries.iter().any(|entry| entry.arms.iter().any(|arm|
-        !matches!(store.try_get(arm.signature), Some(TypeData::Callable(signature)) if signature.parameters.iter().all(|parameter| parameter.rest == telos_ast::ast::RestMode::None))))
-    {
-        return Err(RelationOutcome::Blocked(BlockReason::OpaqueNative(
-            "symbolic-rest Family restriction evidence is not yet representable".into(),
-        )));
-    }
+    let scope = row
+        .confined_selector_scope(store)
+        .ok_or_else(|| RelationOutcome::Blocked(BlockReason::OpaqueNative("Family restriction has no authenticated selector scope".into())))?;
     let proof = super::relation::check_family_fragment_attenuation(store, hierarchy, source_fragment, requested, budget, cancellation);
     if !proof.is_proven() {
         return Err(proof);
     }
-    let scope = SelectorScope::new(confined.entries.iter().map(|entry| SelectorDomain::exact(entry.selector.clone())).collect());
     let retained_routes = confined
         .entries
         .iter()
         .map(|entry| RetainedFamilyRouteProof {
-            selector: entry.selector.clone(),
+            domain: SelectorDomain::exact(entry.selector.clone()),
             source_fragment,
             promised_arms: entry.arms.clone(),
         })
+        .chain(confined.rest_entries.iter().filter_map(|entry| {
+            let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
+                return None;
+            };
+            Some(RetainedFamilyRouteProof {
+                domain: domain.clone(),
+                source_fragment,
+                promised_arms: entry.arms.clone(),
+            })
+        }))
         .collect::<Vec<_>>()
         .into_boxed_slice();
     let effective_fragment = store.surface(confined);
