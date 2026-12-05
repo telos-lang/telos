@@ -26,7 +26,7 @@ use telos_ast::ast::{ExpansionMode, Expr, PackItem, PackLabel, RestMode};
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
 
-fn retain_inference_prefix_failure(
+fn retain_terminal_inference_prefix_failure(
     ctx: &mut CheckingContext<'_>,
     context: crate::checker::inference::InferenceContextId,
     first_failure: &mut Option<crate::checker::inference::InferenceOutcome>,
@@ -37,7 +37,22 @@ fn retain_inference_prefix_failure(
     let Some(session) = ctx.inference_session(context) else {
         return;
     };
-    if let Err(outcome) = ctx.propagate_inference(&mut session.borrow_mut()) {
+    let Err(outcome) = ctx.propagate_inference(&mut session.borrow_mut()) else {
+        return;
+    };
+
+    // Prefix propagation is provisional: later arguments can add the row or
+    // type information that clears a Blocked state. Only monotonic terminal
+    // outcomes may short-circuit the final solve. Conflicts cannot be repaired
+    // by adding constraints; cancellation, budget exhaustion and internal
+    // failures are terminal for the current query as well.
+    if matches!(
+        outcome.as_ref(),
+        crate::checker::inference::InferenceOutcome::Conflicting(_)
+            | crate::checker::inference::InferenceOutcome::Cancelled
+            | crate::checker::inference::InferenceOutcome::BudgetExceeded(_)
+            | crate::checker::inference::InferenceOutcome::InternalFailure(_)
+    ) {
         *first_failure = Some(*outcome);
     }
 }
@@ -2870,7 +2885,7 @@ fn apply_generic_callable_in_context(
                         }
                     }
                     if argument_index + 1 < args.len() {
-                        retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
+                        retain_terminal_inference_prefix_failure(ctx, context, &mut propagation_failure);
                     }
                     continue;
                 }
@@ -2910,7 +2925,7 @@ fn apply_generic_callable_in_context(
                 }
 
                 if argument_index + 1 < args.len() {
-                    retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
+                    retain_terminal_inference_prefix_failure(ctx, context, &mut propagation_failure);
                 }
                 continue;
             }
@@ -2924,7 +2939,7 @@ fn apply_generic_callable_in_context(
                         record_generic_argument_capture(ctx, &typed);
                         lane_args_by_param[parameter_index].push((argument_index, argument, typed));
                         if argument_index + 1 < args.len() {
-                            retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
+                            retain_terminal_inference_prefix_failure(ctx, context, &mut propagation_failure);
                         }
                         continue;
                     }
@@ -2932,7 +2947,7 @@ fn apply_generic_callable_in_context(
                         let typed = analyze_application_argument(ctx, argument, &ExpectedType::None);
                         record_generic_argument_capture(ctx, &typed);
                         if argument_index + 1 < args.len() {
-                            retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
+                            retain_terminal_inference_prefix_failure(ctx, context, &mut propagation_failure);
                         }
                         continue;
                     }
@@ -3139,7 +3154,7 @@ fn apply_generic_callable_in_context(
         // session is retained; only its established substitutions are exposed
         // as contextual expectations to later arguments such as closures.
         if argument_index + 1 < args.len() {
-            retain_inference_prefix_failure(ctx, context, &mut propagation_failure);
+            retain_terminal_inference_prefix_failure(ctx, context, &mut propagation_failure);
         }
     }
 
@@ -3671,14 +3686,15 @@ fn apply_generic_callable_in_context(
                             !evidence.are_equivalent(&left_term, &right_term).is_proven()
                                 && !evidence.are_types_equivalent(store, left_ty, right_ty).is_proven()
                         }
-                        InferenceRelation::Subtype(lower, upper) => {
-                            let (Ok(lower_ty), Ok(upper_ty)) = (session.materialize(lower, store), session.materialize(upper, store)) else {
-                                return false;
-                            };
-                            if store.contains_any_type_parameter(lower_ty) || store.contains_any_type_parameter(upper_ty) {
-                                return false;
-                            }
-                            !crate::types::relation::is_subtype(store, &ctx.hierarchy, lower_ty, upper_ty)
+                        InferenceRelation::Subtype(_, _) => {
+                            // A residual subtype relation in an
+                            // Underconstrained outcome is not a negative proof.
+                            // Definitive grounded subtype conflicts are emitted
+                            // by inference propagation and retained above; do
+                            // not re-run a boolean relation query here and
+                            // collapse Blocked/BudgetExceeded/etc. into
+                            // "constraint unsatisfied".
+                            false
                         }
                     }
                 })
