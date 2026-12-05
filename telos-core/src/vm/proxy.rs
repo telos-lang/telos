@@ -431,7 +431,6 @@ impl VM {
         shape_class: ClassId,
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
-        only: Option<&[Symbol]>,
     ) -> Box<[(Symbol, ObjRef)]> {
         let roots = [
             self.universe.classes.any_class,
@@ -452,20 +451,6 @@ impl VM {
                 }
                 seen.push(selector);
                 let selector_text = self.resolve_symbol(selector);
-                if let Some(only) = only {
-                    let is_rest = self.heap.method(method).signature.rest.is_some();
-                    let allowed = only.contains(&selector)
-                        || (is_rest && {
-                            let (base, _, _) = crate::method::decode_selector(selector_text);
-                            only.iter().any(|entry| {
-                                let text = self.resolve_symbol(*entry);
-                                text.contains('*') && crate::method::decode_selector(text).0 == base
-                            })
-                        });
-                    if !allowed {
-                        continue;
-                    }
-                }
                 if crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&selector_text)
                     || crate::modules::semantic_lowering::is_initializer_body_selector(selector_text)
                 {
@@ -558,9 +543,15 @@ impl VM {
             };
             let spec = Arc::new(ProxyStubRuntimeSpec {
                 source_surface: key.surface,
+                exposed_arms: None,
                 delivery,
                 target_slot: TARGET_SLOT,
             });
+            let structural_row = if key.mode != ProxySynthesisMode::Attenuating {
+                crate::typing::environment::runtime_surface_row(key.surface, &self.runtime_typing_context, &self.typing_registry)
+            } else {
+                None
+            };
             {
                 let generated = self.heap.class_mut(class);
                 generated.field_count = match key.mode {
@@ -631,7 +622,37 @@ impl VM {
                 stub.visibility = MemberVisibility::Public;
                 stub.access_owner = None;
                 stub.origin = RuntimeAccessOrigin::none();
-                stub.proxy_stub = Some(Arc::clone(&spec));
+                stub.proxy_stub = Some(if let Some(row) = structural_row.as_ref() {
+                    let selector_text = self.resolve_symbol(selector).to_owned();
+                    let entry = row.entries.iter().find(|entry| &*entry.selector == selector_text && !entry.optional)
+                        .ok_or_else(|| RuntimeError::Internal("structural proxy stub has no required source entry".into()))?;
+                    let mut arms = entry.arms.iter().filter(|arm| arm.routable).copied().collect::<Vec<_>>();
+                    if arms.is_empty() {
+                        return Err(RuntimeError::Internal("structural proxy stub has no routable source arm".into()).into());
+                    }
+                    if let (ProxySynthesisMode::Transforming, Some(result_map)) = (key.mode, key.transform) {
+                        for arm in &mut arms {
+                            let (parameters, source_result) = crate::typing::environment::runtime_surface_callable_parts(
+                                arm.signature, &self.runtime_typing_context, &self.typing_registry,
+                            ).ok_or_else(|| RuntimeError::NotAllowed("structural transforming proxy has an unreifiable source arm".into()))?;
+                            let applied = self.runtime_typing_context.overlay.type_ref(
+                                crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
+                                    origin: result_map,
+                                    arguments: Box::new([crate::typing::overlay::RuntimeStaticArgument::Term(source_result)]),
+                                }
+                            );
+                            let return_type = crate::typing::environment::normalize_type_preserving_unbound(
+                                applied, &mut self.runtime_typing_context, &self.typing_registry,
+                            ).ok_or_else(|| RuntimeError::NotAllowed("structural transforming proxy result contract cannot be normalized".into()))?;
+                            arm.signature = self.runtime_typing_context.overlay.type_ref(
+                                crate::typing::overlay::RuntimeOverlayTypeNode::Callable { parameters, return_type }
+                            );
+                        }
+                    }
+                    Arc::new(ProxyStubRuntimeSpec { exposed_arms: Some(arms.into_boxed_slice()), ..(*spec).clone() })
+                } else {
+                    Arc::clone(&spec)
+                });
                 let stub = self.heap.alloc(Object::Method(Box::new(stub)));
                 if let Some(callable) = source_callable {
                     self.typing_registry.method_semantics.insert_if_consistent(stub, callable).map_err(|existing| {
@@ -846,7 +867,7 @@ impl VM {
             } else if let Some(required) = only {
                 self.structural_proxy_stub_shape(shape_class, access_class, access_origin, required)?
             } else {
-                self.proxy_stub_shape(shape_class, access_class, access_origin, None)
+                self.proxy_stub_shape(shape_class, access_class, access_origin)
             };
             let key = ProxyTypeKey {
                 surface,

@@ -788,6 +788,35 @@ pub(crate) fn runtime_surface_row(
     }
 }
 
+/// Callable parts of a runtime structural route signature. This does not
+/// infer declaration-owned generic binders or rest lane roles.
+pub(crate) fn runtime_surface_callable_parts(
+    signature: RuntimeTypeRef,
+    context: &crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<(Box<[crate::typing::overlay::RuntimeCallableParameter]>, RuntimeTypeRef)> {
+    use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode};
+    use telos_type_meta::type_node::TypeNode;
+    match signature {
+        RuntimeTypeRef::Base { pool, node } => {
+            let loaded = registry.get_pool(pool)?;
+            let TypeNode::Callable(callable) = &loaded.bundle.types.get(node.0 as usize)?.form else { return None };
+            Some((
+                callable.parameters.iter().map(|p| RuntimeCallableParameter {
+                    label: p.label.clone(),
+                    ty: RuntimeTypeRef::Base { pool, node: p.ty },
+                    rest: p.rest,
+                }).collect(),
+                RuntimeTypeRef::Base { pool, node: callable.return_type },
+            ))
+        }
+        RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)? {
+            RuntimeOverlayTypeNode::Callable { parameters, return_type } => Some((parameters.clone(), *return_type)),
+            _ => None,
+        },
+    }
+}
+
 /// Returns the exact required activation domain of a grounded protocol surface
 /// for generic Family restriction. This is deliberately narrower than general
 /// protocol projection: symbolic/rest and recursive cases stay unavailable

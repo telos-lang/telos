@@ -585,6 +585,24 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     if !Self::method_visible(head_method, &self.viewer_origin) {
                         continue;
                     }
+                    // A structural proxy's executable implementation is
+                    // not the authority for structural membership. Read all
+                    // source-owned exposed arms, including mapped results.
+                    if let Some(source_arms) = head_method.proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.as_ref()) {
+                        let arms = source_arms.iter().map(|arm| {
+                            Some(telos_semantic::types::row::SurfaceRouteArm {
+                                signature: adapter.ty(arm.signature)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            })
+                        }).collect::<Option<Vec<_>>>()?;
+                        entries.push(SurfaceRowEntry {
+                            selector,
+                            optional: false,
+                            arms: arms.into_boxed_slice(),
+                        });
+                        continue;
+                    }
                     let arm_ids: Vec<crate::heap::ObjRef> = match head_method.route.as_deref() {
                         Some(MethodRoute::Head { arms }) => arms.iter().flatten().copied().collect(),
                         _ => vec![head_id],

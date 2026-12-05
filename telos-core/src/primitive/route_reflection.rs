@@ -574,6 +574,13 @@ fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
 }
 
 fn reify_method_signature_for_receiver(vm: &mut VM, method: ObjRef, specialization_receiver: Option<crate::typing::RuntimeTypeRef>) -> PhResult<Value> {
+    if let Some(arms) = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.clone()) {
+        let [arm] = arms.as_ref() else {
+            return Err(RuntimeError::Message("an overloaded structural proxy route has no single callable signature; inspect its surface arms".into()).into());
+        };
+        return crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
+            .map_err(|error| RuntimeError::Message(format!("generated source method signature cannot be reified: {error:?}")).into());
+    }
     let mut handle = method_callable_signature_ref(vm, method)?;
     handle.specialization_receiver = specialization_receiver;
     let result_override = vm.typing_registry.method_semantics.result_override(method);
@@ -1533,6 +1540,22 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
             let mut routes = Vec::with_capacity(arms.len());
             let mut all_final = true;
             for method in arms {
+                // Generated structural routes publish the source surface's
+                // arm set. Their hidden target is not a declaration origin.
+                let source_arms = vm.heap.method(method).proxy_stub.as_ref().and_then(|spec| spec.exposed_arms.clone());
+                if let Some(source_arms) = source_arms {
+                    for arm in source_arms.iter() {
+                        let signature = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
+                            .map_err(|error| RuntimeError::Message(format!("generated source route signature cannot be reified: {error:?}")))?;
+                        vm.stack.push(signature);
+                        let origin = vm.none_value();
+                        let route_desc = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+                        vm.stack.push(route_desc);
+                        all_final &= arm.is_final;
+                        routes.push(route_desc);
+                    }
+                    continue;
+                }
                 vm.ensure_method_semantics(method)?;
                 let signature = match reify_method_signature(vm, method) {
                     Ok(signature) => signature,
