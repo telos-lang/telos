@@ -46,28 +46,18 @@ pub enum ProxySynthesisMode {
 
 /// Cache key of one generated proxy type.
 ///
-/// It holds every input that shapes the generated stubs: the exposed surface,
-/// the creator's viewing authority, the synthesis mode, the handler witness
-/// and the exact stub shape, which already reflects the dispatch world the
-/// proxy was created in.
-/// Target allocation identity is deliberately absent, so two targets of one
-/// class share a proxy type.
+/// Only class-shaping inputs belong here: exposed/source surface, synthesis
+/// mode, closed transform (when it changes exposed result contracts), and the
+/// current route shape. Creator authority and exact handler evidence are
+/// per-instance capabilities and must never participate in generated class
+/// identity.
+///
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ProxyTypeKey {
     /// Exposed surface `S`.
     surface: RuntimeTypeRef,
-    /// Lexical class of the creating code.
-    access_class: Option<ClassId>,
-    /// Access origin of the creating module.
-    access_origin: RuntimeAccessOrigin,
     /// Delivery mode shared by every stub.
     mode: ProxySynthesisMode,
-    /// Handler witness the creating site proved, shared by every stub.
-    handler: Option<RuntimeConformanceSlot>,
-    /// Stable `Site`/`Arm` roles of the compiler-selected handler callable.
-    roles: Option<(StableTypeParameterRef, StableTypeParameterRef)>,
-    /// Compiler-certified live handler candidates of the creating site.
-    live: Option<crate::modules::semantic_lowering::InterceptionHandlerLiveSpec>,
     /// Closed result map `FR` of a transforming proxy.
     transform: Option<RuntimeTypeRef>,
     /// Stubbed selectors with the target method each stub was shaped from.
@@ -154,15 +144,43 @@ pub struct ProxyTransformSpec {
     pub law_environment: RuntimeTypeEnvironment,
 }
 
+/// Capability-bearing runtime state owned by one generated proxy instance.
+///
+/// Generated methods are shared implementation artifacts. Creator authority,
+/// exact handler evidence and transformation activation state belong to the
+/// instance that captured them, so reusing a generated class can never reuse
+/// another creator's privileges or witness.
+#[derive(Debug, Clone)]
+pub struct ProxyInstanceRuntimeState {
+    pub(crate) access_class: Option<ClassId>,
+    pub(crate) access_origin: RuntimeAccessOrigin,
+    pub(crate) handler: Option<Arc<GeneratedProxyHandler>>,
+    pub(crate) transform: Option<Arc<ProxyTransformSpec>>,
+}
+
+impl ProxyInstanceRuntimeState {
+    pub(crate) fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
+        if let Some(class) = self.access_class {
+            push(class);
+        }
+        if let Some(module) = self.access_origin.module {
+            push(module);
+        }
+        if let Some(package) = self.access_origin.package {
+            push(package);
+        }
+        if let Some(handler) = self.handler.as_ref() {
+            for handle in handler.witness.handles() {
+                push(handle);
+            }
+        }
+    }
+}
+
 impl ProxyTypeKey {
-    /// Heap handles the key retains, so a cached type's inputs stay alive.
+    /// Heap handles the key retains, so a cached type's route inputs stay alive.
     pub(crate) fn roots(&self) -> impl Iterator<Item = ObjRef> + '_ {
-        self.access_class
-            .into_iter()
-            .chain(self.access_origin.module)
-            .chain(self.access_origin.package)
-            .chain(self.shape.iter().map(|(_, method)| *method))
-            .chain(self.handler.iter().flat_map(RuntimeConformanceSlot::handles))
+        self.shape.iter().map(|(_, method)| *method)
     }
 }
 
@@ -482,13 +500,7 @@ impl VM {
     }
 
     /// Returns the generated proxy type for `key`, synthesizing it on a miss.
-    fn proxy_type(
-        &mut self,
-        key: ProxyTypeKey,
-        target_class: ClassId,
-        handler: Option<Arc<GeneratedProxyHandler>>,
-        law: Option<ProxyMappedResultLaw>,
-    ) -> PhResult<ClassId> {
+    fn proxy_type(&mut self, key: ProxyTypeKey, target_class: ClassId) -> PhResult<ClassId> {
         if let Some(class) = self.proxy_types.get(&key) {
             return Ok(*class);
         }
@@ -502,51 +514,16 @@ impl VM {
         let roots = self.stack.len();
         self.stack.push(Value::obj(class));
         let result: PhResult<ClassId> = (|| {
-            let missing_handler = || RuntimeError::Internal("generated intercepting proxy type has no exact handler".into());
             let delivery = match key.mode {
-                ProxySynthesisMode::Intercepting => ProxyStubDelivery::Intercept {
+                ProxySynthesisMode::Intercepting | ProxySynthesisMode::Transforming => ProxyStubDelivery::Intercept {
                     interceptor_slot: INTERCEPTOR_SLOT,
-                    handler: handler.clone().ok_or_else(missing_handler)?,
-                    transform: None,
                 },
-                ProxySynthesisMode::Transforming => {
-                    let handler = handler.clone().ok_or_else(missing_handler)?;
-                    let law = law
-                        .clone()
-                        .ok_or_else(|| RuntimeError::Internal("generated transforming proxy type has no mapped-result law".into()))?;
-                    let result_map = key
-                        .transform
-                        .ok_or_else(|| RuntimeError::Internal("generated transforming proxy type has no certified result map".into()))?;
-                    let exposed_surface = self
-                        .runtime_typing_context
-                        .overlay
-                        .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class });
-                    let law_environment = RuntimeTypeEnvironment::new(vec![
-                        (law.result_map_parameter.clone(), result_map),
-                        (law.surface_parameter.clone(), key.surface),
-                    ]);
-                    ProxyStubDelivery::Intercept {
-                        interceptor_slot: INTERCEPTOR_SLOT,
-                        handler: Arc::clone(&handler),
-                        transform: Some(Arc::new(ProxyTransformSpec {
-                            source_surface: key.surface,
-                            exposed_surface,
-                            result_map,
-                            handler,
-                            mapped_result: law.mapped_result,
-                            arm_parameter: law.arm_parameter,
-                            law_environment,
-                        })),
-                    }
-                }
                 ProxySynthesisMode::Attenuating => ProxyStubDelivery::Forward,
             };
             let spec = Arc::new(ProxyStubRuntimeSpec {
                 source_surface: key.surface,
                 delivery,
                 target_slot: TARGET_SLOT,
-                access_class: key.access_class,
-                access_origin: key.access_origin,
             });
             {
                 let generated = self.heap.class_mut(class);
@@ -598,7 +575,7 @@ impl VM {
                 let mut stub = MethodObject::new(signature, MethodKind::ProxyStub, Some(class));
                 stub.visibility = MemberVisibility::Public;
                 stub.access_owner = None;
-                stub.origin = key.access_origin;
+                stub.origin = RuntimeAccessOrigin::none();
                 stub.proxy_stub = Some(Arc::clone(&spec));
                 let stub = self.heap.alloc(Object::Method(Box::new(stub)));
                 if let Some(callable) = source_callable {
@@ -816,17 +793,48 @@ impl VM {
             };
             let key = ProxyTypeKey {
                 surface,
-                access_class,
-                access_origin,
                 mode,
-                handler: handler.as_ref().map(|handler| handler.witness.clone()),
-                roles: handler.as_ref().map(|handler| (handler.site_parameter.clone(), handler.arm_parameter.clone())),
-                live: handler.as_ref().map(|handler| handler.live.clone()),
                 transform,
                 shape,
             };
-            let class = self.proxy_type(key, target_class, handler, law)?;
+            let class = self.proxy_type(key, target_class)?;
+            let transform_state = if mode == ProxySynthesisMode::Transforming {
+                let handler = handler
+                    .as_ref()
+                    .ok_or_else(|| RuntimeError::Internal("generated transforming proxy instance has no exact handler".into()))?;
+                let law = law
+                    .clone()
+                    .ok_or_else(|| RuntimeError::Internal("generated transforming proxy instance has no mapped-result law".into()))?;
+                let result_map = transform
+                    .ok_or_else(|| RuntimeError::Internal("generated transforming proxy instance has no certified result map".into()))?;
+                let exposed_surface = self
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class });
+                let law_environment = RuntimeTypeEnvironment::new(vec![
+                    (law.result_map_parameter.clone(), result_map),
+                    (law.surface_parameter.clone(), surface),
+                ]);
+                Some(Arc::new(ProxyTransformSpec {
+                    source_surface: surface,
+                    exposed_surface,
+                    result_map,
+                    handler: Arc::clone(handler),
+                    mapped_result: law.mapped_result,
+                    arm_parameter: law.arm_parameter,
+                    law_environment,
+                }))
+            } else {
+                None
+            };
+            let state = Arc::new(ProxyInstanceRuntimeState {
+                access_class,
+                access_origin,
+                handler: handler.clone(),
+                transform: transform_state,
+            });
             let mut instance = InstanceObject::new(class, self.heap.class(class).field_count);
+            instance.proxy_state = Some(state);
             instance.slots[usize::from(TARGET_SLOT)] = target;
             if let Some(interceptor) = interceptor {
                 instance.slots[usize::from(INTERCEPTOR_SLOT)] = interceptor;
@@ -883,8 +891,14 @@ impl VM {
             .clone()
             .ok_or_else(|| RuntimeError::Internal("ProxyStub method has no typed interception runtime metadata".into()))?;
         let receiver = self.stack[receiver_idx];
-        let slots = match receiver.as_obj().and_then(|id| self.heap.try_get(id)) {
-            Some(Object::Instance(instance)) => instance.slots.clone(),
+        let (slots, state) = match receiver.as_obj().and_then(|id| self.heap.try_get(id)) {
+            Some(Object::Instance(instance)) => {
+                let state = instance
+                    .proxy_state
+                    .clone()
+                    .ok_or_else(|| RuntimeError::Internal("generated proxy instance is missing runtime state".into()))?;
+                (instance.slots.clone(), state)
+            }
             _ => return Err(RuntimeError::Internal("proxy stub activated on a receiver that is not a generated proxy".into()).into()),
         };
         let slot = |index: u16| {
@@ -901,12 +915,12 @@ impl VM {
         match &spec.delivery {
             // PROXY-FINAL-MEDIATED: finality limits inheritance only; a final
             // target entry reaches the interceptor like any other.
-            ProxyStubDelivery::Intercept {
-                interceptor_slot,
-                handler,
-                transform,
-            } => {
+            ProxyStubDelivery::Intercept { interceptor_slot } => {
                 let interceptor = slot(*interceptor_slot)?;
+                let handler = state
+                    .handler
+                    .as_ref()
+                    .ok_or_else(|| RuntimeError::Internal("generated intercepting proxy instance has no exact handler".into()))?;
                 // The initiating send site is retained directly. For a
                 // transforming proxy it is a site on the exposed surface
                 // (XFORM-SITE-EXPOSED): a proven site is the exposed route's
@@ -924,15 +938,23 @@ impl VM {
                         source_site,
                         caller_environment,
                         site_viewer_module,
-                        transform: transform.clone(),
-                        access_class: spec.access_class,
-                        access_origin: spec.access_origin,
+                        transform: state.transform.clone(),
+                        access_class: state.access_class,
+                        access_origin: state.access_origin,
                     },
                     receiver_idx,
                 )
             }
             ProxyStubDelivery::Forward => {
-                self.begin_proxy_forward(target, selector, arguments, receiver_idx, spec.access_class, spec.access_origin, checked_return)
+                self.begin_proxy_forward(
+                    target,
+                    selector,
+                    arguments,
+                    receiver_idx,
+                    state.access_class,
+                    state.access_origin,
+                    checked_return,
+                )
             }
         }
     }

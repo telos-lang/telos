@@ -15,6 +15,9 @@ pub struct InstanceObject {
     pub class: ClassId,
     /// Instance fields, stored as a fixed-size slot vector (ADR-0011).
     pub slots: Box<[Value]>,
+    /// VM-only capability state for generated proxy instances. Ordinary
+    /// instances leave this empty.
+    pub(crate) proxy_state: Option<std::sync::Arc<crate::vm::proxy::ProxyInstanceRuntimeState>>,
 }
 
 impl InstanceObject {
@@ -23,6 +26,7 @@ impl InstanceObject {
         Self {
             class,
             slots: vec![Value::nil(); field_count as usize].into_boxed_slice(),
+            proxy_state: None,
         }
     }
 

@@ -451,9 +451,8 @@ pub enum ModuleProjection {
 
 /// Immutable typed-interception metadata attached to one generated proxy stub.
 ///
-/// The descriptor contains no target/interceptor values and no reflective
-/// capability. Those remain hidden proxy-instance slots. The exact handler
-/// witness is compiler-owned executable metadata.
+/// The descriptor contains only generated-class state. Target/interceptor
+/// values and captured authority/witness state belong to the proxy instance.
 #[derive(Debug, Clone)]
 pub struct ProxyStubRuntimeSpec {
     /// Exposed source surface `S` shared by every stub of the generated type.
@@ -462,11 +461,6 @@ pub struct ProxyStubRuntimeSpec {
     pub delivery: ProxyStubDelivery,
     /// Hidden instance slot holding the wrapped target.
     pub target_slot: u16,
-    /// Lexical class of the module code that created the proxy
-    /// (PROXY-AUTHORITY). Target sends run under this authority.
-    pub access_class: Option<ClassId>,
-    /// Access origin of the creating module (PROXY-AUTHORITY).
-    pub access_origin: RuntimeAccessOrigin,
 }
 
 /// Delivery mode of one generated proxy stub.
@@ -477,11 +471,6 @@ pub enum ProxyStubDelivery {
     Intercept {
         /// Hidden instance slot holding the interceptor or transformer.
         interceptor_slot: u16,
-        /// Compiler-certified exact handler. Mandatory: a generated stub has
-        /// no lookup fallback.
-        handler: std::sync::Arc<crate::vm::proxy::GeneratedProxyHandler>,
-        /// Result-mapping construction product of a transforming proxy.
-        transform: Option<std::sync::Arc<crate::vm::proxy::ProxyTransformSpec>>,
     },
     /// Send straight to the target under the creator's authority, with no
     /// handler (`Capability.attenuate`).

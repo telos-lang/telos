@@ -88,6 +88,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             for slot in inst.slots.iter() {
                 trace_value(*slot, push);
             }
+            if let Some(state) = inst.proxy_state.as_ref() {
+                state.trace_handles(push);
+            }
         }
         Object::Class(class) => {
             push(class.class);
