@@ -1,0 +1,10 @@
+class Vault {
+  init Self() {}
+
+  private secret -> Int = 42
+}
+
+let vault = Vault()
+
+// Illegal: this context has no authority to acquire Vault#secret.
+let stolen = &vault.secret

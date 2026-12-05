@@ -7,8 +7,8 @@ import {BOOK,bookUrl,type NavPage} from "@/lib/model";
 import {Button} from "./ui/button";
 
 type Tree={id:string;label:string;page?:NavPage;children:Tree[]};
-const order=["learn","philosophy","idioms","patterns","style","architecture","case-studies","reference","visuals","verification","planning"];
-const labels:Record<string,string>={learn:"Learn Telos",philosophy:"Development philosophy",idioms:"Practical idioms",patterns:"The pattern book",style:"Style & engineering",architecture:"Application architecture","case-studies":"Case studies",reference:"Language reference",visuals:"Visual documentation",verification:"Verification",planning:"Editorial plans",lang:"Language specification",universe:"Universe specification",toolchain:"Toolchain",telosdoc:"Telosdoc",packages:"Package specifications"};
+const order=["guide","learn","philosophy","idioms","patterns","style","architecture","case-studies","reference","visuals","verification","planning"];
+const labels:Record<string,string>={guide:"The Telos Guide",learn:"Learn Telos",philosophy:"Development philosophy",idioms:"Practical idioms",patterns:"The pattern book",style:"Style & engineering",architecture:"Application architecture","case-studies":"Case studies",reference:"Language reference",visuals:"Visual documentation",verification:"Verification",planning:"Editorial plans",lang:"Language specification",universe:"Universe specification",toolchain:"Toolchain",telosdoc:"Telosdoc",packages:"Package specifications"};
 function tree(pages:NavPage[],prefix:string,rootLabel:string):Tree {
  const root:Tree={id:prefix,label:rootLabel,children:[]};
  for(const page of pages.filter(p=>p.id.startsWith(prefix))){
@@ -29,7 +29,7 @@ function Branch({node,depth,active,expanded,setExpanded}:{node:Tree;depth:number
  </div>{has&&open&&<div className="tree-children">{node.children.map(n=><Branch key={n.id} node={n} depth={depth+1} active={active} expanded={expanded} setExpanded={setExpanded}/>)}</div>}</div>
 }
 export function BookNav({pages}:{pages:NavPage[]}){
- const path=usePathname();const active=path==="/book"?BOOK+"README.md":decodeURIComponent(path.slice(6));const [expanded,set]=useState(new Set([BOOK,BOOK+"patterns/"]));const [mobile,setMobile]=useState(false);
+ const path=usePathname();const active=path==="/book"?BOOK+"README.md":decodeURIComponent(path.slice(6));const [expanded,set]=useState(new Set([BOOK,BOOK+"guide/",BOOK+"guide/13-authority-and-capabilities/"]));const [mobile,setMobile]=useState(false);
  useEffect(()=>{setMobile(false);set(prev=>{const next=new Set(prev);const parts=active.split("/");for(let i=1;i<parts.length;i++)next.add(parts.slice(0,i).join("/")+"/");return next})},[path,active]);
  const toggle=(id:string)=>set(prev=>{const s=new Set(prev);if(s.has(id))s.delete(id);else s.add(id);return s});
  const book=tree(pages,BOOK,"Developer book");const spec=tree(pages,"docs/spec/","Specifications");

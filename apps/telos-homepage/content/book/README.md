@@ -1,6 +1,6 @@
 # Telos developer resource
 
-Status: planning baseline · 2026-12-01
+Status: active developer resource · Guide vertical slice added 2026-12-05
 
 This workspace is the reader-facing resource for people building software in Telos. It teaches how to think, design, implement, test, and maintain Telos programs. It is not a second language specification and is not the compiler contributor wiki.
 
@@ -12,7 +12,7 @@ This workspace is the reader-facing resource for people building software in Tel
 | [Information architecture](planning/information-architecture.md) | Intended publication structure and learning paths |
 | [Editorial policy](planning/editorial-policy.md) | Source authority, writing, examples and terminology |
 | [Migration inventory](planning/source-inventory.md) | Existing material to reuse and reconcile |
-| [Philosophy](philosophy/README.md) | Principles and rationale |
+| [Telos Guide](guide/13-authority-and-capabilities/README.md) | Main programmer guide; Chapter 13 is the first published vertical slice |\n| [Philosophy](philosophy/README.md) | Principles and rationale |
 | [Learning path](learn/README.md) | Progressive tutorials |
 | [Idioms](idioms/README.md) | Practical language-level recipes |
 | [Design patterns](patterns/README.md) | Pattern catalogue and writing backlog |

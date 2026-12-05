@@ -1,0 +1,48 @@
+from universe.proxy import Capability
+
+class Account {
+  mut _balance: Int
+
+  init Self(_ balance: Int) {
+    _balance = balance
+  }
+
+  balance() -> Int {
+    _balance
+  }
+
+  deposit(_ amount: Int) -> Unit {
+    _balance = _balance + amount
+  }
+}
+
+protocol DirectoryReader {
+  primary() -> Account
+}
+
+class Directory {
+  _primary: Account
+
+  init Self(_ primary: Account) {
+    _primary = primary
+  }
+
+  primary() -> Account {
+    _primary
+  }
+
+  replace(_ account: Account) -> Unit {
+    _primary = account
+  }
+}
+
+let account = Account(40)
+let directory = Directory(account)
+
+let reader =
+  Capability.attenuate<DirectoryReader, Directory>(directory)
+
+let returned = reader.primary()
+returned.deposit(2)
+
+let balance = returned.balance()

@@ -1,0 +1,17 @@
+trait Readable {
+  read -> Int
+}
+
+data Snapshot(_ balance: Int)
+
+impl Readable for Snapshot {
+  read -> Int = balance
+}
+
+fn report<T>(_ source: T) -> Int
+  where T |= Readable
+{
+  source.read
+}
+
+let result = report(Snapshot(42))

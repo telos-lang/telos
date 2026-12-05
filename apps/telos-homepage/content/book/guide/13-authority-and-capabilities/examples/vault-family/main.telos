@@ -1,0 +1,14 @@
+class Vault {
+  init Self() {}
+
+  private secret -> Int = 42
+
+  grant() -> Dynamic {
+    &self.secret
+  }
+}
+
+let vault = Vault()
+let secret = vault.grant()
+
+let result = secret.get()

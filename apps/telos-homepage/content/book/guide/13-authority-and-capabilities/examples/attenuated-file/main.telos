@@ -1,0 +1,34 @@
+from universe.proxy import Capability
+
+protocol Reader {
+  read() -> Int
+}
+
+class File {
+  mut _data: Int
+
+  init Self() {
+    _data = 7
+  }
+
+  read() -> Int {
+    _data
+  }
+
+  write(_ n: Int) -> Unit {
+    _data = n
+  }
+}
+
+let file = File()
+let reader = Capability.attenuate<Reader, File>(file)
+
+let readOk = reader.read() == 7
+let isFile = reader is File
+
+let erased: Dynamic = reader
+let writeRejected = (|| {
+  erased.write(99)
+}).attempt().isErr
+
+let targetUntouched = file.read() == 7

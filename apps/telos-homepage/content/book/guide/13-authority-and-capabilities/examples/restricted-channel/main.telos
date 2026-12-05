@@ -1,0 +1,33 @@
+from universe.callable.dispatch import Protocol
+from universe.callable.family import Family
+
+protocol BothTransfer {
+  transfer(_ value: Int) -> Int
+  transfer(_ value: String, limit: Int) -> String
+}
+
+protocol IntegerTransfer {
+  transfer(_ value: Int) -> Int
+}
+
+class Channel {
+  init Self() {}
+
+  transfer(_ value: Int) -> Int {
+    value + 1
+  }
+
+  transfer(_ value: String, limit: Int) -> String {
+    value
+  }
+}
+
+let channel = Channel()
+
+let broad: Family<BothTransfer> =
+  &channel.transfer(...)
+
+let integers =
+  broad.restrict<IntegerTransfer>()
+
+let result: Int = integers(41)

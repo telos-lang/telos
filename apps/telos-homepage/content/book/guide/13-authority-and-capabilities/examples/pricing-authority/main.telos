@@ -1,0 +1,40 @@
+from universe.message import Message
+from universe.pack import Pack
+from universe.selector import Selector
+
+class DiscountPolicy {
+  _percent: Int
+
+  init Self(_ percent: Int) {
+    _percent = percent
+  }
+
+  apply(_ cents: Int) -> Int {
+    cents - (cents * _percent / 100)
+  }
+}
+
+let policy = DiscountPolicy(10)
+let selector = Selector.parse("apply(_)").unwrap
+
+let direct = policy.apply(1000)
+
+let live = &policy.apply(_)
+let liveResult = live(1000)
+
+let unbound = &DiscountPolicy#apply(_)
+let unboundResult = unbound.bind(policy)(1000)
+
+let frozen = DiscountPolicy.frozenFamily(selector)
+let frozenResult = frozen.bind(policy)(1000)
+
+let method =
+  frozen.methodFor<Pack<Int>, #apply(_)>(selector).unwrap
+
+let message =
+  Message<Selector, Pack<Int>, Int>(
+    for: selector,
+    with: Pack(1000),
+  ).unwrap
+
+let exactResult = method.invoke(message, on: policy)
