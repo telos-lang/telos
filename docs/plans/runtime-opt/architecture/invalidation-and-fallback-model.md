@@ -119,24 +119,52 @@ Fallback:
 
 - generic resolution or selected-target refresh through the canonical resolver.
 
-### Class E — captured historical target
+### Class E — frozen captured target
 
-Example: some exact Family/callable acquisitions under RTO-005.
+Examples:
+
+- `BoundMethodObject`;
+- captured `MethodFamilyObject` / `BoundMethodFamilyObject` snapshots where specified.
 
 Authority:
 
-- retained dispatch-world lease;
-- exact acquired target.
+- retained frozen Method/route binding or immutable method-family snapshot.
 
 Invalidation:
 
-- normally not by current-world publication; the historical lease is the semantic authority.
+- normally not by current-world publication; the frozen binding/snapshot is the semantic authority.
 
 Fallback:
 
 - only for malformed/stale internal handles, which should normally be impossible while rooted.
 
-This category must not be accidentally "fixed" to current-world lookup.
+This category must not be accidentally converted to current-world lookup.
+
+### Class F — live acquired capability
+
+Example: current exact `FamilyObject`.
+
+Authority:
+
+- acquired selector/domain;
+- access/origin authority;
+- current dispatch-world/publication semantics;
+- optional trait/conditional evidence.
+
+Optimization:
+
+- cache the live resolution under receiver/world guards.
+
+Invalidation:
+
+- relevant world/publication change;
+- receiver behavior mismatch where applicable.
+
+Fallback:
+
+- existing live Family resolver, then refill.
+
+A live Family must not be optimized by freezing the first Method it happens to resolve.
 
 ## Guard ordering
 
@@ -188,7 +216,8 @@ Refill only when the resolution result is valid for the cache's authority scope.
 Examples:
 
 - a current-world ordinary send can refill a current-generation IC;
-- a historical-world call should not poison the current-world cache;
+- a frozen BoundMethod/MethodFamily snapshot should not poison a live current-world Family/ordinary-send cache;
+- a historical/frozen-world call should not poison the current-world cache;
 - a route head whose arm table is mutable cannot be treated like a fully self-contained direct method;
 - a Family pattern result may depend on argument shape and cannot populate a selector-only exact cache.
 

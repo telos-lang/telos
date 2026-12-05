@@ -162,20 +162,32 @@ if unlikely(self.pending_runtime_work != 0) {
 
 GC pressure, cancellation/resource control and reactor readiness can set bits/epochs. Exact step accounting remains exact where enabled.
 
-## 9. Compact nominal immutable values
+## 9. Virtual products first; compact materialized values only as a residual optimization
 
-Eligible small immutable data may use a compact representation if it can preserve nominal behavior identity and generic evidence.
+The canonical first strategy for immutable `data` is LANG005.C1.P2:
 
-Candidate eligibility should be explicit and conservative:
+```text
+semantic product
+ -> prove non-escaping/local use
+ -> scalar component frame slots
+ -> direct scalar projection
+ -> materialize through ProductLayout/ProductStorage only on escape
+```
 
-- immutable;
-- fixed small payload;
-- payload representable without heap indirection or with shared compact backing;
-- no hidden identity semantics;
-- reflection can reconstruct the nominal descriptor;
-- GC can correctly determine whether payload contains references.
+This avoids aggregate representation entirely.
 
-`Money(Int)` is an archetypal benchmark candidate, not a special-cased type.
+Only residual values that must materialize should be considered for a compact runtime representation.
+
+Any compact materialized representation must preserve:
+
+- nominal behavior identity;
+- exact runtime type/generic evidence where required;
+- reflection;
+- equality/hash laws;
+- GC tracing;
+- canonical descriptor/product-layout semantics.
+
+`Money(Int)` is a benchmark case for measuring residual materialization, not a type to special-case.
 
 ## 10. Deoptimization/invalidation model
 

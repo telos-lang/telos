@@ -92,29 +92,74 @@ Chunk already stores parallel executable metadata, send-site semantics and inlin
 
 ## Numeric execution
 
-### `telos-core/src/primitive/number.rs`
-### `telos-core/src/primitive/int.rs`
+### Compiler bilateral lowering — `telos-core/src/compiler/lib/expr.rs`
 
-Current code already has immediate integer lanes in important arithmetic primitives and promotes to `BigInt`/shared exact kernels on overflow. Do not claim small integer arithmetic always boxes.
+Current operator lowering already has a dedicated bilateral state machine:
 
-The missing optimization is one level above: common operator sites still enter generic message/bilateral selection before reaching those primitive fast lanes. RTO-003 targets that dispatch boundary while retaining exact numeric kernels.
+- semantic `bilateral_plans`;
+- `BilateralPreferReflected`;
+- `ArmBilateralCandidate`;
+- `TryInvokeExact`;
+- `DisarmBilateralCandidate`;
+- `JumpIfUnsupported`;
+- `RaiseUnsupported`;
+- `ValidateOrdering`.
 
-BigInt cloning remains a separate OPT-019 concern and should be measured independently.
+The compiler can remove one candidate when semantic lowering proves it non-executable.
 
-## Field/component access
+Therefore RTO-003 optimizes the **remaining emitted bilateral execution**, not a hypothetical ordinary-send-only operator path.
 
-### `Bytecode::GetField` / `SetField` handlers in `vm/dispatch.rs`
-### data/ADT descriptor registries and storage representations
+### Numeric kernels — `primitive/number.rs`, `primitive/int.rs`
 
-RTO-006 must distinguish:
+Immediate integer fast lanes already exist inside native numeric operations and promote to exact `BigInt` kernels on overflow.
 
-- ordinary object field slot access;
-- `data` component projection;
-- ADT payload access;
-- representation/foreign-layout guards;
-- reflection/projection paths.
+The key measurement is how much work happens before those lanes:
 
-The optimization target is the proven direct component case, not removal of representation guards.
+```text
+bilateral preference/candidate bytecodes
+ -> exact lookup or selected Invoke
+ -> frame/native activation
+ -> immediate numeric helper
+```
+
+BigInt cloning remains separate OPT-019 work.
+
+## Field/component and product access
+
+### Data — existing direct bytecodes
+
+Current bytecodes include:
+
+- `ConstructData`;
+- `LoadDataSingleton`;
+- `GetDataComponent`;
+- `GetDataProductSlot`.
+
+Current `GetDataComponent` performs direct Data/ProductStorage projection, not ordinary method dispatch.
+
+Its materialized path may still perform:
+
+```text
+Object::Data classification
+ -> RuntimeDataDescriptor lookup
+ -> component_slots mapping
+ -> represented_slots check
+ -> ProductLayout / ProductStorage access
+```
+
+and some fallback paths repeat classification/lookup.
+
+RTO-006 targets this residual descriptor/layout/projection work and integration with LANG005 virtual products.
+
+### Ordinary class fields / ADT payloads
+
+Keep separate from Data components. `GetField` and ADT payload bytecodes have different representation and guard rules.
+
+### LANG005 product optimizer
+
+LANG005.C1.P2 already defines virtual products/scalar component slots.
+
+For virtualized Data, the best component read is a scalar local read, not a faster `GetDataComponent`.
 
 ## Value behavior identity
 
@@ -134,11 +179,25 @@ Existing OPT-013 documents stale mutation accounting and object-count pressure. 
 
 ## Family and exact callable capabilities
 
-### `telos-core/src/vm/send.rs::activate_function`
-### Family acquisition/activation helpers in `vm/send.rs`
-### callable/reference bytecodes in `vm/dispatch.rs`
+### Live `FamilyObject`
 
-Pricing's `let apply = &policy.apply(_)` is created once and invoked repeatedly. RTO-005 audits whether the acquired exact capability retains enough receiver/method/layout/world information to enter directly.
+Current fields include receiver, exact selector/pattern, access/publication authority, conditional rows and optional trait evidence.
+
+For exact Family, `ExactFamilyAuthority` stores selector/access/origin. Current source explicitly states that a live Family retains a contract dependency, **not an old Method or world**.
+
+Repeated exact Family invocation can therefore cache a resolved target only under current-world/version authority.
+
+### Frozen `BoundMethodObject`
+
+Stores Method/route head, capture-time route-arm snapshot, receiver and conformance environment.
+
+This is already a frozen binding and activates through `activate_bound_method`.
+
+### MethodFamily/BoundMethodFamily
+
+Captured immutable snapshots with their own semantics.
+
+Pricing's `let apply = &policy.apply(_)` must be traced to one of these runtime representations. RTO-005 optimizes the actual representation without collapsing their semantic differences.
 
 ## Compiler/lowering seams
 

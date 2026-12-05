@@ -1,58 +1,67 @@
-# RTO-009 — Compact representation for eligible immutable nominal data
+# RTO-009 — Eliminate immutable product materialization; compact residual values only if needed
 
-Priority: **P1–P2 / evidence-gated**  
-State: **OPEN DESIGN — no representation change before RTO-001/RTO-011**  
+Priority: **P1 for LANG005 P2 qualification; P2 for residual compact materialization**  
+State: **OPEN — canonical scalar-replacement plan exists; compact Value representation evidence-gated**  
 Primary workload: pricing.  
 Existing owner: PERF004 value representation; coordinate RTO-010 metadata budget.
 
 ## Problem
 
-Ecom pricing repeatedly constructs small immutable nominal values, especially:
+Ecom pricing repeatedly constructs small immutable `data` values such as `Money(Int)`. The repository already owns the primary solution: LANG005.C1.P2 can keep non-escaping products virtual as scalar frame slots and materialize only at an escape boundary.
 
-```telos
-data Money(_ minorUnits: Int)
-```
+Therefore this ticket has two layers:
 
-A general heap object is semantically valid but potentially expensive for values that:
+1. **P1:** qualify/complete canonical scalar replacement/allocation sinking for Ecom;
+2. **P2:** only if materialized products remain a dominant cost, evaluate a more compact materialized representation.
 
-- contain one immediate payload;
-- have no object identity semantics;
-- are immutable;
-- are short-lived;
-- are accessed frequently.
-
-If pricing really materializes ~3 `Money` values per order, the 100k benchmark can create hundreds of thousands of tiny heap objects.
-
-The runtime should support compact nominal values where representation can change without changing semantic identity.
+The optimization target is "avoid aggregate materialization," not "put Money into Value metadata" specifically.
 
 ## Evidence gate
 
-Before implementation RTO-001/RTO-011 must report:
+Before **compact materialized representation** work, RTO-001/RTO-011 must report:
 
-- exact `Money`/Data allocation count;
+- source Data construction count;
+- LANG005 virtualized construction count;
+- remaining materialization count;
+- exact `Money`/Data heap allocation count;
+- materialization reasons/escape boundaries;
 - bytes allocated;
 - survival rate;
-- GC time attributable to these objects;
-- component-read frequency;
-- escape patterns.
+- GC/allocation time;
+- component-read frequency.
 
-If the objects are optimized away already or GC/allocation is a small share, defer.
+LANG005 P2 qualification itself can proceed earlier because it is already the canonical product-optimizer program.
 
-## Representation budget audit
+## Representation budget audit — residual phase only
 
-`Value` is currently compact and its metadata space is also relevant to:
+Scalar replacement does not require new `Value` bits.
 
-- tags;
-- Option/unary-wrapper state;
-- proposed RTO-010 `DispatchKey`.
+Only if the residual compact-materialization phase chooses an inline Value representation must it coordinate with:
 
-RTO-009 must begin with a bit/layout ownership document. It may not consume metadata bits independently of RTO-010 and wrapper representation plans.
+- current tags/wrappers;
+- RTO-010 DispatchKey;
+- existing immediate ADT/Data singleton encodings.
 
-Possible representations must be evaluated against the actual current layout.
+Do not consume metadata bits merely because `Money` has one field.
 
-## Candidate strategies
+## Candidate strategies after scalar replacement
 
-### A. Inline payload + compact nominal descriptor key
+### A. Canonical LANG005 P2 virtualization — **first choice**
+
+Keep the product logical/scalar and materialize through ProductLayout/ProductStorage only on escape.
+
+Pros:
+
+- removes aggregate allocation entirely;
+- no Value metadata cost;
+- canonical program already exists;
+- prepares future escape analysis.
+
+Cons:
+
+- intraprocedural analysis cannot eliminate all call-boundary materializations.
+
+### B. Inline payload + compact nominal descriptor key
 
 Use `Value.payload` for the immediate field and metadata for a compact descriptor/representation key.
 
@@ -69,25 +78,25 @@ Cons:
 - nested references cannot fit;
 - must coexist with wrapper/dispatch metadata.
 
-### B. Dedicated compact-data immediate family
+### C. Dedicated compact-data immediate family
 
 Add a Value tag whose payload identifies a compact-data entry/descriptor plus encoded payload where possible.
 
 Pros: explicit representation class.  
 Cons: payload partitioning and descriptor limits.
 
-### C. Small-object arena/slab
+### D. Small-object arena/slab
 
 Keep `Value` as handle but allocate eligible data in a denser arena with lower per-object cost.
 
 Pros: less invasive to Value; supports more payload shapes.  
 Cons: still allocation/GC/indirection; separate tracing/storage complexity.
 
-### D. Compiler scalar replacement
+### E. Interprocedural/JIT scalar replacement
 
-Longer term, avoid materialization entirely when a value does not escape. This likely belongs to JIT/AOT tiering, not the first interpreter representation change.
+Longer term, extend scalar replacement across inlined call boundaries in an optimizing tier.
 
-No strategy is preselected until layout and measured costs are available.
+For the current interpreter, strategy A is already selected by the canonical LANG005 program. Strategies B–D are residual alternatives only after measurement.
 
 ## Eligibility contract
 

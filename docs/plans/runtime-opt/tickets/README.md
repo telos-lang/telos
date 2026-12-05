@@ -15,7 +15,10 @@ RTO-001 attribution
    +--> RTO-007 frame/registerization
    +--> RTO-008 safepoint polling
    +--> RTO-011 allocation/GC attribution
-             +--> RTO-009 compact immutable data
+
+LANG005.C1.P2 product virtualization
+   +--> RTO-006 component projection integration
+   +--> RTO-009 residual compact materialization (only if still needed)
 
 RTO-002 + RTO-003 + RTO-004 + RTO-007
    +--> RTO-012 tiering/JIT readiness

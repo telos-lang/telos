@@ -45,19 +45,22 @@ This model helps prevent misattribution. For example, a faster cache guard canno
 
 ## Integer operator
 
-A generic bilateral integer operation is roughly:
+The current compiler already lowers bilateral operators into explicit candidate-control bytecodes. A useful cost model is:
 
 ```text
-C_op_generic =
-  C_operator_site
-+ C_candidate_preference
-+ C_dispatch
+C_op_bilateral =
+  C_operand_scratch/load
++ C_preference_bytecodes
++ C_candidate_probe_or_selected_invoke
++ C_unsupported_control
 + C_activation
 + C_native_boundary
 + C_numeric_kernel
 ```
 
-For immediate Int addition/multiplication, `C_numeric_kernel` is tiny in the common case. Therefore the surrounding machinery can dominate.
+Semantic bilateral plans can remove one orientation, so not every operator pays every term.
+
+For immediate Int addition/multiplication, `C_numeric_kernel` is tiny in the common case. The emitted bilateral/activation machinery can therefore dominate.
 
 RTO-003 aims for:
 
@@ -71,51 +74,59 @@ C_op_fast =
 
 The fast path is justified only if its guard cost is materially smaller than the generic operator machinery.
 
-## Immutable data construction
+## Immutable Data construction
 
-Current conceptual cost:
+Current materialized cost:
 
 ```text
-C_data_construct =
-  C_descriptor_resolution/cache
-+ C_heap_object_allocation
-+ C_payload_storage
+C_data_materialized =
+  C_descriptor_cache_or_binding
++ C_argument_collection/mapping
++ C_ProductStorage_build
++ C_DataObject/Heap allocation
 + C_gc_pressure_accounting
 ```
 
-RTO-009 may reduce it to:
+The canonical first optimization is LANG005 P2:
 
 ```text
-C_data_construct_compact =
-  C_descriptor/representation selection
-+ C_inline_value_pack
+C_data_virtual =
+  C_scalar component computation/storage
 ```
 
-but only for eligible shapes.
+with no aggregate construction until an escape/materialization boundary.
 
-Future scalar replacement can reduce construction to zero when the value never materializes.
+Only residual materializations are candidates for a compact materialized representation.
 
-## Component read
+## Data component read
 
-Current possible cost:
+Current materialized Data path is already specialized:
 
 ```text
-C_component =
-  C_value_classification
-+ C_descriptor/registry lookup
-+ C_layout_guard
-+ C_slot_read
+C_component_materialized =
+  C_Data classification
++ C_descriptor lookup
++ C_component slot mapping
++ C_represented-slot check
++ C_ProductLayout/ProductStorage load
 ```
 
-Target:
+Some paths can repeat classification/descriptor work between the opcode handler and helper.
+
+Target for exact materialized Data:
 
 ```text
-C_component_fast =
-  C_descriptor_guard
-+ C_payload_extract
+C_component_prepared =
+  C_descriptor guard
++ C_prepared physical slot
++ C_ProductStorage/Rep.read
 ```
 
-RTO-006 should measure which terms actually exist for each data category.
+Target for LANG005 virtual product:
+
+```text
+C_component_virtual = scalar local load
+```
 
 ## Interpreter iteration
 
@@ -146,7 +157,7 @@ A rough source-derived expansion is:
 loop control
 + arithmetic to construct input
 + Money construction
-+ exact bound DiscountPolicy.apply call
++ exact callable DiscountPolicy.apply call (likely live Family; trace required)
     + component reads
     + comparisons/arithmetic
     + Money construction
@@ -203,3 +214,60 @@ After each ticket, recompute the cost model qualitatively:
 - did memory behavior shift enough to reprioritize GC?
 
 This prevents the plan from following its original ranking after the runtime has materially changed.
+
+
+## Live Family call
+
+For an exact live Family:
+
+```text
+C_family_live =
+  C_Function/Family classification
++ C_exact selector shape validation
++ C_current world capture/read
++ C_method resolution
++ C_activation
+```
+
+RTO-002 removes repeated shape reconstruction.
+
+RTO-005 aims for:
+
+```text
+C_family_live_fast =
+  C_shape check against prepared layout
++ C_world/key guard
++ C_target cache hit
++ C_activation
+```
+
+On publication/world mismatch, the existing live resolver remains the slow path.
+
+This differs from BoundMethod:
+
+```text
+C_bound_method =
+  C_frozen binding reconstruction/view
++ C_activation
+```
+
+There should be no current-world lookup.
+
+## Product materialization cost after LANG005 P2
+
+The relevant performance quantity becomes:
+
+```text
+materialization_rate =
+  remaining runtime aggregate constructions
+  / source-level Data constructions
+```
+
+A high source construction count with a low materialization rate is a success even before wall time moves substantially.
+
+For Ecom, record `Money` materialization reasons to decide whether future work belongs in:
+
+- call specialization;
+- interprocedural inlining;
+- compact residual representation;
+- GC.

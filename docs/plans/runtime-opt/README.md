@@ -125,11 +125,11 @@ generic operator site
 | [RTO-002](tickets/RTO-002-predecoded-call-sites.md) | Predecode selectors, layouts and call-site shape | P0–P1 | OPT-011 / PERF002 |
 | [RTO-003](tickets/RTO-003-numeric-operator-specialization.md) | Guarded integer operator specialization / quickening | P0–P1 | OPT-019 / PERF004 |
 | [RTO-004](tickets/RTO-004-statically-selected-direct-invoke.md) | Lower compiler-proven selected calls into guarded direct activation | P0–P1 | PERF002 / typed dispatch |
-| [RTO-005](tickets/RTO-005-bound-exact-call-fast-path.md) | Exact bound Family/method invocation fast path | P1 | OPT-011 |
-| [RTO-006](tickets/RTO-006-component-field-access-specialization.md) | Compact component/field access execution | P1 | PERF004 / data runtime |
+| [RTO-005](tickets/RTO-005-bound-exact-call-fast-path.md) | Exact callable capability fast path; preserve live Family vs frozen BoundMethod | P1 | OPT-011 |
+| [RTO-006](tickets/RTO-006-component-field-access-specialization.md) | Optimize existing Data component/product projection | P1 | LANG005 / data runtime |
 | [RTO-007](tickets/RTO-007-interpreter-frame-registerization.md) | Registerize frame/IP state and split hot/cold activation metadata | P1 | PERF001 |
 | [RTO-008](tickets/RTO-008-safepoint-polling-fast-path.md) | Cheap per-opcode safepoint/poll guard | P1 | OPT-012 |
-| [RTO-009](tickets/RTO-009-compact-immutable-data-values.md) | Compact representation for eligible immutable nominal data | P1–P2 | PERF004 |
+| [RTO-009](tickets/RTO-009-compact-immutable-data-values.md) | LANG005 scalar replacement first; compact residual materialization only if needed | P1–P2 | LANG005 / PERF004 |
 | [RTO-010](tickets/RTO-010-dispatch-key-inline-cache-guard.md) | Heap-free receiver guard for warm inline caches | P1–P2 | existing PERF004 DispatchKey plan |
 | [RTO-011](tickets/RTO-011-ecom-allocation-gc-pressure.md) | Ecom allocation/GC accounting and pressure reduction | P1–P2 | OPT-013 / MEMM001 |
 | [RTO-012](tickets/RTO-012-tiering-and-jit-readiness.md) | Define interpreter tiering and JIT prerequisites | P2 / deferred | future PERF program |
@@ -140,11 +140,11 @@ generic operator site
 
 **Phase 1 — remove semantic reconstruction:** RTO-002, RTO-003, RTO-004. These attack work that should not occur repeatedly in a hot loop.
 
-**Phase 2 — make calls and accessors cheap:** RTO-005 and RTO-006, then RTO-007. This phase should reduce method-entry and field/component overhead after call-site preparation is no longer dominant.
+**Phase 2 — make calls/products/accessors cheap:** RTO-005, qualify LANG005.C1.P2 and RTO-006, then RTO-007 if frame cost remains visible. This phase reduces live callable, product materialization and component overhead after call-site preparation is cleaner.
 
 **Phase 3 — whole-loop tax:** RTO-008 and RTO-010. These remove costs paid by every opcode/send, but should be ranked against fresh profiles rather than assumed dominant.
 
-**Phase 4 — representation and memory:** RTO-009 and RTO-011. Compact Ecom-style nominal values and tune heap pressure only after allocation counts prove the opportunity.
+**Phase 4 — residual representation and memory:** RTO-011 plus the compact-materialization portion of RTO-009 only after LANG005 P2 and allocation counts show residual value.
 
 **Phase 5 — tiering:** RTO-012 only after the executable representation is stable enough to serve as a JIT/baseline compiler input.
 
@@ -163,15 +163,24 @@ generic operator site
 1. [Status](STATUS.md)
 2. [Decisions](DECISIONS.md)
 3. [Open architectural questions](QUESTIONS.md)
-4. [Ecom benchmark baseline](analysis/ecom-benchmark-baseline.md)
-5. [Execution cost model](analysis/execution-cost-model.md)
-6. [Runtime hot-path map](analysis/runtime-hot-path-map.md)
-7. [Target execution model](architecture/target-execution-model.md)
-8. [Invalidation and fallback model](architecture/invalidation-and-fallback-model.md)
-9. [Implementation checkpoint sequence](checkpoints/implementation-sequence.md)
-10. [Ticket register](tickets/README.md)
-11. [Benchmark/verification matrix](verification/benchmark-matrix.md)
-12. Individual RTO tickets in dependency order.
+4. [Canonical program map](analysis/canonical-program-map.md)
+5. [Source and symbol index](analysis/source-symbol-index.md)
+6. [Ecom benchmark baseline](analysis/ecom-benchmark-baseline.md)
+7. [Ecom source-to-runtime traces](analysis/ecom-source-to-runtime-traces.md)
+8. [Execution cost model](analysis/execution-cost-model.md)
+9. [Priority model](analysis/priority-model.md)
+10. [Runtime hot-path map](analysis/runtime-hot-path-map.md)
+11. [Target execution model](architecture/target-execution-model.md)
+12. [Call-site metadata contract](architecture/call-site-metadata-contract.md)
+13. [Product optimization integration](architecture/product-optimization-integration.md)
+14. [Invalidation and fallback model](architecture/invalidation-and-fallback-model.md)
+15. [Implementer preflight](checkpoints/implementer-preflight.md)
+16. [Implementation checkpoint sequence](checkpoints/implementation-sequence.md)
+17. [Ticket register](tickets/README.md)
+18. [Benchmark/verification matrix](verification/benchmark-matrix.md)
+19. [Semantic invariant matrix](verification/semantic-invariant-matrix.md)
+20. [Expected counter deltas](verification/expected-counter-deltas.md)
+21. Individual RTO tickets in dependency order.
 
 
 ## Why this plan is intentionally deeper than micro-optimization

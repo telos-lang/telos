@@ -360,3 +360,164 @@ After one operator specialization, rerun fiscal and inspect whether time shifts 
 - interpreter dispatch.
 
 Do not add all operators mechanically. The point is to follow the moving bottleneck.
+
+
+## Current implementation reality: bilateral dispatch already exists
+
+This ticket must be implemented against the actual current bilateral lowering, not against a hypothetical generic-send-only model.
+
+Current `compiler/lib/expr.rs` already emits a structured bilateral state machine using:
+
+- semantic `bilateral_plans`;
+- `BilateralPreferReflected`;
+- `ArmBilateralCandidate`;
+- `TryInvokeExact`;
+- `DisarmBilateralCandidate`;
+- `JumpIfUnsupported`;
+- `RaiseUnsupported`;
+- `ValidateOrdering`.
+
+The compiler can also eliminate one orientation when semantic lowering proves it non-executable.
+
+That means the remaining optimization problem is narrower:
+
+```text
+source numeric operator
+ -> compiler bilateral plan
+ -> emitted preference/candidate bytecodes
+ -> exact lookup / selected Invoke
+ -> method/native activation
+ -> Number immediate arithmetic
+```
+
+RTO-003 should determine which of those layers dominates.
+
+## Revised optimization target
+
+### Case 1 — semantic plan proves one exact core numeric candidate
+
+This is the strongest opportunity.
+
+Instead of:
+
+```text
+GetLocal operands
+TryInvokeExact core numeric selector
+method activation
+native primitive
+```
+
+lower to a guarded exact numeric execution form when semantic/runtime authority permits.
+
+The compiler already knows the other candidate is impossible. Do not pay candidate machinery that cannot affect behavior.
+
+### Case 2 — both bilateral orientations remain semantically possible
+
+Keep the current bilateral state machine.
+
+A quickened numeric path may still be possible after runtime observations, but only if its guard proves that the reflected/override candidate cannot become preferred under the current authority.
+
+Do not replace bilateral semantics globally.
+
+### Case 3 — candidate requires call environment/evidence
+
+The current compiler may emit ordinary `Invoke` instead of `TryInvokeExact` because the selected operator member needs runtime type/conformance evidence.
+
+RTO-003 must not bypass that evidence. If such sites are hot, coordinate with RTO-004 so the exact selected target can retain the required environment recipe while avoiding generic lookup.
+
+## Instrument emitted bytecodes, not only source operators
+
+RTO-001 should report counts for:
+
+```text
+BilateralPreferReflected
+ArmBilateralCandidate
+TryInvokeExact
+DisarmBilateralCandidate
+JumpIfUnsupported
+RaiseUnsupported
+ValidateOrdering
+```
+
+plus the ordinary `Invoke` calls used by proven candidates requiring environments.
+
+This tells us whether fiscal is paying:
+
+- four-way candidate-state dispatch;
+- exact method lookup;
+- frame activation;
+- native boundary;
+- interpreter dispatch count.
+
+## First specialization candidate selection
+
+Choose the first operator by **emitted execution shape**, not source frequency alone.
+
+For example, if multiplication occurs frequently but semantic analysis already produces a one-candidate exact plan while addition retains both orientations, multiplication may be the simpler and higher-confidence first specialization even if counts are similar.
+
+The evidence report should show:
+
+| Operator | Source count | Bilateral preference ops | Exact probes | Proven selected invokes | Native immediate hits |
+|---|---:|---:|---:|---:|---:|
+| + | ... | ... | ... | ... | ... |
+| * | ... | ... | ... | ... | ... |
+| ~/ | ... | ... | ... | ... | ... |
+| % | ... | ... | ... | ... | ... |
+
+## Possible implementation shape: selected numeric execution
+
+If semantic lowering proves the exact core Number/Int target, a specialized executable operation can carry:
+
+```text
+operator kind
+selected callable identity / sacred numeric authority
+call-site source range
+fallback target if guard invalidates
+```
+
+Execution:
+
+```text
+operands immediate Int?
+ -> authority still valid?
+ -> exact integer helper
+else
+ -> existing selected/bilateral path
+```
+
+This should reuse the same exact numeric kernel as the native primitive.
+
+## Bytecode count matters
+
+The current bilateral lowering can execute several VM instructions even when the common outcome is simple arithmetic.
+
+A successful specialization may win from two effects:
+
+1. avoiding lookup/activation;
+2. collapsing multiple bytecodes into one semantic operation.
+
+RTO-001 should therefore record both operator count and bytecodes/operator.
+
+After each specialization, report:
+
+```text
+bytecodes per fiscal application
+bilateral bytecodes per operator
+frames/native activations per operator
+```
+
+not just wall time.
+
+## Do not duplicate LANG003 semantics
+
+LANG003 remains authoritative for:
+
+- direct/reflected selector identity;
+- strict-subclass preference;
+- Unsupported decline;
+- comparison reversal;
+- candidate error propagation.
+
+RTO-003 only changes execution when the same outcome is guaranteed by stronger authority.
+
+A fallback must re-enter the existing LANG003 state machine rather than reimplement it.

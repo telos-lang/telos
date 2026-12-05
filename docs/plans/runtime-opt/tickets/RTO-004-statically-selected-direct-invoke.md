@@ -295,3 +295,151 @@ direct selected:
 ```
 
 If activation dominates, RTO-004 still succeeds structurally but points to RTO-007 or a later activation specialization.
+
+
+## Existing direct-call architecture precedent: module `CallFunction`
+
+The callable/module-function implementation plan already specifies the architecture RTO-004 needs for statically selected module functions:
+
+```text
+StableModuleRef + StableCallableRef
+ -> executable target-pool entry
+ -> materialized module object + exact Method
+ -> compact CallFunction operand
+ -> selected Method activation
+```
+
+Its required hot-path properties are also directly applicable:
+
+```text
+no selector lookup
+no method-table lookup
+no Family creation
+no per-call heap allocation
+no argument vector solely for activation
+```
+
+RTO-004 should reuse the target-pool/materialized-target abstraction if that implementation exists at landing time.
+
+If `CallFunction` has not landed, design the shared target representation so the module-function program and RTO-004 can converge on one mechanism.
+
+## Stable identity rule
+
+Portable direct targets should use stable semantic identity, never:
+
+- raw `ObjRef`;
+- runtime method table index;
+- current ClassId alone;
+- source text/name lookup.
+
+The artifact/materializer resolves stable identity into VM-local handles.
+
+This follows existing artifact architecture and lets source-free execution use the same direct path.
+
+## Generalized direct-target categories
+
+A shared executable target layer should be capable of representing at least:
+
+```text
+ModuleFunctionTarget
+TraitSelectedCallableTarget
+AssociatedCallableTarget
+ConditionalFallbackTarget
+possibly ordinary statically exact callable target later
+```
+
+Do not force DataComponent into the callable target shape. Data components use RTO-006's projection path.
+
+## Activation API goal
+
+The runtime should converge on one explicit selected activation seam:
+
+```rust
+activate_selected_method(
+    receiver,
+    method_or_frozen_binding,
+    invocation_shape,
+    source_range,
+    caller_authority,
+    type_environment,
+    conformance_environment,
+    boundary,
+)
+```
+
+The exact API can differ. The important property is that lookup and activation are separate.
+
+Ordinary IC hits, `CallFunction`, selected trait calls and exact bound methods should eventually reuse this activation seam.
+
+## Resolution cache lifecycle
+
+A portable exact target may be materialized:
+
+### Eagerly
+
+At artifact/module installation:
+
+```text
+StableCallableRef -> Method ObjRef
+```
+
+Advantages:
+
+- no first-call resolution cost;
+- validation can fail before execution.
+
+### Lazily
+
+Store stable target plus a per-VM cache.
+
+Advantages:
+
+- avoids installation work for never-used targets;
+- supports runtime dependencies that only exist after initialization.
+
+Choose per target category. Do not force one policy globally.
+
+In either case, mutable cache state is not serialized.
+
+## World semantics classification
+
+Before adding a target category, classify it:
+
+| Target | Current-world live? | Frozen capture? | Guard |
+|---|---:|---:|---|
+| module function in closed module | likely stable after install | no | installation/module authority |
+| associated exact current invocation | depends on semantics | maybe live | world version/target cache |
+| trait-selected callable | may preserve override behavior | often live | dispatch/world authority |
+| BoundMethod | no current-world relookup | yes | frozen binding roots |
+| Family exact | yes, live selector capability | no | current world + exact authority |
+
+RTO-004 should not use one generic "exact target" flag for all of these.
+
+## Selected direct call does not imply no runtime checks
+
+A direct target can still require:
+
+- checked argument contract;
+- checked result contract;
+- access/viewer provenance;
+- runtime type environment;
+- conformance environment;
+- route-arm selection;
+- interception if that category remains interceptable.
+
+The optimization removes **target discovery**, then measures what remains.
+
+## Recommended first implementation
+
+Prefer an already-existing runtime projection such as `ExecutableTraitInvocationSpec::selection = Callable`.
+
+Implementation sequence:
+
+1. identify exact stable callable identity;
+2. add/reuse per-VM materialized method cache;
+3. preserve world/override semantics;
+4. invoke selected activation;
+5. count skipped lookup work;
+6. only afterward optimize empty environment/boundary cases.
+
+This gives a small, testable first direct-call patch.

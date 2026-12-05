@@ -48,11 +48,11 @@ Known source-level residual work includes:
 |---|---|---|
 | RTO-G0 benchmark attribution | OPEN | Same-revision release samples + counters |
 | RTO-G1 call-site structure | BLOCKED on G0 ranking, design ready | decode/layout work count and zero semantic drift |
-| RTO-G2 numeric specialization | BLOCKED on G0 ranking, design ready | operator mix + fallback tests |
+| RTO-G2 numeric specialization | BLOCKED on G0 ranking; existing LANG003 substrate confirmed | bilateral-bytecode/operator mix + fallback tests |
 | RTO-G3 selected/direct call | BLOCKED on authority audit | exact world/invalidation contract |
-| RTO-G4 bound exact call | BLOCKED on Family capture audit | exact historical-world semantics |
+| RTO-G4 exact callable capability | BLOCKED on Ecom representation trace | live Family cache semantics vs frozen BoundMethod differential |
 | RTO-G5 frame/registerization | BLOCKED on G1/G3 profile | frame transition inventory |
-| RTO-G6 representation | BLOCKED on allocation evidence | per-object allocation/escape counts |
+| RTO-G6 product optimization | LANG005 P2 canonical path identified; Ecom qualification open | virtualized/materialized product counts and residual allocation |
 | RTO-G7 JIT/tiering | DEFERRED | stable specialized executable IR |
 
 ## Completion criteria
@@ -64,9 +64,9 @@ The workspace is not complete when one microbenchmark gets faster. It closes whe
 3. warm ordinary sends no longer reconstruct selector/layout structure;
 4. common integer arithmetic avoids generic dispatch when its guards are satisfied;
 5. statically proven exact calls can avoid redundant dynamic resolution;
-6. exact bound callables invoke through a minimal path;
+6. live exact Families use a guarded minimal path while frozen BoundMethods retain frozen semantics;
 7. interpreter-loop and safepoint overhead are measured and reduced where material;
-8. pricing allocation/GC behavior is quantified and representation changes are evidence-driven;
+8. LANG005 product virtualization is qualified on pricing, residual allocation/GC behavior is quantified, and further representation changes are evidence-driven;
 9. performance improvements are recorded under the parent optimization evidence/log policy.
 
 
@@ -88,22 +88,28 @@ This patch should deliberately avoid RTO-004 direct target selection until the s
 
 Use RTO-001 evidence to select one fiscal-dominant operator. Implement one guarded specialization end-to-end, including invalidation/fallback tests. Do not add the full operator family at once.
 
-### Patch D — exact selected/bound calls
+### Patch D — exact selected/live callable paths
 
 After RTO-002, independently implement:
 
 - one compiler-selected exact call category under RTO-004;
-- one exact bound callable category under RTO-005.
+- the Ecom exact callable capability under RTO-005 after tracing whether it is live Family or frozen BoundMethod.
 
-Do not merge these until their world/capture authority is demonstrably the same.
+Share selected activation where appropriate, but do not merge their authority semantics.
 
 ### Patch E — interpreter-core work
 
 Reprofile before RTO-007/RTO-008. Earlier patches may change the ranking substantially.
 
-### Patch F — representation/GC
+### Patch F — product optimization and residual GC
 
-Only after allocation evidence, decide whether RTO-009 or OPT-013/RTO-011 is the better next step.
+Qualify the existing LANG005.C1.P2 scalar-replacement/allocation-sinking path on Ecom, then measure residual materialization.
+
+Only after that evidence decide among:
+
+- more call/escape optimization;
+- residual compact materialized representation under RTO-009;
+- OPT-013/RTO-011 GC/accounting work.
 
 ## Planning drift rule
 

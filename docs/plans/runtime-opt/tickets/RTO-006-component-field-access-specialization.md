@@ -1,4 +1,4 @@
-# RTO-006 — Specialize proven component and field access
+# RTO-006 — Optimize existing direct Data/component projection
 
 Priority: **P1**  
 State: **OPEN**  
@@ -13,9 +13,9 @@ Both Ecom benchmarks repeatedly read small immutable fields/components:
 - `Rate.numerator` / `denominator`;
 - data/enum payloads and static `Rounding` cases.
 
-If a compiler-proven component read still performs generic object-category checks, registry lookup, getter dispatch or representation discovery, the cost is multiplied across every arithmetic operation.
+The runtime already has dedicated Data bytecodes and direct `ProductStorage` projection. The remaining question is how much descriptor/layout/component mapping and duplicate classification is still paid per read, and how often LANG005 P2 can avoid a materialized product entirely.
 
-The runtime already has `GetField` and specialized data/ADT machinery. This ticket determines which reads can become a direct descriptor/slot operation.
+Ordinary user getters remain method dispatch; this ticket is primarily about the existing Data/product execution path.
 
 ## Distinguish semantic access categories
 
@@ -32,35 +32,56 @@ Before implementation, classify:
 
 Only categories whose semantics are storage projection may bypass method dispatch.
 
-## Target executable metadata
+## Existing executable substrate
 
-For a proven storage component, lowering should be able to carry:
+Current bytecodes already include:
+
+- `GetDataComponent`;
+- `GetDataProductSlot`;
+- `ConstructData`;
+- `LoadDataSingleton`.
+
+Do not add another direct component opcode merely to restate these semantics.
+
+The useful additional executable metadata, if measurement justifies it, is a **prepared component accessor** that can cache/reconstruct:
 
 ```text
-representation descriptor / storage kind
-slot or component index
-expected behavior/descriptor guard
-source component identity for diagnostics/reflection
+semantic DataComponentId
+expected exact descriptor / descriptor cache
+physical product slot
+represented-slot information
+layout facts needed for load
 ```
 
-Potential bytecode forms include a compact direct component opcode or extending existing `GetField` metadata. Prefer minimal opcode growth and reuse existing representation descriptors.
+Portable artifacts carry stable semantic identity; VM-local descriptor IDs remain materialized/cache state.
 
 ## Fast path
 
+Materialized exact Data:
+
 ```text
-value
- -> cheap representation/descriptor guard
- -> direct slot/payload load
+Value
+ -> classify Data once
+ -> descriptor guard/cache
+ -> prepared product slot
+ -> represented Rep.read OR ProductStorage load
  -> push Value
 ```
 
-No selector decode, method lookup or registry search when descriptor identity is already known.
+Virtualized LANG005 product:
+
+```text
+component identity
+ -> scalar local/frame slot
+```
+
+There is already no selector/method lookup for ordinary `GetDataComponent`; success is reducing descriptor/layout/mapping work or eliminating materialization.
 
 If the guard fails because an operation is executed against a foreign/incompatible representation, preserve the current representation error rather than reading arbitrary storage.
 
 ## Interaction with RTO-009
 
-RTO-009 may make eligible immutable data non-heap-backed. Component access must therefore be representation-polymorphic at the descriptor level:
+LANG005 P2 may keep eligible products virtual, and only residual RTO-009 work may introduce another materialized representation. Component access must therefore remain representation-independent at the descriptor/product-plan level:
 
 ```text
 Money descriptor

@@ -104,3 +104,49 @@ Optimization should remove repeated cost from successful steady-state execution,
 `Value` metadata is a scarce global resource. DispatchKey, wrapper state, compact-data descriptors and future immediate representations must be designed together. No RTO ticket owns bits independently.
 
 The first representation-changing implementation must publish an explicit bit allocation and exhaustion strategy.
+
+
+## RTO-D016 — LANG005.C1.P2 owns product scalar replacement
+
+For non-escaping `data` products, the canonical first optimization is the existing LANG005 representation-aware product optimizer.
+
+RTO-009 does not create a parallel scalar-replacement engine. Its compact materialized representation work is residual and evidence-gated after LANG005 P2.
+
+## RTO-D017 — Live Family and frozen BoundMethod must remain distinct
+
+Current source establishes different semantics:
+
+- `FamilyObject` retains live contract/publication authority and does not freeze an old Method;
+- `BoundMethodObject` retains a frozen Method/route binding;
+- `MethodFamilyObject` retains an immutable captured family snapshot.
+
+RTO-005 may cache live Family resolution under world/version guards, but may not convert live Family semantics into BoundMethod semantics.
+
+## RTO-D018 — Numeric specialization consumes LANG003 bilateral lowering
+
+RTO-003 builds on the existing `BilateralPreferReflected`, `TryInvokeExact`, candidate-arm and Unsupported machinery.
+
+It does not define a second operator resolver.
+
+Compiler semantic bilateral plans remain authoritative for candidate viability.
+
+## RTO-D019 — Direct selected calls reuse one executable target-pool architecture
+
+The module-function `CallFunction` plan and current `ExecutableSemanticPool` provide the architectural precedent.
+
+RTO-004 should converge on:
+
+```text
+stable semantic target identity
+ -> executable target pool
+ -> VM-local materialized target/cache
+ -> selected activation
+```
+
+Do not create independent direct-target pool types for every feature unless their authority semantics genuinely differ.
+
+## RTO-D020 — Data component optimization starts from existing dedicated bytecodes
+
+`GetDataComponent` and `GetDataProductSlot` are already direct data/product operations.
+
+RTO-006 optimizes descriptor/layout/projection cost and integrates virtual products. It does not reclassify ordinary Data component reads as a missing direct-dispatch feature.

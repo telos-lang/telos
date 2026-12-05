@@ -285,3 +285,40 @@ Use two functions:
 2. monomorphic method-call loop using structured call sites.
 
 Exclude the full Ecom app initially. The spike should prove integration and deoptimization before large workloads.
+
+
+## Existing scalar-replacement work reduces JIT prerequisite pressure
+
+LANG005 P2 already introduces an interpreter/backend-level intraprocedural product planner that can keep non-escaping products virtual in scalar frame slots.
+
+This is strategically useful before a JIT because it establishes:
+
+- representation-independent product semantics;
+- materialization boundaries;
+- optimizer-disabled differential testing;
+- escape/capture/use classification.
+
+A future optimizing tier should reuse these semantic/product concepts rather than replace them.
+
+## JIT should generalize, not duplicate, LANG005 P2
+
+Interpreter/backend product optimizer:
+
+```text
+intraprocedural AST/use proof
+ -> scalar frame slots
+ -> materialize on escape
+```
+
+Future optimizing tier:
+
+```text
+inlined/interprocedural IR
+ -> escape analysis
+ -> scalar registers/stack slots
+ -> materialize on deopt/escape
+```
+
+The second should be a more powerful implementation of the same representation-independent rule.
+
+This also means RTO-012 should not wait for a bespoke compact Money Value representation if scalar replacement already removes most aggregates.

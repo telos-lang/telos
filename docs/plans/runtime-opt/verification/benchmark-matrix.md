@@ -120,14 +120,15 @@ Timing: selected-call microbench plus Ecom where such sites occur.
 
 ### RTO-005
 
-Structural: exact bound call avoids Family candidate enumeration/selector reconstruction after acquisition.  
-Correctness: old-world capture, access/viewer authority, generic environment, errors/reentry.  
+Structural for live exact Family: selector decode/label allocation are zero on repeated calls, and valid world-guarded target-cache hits perform no hierarchy lookup.  
+Structural for BoundMethod: current-world lookup remains zero; only activation cost is eligible for reduction.  
+Correctness: live Family observes publication changes; frozen BoundMethod/MethodFamily snapshots remain frozen; access/viewer authority, generic evidence, errors and reentry are preserved.  
 Timing: pricing is a primary gate.
 
 ### RTO-006
 
-Structural: proven component read reaches descriptor/slot fast path.  
-Correctness: data/ADT/foreign-layout/reflection parity.
+Structural: virtual products use scalar projection; materialized exact Data avoids redundant descriptor/layout/component mapping work.  
+Correctness: Data/ProductStorage represented-slot semantics, generic specialization, ADT/foreign-layout/reflection parity.
 
 ### RTO-007
 
@@ -141,8 +142,9 @@ Correctness: latency/fairness/cancellation/resource limits.
 
 ### RTO-009
 
-Structural: eligible values avoid general heap object allocation.  
-Correctness: nominal identity/reflection/equality/hash/generic evidence/serialization.
+Structural first gate: LANG005 P2 virtualizes eligible products, reducing ConstructData/ProductStorage/DataObject materialization.  
+Residual compact-materialization gate: only remaining escaping values use any new compact representation.  
+Correctness: data nominal/value semantics, reflection/equality/hash/generic evidence/serialization and canonical ProductLayout/ProductStorage materialization boundary.
 
 ### RTO-010
 

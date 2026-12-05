@@ -2,33 +2,75 @@
 
 These questions are ordered by how strongly they affect implementation architecture. They should be answered with source/spec evidence or focused probes before the dependent optimization is considered stable.
 
-## Q1 — What exactly does an acquired exact callable freeze?
+## Resolved or narrowed by the 2026-12-05 source audit
 
-This is the central RTO-005 authority question.
+Several questions from the first draft are no longer fully open.
 
-For source such as:
+### Family/BoundMethod semantics — resolved distinction, Ecom representation still to trace
+
+Current source establishes:
+
+- `FamilyObject` is a **live** capability; its exact authority retains selector/access/origin, not an old Method.
+- Pattern Family publication leases explicitly retain a contract dependency rather than an old Method/world.
+- Trait-backed exact Families retain evidence but resolve method/requirement behavior live.
+- `BoundMethodObject` is a different capability that stores an exact Method/route snapshot + receiver + conformance environment.
+
+Open remainder: confirm which representation `&policy.apply(_)` produces in the current Ecom lowering and measure its exact hot path.
+
+### Data allocation identity — resolved for `data`
+
+LANG005.C1.P2 explicitly relies on the governing decision that `data` may be rematerialized because allocation identity is not observable.
+
+RTO-009 therefore does not need to re-prove value identity before scalar replacement. General enum/ADT identity remains a separate semantic category.
+
+### Existing exact-target evidence — partially resolved
+
+Current executable metadata already contains:
+
+- `ExecutableTraitInvocationSpec`;
+- `ExecutableTraitSelectionTarget::{Callable, DataComponent}`;
+- associated executable targets and caches;
+- conditional target metadata.
+
+The module-function plan also defines stable executable target-pool architecture for direct `CallFunction`.
+
+Open remainder: choose which category is the safest first RTO-004 implementation on the current branch.
+
+### Data component direct execution — resolved existing mechanism
+
+Current VM already has `ConstructData`, `GetDataComponent`, and `GetDataProductSlot`.
+
+RTO-006 is about reducing descriptor/layout/mapping overhead and integrating product virtualization, not introducing direct component bytecode from scratch.
+
+
+## Q1 — Which callable representation does the Ecom exact reference use, and what can be cached?
+
+The generic semantic distinction is now known. The remaining question is specific to the Ecom lowering.
+
+For:
 
 ```telos
 let apply = &policy.apply(_)
 ```
 
-determine whether the resulting runtime value captures:
+capture the emitted callable-reference bytecode and runtime object variant.
 
-- receiver only;
-- receiver + selector;
-- receiver + currently selected method;
-- receiver + selected method + historical dispatch world;
-- runtime type/conformance environment;
-- caller/viewer access authority.
+If it is a live exact `Family`, determine:
 
-The optimization strategy differs radically depending on the answer. If exact acquisition semantically freezes the selected implementation, repeated current-world lookup is wrong as well as slow. If it freezes only selector/receiver identity, current-world lookup remains necessary.
+- whether receiver behavior class can be retained cheaply;
+- which world generation must guard a cached exact target;
+- whether a route-head result needs a frozen arm view per captured world;
+- which call-environment/evidence rows are retained;
+- whether selector shape can be predecoded once.
+
+If it is a `BoundMethod`, target lookup is already frozen and only activation cost remains.
 
 Required evidence:
 
-- callable/Family specification;
-- acquisition lowering;
-- runtime object representation;
-- tests around method publication/redefinition after acquisition.
+- disassembly;
+- heap object category counter;
+- Family/BoundMethod activation counter;
+- method-publication differential test.
 
 ## Q2 — What invalidates a built-in numeric fast path?
 
@@ -110,11 +152,18 @@ The fiscal workload is the primary discriminator between:
 
 Opcode/operator/frame counters should answer this before broad implementation.
 
-## Q8 — Are Ecom data values identity-free by language contract?
+## Q8 — Which Ecom Data constructions remain materialized after LANG005 P2?
 
-RTO-009 assumes immutable `data` values can have representation-independent semantics. Verify whether any API exposes physical object identity for data instances.
+The identity question is resolved for `data`: canonical product optimization may rematerialize it.
 
-If identity is observable, compact immediate representation requires either preserving a stable identity abstraction or restricting eligibility further.
+The performance question remains:
+
+- which `Money`/policy/rate constructions are virtualized;
+- which escape through call arguments/returns;
+- which are forced by reflection/dynamic use;
+- how many materialized allocations remain.
+
+This is the gate for the residual compact-materialized-value part of RTO-009.
 
 ## Q9 — How is generic data evidence retained today?
 
@@ -127,9 +176,13 @@ For a value such as `FiscalAmount<C>`, determine where runtime type/conformance 
 
 This decides whether compact generic data can exist without a heap sidecar.
 
-## Q10 — Does the current Value metadata budget permit both DispatchKey and compact data?
+## Q10 — What is the current Value metadata budget, primarily for DispatchKey and any later compact materialized data?
 
-RTO-009 and RTO-010 must jointly document:
+Because RTO-009 now prioritizes scalar replacement, compact Data no longer automatically consumes Value bits.
+
+RTO-010 still requires an exact layout audit, and any later compact Data representation must coordinate with it.
+
+Document:
 
 - current tag bits;
 - wrapper bits;

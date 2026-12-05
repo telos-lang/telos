@@ -317,3 +317,95 @@ The implementer should leave:
 - instrumented timing;
 - profile path if profiler used;
 - one summarized priority update to `STATUS.md`.
+
+
+## Counters required by the refreshed source audit
+
+The initial generic counter list should be extended with mechanisms confirmed in current source.
+
+### Bilateral bytecode counters
+
+Count:
+
+- `BilateralPreferReflected`;
+- `ArmBilateralCandidate`;
+- `TryInvokeExact`;
+- `DisarmBilateralCandidate`;
+- `JumpIfUnsupported`;
+- `RaiseUnsupported`;
+- `ValidateOrdering`.
+
+Also count semantic-plan outcomes at compile/lowering if convenient:
+
+- both candidates executable;
+- direct-only;
+- reflected-only;
+- no executable candidate/error.
+
+This makes RTO-003 evidence substantially more precise.
+
+### Family capability counters
+
+Distinguish:
+
+- live exact `Family`;
+- pattern `Family`;
+- `BoundMethod`;
+- `MethodFamily`;
+- `BoundMethodFamily`;
+- `UnboundFamily`.
+
+For live exact Family, count:
+
+- selector decode;
+- shape reconstruction;
+- current-world method lookup;
+- any future guarded target-cache hit/miss.
+
+Do not aggregate these with BoundMethod; they have different semantics.
+
+### Product/data counters
+
+Distinguish:
+
+- `ConstructData` opcode;
+- `LoadDataSingleton`;
+- `GetDataComponent`;
+- `GetDataProductSlot`;
+- descriptor cache hit/miss;
+- descriptor lookup;
+- represented-slot branch;
+- ProductStorage component load;
+- virtualized product construction if LANG005 P2 exposes a compiler counter;
+- materialized Data allocation.
+
+This is necessary to decide RTO-006/RTO-009.
+
+### Direct selected target counters
+
+Count exact executable target categories:
+
+- trait-selected callable;
+- associated target;
+- conditional target;
+- direct module-function target if implemented;
+- data-component target.
+
+This lets RTO-004 choose the category with enough real workload frequency.
+
+## Compile-time versus runtime metrics
+
+Some optimization facts occur during lowering, not execution.
+
+Keep them in a separate compile/lowering report so guest runtime timing remains clean.
+
+Examples:
+
+```text
+bilateral plans direct-only/reflected-only/both
+product virtualized/materialized plan decisions
+call sites with selected exact target
+call sites with empty environment recipe
+```
+
+These structural compiler counts are valuable when paired with runtime execution counts but must not be emitted inside the benchmark timer.

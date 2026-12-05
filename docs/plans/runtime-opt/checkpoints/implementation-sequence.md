@@ -97,21 +97,24 @@ Exit gate:
 - repeated calls do zero candidate enumeration/selector reconstruction;
 - historical/current-world behavior has focused tests.
 
-## Checkpoint 5 — Data/component execution
+## Checkpoint 5 — Data/component execution and product virtualization
 
-Tickets: RTO-006.
+Tickets: RTO-006 plus canonical LANG005.C1.P2 qualification.
 
 Implementation:
 
-1. classify storage projection categories;
-2. add descriptor-local direct read;
-3. use exact trait-selected data component where available;
-4. preserve getter dispatch as distinct semantics.
+1. verify current LANG005 P2 state against the active branch;
+2. measure which Ecom Data constructions can remain virtual;
+3. use scalar component slots for virtualized products;
+4. eliminate duplicate descriptor/layout/component mapping work for materialized GetDataComponent;
+5. route exact trait-selected DataComponent through the same projection substrate;
+6. preserve represented-slot Rep.read semantics and getter dispatch as distinct behavior.
 
 Exit gate:
 
-- Ecom Rate/Money component reads reach direct path;
-- incompatible layout errors remain exact.
+- virtualizable Ecom product constructions do not allocate;
+- materialized Rate/Money component reads avoid redundant descriptor work;
+- incompatible/represented layout behavior remains exact.
 
 ## Checkpoint 6 — Reprofile
 
@@ -141,16 +144,19 @@ Ticket: RTO-010.
 
 Only after Value metadata budget is coordinated with RTO-009.
 
-## Checkpoint 8 — Allocation and representation
+## Checkpoint 8 — Residual allocation and representation
 
-Tickets: RTO-011 then RTO-009 if justified.
+Tickets: RTO-011, then the residual compact-materialization portion of RTO-009 only if justified.
 
-Order is intentionally measurement first:
+LANG005 P2 scalar replacement should already have been qualified at Checkpoint 5.
 
-1. allocation/GC profile;
-2. descriptor abstraction;
-3. one compact immutable shape;
-4. broader eligibility only after differential tests.
+Order:
+
+1. profile remaining materialized Data allocations and GC;
+2. classify why each hot product still materializes;
+3. prefer call/inlining/escape improvements when materialization is caused by call boundaries;
+4. evaluate one compact materialized representation only if residual allocation remains dominant;
+5. broaden representation only after differential tests.
 
 ## Checkpoint 9 — Post-M2 architecture review
 

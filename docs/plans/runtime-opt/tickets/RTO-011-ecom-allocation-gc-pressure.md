@@ -293,3 +293,61 @@ Logical byte accounting must distinguish:
 - runtime metadata outside guest heap.
 
 Document approximation error. The project does not need allocator-exact bytes to make pressure proportional, but it must not label logical estimates as exact RSS.
+
+
+## Add virtual-product attribution
+
+Because LANG005 P2 is the preferred first product optimization, allocation evidence should include compiler/runtime materialization decisions.
+
+For each relevant Data constructor site report:
+
+```text
+source constructions
+virtualized constructions
+materializations
+heap allocations
+```
+
+Where possible classify materialization reason:
+
+- call argument;
+- call result;
+- capture/storage;
+- reflection;
+- dynamic/unknown use;
+- represented storage;
+- optimizer-disabled fallback.
+
+This tells us whether remaining allocation is a GC problem or a call/escape-analysis problem.
+
+## ProductStorage-specific allocation accounting
+
+A materialized Data value can incur:
+
+- `Vec<Value>`/argument collection in `ConstructData`;
+- mapping into component slots;
+- `ProductStorage::from_values`;
+- DataObject allocation;
+- Heap slot allocation.
+
+Guest-heap object counters alone may miss temporary Rust allocations used during construction.
+
+Use profiler/allocator attribution to determine whether reducing DataObject count also eliminates the dominant host allocation.
+
+## Construction path structural target
+
+For a closed Data constructor whose descriptor cache is warm:
+
+```text
+descriptor resolution:
+  cache hit
+
+then either:
+  virtual product -> no runtime construction
+or
+  materialized -> minimal ProductStorage + DataObject
+```
+
+Repeated exact-type metadata/descriptor composition should not occur for a closed cached construction.
+
+If RTO-001 observes otherwise, that becomes a concrete subtask under LANG005/data runtime rather than a generic GC issue.
