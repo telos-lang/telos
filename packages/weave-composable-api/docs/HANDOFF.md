@@ -52,6 +52,7 @@ evidence and rerun probes before assigning ownership.
 - The root namespace no longer promotes implementation-only cache/dispatch accumulator types; advanced submodules retain them for compatibility.
 - Sleeper implementations, low-level transform handlers/maps, and `Bench`/`BenchResult` are advanced-submodule APIs rather than root exports; semantic result maps remain root-visible.
 - Generic support helpers (`Attempt`, `Packs`, `Lru`) are support-submodule APIs rather than root exports; `Viewer` remains root-visible as a semantic reflection choice.
+- Stateful runtime engines/resources (`Memoize`, `Retry`, `Circuit`/`CircuitBreaker`, `TokenBucket`/`RateLimiter`, `Budget`/`Metered`, `Contracts`) are `.intercept` APIs; root exposes reusable policies and immutable observations.
 - `Multimethod.add` snapshots caller-owned parameter lists, cache capacity is strictly positive, and message dispatch derives exact runtime argument types through the standard iterator pipeline.
 - `Multimethod.stats` is the immutable observation surface for registered cases and cache state; scalar counters remain compatibility accessors.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.

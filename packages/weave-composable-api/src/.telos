@@ -34,11 +34,11 @@ from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rate
 from .intercept import CallSelection, Outcome, CallRecord, CallSink, Recorder
 from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 from .intercept import Tracer, Tracing
-from .intercept import MemoRule, MemoStats, MemoPolicy, Memoize
-from .intercept import RetryPolicy, Retry
-from .intercept import BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
-from .intercept import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
-from .intercept import Phase, Clause, ContractPolicy, Contracts
+from .intercept import MemoRule, MemoStats, MemoPolicy
+from .intercept import RetryPolicy
+from .intercept import BreakerState, CircuitSnapshot, BreakerScope, CircuitPolicy
+from .intercept import RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats
+from .intercept import ContractPolicy
 from .intercept import Rewrite, Substitute
 from .intercept import Attempted, Measured, Deferred, Maybe
 from .intercept import Revoker, Gate, RevocableGrant, Grant
@@ -61,11 +61,11 @@ export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 export CallSelection, Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, Histogram
 export Tracer, Tracing
-export MemoRule, MemoStats, MemoPolicy, Memoize
-export RetryPolicy, Retry
-export BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
-export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, QuotaPolicy, QuotaStats, Budget, Metered
-export Phase, Clause, ContractPolicy, Contracts
+export MemoRule, MemoStats, MemoPolicy
+export RetryPolicy
+export BreakerState, CircuitSnapshot, BreakerScope, CircuitPolicy
+export RateLimitPolicy, RateLimiterStats, QuotaPolicy, QuotaStats
+export ContractPolicy
 export Rewrite, Substitute
 export Attempted, Measured, Deferred, Maybe
 export Revoker, Gate, RevocableGrant, Grant

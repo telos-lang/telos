@@ -1,7 +1,8 @@
 from universe.collection import MutMap
 from testkit import Suite
 from universe.time.testing import ManualClock
-from weave_composable_api import Memoize, Multimethod, Recording, Replay, Tape, Weave
+from weave_composable_api import Multimethod, Recording, Replay, Tape, Weave
+from weave_composable_api.intercept import Memoize
 from weave_composable_api.fixtures import Accounts, Circle, Pure, Shape, Square, Text
 from .support import Lcg, Tag, Test
 

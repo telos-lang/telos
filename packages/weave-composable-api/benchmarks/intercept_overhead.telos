@@ -9,13 +9,9 @@ from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave_composable_api import (
   BreakerScope,
-  CircuitBreaker,
   ContractPolicy,
   Histogram,
   LeanTiming,
-  Memoize,
-  RateLimiter,
-  Retry,
   RetryPolicy,
   Spy,
   CallLog,
@@ -26,7 +22,7 @@ from weave_composable_api import (
 )
 from weave_composable_api.bench import Bench
 from weave_composable_api.fixtures import Pure
-from weave_composable_api.intercept import NoSleeper
+from weave_composable_api.intercept import CircuitBreaker, Memoize, NoSleeper, RateLimiter, Retry
 
 /// The cheapest possible handler: it delivers and returns.
 data Noop()

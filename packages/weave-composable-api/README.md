@@ -89,6 +89,11 @@ and primary utilities. Implementation-only records such as `MemoKey`,
 available from their advanced submodules but are no longer promoted from the
 package root.
 
+Stateful interceptor engines follow the same rule. The root exports
+`MemoPolicy`, `RetryPolicy`, `CircuitPolicy`, `RateLimitPolicy`,
+`QuotaPolicy`, `ContractPolicy`, and their observation types; concrete
+runtime engines/resources live under `weave_composable_api.intercept`.
+
 Mutable cache internals are not part of the observation API: use
 `Memoize.stats` and `Registry.stats`; their backing caches are private.
 

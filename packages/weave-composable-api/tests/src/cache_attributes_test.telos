@@ -3,7 +3,6 @@ from weave_composable_api import (
   CircuitOpenError,
   Inspector,
   MethodIndex,
-  Memoize,
   QuotaExceededError,
   RateLimitedError,
   RetryExhaustedError,
@@ -20,6 +19,7 @@ from weave_composable_api import (
 from universe.pack import PositionalPack
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
+from weave_composable_api.intercept import Memoize
 from weave_composable_api.intercept.breaker import BreakerState, Circuit
 from weave_composable_api.intercept.limiter import TokenBucket
 from weave_composable_api.support import Attempt
