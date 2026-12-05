@@ -80,7 +80,7 @@ let keys = Cursor()
 Bench.run("memoize churn", iterations: 5000, rounds: 12, warmup: 500, body: || {
   memoized.square(keys.next)
 })
-System.print("##retained\tmemo.size\t\(memo.store.size)\tcapacity\t256")
+System.print("##retained\tmemo.size\t\(memo.stats.entries)\tcapacity\t256")
 
 Phases.mark("tracer growth is linear by design; clearing returns to flat")
 let tracer = Tracer(clock)

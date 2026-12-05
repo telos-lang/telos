@@ -69,10 +69,10 @@ suite.case("memoization caches by arguments and evicts by recency") || {
   Test.expectEqual(svc.square(3), 9, "first call")
   Test.expectEqual(svc.square(3), 9, "second call")
   Test.expectEqual(pure.evaluations, 1, "second call is a hit")
-  Test.expectEqual(memo.store.hits, 1, "one hit")
+  Test.expectEqual(memo.stats.hits, 1, "one hit")
   svc.square(4)
   svc.square(5)
-  Test.expectEqual(memo.store.size, 2, "capacity bounds retained entries")
+  Test.expectEqual(memo.stats.entries, 2, "capacity bounds retained entries")
   svc.square(3)
   Test.expectEqual(pure.evaluations, 4, "3 was evicted and recomputed")
 }
@@ -94,6 +94,9 @@ suite.case("memoization honors ttl and invalidation") || {
   memo.invalidate(Selector.parse("square(_)").unwrap)
   svc.square(2)
   Test.expectEqual(pure.evaluations, 3, "invalidated entry recomputes")
+  memo.clear
+  Test.expectEqual(memo.stats.entries, 0, "clear drops retained entries")
+  Test.expectEqual(memo.stats.expired, 0, "clear resets memoization-local counters")
 }
 
 suite.case("memoization never caches errors or crosses type arguments") || {
@@ -123,6 +126,9 @@ suite.case("retry delivers again until success and records backoff") || {
   Test.expectEqual(retry.retries, 2, "two retries")
   Test.expectEqual(sleeper.pauses.at(0), Duration.milliseconds(10), "first pause")
   Test.expectEqual(sleeper.pauses.at(1), Duration.milliseconds(20), "second pause")
+  let pauses = sleeper.pauses
+  pauses.clear
+  Test.expectEqual(sleeper.pauses.size, 2, "mutating a pause snapshot cannot mutate the sleeper")
 }
 
 suite.case("retry exhaustion and non-retryable errors") || {

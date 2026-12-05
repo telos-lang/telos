@@ -95,6 +95,27 @@ impl Hash for MemoKey {}
 /// One cached result and its optional expiry.
 data MemoEntry(value: Any, expires: Option<Instant>)
 
+/// Immutable observation of memoization state.
+data MemoStats(
+  /// Entries currently retained.
+  entries: Int,
+
+  /// Maximum retained entries.
+  capacity: Int,
+
+  /// Cache lookups that hit.
+  hits: Int,
+
+  /// Cache lookups that missed.
+  misses: Int,
+
+  /// Entries evicted to honor capacity.
+  evictions: Int,
+
+  /// Entries discovered expired and removed.
+  expired: Int,
+)
+
 /// Caches results of getter and method selectors.
 ///
 /// Only memoize pure selectors. A rule that covers a mutator turns the second
@@ -142,7 +163,22 @@ class Memoize {
     Memoize(rules: rules, capacity: capacity, clock: clock)
   }
 
-  /// The backing cache, for statistics.
+  /// Immutable cache statistics and retained-size snapshot.
+  stats -> MemoStats {
+    MemoStats(
+      entries: _store.size,
+      capacity: _store.capacity,
+      hits: _store.hits,
+      misses: _store.misses,
+      evictions: _store.evictions,
+      expired: _expired,
+    )
+  }
+
+  /// Compatibility escape hatch for the mutable backing cache.
+  ///
+  /// New code should prefer `stats`; this accessor remains only while the
+  /// replacement package carries the previous public surface.
   store -> Lru<MemoKey, MemoEntry> {
     _store
   }
@@ -157,9 +193,11 @@ class Memoize {
     let _ = _epochs.insert(self.epochOf(selector) + 1, for: selector)
   }
 
-  /// Drops every entry.
+  /// Drops every entry and resets memoization-local generations and counters.
   clear -> Unit {
     _store.clear
+    _epochs.clear
+    _expired = 0
   }
 
   /// Current invalidation generation of `selector`.
@@ -245,7 +283,7 @@ impl<S> Intercept<S> for Memoize {
             if cached is Arm::Result {
               return cached
             }
-            self.store.remove(key)
+            _store.remove(key)
           }
           Option::None => {}
         }
@@ -257,4 +295,4 @@ impl<S> Intercept<S> for Memoize {
   }
 }
 
-export MemoRule, MemoKey, MemoEntry, Memoize
+export MemoRule, MemoKey, MemoEntry, MemoStats, Memoize

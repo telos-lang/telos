@@ -75,9 +75,9 @@ class RecordingSleeper is Sleeper {
     _pauses.append(duration)
   }
 
-  /// Every requested pause, in order.
+  /// Every requested pause, in order, as a detached snapshot.
   pauses -> List<Duration> {
-    _pauses
+    _pauses.iter.toList
   }
 
   /// Sum of requested pauses.

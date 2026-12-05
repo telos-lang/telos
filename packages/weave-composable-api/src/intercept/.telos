@@ -18,7 +18,7 @@ from .record import Outcome, CallRecord, CallSink, Recorder
 from .timing import TimingRecord, TimingSink, Timing, LeanTiming
 from .histogram import LatencyStats, Histogram
 from .tracing import Tracer, Tracing
-from .memoize import MemoRule, MemoKey, MemoEntry, Memoize
+from .memoize import MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
 from .retry import Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
 from .breaker import BreakerState, Circuit, BreakerScope, CircuitBreaker
 from .limiter import TokenBucket, RateLimiter, Budget, Metered
@@ -32,7 +32,7 @@ export Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming
 export LatencyStats, Histogram
 export Tracer, Tracing
-export MemoRule, MemoKey, MemoEntry, Memoize
+export MemoRule, MemoKey, MemoEntry, MemoStats, Memoize
 export Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
 export BreakerState, Circuit, BreakerScope, CircuitBreaker
 export TokenBucket, RateLimiter, Budget, Metered
