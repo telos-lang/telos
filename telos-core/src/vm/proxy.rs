@@ -689,13 +689,11 @@ impl VM {
             let surface = match (only, nominal_surface, generated_target_class, surface) {
                 // Ordinary explicit-source Proxy must retain structural S as
                 // the source-surface identity even when selector evidence
-                // shapes the generated stubs. The creating site proved T <: S;
-                // re-checking the value against the reified S keeps runtime
-                // world changes fail-closed and prevents target-type widening.
-                (Some(_), _, _, Some(surface)) if mode == ProxySynthesisMode::Intercepting => {
-                    self.check_interception_value(target, surface)?;
-                    surface
-                }
+                // shapes the generated stubs. The checked creating send has
+                // already proved T <: S under the creator's viewer. Do not
+                // re-run that proof here under the Universe native frame's
+                // viewer; live interception performs its own boundary checks.
+                (Some(_), _, _, Some(surface)) if mode == ProxySynthesisMode::Intercepting => surface,
                 // Attenuation has no runtime S argument; transforming Proxy
                 // retains its established source-surface transport path.
                 (Some(_), _, _, _) | (None, _, _, None) => crate::typing::reify::runtime_type_of_value(self, target),

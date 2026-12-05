@@ -2226,8 +2226,10 @@ pub enum ProxyCreationHandlerSpec {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProxyCreationSpec {
     /// Encoded selectors that receive stubs, sorted and unique, when the
-    /// static surface is a ground structural row. `None` for a nominal
-    /// surface, which the VM shapes from the reified nominal class.
+    /// creating send already has a ground structural row. `None` for a
+    /// nominal surface and for a structural surface that remains symbolic in
+    /// a generic wrapper; the VM shapes the former from its reified nominal
+    /// class and recovers the latter from the grounded runtime surface row.
     pub selectors: Option<Box<[Box<str>]>>,
     /// Handler evidence proved at this creating send.
     pub handler: Option<ProxyCreationHandlerSpec>,

@@ -966,7 +966,7 @@ pub fn nominal_origin_class(context: &TypingContextData, registry: &RuntimeTypin
 /// semantic lowering. It deliberately ignores optional entries and the open
 /// tail: neither grants generated proxy authority. Rest patterns remain
 /// encoded patterns so proxy stub synthesis can match them by selector family.
-pub fn structural_surface_proxy_scope(
+pub(crate) fn structural_surface_proxy_scope(
     context: &TypingContextData,
     registry: &RuntimeTypingRegistry,
     handle: RuntimeTypeRef,
