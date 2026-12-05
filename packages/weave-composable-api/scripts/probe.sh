@@ -11,6 +11,7 @@
 #
 # Probe flags (after the probe name):
 #   --run                   `archon run` the probe instead of only checking it.
+#   --strict                propagate `archon run` failure instead of diagnostic best-effort mode.
 #   --legacy-proxy-shadow   historical-only: replace current `Proxy(of:via:)` calls with the old
 #                           `Proxy.of(...)` spelling used to investigate the superseded
 #                           UnportableProxyCreation blocker.
@@ -83,10 +84,11 @@ prepare_copy() { # prepare_copy <keep-proxy 0|1>
 
 cmd_probe() {
   name="${1:?usage: probe.sh probe <name> [--run] [--keep-proxy]}"; shift
-  run=0; keep=1
+  run=0; keep=1; strict=0
   for flag in "$@"; do
     case "$flag" in
       --run) run=1 ;;
+      --strict) strict=1 ;;
       --keep-proxy) keep=1 ;;
       --legacy-proxy-shadow) keep=0 ;;
       *) echo "unknown flag $flag" >&2; exit 2 ;;
@@ -98,8 +100,13 @@ cmd_probe() {
   cp "$src" "$work/examples/service_stack.telos"   # the probe replaces the example in the copy only
   echo "probe $name (scratch copy: $work, keep-proxy=$keep)"
   if [ "$run" = 1 ]; then
-    "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
-      --diagnostic-detail compact --example service_stack 2>&1 || true
+    if [ "$strict" = 1 ]; then
+      "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
+        --diagnostic-detail compact --example service_stack 2>&1
+    else
+      "$archon" run --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
+        --diagnostic-detail compact --example service_stack 2>&1 || true
+    fi
   else
     archon_check "$work/Archon.toml" --example service_stack | tally
   fi

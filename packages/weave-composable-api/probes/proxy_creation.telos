@@ -1,7 +1,7 @@
 // Question: does ordinary Proxy preserve the selected source protocol through
 // explicit selection and generic contextual selection, all the way through
 // semantic lowering, executable artifact construction, and runtime synthesis?
-// Healthy: no diagnostics and --run prints 1. Svc has a wider nominal
+// Healthy: no diagnostics and --run prints `##probe proxy-creation pass`. Svc has a wider nominal
 // surface than Service, while Pass conforms only to Intercept<Service>.
 // Neither explicit nor contextual creation may widen to Svc::Surface.
 from universe.proxy import Proxy
@@ -43,4 +43,4 @@ let contextual = Wrap.over<Service>(Svc(), via: Pass())
 let erased: Dynamic = contextual
 let hiddenRejected = (|| { erased.hidden() }).attempt().isErr
 let ok = explicit.go(1) == 1 and contextual.go(2) == 2 and hiddenRejected
-System.print("\(if ok { 1 } else { 0 })")
+System.print("##probe proxy-creation \(if ok { "pass" } else { "FAIL" })")
