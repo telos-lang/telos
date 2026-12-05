@@ -179,7 +179,6 @@ class LatencyStats {
   bucketCount(_ index: Int) -> Int {
     _buckets.at(index)
   }
-}
 
   /// Captures an immutable copy of the current statistics.
   snapshot -> LatencySnapshot {
@@ -192,7 +191,7 @@ class LatencyStats {
       buckets: _buckets,
     )
   }
-
+}
 
 /// A `TimingSink` that keeps `LatencyStats` for every selector it sees.
 class Histogram {
