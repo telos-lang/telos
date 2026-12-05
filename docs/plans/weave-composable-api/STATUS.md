@@ -721,17 +721,45 @@ with `cargo check -p telos-core`. The expanded runtime fixture also passed after
 artifact-admission changes (1/1): it verifies structural membership and
 protocol-narrowed dispatch in addition to direct and Dynamic calls.
 
-Additional acceptance fixtures are authored for source-free readmission
-(including hostile split-capture coordinates), inherited positional-rest
-behavior, labeled/split/complete capture layouts, and preserved parent
-semantic contracts. They were not run in this continuation and provide no new
-verification evidence; these gates remain open.
+### REP-07.5-F/H continuation: inherited route and source-free acceptance
 
-Source-free typed-rest readmission, inherited typed-rest execution,
-all-layout authored capture tests, symbolic Family restriction, partial
-symbolic Pick, full descriptor parity, and source-owned executable
-interception stubs remain separate acceptance gates. No persisted schema
-or ABI changes are introduced.
+The ordinary override validator now recognizes a certified receiver-relative
+local route contribution rather than comparing it with the widened parent
+entry. Finality and const validation remain in place; the ordinary override
+comparison remains for uncertified contributions. The effective route
+certifier retains inherited domains, checks shadow covariance and rejects
+non-monotone results. Both new semantic regressions passed, including
+rejection of ordinary parameter narrowing and non-covariant route results.
+
+Source-free package installation now reconstructs effective route-arm
+lowering and inherited alias products from the admitted snapshot, matching
+the Universe path. It retains the canonical callable signature table, and
+metadata binding uses the effective publication rank for local arms.
+Inherited aliases retain their frozen source leaf metadata. Executable
+admission authenticates a route alias's immediate-parent rank against the
+certified effective arm, not merely the existence of a parent method.
+Route-miss diagnostics retain the formal predicate coordinate for expected
+type composition and use the raw invocation coordinate and exact caller
+selector for the structured TypeError.
+
+The complete source-free typed-dispatch artifact group passed (2/2) against
+a freshly built full Universe artifact. The new regression deletes the
+package source before admission, installs into a fresh VM, reaches all
+three inherited child ranks and both parent ranks, checks structural
+membership and protocol-narrowed dispatch, exercises positional, labeled,
+split and complete authored captures, and checks a fixed-label TypeError
+after an excess positional argument. Two otherwise wire-valid hostile
+mutations (a wrong split capture coordinate and a wrong existing inherited
+parent rank) were rejected at certified route admission. The ordinary
+exact-route artifact regression also passed. No schema or ABI bump.
+
+Implementation changes are included in the concurrent checkpoint
+`127552cbf`. The complete semantic surface integration group passed
+(29/29), including both new inheritance regressions. The remaining symbolic Family restriction,
+partial symbolic Pick, abstract correlated domain coverage, descriptor
+parity, generic/cross-package rest route acceptance and source-owned
+interception stubs remain open. These tests do not prove the whole REP-07
+or Weave package gate.
 
 ### Next: REP-07.5 source-owned symbolic selector domains
 
@@ -740,8 +768,9 @@ REP-07 is **not** closed. The next steps are:
 1. REP-07.5: finish abstract/correlated cross-layout coverage, symbolic
    Family restriction and partial symbolic Pick. Preserve declaration-owned
    independent positional/labeled domains, exact/rest precedence, and
-   optional/unknown exclusions. Finish typed-rest source-free and inherited-route acceptance
-   and runtime reflection parity before granting
+   optional/unknown exclusions. Extend the verified source-free typed-rest
+   path to generic and cross-package inherited routes, and finish runtime
+   reflection parity before granting
    executable authority to those domains.
 2. REP-07.6: synthesize source-owned stubs and select complete source-arm
    argument contracts; validate the target supports the selected domain,
