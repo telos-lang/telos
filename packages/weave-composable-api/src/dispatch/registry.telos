@@ -73,9 +73,9 @@ class Registry {
     _bindings.size
   }
 
-  /// Every binding, in registration order.
+  /// Every binding, in registration order, as a detached snapshot.
   bindings -> List<Binding> {
-    _bindings
+    _bindings.iter.toList
   }
 
   /// The cache of command type to binding index.

@@ -32,6 +32,9 @@ suite.case("a spy records arguments, results and failures") || {
   Test.expect(not log.wasCalled(deposit, with: Pack("a", amount: 6)), "different arguments differ")
   let failed = log.of(withdraw).at(0)
   Test.expect(failed.failure.isSome and failed.result.isNone, "the failure is recorded, not a result")
+  let snapshot = log.calls
+  snapshot.clear
+  Test.expectEqual(log.count, 3, "mutating a call snapshot cannot mutate the log")
 }
 
 suite.case("stubs answer without delivering, after a reified type check") || {
@@ -65,6 +68,9 @@ suite.case("a recording replays identically on a fresh instance") || {
   svc.describe("a", verbose: false)
   Test.expectRaises("recorded failure", || { svc.withdraw("a", amount: 9999) })
   Test.expectEqual(tape.size, 5, "five takes")
+  let snapshot = tape.takes
+  snapshot.clear
+  Test.expectEqual(tape.size, 5, "mutating a take snapshot cannot mutate the tape")
   let divergences = Replay.against(tape, Accounts())
   Test.expectEqual(divergences.size, 0, "same implementation, same history")
 }

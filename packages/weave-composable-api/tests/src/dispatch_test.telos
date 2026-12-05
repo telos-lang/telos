@@ -120,6 +120,9 @@ suite.case("a registry dispatches by the exact type of the command") || {
   let handlers = Handlers()
   let registry = Registry.standard.discover(handlers)
   Test.expectEqual(registry.size, 3, "three handlers found through attributes")
+  let bindings = registry.bindings
+  bindings.clear
+  Test.expectEqual(registry.size, 3, "mutating a binding snapshot cannot mutate the registry")
   Test.expectEqual(registry.dispatch<Deposit, Int>(Deposit()), 1, "Deposit")
   Test.expectEqual(registry.dispatch<BigDeposit, Int>(BigDeposit()), 2, "BigDeposit: most specific handler")
   Test.expectEqual(registry.dispatch<Withdrawal, Int>(Withdrawal()), 3, "Withdrawal: only the general handler admits it")

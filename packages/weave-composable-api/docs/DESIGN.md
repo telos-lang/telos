@@ -65,6 +65,8 @@ weave_composable_api
 └── bench       bench
 ```
 
+Observation boundary: public history/binding list getters return detached snapshots; querying a state machine does not claim or advance its control state.
+
 Dependency direction: `support` ← everything; `attributes` depends on `support`, `errors`, and
 leaf state machines (`Budget`, `Circuit`, `TokenBucket`) from `intercept`; `mirror` ← `dispatch`;
 `intercept` and `mirror` are independent of each other except that tests combine them.

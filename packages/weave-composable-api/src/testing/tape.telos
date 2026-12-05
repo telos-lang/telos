@@ -41,9 +41,9 @@ class Tape {
     _takes.append(take)
   }
 
-  /// Every take, oldest first.
+  /// Every take, oldest first, as a detached snapshot.
   takes -> List<Take> {
-    _takes
+    _takes.iter.toList
   }
 
   /// Number of takes.

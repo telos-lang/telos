@@ -55,17 +55,22 @@ class Circuit {
     Circuit(threshold: threshold, cooldown: cooldown, clock: clock)
   }
 
-  /// The current state, moving `Open` to `HalfOpen` once the cooldown passed.
+  /// The effective current state.
+  ///
+  /// Observation is pure: once cooldown has elapsed this reports `HalfOpen`
+  /// without mutating the stored state. `admit` owns the transition that
+  /// claims the unique probe.
   state -> BreakerState {
     match _state {
       BreakerState::Open(since) => {
         if _clock.now.since(since).nanoseconds >= _cooldown.nanoseconds {
-          _state = BreakerState::HalfOpen
+          BreakerState::HalfOpen
+        } else {
+          BreakerState::Open(since)
         }
       }
-      _ => {}
+      _ => _state
     }
-    _state
   }
 
   /// Times the circuit moved from closed or half-open to open.

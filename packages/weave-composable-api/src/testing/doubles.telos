@@ -40,9 +40,9 @@ class CallLog {
     _calls.append(call)
   }
 
-  /// Every observation, oldest first.
+  /// Every observation, oldest first, as a detached snapshot.
   calls -> List<Observed> {
-    _calls
+    _calls.iter.toList
   }
 
   /// Number of observations.
@@ -50,30 +50,23 @@ class CallLog {
     _calls.size
   }
 
-  /// Observations of `selector`.
+  /// Observations of `selector`, returned as a detached snapshot.
   of(_ selector: Selector) -> List<Observed> {
-    let out = List<Observed>()
-    for call in _calls {
-      if call.selector == selector {
-        out.append(call)
-      }
-    }
-    out
+    _calls.iter
+      .filter(|call| { call.selector == selector })
+      .toList
   }
 
   /// Number of times `selector` was called.
   timesCalled(_ selector: Selector) -> Int {
-    self.of(selector).size
+    _calls.count(where: |call| { call.selector == selector })
   }
 
   /// True when `selector` was called with exactly `arguments` (structural pack equality).
   wasCalled(_ selector: Selector, with arguments: Any) -> Bool {
-    for call in self.of(selector) {
-      if call.arguments == arguments {
-        return true
-      }
-    }
-    false
+    _calls.any(where: |call| {
+      call.selector == selector and call.arguments == arguments
+    })
   }
 
   /// Forgets every observation.
