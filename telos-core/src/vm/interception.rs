@@ -17,9 +17,7 @@ use crate::interner::Symbol;
 use crate::method::CallOutcome;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
 use crate::modules::semantic_lowering::{AttributeForwardEvidence, AttributeForwardReceiver, AttributeForwardRecipes, InterceptionHandlerKind};
-use crate::primitive::route_reflection::{
-    InstantiatedArm, ReflectedMembership, fix_route_generics_with_evidence, fix_route_generics_with_receiver, reflected_value_membership,
-};
+use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics_with_evidence, fix_route_generics_with_receiver};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use crate::vm::proxy::GeneratedProxyHandler;
