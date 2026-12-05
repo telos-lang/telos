@@ -1153,7 +1153,9 @@ class Wrap {
           T <: S,
           I |= Intercept<S>
   {
-    Proxy<S>(of: target, via: interceptor)
+    // Do not spell Proxy<S> here: the wrapper's rigid generic result S is the
+    // contextual source surface and must beat the T::Surface default.
+    Proxy(of: target, via: interceptor)
   }
 }
 let file = File()
