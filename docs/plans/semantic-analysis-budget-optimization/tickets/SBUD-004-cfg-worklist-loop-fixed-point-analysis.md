@@ -1,7 +1,7 @@
 # SBUD-004 — Replace whole-loop source replay with executable CFG dirty-worklist fixed points
 
 Priority: **P0–P1**  
-State: OPEN  
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
 Depends on: SBUD-002, SBUD-003  
 Coordinates: SBUD-005, SBUD-008
 

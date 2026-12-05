@@ -3073,6 +3073,33 @@ impl ProgramAnalyzer {
 /// Compiler facade over an analyzed semantic program.
 pub struct ProgramCompiler;
 
+/// Cache of projected `ModuleLoweringSemantics` keyed by `ModuleId` and input fingerprint.
+#[derive(Clone, Debug, Default)]
+pub struct ModuleLoweringCache {
+    entries: BTreeMap<ModuleId, ([u8; 32], Arc<super::semantic_lowering::ModuleLoweringSemantics>)>,
+}
+
+impl ModuleLoweringCache {
+    /// Creates an empty module lowering cache.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Clears all cached module lowering entries.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
+struct Blake3FmtWriter(blake3::Hasher);
+
+impl std::fmt::Write for Blake3FmtWriter {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.0.update(s.as_bytes());
+        Ok(())
+    }
+}
+
 /// Runtime metadata retention, independent of semantic publication products.
 #[derive(Clone, Debug)]
 pub struct ProgramCompilationOptions {
@@ -3094,6 +3121,18 @@ impl ProgramCompiler {
         Self::compile_analyzed_with_options(analyzed, &ProgramCompilationOptions::default())
     }
 
+    /// Compiles an analyzed program while reusing cached `ModuleLoweringSemantics`
+    /// for modules whose lowering inputs are unchanged.
+    pub fn compile_analyzed_with_cache(
+        analyzed: &AnalyzedProgram,
+        cache: &mut ModuleLoweringCache,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        if analyzed.semantic.has_errors() {
+            return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::from_snapshot(&analyzed.semantic)));
+        }
+        Self::project_analyzed_with_projection_and_cache(analyzed, &ProgramCompilationOptions::default(), None, Some(cache))
+    }
+
     /// Compiles with an explicit metadata profile while retaining the analysis's
     /// independently selected semantic products.
     pub fn compile_analyzed_with_options(analyzed: &AnalyzedProgram, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
@@ -3113,7 +3152,7 @@ impl ProgramCompiler {
     }
 
     fn project_analyzed(analyzed: &AnalyzedProgram, options: &ProgramCompilationOptions) -> Result<CompiledProgram, ProgramCompileError> {
-        Self::project_analyzed_with_projection(analyzed, options, None)
+        Self::project_analyzed_with_projection_and_cache(analyzed, options, None, None)
     }
 
     pub(super) fn project_analyzed_for_package_image(
@@ -3135,10 +3174,10 @@ impl ProgramCompiler {
                 Some((project, identity.clone())),
             )
         });
-        Self::project_analyzed_with_projection(analyzed, options, Some((scope, identity_context, source_fingerprint)))
+        Self::project_analyzed_with_projection_and_cache(analyzed, options, Some((scope, identity_context, source_fingerprint)), None)
     }
 
-    fn project_analyzed_with_projection(
+    fn project_analyzed_with_projection_and_cache(
         analyzed: &AnalyzedProgram,
         options: &ProgramCompilationOptions,
         package_projection: Option<(
@@ -3146,6 +3185,7 @@ impl ProgramCompiler {
             telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
             telos_type_meta::fingerprint::Fingerprint128,
         )>,
+        mut lowering_cache: Option<&mut ModuleLoweringCache>,
     ) -> Result<CompiledProgram, ProgramCompileError> {
         let mut runtime_root_specs = Vec::<(ModuleId, SourceRange, telos_semantic::types::id::TypeId, String)>::new();
         let mut runtime_data_root_specs = Vec::<(ModuleId, telos_semantic::types::id::TypeId, String)>::new();
@@ -3172,12 +3212,22 @@ impl ProgramCompiler {
             .enumerate()
             .map(|(index, key)| (key, format!("attribute-forward-type-{index}")))
             .collect::<BTreeMap<_, _>>();
+        let mut analyses_by_module = BTreeMap::<ModuleId, Vec<(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)>>::new();
+        for (callable, analysis) in analyzed.semantic.executable_analyses() {
+            analyses_by_module.entry(callable.owner.module().clone()).or_default().push((callable, analysis));
+        }
         for id in analyzed.linked.modules.keys() {
             if !analyzed.runtime_modules.contains(id) {
                 continue;
             }
+            let module_analyses = analyses_by_module.get(id).map(Vec::as_slice).unwrap_or(&[]);
             if let Some(source) = analyzed.sources.get(id) {
-                for (range, ty) in super::semantic_lowering::anonymous_product_type_roots(id, &analyzed.semantic, &source.program) {
+                for (range, ty) in super::semantic_lowering::anonymous_product_type_roots_for_analyses(
+                    id,
+                    &analyzed.semantic,
+                    &source.program,
+                    module_analyses,
+                ) {
                     runtime_root_specs.push((id.clone(), range, ty, format!("anonymous-product-{}-{}", range.start, range.end)));
                 }
             }
@@ -3186,7 +3236,7 @@ impl ProgramCompiler {
             // export both the specialized result identity and Q itself so a
             // generic restriction site can instantiate its certified symbolic
             // scope without reacquiring receiver behavior.
-            for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
+            for &(_, analysis) in module_analyses {
                 for expression in analysis.expressions.values() {
                     if let Some(specialization) = expression.call_specialization.as_ref()
                         && telos_semantic::core_surface::family_restriction_protocol_parameter(&specialization.callable).is_some()
@@ -3253,7 +3303,7 @@ impl ProgramCompiler {
             }
             let mut type_test_targets = BTreeSet::new();
             let mut caller_surfaces = BTreeSet::new();
-            for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
+            for &(_, analysis) in module_analyses {
                 for resolution in analysis.match_resolutions.values() {
                     for arm in &resolution.arms {
                         super::semantic_lowering::collect_product_pattern_type_roots(&analyzed.semantic.store, &arm.pattern, &mut type_test_targets);
@@ -3291,7 +3341,7 @@ impl ProgramCompiler {
                 }
             }
             if let Some(source) = analyzed.sources.get(id) {
-                for (_, ty) in super::semantic_lowering::block_literal_type_roots(id, &analyzed.semantic, &source.program) {
+                for (_, ty) in super::semantic_lowering::block_literal_type_roots_for_analyses(&analyzed.semantic, &source.program, module_analyses) {
                     type_test_targets.insert(ty);
                 }
             }
@@ -3301,7 +3351,7 @@ impl ProgramCompiler {
             for (ordinal, target) in type_test_targets.into_iter().enumerate() {
                 runtime_route_root_specs.push((id.clone(), target, format!("type-test-target-{ordinal}")));
             }
-            for (callable, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
+            for &(callable, analysis) in module_analyses {
                 for expression in analysis.expressions.values() {
                     if let Some(realization) = expression.contextual_realization.as_ref() {
                         add_contextual_realization_trait_roots(&mut runtime_trait_root_specs, &mut runtime_trait_root_seen, id, realization);
@@ -4446,43 +4496,86 @@ impl ProgramCompiler {
             } else {
                 (None, None)
             };
-            let mut lowering = super::semantic_lowering::project_module_lowering_with_source(
-                id,
-                &analyzed.semantic,
-                &analyzed.project_universe,
-                runtime_type_roots.get(id).unwrap_or(&BTreeMap::new()),
-                runtime_data_type_roots
-                    .get(id)
-                    .ok_or_else(|| ProgramCompileError::Io(format!("internal consistency error: no Data-construction root map for runtime module {id}")))?,
-                runtime_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
-                conditional_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
-                analyzed.sources.get(id).map(|source| source.program.as_ref()),
-            )
-            .map_err(|e| ProgramCompileError::Io(format!("lowering projection error in {id}: {e}")))?;
-            if let Some(environments) = runtime_trait_environment_bindings.get(id) {
-                super::semantic_lowering::attach_runtime_trait_environments(&mut lowering, environments);
-            }
-            for (callable, chain) in &mut lowering.attribute_chains {
-                let publication = AttributeForwardPublication {
-                    module: id.clone(),
-                    receiver: None,
-                    caller: callable.clone(),
-                };
-                if let Some(recipes) = forward_recipes.get(&publication) {
-                    chain.forward_recipes = Arc::clone(recipes);
+            let module_analyses = analyses_by_module.get(id).map(Vec::as_slice).unwrap_or(&[]);
+            let input_fingerprint = if lowering_cache.is_some() {
+                use std::fmt::Write as _;
+                let mut hasher = Blake3FmtWriter(blake3::Hasher::new());
+                let _ = write!(hasher, "{id:?}");
+                if let Some(text) = source_text.as_deref() {
+                    hasher.0.update(text.as_bytes());
                 }
-            }
-            for ((receiver, source_callable), chain) in &mut lowering.attribute_publication_chains {
-                let publication = AttributeForwardPublication {
-                    module: id.clone(),
-                    receiver: Some(receiver.clone()),
-                    caller: source_callable.clone(),
-                };
-                if let Some(recipes) = forward_recipes.get(&publication) {
-                    chain.forward_recipes = Arc::clone(recipes);
+                for (callable, analysis) in module_analyses {
+                    let _ = write!(hasher, "|{callable:?}:{analysis:?}");
                 }
-            }
-            modules.insert(id.clone(), compile_module(id.clone(), linked_module, source, source_text, Arc::new(lowering)));
+                let _ = write!(
+                    hasher,
+                    "|{:?}|{:?}|{:?}|{:?}|{:?}",
+                    runtime_type_roots.get(id),
+                    runtime_data_type_roots.get(id),
+                    runtime_call_environment_recipes.get(id),
+                    conditional_call_environment_recipes.get(id),
+                    runtime_trait_environment_bindings.get(id),
+                );
+                for (publication, recipes) in &forward_recipes {
+                    if &publication.module == id {
+                        let _ = write!(hasher, "|{publication:?}:{recipes:?}");
+                    }
+                }
+                Some(*hasher.0.finalize().as_bytes())
+            } else {
+                None
+            };
+            let lowering = if let (Some(cache), Some(fp)) = (lowering_cache.as_deref(), input_fingerprint)
+                && let Some((cached_fp, cached_lowering)) = cache.entries.get(id)
+                && *cached_fp == fp
+            {
+                crate::perf_counter!(telos_observability::PerfCounter::CompilerModulesReused, 1);
+                Arc::clone(cached_lowering)
+            } else {
+                let mut lowering = super::semantic_lowering::project_module_lowering_with_source_and_analyses(
+                    id,
+                    &analyzed.semantic,
+                    &analyzed.project_universe,
+                    runtime_type_roots.get(id).unwrap_or(&BTreeMap::new()),
+                    runtime_data_type_roots
+                        .get(id)
+                        .ok_or_else(|| ProgramCompileError::Io(format!("internal consistency error: no Data-construction root map for runtime module {id}")))?,
+                    runtime_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
+                    conditional_call_environment_recipes.get(id).unwrap_or(&BTreeMap::new()),
+                    analyzed.sources.get(id).map(|source| source.program.as_ref()),
+                    module_analyses,
+                )
+                .map_err(|e| ProgramCompileError::Io(format!("lowering projection error in {id}: {e}")))?;
+                if let Some(environments) = runtime_trait_environment_bindings.get(id) {
+                    super::semantic_lowering::attach_runtime_trait_environments(&mut lowering, environments);
+                }
+                for (callable, chain) in &mut lowering.attribute_chains {
+                    let publication = AttributeForwardPublication {
+                        module: id.clone(),
+                        receiver: None,
+                        caller: callable.clone(),
+                    };
+                    if let Some(recipes) = forward_recipes.get(&publication) {
+                        chain.forward_recipes = Arc::clone(recipes);
+                    }
+                }
+                for ((receiver, source_callable), chain) in &mut lowering.attribute_publication_chains {
+                    let publication = AttributeForwardPublication {
+                        module: id.clone(),
+                        receiver: Some(receiver.clone()),
+                        caller: source_callable.clone(),
+                    };
+                    if let Some(recipes) = forward_recipes.get(&publication) {
+                        chain.forward_recipes = Arc::clone(recipes);
+                    }
+                }
+                let lowering = Arc::new(lowering);
+                if let (Some(cache), Some(fp)) = (lowering_cache.as_deref_mut(), input_fingerprint) {
+                    cache.entries.insert(id.clone(), (fp, Arc::clone(&lowering)));
+                }
+                lowering
+            };
+            modules.insert(id.clone(), compile_module(id.clone(), linked_module, source, source_text, lowering));
         }
 
         Ok(CompiledProgram {

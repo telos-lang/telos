@@ -16,7 +16,7 @@ use crate::types::fits::{Fit, FitFailure, argument_fits};
 use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::parameter::GenericSignature;
 use crate::types::parameter::{GenericConstraint, TypeTerm};
-use crate::types::relation::{TypeHierarchy, is_subtype};
+use crate::types::relation::TypeHierarchy;
 use crate::types::store::{StaticArgument, TypeData, TypeStore};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -53,6 +53,8 @@ pub enum TraitRefFormationError {
     InvalidArgument { index: usize },
     #[error("trait generic constraint {index} is not satisfied")]
     ConstraintUnsatisfied { index: usize },
+    #[error("trait generic constraint {index} could not be evaluated due to resource or semantic blocking")]
+    ConstraintEvaluationBlocked { index: usize },
     #[error("trait generic constraint {index} cannot be evaluated")]
     ConstraintNotCanonical { index: usize },
 }
@@ -160,10 +162,24 @@ impl TraitRef {
         declaration: DeclarationId,
         arguments: &[TypeId],
     ) -> Result<Self, TraitRefFormationError> {
+        let mut budget = crate::types::outcome::QueryBudget::default();
+        let cancellation = crate::types::outcome::CancellationToken::new();
+        Self::form_with_control(store, headers, hierarchy, declaration, arguments, &mut budget, &cancellation)
+    }
+
+    pub fn form_with_control(
+        store: &mut TypeStore,
+        headers: &TraitHeaderTable,
+        hierarchy: &dyn TypeHierarchy,
+        declaration: DeclarationId,
+        arguments: &[TypeId],
+        budget: &mut crate::types::outcome::QueryBudget,
+        cancellation: &crate::types::outcome::CancellationToken,
+    ) -> Result<Self, TraitRefFormationError> {
         let identity = Self::form_identity_with_hierarchy(store, headers, hierarchy, declaration.clone(), arguments)?;
         let header = headers.get(&declaration).expect("header was verified by form_identity");
         if let Some(signature) = &header.generic_signature {
-            validate_constraints(store, hierarchy, signature, arguments)?;
+            validate_constraints(store, hierarchy, signature, arguments, budget, cancellation)?;
         }
         Ok(identity)
     }
@@ -1611,6 +1627,8 @@ fn validate_constraints(
     hierarchy: &dyn TypeHierarchy,
     signature: &GenericSignature,
     arguments: &[TypeId],
+    budget: &mut crate::types::outcome::QueryBudget,
+    cancellation: &crate::types::outcome::CancellationToken,
 ) -> Result<(), TraitRefFormationError> {
     let mut substitution = crate::types::substitution::TypeSubstitution::new();
     for (&parameter, &argument) in signature.parameters.iter().zip(arguments.iter()) {
@@ -1630,8 +1648,18 @@ fn validate_constraints(
                     Err(TraitRefFormationError::ConstraintNotCanonical { .. }) => continue,
                     Err(err) => return Err(err),
                 };
-                if !is_subtype(store, hierarchy, left, right) {
-                    return Err(TraitRefFormationError::ConstraintUnsatisfied { index });
+                match crate::types::relation::check_subtype_bounded(store, hierarchy, left, right, budget, cancellation) {
+                    crate::types::outcome::RelationOutcome::Proven { .. } => {}
+                    crate::types::outcome::RelationOutcome::Refuted(_) => {
+                        return Err(TraitRefFormationError::ConstraintUnsatisfied { index });
+                    }
+                    crate::types::outcome::RelationOutcome::Blocked(_)
+                    | crate::types::outcome::RelationOutcome::DynamicBoundary(_)
+                    | crate::types::outcome::RelationOutcome::Cancelled
+                    | crate::types::outcome::RelationOutcome::BudgetExceeded(_)
+                    | crate::types::outcome::RelationOutcome::InternalFailure(_) => {
+                        return Err(TraitRefFormationError::ConstraintEvaluationBlocked { index });
+                    }
                 }
             }
             GenericConstraint::Equivalent { left, right } => {
@@ -1645,8 +1673,20 @@ fn validate_constraints(
                     Err(TraitRefFormationError::ConstraintNotCanonical { .. }) => continue,
                     Err(err) => return Err(err),
                 };
-                if !is_subtype(store, hierarchy, left_ty, right_ty) || !is_subtype(store, hierarchy, right_ty, left_ty) {
-                    return Err(TraitRefFormationError::ConstraintUnsatisfied { index });
+                for (a, b) in [(left_ty, right_ty), (right_ty, left_ty)] {
+                    match crate::types::relation::check_subtype_bounded(store, hierarchy, a, b, budget, cancellation) {
+                        crate::types::outcome::RelationOutcome::Proven { .. } => {}
+                        crate::types::outcome::RelationOutcome::Refuted(_) => {
+                            return Err(TraitRefFormationError::ConstraintUnsatisfied { index });
+                        }
+                        crate::types::outcome::RelationOutcome::Blocked(_)
+                        | crate::types::outcome::RelationOutcome::DynamicBoundary(_)
+                        | crate::types::outcome::RelationOutcome::Cancelled
+                        | crate::types::outcome::RelationOutcome::BudgetExceeded(_)
+                        | crate::types::outcome::RelationOutcome::InternalFailure(_) => {
+                            return Err(TraitRefFormationError::ConstraintEvaluationBlocked { index });
+                        }
+                    }
                 }
             }
             GenericConstraint::Conforms { .. } => {

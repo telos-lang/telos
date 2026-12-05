@@ -438,6 +438,36 @@ pub enum RefutationReason {
 }
 
 /// Evaluates subtyping with explicit budgets, cancellation, and cycle detection.
+#[derive(Clone, Debug)]
+enum RelationMemoEntry {
+    InProgress,
+    Proven,
+    Refuted(RelationFailure),
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RelationMemo {
+    entries: HashMap<(TypeId, TypeId), RelationMemoEntry>,
+}
+
+impl RelationMemo {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn get(&self, key: &(TypeId, TypeId)) -> Option<&RelationMemoEntry> {
+        self.entries.get(key)
+    }
+
+    fn insert(&mut self, key: (TypeId, TypeId), value: RelationMemoEntry) -> Option<RelationMemoEntry> {
+        self.entries.insert(key, value)
+    }
+
+    fn remove(&mut self, key: &(TypeId, TypeId)) -> Option<RelationMemoEntry> {
+        self.entries.remove(key)
+    }
+}
+
 pub fn check_subtype_bounded(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -448,7 +478,7 @@ pub fn check_subtype_bounded(
 ) -> RelationOutcome {
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeRelationSubtypeChecks, 1);
-    let mut visited = HashSet::new();
+    let mut visited = RelationMemo::new();
     budget.begin_relation_query();
     check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0)
 }
@@ -619,56 +649,66 @@ fn check_ordered_product_subtype(
     failure: RelationFailure,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     let lanes = [(&source.positional, &target.positional), (&source.labeled, &target.labeled)];
-    let mut obligations: Vec<(TypeId, TypeId)> = Vec::new();
     for (source_lane, target_lane) in lanes {
-        let Some(lane_obligations) = ordered_lane_obligations(source_lane, target_lane) else {
+        if !ordered_lane_shape_compatible(source_lane, target_lane) {
             return RelationOutcome::Refuted(failure);
-        };
-        obligations.extend(lane_obligations);
+        }
     }
     let mut reducer = RelationReducer::new(RelationConnective::All, failure);
-    for (sub_ty, sup_ty) in obligations {
-        observe_branch!(
-            reducer,
-            check_subtype_impl(store, hierarchy, sub_ty, sup_ty, budget, cancellation, visited, depth + 1)
-        );
+    for (source_lane, target_lane) in lanes {
+        for (source_entry, target_entry) in source_lane.fixed.iter().zip(target_lane.fixed.iter()) {
+            observe_branch!(
+                reducer,
+                check_subtype_impl(store, hierarchy, source_entry.ty, target_entry.ty, budget, cancellation, visited, depth + 1)
+            );
+        }
+        let surplus = &source_lane.fixed[target_lane.fixed.len()..];
+        if !surplus.is_empty()
+            && let AnonymousTupleRemainder::Typed(target_elem) = target_lane.remainder
+        {
+            for entry in surplus {
+                observe_branch!(
+                    reducer,
+                    check_subtype_impl(store, hierarchy, entry.ty, target_elem, budget, cancellation, visited, depth + 1)
+                );
+            }
+        }
+        if let (AnonymousTupleRemainder::Typed(source_elem), AnonymousTupleRemainder::Typed(target_elem)) =
+            (source_lane.remainder, target_lane.remainder)
+        {
+            observe_branch!(
+                reducer,
+                check_subtype_impl(store, hierarchy, source_elem, target_elem, budget, cancellation, visited, depth + 1)
+            );
+        }
     }
     reducer.finish()
 }
 
-/// Returns the element subtype obligations one lane imposes, or `None` when
-/// the lane shapes are incompatible regardless of element types.
-fn ordered_lane_obligations(source: &OrderedLane<'_>, target: &OrderedLane<'_>) -> Option<Vec<(TypeId, TypeId)>> {
+/// Returns `true` when the lane shapes are compatible (before checking element subtyping).
+fn ordered_lane_shape_compatible(source: &OrderedLane<'_>, target: &OrderedLane<'_>) -> bool {
     use AnonymousTupleRemainder::{None as Closed, Typed, Unconstrained};
     // Fixed-prefix rule: a remainder cannot establish a required entry.
     if source.fixed.len() < target.fixed.len() {
-        return None;
+        return false;
     }
-    let mut obligations = Vec::new();
     for (source_entry, target_entry) in source.fixed.iter().zip(target.fixed.iter()) {
         if source_entry.label != target_entry.label {
-            return None;
+            return false;
         }
-        obligations.push((source_entry.ty, target_entry.ty));
     }
     let surplus = &source.fixed[target.fixed.len()..];
-    if !surplus.is_empty() {
-        match target.remainder {
-            Closed => return None,
-            Unconstrained => {}
-            Typed(target_elem) => obligations.extend(surplus.iter().map(|entry| (entry.ty, target_elem))),
-        }
+    if !surplus.is_empty() && matches!(target.remainder, Closed) {
+        return false;
     }
     match (source.remainder, target.remainder) {
-        (Closed, _) | (_, Unconstrained) => {}
-        (Typed(source_elem), Typed(target_elem)) => obligations.push((source_elem, target_elem)),
-        (Typed(_) | Unconstrained, Closed) | (Unconstrained, Typed(_)) => return None,
+        (Closed, _) | (_, Unconstrained) | (Typed(_), Typed(_)) => true,
+        (Typed(_) | Unconstrained, Closed) | (Unconstrained, Typed(_)) => false,
     }
-    Some(obligations)
 }
 
 fn check_subtype_impl(
@@ -678,13 +718,34 @@ fn check_subtype_impl(
     sup: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeRelationSteps, 1);
     if cancellation.is_cancelled() {
         return RelationOutcome::Cancelled;
+    }
+    match visited.get(&(sub, sup)) {
+        Some(RelationMemoEntry::InProgress) => return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
+        Some(RelationMemoEntry::Proven) => {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeRelationMemoHits, 1);
+            return RelationOutcome::proven(());
+        }
+        Some(RelationMemoEntry::Refuted(failure)) => {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeRelationMemoHits, 1);
+            return RelationOutcome::Refuted(failure.clone());
+        }
+        None => {
+            #[cfg(feature = "perf-observability")]
+            {
+                let perf = telos_observability::PerfContext::current_thread();
+                perf.record_counter(telos_observability::PerfCounter::TypeRelationMemoMisses, 1);
+                perf.record_counter(telos_observability::PerfCounter::TypeRelationPairsEvaluated, 1);
+            }
+        }
     }
     if let Err(report) = budget.charge_step() {
         return RelationOutcome::BudgetExceeded(report);
@@ -724,14 +785,9 @@ fn check_subtype_impl(
         return RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
     }
 
-    if !visited.insert((sub, sup)) {
-        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
-    }
+    visited.insert((sub, sup), RelationMemoEntry::InProgress);
 
     let res = (|| {
-        let sub_data = store.get(sub).clone();
-        let sup_data = store.get(sup).clone();
-
         // T1083–T1086: the intrinsic type-value lattice is semantic,
         // not a chain of ordinary nominal class inheritance. Bound checks
         // use the same bounded relation and keep its terminal outcomes.
@@ -742,8 +798,8 @@ fn check_subtype_impl(
                 // class has its exact nominal proper type; for a generic
                 // origin without a proper nominal form, only Any is certified
                 // here. Do not fabricate an applied instance type.
-                if let TypeData::ClassObject { declaration } = &sub_data {
-                    Some(TypeValueCarrier::Meta(store.nominal_type_id(declaration).unwrap_or_else(|| store.any())))
+                if let TypeData::ClassObject { declaration } = store.get(sub).clone() {
+                    Some(TypeValueCarrier::Meta(store.nominal_type_id(&declaration).unwrap_or_else(|| store.any())))
                 } else {
                     None
                 }
@@ -769,13 +825,29 @@ fn check_subtype_impl(
             }
             // An exact proper type value carries its denotation; this proves
             // SubtypeOf bounds, but does not by itself certify a TestOf witness.
-            if let (TypeData::Exact(value), TypeValueCarrier::SubtypeOf(bound)) = (&sub_data, target)
+            if let TypeData::Exact(value) = store.get(sub)
+                && let TypeValueCarrier::SubtypeOf(bound) = target
                 && let Some(crate::static_value::StaticValueData::Type(term)) = store.value_data(*value).cloned()
                 && store.kind_of(term) == super::id::KindId::TYPE
             {
                 return check_subtype_impl(store, hierarchy, term, bound, budget, cancellation, visited, depth + 1);
             }
         }
+
+        // Borrowed fast-path for common leaf/nominal comparisons without cloning TypeData.
+        if let (TypeData::Nominal { declaration: sub_decl }, TypeData::Nominal { declaration: sup_decl }) = (store.get(sub), store.get(sup)) {
+            return if hierarchy.is_subclass(sub_decl, sup_decl) {
+                RelationOutcome::proven(())
+            } else {
+                RelationOutcome::Refuted(RelationFailure::IncompatibleNominal {
+                    actual: sub_decl.clone(),
+                    expected: sup_decl.clone(),
+                })
+            };
+        }
+
+        let sub_data = store.get(sub).clone();
+        let sup_data = store.get(sup).clone();
 
         match (sub_data, sup_data) {
             (TypeData::Union(members), _) => {
@@ -1219,7 +1291,17 @@ fn check_subtype_impl(
         }
     })();
 
-    visited.remove(&(sub, sup));
+    match &res {
+        RelationOutcome::Proven { .. } => {
+            visited.insert((sub, sup), RelationMemoEntry::Proven);
+        }
+        RelationOutcome::Refuted(failure) if is_definitive_mismatch(failure) => {
+            visited.insert((sub, sup), RelationMemoEntry::Refuted(failure.clone()));
+        }
+        _ => {
+            visited.remove(&(sub, sup));
+        }
+    }
     res
 }
 
@@ -1236,7 +1318,7 @@ fn check_surface_row_subtype(
     sup: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     use crate::types::row::SurfaceRowTail;
@@ -1302,7 +1384,7 @@ fn check_surface_arm_cover(
     sup: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     let mut arms = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
@@ -1533,7 +1615,7 @@ pub fn check_knowledge_against_type(store: &mut TypeStore, hierarchy: &dyn TypeH
     relation_to_assignability(outcome, actual.ty(), Some(expected))
 }
 
-fn relation_to_assignability(outcome: RelationOutcome, actual: Option<TypeId>, expected: Option<TypeId>) -> Assignability {
+pub(crate) fn relation_to_assignability(outcome: RelationOutcome, actual: Option<TypeId>, expected: Option<TypeId>) -> Assignability {
     match outcome {
         RelationOutcome::Proven { .. } => Assignability::Assignable,
         RelationOutcome::Refuted(RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded) => {
@@ -1579,7 +1661,7 @@ pub fn check_record_row_subtype(
     sup_ty: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome<()> {
     let sub_row = store.record_row(sub_row_id).clone();
@@ -1754,7 +1836,7 @@ fn check_field_key_domain_membership_impl(
     key_type: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     let concrete_type = field_key_type(store, key);
@@ -1773,7 +1855,7 @@ fn check_fixed_field_against_tail(
     sup_ty: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     match target_tail {
@@ -1806,7 +1888,7 @@ fn check_absent_optional_field(
     sup_ty: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     if presence.is_required() {
@@ -1841,7 +1923,7 @@ fn check_record_tail_subtype(
     sup_ty: TypeId,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
-    visited: &mut HashSet<(TypeId, TypeId)>,
+    visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
     match sup_tail {
@@ -2625,11 +2707,65 @@ mod tests {
         let int = store.nominal(test_decl("Int"));
         let string = store.nominal(test_decl("String"));
 
-        let mut visited = std::collections::HashSet::new();
-        visited.insert((int, string));
+        let mut visited = RelationMemo::new();
+        visited.insert((int, string), RelationMemoEntry::InProgress);
         let mut budget = QueryBudget::default();
         let cancellation = CancellationToken::new();
         let outcome = check_subtype_impl(&mut store, &hier, int, string, &mut budget, &cancellation, &mut visited, 0);
         assert_eq!(outcome, RelationOutcome::Blocked(BlockReason::RecursiveFixpoint));
+    }
+
+    #[test]
+    fn sco003_diamond_dag_reuses_definitive_relation_memo_without_reexpanding_pairs() {
+        let mut store = TypeStore::new();
+        let hier = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let string = store.nominal(test_decl("String"));
+
+        // Build a 12-level diamond tuple DAG where each level pairs the previous
+        // level with itself: without memoization, comparing two 12-level
+        // mismatches/subtypes with distinct leaf pairs would traverse 2^12 = 4096
+        // pairs and exceed `max_relation_pairs = 1000`. With memoization, each
+        // level is evaluated once (~13 pairs).
+        let mut lhs = int;
+        let mut rhs = store.any();
+        for _ in 0..12 {
+            lhs = store.tuple(Box::new([
+                crate::types::store::TupleTypeElement { label: None, ty: lhs },
+                crate::types::store::TupleTypeElement { label: None, ty: lhs },
+            ]));
+            rhs = store.tuple(Box::new([
+                crate::types::store::TupleTypeElement { label: None, ty: rhs },
+                crate::types::store::TupleTypeElement { label: None, ty: rhs },
+            ]));
+        }
+
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        let outcome = check_subtype_bounded(&mut store, &hier, lhs, rhs, &mut budget, &cancellation);
+        assert!(outcome.is_proven());
+        assert!(
+            budget.pairs_checked < 100,
+            "expected memoized diamond DAG to check <100 pairs, checked {}",
+            budget.pairs_checked
+        );
+
+        // Now test definitive refutation memoization on the same diamond shape.
+        let mut bad_rhs = string;
+        for _ in 0..12 {
+            bad_rhs = store.tuple(Box::new([
+                crate::types::store::TupleTypeElement { label: None, ty: bad_rhs },
+                crate::types::store::TupleTypeElement { label: None, ty: bad_rhs },
+            ]));
+        }
+        let mut memo = RelationMemo::new();
+        let mut budget2 = QueryBudget::default();
+        budget2.begin_relation_query();
+        let outcome2 = check_subtype_impl(&mut store, &hier, lhs, bad_rhs, &mut budget2, &cancellation, &mut memo, 0);
+        assert!(matches!(outcome2, RelationOutcome::Refuted(_)));
+        let first_pairs = budget2.pairs_checked;
+        let outcome3 = check_subtype_impl(&mut store, &hier, lhs, bad_rhs, &mut budget2, &cancellation, &mut memo, 0);
+        assert_eq!(outcome2, outcome3);
+        assert_eq!(budget2.pairs_checked, first_pairs, "cached refutation must not expand pairs again");
     }
 }

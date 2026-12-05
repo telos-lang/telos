@@ -346,16 +346,26 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                                 valid = false;
                             }
                         }
-                        if let Some(expected) = element_expected.ty()
-                            && !crate::types::relation::is_subtype(ctx.store, &ctx.hierarchy, item, expected)
-                        {
-                            error(
-                                ctx,
-                                DiagnosticCode::BindingInitializerMismatch,
-                                "sequence spread element is incompatible with the expected element type",
-                                *range,
-                            );
-                            valid = false;
+                        if let Some(expected) = element_expected.ty() {
+                            match ctx.check_subtype_with_control(item, expected) {
+                                crate::types::outcome::RelationOutcome::Proven { .. } => {}
+                                crate::types::outcome::RelationOutcome::Refuted(_) => {
+                                    error(
+                                        ctx,
+                                        DiagnosticCode::BindingInitializerMismatch,
+                                        "sequence spread element is incompatible with the expected element type",
+                                        *range,
+                                    );
+                                    valid = false;
+                                }
+                                crate::types::outcome::RelationOutcome::Blocked(_)
+                                | crate::types::outcome::RelationOutcome::DynamicBoundary(_)
+                                | crate::types::outcome::RelationOutcome::Cancelled
+                                | crate::types::outcome::RelationOutcome::BudgetExceeded(_)
+                                | crate::types::outcome::RelationOutcome::InternalFailure(_) => {
+                                    valid = false;
+                                }
+                            }
                         }
                         element_types.push(item);
                     }

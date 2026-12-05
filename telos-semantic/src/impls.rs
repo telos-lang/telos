@@ -4536,6 +4536,7 @@ pub fn resolve_conformance_head(
             let code = match error {
                 TraitRefFormationError::Kind { .. } => DiagnosticCode::KindExpectedType,
                 TraitRefFormationError::Classifier { .. } => DiagnosticCode::TypeMismatch,
+                TraitRefFormationError::ConstraintEvaluationBlocked { .. } => return Err(diagnostics),
                 TraitRefFormationError::NotTrait(_)
                 | TraitRefFormationError::Arity { .. }
                 | TraitRefFormationError::InvalidArgument { .. }
@@ -5926,6 +5927,20 @@ pub fn check_impl_domain_constraints(
     bindings: &HashMap<TypeParameterId, TypeId>,
     ambient_constraints: &[GenericConstraint],
 ) -> ImplConstraintResult {
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    check_impl_domain_constraints_with_control(store, hierarchy, domain, bindings, ambient_constraints, &mut budget, &cancellation)
+}
+
+pub fn check_impl_domain_constraints_with_control(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    domain: &InherentImplDomain,
+    bindings: &HashMap<TypeParameterId, TypeId>,
+    ambient_constraints: &[GenericConstraint],
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> ImplConstraintResult {
     let mut subst = TypeSubstitution::new();
     for (&p, &t) in bindings {
         subst.bind_classified_term(store, p, t);
@@ -5953,15 +5968,13 @@ pub fn check_impl_domain_constraints(
                 if lower_ty == upper_ty {
                     continue;
                 }
-                let mut budget = QueryBudget::default();
-                let cancellation = CancellationToken::new();
                 match relation_to_impl_constraint_result(crate::types::relation::check_subtype_bounded(
                     store,
                     hierarchy,
                     lower_ty,
                     upper_ty,
-                    &mut budget,
-                    &cancellation,
+                    budget,
+                    cancellation,
                 )) {
                     ImplConstraintResult::Satisfied => continue,
                     terminal @ (ImplConstraintResult::Dynamic(_)
@@ -5972,6 +5985,7 @@ pub fn check_impl_domain_constraints(
                     ImplConstraintResult::NotApplicable | ImplConstraintResult::Unknown(_) => {}
                 }
                 let mut proven = false;
+                let mut ambient_blocked: Option<ImplConstraintResult> = None;
                 if let TypeData::Parameter(_p) = store.get(lower_ty) {
                     for amb in ambient_constraints {
                         match amb {
@@ -5979,10 +5993,28 @@ pub fn check_impl_domain_constraints(
                                 lower: amb_lower,
                                 upper: amb_upper,
                             } => {
-                                if let (TypeTerm::Canonical(al), TypeTerm::Canonical(au)) = (amb_lower, amb_upper) {
-                                    if *al == lower_ty && crate::types::relation::is_subtype(store, hierarchy, *au, upper_ty) {
-                                        proven = true;
-                                        break;
+                                if let (TypeTerm::Canonical(al), TypeTerm::Canonical(au)) = (amb_lower, amb_upper)
+                                    && *al == lower_ty
+                                {
+                                    match relation_to_impl_constraint_result(crate::types::relation::check_subtype_bounded(
+                                        store,
+                                        hierarchy,
+                                        *au,
+                                        upper_ty,
+                                        budget,
+                                        cancellation,
+                                    )) {
+                                        ImplConstraintResult::Satisfied => {
+                                            proven = true;
+                                            break;
+                                        }
+                                        terminal @ (ImplConstraintResult::Cancelled
+                                        | ImplConstraintResult::BudgetExceeded(_)
+                                        | ImplConstraintResult::InternalFailure(_)) => return terminal,
+                                        other @ (ImplConstraintResult::Blocked(_) | ImplConstraintResult::Dynamic(_)) => {
+                                            ambient_blocked.get_or_insert(other);
+                                        }
+                                        ImplConstraintResult::NotApplicable | ImplConstraintResult::Unknown(_) => {}
                                     }
                                 }
                             }
@@ -5991,12 +6023,29 @@ pub fn check_impl_domain_constraints(
                                 right: amb_right,
                             } => {
                                 if let (TypeTerm::Canonical(al), TypeTerm::Canonical(ar)) = (amb_left, amb_right) {
-                                    if *al == lower_ty && crate::types::relation::is_subtype(store, hierarchy, *ar, upper_ty) {
-                                        proven = true;
-                                        break;
+                                    for candidate in [(*al == lower_ty).then_some(*ar), (*ar == lower_ty).then_some(*al)].into_iter().flatten() {
+                                        match relation_to_impl_constraint_result(crate::types::relation::check_subtype_bounded(
+                                            store,
+                                            hierarchy,
+                                            candidate,
+                                            upper_ty,
+                                            budget,
+                                            cancellation,
+                                        )) {
+                                            ImplConstraintResult::Satisfied => {
+                                                proven = true;
+                                                break;
+                                            }
+                                            terminal @ (ImplConstraintResult::Cancelled
+                                            | ImplConstraintResult::BudgetExceeded(_)
+                                            | ImplConstraintResult::InternalFailure(_)) => return terminal,
+                                            other @ (ImplConstraintResult::Blocked(_) | ImplConstraintResult::Dynamic(_)) => {
+                                                ambient_blocked.get_or_insert(other);
+                                            }
+                                            ImplConstraintResult::NotApplicable | ImplConstraintResult::Unknown(_) => {}
+                                        }
                                     }
-                                    if *ar == lower_ty && crate::types::relation::is_subtype(store, hierarchy, *al, upper_ty) {
-                                        proven = true;
+                                    if proven {
                                         break;
                                     }
                                 }
@@ -6006,6 +6055,9 @@ pub fn check_impl_domain_constraints(
                     }
                 }
                 if !proven {
+                    if let Some(blocked) = ambient_blocked {
+                        return blocked;
+                    }
                     return if contains_unresolved_applicability_type(store, lower_ty) || contains_unresolved_applicability_type(store, upper_ty) {
                         ImplConstraintResult::Unknown(UnknownReason::UnderconstrainedTypeVariable)
                     } else {
@@ -6086,12 +6138,28 @@ pub fn check_impl_domain_applicability(
     owner_view: TypeId,
     ambient_constraints: &[GenericConstraint],
 ) -> ImplApplicabilityResult {
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    check_impl_domain_applicability_with_control(store, hierarchy, domain, receiver, owner_view, ambient_constraints, &mut budget, &cancellation)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_impl_domain_applicability_with_control(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    domain: &InherentImplDomain,
+    receiver: TypeId,
+    owner_view: TypeId,
+    ambient_constraints: &[GenericConstraint],
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> ImplApplicabilityResult {
     let mut bindings = HashMap::new();
     if !match_inherent_impl_owner_head(store, domain.head_type, owner_view, &domain.impl_id, &mut bindings) {
         return ImplApplicabilityResult::NotApplicable;
     }
 
-    match check_impl_domain_constraints(store, hierarchy, domain, &bindings, ambient_constraints) {
+    match check_impl_domain_constraints_with_control(store, hierarchy, domain, &bindings, ambient_constraints, budget, cancellation) {
         ImplConstraintResult::Satisfied => {}
         ImplConstraintResult::NotApplicable => return ImplApplicabilityResult::NotApplicable,
         ImplConstraintResult::Unknown(reason) => return ImplApplicabilityResult::Unknown(reason),
@@ -6144,6 +6212,33 @@ pub fn check_impl_domain_applicability_with_proofs(
     ambient_constraints: &[GenericConstraint],
     proof_context: &ConditionalImplProofContext<'_>,
 ) -> ImplApplicabilityResult {
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    check_impl_domain_applicability_with_proofs_with_control(
+        store,
+        hierarchy,
+        domain,
+        receiver,
+        owner_view,
+        ambient_constraints,
+        proof_context,
+        &mut budget,
+        &cancellation,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_impl_domain_applicability_with_proofs_with_control(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    domain: &InherentImplDomain,
+    receiver: TypeId,
+    owner_view: TypeId,
+    ambient_constraints: &[GenericConstraint],
+    proof_context: &ConditionalImplProofContext<'_>,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> ImplApplicabilityResult {
     let mut applicability_domain = domain.clone();
     applicability_domain.constraints = domain
         .constraints
@@ -6152,7 +6247,16 @@ pub fn check_impl_domain_applicability_with_proofs(
         .cloned()
         .collect::<Vec<_>>()
         .into_boxed_slice();
-    let mut specialization = match check_impl_domain_applicability(store, hierarchy, &applicability_domain, receiver, owner_view, ambient_constraints) {
+    let mut specialization = match check_impl_domain_applicability_with_control(
+        store,
+        hierarchy,
+        &applicability_domain,
+        receiver,
+        owner_view,
+        ambient_constraints,
+        budget,
+        cancellation,
+    ) {
         ImplApplicabilityResult::Applicable(specialization) => specialization,
         other => return other,
     };

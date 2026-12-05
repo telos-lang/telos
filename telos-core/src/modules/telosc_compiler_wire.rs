@@ -42,6 +42,7 @@ use telos_type_meta::allocation::AllocationBudget;
 /// into shared receiving stores, but only the composed-base publication barrier
 /// proves all package generations, module owners and query images compatible
 /// with the final native generation.
+#[derive(Clone)]
 pub(crate) struct StagedArtifactSemanticGeneration {
     pub world: CanonicalSemanticWorldId,
     pub modules: Arc<CanonicalExternalModuleWorld>,
@@ -119,11 +120,9 @@ impl ComposedArtifactSemanticBase {
     pub(crate) fn modules(&self) -> &Arc<ExternalModuleAuthoritySet> {
         &self.modules
     }
-    #[cfg(test)]
     pub(crate) fn type_store(&self) -> &Arc<TypeStore> {
         &self.type_store
     }
-    #[cfg(test)]
     pub(crate) fn static_values(&self) -> &Arc<StaticValueStore> {
         &self.static_values
     }
@@ -159,6 +158,57 @@ impl ComposedArtifactSemanticBase {
             Arc::clone(&self.type_store),
             Arc::clone(&self.static_values),
         )
+    }
+
+    /// Builds an immutable prefix over `projects` excluding `excluded`,
+    /// preserving the shared `TypeStore` and `StaticValueStore` lineage so
+    /// prior package queries remain prefix-compatible during incremental resume.
+    pub(crate) fn prefix_without_project(
+        &self,
+        excluded: telos_modules::ResolvedProjectId,
+        limits: &ValidationLimits,
+    ) -> Result<Self, TeloscStagingError> {
+        let mut allocations = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
+        let mut composition_budget = allocations.child(allocations.remaining());
+        let generations = self
+            .generations
+            .iter()
+            .filter(|generation| !generation.modules.owns_project(telos_modules::ProjectIdentity::Resolved(excluded)))
+            .cloned()
+            .collect::<Vec<_>>();
+        let worlds = generations.iter().map(|generation| Arc::clone(&generation.modules)).collect::<Vec<_>>();
+        let module_set = ExternalModuleAuthoritySet::from_worlds(Arc::clone(&self.projects), worlds)
+            .map_err(|error| ArtifactError::from(ValidationError::ReferentialIntegrity(error)))?;
+        let modules = composition_budget.arc(module_set).map_err(ArtifactError::Allocation)?;
+        let mut query_generations = composition_budget
+            .vector::<ExternalSemanticQueryGeneration>(generations.len())
+            .map_err(ArtifactError::Allocation)?;
+        for generation in &generations {
+            query_generations.push(ExternalSemanticQueryGeneration::from_validated_parts_with_allocation_budget(
+                &generation.world,
+                Arc::clone(&generation.snapshot),
+                Arc::clone(&generation.queries),
+                Arc::clone(&generation.fingerprints),
+                self.type_store.as_ref(),
+                self.static_values.as_ref(),
+                &mut composition_budget,
+            )?);
+        }
+        let query_catalogue = ExternalSemanticQueryCatalogue::from_generations_with_projects_with_allocation_budget(
+            query_generations,
+            Some(self.projects.as_ref()),
+            &mut composition_budget,
+        )?;
+        let query_catalogue = composition_budget.arc(query_catalogue).map_err(ArtifactError::Allocation)?;
+        allocations.commit_child(composition_budget).map_err(ArtifactError::Allocation)?;
+        Ok(Self {
+            projects: Arc::clone(&self.projects),
+            modules,
+            type_store: Arc::clone(&self.type_store),
+            static_values: Arc::clone(&self.static_values),
+            query_catalogue,
+            generations,
+        })
     }
 
     /// Creates a mutable workspace whose immutable compiler authority is this
@@ -283,6 +333,10 @@ impl StagedTeloscCompilerWire {
     /// Container digest bound by trusted package receipts.
     pub(crate) fn artifact_digest(&self) -> telos_compiler_artifact::digest::ArtifactDigest {
         self.header.artifact_digest
+    }
+
+    pub(crate) fn capabilities(&self) -> telos_compiler_artifact::header::TeloscCapabilities {
+        self.header.capabilities
     }
 
     /// Portable module authority of this artifact.

@@ -225,6 +225,35 @@ impl EnumRequirementTable {
 #[allow(clippy::too_many_arguments)]
 pub fn check_enum_requirements(
     owner: &DeclarationId,
+    enum_info: &crate::enum_semantics::EnumInfo,
+    variants: &[crate::enum_semantics::VariantInfo],
+    root_requirements: &[EnumRequirement],
+    case_methods: &HashMap<VariantId, Vec<CallableSemanticSignature>>,
+    store: &mut crate::types::store::TypeStore,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    module_id: &crate::identity::ModuleId,
+) -> (Arc<[CaseRequirementResult]>, Arc<[SemanticDiagnostic]>) {
+    let mut budget = crate::types::outcome::QueryBudget::default();
+    let cancellation = crate::types::outcome::CancellationToken::new();
+    check_enum_requirements_with_control(
+        owner,
+        enum_info,
+        variants,
+        root_requirements,
+        case_methods,
+        store,
+        hierarchy,
+        module_id,
+        &mut budget,
+        &cancellation,
+    )
+}
+
+/// Checks all concrete variants of an enum against its closed-enum requirements
+/// under a shared query budget and cancellation token.
+#[allow(clippy::too_many_arguments)]
+pub fn check_enum_requirements_with_control(
+    owner: &DeclarationId,
     _enum_info: &crate::enum_semantics::EnumInfo,
     variants: &[crate::enum_semantics::VariantInfo],
     root_requirements: &[EnumRequirement],
@@ -232,6 +261,8 @@ pub fn check_enum_requirements(
     store: &mut crate::types::store::TypeStore,
     hierarchy: &dyn crate::types::relation::TypeHierarchy,
     module_id: &crate::identity::ModuleId,
+    budget: &mut crate::types::outcome::QueryBudget,
+    cancellation: &crate::types::outcome::CancellationToken,
 ) -> (Arc<[CaseRequirementResult]>, Arc<[SemanticDiagnostic]>) {
     let mut diagnostics = Vec::new();
     let mut statuses = Vec::new();
@@ -395,37 +426,64 @@ pub fn check_enum_requirements(
                     let spec_req_ret = req_ret_ty.map(|t| case_subst.apply(store, t));
                     let case_ret = case_sig.declared_return.canonical_type();
 
-                    let ret_compatible = match (spec_req_ret, case_ret) {
-                        (Some(spec_ret), Some(case_ret_ty)) => crate::types::relation::is_subtype(store, hierarchy, case_ret_ty, spec_ret),
-                        _ => false,
+                    let ret_outcome = match (spec_req_ret, case_ret) {
+                        (Some(spec_ret), Some(case_ret_ty)) => Some(crate::types::relation::check_subtype_bounded(
+                            store,
+                            hierarchy,
+                            case_ret_ty,
+                            spec_ret,
+                            budget,
+                            cancellation,
+                        )),
+                        _ => None,
                     };
 
-                    if ret_compatible {
-                        statuses.push(CaseRequirementResult {
-                            variant: v.id.clone(),
-                            requirement: req.id.clone(),
-                            status: CaseRequirementStatus::Satisfied {
-                                implementation: case_sig.callable.clone(),
-                            },
-                        });
-                    } else {
-                        diagnostics.push(SemanticDiagnostic::error_in(
-                            module_id.clone(),
-                            crate::diagnostic::DiagnosticCode::EnumRequirementIncompatible,
-                            format!(
-                                "return type of `{}` on variant `{}` is incompatible with requirement",
-                                case_sig.selector.encode(),
-                                v.id.selector.encode()
-                            ),
-                            case_sig.source.as_ref().map(|s| s.range).unwrap_or_default(),
-                        ));
-                        statuses.push(CaseRequirementResult {
-                            variant: v.id.clone(),
-                            requirement: req.id.clone(),
-                            status: CaseRequirementStatus::Incompatible {
-                                implementation: case_sig.callable.clone(),
-                            },
-                        });
+                    match ret_outcome {
+                        Some(crate::types::outcome::RelationOutcome::Proven { .. }) => {
+                            statuses.push(CaseRequirementResult {
+                                variant: v.id.clone(),
+                                requirement: req.id.clone(),
+                                status: CaseRequirementStatus::Satisfied {
+                                    implementation: case_sig.callable.clone(),
+                                },
+                            });
+                        }
+                        None | Some(crate::types::outcome::RelationOutcome::Refuted(_)) => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                module_id.clone(),
+                                crate::diagnostic::DiagnosticCode::EnumRequirementIncompatible,
+                                format!(
+                                    "return type of `{}` on variant `{}` is incompatible with requirement",
+                                    case_sig.selector.encode(),
+                                    v.id.selector.encode()
+                                ),
+                                case_sig.source.as_ref().map(|s| s.range).unwrap_or_default(),
+                            ));
+                            statuses.push(CaseRequirementResult {
+                                variant: v.id.clone(),
+                                requirement: req.id.clone(),
+                                status: CaseRequirementStatus::Incompatible {
+                                    implementation: case_sig.callable.clone(),
+                                },
+                            });
+                        }
+                        Some(
+                            crate::types::outcome::RelationOutcome::Blocked(_)
+                            | crate::types::outcome::RelationOutcome::DynamicBoundary(_)
+                            | crate::types::outcome::RelationOutcome::Cancelled
+                            | crate::types::outcome::RelationOutcome::BudgetExceeded(_)
+                            | crate::types::outcome::RelationOutcome::InternalFailure(_),
+                        ) => {
+                            // Do not emit a semantic incompatibility diagnostic when the relation
+                            // could not complete (blocked, dynamic boundary, cancelled, or budget).
+                            statuses.push(CaseRequirementResult {
+                                variant: v.id.clone(),
+                                requirement: req.id.clone(),
+                                status: CaseRequirementStatus::Incompatible {
+                                    implementation: case_sig.callable.clone(),
+                                },
+                            });
+                        }
                     }
                 }
             }

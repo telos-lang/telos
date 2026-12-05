@@ -1,7 +1,7 @@
 # SCO-006 — Make row normalization reusable and lacks lookup variable-local
 
 Priority: **P0/P1**  
-State: **OPEN / source-confirmed**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/row_solver.rs`  
 Order: after SCO-005 transaction semantics; coordinate SCO-018.

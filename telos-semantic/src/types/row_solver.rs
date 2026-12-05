@@ -154,6 +154,13 @@ pub enum RecordRowFailure<V = TypeId> {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RecordRowUnifyError<V = TypeId> {
+    Rejected(RecordRowFailure<V>),
+    Cancelled,
+    BudgetExceeded(BudgetReport),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecordRowBlockedReason {
     UnboundVariable(RecordRowVarId),
     AmbiguousExtension,
@@ -208,11 +215,21 @@ pub enum RecordRowShapeSolveResult<V> {
 }
 
 #[derive(Clone, Debug)]
+struct RowSolverRollback<V> {
+    next_var: u32,
+    allocated_len: usize,
+    lacks_len: usize,
+    substitutions: Vec<(RecordRowVarId, Option<RecordRowTerm<V>>)>,
+}
+
+#[derive(Clone, Debug)]
 pub struct RecordRowSolver<V = TypeId> {
     next_var: u32,
     allocated: Vec<RecordRowVarId>,
     substitutions: HashMap<RecordRowVarId, RecordRowTerm<V>>,
     lacks: Vec<RecordRowLacks>,
+    lacks_by_row: HashMap<RecordRowVarId, HashSet<FieldKey>>,
+    rollback: Option<RowSolverRollback<V>>,
 }
 
 impl<V: Clone + Eq> Default for RecordRowSolver<V> {
@@ -228,6 +245,62 @@ impl<V: Clone + Eq> RecordRowSolver<V> {
             allocated: Vec::new(),
             substitutions: HashMap::new(),
             lacks: Vec::new(),
+            lacks_by_row: HashMap::new(),
+            rollback: None,
+        }
+    }
+
+    fn begin_transaction(&mut self) -> Option<RowSolverRollback<V>> {
+        self.rollback.replace(RowSolverRollback {
+            next_var: self.next_var,
+            allocated_len: self.allocated.len(),
+            lacks_len: self.lacks.len(),
+            substitutions: Vec::new(),
+        })
+    }
+
+    fn commit_transaction(&mut self, outer: Option<RowSolverRollback<V>>) {
+        if let (Some(inner), Some(outer_tx)) = (self.rollback.take(), outer) {
+            let mut merged = outer_tx;
+            merged.substitutions.extend(inner.substitutions);
+            self.rollback = Some(merged);
+        }
+    }
+
+    fn rollback_transaction(&mut self, outer: Option<RowSolverRollback<V>>) {
+        if let Some(tx) = self.rollback.take() {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RowSolverRollbacks, 1);
+            self.next_var = tx.next_var;
+            self.allocated.truncate(tx.allocated_len);
+            for lack in self.lacks.drain(tx.lacks_len..) {
+                if let Some(fields) = self.lacks_by_row.get_mut(&lack.row) {
+                    fields.remove(&lack.field);
+                    if fields.is_empty() {
+                        self.lacks_by_row.remove(&lack.row);
+                    }
+                }
+            }
+            for (var, prev) in tx.substitutions.into_iter().rev() {
+                match prev {
+                    Some(term) => {
+                        self.substitutions.insert(var, term);
+                    }
+                    None => {
+                        self.substitutions.remove(&var);
+                    }
+                }
+            }
+        }
+        self.rollback = outer;
+    }
+
+    fn record_substitution(&mut self, variable: RecordRowVarId, term: RecordRowTerm<V>) {
+        let prev = self.substitutions.insert(variable, term);
+        if let Some(tx) = &mut self.rollback {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RowSolverJournalWrites, 1);
+            tx.substitutions.push((variable, prev));
         }
     }
 
@@ -238,26 +311,56 @@ impl<V: Clone + Eq> RecordRowSolver<V> {
         id
     }
 
+    fn push_lack(&mut self, row: RecordRowVarId, field: FieldKey) -> bool {
+        let entry = self.lacks_by_row.entry(row).or_default();
+        if !entry.insert(field.clone()) {
+            return false;
+        }
+        self.lacks.push(RecordRowLacks { row, field });
+        true
+    }
+
     pub fn add_lacks(&mut self, row: RecordRowVarId, field: FieldKey) -> Result<(), RecordRowFailure<V>> {
         let row_term = self.normalize_term(&RecordRowTerm::extension(Vec::new(), RecordRowTermTail::Var(row)));
         if self.term_contains_field(&row_term, &field) {
             return Err(RecordRowFailure::LacksViolation { field, row: row_term });
         }
-        if self.lacks.iter().any(|lack| lack.row == row && lack.field == field) {
+        if !self.push_lack(row, field.clone()) {
             return Ok(());
         }
-        self.lacks.push(RecordRowLacks { row, field: field.clone() });
         self.propagate_lack_alias(row, field);
         Ok(())
     }
 
     pub fn occurs(&self, var: RecordRowVarId, term: &RecordRowTerm<V>) -> bool {
-        let term = self.normalize_term(term);
-        matches!(term.tail, RecordRowTermTail::Var(other) if other == var)
+        let mut current = term;
+        let mut seen = HashSet::new();
+        loop {
+            match current.tail {
+                RecordRowTermTail::Var(v) => {
+                    if let Some(sub) = self.substitutions.get(&v) {
+                        if !seen.insert(v) {
+                            return v == var;
+                        }
+                        current = sub;
+                    } else {
+                        return v == var;
+                    }
+                }
+                _ => return false,
+            }
+        }
     }
 
     pub fn normalize_term(&self, term: &RecordRowTerm<V>) -> RecordRowTerm<V> {
-        self.normalize_term_with_seen(term, &mut HashSet::new())
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::RowSolverNormalizations, 1);
+        match term.tail {
+            RecordRowTermTail::Var(variable) if self.substitutions.contains_key(&variable) => {
+                self.normalize_term_with_seen(term, &mut HashSet::new())
+            }
+            _ => term.clone(),
+        }
     }
 
     fn normalize_term_with_seen(&self, term: &RecordRowTerm<V>, seen: &mut HashSet<RecordRowVarId>) -> RecordRowTerm<V> {
@@ -427,44 +530,65 @@ impl<V: Clone + Eq> RecordRowSolver<V> {
     fn propagate_lack_alias(&mut self, row: RecordRowVarId, field: FieldKey) {
         let normalized = self.normalize_term(&RecordRowTerm::extension(Vec::new(), RecordRowTermTail::Var(row)));
         if let RecordRowTermTail::Var(next) = normalized.tail {
-            if next != row && !self.lacks.iter().any(|lack| lack.row == next && lack.field == field) {
-                self.lacks.push(RecordRowLacks { row: next, field });
+            if next != row {
+                self.push_lack(next, field);
             }
         }
     }
 
     fn propagate_lacks(&mut self, from: RecordRowVarId, to: RecordRowVarId) {
-        let pending = self
-            .lacks
-            .iter()
-            .filter(|lack| lack.row == from)
-            .map(|lack| lack.field.clone())
-            .collect::<Vec<_>>();
+        let Some(pending) = self.lacks_by_row.get(&from).map(|fields| fields.iter().cloned().collect::<Vec<_>>()) else {
+            return;
+        };
         for field in pending {
-            if !self.lacks.iter().any(|lack| lack.row == to && lack.field == field) {
-                self.lacks.push(RecordRowLacks { row: to, field });
-            }
+            self.push_lack(to, field);
         }
     }
 }
 
 impl RecordRowSolver<TypeId> {
-    pub fn unify(&mut self, left: &RecordRowTerm, right: &RecordRowTerm, store: &TypeStore) -> Result<(), RecordRowFailure> {
+    /// Standalone-default convenience wrapper for row unification.
+    ///
+    /// Authoritative semantic callers must pass caller resource control via
+    /// [`Self::unify_with_control`] or [`Self::solve`].
+    pub fn unify(&mut self, left: &RecordRowTerm, right: &RecordRowTerm, store: &TypeStore) -> Result<(), RecordRowUnifyError> {
         let mut budget = QueryBudget::default();
         let cancellation = CancellationToken::new();
-        let mut trial = self.clone();
+        self.unify_with_control(left, right, store, &mut budget, &cancellation)
+    }
+
+    pub fn unify_with_control(
+        &mut self,
+        left: &RecordRowTerm,
+        right: &RecordRowTerm,
+        store: &TypeStore,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<(), RecordRowUnifyError> {
+        let outer = self.begin_transaction();
         let mut payload_occurs = |_: RecordRowVarId, _: &TypeId| false;
-        match trial.unify_shape_with_control(left, right, &mut budget, &cancellation, &mut payload_occurs) {
+        match self.unify_shape_with_control(left, right, budget, cancellation, &mut payload_occurs) {
             Ok(field_equations) => {
                 if let Some((field, expected, actual)) = field_equations.into_iter().find(|(_, expected, actual)| expected != actual) {
-                    return Err(RecordRowFailure::IncompatibleFields { field, expected, actual });
+                    self.rollback_transaction(outer);
+                    return Err(RecordRowUnifyError::Rejected(RecordRowFailure::IncompatibleFields { field, expected, actual }));
                 }
-                *self = trial;
+                self.commit_transaction(outer);
                 let _ = store;
                 Ok(())
             }
-            Err(ControlFailure::Rejected(error)) => Err(error),
-            Err(ControlFailure::Cancelled | ControlFailure::Budget(_)) => Err(RecordRowFailure::KindMismatch),
+            Err(ControlFailure::Rejected(error)) => {
+                self.rollback_transaction(outer);
+                Err(RecordRowUnifyError::Rejected(error))
+            }
+            Err(ControlFailure::Cancelled) => {
+                self.rollback_transaction(outer);
+                Err(RecordRowUnifyError::Cancelled)
+            }
+            Err(ControlFailure::Budget(report)) => {
+                self.rollback_transaction(outer);
+                Err(RecordRowUnifyError::BudgetExceeded(report))
+            }
         }
     }
 
@@ -486,26 +610,42 @@ impl RecordRowSolver<TypeId> {
         budget: &mut QueryBudget,
         cancellation: &CancellationToken,
     ) -> RecordRowSolveResult {
-        let mut trial = self.clone();
-        let roots = trial.allocated.clone();
-        match trial.solve_shapes_for_roots(equations, &roots, budget, cancellation) {
+        let outer = self.begin_transaction();
+        let roots = self.allocated.clone();
+        match self.solve_shapes_for_roots(equations, &roots, budget, cancellation) {
             RecordRowShapeSolveResult::Solved { field_equations, solution } => {
                 if let Some((field, expected, actual)) = field_equations.into_iter().find(|(_, expected, actual)| expected != actual) {
+                    self.rollback_transaction(outer);
                     return RecordRowSolveResult::Rejected(RecordRowFailure::IncompatibleFields { field, expected, actual });
                 }
-                *self = trial;
+                self.commit_transaction(outer);
                 let _ = store;
                 RecordRowSolveResult::Solved(solution)
             }
             RecordRowShapeSolveResult::Underconstrained(result) => {
-                *self = trial;
+                self.commit_transaction(outer);
                 RecordRowSolveResult::Underconstrained(result)
             }
-            RecordRowShapeSolveResult::Rejected(error) => RecordRowSolveResult::Rejected(error),
-            RecordRowShapeSolveResult::Blocked(reason) => RecordRowSolveResult::Blocked(reason),
-            RecordRowShapeSolveResult::Cancelled => RecordRowSolveResult::Cancelled,
-            RecordRowShapeSolveResult::BudgetExceeded(report) => RecordRowSolveResult::BudgetExceeded(report),
-            RecordRowShapeSolveResult::InternalFailure(id) => RecordRowSolveResult::InternalFailure(id),
+            RecordRowShapeSolveResult::Rejected(error) => {
+                self.rollback_transaction(outer);
+                RecordRowSolveResult::Rejected(error)
+            }
+            RecordRowShapeSolveResult::Blocked(reason) => {
+                self.rollback_transaction(outer);
+                RecordRowSolveResult::Blocked(reason)
+            }
+            RecordRowShapeSolveResult::Cancelled => {
+                self.rollback_transaction(outer);
+                RecordRowSolveResult::Cancelled
+            }
+            RecordRowShapeSolveResult::BudgetExceeded(report) => {
+                self.rollback_transaction(outer);
+                RecordRowSolveResult::BudgetExceeded(report)
+            }
+            RecordRowShapeSolveResult::InternalFailure(id) => {
+                self.rollback_transaction(outer);
+                RecordRowSolveResult::InternalFailure(id)
+            }
         }
     }
 }
@@ -596,12 +736,14 @@ impl<V: Clone + Eq> RecordRowSolver<V> {
                 if term.fields.iter().any(|field| payload_occurs(variable, &field.ty)) {
                     return Err(ControlFailure::Rejected(RecordRowFailure::OccursCheckFailed { var: variable, term }));
                 }
-                for lack in self.lacks.iter().filter(|lack| lack.row == variable) {
-                    if self.term_contains_field(&term, &lack.field) {
-                        return Err(ControlFailure::Rejected(RecordRowFailure::LacksViolation {
-                            field: lack.field.clone(),
-                            row: term.clone(),
-                        }));
+                if let Some(fields) = self.lacks_by_row.get(&variable) {
+                    for field in fields {
+                        if self.term_contains_field(&term, field) {
+                            return Err(ControlFailure::Rejected(RecordRowFailure::LacksViolation {
+                                field: field.clone(),
+                                row: term.clone(),
+                            }));
+                        }
                     }
                 }
                 if term == variable_term {
@@ -610,7 +752,7 @@ impl<V: Clone + Eq> RecordRowSolver<V> {
                 if let RecordRowTermTail::Var(next) = term.tail {
                     self.propagate_lacks(variable, next);
                 }
-                self.substitutions.insert(variable, term);
+                self.record_substitution(variable, term);
                 Ok(())
             }
         }
@@ -623,5 +765,80 @@ impl<V: Clone + Eq> RecordRowSolver<V> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod row_solver_control_tests {
+    use super::*;
+    use crate::types::row::{RecordRowField, StructuralMemberPresence};
+
+    #[test]
+    fn unify_with_control_preserves_cancelled_and_budget_exceeded() {
+        let store = TypeStore::new();
+        let mut solver = RecordRowSolver::<TypeId>::new();
+        let var = solver.fresh_var();
+        let left = RecordRowTerm::extension(
+            vec![RecordRowField {
+                key: FieldKey::from(1_i64),
+                presence: StructuralMemberPresence::Required,
+                ty: store.unit(),
+            }],
+            RecordRowTermTail::Closed,
+        );
+        let right = RecordRowTerm::extension(Vec::new(), RecordRowTermTail::Var(var));
+
+        let mut ok_budget = QueryBudget::default();
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        assert_eq!(
+            solver.unify_with_control(&left, &right, &store, &mut ok_budget, &cancelled),
+            Err(RecordRowUnifyError::Cancelled)
+        );
+
+        let mut zero_budget = QueryBudget::new(0);
+        let active = CancellationToken::new();
+        let err = solver.unify_with_control(&left, &right, &store, &mut zero_budget, &active);
+        assert!(matches!(err, Err(RecordRowUnifyError::BudgetExceeded(_))));
+    }
+
+    #[test]
+    fn rollback_journal_restores_solver_state_after_failed_speculative_unify() {
+        let store = TypeStore::new();
+        let mut solver = RecordRowSolver::<TypeId>::new();
+        let var = solver.fresh_var();
+        let closed = RecordRowTerm::extension(
+            vec![RecordRowField {
+                key: FieldKey::from(1_i64),
+                presence: StructuralMemberPresence::Required,
+                ty: store.unit(),
+            }],
+            RecordRowTermTail::Closed,
+        );
+        let open_var = RecordRowTerm::extension(Vec::new(), RecordRowTermTail::Var(var));
+        let mut budget = QueryBudget::default();
+        let cancel = CancellationToken::new();
+        // Succeed once so solver has a prior substitution.
+        solver
+            .unify_with_control(&open_var, &closed, &store, &mut budget, &cancel)
+            .expect("initial unify succeeds");
+        let before_next = solver.next_var;
+        let before_alloc = solver.allocated.len();
+        let before_subs = solver.substitutions.clone();
+
+        // Now fail a unification (closed vs incompatible closed).
+        let other = RecordRowTerm::extension(
+            vec![RecordRowField {
+                key: FieldKey::from(2_i64),
+                presence: StructuralMemberPresence::Required,
+                ty: store.unit(),
+            }],
+            RecordRowTermTail::Closed,
+        );
+        let failed = solver.unify_with_control(&open_var, &other, &store, &mut budget, &cancel);
+        assert!(matches!(failed, Err(RecordRowUnifyError::Rejected(_))));
+        assert_eq!(solver.next_var, before_next);
+        assert_eq!(solver.allocated.len(), before_alloc);
+        assert_eq!(solver.substitutions, before_subs);
     }
 }

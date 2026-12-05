@@ -1,6 +1,10 @@
 # **Ecom runtime remediation — continuation audit and implementation specification**
 
-**Current status: INCOMPLETE / UNVERIFIED**
+> **Current certification record:** [Ecom runtime certification status](ecom-runtime-certification.md), updated 2026-12-05.
+>
+> This file preserves the original implementation audit. Its status below reflects the repository state at the time of that audit.
+
+**Status at the time of this audit: INCOMPLETE / UNVERIFIED**
 
 The latest evidence substantially strengthens the previous diagnosis. The successful inlining discriminator confirms that the existing checked case-call dispatch machinery can execute the typed sorting operation. The remaining sorting defect is specifically the unsupported transfer of case-correlated call results through immutable local bindings.
 

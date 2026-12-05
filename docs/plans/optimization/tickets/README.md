@@ -91,7 +91,7 @@ Keep package scheduling, semantic incremental reuse and artifact admission recei
 
 Compiler verification narrows the broad tickets rather than treating every general-purpose mechanism as a defect. OPT-005 is NEEDS MEASUREMENT: current query lifecycle and invalidation instrumentation is substantial, but no retained-session evidence in this audit proves redundant identical-input replay. OPT-007 is also NEEDS MEASUREMENT: application/call memoization is active and nested evaluators already share application memo state.
 
-OPT-006 is PARTIALLY CONFIRMED because one independent algorithmic defect is provable from source: constructor-position inference materializes all `C(n,k)` monotone embeddings before filtering. This is now focused ticket OPT-020. The recommended replacement detects unique subsequence embedding with leftmost/rightmost linear scans while preserving the all-unknown trailing convention.
+OPT-006 remains PARTIALLY CONFIRMED. Its independent constructor-position defect is closed as [OPT-020](OPT-020-constructor-position-uniqueness.md): production inference no longer materializes `C(n,k)` embeddings and instead detects unique subsequence matches with leftmost/rightmost linear scans. The all-unknown trailing convention is preserved. The achieved log records structural evidence; package timing and workload frequency remain open under OPT-010.
 
 
 ## 2026-12-03 verification batch 5

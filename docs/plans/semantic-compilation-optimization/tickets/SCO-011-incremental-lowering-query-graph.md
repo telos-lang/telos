@@ -1,7 +1,7 @@
 # SCO-011 — Make runtime projection and module lowering incrementally reusable
 
 Priority: **P1**  
-State: **OPEN / source-confirmed**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parents: [OPT-016](../../optimization/tickets/OPT-016-package-build-scheduling-and-incrementality.md), [OPT-024](../../optimization/tickets/OPT-024-package-owned-semantic-incremental-reconstruction.md)  
 Primary sources: `telos-core/src/modules/compile.rs`, `semantic_lowering.rs`, incremental build paths  
 Prerequisites: SCO-014; preferably SCO-010.

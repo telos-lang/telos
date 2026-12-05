@@ -1,7 +1,7 @@
 # SBUD-001 — Preserve resource outcomes and exact budget provenance end-to-end
 
 Priority: **P0 correctness**  
-State: OPEN  
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
 Depends on: none  
 Coordinates: SBUD-002, SBUD-011
 

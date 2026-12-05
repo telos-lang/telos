@@ -22,7 +22,7 @@ use crate::types::evidence::{ContractAssumptionEligibility, EvidenceOrigin, Type
 use crate::types::id::TypeId;
 use crate::types::native::register_native_surfaces;
 use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
-use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded, check_subtype_bounded, is_subtype};
+use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded, check_subtype_bounded};
 use crate::types::rigid::{LocalConstraint, LocalType, RigidArena};
 use crate::types::specialization::SpecializationControl;
 use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, specialize_receiver_to_owner};
@@ -105,6 +105,14 @@ pub(crate) struct CheckedCaseCallArgumentFact {
     pub binding_read: Option<BindingId>,
 }
 
+/// Stable semantic identity for an idempotent finite static-iteration grant.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct FiniteGrantKey {
+    pub callable: Option<CallableId>,
+    pub source_expression: ExpressionId,
+    pub static_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
+}
+
 /// Shared control for one callable/query semantic analysis.
 ///
 /// Relation checks and statement transfer consume the same budget and
@@ -114,6 +122,7 @@ pub(crate) struct CheckedCaseCallArgumentFact {
 pub struct CheckerControl {
     pub(crate) budget: Rc<RefCell<QueryBudget>>,
     pub(crate) cancellation: CancellationToken,
+    pub(crate) finite_grants: Rc<RefCell<BTreeSet<FiniteGrantKey>>>,
 }
 
 impl SpecializationControl for CheckerControl {
@@ -137,6 +146,7 @@ impl CheckerControl {
         Self {
             budget: Rc::new(RefCell::new(budget)),
             cancellation: cancellation.clone(),
+            finite_grants: Rc::new(RefCell::new(BTreeSet::new())),
         }
     }
 
@@ -158,6 +168,20 @@ impl CheckerControl {
         self.budget.borrow_mut().grant_steps(steps);
     }
 
+    /// Idempotently grants finite-iteration steps once per semantic iteration
+    /// instance (`key`), failing closed on arithmetic overflow.
+    pub(crate) fn grant_finite_iteration_steps(&self, key: FiniteGrantKey, item_count: usize, steps_per_item: u64) -> Result<bool, BudgetReport> {
+        let steps = (item_count as u64).checked_mul(steps_per_item).ok_or_else(|| {
+            let b = self.budget.borrow();
+            BudgetReport::new(crate::types::outcome::BudgetKind::Steps, b.steps_taken, b.max_steps)
+        })?;
+        if !self.finite_grants.borrow_mut().insert(key) {
+            return Ok(false);
+        }
+        self.budget.borrow_mut().checked_grant_steps(steps)?;
+        Ok(true)
+    }
+
     /// Charges one shared fixed-point iteration against query policy.
     pub fn charge_scc_iteration(&self) -> Result<(), BudgetReport> {
         self.budget.borrow_mut().charge_scc_iteration()
@@ -166,6 +190,60 @@ impl CheckerControl {
     pub fn relation<R>(&self, f: impl FnOnce(&mut QueryBudget, &CancellationToken) -> R) -> R {
         let mut budget = self.budget.borrow_mut();
         f(&mut budget, &self.cancellation)
+    }
+}
+
+#[cfg(test)]
+mod checker_control_grant_tests {
+    use super::{CheckerControl, FiniteGrantKey};
+    use crate::checker::static_iteration::StaticIterationPathStep;
+    use crate::identity::{BodyId, ExpressionId, LocalExpressionId};
+    use crate::types::outcome::{CancellationToken, QueryBudget};
+
+    #[test]
+    fn finite_grant_is_idempotent_per_instance_and_fails_closed_on_overflow() {
+        let control = CheckerControl::new(QueryBudget::new(100), &CancellationToken::new());
+        let expr1 = ExpressionId {
+            owner: BodyId(0),
+            local: LocalExpressionId(1),
+        };
+        let expr2 = ExpressionId {
+            owner: BodyId(0),
+            local: LocalExpressionId(2),
+        };
+        let key_a = FiniteGrantKey {
+            callable: None,
+            source_expression: expr1,
+            static_iteration_path: vec![StaticIterationPathStep {
+                source_expression: expr1,
+                item_index: 0,
+            }],
+        };
+        let key_b = FiniteGrantKey {
+            callable: None,
+            source_expression: expr1,
+            static_iteration_path: vec![StaticIterationPathStep {
+                source_expression: expr1,
+                item_index: 1,
+            }],
+        };
+
+        assert_eq!(control.grant_finite_iteration_steps(key_a.clone(), 2, 128), Ok(true));
+        assert_eq!(control.budget.borrow().max_steps, 356);
+        // Repeated probe for the same instance is a no-op.
+        assert_eq!(control.grant_finite_iteration_steps(key_a, 2, 128), Ok(false));
+        assert_eq!(control.budget.borrow().max_steps, 356);
+        // Distinct nested instance receives its own single grant.
+        assert_eq!(control.grant_finite_iteration_steps(key_b, 1, 128), Ok(true));
+        assert_eq!(control.budget.borrow().max_steps, 484);
+
+        // Overflow fails closed instead of saturating.
+        let overflow_key = FiniteGrantKey {
+            callable: None,
+            source_expression: expr2,
+            static_iteration_path: Vec::new(),
+        };
+        assert!(control.grant_finite_iteration_steps(overflow_key, usize::MAX, 128).is_err());
     }
 }
 
@@ -1259,6 +1337,19 @@ enum StagedCallBoundary {
     Unbound(crate::caller_contract::CallerArgumentSlots),
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct ProbeBlockCacheEntry {
+    pub(crate) input_key: crate::checker::flow::state::FlowFixpointKey,
+    pub(crate) rigids_len: usize,
+    pub(crate) constraints_len: usize,
+    pub(crate) scopes_len: usize,
+    pub(crate) has_loop_frame: bool,
+    pub(crate) exit_flow: FlowState,
+    pub(crate) result: super::control::ExecutableRegionResult,
+    pub(crate) added_continues: Vec<FlowState>,
+    pub(crate) added_breaks: Vec<FlowState>,
+}
+
 pub struct CheckingContext<'a> {
     pub store: &'a mut TypeStore,
     pub hierarchy: TrackingTypeHierarchy<'a>,
@@ -1299,6 +1390,8 @@ pub struct CheckingContext<'a> {
     stable_record_row_lacks: HashSet<(crate::types::id::TypeParameterId, crate::field_key::FieldKey)>,
     pub scopes: Vec<HashMap<String, LocalBindingInfo>>,
     pub flow: FlowState,
+    pub(crate) is_flow_probe: bool,
+    pub(crate) probe_block_cache: std::rc::Rc<std::cell::RefCell<BTreeMap<SourceRange, Vec<ProbeBlockCacheEntry>>>>,
     pub(crate) normal_return_exits: Vec<crate::checker::analysis::NormalReturnFact>,
     pub(crate) throw_exit_flows: Vec<crate::checker::analysis::FlowStateSummary>,
     /// Binding products remain queryable after a branch-local scope closes.
@@ -1422,6 +1515,7 @@ pub struct CheckingContext<'a> {
     pub(crate) module_routes: HashMap<crate::identity::DispatchEntryId, Option<std::sync::Arc<crate::routes::DeclaredRouteSet>>>,
     pub analysis_incidents: BTreeMap<AnalysisIncidentId, InternalSemanticIncident>,
     pub terminal_status: Option<AnalysisStatus>,
+    pub(crate) control_terminal: crate::checker::analysis::AnalysisControlTerminal,
     inference_contexts: BTreeMap<crate::checker::inference::InferenceContextId, Rc<RefCell<crate::checker::inference::InferenceCoordinator>>>,
     next_inference_context_id: u32,
     inference_frames: Vec<(crate::checker::inference::InferenceContextId, crate::checker::inference::InferenceFrameId)>,
@@ -1553,6 +1647,8 @@ impl<'a> CheckingContext<'a> {
             stable_record_row_lacks: HashSet::new(),
             scopes: vec![HashMap::new()],
             flow: FlowState::new(),
+            is_flow_probe: false,
+            probe_block_cache: std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::new())),
             normal_return_exits: Vec::new(),
             throw_exit_flows: Vec::new(),
             binding_history: BTreeMap::new(),
@@ -1638,6 +1734,7 @@ impl<'a> CheckingContext<'a> {
             module_routes: HashMap::new(),
             analysis_incidents: BTreeMap::new(),
             terminal_status: None,
+            control_terminal: crate::checker::analysis::AnalysisControlTerminal::None,
             inference_contexts: BTreeMap::new(),
             next_inference_context_id: 0,
             inference_frames: Vec::new(),
@@ -1705,6 +1802,8 @@ impl<'a> CheckingContext<'a> {
             stable_record_row_lacks: HashSet::new(),
             scopes: vec![HashMap::new()],
             flow: FlowState::new(),
+            is_flow_probe: false,
+            probe_block_cache: std::rc::Rc::new(std::cell::RefCell::new(BTreeMap::new())),
             normal_return_exits: Vec::new(),
             throw_exit_flows: Vec::new(),
             binding_history: BTreeMap::new(),
@@ -1789,6 +1888,7 @@ impl<'a> CheckingContext<'a> {
             module_routes: HashMap::new(),
             analysis_incidents: BTreeMap::new(),
             terminal_status: None,
+            control_terminal: crate::checker::analysis::AnalysisControlTerminal::None,
             inference_contexts: BTreeMap::new(),
             next_inference_context_id: 0,
             inference_frames: Vec::new(),
@@ -1836,6 +1936,8 @@ impl<'a> CheckingContext<'a> {
             stable_record_row_lacks: self.stable_record_row_lacks.clone(),
             scopes: self.scopes.clone(),
             flow: self.flow.clone(),
+            is_flow_probe: self.is_flow_probe,
+            probe_block_cache: std::rc::Rc::clone(&self.probe_block_cache),
             normal_return_exits: self.normal_return_exits.clone(),
             throw_exit_flows: self.throw_exit_flows.clone(),
             binding_history: self.binding_history.clone(),
@@ -1922,6 +2024,7 @@ impl<'a> CheckingContext<'a> {
 
             analysis_incidents: self.analysis_incidents.clone(),
             terminal_status: self.terminal_status.clone(),
+            control_terminal: self.control_terminal.clone(),
             inference_contexts: self.inference_contexts.clone(),
             next_inference_context_id: self.next_inference_context_id,
             inference_frames: self.inference_frames.clone(),
@@ -2239,6 +2342,8 @@ impl<'a> CheckingContext<'a> {
         probe.stable_record_row_lacks = self.stable_record_row_lacks.clone();
         probe.scopes = self.scopes.clone();
         probe.flow = entry;
+        probe.is_flow_probe = true;
+        probe.probe_block_cache = std::rc::Rc::clone(&self.probe_block_cache);
         probe.body_id = self.body_id;
         probe.field_signatures = self.field_signatures;
         probe.field_lifecycle = self.field_lifecycle;
@@ -2268,6 +2373,10 @@ impl<'a> CheckingContext<'a> {
         let flow = probe.flow;
         let static_iteration_products = std::mem::take(&mut probe.static_iteration_products);
         self.rigids = probe.rigids;
+        self.control_terminal.record(probe.control_terminal);
+        if let Some(status) = probe.terminal_status {
+            self.record_terminal_status(status);
+        }
 
         FlowProbeResult {
             value,
@@ -2518,7 +2627,7 @@ impl<'a> CheckingContext<'a> {
                 Err(outcome) => return *outcome,
             }
         }
-        if let Err(outcome) = session.refute_settled_pack_lane_relations(self.store, &self.hierarchy) {
+        if let Err(outcome) = session.refute_settled_pack_lane_relations(self.store, &self.hierarchy, &self.control) {
             return *outcome;
         }
         session.finish_frame(frame)
@@ -3059,12 +3168,57 @@ impl<'a> CheckingContext<'a> {
         self.call_dependency_frames.last().map(|frame| frame.explanations.clone()).unwrap_or_default()
     }
 
+    /// Checks `sub <: sup` using the caller's shared resource control,
+    /// recording any operational terminal on `self`.
+    pub(crate) fn check_subtype_with_control(&mut self, sub: TypeId, sup: TypeId) -> RelationOutcome {
+        let outcome = self
+            .control
+            .relation(|budget, cancel| crate::types::relation::check_subtype_bounded(self.store, &self.hierarchy, sub, sup, budget, cancel));
+        match &outcome {
+            RelationOutcome::Cancelled => self.record_terminal_status(AnalysisStatus::Cancelled),
+            RelationOutcome::BudgetExceeded(report) => self.record_terminal_status(AnalysisStatus::BudgetExceeded(report.clone())),
+            RelationOutcome::InternalFailure(message) => {
+                let incident = self.publish_analysis_incident(message.clone());
+                self.record_terminal_status(AnalysisStatus::InternalFailure(incident));
+            }
+            _ => {}
+        }
+        outcome
+    }
+
     pub(crate) fn record_terminal_status(&mut self, status: AnalysisStatus) {
         if matches!(status, AnalysisStatus::Ready) {
             return;
         }
-        if matches!(status, AnalysisStatus::InternalFailure(_)) || self.terminal_status.is_none() {
+        self.control_terminal
+            .record(crate::checker::analysis::AnalysisControlTerminal::from_analysis_status(&status));
+        if self
+            .terminal_status
+            .as_ref()
+            .is_none_or(|current| status.precedence() > current.precedence())
+        {
             self.terminal_status = Some(status);
+        }
+    }
+
+    /// Promotes a callable body status using the centralized operational-terminal
+    /// precedence (`InternalFailure > Cancelled > BudgetExceeded > status`).
+    pub(crate) fn promote_callable_status(
+        &self,
+        status: crate::checker::analysis::CallableAnalysisStatus,
+    ) -> (crate::checker::analysis::CallableAnalysisStatus, crate::checker::analysis::AnalysisControlTerminal) {
+        use crate::checker::analysis::{AnalysisControlTerminal, CallableAnalysisStatus};
+        match &self.control_terminal {
+            AnalysisControlTerminal::InternalFailure(incident) => (
+                CallableAnalysisStatus::InternalFailure(*incident),
+                AnalysisControlTerminal::InternalFailure(*incident),
+            ),
+            AnalysisControlTerminal::Cancelled => (CallableAnalysisStatus::Cancelled, AnalysisControlTerminal::Cancelled),
+            AnalysisControlTerminal::BudgetExceeded(report) => (
+                CallableAnalysisStatus::BudgetExceeded,
+                AnalysisControlTerminal::BudgetExceeded(report.clone()),
+            ),
+            AnalysisControlTerminal::None => (status, AnalysisControlTerminal::None),
         }
     }
 
@@ -3075,9 +3229,21 @@ impl<'a> CheckingContext<'a> {
             .and_then(|binding| self.flow.get_binding(binding))
             .and_then(|state| state.explanation);
         let hierarchy = &self.hierarchy;
-        let outcome = crate::checker::flow::transfer::apply_predicate(&mut self.flow, predicate, self.store, hierarchy);
+        let outcome = self
+            .control
+            .relation(|budget, cancel| crate::checker::flow::transfer::apply_predicate_with_control(&mut self.flow, predicate, self.store, hierarchy, budget, cancel));
         match &outcome {
             crate::checker::flow::PredicateTransfer::Unchanged => {}
+            crate::checker::flow::PredicateTransfer::Cancelled => {
+                self.record_terminal_status(AnalysisStatus::Cancelled);
+            }
+            crate::checker::flow::PredicateTransfer::BudgetExceeded(report) => {
+                self.record_terminal_status(AnalysisStatus::BudgetExceeded(report.clone()));
+            }
+            crate::checker::flow::PredicateTransfer::InternalFailure(message) => {
+                let incident = self.publish_analysis_incident(message.clone());
+                self.record_terminal_status(AnalysisStatus::InternalFailure(incident));
+            }
             crate::checker::flow::PredicateTransfer::Contradiction { .. } => {
                 self.flow.mark_unreachable();
             }
@@ -3121,7 +3287,8 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn join_flow_states(&mut self, states: &[FlowState]) -> Result<FlowState, crate::checker::flow::state::FlowInvariantFailure> {
-        FlowState::join_with_hierarchy(states, self.store, &self.hierarchy)
+        self.control
+            .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(states, self.store, &self.hierarchy, budget, cancel))
     }
 
     pub fn publish_flow_join_failure(&mut self, failure: crate::checker::flow::state::FlowInvariantFailure, range: SourceRange) -> AnalysisStatus {
@@ -5543,15 +5710,19 @@ impl<'a> CheckingContext<'a> {
             derived_rules: self.conformance_semantics.map(|view| view.derived_conformance_rules),
             declarations: Some(self.declarations),
         };
-        let app = crate::impls::check_impl_domain_applicability_with_proofs(
-            self.store,
-            &self.hierarchy,
-            &member.domain,
-            specialization_receiver,
-            specialization_receiver,
-            &self.ambient_constraints,
-            &proof_context,
-        );
+        let app = self.control.relation(|budget, cancel| {
+            crate::impls::check_impl_domain_applicability_with_proofs_with_control(
+                self.store,
+                &self.hierarchy,
+                &member.domain,
+                specialization_receiver,
+                specialization_receiver,
+                &self.ambient_constraints,
+                &proof_context,
+                budget,
+                cancel,
+            )
+        });
         let spec = match decide_conditional_candidate(app) {
             ConditionalCandidateDecision::Selected(spec) => spec,
             ConditionalCandidateDecision::NotApplicable => return ConditionalLookup::Missing,
@@ -6326,15 +6497,19 @@ impl<'a> CheckingContext<'a> {
                         derived_rules: self.conformance_semantics.map(|view| view.derived_conformance_rules),
                         declarations: Some(self.declarations),
                     };
-                    let app = crate::impls::check_impl_domain_applicability_with_proofs(
-                        self.store,
-                        &self.hierarchy,
-                        &member.domain,
-                        specialization_receiver,
-                        owner_type,
-                        &self.ambient_constraints,
-                        &proof_context,
-                    );
+                    let app = self.control.relation(|budget, cancel| {
+                        crate::impls::check_impl_domain_applicability_with_proofs_with_control(
+                            self.store,
+                            &self.hierarchy,
+                            &member.domain,
+                            specialization_receiver,
+                            owner_type,
+                            &self.ambient_constraints,
+                            &proof_context,
+                            budget,
+                            cancel,
+                        )
+                    });
                     let spec = match decide_conditional_candidate(app) {
                         ConditionalCandidateDecision::Selected(spec) => spec,
                         ConditionalCandidateDecision::NotApplicable => continue,
@@ -6910,10 +7085,12 @@ impl<'a> CheckingContext<'a> {
         status: crate::checker::analysis::CallableAnalysisStatus,
         normal_returns: Vec<crate::checker::analysis::NormalReturnFact>,
     ) -> crate::checker::analysis::CallableAnalysis {
-        let mut status = status;
+        let mut status = self.promote_callable_status(status).0;
         if !self.ensure_sequence_publication_settled(body_range) && matches!(status, super::analysis::CallableAnalysisStatus::Complete) {
             status = match self.terminal_status {
                 Some(AnalysisStatus::InternalFailure(incident)) => super::analysis::CallableAnalysisStatus::InternalFailure(incident),
+                Some(AnalysisStatus::Cancelled) => super::analysis::CallableAnalysisStatus::Cancelled,
+                Some(AnalysisStatus::BudgetExceeded(_)) => super::analysis::CallableAnalysisStatus::BudgetExceeded,
                 _ => super::analysis::CallableAnalysisStatus::Blocked,
             };
         }
@@ -7278,13 +7455,13 @@ fn local_type_is_soundly_widenable(ctx: &mut CheckingContext<'_>, local_type: &L
         } if lower == local_type => Some(*upper),
         _ => None,
     }) {
-        return upper == expected || is_subtype(ctx.store, &ctx.hierarchy, upper, expected);
+        return upper == expected || ctx.check_subtype_with_control(upper, expected).is_proven();
     }
 
     match local_type {
-        LocalType::Canonical(ty) => is_subtype(ctx.store, &ctx.hierarchy, *ty, expected),
+        LocalType::Canonical(ty) => ctx.check_subtype_with_control(*ty, expected).is_proven(),
         LocalType::Applied { origin, .. } => match origin.as_ref() {
-            LocalType::Canonical(origin) => is_subtype(ctx.store, &ctx.hierarchy, *origin, expected),
+            LocalType::Canonical(origin) => ctx.check_subtype_with_control(*origin, expected).is_proven(),
             _ => false,
         },
         LocalType::Union(members) => members.iter().all(|member| local_type_is_soundly_widenable(ctx, member, expected, constraints)),

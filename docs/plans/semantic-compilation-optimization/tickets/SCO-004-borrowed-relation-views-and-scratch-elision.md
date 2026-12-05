@@ -1,7 +1,7 @@
 # SCO-004 — Remove canonical TypeData clones and proportional scratch from relation traversal
 
 Priority: **P0**  
-State: **OPEN / source-confirmed**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/relation.rs`  
 Related: `types/store.rs`  

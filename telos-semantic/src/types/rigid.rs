@@ -45,6 +45,10 @@ impl RigidArena {
         Self::default()
     }
 
+    pub fn len(&self) -> usize {
+        self.variables.len()
+    }
+
     pub fn fresh_scope(&mut self, parent: Option<RigidScopeId>) -> RigidScopeId {
         let id = RigidScopeId::from_index(self.scopes.len());
         self.scopes.push(RigidScope { parent });

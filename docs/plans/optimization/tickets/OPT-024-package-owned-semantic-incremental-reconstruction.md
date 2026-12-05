@@ -1,6 +1,6 @@
 # OPT-024: Reconstruct package-owned incremental semantic state
 
-Priority: P0 | State: OPEN | Parent: [OPT-016](OPT-016-package-build-scheduling-and-incrementality.md)
+Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010) | Parent: [OPT-016](OPT-016-package-build-scheduling-and-incrementality.md)
 
 Dependencies: OPT-005 query locality; OPT-010 instrumentation; no hard dependency on OPT-023.
 

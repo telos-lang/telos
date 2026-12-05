@@ -1,7 +1,7 @@
 # SBUD-002 — Define resource ownership scopes and eliminate fresh-budget escapes
 
 Priority: **P0 architecture**  
-State: OPEN  
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
 Depends on: SBUD-001  
 Coordinates: SBUD-009, SBUD-011
 

@@ -1,7 +1,7 @@
 # SCO-010 — Attribute and eliminate whole-map semantic snapshot publication
 
 Priority: **P0/P1**  
-State: **OPEN / source-confirmed, attribution incomplete by design**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parent: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md)  
 Primary sources: `telos-semantic/src/session.rs`, `snapshot.rs`  
 Prerequisite: SCO-014. Coordinate SCO-016.

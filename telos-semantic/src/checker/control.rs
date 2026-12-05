@@ -48,7 +48,75 @@ pub(crate) fn analyze_executable_region(
     range: SourceRange,
     expected: &ExpectedType,
 ) -> ExecutableRegionResult {
-    analyze_executable_region_with_prelude(ctx, statements, range, expected, |_| {})
+    let cache_key = if ctx.is_flow_probe && ctx.flow.is_reachable() && range.end > range.start && matches!(expected, ExpectedType::None) {
+        let input_key = ctx.flow.fixpoint_key();
+        let rigids_len = ctx.rigids.len();
+        let constraints_len = ctx.active_local_constraints.len();
+        let scopes_len = ctx.scopes.len();
+        let has_loop_frame = !ctx.loop_frames.is_empty();
+        if let Some(hit) = ctx.probe_block_cache.borrow().get(&range).and_then(|entries| {
+            entries.iter().find(|entry| {
+                entry.rigids_len == rigids_len
+                    && entry.constraints_len == constraints_len
+                    && entry.scopes_len == scopes_len
+                    && entry.has_loop_frame == has_loop_frame
+                    && entry.input_key == input_key
+            }).cloned()
+        }) {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowProbeTransferHits, 1);
+            ctx.flow = hit.exit_flow;
+            if let Some(frame) = ctx.loop_frames.last_mut() {
+                frame.continues.extend(hit.added_continues);
+                frame.breaks.extend(hit.added_breaks);
+            }
+            return hit.result;
+        }
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowProbeTransferMisses, 1);
+        let (continues_start, breaks_start) = ctx
+            .loop_frames
+            .last()
+            .map_or((0, 0), |frame| (frame.continues.len(), frame.breaks.len()));
+        Some((input_key, rigids_len, constraints_len, scopes_len, has_loop_frame, continues_start, breaks_start))
+    } else {
+        None
+    };
+
+    let result = analyze_executable_region_with_prelude(ctx, statements, range, expected, |_| {});
+
+    if let Some((input_key, rigids_len, constraints_len, scopes_len, has_loop_frame, continues_start, breaks_start)) = cache_key
+        && ctx.terminal_status.is_none()
+        && matches!(ctx.control_terminal, super::analysis::AnalysisControlTerminal::None)
+        && ctx.static_iteration_products.is_empty()
+    {
+        let (added_continues, added_breaks) = ctx.loop_frames.last().map_or_else(
+            || (Vec::new(), Vec::new()),
+            |frame| {
+                (
+                    frame.continues.get(continues_start..).unwrap_or(&[]).to_vec(),
+                    frame.breaks.get(breaks_start..).unwrap_or(&[]).to_vec(),
+                )
+            },
+        );
+        let mut cache = ctx.probe_block_cache.borrow_mut();
+        let entries = cache.entry(range).or_default();
+        if entries.len() < 16 {
+            entries.push(super::context::ProbeBlockCacheEntry {
+                input_key,
+                rigids_len,
+                constraints_len,
+                scopes_len,
+                has_loop_frame,
+                exit_flow: ctx.flow.clone(),
+                result: result.clone(),
+                added_continues,
+                added_breaks,
+            });
+        }
+    }
+
+    result
 }
 
 pub(crate) fn analyze_executable_region_with_prelude(

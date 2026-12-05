@@ -1,6 +1,6 @@
 # OPT-023: Schedule the package DAG with bounded parallelism
 
-Priority: P0 | State: OPEN | Parent: [OPT-016](OPT-016-package-build-scheduling-and-incrementality.md)
+Priority: P0 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010) | Parent: [OPT-016](OPT-016-package-build-scheduling-and-incrementality.md)
 
 Dependencies: OPT-010 for stage counters; independent of OPT-024.
 

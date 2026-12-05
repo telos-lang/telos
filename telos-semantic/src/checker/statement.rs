@@ -287,16 +287,26 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     if exact_items.is_empty() {
                         return (None, exit_flow, Vec::new(), crate::checker::causal::CausalInvalidity::Clean);
                     }
-                    step_ctx
-                        .control
-                        .grant_steps((exact_items.len() as u64).saturating_mul(STATIC_ITERATION_STEPS_PER_ITEM));
-                    let mut backedges = Vec::new();
-                    let mut breaks = Vec::new();
-                    let mut total_causal = crate::checker::causal::CausalInvalidity::Clean;
                     let source_expression = lane_facts
                         .first()
                         .and_then(|lane| lane.6)
                         .expect("finite static iteration has a checked source expression");
+                    let grant_key = crate::checker::context::FiniteGrantKey {
+                        callable: step_ctx.current_callable.clone(),
+                        source_expression,
+                        static_iteration_path: step_ctx.static_iteration_path.clone(),
+                    };
+                    if let Err(report) = step_ctx.control.grant_finite_iteration_steps(
+                        grant_key,
+                        exact_items.len(),
+                        STATIC_ITERATION_STEPS_PER_ITEM,
+                    ) {
+                        step_ctx.record_terminal_status(crate::checker::analysis::AnalysisStatus::BudgetExceeded(report));
+                        return (None, exit_flow, Vec::new(), crate::checker::causal::CausalInvalidity::Clean);
+                    }
+                    let mut backedges = Vec::new();
+                    let mut breaks = Vec::new();
+                    let mut total_causal = crate::checker::causal::CausalInvalidity::Clean;
                     let iteration_expression_id_start = step_ctx.next_local_expr_id;
                     let iteration_binding_id_start = step_ctx.next_binding_id;
                     for (item_idx, item_k) in exact_items.iter().enumerate() {

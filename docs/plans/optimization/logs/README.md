@@ -27,3 +27,7 @@ No new achieved improvements are claimed by workspace setup. Add each verified r
 - [2026-12-02-runtime-conformance-borrow-evidence-slots.md](2026-12-02-runtime-conformance-borrow-evidence-slots.md)
 - [2026-12-02-runtime-evidence-share-interned-payloads.md](2026-12-02-runtime-evidence-share-interned-payloads.md)
 - [2026-12-02-runtime-conformance-skip-empty-layout-adapters.md](2026-12-02-runtime-conformance-skip-empty-layout-adapters.md)
+
+## 2026-12-05 — compiler inference
+
+- [2026-12-05-semantic-inference-linear-constructor-position-selection.md](2026-12-05-semantic-inference-linear-constructor-position-selection.md)

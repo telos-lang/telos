@@ -10,9 +10,9 @@ use crate::graph::{NodeId, ProjectGraph, ResolvedPackageGraph};
 use crate::realize::RealizedPackageMap;
 use crate::toolchain::Toolchain;
 use crate::workspace::{Workspace, WorkspaceMemberId};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 /// Operation kind dispatched through the workspace executor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,40 +104,125 @@ impl<'a> WorkspaceBuildExecutor<'a> {
     /// Compiles all required libraries sequentially or in bounded parallel jobs,
     /// ensuring each library `NodeId` is compiled at most once.
     pub fn compile_libraries(&self, library_nodes: &[NodeId]) -> Result<BTreeMap<NodeId, BuiltPackage>, crate::cli::ArchonError> {
-        let built: Arc<Mutex<BTreeMap<NodeId, BuiltPackage>>> = Arc::new(Mutex::new(BTreeMap::new()));
         let project_graph = ProjectGraph::from_resolved((*self.graph).clone());
-
-        for &node_id in library_nodes {
-            {
-                let guard = built.lock().unwrap();
-                if guard.contains_key(&node_id) {
+        if self.jobs <= 1 || library_nodes.len() <= 1 {
+            let mut built: BTreeMap<NodeId, BuiltPackage> = BTreeMap::new();
+            for &node_id in library_nodes {
+                if built.contains_key(&node_id) {
                     continue;
                 }
-            }
-
-            self.realized.get(node_id).expect("all required libraries must be realized");
-
-            // No package lock here: the compiler takes the package's state lock
-            // (`<root>/.telos/lock`) itself, and a second lock on that file from
-            // this thread would wait on itself forever.
-            let mut builder = Builder::new(self.toolchain, &project_graph, self.output_dir.clone());
-            // Populate already built artifacts
-            {
-                let guard = built.lock().unwrap();
-                for (id, pkg) in guard.iter() {
+                self.realized.get(node_id).expect("all required libraries must be realized");
+                let mut builder = Builder::new(self.toolchain, &project_graph, self.output_dir.clone());
+                for (id, pkg) in &built {
                     builder.inject_built_package(id.index(), pkg.clone());
                 }
+                let origin = package_origin(&project_graph.nodes[node_id.index()]);
+                let built_pkg = builder.build_single_library(node_id.index(), origin).map_err(crate::cli::ArchonError::Build)?;
+                built.insert(node_id, built_pkg);
             }
-
-            let origin = package_origin(&project_graph.nodes[node_id.index()]);
-            let built_pkg = builder.build_single_library(node_id.index(), origin).map_err(crate::cli::ArchonError::Build)?;
-
-            let mut guard = built.lock().unwrap();
-            guard.insert(node_id, built_pkg);
+            return Ok(built);
         }
 
-        let res = Arc::try_unwrap(built).unwrap().into_inner().unwrap();
-        Ok(res)
+        let required: BTreeSet<NodeId> = library_nodes.iter().copied().collect();
+        let mut pending_deps: BTreeMap<NodeId, usize> = BTreeMap::new();
+        let mut dependents: BTreeMap<NodeId, Vec<NodeId>> = BTreeMap::new();
+        let mut ready = VecDeque::new();
+
+        for &node_id in library_nodes {
+            if pending_deps.contains_key(&node_id) {
+                continue;
+            }
+            self.realized.get(node_id).expect("all required libraries must be realized");
+            let deps: BTreeSet<NodeId> = self.graph.nodes[node_id.index()]
+                .edges
+                .iter()
+                .map(|edge| edge.target)
+                .filter(|target| *target != node_id && required.contains(target))
+                .collect();
+            for dep in &deps {
+                dependents.entry(*dep).or_default().push(node_id);
+            }
+            if deps.is_empty() {
+                ready.push_back(node_id);
+            }
+            pending_deps.insert(node_id, deps.len());
+        }
+
+        struct DagState {
+            ready: VecDeque<NodeId>,
+            pending_deps: BTreeMap<NodeId, usize>,
+            dependents: BTreeMap<NodeId, Vec<NodeId>>,
+            built: BTreeMap<NodeId, BuiltPackage>,
+            in_flight: usize,
+            failure: Option<crate::cli::ArchonError>,
+        }
+
+        let state = Mutex::new(DagState {
+            ready,
+            pending_deps,
+            dependents,
+            built: BTreeMap::new(),
+            in_flight: 0,
+            failure: None,
+        });
+        let condvar = Condvar::new();
+        let worker_count = self.jobs.min(required.len()).max(1);
+
+        std::thread::scope(|scope| {
+            for _ in 0..worker_count {
+                scope.spawn(|| loop {
+                    let (node_id, built_snapshot) = {
+                        let mut guard = state.lock().unwrap();
+                        while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
+                            guard = condvar.wait(guard).unwrap();
+                        }
+                        if guard.failure.is_some() || (guard.ready.is_empty() && guard.in_flight == 0) {
+                            return;
+                        }
+                        let node_id = guard.ready.pop_front().unwrap();
+                        guard.in_flight += 1;
+                        let snapshot = guard.built.clone();
+                        (node_id, snapshot)
+                    };
+
+                    let mut builder = Builder::new(self.toolchain, &project_graph, self.output_dir.clone());
+                    for (id, pkg) in &built_snapshot {
+                        builder.inject_built_package(id.index(), pkg.clone());
+                    }
+                    let origin = package_origin(&project_graph.nodes[node_id.index()]);
+                    let result = builder.build_single_library(node_id.index(), origin);
+
+                    let mut guard = state.lock().unwrap();
+                    guard.in_flight -= 1;
+                    match result {
+                        Ok(built_pkg) => {
+                            guard.built.insert(node_id, built_pkg);
+                            let waiters = guard.dependents.remove(&node_id).unwrap_or_default();
+                            for dependent in waiters {
+                                if let Some(count) = guard.pending_deps.get_mut(&dependent) {
+                                    *count = count.saturating_sub(1);
+                                    if *count == 0 && guard.failure.is_none() {
+                                        guard.ready.push_back(dependent);
+                                    }
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            if guard.failure.is_none() {
+                                guard.failure = Some(crate::cli::ArchonError::Build(err));
+                            }
+                        }
+                    }
+                    condvar.notify_all();
+                });
+            }
+        });
+
+        let state = state.into_inner().unwrap();
+        if let Some(failure) = state.failure {
+            return Err(failure);
+        }
+        Ok(state.built)
     }
 }
 

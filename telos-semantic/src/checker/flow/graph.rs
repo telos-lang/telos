@@ -50,10 +50,38 @@ pub struct FlowEdge {
     pub predicate: Option<PredicateId>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FlowTransferSource {
+    Entry,
+    Exit,
+    Statement(SourceRange),
+    BranchCondition(SourceRange),
+    LoopHeader(SourceRange),
+    Join,
+    Throw(SourceRange),
+    Unreachable,
+}
+
+impl FlowTransferSource {
+    fn from_kind(kind: &FlowNodeKind, range: SourceRange) -> Self {
+        match kind {
+            FlowNodeKind::Entry => Self::Entry,
+            FlowNodeKind::Exit => Self::Exit,
+            FlowNodeKind::Statement(_) => Self::Statement(range),
+            FlowNodeKind::BranchCondition => Self::BranchCondition(range),
+            FlowNodeKind::LoopHeader => Self::LoopHeader(range),
+            FlowNodeKind::Join => Self::Join,
+            FlowNodeKind::Throw => Self::Throw(range),
+            FlowNodeKind::Unreachable => Self::Unreachable,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 struct SourceFlowGraph {
     nodes: BTreeMap<FlowNodeId, FlowNode>,
     edges: BTreeMap<FlowEdgeId, FlowEdge>,
+    transfer_sources: BTreeMap<FlowNodeId, FlowTransferSource>,
     entry: Option<FlowNodeId>,
     exits: Vec<FlowNodeId>,
     next_node_id: u32,
@@ -272,6 +300,7 @@ impl FlowGraph {
         };
         let id = FlowNodeId(graph.next_node_id);
         graph.next_node_id += 1;
+        let transfer_source = FlowTransferSource::from_kind(&kind, range);
         graph.nodes.insert(
             id,
             FlowNode {
@@ -282,7 +311,25 @@ impl FlowGraph {
                 successors: Vec::new(),
             },
         );
+        graph.transfer_sources.insert(id, transfer_source);
         Ok(id)
+    }
+
+    /// Attaches or overrides the checker-local transfer source for a mutable node.
+    pub fn attach_transfer_source(&mut self, node: FlowNodeId, source: FlowTransferSource) -> Result<(), FrozenFlowGraphMutationError> {
+        let FlowGraphStorage::Source(graph) = &mut self.storage else {
+            return Err(FrozenFlowGraphMutationError);
+        };
+        graph.transfer_sources.insert(node, source);
+        Ok(())
+    }
+
+    /// Returns the checker-local transfer source attached to `node`, if any.
+    pub fn transfer_source(&self, node: FlowNodeId) -> Option<&FlowTransferSource> {
+        match &self.storage {
+            FlowGraphStorage::Source(graph) => graph.transfer_sources.get(&node),
+            FlowGraphStorage::Frozen(_) => None,
+        }
     }
 
     /// Adds an edge to a mutable source graph.

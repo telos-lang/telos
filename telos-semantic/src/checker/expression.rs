@@ -31,7 +31,7 @@ use crate::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceStatus, Type
 use crate::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::outcome::{BlockReason, DynamicBoundaryObligation, RelationOutcome};
-use crate::types::relation::{TypeHierarchy, is_subtype};
+use crate::types::relation::TypeHierarchy;
 use crate::types::row::{RecordRowFormationError, RecordRowTail};
 use crate::types::store::{CallableParameterType, CallableType, RecordTypeField, TupleTypeElement, TypeData, TypeStore};
 use std::collections::HashMap;
@@ -2953,7 +2953,7 @@ fn contextual_unbound_family_callable_type(
         parameters: parameters.into_boxed_slice(),
         return_type: member_callable.return_type,
     });
-    is_subtype(ctx.store, ctx.hierarchy.inner(), callable, expected_type).then_some(callable)
+    ctx.check_subtype_with_control(callable, expected_type).is_proven().then_some(callable)
 }
 
 /// Synthesizes a prefix-`&` reference. The AST target fixes the semantic
@@ -3549,22 +3549,32 @@ fn synthesize_associated_invoke_with_receiver(
             // GADT check if owner type arguments were explicitly supplied
             for (param_id, &constrained_ty) in &variant_info.case_environment.bindings {
                 if let Some(supplied) = env.get_param(*param_id) {
-                    let matches = is_subtype(ctx.store, ctx.hierarchy.inner(), supplied, constrained_ty)
-                        && is_subtype(ctx.store, ctx.hierarchy.inner(), constrained_ty, supplied);
-
-                    if !matches {
-                        ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
-                            ctx.current_module.clone(),
-                            DiagnosticCode::AssociatedGadtOwnerConflict,
-                            format!(
-                                "GADT variant `{}` requires type parameter to be `{}` but owner specified `{}`",
-                                variant.selector,
-                                ctx.store.format_type(constrained_ty),
-                                ctx.store.format_type(supplied)
-                            ),
-                            invoke.range,
-                        ));
-                        return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+                    let forward = ctx.check_subtype_with_control(supplied, constrained_ty);
+                    let backward = if forward.is_proven() {
+                        ctx.check_subtype_with_control(constrained_ty, supplied)
+                    } else {
+                        forward.clone()
+                    };
+                    match (&forward, &backward) {
+                        (
+                            crate::types::outcome::RelationOutcome::Proven { .. },
+                            crate::types::outcome::RelationOutcome::Proven { .. },
+                        ) => {}
+                        (crate::types::outcome::RelationOutcome::Refuted(_), _) | (_, crate::types::outcome::RelationOutcome::Refuted(_)) => {
+                            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::AssociatedGadtOwnerConflict,
+                                format!(
+                                    "GADT variant `{}` requires type parameter to be `{}` but owner specified `{}`",
+                                    variant.selector,
+                                    ctx.store.format_type(constrained_ty),
+                                    ctx.store.format_type(supplied)
+                                ),
+                                invoke.range,
+                            ));
+                            return TypedExpression::unknown(UnknownReason::UncheckedExpression);
+                        }
+                        _ => return TypedExpression::unknown(UnknownReason::UncheckedExpression),
                     }
                 }
             }

@@ -4,8 +4,8 @@ use crate::identity::{BindingId, CallableParameterId};
 use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::{ContractAssumptionEligibility, EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason};
 use crate::types::id::TypeId;
-use crate::types::outcome::{BlockReason, BudgetReport, DynamicBoundaryObligation, RelationFailure, RelationOutcome};
-use crate::types::relation::{Assignability, RefutationReason, TypeHierarchy, check_knowledge_against_type};
+use crate::types::outcome::{BlockReason, BudgetReport, CancellationToken, DynamicBoundaryObligation, QueryBudget, RelationFailure, RelationOutcome};
+use crate::types::relation::{Assignability, RefutationReason, TypeHierarchy, check_knowledge_against_type_bounded, relation_to_assignability};
 use crate::types::store::TypeStore;
 use telos_common::range::SourceRange;
 
@@ -140,11 +140,29 @@ fn assumption_basis(actual: &TypeKnowledge) -> AssumptionBasis {
 }
 
 /// Reconciles current formal knowledge against a persistent binding contract.
+/// Compatibility wrapper for reconciling a binding contract without caller
+/// resource control. Authoritative checker/flow paths must use
+/// [`reconcile_binding_contract_with_control`].
 pub fn reconcile_binding_contract(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
     contract: Option<&BindingContract>,
     actual: &TypeKnowledge,
+) -> BindingReconciliation {
+    let mut budget = QueryBudget::default();
+    let cancel = CancellationToken::new();
+    reconcile_binding_contract_with_control(store, hierarchy, contract, actual, &mut budget, &cancel)
+}
+
+/// Reconciles `actual` against an optional binding `contract` using caller
+/// resource control so cancellation and budget exhaustion propagate faithfully.
+pub fn reconcile_binding_contract_with_control(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    contract: Option<&BindingContract>,
+    actual: &TypeKnowledge,
+    budget: &mut QueryBudget,
+    cancel: &CancellationToken,
 ) -> BindingReconciliation {
     let Some(contract) = contract else {
         return BindingReconciliation {
@@ -181,7 +199,8 @@ pub fn reconcile_binding_contract(
         };
     }
 
-    let relation = check_knowledge_against_type(store, hierarchy, actual, contract.ty);
+    let outcome = check_knowledge_against_type_bounded(store, hierarchy, actual, contract.ty, budget, cancel);
+    let relation = relation_to_assignability(outcome, actual.ty(), Some(contract.ty));
     let consistency = match relation {
         Assignability::Assignable => {
             if actual.status() == Some(EvidenceStatus::Established) {
@@ -311,5 +330,40 @@ pub fn reconcile_binding_relation(contract: Option<&BindingContract>, actual: &T
     BindingReconciliation {
         current: actual.clone(),
         consistency,
+    }
+}
+
+#[cfg(test)]
+mod binding_control_tests {
+    use super::*;
+    use crate::identity::{DeclarationId, ModuleId};
+    use crate::types::relation::MapTypeHierarchy;
+
+    #[test]
+    fn reconcile_binding_contract_with_control_preserves_cancelled_and_budget() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let nom_a = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "A".into()));
+        let nom_b = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "B".into()));
+        let contract = BindingContract {
+            ty: nom_b,
+            origin: BindingContractOrigin::SourceAnnotation,
+            source: None,
+        };
+        let actual = TypeKnowledge::established(nom_a, EvidenceOrigin::Flow);
+
+        let mut ok_budget = QueryBudget::default();
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let res = reconcile_binding_contract_with_control(&mut store, &hierarchy, Some(&contract), &actual, &mut ok_budget, &cancelled);
+        assert_eq!(res.consistency, BindingConsistency::Cancelled);
+
+        let mut zero_budget = QueryBudget {
+            max_relation_pairs: 0,
+            ..QueryBudget::new(0)
+        };
+        let active = CancellationToken::new();
+        let res = reconcile_binding_contract_with_control(&mut store, &hierarchy, Some(&contract), &actual, &mut zero_budget, &active);
+        assert!(matches!(res.consistency, BindingConsistency::BudgetExceeded(_)));
     }
 }

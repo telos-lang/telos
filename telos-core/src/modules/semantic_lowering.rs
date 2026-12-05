@@ -3594,6 +3594,38 @@ pub(crate) fn project_module_lowering_with_source(
     conditional_call_environment_recipes: &BTreeMap<(CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
     source_program: Option<&telos_ast::ast::Program>,
 ) -> Result<ModuleLoweringSemantics, ProjectionError> {
+    let module_analyses: Vec<_> = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| *callable.owner.module() == *module)
+        .collect();
+    project_module_lowering_with_source_and_analyses(
+        module,
+        snapshot,
+        projects,
+        runtime_type_roots,
+        runtime_data_type_roots,
+        runtime_call_environment_recipes,
+        conditional_call_environment_recipes,
+        source_program,
+        &module_analyses,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn project_module_lowering_with_source_and_analyses(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<SourceRange, RuntimeTypeRef>,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    runtime_call_environment_recipes: &BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>,
+    conditional_call_environment_recipes: &BTreeMap<(CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>,
+    source_program: Option<&telos_ast::ast::Program>,
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+) -> Result<ModuleLoweringSemantics, ProjectionError> {
+    #[cfg(feature = "perf-observability")]
+    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CompilerModulesLowered, 1);
+
     let source_id = if let Some(parsed_unit) = snapshot.sources.get(module) {
         parsed_unit
             .source
@@ -3605,10 +3637,7 @@ pub(crate) fn project_module_lowering_with_source(
     };
 
     let mut constructor_super_initializers = BTreeMap::new();
-    for (callable, analysis) in snapshot.executable_analyses() {
-        if *callable.owner.module() != *module {
-            continue;
-        }
+    for (_, analysis) in module_analyses {
         let Some(resolution) = analysis.constructor_super_initializer.as_ref() else {
             continue;
         };
@@ -3657,10 +3686,7 @@ pub(crate) fn project_module_lowering_with_source(
     }
 
     let mut binding_read_safeties = BTreeMap::new();
-    for (callable_id, analysis) in snapshot.executable_analyses() {
-        if *callable_id.owner.module() != *module {
-            continue;
-        }
+    for (_, analysis) in module_analyses {
         for expr in analysis.expressions.values() {
             if let Some(safety) = expr.binding_read_safety {
                 binding_read_safeties.insert(expr.range, safety);
@@ -3957,10 +3983,7 @@ pub(crate) fn project_module_lowering_with_source(
 
     let requirement_slots = trait_default_requirement_slots(snapshot)?;
 
-    for (callable_id, analysis) in snapshot.executable_analyses() {
-        if callable_id.owner.module() != module {
-            continue;
-        }
+    for &(callable_id, analysis) in module_analyses {
 
         // Associated resolutions
         for (expr_id, resolution) in analysis.associated_resolutions.iter() {
@@ -4445,13 +4468,12 @@ pub(crate) fn project_module_lowering_with_source(
     }
 
     let anonymous_products = source_program
-        .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots))
+        .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots, module_analyses))
         .unwrap_or_default();
-    let type_form_values = project_type_form_values(module, snapshot, projects, runtime_data_type_roots);
-    let runtime_type_form_operations = project_runtime_type_form_operations(module, snapshot);
-    let class_side_type_form_calls = snapshot
-        .executable_analyses()
-        .filter(|(callable, _)| callable.owner.module() == module)
+    let type_form_values = project_type_form_values(module, snapshot, projects, runtime_data_type_roots, module_analyses);
+    let runtime_type_form_operations = project_runtime_type_form_operations(module_analyses);
+    let class_side_type_form_calls = module_analyses
+        .iter()
         .flat_map(|(_, analysis)| analysis.expressions.values())
         .filter(|expression| {
             expression
@@ -6824,9 +6846,11 @@ fn reifiable_type_form_root(store: &TypeStore, expression: &telos_semantic::chec
     }
 }
 
-fn project_runtime_type_form_operations(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<CallEnvironmentSite, RuntimeTypeFormOperation> {
+fn project_runtime_type_form_operations(
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+) -> BTreeMap<CallEnvironmentSite, RuntimeTypeFormOperation> {
     let mut projected = BTreeMap::new();
-    for (_, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
+    for (_, analysis) in module_analyses {
         for expression in analysis.expressions.values() {
             // Dispatch-shape metadata is not authority here: the canonical
             // TypeForm implementation can be reached through the generic
@@ -6851,9 +6875,10 @@ fn project_type_form_values(
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
 ) -> BTreeMap<SourceRange, RuntimeTypeFormValueSpec> {
     let mut projected = BTreeMap::new();
-    for (callable, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
+    for &(callable, analysis) in module_analyses {
         let _ = callable;
         for expression in analysis.expressions.values() {
             let Some(SemanticDenotation::TypeForm(form) | SemanticDenotation::StaticTerm(form)) = expression.denotation.as_ref() else {
@@ -7516,9 +7541,11 @@ fn runtime_type_recipe_for(store: &telos_semantic::types::store::TypeStore, ty: 
     }
 }
 
-fn collect_module_expression_types(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<SourceRange, Option<TypeId>> {
+fn collect_module_expression_types_from_analyses(
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+) -> BTreeMap<SourceRange, Option<TypeId>> {
     let mut expression_facts = BTreeMap::<SourceRange, Option<TypeId>>::new();
-    for (_, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
+    for (_, analysis) in module_analyses {
         for expression in analysis.expressions.values() {
             expression_facts
                 .entry(expression.range)
@@ -7531,6 +7558,14 @@ fn collect_module_expression_types(module: &ModuleId, snapshot: &SemanticSnapsho
     expression_facts
 }
 
+fn collect_module_expression_types(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<SourceRange, Option<TypeId>> {
+    let module_analyses: Vec<_> = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| callable.owner.module() == module)
+        .collect();
+    collect_module_expression_types_from_analyses(&module_analyses)
+}
+
 /// Returns exportable semantic `Callable` type roots needed by `Expr::Block` literals.
 pub fn block_literal_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot, program: &telos_ast::ast::Program) -> Vec<(SourceRange, TypeId)> {
     let mut sink = BlockRangeSink::default();
@@ -7539,6 +7574,29 @@ pub fn block_literal_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot, 
         return Vec::new();
     }
     let expression_facts = collect_module_expression_types(module, snapshot);
+    let mut roots = Vec::new();
+    for range in sink.ranges {
+        if let Some(ty) = expression_facts.get(&range).copied().flatten()
+            && matches!(snapshot.store.get(ty), telos_semantic::types::store::TypeData::Callable(_))
+            && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, ty)
+        {
+            roots.push((range, ty));
+        }
+    }
+    roots
+}
+
+pub(crate) fn block_literal_type_roots_for_analyses(
+    snapshot: &SemanticSnapshot,
+    program: &telos_ast::ast::Program,
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+) -> Vec<(SourceRange, TypeId)> {
+    let mut sink = BlockRangeSink::default();
+    collect_anonymous_product_statements(&program.statements, &mut sink);
+    if sink.ranges.is_empty() {
+        return Vec::new();
+    }
+    let expression_facts = collect_module_expression_types_from_analyses(module_analyses);
     let mut roots = Vec::new();
     for range in sink.ranges {
         if let Some(ty) = expression_facts.get(&range).copied().flatten()
@@ -7637,21 +7695,11 @@ fn project_anonymous_products(
     snapshot: &SemanticSnapshot,
     program: &telos_ast::ast::Program,
     runtime_type_roots: &BTreeMap<SourceRange, RuntimeTypeRef>,
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
 ) -> BTreeMap<SourceRange, Arc<AnonymousProductConstructionLoweringSpec>> {
     let mut sources = Vec::new();
     collect_anonymous_product_statements(&program.statements, &mut sources);
-    let mut expression_facts = BTreeMap::<SourceRange, Option<TypeId>>::new();
-    for (callable, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
-        let _ = callable;
-        for expression in analysis.expressions.values() {
-            expression_facts
-                .entry(expression.range)
-                .and_modify(|fact| {
-                    *fact = (*fact).or_else(|| expression.knowledge.ty());
-                })
-                .or_insert_with(|| expression.knowledge.ty());
-        }
-    }
+    let expression_facts = collect_module_expression_types_from_analyses(module_analyses);
     let pack_sites = canonical_pack_construction_ranges(module, snapshot);
     let mut projected = BTreeMap::new();
 
@@ -7796,18 +7844,22 @@ fn project_anonymous_products(
 /// The compiler uses these roots to build metadata-backed runtime references;
 /// it does not reconstruct product types from AST payloads.
 pub fn anonymous_product_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot, program: &telos_ast::ast::Program) -> Vec<(SourceRange, TypeId)> {
+    let module_analyses: Vec<_> = snapshot
+        .executable_analyses()
+        .filter(|(callable, _)| callable.owner.module() == module)
+        .collect();
+    anonymous_product_type_roots_for_analyses(module, snapshot, program, &module_analyses)
+}
+
+pub(crate) fn anonymous_product_type_roots_for_analyses(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    program: &telos_ast::ast::Program,
+    module_analyses: &[(&telos_semantic::identity::CallableId, &Arc<telos_semantic::checker::CallableAnalysis>)],
+) -> Vec<(SourceRange, TypeId)> {
     let mut sources = Vec::new();
     collect_anonymous_product_statements(&program.statements, &mut sources);
-    let mut expression_facts = BTreeMap::<SourceRange, Option<TypeId>>::new();
-    for (callable, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
-        let _ = callable;
-        for expression in analysis.expressions.values() {
-            expression_facts
-                .entry(expression.range)
-                .and_modify(|fact| *fact = (*fact).or_else(|| expression.knowledge.ty()))
-                .or_insert_with(|| expression.knowledge.ty());
-        }
-    }
+    let expression_facts = collect_module_expression_types_from_analyses(module_analyses);
     let pack_sites = canonical_pack_construction_ranges(module, snapshot);
     sources
         .into_iter()

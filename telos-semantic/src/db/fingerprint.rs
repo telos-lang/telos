@@ -5052,7 +5052,13 @@ fn hash_module_static_binding_index(index: &crate::module_bindings::ModuleStatic
         hash_range(state.range, hasher);
         state.parameter.hash(hasher);
         hash_binding_contract(&state.contract, identity, hasher);
-        hash_type_knowledge(&state.current, false, identity, hasher);
+        if let Some(contract) = &state.contract {
+            contract.source.is_some().hash(hasher);
+            if let Some(source) = contract.source {
+                hash_range(source, hasher);
+            }
+        }
+        hash_type_knowledge(&state.current, true, identity, hasher);
         hash_denotation(&state.denotation, identity, hasher);
         hash_binding_consistency(&state.consistency, identity, hasher);
         hash_causal_invalidity(state.causal_invalidity, hasher);

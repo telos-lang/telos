@@ -77,6 +77,41 @@ pub(crate) struct ResolvedPackageRoot {
     pub(crate) source_root: std::path::PathBuf,
 }
 
+/// Seed for constructing a package's semantic workspace session.
+pub(crate) enum PackageSemanticSessionSeed<'a> {
+    Cold,
+    Resumed {
+        prior_queries: &'a telos_semantic::canonical_image::CanonicalSemanticQueryImage,
+        prior_world: &'a telos_semantic::canonical_image::CanonicalSemanticWorldId,
+        type_store: Arc<telos_semantic::types::store::TypeStore>,
+        static_values: Arc<telos_semantic::static_value::StaticValueStore>,
+        prior_modules: &'a CanonicalExternalModuleWorld,
+        incremental_graph: Option<&'a telos_semantic::incremental::IncrementalQueryGraphV1>,
+    },
+}
+
+/// Incremental query stats collected from a resumed package capture.
+#[derive(Debug, Default)]
+pub(crate) struct PackageIncrementalCaptureStats {
+    pub(crate) queries_recomputed: BTreeMap<telos_semantic::db::QueryKind, usize>,
+    pub(crate) queries_revalidated: BTreeMap<telos_semantic::db::QueryKind, usize>,
+    pub(crate) queries_reused: BTreeMap<telos_semantic::db::QueryKind, usize>,
+    pub(crate) queries_retired: BTreeMap<telos_semantic::db::QueryKind, usize>,
+    pub(crate) provider_invocations: BTreeMap<telos_semantic::db::QueryKind, u64>,
+    pub(crate) provider_wall_time_ns: BTreeMap<telos_semantic::db::QueryKind, u64>,
+    pub(crate) time_before_reuse_ns: BTreeMap<telos_semantic::db::QueryKind, u64>,
+    pub(crate) invalidation_reasons: telos_semantic::db::InvalidationReasonCounts,
+    pub(crate) warm_start_rejection: Option<String>,
+}
+
+fn query_kind_counts<'a>(keys: impl IntoIterator<Item = &'a telos_semantic::db::QueryKey>) -> BTreeMap<telos_semantic::db::QueryKind, usize> {
+    let mut counts = BTreeMap::new();
+    for key in keys {
+        *counts.entry(key.kind()).or_default() += 1;
+    }
+    counts
+}
+
 impl PackageCompilerImage {
     /// Captures a project over the already-loaded Universe artifact.
     ///
@@ -159,6 +194,25 @@ impl PackageCompilerImage {
         availability: Arc<telos_modules::AvailabilityContract>,
         limits: &ValidationLimits,
     ) -> Result<Self, PackageCompilerImageError> {
+        let (image, _) = Self::capture_from_resolved_root_with_seed(
+            root,
+            base,
+            base_header,
+            availability,
+            limits,
+            PackageSemanticSessionSeed::Cold,
+        )?;
+        Ok(image)
+    }
+
+    pub(crate) fn capture_from_resolved_root_with_seed(
+        root: ResolvedPackageRoot,
+        base: Arc<ComposedArtifactSemanticBase>,
+        base_header: Arc<TeloscHeaderV2>,
+        availability: Arc<telos_modules::AvailabilityContract>,
+        limits: &ValidationLimits,
+        session_seed: PackageSemanticSessionSeed<'_>,
+    ) -> Result<(Self, PackageIncrementalCaptureStats), PackageCompilerImageError> {
         let ResolvedPackageRoot {
             projects: project_universe,
             project,
@@ -209,10 +263,62 @@ impl PackageCompilerImage {
                 "composed package base has no Universe semantic generation".into(),
             ));
         }
-        let mut semantic_session = base
-            .semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
-            .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?
-            .with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image());
+        let mut capture_stats = PackageIncrementalCaptureStats::default();
+        let (mut semantic_session, prior_queries_for_stats) = match session_seed {
+            PackageSemanticSessionSeed::Cold => (
+                base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
+                    .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?
+                    .with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image()),
+                None,
+            ),
+            PackageSemanticSessionSeed::Resumed {
+                prior_queries,
+                prior_world,
+                type_store,
+                static_values,
+                prior_modules,
+                incremental_graph,
+            } => {
+                let deleted_modules = prior_modules
+                    .linked()
+                    .modules
+                    .keys()
+                    .filter(|module| !runtime_modules.contains(*module))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                let external_seed = telos_semantic::ExternalSemanticSessionSeed::from_validated_authorities(
+                    Arc::clone(base.modules()),
+                    Arc::clone(base.query_catalogue()),
+                    type_store,
+                    static_values,
+                )
+                .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?;
+                match telos_semantic::SemanticWorkspaceSession::resume_external_artifact_base(
+                    telos_semantic::identity::WorkspaceId::from_raw(1),
+                    Arc::new(external_seed),
+                    prior_queries,
+                    prior_world,
+                    &deleted_modules,
+                ) {
+                    Ok(mut session) => {
+                        session = session.with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image());
+                        if let Some(previous) = incremental_graph {
+                            session.db_mut().begin_incremental_revision(Arc::new(previous.clone()));
+                        }
+                        (session, Some(prior_queries))
+                    }
+                    Err(rejected) => {
+                        capture_stats.warm_start_rejection = Some(rejected.to_string());
+                        (
+                            base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
+                                .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?
+                                .with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image()),
+                            None,
+                        )
+                    }
+                }
+            }
+        };
         let (linked, snapshot) = link_analyze_finalize_for_package_image(
             &linker,
             entry.clone(),
@@ -302,28 +408,62 @@ impl PackageCompilerImage {
             projects.as_ref(),
             [0; 32],
         ));
+        if let Some(prior_queries) = prior_queries_for_stats {
+            let recomputed = semantic_session
+                .db()
+                .revision_recomputed_keys()
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            let revalidated = semantic_session
+                .db()
+                .revision_revalidated_keys()
+                .cloned()
+                .collect::<BTreeSet<_>>();
+            let current = queries.entries().map(|(key, _)| key.clone()).collect::<BTreeSet<_>>();
+            capture_stats.queries_recomputed = query_kind_counts(recomputed.iter());
+            capture_stats.queries_revalidated = query_kind_counts(revalidated.iter());
+            capture_stats.queries_reused = query_kind_counts(
+                prior_queries
+                    .entries()
+                    .map(|(key, _)| key)
+                    .filter(|key| current.contains(*key) && !recomputed.contains(*key) && !revalidated.contains(*key)),
+            );
+            capture_stats.queries_retired = query_kind_counts(
+                prior_queries
+                    .entries()
+                    .map(|(key, _)| key)
+                    .filter(|key| !current.contains(*key)),
+            );
+            capture_stats.provider_invocations = semantic_session.db().metrics().provider_invocations();
+            capture_stats.provider_wall_time_ns = semantic_session.db().metrics().provider_wall_time_ns();
+            capture_stats.time_before_reuse_ns = semantic_session.db().metrics().time_before_reuse_ns();
+            capture_stats.invalidation_reasons = semantic_session.db().metrics().invalidation_reason_counts();
+        }
 
-        Ok(Self {
-            project,
-            identity,
-            scope,
-            projects,
-            modules,
-            linked,
-            snapshot,
-            queries,
-            dependency_fingerprints,
-            documentation,
-            external: external_modules,
-            source_digest,
-            entry,
-            sources,
-            incremental_graph,
-            identity_external_projects,
-            base_header,
-            _base: base,
-            availability,
-        })
+        Ok((
+            Self {
+                project,
+                identity,
+                scope,
+                projects,
+                modules,
+                linked,
+                snapshot,
+                queries,
+                dependency_fingerprints,
+                documentation,
+                external: external_modules,
+                source_digest,
+                entry,
+                sources,
+                incremental_graph,
+                identity_external_projects,
+                base_header,
+                _base: base,
+                availability,
+            },
+            capture_stats,
+        ))
     }
 
     pub(crate) fn base_header(&self) -> &Arc<TeloscHeaderV2> {

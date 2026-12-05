@@ -811,7 +811,6 @@ fn bind_type_test_pattern(
 ) -> PatternResolution {
     use crate::checker::type_test::{TypeTestClassification, classify_pattern_type_test};
     use crate::types::outcome::BlockReason;
-    use crate::types::relation;
 
     // Every binding form shares the same per-alternative name uniqueness rule.
     // In particular, a typed binding must not silently replace an earlier
@@ -845,14 +844,14 @@ fn bind_type_test_pattern(
         Err(_) | Ok(TypeTestClassification::ProvenFalse) => target_type,
         Ok(TypeTestClassification::ProvenTrue) => subject.canonical,
         Ok(TypeTestClassification::Runtime(_)) => {
-            if relation::is_subtype(ctx.store, &ctx.hierarchy, subject.canonical, target_type) {
+            if ctx.check_subtype_with_control(subject.canonical, target_type).is_proven() {
                 subject.canonical
-            } else if relation::is_subtype(ctx.store, &ctx.hierarchy, target_type, subject.canonical) {
+            } else if ctx.check_subtype_with_control(target_type, subject.canonical).is_proven() {
                 target_type
             } else if let TypeData::Union(members) = ctx.store.get(subject.canonical).clone() {
                 let mut overlaps = Vec::new();
                 for member in members.iter().copied() {
-                    let overlap = if relation::is_subtype(ctx.store, &ctx.hierarchy, member, target_type) {
+                    let overlap = if ctx.check_subtype_with_control(member, target_type).is_proven() {
                         member
                     } else if crate::checker::type_test::prove_disjoint(ctx.store, &ctx.hierarchy, member, target_type) {
                         continue;

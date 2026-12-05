@@ -81,7 +81,8 @@ pub fn build_full_package_telosc_with_options(
     options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let project_root = project_root.as_ref();
-    let prefix = admit_package_set(dependencies, universe, limits)?;
+    let dep_refs = dependencies.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let prefix = admit_package_set(&dep_refs, universe, limits)?;
     let image = PackageCompilerImage::capture_from_base(
         project_root,
         Arc::clone(&prefix.base),
@@ -116,7 +117,8 @@ fn capture_resolved_graph(
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
 ) -> Result<(PackageCompilerImage, AdmittedPackageSet), TeloscArtifactError> {
-    let prefix = admit_package_set(&graph.dependency_artifacts, universe, limits)?;
+    let dep_refs = graph.dependency_artifacts.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let prefix = admit_package_set(&dep_refs, universe, limits)?;
     let root_spec = graph
         .specs
         .get(graph.root)
@@ -162,6 +164,95 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
     let target_role = graph.test_target_role.clone();
     let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
     freeze_full_package(image, prefix, universe, limits, options, target_role.as_ref())
+}
+
+/// Incrementally rebuilds a full package artifact from a resolved package graph
+/// over a validated prior build of the same package and dependency prefix.
+pub(crate) fn build_incremental_package_telosc_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+    prior_loaded: &LoadedPackageArtifact,
+    prior_incremental_graph: Option<&telos_semantic::incremental::IncrementalQueryGraphV1>,
+) -> Result<(BuiltPackageTelosc, super::package_image::PackageIncrementalCaptureStats), TeloscArtifactError> {
+    let target_role = graph.test_target_role.clone();
+    let dep_refs = graph.dependency_artifacts.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let mut prefix = admit_package_set(&dep_refs, universe, limits)?;
+    let mut projects = prefix.base.projects().as_ref().clone();
+    let prefix_base = Arc::new(
+        prior_loaded
+            .set
+            .base
+            .prefix_without_project(prior_loaded.project, limits)
+            .map_err(TeloscArtifactError::Staging)?,
+    );
+    prefix.base = prefix_base;
+    let root_spec = graph
+        .specs
+        .get(graph.root)
+        .ok_or(TeloscArtifactError::Capability("resolved package graph has no root node"))?;
+    let telos_modules::ResolvedProjectRealization::Source { source_root, entry, .. } = &root_spec.realization else {
+        return Err(TeloscArtifactError::Capability("resolved package graph root must be realized from source"));
+    };
+    let entry_path = entry.clone().unwrap_or_else(telos_modules::ModulePath::root);
+    let (package_name, package_version, source_root) = (root_spec.name.clone(), root_spec.version.clone(), source_root.clone());
+
+    let ids = projects.register_resolved_project_graph(&graph.specs).map_err(TeloscArtifactError::Project)?;
+    let project = ids[graph.root];
+
+    let prior_gen = prior_loaded
+        .set
+        .base
+        .generations()
+        .iter()
+        .find(|generation| generation.modules.owns_project(telos_modules::ProjectIdentity::Resolved(prior_loaded.project)));
+
+    let (seed, project_mismatch_reason) = if project != prior_loaded.project {
+        (
+            super::package_image::PackageSemanticSessionSeed::Cold,
+            Some("prior package project identity does not match current dependency prefix".to_owned()),
+        )
+    } else if let Some(prior_gen) = prior_gen {
+        (
+            super::package_image::PackageSemanticSessionSeed::Resumed {
+                prior_queries: &prior_gen.queries,
+                prior_world: &prior_gen.world,
+                type_store: Arc::clone(prior_loaded.set.base.type_store()),
+                static_values: Arc::clone(prior_loaded.set.base.static_values()),
+                prior_modules: &prior_gen.modules,
+                incremental_graph: prior_incremental_graph,
+            },
+            None,
+        )
+    } else {
+        (
+            super::package_image::PackageSemanticSessionSeed::Cold,
+            Some("prior package artifact lacks semantic generation".to_owned()),
+        )
+    };
+
+    let (image, mut capture_stats) = PackageCompilerImage::capture_from_resolved_root_with_seed(
+        super::package_image::ResolvedPackageRoot {
+            projects,
+            project,
+            package_name,
+            package_version,
+            entry_path,
+            source_root,
+        },
+        Arc::clone(&prefix.base),
+        Arc::new(universe.header().clone()),
+        Arc::clone(universe.availability()),
+        limits,
+        seed,
+    )
+    .map_err(TeloscArtifactError::PackageCompilerImage)?;
+    if capture_stats.warm_start_rejection.is_none() {
+        capture_stats.warm_start_rejection = project_mismatch_reason;
+    }
+    let built = freeze_full_package(image, prefix, universe, limits, options, target_role.as_ref())?;
+    Ok((built, capture_stats))
 }
 
 /// Extracts the documentation and documentation diagnostics of a resolved
@@ -590,7 +681,15 @@ impl TrustedPackageResolver for ArtifactDigestResolver {
 /// in dependency order, each resolving external owners only against the
 /// generations before it. Each `EXECUTABLE` section is validated against its
 /// exact module scope and against Universe plus the other packages' images.
-fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<AdmittedPackageSet, TeloscArtifactError> {
+fn admit_package_set(blobs: &[&[u8]], universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<AdmittedPackageSet, TeloscArtifactError> {
+    admit_package_set_with_target(blobs, universe, limits).map(|(set, _)| set)
+}
+
+fn admit_package_set_with_target(
+    blobs: &[&[u8]],
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<(AdmittedPackageSet, Option<(StableProjectRef, ResolvedProjectId, telos_compiler_artifact::header::TeloscCapabilities)>), TeloscArtifactError> {
     struct Claim {
         identity: StableProjectRef,
         project: ResolvedProjectId,
@@ -613,7 +712,8 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     let mut resolver = ArtifactDigestResolver {
         claims: Vec::with_capacity(blobs.len()),
     };
-    for index in &order {
+    let mut target_info = None;
+    for (order_pos, index) in order.iter().enumerate() {
         let wire = decoded_wires[*index]
             .take()
             .ok_or(TeloscArtifactError::Capability("package artifact admitted twice"))?;
@@ -627,6 +727,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
             .get(world.entry.0 as usize)
             .ok_or(TeloscArtifactError::Capability("package artifact has no root module"))?;
         let identity = root.identity.project.clone();
+        let capabilities = wire.capabilities();
         let scope = world
             .modules
             .iter()
@@ -647,6 +748,9 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
             return Err(TeloscArtifactError::Capability("package artifact set admits one artifact twice"));
         }
         resolver.claims.push((identity.clone(), digest, project, testing_framework));
+        if Some(order_pos) == publishing_index {
+            target_info = Some((identity.clone(), project, capabilities));
+        }
         claims.push(Claim { identity, project, scope });
         wires.push(wire);
     }
@@ -837,10 +941,13 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
         ordered.push((generation, package));
     }
     ordered.sort_by_key(|(generation, _)| *generation);
-    Ok(AdmittedPackageSet {
-        base: Arc::new(base),
-        packages: ordered.into_iter().map(|(_, package)| package).collect(),
-    })
+    Ok((
+        AdmittedPackageSet {
+            base: Arc::new(base),
+            packages: ordered.into_iter().map(|(_, package)| package).collect(),
+        },
+        target_info,
+    ))
 }
 
 /// Orders decoded package wires so every package is admitted after the
@@ -1140,31 +1247,13 @@ pub fn load_package_telosc_from_bytes(
     dependencies: &[Vec<u8>],
     limits: &ValidationLimits,
 ) -> Result<LoadedPackageArtifact, TeloscArtifactError> {
-    let mut blobs = dependencies.to_vec();
-    blobs.push(bytes.to_vec());
-    let set = admit_package_set(&blobs, universe, limits)?;
-    let (target, capabilities) = {
-        let mut budget = total_budget(limits);
-        let wire = StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging)?;
-        let capabilities = TeloscContainerView::parse(bytes, limits)?.header().capabilities;
-        let world = wire.module_world();
-        let project_ref = world
-            .modules
-            .get(world.entry.0 as usize)
-            .ok_or(TeloscArtifactError::Capability("package artifact has no root module"))?
-            .identity
-            .project
-            .clone();
-        (project_ref, capabilities)
-    };
-    let project = set
-        .packages
-        .iter()
-        .find(|package| package.identity == target)
-        .map(|package| package.project)
-        .ok_or(TeloscArtifactError::Capability("admitted package set lost its target artifact"))?;
+    let mut blobs = Vec::with_capacity(dependencies.len() + 1);
+    blobs.extend(dependencies.iter().map(Vec::as_slice));
+    blobs.push(bytes);
+    let (set, target_info) = admit_package_set_with_target(&blobs, universe, limits)?;
+    let (identity, project, capabilities) = target_info.ok_or(TeloscArtifactError::Capability("admitted package set lost its target artifact"))?;
     Ok(LoadedPackageArtifact {
-        identity: target,
+        identity,
         project,
         capabilities,
         set,

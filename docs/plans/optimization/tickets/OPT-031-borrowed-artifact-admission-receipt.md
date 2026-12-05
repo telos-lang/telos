@@ -1,6 +1,6 @@
 # OPT-031: Borrow artifact bytes and reuse validated admission
 
-Priority: P0–P1 | State: OPEN | Parent: [OPT-017](OPT-017-artifact-io-and-validation-reuse.md)
+Priority: P0–P1 | State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010) | Parent: [OPT-017](OPT-017-artifact-io-and-validation-reuse.md)
 
 Dependencies: OPT-010 for copy/decode counters; coordinate OPT-008.
 

@@ -1,7 +1,7 @@
 # SCO-008 — Avoid deep owned-key construction on TypeStore interner hits
 
 Priority: **P1**  
-State: **OPEN / source-confirmed**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parents: [OPT-005](../../optimization/tickets/OPT-005-compiler-incremental-query-locality.md), [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/store.rs`  
 Related: `types/overlay.rs`

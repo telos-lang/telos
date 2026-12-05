@@ -76,7 +76,7 @@ pub use rigid::{LocalConstraint, LocalType, RigidArena, RigidMaterializationErro
 pub use row::{DuplicateFieldError, RecordRowData, RecordRowField, RecordRowFormationError, RecordRowTail};
 pub use row_solver::{
     IncidentId, RecordRowBlockedReason, RecordRowFailure, RecordRowLacks, RecordRowSolution, RecordRowSolveResult, RecordRowSolver, RecordRowTerm,
-    RecordRowTermTail, RecordRowUnderconstrained, RecordRowVarId, RecordRowZonkError,
+    RecordRowTermTail, RecordRowUnderconstrained, RecordRowUnifyError, RecordRowVarId, RecordRowZonkError,
 };
 pub use specialization::{
     ReceiverSpecialization, ReceiverSpecializationFailure, ReceiverSpecializationStep, SpecializationControl, specialize_receiver_to_owner,

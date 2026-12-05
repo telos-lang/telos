@@ -353,3 +353,165 @@ fn plan_naming_a_different_universe_is_rejected() {
     let error = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits).expect_err("universe mismatch must fail");
     assert!(matches!(error, PlanExecutionError::UniverseDigestMismatch), "{error}");
 }
+
+#[test]
+fn package_incremental_reconstruction_matches_cold_across_edits() {
+    use telos_core::incremental::{ColdCause, Disposition};
+
+    let fixture = Fixture::new();
+    std::fs::write(fixture.app_dir.join("src/.telos"), "expose .main\nexpose .helper\n").unwrap();
+    std::fs::write(
+        fixture.app_dir.join("src/helper.telos"),
+        "class Helper {\n  Self.value -> Int { 40 }\n}\nexport Helper\n",
+    )
+    .unwrap();
+    std::fs::write(
+        fixture.app_dir.join("src/main.telos"),
+        "import app.helper\nlet answer = helper.Helper.value.toString()\nSystem.print(answer)\n",
+    )
+    .unwrap();
+
+    let destination = fixture._scratch.path().join("inc-app.telosc");
+    let cold_destination = fixture._scratch.path().join("cold-app.telosc");
+    let state_path = fixture.app_dir.join(".telos");
+    let cold_state_path = fixture._scratch.path().join("cold-state");
+    let mut plan = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
+    plan.outputs = OutputRequest::FreezePackageArtifact { artifact: destination.clone() };
+    let validated = ValidatedBuildPlan::new(plan.clone()).unwrap();
+    let options = telos_core::modules::PackageBuildOptions::default();
+
+    // 1. Initial cold build.
+    let initial = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert!(matches!(initial.disposition, Disposition::Cold(_)));
+    let initial_bytes = std::fs::read(&destination).unwrap();
+
+    // 2. No-op rebuild.
+    let noop = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(noop.disposition, Disposition::Unchanged);
+    assert_eq!(std::fs::read(&destination).unwrap(), initial_bytes);
+
+    // 3. Body edit in main.telos (helper.telos unchanged -> queries reused).
+    std::fs::write(
+        fixture.app_dir.join("src/main.telos"),
+        "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nSystem.print(answer)\n",
+    )
+    .unwrap();
+    let body_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(body_inc.disposition, Disposition::Incremental, "expected incremental disposition, got {:?}", body_inc.disposition);
+    assert!(
+        !body_inc.stats.queries_revalidated.is_empty() || !body_inc.stats.queries_reused.is_empty(),
+        "expected reused or revalidated queries on body edit, got recomputed={:?} revalidated={:?} reused={:?}",
+        body_inc.stats.queries_recomputed,
+        body_inc.stats.queries_revalidated,
+        body_inc.stats.queries_reused
+    );
+    let body_inc_bytes = std::fs::read(&destination).unwrap();
+    let mut cold_plan = plan.clone();
+    cold_plan.outputs = OutputRequest::FreezePackageArtifact {
+        artifact: cold_destination.clone(),
+    };
+    let cold_validated = ValidatedBuildPlan::new(cold_plan.clone()).unwrap();
+    build_package_artifact_incremental(&cold_validated, &fixture.universe, &fixture.limits, &options, &cold_state_path, true).unwrap();
+    assert_eq!(body_inc_bytes, std::fs::read(&cold_destination).unwrap(), "body edit incremental != cold");
+
+    // 4. Signature edit in helper.telos.
+    std::fs::write(
+        fixture.app_dir.join("src/helper.telos"),
+        "class Helper {\n  Self.value -> Bool { true }\n}\nexport Helper\n",
+    )
+    .unwrap();
+    let sig_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(sig_inc.disposition, Disposition::Incremental);
+    let sig_inc_bytes = std::fs::read(&destination).unwrap();
+    build_package_artifact_incremental(&cold_validated, &fixture.universe, &fixture.limits, &options, &cold_state_path, true).unwrap();
+    assert_eq!(sig_inc_bytes, std::fs::read(&cold_destination).unwrap(), "signature edit incremental != cold");
+
+    // 5. Add module extra.telos.
+    std::fs::write(fixture.app_dir.join("src/.telos"), "expose .main\nexpose .helper\nexpose .extra\n").unwrap();
+    std::fs::write(
+        fixture.app_dir.join("src/extra.telos"),
+        "class Extra {\n  Self.value -> Int { 7 }\n}\nexport Extra\n",
+    )
+    .unwrap();
+    let add_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(add_inc.disposition, Disposition::Incremental);
+    let add_inc_bytes = std::fs::read(&destination).unwrap();
+    build_package_artifact_incremental(&cold_validated, &fixture.universe, &fixture.limits, &options, &cold_state_path, true).unwrap();
+    assert_eq!(add_inc_bytes, std::fs::read(&cold_destination).unwrap(), "add module incremental != cold");
+
+    // 6. Remove module extra.telos.
+    std::fs::write(fixture.app_dir.join("src/.telos"), "expose .main\nexpose .helper\n").unwrap();
+    std::fs::remove_file(fixture.app_dir.join("src/extra.telos")).unwrap();
+    let remove_inc = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(remove_inc.disposition, Disposition::Incremental);
+    let remove_inc_bytes = std::fs::read(&destination).unwrap();
+    build_package_artifact_incremental(&cold_validated, &fixture.universe, &fixture.limits, &options, &cold_state_path, true).unwrap();
+    assert_eq!(remove_inc_bytes, std::fs::read(&cold_destination).unwrap(), "remove module incremental != cold");
+
+    // 7. Failed edit preserves prior valid artifact and recovers on repair.
+    std::fs::write(
+        fixture.app_dir.join("src/main.telos"),
+        "import app.helper\nlet answer: Int = \"not an int\"\nSystem.print(answer.toString())\n",
+    )
+    .unwrap();
+    let failed = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false);
+    assert!(failed.is_err(), "semantic error edit must fail");
+    assert_eq!(std::fs::read(&destination).unwrap(), remove_inc_bytes, "failed edit must not corrupt output");
+    std::fs::write(
+        fixture.app_dir.join("src/main.telos"),
+        "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nSystem.print(answer)\n",
+    )
+    .unwrap();
+    let recovered = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert_eq!(recovered.disposition, Disposition::Unchanged, "reverting failed edit must match retained state");
+
+    // 8. Dependency change triggers explicit cold fallback.
+    let updated_keys_dir = fixture._scratch.path().join("keys-updated");
+    std::fs::create_dir_all(updated_keys_dir.join("src")).unwrap();
+    std::fs::write(
+        updated_keys_dir.join("Archon.toml"),
+        "[package]\nname = \"keys\"\nnamespace = \"keys\"\nversion = \"0.1.0\"\n[lib]\n",
+    )
+    .unwrap();
+    std::fs::write(updated_keys_dir.join("src/.telos"), "expose .key\nexpose .main\n").unwrap();
+    std::fs::write(
+        updated_keys_dir.join("src/key.telos"),
+        "class Key {\n  Self.value -> String { \"updated-key\" }\n}\nexport Key\n",
+    )
+    .unwrap();
+    std::fs::write(updated_keys_dir.join("src/main.telos"), "System.print(\"updated keys\")\n").unwrap();
+    let new_keys = build_full_package_telosc(&updated_keys_dir, &fixture.universe, &[], &fixture.limits).unwrap();
+    let new_keys_path = fixture._scratch.path().join("keys-updated.telosc");
+    std::fs::write(&new_keys_path, &new_keys.bytes).unwrap();
+    let new_keys_digest = telos_compiler_artifact::TeloscContainerView::parse(&new_keys.bytes, &fixture.limits)
+        .unwrap()
+        .header()
+        .artifact_digest;
+    let dep_plan = ValidatedBuildPlan::new(fixture.plan(new_keys_digest, new_keys_path)).unwrap();
+    let mut dep_plan_raw = dep_plan.plan().clone();
+    dep_plan_raw.outputs = OutputRequest::FreezePackageArtifact { artifact: destination.clone() };
+    let dep_validated = ValidatedBuildPlan::new(dep_plan_raw).unwrap();
+    let dep_rebuild = build_package_artifact_incremental(&dep_validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
+    assert!(
+        matches!(dep_rebuild.disposition, Disposition::Cold(ColdCause::WarmStartRejected(_))),
+        "expected warm-start rejection on dependency change, got {:?}",
+        dep_rebuild.disposition
+    );
+}
+
+#[test]
+fn compile_session_module_lowering_cache_reuses_unchanged_module() {
+    let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().expect("standalone session");
+    let path = std::path::Path::new("cache_fixture.telos");
+    let source = "let value = 42\nSystem.print(value.toString())\n";
+    let first = session.compile_fixture(path, source).expect("first compile");
+    let second = session.compile_fixture(path, source).expect("second compile");
+    assert_eq!(first.modules.keys().collect::<Vec<_>>(), second.modules.keys().collect::<Vec<_>>());
+    assert!(
+        std::sync::Arc::ptr_eq(
+            &first.modules.values().next().unwrap().lowering,
+            &second.modules.values().next().unwrap().lowering
+        ),
+        "unchanged module lowering must be reused from cache"
+    );
+}

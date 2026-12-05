@@ -1,7 +1,7 @@
 # SCO-014 — Add structural/allocation observability for semantic optimization closure
 
 Priority: **P0-0**  
-State: **OPEN / existing observability framework verified**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parent: [OPT-010](../../optimization/tickets/OPT-010-observability-and-performance-qualification.md)  
 Sibling coordination: [SBUD-003](../../semantic-analysis-budget-optimization/tickets/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md)  
 Primary sources: `telos-observability/src/metric.rs`, `telos-semantic/src/checker/inference.rs`, `telos-semantic/src/types/relation.rs`, `telos-semantic/src/types/row_solver.rs`, `telos-semantic/src/session.rs`, `telos-core/src/incremental/engine.rs`

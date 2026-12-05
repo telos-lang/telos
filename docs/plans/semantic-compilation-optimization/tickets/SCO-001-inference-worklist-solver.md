@@ -1,7 +1,7 @@
 # SCO-001 — Replace inference full-scan fixed point with a dirty-constraint worklist
 
 Priority: **P0**  
-State: **OPEN / source-confirmed**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Budget siblings: [SBUD-002](../../semantic-analysis-budget-optimization/tickets/SBUD-002-budget-ownership-scopes-and-fresh-budget-escapes.md), [SBUD-003](../../semantic-analysis-budget-optimization/tickets/SBUD-003-semantic-work-attribution-and-budget-diagnostics.md), [SBUD-006](../../semantic-analysis-budget-optimization/tickets/SBUD-006-inference-relation-projection-proof-work.md)  
 Primary source: `telos-semantic/src/checker/inference.rs`  

@@ -43,3 +43,9 @@ Correctness reconciliation complete for this audit pass: OPT-009 is PARTIALLY CO
 ## Focused tickets OPT-021 through OPT-033
 
 The [ticket register](tickets/README.md#focused-tickets-opt-021-through-opt-033) now records 13 open child tickets derived from the architecture audit. The [verification matrix](audits/2026-12-03-architecture-verification/ticket-verification-matrix.md#focused-tickets-opt-021-through-opt-033) maps each child to its audited finding; the parent verdicts are unchanged. The [focused implementation queue](audits/2026-12-03-architecture-verification/prioritized-findings.md#focused-tickets-opt-021-through-opt-033) starts with correctness and instrumentation. The open-proof resolver and portable static descriptor failures remain under [OPT-009](tickets/OPT-009-package-semantic-correctness-blockers.md). This split is planning work, not implementation or qualification.
+
+## 2026-12-05 — OPT-020 structural completion
+
+[OPT-020](tickets/OPT-020-constructor-position-uniqueness.md) is CLOSED with `STRUCTURAL_VERIFIED` evidence. Constructor-position selection now uses one known-type lookup per formal and linear forward/backward scans. The exhaustive differential test and width-64 adversarial fixture pass, as do four constructor-alignment integration tests and one value-specialized constructor test. Feature-gated counters record input widths and result classes. The [achieved log](logs/2026-12-05-semantic-inference-linear-constructor-position-selection.md) records source and test fingerprints. No release timing, allocation profile or package-frequency claim is made.
+
+The next high-impact items remain architecture-dependent. OPT-024 requires a package-aware semantic-session resume contract across `telos-core` and `telos-semantic`; SCO-001 requires attribution counters and a specified worklist budget rule before production scheduler replacement. See the corresponding tickets before implementation.

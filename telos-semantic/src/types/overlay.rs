@@ -39,6 +39,14 @@ impl<K: Eq + Hash + Clone, V: Clone> PersistentHashMapOverlay<K, V> {
         self.map.as_ref()?.get(key)
     }
 
+    pub(crate) fn get_borrowed<Q: ?Sized>(&self, key: &Q) -> Option<&V>
+    where
+        K: std::borrow::Borrow<Q>,
+        Q: Eq + Hash,
+    {
+        self.map.as_ref()?.get(key)
+    }
+
     pub(crate) fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.map.get_or_insert_with(HashMap::new).insert(key, value)
     }

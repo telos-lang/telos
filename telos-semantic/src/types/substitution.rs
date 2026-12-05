@@ -31,6 +31,12 @@ pub enum TypeSubstitutionError {
     StaticData(#[from] StaticDataFormationError),
 }
 
+#[derive(Default)]
+struct TypeSubstitutionMemo {
+    types: HashMap<TypeId, TypeId>,
+    rows: HashMap<RecordRowId, RecordRowId>,
+}
+
 impl TypeSubstitution {
     pub fn new() -> Self {
         Self::default()
@@ -160,36 +166,104 @@ impl TypeSubstitution {
         if self.is_empty() {
             return Ok(ty);
         }
-        match store.get(ty).clone() {
+        let mut memo = TypeSubstitutionMemo::default();
+        self.try_apply_with_arena_memo(store, arena, ty, &mut memo)
+    }
+
+    fn try_apply_with_arena_memo(
+        &self,
+        store: &mut TypeStore,
+        arena: &mut TypeLambdaArena,
+        ty: TypeId,
+        memo: &mut TypeSubstitutionMemo,
+    ) -> Result<TypeId, TypeSubstitutionError> {
+        if self.is_empty() {
+            return Ok(ty);
+        }
+        if let Some(&cached) = memo.types.get(&ty) {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionSubtreesSkipped, 1);
+            return Ok(cached);
+        }
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesVisited, 1);
+
+        // Leaf fast-path without cloning `TypeData`.
+        match store.get(ty) {
             TypeData::Parameter(parameter) => {
-                if let Some(&replacement) = self.bindings.get(&parameter) {
-                    Ok(replacement)
-                } else if let Some(&value) = self.value_bindings.get(&parameter) {
-                    Ok(store.intern_with_kind(TypeData::Exact(value), KindId::TYPE))
+                let result = if let Some(&replacement) = self.bindings.get(parameter) {
+                    replacement
+                } else if let Some(&value) = self.value_bindings.get(parameter) {
+                    store.intern_with_kind(TypeData::Exact(value), KindId::TYPE)
                 } else {
-                    Ok(ty)
+                    ty
+                };
+                memo.types.insert(ty, result);
+                return Ok(result);
+            }
+            TypeData::ConstInt(_)
+            | TypeData::Exact(_)
+            | TypeData::SelfType(_)
+            | TypeData::Never
+            | TypeData::Unit
+            | TypeData::Any
+            | TypeData::Nominal { .. }
+            | TypeData::StaticDomainForm { .. }
+            | TypeData::ClassObject { .. }
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => {
+                memo.types.insert(ty, ty);
+                return Ok(ty);
+            }
+            _ => {}
+        }
+
+        let result = match store.get(ty).clone() {
+            TypeData::CompleteTypePack { positionals, labeled } => {
+                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo)?;
+                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo)?;
+                if new_pos == positionals && new_lab == labeled {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.complete_type_pack(new_pos, new_lab)?
                 }
             }
-            TypeData::CompleteTypePack { positionals, labeled } => {
-                let positionals = self.try_apply_with_arena(store, arena, positionals)?;
-                let labeled = self.try_apply_with_arena(store, arena, labeled)?;
-                Ok(store.complete_type_pack(positionals, labeled)?)
-            }
             TypeData::TypePackConcat(segments) => {
-                let segments = segments
-                    .iter()
-                    .map(|&segment| self.try_apply_with_arena(store, arena, segment))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(store.type_pack_concat(&segments)?)
+                let mut changed = false;
+                let mut new_segments = Vec::with_capacity(segments.len());
+                for &segment in segments.iter() {
+                    let next = self.try_apply_with_arena_memo(store, arena, segment, memo)?;
+                    changed |= next != segment;
+                    new_segments.push(next);
+                }
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.type_pack_concat(&new_segments)?
+                }
             }
             TypeData::LabeledTypePackConcat(segments) => {
-                let segments = segments
-                    .iter()
-                    .map(|&segment| self.try_apply_with_arena(store, arena, segment))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(store.labeled_type_pack_concat(&segments)?)
+                let mut changed = false;
+                let mut new_segments = Vec::with_capacity(segments.len());
+                for &segment in segments.iter() {
+                    let next = self.try_apply_with_arena_memo(store, arena, segment, memo)?;
+                    changed |= next != segment;
+                    new_segments.push(next);
+                }
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.labeled_type_pack_concat(&new_segments)?
+                }
             }
             TypeData::StaticData(term) => {
+                let mut changed = false;
                 let arguments = term
                     .arguments
                     .iter()
@@ -198,36 +272,56 @@ impl TypeSubstitution {
                             if let TypeData::Parameter(param_id) = store.get(*argument)
                                 && let Some(&value) = self.value_bindings.get(param_id)
                             {
+                                changed = true;
                                 return Ok(super::store::StaticArgument::Value(value));
                             }
-                            Ok(super::store::StaticArgument::Term(self.try_apply_with_arena(store, arena, *argument)?))
+                            let next = self.try_apply_with_arena_memo(store, arena, *argument, memo)?;
+                            changed |= next != *argument;
+                            Ok(super::store::StaticArgument::Term(next))
                         }
                         super::store::StaticArgument::RecordRow(row) => Ok(super::store::StaticArgument::RecordRow(*row)),
                         super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
                         super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
-                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?
-                    .into_boxed_slice();
-                Ok(store.static_data(term.domain, term.constructor, arguments)?)
+                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.static_data(term.domain, term.constructor, arguments.into_boxed_slice())?
+                }
             }
-            TypeData::ConstInt(_) => Ok(ty),
             TypeData::TupleFromPacks { positionals, labeled } => {
-                let positionals = self.try_apply_with_arena(store, arena, positionals)?;
-                let labeled = self.try_apply_with_arena(store, arena, labeled)?;
-                Ok(store.tuple_from_packs(positionals, labeled)?)
+                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo)?;
+                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo)?;
+                if new_pos == positionals && new_lab == labeled {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.tuple_from_packs(new_pos, new_lab)?
+                }
             }
             TypeData::CallableFromPacks {
                 positionals,
                 labeled,
                 return_type,
             } => {
-                let positionals = self.try_apply_with_arena(store, arena, positionals)?;
-                let labeled = self.try_apply_with_arena(store, arena, labeled)?;
-                let return_type = self.try_apply_with_arena(store, arena, return_type)?;
-                Ok(store.callable_from_packs(positionals, labeled, return_type)?)
+                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo)?;
+                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo)?;
+                let new_ret = self.try_apply_with_arena_memo(store, arena, return_type, memo)?;
+                if new_pos == positionals && new_lab == labeled && new_ret == return_type {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.callable_from_packs(new_pos, new_lab, new_ret)?
+                }
             }
             TypeData::Applied { origin, arguments } => {
-                let subst_origin = self.try_apply_with_arena(store, arena, origin)?;
+                let subst_origin = self.try_apply_with_arena_memo(store, arena, origin, memo)?;
+                let mut changed = subst_origin != origin;
                 let subst_args = arguments
                     .iter()
                     .map(|argument| match argument {
@@ -235,24 +329,36 @@ impl TypeSubstitution {
                             if let TypeData::Parameter(param_id) = store.get(*argument)
                                 && let Some(&value) = self.value_bindings.get(param_id)
                             {
+                                changed = true;
                                 return Ok(super::store::StaticArgument::Value(value));
                             }
-                            Ok(super::store::StaticArgument::Term(self.try_apply_with_arena(store, arena, *argument)?))
+                            let next = self.try_apply_with_arena_memo(store, arena, *argument, memo)?;
+                            changed |= next != *argument;
+                            Ok(super::store::StaticArgument::Term(next))
                         }
                         super::store::StaticArgument::RecordRow(row) => {
-                            Ok(super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row)))
+                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
+                            changed |= next != *row;
+                            Ok(super::store::StaticArgument::RecordRow(next))
                         }
                         super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
                         super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
-                Ok(store.apply_static_form_with_arena(arena, subst_origin, &subst_args)?)
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.apply_static_form_with_arena(arena, subst_origin, &subst_args)?
+                }
             }
             TypeData::StaticApplication {
                 definition,
                 arguments,
                 result_kind,
             } => {
+                let mut changed = false;
                 let arguments = arguments
                     .iter()
                     .map(|argument| match argument {
@@ -260,65 +366,102 @@ impl TypeSubstitution {
                             if let TypeData::Parameter(param_id) = store.get(*argument)
                                 && let Some(&value) = self.value_bindings.get(param_id)
                             {
+                                changed = true;
                                 return Ok(super::store::StaticArgument::Value(value));
                             }
-                            Ok(super::store::StaticArgument::Term(self.try_apply_with_arena(store, arena, *argument)?))
+                            let next = self.try_apply_with_arena_memo(store, arena, *argument, memo)?;
+                            changed |= next != *argument;
+                            Ok(super::store::StaticArgument::Term(next))
                         }
                         super::store::StaticArgument::RecordRow(row) => {
-                            Ok(super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row)))
+                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
+                            changed |= next != *row;
+                            Ok(super::store::StaticArgument::RecordRow(next))
                         }
                         super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
                         super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
-                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?
-                    .into_boxed_slice();
-                Ok(store.intern_with_kind(
-                    TypeData::StaticApplication {
-                        definition,
-                        arguments,
+                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.intern_with_kind(
+                        TypeData::StaticApplication {
+                            definition,
+                            arguments: arguments.into_boxed_slice(),
+                            result_kind,
+                        },
                         result_kind,
-                    },
-                    result_kind,
-                ))
+                    )
+                }
             }
             TypeData::Tuple(tuple) => {
+                let mut changed = false;
                 let subst_elements = tuple
                     .elements
                     .iter()
                     .map(|elem| {
+                        let next = self.try_apply_with_arena_memo(store, arena, elem.ty, memo)?;
+                        changed |= next != elem.ty;
                         Ok(TupleTypeElement {
                             label: elem.label.clone(),
-                            ty: self.try_apply_with_arena(store, arena, elem.ty)?,
+                            ty: next,
                         })
                     })
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
                 let pos_rem = match tuple.positional_remainder {
-                    AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(self.try_apply_with_arena(store, arena, t)?),
+                    AnonymousTupleRemainder::Typed(t) => {
+                        let next = self.try_apply_with_arena_memo(store, arena, t, memo)?;
+                        changed |= next != t;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
                     rem => rem,
                 };
                 let lab_rem = match tuple.labeled_remainder {
-                    AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(self.try_apply_with_arena(store, arena, t)?),
+                    AnonymousTupleRemainder::Typed(t) => {
+                        let next = self.try_apply_with_arena_memo(store, arena, t, memo)?;
+                        changed |= next != t;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
                     rem => rem,
                 };
-                Ok(store.open_tuple(subst_elements.into_boxed_slice(), pos_rem, lab_rem))
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.open_tuple(subst_elements.into_boxed_slice(), pos_rem, lab_rem)
+                }
             }
             TypeData::Callable(callable) => {
+                let mut changed = false;
                 let params = callable
                     .parameters
                     .iter()
                     .map(|p| {
+                        let next = self.try_apply_with_arena_memo(store, arena, p.ty, memo)?;
+                        changed |= next != p.ty;
                         Ok(CallableParameterType {
                             label: p.label.clone(),
-                            ty: self.try_apply_with_arena(store, arena, p.ty)?,
+                            ty: next,
                             rest: p.rest,
                         })
                     })
                     .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
-                let return_type = self.try_apply_with_arena(store, arena, callable.return_type)?;
-                Ok(store.callable(CallableType {
-                    parameters: params.into_boxed_slice(),
-                    return_type,
-                }))
+                let return_type = self.try_apply_with_arena_memo(store, arena, callable.return_type, memo)?;
+                changed |= return_type != callable.return_type;
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.callable(CallableType {
+                        parameters: params.into_boxed_slice(),
+                        return_type,
+                    })
+                }
             }
             TypeData::TypeMemberProjection(projection)
                 if projection.arguments.is_empty() && matches!(projection.subject, super::type_member::ProjectionSubject::Type(_)) =>
@@ -326,15 +469,23 @@ impl TypeSubstitution {
                 let super::type_member::ProjectionSubject::Type(subject) = projection.subject else {
                     unreachable!()
                 };
-                let subject = self.try_apply_with_arena(store, arena, subject)?;
-                match projection.selector {
-                    super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Positionals" => Ok(store.project_positionals(subject)?),
-                    super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Labeled" => Ok(store.project_labeled(subject)?),
-                    _ => Ok(self.apply_with_arena(store, arena, ty)),
+                let new_subject = self.try_apply_with_arena_memo(store, arena, subject, memo)?;
+                if new_subject == subject {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    match projection.selector {
+                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Positionals" => store.project_positionals(new_subject)?,
+                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Labeled" => store.project_labeled(new_subject)?,
+                        _ => self.apply_with_arena_memo(store, arena, ty, memo),
+                    }
                 }
             }
-            _ => Ok(self.apply_with_arena(store, arena, ty)),
-        }
+            _ => self.apply_with_arena_memo(store, arena, ty, memo),
+        };
+        memo.types.insert(ty, result);
+        Ok(result)
     }
 
     /// Recursively applies this substitution to a `RecordRowId`.
@@ -351,38 +502,72 @@ impl TypeSubstitution {
         arena: &mut TypeLambdaArena,
         row_id: crate::types::id::RecordRowId,
     ) -> crate::types::id::RecordRowId {
+        let mut memo = TypeSubstitutionMemo::default();
+        self.apply_record_row_with_arena_memo(store, arena, row_id, &mut memo)
+    }
+
+    fn apply_record_row_with_arena_memo(
+        &self,
+        store: &mut TypeStore,
+        arena: &mut TypeLambdaArena,
+        row_id: crate::types::id::RecordRowId,
+        memo: &mut TypeSubstitutionMemo,
+    ) -> crate::types::id::RecordRowId {
         if self.is_empty() {
             return row_id;
+        }
+        if let Some(&cached) = memo.rows.get(&row_id) {
+            return cached;
         }
         let (fields, tail) = {
             let row = store.record_row(row_id);
             (row.fields.to_vec(), row.tail)
         };
+        let mut changed = false;
         let subst_fields: Vec<RecordRowField> = fields
             .into_iter()
-            .map(|field| RecordRowField {
-                key: field.key,
-                ty: self.apply_with_arena(store, arena, field.ty),
-                presence: field.presence,
+            .map(|field| {
+                let next = self.apply_with_arena_memo(store, arena, field.ty, memo);
+                changed |= next != field.ty;
+                RecordRowField {
+                    key: field.key,
+                    ty: next,
+                    presence: field.presence,
+                }
             })
             .collect();
         let subst_tail = match tail {
             RecordRowTail::Closed => RecordRowTail::Closed,
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
-                RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained {
-                    key_type: self.apply_with_arena(store, arena, key_type),
+                let next = self.apply_with_arena_memo(store, arena, key_type, memo);
+                changed |= next != key_type;
+                RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type: next })
+            }
+            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+                let next_k = self.apply_with_arena_memo(store, arena, key_type, memo);
+                let next_v = self.apply_with_arena_memo(store, arena, value_type, memo);
+                changed |= next_k != key_type || next_v != value_type;
+                RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                    key_type: next_k,
+                    value_type: next_v,
                 })
             }
-            RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
-                key_type: self.apply_with_arena(store, arena, key_type),
-                value_type: self.apply_with_arena(store, arena, value_type),
-            }),
             RecordRowTail::Parameter(param) => RecordRowTail::Parameter(param),
-            RecordRowTail::Projection(proj) => RecordRowTail::Projection(self.apply_with_arena(store, arena, proj)),
+            RecordRowTail::Projection(proj) => {
+                let next = self.apply_with_arena_memo(store, arena, proj, memo);
+                changed |= next != proj;
+                RecordRowTail::Projection(next)
+            }
         };
-        store
-            .record_row_checked(subst_fields, subst_tail)
-            .expect("type substitution must preserve canonical Record-row invariants")
+        let result = if !changed {
+            row_id
+        } else {
+            store
+                .record_row_checked(subst_fields, subst_tail)
+                .expect("type substitution must preserve canonical Record-row invariants")
+        };
+        memo.rows.insert(row_id, result);
+        result
     }
 
     /// Recursively applies this substitution to `ty`.
@@ -397,19 +582,56 @@ impl TypeSubstitution {
         if self.is_empty() {
             return ty;
         }
+        let mut memo = TypeSubstitutionMemo::default();
+        self.apply_with_arena_memo(store, arena, ty, &mut memo)
+    }
 
-        match store.get(ty).clone() {
+    fn apply_with_arena_memo(&self, store: &mut TypeStore, arena: &mut TypeLambdaArena, ty: TypeId, memo: &mut TypeSubstitutionMemo) -> TypeId {
+        if self.is_empty() {
+            return ty;
+        }
+        if let Some(&cached) = memo.types.get(&ty) {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionSubtreesSkipped, 1);
+            return cached;
+        }
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesVisited, 1);
+
+        // Leaf fast-path without cloning `TypeData`.
+        match store.get(ty) {
             TypeData::Parameter(param_id) => {
-                if let Some(&replacement) = self.bindings.get(&param_id) {
+                let result = if let Some(&replacement) = self.bindings.get(param_id) {
                     replacement
-                } else if let Some(&value) = self.value_bindings.get(&param_id) {
+                } else if let Some(&value) = self.value_bindings.get(param_id) {
                     store.intern_with_kind(TypeData::Exact(value), KindId::TYPE)
                 } else {
                     ty
-                }
+                };
+                memo.types.insert(ty, result);
+                return result;
             }
+            TypeData::ConstInt(_)
+            | TypeData::Exact(_)
+            | TypeData::SelfType(_)
+            | TypeData::Never
+            | TypeData::Unit
+            | TypeData::Any
+            | TypeData::Nominal { .. }
+            | TypeData::StaticDomainForm { .. }
+            | TypeData::ClassObject { .. }
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => {
+                memo.types.insert(ty, ty);
+                return ty;
+            }
+            _ => {}
+        }
+
+        let result = match store.get(ty).clone() {
             TypeData::Applied { origin, arguments } => {
-                let subst_origin = self.apply_with_arena(store, arena, origin);
+                let subst_origin = self.apply_with_arena_memo(store, arena, origin, memo);
+                let mut changed = subst_origin != origin;
                 let subst_args = arguments
                     .iter()
                     .map(|argument| match argument {
@@ -417,24 +639,36 @@ impl TypeSubstitution {
                             if let TypeData::Parameter(param_id) = store.get(*argument)
                                 && let Some(&value) = self.value_bindings.get(param_id)
                             {
+                                changed = true;
                                 return super::store::StaticArgument::Value(value);
                             }
-                            super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument))
+                            let next = self.apply_with_arena_memo(store, arena, *argument, memo);
+                            changed |= next != *argument;
+                            super::store::StaticArgument::Term(next)
                         }
                         super::store::StaticArgument::RecordRow(row) => {
-                            super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row))
+                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
+                            changed |= next != *row;
+                            super::store::StaticArgument::RecordRow(next)
                         }
                         super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
                         super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                     })
                     .collect::<Vec<_>>();
-                store.apply_static_form_with_arena(arena, subst_origin, &subst_args).unwrap_or(ty)
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.apply_static_form_with_arena(arena, subst_origin, &subst_args).unwrap_or(ty)
+                }
             }
             TypeData::StaticApplication {
                 definition,
                 arguments,
                 result_kind,
             } => {
+                let mut changed = false;
                 let arguments = arguments
                     .iter()
                     .map(|argument| match argument {
@@ -442,69 +676,138 @@ impl TypeSubstitution {
                             if let TypeData::Parameter(param_id) = store.get(*argument)
                                 && let Some(&value) = self.value_bindings.get(param_id)
                             {
+                                changed = true;
                                 return super::store::StaticArgument::Value(value);
                             }
-                            super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument))
+                            let next = self.apply_with_arena_memo(store, arena, *argument, memo);
+                            changed |= next != *argument;
+                            super::store::StaticArgument::Term(next)
                         }
                         super::store::StaticArgument::RecordRow(row) => {
-                            super::store::StaticArgument::RecordRow(self.apply_record_row_with_arena(store, arena, *row))
+                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
+                            changed |= next != *row;
+                            super::store::StaticArgument::RecordRow(next)
                         }
                         super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
                         super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                     })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice();
-                store.intern_with_kind(
-                    TypeData::StaticApplication {
-                        definition,
-                        arguments,
+                    .collect::<Vec<_>>();
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.intern_with_kind(
+                        TypeData::StaticApplication {
+                            definition,
+                            arguments: arguments.into_boxed_slice(),
+                            result_kind,
+                        },
                         result_kind,
-                    },
-                    result_kind,
-                )
+                    )
+                }
             }
             TypeData::ExactCase { variant, enum_type } => {
-                let subst_enum = self.apply_with_arena(store, arena, enum_type);
-                let variant_id = store.variant_identity(variant).clone();
-                store.exact_case_type(&variant_id, subst_enum).unwrap_or(ty)
+                let subst_enum = self.apply_with_arena_memo(store, arena, enum_type, memo);
+                if subst_enum == enum_type {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    let variant_id = store.variant_identity(variant).clone();
+                    store.exact_case_type(&variant_id, subst_enum).unwrap_or(ty)
+                }
             }
             TypeData::Union(members) => {
-                let subst_members: Vec<TypeId> = members.iter().map(|&m| self.apply_with_arena(store, arena, m)).collect();
-                store.union(&subst_members)
+                let mut changed = false;
+                let subst_members: Vec<TypeId> = members
+                    .iter()
+                    .map(|&m| {
+                        let next = self.apply_with_arena_memo(store, arena, m, memo);
+                        changed |= next != m;
+                        next
+                    })
+                    .collect();
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.union(&subst_members)
+                }
             }
             TypeData::Intersection(members) => {
-                let subst_members: Vec<TypeId> = members.iter().map(|&m| self.apply_with_arena(store, arena, m)).collect();
-                store.intersection(&subst_members)
+                let mut changed = false;
+                let subst_members: Vec<TypeId> = members
+                    .iter()
+                    .map(|&m| {
+                        let next = self.apply_with_arena_memo(store, arena, m, memo);
+                        changed |= next != m;
+                        next
+                    })
+                    .collect();
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.intersection(&subst_members)
+                }
             }
             TypeData::Tuple(tuple) => {
+                let mut changed = false;
                 let subst_elements: Vec<TupleTypeElement> = tuple
                     .elements
                     .iter()
-                    .map(|elem| TupleTypeElement {
-                        label: elem.label.clone(),
-                        ty: self.apply_with_arena(store, arena, elem.ty),
+                    .map(|elem| {
+                        let next = self.apply_with_arena_memo(store, arena, elem.ty, memo);
+                        changed |= next != elem.ty;
+                        TupleTypeElement {
+                            label: elem.label.clone(),
+                            ty: next,
+                        }
                     })
                     .collect();
                 let pos_rem = match tuple.positional_remainder {
-                    AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(self.apply_with_arena(store, arena, t)),
+                    AnonymousTupleRemainder::Typed(t) => {
+                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        changed |= next != t;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
                     rem => rem,
                 };
                 let lab_rem = match tuple.labeled_remainder {
-                    AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(self.apply_with_arena(store, arena, t)),
+                    AnonymousTupleRemainder::Typed(t) => {
+                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        changed |= next != t;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
                     rem => rem,
                 };
-                store.open_tuple(subst_elements.into_boxed_slice(), pos_rem, lab_rem)
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.open_tuple(subst_elements.into_boxed_slice(), pos_rem, lab_rem)
+                }
             }
             TypeData::Record(row_id) => {
-                let subst_row = self.apply_record_row_with_arena(store, arena, row_id);
-                store.intern_with_kind(TypeData::Record(subst_row), KindId::TYPE)
+                let subst_row = self.apply_record_row_with_arena_memo(store, arena, row_id, memo);
+                if subst_row == row_id {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.intern_with_kind(TypeData::Record(subst_row), KindId::TYPE)
+                }
             }
             TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
                 let kind_tag = store.get(ty).clone();
                 let mapped = store
                     .map_surface_row(
                         row_id,
-                        |s, child| Ok::<TypeId, ()>(self.apply_with_arena(s, arena, child)),
+                        |s, child| Ok::<TypeId, ()>(self.apply_with_arena_memo(s, arena, child, memo)),
                         |_, param| {
                             Ok(match self.bindings.get(&param) {
                                 Some(bound) => SurfaceRowTail::Projection(*bound),
@@ -513,67 +816,109 @@ impl TypeSubstitution {
                         },
                     )
                     .expect("infallible substitution");
-                match kind_tag {
-                    TypeData::Surface(_) => store.surface_from_row(mapped),
-                    TypeData::SurfaceRow(_) => store.surface_row_type(mapped),
-                    TypeData::RecursiveSurface(_) => store.recursive_surface(mapped),
-                    _ => unreachable!(),
+                if mapped == row_id {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    match kind_tag {
+                        TypeData::Surface(_) => store.surface_from_row(mapped),
+                        TypeData::SurfaceRow(_) => store.surface_row_type(mapped),
+                        TypeData::RecursiveSurface(_) => store.recursive_surface(mapped),
+                        _ => unreachable!(),
+                    }
                 }
             }
             TypeData::SurfaceSelf(binder) => store.surface_self(binder),
             TypeData::Callable(callable) => {
+                let mut changed = false;
                 let params: Vec<CallableParameterType> = callable
                     .parameters
                     .iter()
-                    .map(|p| CallableParameterType {
-                        label: p.label.clone(),
-                        ty: self.apply_with_arena(store, arena, p.ty),
-                        rest: p.rest,
+                    .map(|p| {
+                        let next = self.apply_with_arena_memo(store, arena, p.ty, memo);
+                        changed |= next != p.ty;
+                        CallableParameterType {
+                            label: p.label.clone(),
+                            ty: next,
+                            rest: p.rest,
+                        }
                     })
                     .collect();
-                let return_type = self.apply_with_arena(store, arena, callable.return_type);
-                store.callable(CallableType {
-                    parameters: params.into_boxed_slice(),
-                    return_type,
-                })
+                let return_type = self.apply_with_arena_memo(store, arena, callable.return_type, memo);
+                changed |= return_type != callable.return_type;
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.callable(CallableType {
+                        parameters: params.into_boxed_slice(),
+                        return_type,
+                    })
+                }
             }
             TypeData::Family(fid) => {
                 let family = store.get_family(fid).clone();
+                let mut changed = false;
                 let subst_members: Vec<crate::types::family::FamilyMemberType> = family
                     .members
                     .iter()
-                    .map(|m| crate::types::family::FamilyMemberType {
-                        operation: m.operation.clone(),
-                        member_kind: m.member_kind,
-                        ty: self.apply_with_arena(store, arena, m.ty),
+                    .map(|m| {
+                        let next = self.apply_with_arena_memo(store, arena, m.ty, memo);
+                        changed |= next != m.ty;
+                        crate::types::family::FamilyMemberType {
+                            operation: m.operation.clone(),
+                            member_kind: m.member_kind,
+                            ty: next,
+                        }
                     })
                     .collect();
-                store.family_type(subst_members).unwrap_or(ty)
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.family_type(subst_members).unwrap_or(ty)
+                }
             }
-            TypeData::SelfType(_) => ty,
             TypeData::AssociatedProjection(projection) => {
-                let subject = self.apply_with_arena(store, arena, projection.subject);
+                let subject = self.apply_with_arena_memo(store, arena, projection.subject, memo);
+                let mut changed = subject != projection.subject;
                 let arguments = projection
                     .trait_ref
                     .arguments
                     .iter()
-                    .map(|&argument| self.apply_with_arena(store, arena, argument))
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice();
-                store.associated_projection(
-                    subject,
-                    crate::traits::TraitRef::new(projection.trait_ref.declaration, arguments),
-                    projection.requirement,
-                )
+                    .map(|&argument| {
+                        let next = self.apply_with_arena_memo(store, arena, argument, memo);
+                        changed |= next != argument;
+                        next
+                    })
+                    .collect::<Vec<_>>();
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.associated_projection(
+                        subject,
+                        crate::traits::TraitRef::new(projection.trait_ref.declaration, arguments.into_boxed_slice()),
+                        projection.requirement,
+                    )
+                }
             }
             TypeData::TypeMemberProjection(projection) => {
                 let kind = store.kind_of(ty);
+                let mut changed = false;
                 let subject = match &projection.subject {
                     super::type_member::ProjectionSubject::Type(sub_ty) => {
-                        super::type_member::ProjectionSubject::Type(self.apply_with_arena(store, arena, *sub_ty))
+                        let next = self.apply_with_arena_memo(store, arena, *sub_ty, memo);
+                        changed |= next != *sub_ty;
+                        super::type_member::ProjectionSubject::Type(next)
                     }
                     super::type_member::ProjectionSubject::RecordRow(row_id) => {
-                        let subst_row = self.apply_record_row_with_arena(store, arena, *row_id);
+                        let subst_row = self.apply_record_row_with_arena_memo(store, arena, *row_id, memo);
+                        changed |= subst_row != *row_id;
                         super::type_member::ProjectionSubject::RecordRow(subst_row)
                     }
                 };
@@ -582,32 +927,42 @@ impl TypeSubstitution {
                     .iter()
                     .map(|arg| match arg {
                         super::type_member::TypeMemberArgument::Type(arg_ty) => {
-                            super::type_member::TypeMemberArgument::Type(self.apply_with_arena(store, arena, *arg_ty))
+                            let next = self.apply_with_arena_memo(store, arena, *arg_ty, memo);
+                            changed |= next != *arg_ty;
+                            super::type_member::TypeMemberArgument::Type(next)
                         }
                         super::type_member::TypeMemberArgument::Const(c) => super::type_member::TypeMemberArgument::Const(c.clone()),
                         super::type_member::TypeMemberArgument::RecordRow(row_id) => {
-                            let subst_row = self.apply_record_row_with_arena(store, arena, *row_id);
+                            let subst_row = self.apply_record_row_with_arena_memo(store, arena, *row_id, memo);
+                            changed |= subst_row != *row_id;
                             super::type_member::TypeMemberArgument::RecordRow(subst_row)
                         }
                     })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice();
-                store.type_member_projection(
-                    super::type_member::TypeLevelProjection {
-                        subject,
-                        selector: projection.selector.clone(),
-                        arguments,
-                        source_declaration: projection.source_declaration.clone(),
-                        viewer: projection.viewer.clone(),
-                    },
-                    kind,
-                )
-            }
-            TypeData::Lambda(lambda_id) => {
-                if self.is_empty() {
+                    .collect::<Vec<_>>();
+                if !changed {
                     ty
                 } else {
-                    let specialized = arena.substitute_free_types(lambda_id, self, store);
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.type_member_projection(
+                        super::type_member::TypeLevelProjection {
+                            subject,
+                            selector: projection.selector.clone(),
+                            arguments: arguments.into_boxed_slice(),
+                            source_declaration: projection.source_declaration.clone(),
+                            viewer: projection.viewer.clone(),
+                        },
+                        kind,
+                    )
+                }
+            }
+            TypeData::Lambda(lambda_id) => {
+                let specialized = arena.substitute_free_types(lambda_id, self, store);
+                if specialized == lambda_id {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
                     let lambda = arena.get_lambda(specialized).clone();
                     let kind = if lambda.parameter_kinds.is_empty() {
                         lambda.result_kind
@@ -618,64 +973,127 @@ impl TypeSubstitution {
                 }
             }
             TypeData::TypePack(elements) => {
-                let subst_elements: Vec<TypeId> = elements.iter().map(|&elem| self.apply_with_arena(store, arena, elem)).collect();
-                store.type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
-            }
-            TypeData::LabeledTypePack(elements) => {
-                let subst_elements: Vec<crate::types::store::LabeledTypePackElement> = elements
+                let mut changed = false;
+                let subst_elements: Vec<TypeId> = elements
                     .iter()
-                    .map(|elem| crate::types::store::LabeledTypePackElement {
-                        label: elem.label.clone(),
-                        element: self.apply_with_arena(store, arena, elem.element),
+                    .map(|&elem| {
+                        let next = self.apply_with_arena_memo(store, arena, elem, memo);
+                        changed |= next != elem;
+                        next
                     })
                     .collect();
-                store.labeled_type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
+                }
+            }
+            TypeData::LabeledTypePack(elements) => {
+                let mut changed = false;
+                let subst_elements: Vec<crate::types::store::LabeledTypePackElement> = elements
+                    .iter()
+                    .map(|elem| {
+                        let next = self.apply_with_arena_memo(store, arena, elem.element, memo);
+                        changed |= next != elem.element;
+                        crate::types::store::LabeledTypePackElement {
+                            label: elem.label.clone(),
+                            element: next,
+                        }
+                    })
+                    .collect();
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.labeled_type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
+                }
             }
             TypeData::Pack(pack) => {
+                let mut changed = false;
                 let subst_elements: Vec<super::store::PackTypeElement> = pack
                     .elements
                     .iter()
-                    .map(|elem| super::store::PackTypeElement {
-                        label: elem.label.clone(),
-                        ty: self.apply_with_arena(store, arena, elem.ty),
+                    .map(|elem| {
+                        let next = self.apply_with_arena_memo(store, arena, elem.ty, memo);
+                        changed |= next != elem.ty;
+                        super::store::PackTypeElement {
+                            label: elem.label.clone(),
+                            ty: next,
+                        }
                     })
                     .collect();
                 let pos_rem = match pack.positional_remainder {
-                    AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(self.apply_with_arena(store, arena, t)),
+                    AnonymousTupleRemainder::Typed(t) => {
+                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        changed |= next != t;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
                     rem => rem,
                 };
                 let lab_rem = match pack.labeled_remainder {
-                    AnonymousTupleRemainder::Typed(t) => AnonymousTupleRemainder::Typed(self.apply_with_arena(store, arena, t)),
+                    AnonymousTupleRemainder::Typed(t) => {
+                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        changed |= next != t;
+                        AnonymousTupleRemainder::Typed(next)
+                    }
                     rem => rem,
                 };
-                store.open_pack(subst_elements.into_boxed_slice(), pos_rem, lab_rem).unwrap_or(ty)
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.open_pack(subst_elements.into_boxed_slice(), pos_rem, lab_rem).unwrap_or(ty)
+                }
             }
             TypeData::PackFromPacks { positionals, labeled } => {
-                let subst_pos = self.apply_with_arena(store, arena, positionals);
-                let subst_lab = self.apply_with_arena(store, arena, labeled);
-                store.pack_from_packs(subst_pos, subst_lab).unwrap_or(ty)
+                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo);
+                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo);
+                if subst_pos == positionals && subst_lab == labeled {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.pack_from_packs(subst_pos, subst_lab).unwrap_or(ty)
+                }
             }
             TypeData::TupleFromPacks { positionals, labeled } => {
-                let subst_pos = self.apply_with_arena(store, arena, positionals);
-                let subst_lab = self.apply_with_arena(store, arena, labeled);
-                store.tuple_from_packs(subst_pos, subst_lab).unwrap_or(ty)
+                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo);
+                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo);
+                if subst_pos == positionals && subst_lab == labeled {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.tuple_from_packs(subst_pos, subst_lab).unwrap_or(ty)
+                }
             }
             TypeData::CallableFromPacks {
                 positionals,
                 labeled,
                 return_type,
             } => {
-                let subst_pos = self.apply_with_arena(store, arena, positionals);
-                let subst_lab = self.apply_with_arena(store, arena, labeled);
-                let subst_ret = self.apply_with_arena(store, arena, return_type);
-                store.callable_from_packs(subst_pos, subst_lab, subst_ret).unwrap_or(ty)
+                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo);
+                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo);
+                let subst_ret = self.apply_with_arena_memo(store, arena, return_type, memo);
+                if subst_pos == positionals && subst_lab == labeled && subst_ret == return_type {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.callable_from_packs(subst_pos, subst_lab, subst_ret).unwrap_or(ty)
+                }
             }
             TypeData::CompleteTypePack { .. } | TypeData::TypePackConcat(_) | TypeData::LabeledTypePackConcat(_) => {
                 // C2 source forms must use `try_apply`; legacy callers retain
                 // their existing infallible precondition until P2 migrates them.
-                self.try_apply_with_arena(store, arena, ty).unwrap_or(ty)
+                self.try_apply_with_arena_memo(store, arena, ty, memo).unwrap_or(ty)
             }
             TypeData::StaticData(term) => {
+                let mut changed = false;
                 let arguments = term
                     .arguments
                     .iter()
@@ -684,23 +1102,34 @@ impl TypeSubstitution {
                             if let TypeData::Parameter(param_id) = store.get(*argument)
                                 && let Some(&value) = self.value_bindings.get(param_id)
                             {
+                                changed = true;
                                 return super::store::StaticArgument::Value(value);
                             }
-                            super::store::StaticArgument::Term(self.apply_with_arena(store, arena, *argument))
+                            let next = self.apply_with_arena_memo(store, arena, *argument, memo);
+                            changed |= next != *argument;
+                            super::store::StaticArgument::Term(next)
                         }
                         super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(*row),
                         super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
                         super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
                     })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice();
-                store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
+                    .collect::<Vec<_>>();
+                if !changed {
+                    ty
+                } else {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
+                    store.static_data(term.domain, term.constructor, arguments.into_boxed_slice()).unwrap_or(ty)
+                }
             }
-            TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
             TypeData::Existential { trait_ref, associated } => {
-                store.map_existential(&trait_ref, &associated, |store, member| self.apply_with_arena(store, arena, member))
+                store.map_existential(&trait_ref, &associated, |store, member| self.apply_with_arena_memo(store, arena, member, memo))
             }
-            TypeData::Never
+            TypeData::Parameter(_)
+            | TypeData::ConstInt(_)
+            | TypeData::Exact(_)
+            | TypeData::SelfType(_)
+            | TypeData::Never
             | TypeData::Unit
             | TypeData::Any
             | TypeData::Nominal { .. }
@@ -708,7 +1137,9 @@ impl TypeSubstitution {
             | TypeData::ClassObject { .. }
             | TypeData::TypeForm(_)
             | TypeData::BoundType(_) => ty,
-        }
+        };
+        memo.types.insert(ty, result);
+        result
     }
 }
 

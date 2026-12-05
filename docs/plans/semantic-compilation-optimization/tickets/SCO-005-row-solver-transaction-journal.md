@@ -1,7 +1,7 @@
 # SCO-005 — Replace row-solver clone-and-commit with a delta rollback journal
 
 Priority: **P0**  
-State: **OPEN / source-confirmed**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Resource correctness sibling: [SBUD-001](../../semantic-analysis-budget-optimization/tickets/SBUD-001-preserve-resource-outcomes-and-budget-provenance.md)  
 Primary source: `types/row_solver.rs`

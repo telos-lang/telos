@@ -504,12 +504,61 @@ impl FrozenTypeStorePrefix {
 }
 
 /// Central store for canonical type interning, hash-consing, and kind assignments.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct TypeInternKey {
+    data: TypeData,
+    kind: KindId,
+}
+
+trait TypeInternLookup {
+    fn key_parts(&self) -> (&TypeData, KindId);
+}
+
+impl TypeInternLookup for TypeInternKey {
+    fn key_parts(&self) -> (&TypeData, KindId) {
+        (&self.data, self.kind)
+    }
+}
+
+struct TypeInternKeyRef<'a> {
+    data: &'a TypeData,
+    kind: KindId,
+}
+
+impl TypeInternLookup for TypeInternKeyRef<'_> {
+    fn key_parts(&self) -> (&TypeData, KindId) {
+        (self.data, self.kind)
+    }
+}
+
+impl PartialEq for dyn TypeInternLookup + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.key_parts() == other.key_parts()
+    }
+}
+
+impl Eq for dyn TypeInternLookup + '_ {}
+
+impl std::hash::Hash for dyn TypeInternLookup + '_ {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let (data, kind) = self.key_parts();
+        data.hash(state);
+        kind.hash(state);
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn TypeInternLookup + 'a> for TypeInternKey {
+    fn borrow(&self) -> &(dyn TypeInternLookup + 'a) {
+        self
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TypeStore {
     id: TypeStoreId,
     frozen: Option<Arc<FrozenTypeStorePrefix>>,
     types: Vector<TypeData>,
-    type_to_id: PersistentHashMapOverlay<(TypeData, KindId), TypeId>,
+    type_to_id: PersistentHashMapOverlay<TypeInternKey, TypeId>,
     kinds: Vector<KindData>,
     kind_to_id: PersistentHashMapOverlay<KindData, KindId>,
     type_kinds: Vector<KindId>,
@@ -1202,7 +1251,9 @@ impl TypeStore {
         {
             return Some(form);
         }
-        self.type_to_id.get(&(data, kind)).copied()
+        self.type_to_id
+            .get_borrowed(&TypeInternKeyRef { data: &data, kind } as &dyn TypeInternLookup)
+            .copied()
     }
 
     pub fn contains_parameter_type(&self, parameter: TypeParameterId) -> bool {
@@ -1414,6 +1465,8 @@ impl TypeStore {
     }
 
     pub fn intern_with_kind(&mut self, data: TypeData, kind: KindId) -> TypeId {
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeStoreInternRequests, 1);
         let data = match data {
             TypeData::ConstInt(value) => TypeData::ConstInt(value.normalized()),
             other => other,
@@ -1422,21 +1475,29 @@ impl TypeStore {
         // persistent store: the same declaration or parameter payload can acquire a
         // different kind in a later semantic revision, and the old TypeId must retain
         // its original denotation for cached products and retained snapshots.
-        let key = (data.clone(), kind);
         if let Some(frozen) = &self.frozen {
-            if let Some(id) = frozen.find_type(&key.0, key.1) {
+            if let Some(id) = frozen.find_type(&data, kind) {
+                #[cfg(feature = "perf-observability")]
+                telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeStoreInternHits, 1);
                 return id;
             }
         }
-        if let Some(&id) = self.type_to_id.get(&key) {
+        if let Some(&id) = self
+            .type_to_id
+            .get_borrowed(&TypeInternKeyRef { data: &data, kind } as &dyn TypeInternLookup)
+        {
+            #[cfg(feature = "perf-observability")]
+            telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeStoreInternHits, 1);
             return id;
         }
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeStoreInternMisses, 1);
 
         let frozen_len = self.frozen.as_ref().map_or(0, |f| f.types.len());
         let id = TypeId((frozen_len + self.types.len()) as u32);
-        self.types.push_back(data);
+        self.types.push_back(data.clone());
         self.type_kinds.push_back(kind);
-        self.type_to_id.insert(key, id);
+        self.type_to_id.insert(TypeInternKey { data, kind }, id);
         self.record_post_fork_mutation(TypeStoreMutationCategory::Type);
         debug_assert_eq!(self.types.len(), self.type_kinds.len());
         id
@@ -2063,23 +2124,19 @@ impl TypeStore {
         if declaration == &crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any) {
             return Some(self.any());
         }
+        let data = TypeData::Nominal {
+            declaration: declaration.clone(),
+        };
         if let Some(frozen) = &self.frozen {
-            if let Some(id) = frozen.find_type(
-                &TypeData::Nominal {
-                    declaration: declaration.clone(),
-                },
-                KindId::TYPE,
-            ) {
+            if let Some(id) = frozen.find_type(&data, KindId::TYPE) {
                 return Some(id);
             }
         }
         self.type_to_id
-            .get(&(
-                TypeData::Nominal {
-                    declaration: declaration.clone(),
-                },
-                KindId::TYPE,
-            ))
+            .get_borrowed(&TypeInternKeyRef {
+                data: &data,
+                kind: KindId::TYPE,
+            } as &dyn TypeInternLookup)
             .copied()
     }
 
@@ -2097,28 +2154,30 @@ impl TypeStore {
         {
             return Ok(Some(id));
         }
-        Ok(self.type_to_id.get(&(data, KindId::TYPE)).copied())
+        Ok(self
+            .type_to_id
+            .get_borrowed(&TypeInternKeyRef {
+                data: &data,
+                kind: KindId::TYPE,
+            } as &dyn TypeInternLookup)
+            .copied())
     }
 
     /// Returns an already-interned class-object type without mutating the store.
     pub fn class_object_type_id(&self, declaration: &DeclarationId) -> Option<TypeId> {
+        let data = TypeData::ClassObject {
+            declaration: declaration.clone(),
+        };
         if let Some(frozen) = &self.frozen {
-            if let Some(id) = frozen.find_type(
-                &TypeData::ClassObject {
-                    declaration: declaration.clone(),
-                },
-                KindId::TYPE,
-            ) {
+            if let Some(id) = frozen.find_type(&data, KindId::TYPE) {
                 return Some(id);
             }
         }
         self.type_to_id
-            .get(&(
-                TypeData::ClassObject {
-                    declaration: declaration.clone(),
-                },
-                KindId::TYPE,
-            ))
+            .get_borrowed(&TypeInternKeyRef {
+                data: &data,
+                kind: KindId::TYPE,
+            } as &dyn TypeInternLookup)
             .copied()
     }
 

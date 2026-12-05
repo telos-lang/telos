@@ -1,7 +1,7 @@
 # SBUD-008 — Bound flow-state structural work and eliminate detached reconciliation
 
 Priority: **P0–P1**  
-State: OPEN  
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
 Depends on: SBUD-002, SBUD-003  
 Coordinates: SBUD-004, SBUD-011
 

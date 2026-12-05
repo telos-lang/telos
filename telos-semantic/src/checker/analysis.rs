@@ -797,6 +797,54 @@ pub enum SemanticDependency {
     ModuleBehaviorRoute(ModuleId, telos_common::selector::Selector),
 }
 
+/// Operational terminal sidecar for callable-body analysis.
+///
+/// Preserves exact operational stop provenance (for example, the first failing
+/// [`BudgetReport`]) without embedding ephemeral resource counters into
+/// [`CallableAnalysis`] fingerprints.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) enum AnalysisControlTerminal {
+    #[default]
+    None,
+    BudgetExceeded(BudgetReport),
+    Cancelled,
+    InternalFailure(AnalysisIncidentId),
+}
+
+impl AnalysisControlTerminal {
+    pub(crate) const fn precedence(&self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::BudgetExceeded(_) => 1,
+            Self::Cancelled => 2,
+            Self::InternalFailure(_) => 3,
+        }
+    }
+
+    pub(crate) const fn is_terminal(&self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    pub(crate) fn from_analysis_status(status: &AnalysisStatus) -> Self {
+        match status {
+            AnalysisStatus::BudgetExceeded(report) => Self::BudgetExceeded(report.clone()),
+            AnalysisStatus::Cancelled => Self::Cancelled,
+            AnalysisStatus::InternalFailure(incident) => Self::InternalFailure(*incident),
+            AnalysisStatus::Ready
+            | AnalysisStatus::Invalid(_)
+            | AnalysisStatus::Suppressed(_)
+            | AnalysisStatus::Blocked(_)
+            | AnalysisStatus::DynamicBoundary(_) => Self::None,
+        }
+    }
+
+    pub(crate) fn record(&mut self, next: Self) {
+        if next.precedence() > self.precedence() {
+            *self = next;
+        }
+    }
+}
+
 /// Status of callable-body analysis.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CallableAnalysisStatus {
@@ -831,6 +879,27 @@ mod callable_analysis_status_tests {
         assert!(!CallableAnalysisStatus::Cancelled.is_complete());
         assert!(!CallableAnalysisStatus::BudgetExceeded.is_complete());
         assert!(!CallableAnalysisStatus::InternalFailure(InternalSemanticIncidentId(0)).is_complete());
+    }
+
+    #[test]
+    fn control_terminal_preserves_first_budget_report_and_precedence() {
+        use super::AnalysisControlTerminal;
+        use crate::types::outcome::{BudgetKind, BudgetReport};
+
+        let mut terminal = AnalysisControlTerminal::None;
+        let first = BudgetReport::new(BudgetKind::RelationPairs, 17, 16);
+        let second = BudgetReport::new(BudgetKind::Steps, 99, 50);
+
+        terminal.record(AnalysisControlTerminal::BudgetExceeded(first.clone()));
+        terminal.record(AnalysisControlTerminal::BudgetExceeded(second));
+        assert_eq!(terminal, AnalysisControlTerminal::BudgetExceeded(first));
+
+        terminal.record(AnalysisControlTerminal::Cancelled);
+        assert_eq!(terminal, AnalysisControlTerminal::Cancelled);
+
+        let incident = InternalSemanticIncidentId(7);
+        terminal.record(AnalysisControlTerminal::InternalFailure(incident));
+        assert_eq!(terminal, AnalysisControlTerminal::InternalFailure(incident));
     }
 }
 

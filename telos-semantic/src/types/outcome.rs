@@ -161,6 +161,19 @@ impl QueryBudget {
         self.max_steps = self.max_steps.saturating_add(steps);
     }
 
+    /// Checked variant of [`Self::grant_steps`] that fails closed with a
+    /// [`BudgetReport`] on `u64` overflow instead of saturating.
+    pub fn checked_grant_steps(&mut self, steps: u64) -> Result<(), BudgetReport> {
+        self.bump_activity();
+        match self.max_steps.checked_add(steps) {
+            Some(next) => {
+                self.max_steps = next;
+                Ok(())
+            }
+            None => Err(BudgetReport::new(BudgetKind::Steps, self.steps_taken, self.max_steps)),
+        }
+    }
+
     /// Starts a new relation query: forgets the pairs charged so far.
     ///
     /// The pair cap bounds the recursive expansion of one subtype query, not

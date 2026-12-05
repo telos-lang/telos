@@ -2492,7 +2492,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
     dependency: &crate::checker::analysis::SemanticDependency,
     inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
-    proof_budget: Option<QueryBudget>,
+    proof_budget: Option<&mut QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<()> {
     ensure_formal_semantic_dependency_current_with_policy(db, dependency, inputs, store, proof_budget, proof_cancel, false)
@@ -2503,7 +2503,7 @@ fn ensure_formal_semantic_dependency_current_with_policy(
     dependency: &crate::checker::analysis::SemanticDependency,
     inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
-    proof_budget: Option<QueryBudget>,
+    proof_budget: Option<&mut QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
     expose_body_dispatch_owner: bool,
 ) -> QueryOutcome<()> {
@@ -2746,6 +2746,8 @@ fn ensure_formal_semantic_dependency_current_with_policy(
             let Some(view) = inputs.conformance_semantics else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
+            let mut default_budget = QueryBudget::default();
+            let budget = proof_budget.unwrap_or(&mut default_budget);
             let default_cancel = CancellationToken::new();
             // Body replay can now demand the exact admitted dispatch owner
             // that prevented a nested generic proof from publishing. Other
@@ -2758,7 +2760,7 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                     inputs.declarations,
                     inputs.hierarchy,
                     store,
-                    proof_budget.unwrap_or_default(),
+                    budget,
                     proof_cancel.unwrap_or(&default_cancel),
                 )
             } else {
@@ -2769,7 +2771,7 @@ fn ensure_formal_semantic_dependency_current_with_policy(
                     inputs.declarations,
                     inputs.hierarchy,
                     store,
-                    proof_budget.unwrap_or_default(),
+                    budget,
                     proof_cancel.unwrap_or(&default_cancel),
                 )
             }
@@ -3407,7 +3409,7 @@ pub(crate) fn refresh_generic_conformance_root(
     declarations: &DeclarationTypeTable,
     hierarchy: &dyn TypeHierarchy,
     store: &mut TypeStore,
-    budget: QueryBudget,
+    budget: &mut QueryBudget,
     cancel: &CancellationToken,
 ) -> QueryOutcome<()> {
     match refresh_generic_conformance_root_for_settlement(db, key, view, declarations, hierarchy, store, budget, cancel) {
@@ -3427,7 +3429,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     declarations: &DeclarationTypeTable,
     hierarchy: &dyn TypeHierarchy,
     store: &mut TypeStore,
-    budget: QueryBudget,
+    budget: &mut QueryBudget,
     cancel: &CancellationToken,
 ) -> QueryOutcome<()> {
     let query_start = Instant::now();
@@ -3462,10 +3464,11 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
         Some(store),
     )
     .with_derived_rules(Some(view.derived_conformance_rules))
-    .with_budget_and_cancellation(budget, cancel.clone());
+    .with_budget_and_cancellation(budget.clone(), cancel.clone());
 
     db.metrics().record_provider_execution(crate::db::QueryKind::GenericConformance);
     let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
+    *budget = proof_context.budget;
     let observations = std::mem::take(&mut proof_context.observations);
     let memo = std::mem::take(&mut proof_context.memo);
     drop(proof_context);
@@ -3584,7 +3587,7 @@ pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
     key: &QueryKey,
     inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
-    proof_budget: Option<QueryBudget>,
+    mut proof_budget: Option<&mut QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<CachedFormalDependencyReplay> {
     let dependencies = db.index().dependencies_of(key).map(|edges| edges.to_vec()).unwrap_or_default();
@@ -3618,7 +3621,7 @@ pub(crate) fn try_revalidate_cached_formal_semantic_dependencies(
             &dependency,
             inputs,
             store,
-            proof_budget,
+            proof_budget.as_deref_mut(),
             proof_cancel,
             matches!(key, QueryKey::CallableBody(_)),
         ) {
@@ -3651,7 +3654,7 @@ pub(crate) fn ensure_cached_formal_semantic_dependencies_current(
     key: &QueryKey,
     inputs: &FormalQueryInputs<'_>,
     store: &mut TypeStore,
-    proof_budget: Option<QueryBudget>,
+    proof_budget: Option<&mut QueryBudget>,
     proof_cancel: Option<&CancellationToken>,
 ) -> QueryOutcome<()> {
     match try_revalidate_cached_formal_semantic_dependencies(db, key, inputs, store, proof_budget, proof_cancel) {
@@ -6055,7 +6058,8 @@ pub fn query_attribute_argument(
     body_input.hash(&mut input_hasher);
     let input_fingerprint = InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(input_hasher.finish128()));
 
-    match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(budget), Some(cancel)) {
+    let mut budget = budget;
+    match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(&mut budget), Some(cancel)) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -6073,7 +6077,12 @@ pub fn query_attribute_argument(
     }
     db.metrics().record_miss();
 
-    let mut analysis = crate::checker::body::analyze_attribute_argument(
+    let crate::checker::body::ObservedCallableAnalysis {
+        mut analysis,
+        control,
+        remaining_budget,
+        ..
+    } = crate::checker::body::analyze_attribute_argument_with_observations(
         crate::checker::body::BodyAnalysisContext {
             store,
             hierarchy,
@@ -6111,6 +6120,7 @@ pub fn query_attribute_argument(
         },
         attribute_context,
     );
+    budget = remaining_budget;
     if id.is_construction() {
         crate::attribute_analysis::validate_runtime_attribute_conformance(&mut analysis, &id, store, declarations, hierarchy, inputs.conformance_semantics);
     }
@@ -6130,7 +6140,10 @@ pub fn query_attribute_argument(
             query_cancelled(db, key)
         }
         CallableAnalysisStatus::BudgetExceeded => {
-            let report = crate::db::budget::BudgetReport::new(crate::db::budget::BudgetKind::Steps, budget.max_steps, budget.max_steps);
+            let report = match control {
+                crate::checker::analysis::AnalysisControlTerminal::BudgetExceeded(report) => report,
+                _ => crate::db::budget::BudgetReport::new(crate::db::budget::BudgetKind::Steps, budget.steps_taken, budget.max_steps),
+            };
             db.metrics().record_budget_exhaustion();
             query_budget_exceeded(db, key, report)
         }
@@ -6138,7 +6151,7 @@ pub fn query_attribute_argument(
         CallableAnalysisStatus::Complete | CallableAnalysisStatus::Partial | CallableAnalysisStatus::InternalFailure(_) => {
             let mut recorder = crate::db::DependencyRecorder::new(key.clone());
             for semantic_dependency in product.analysis.semantic_dependencies.iter() {
-                match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, store, Some(budget), Some(cancel)) {
+                match ensure_formal_semantic_dependency_current(db, semantic_dependency, inputs, store, Some(&mut budget), Some(cancel)) {
                     QueryOutcome::Ready(()) => {}
                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
@@ -6331,7 +6344,7 @@ fn query_callable_body_with_requirement(
         declarations,
         dispatch,
         module,
-        budget,
+        mut budget,
         cancel,
         formal_inputs,
     } = query;
@@ -6344,7 +6357,7 @@ fn query_callable_body_with_requirement(
     }
 
     if let Some(inputs) = formal_inputs {
-        match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(budget), Some(cancel)) {
+        match ensure_cached_formal_semantic_dependencies_current(db, &key, inputs, store, Some(&mut budget), Some(cancel)) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -6406,7 +6419,7 @@ fn query_callable_body_with_requirement(
             Some((contract_id, _)) => {
                 let semantic_dependency = crate::checker::analysis::SemanticDependency::CallableDeclarationContract(contract_id.clone());
                 let outcome = if let Some(inputs) = formal_inputs {
-                    ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store, Some(budget), Some(cancel))
+                    ensure_formal_semantic_dependency_current(db, &semantic_dependency, inputs, store, Some(&mut budget), Some(cancel))
                 } else {
                     ensure_semantic_dependency_current(db, &semantic_dependency, None, declarations, None, None, Some(store), resolver)
                 };
@@ -6615,11 +6628,14 @@ fn query_callable_body_with_requirement(
     let crate::checker::body::ObservedCallableAnalysis {
         mut analysis,
         mut observations,
+        control,
+        remaining_budget,
     } = if let Some(expression) = expression_body {
         crate::checker::body::analyze_callable_expression_body_with_observations(body_context, body_request, expression)
     } else {
         crate::checker::body::analyze_callable_body_with_observations(body_context, body_request)
     };
+    budget = remaining_budget;
 
     if let Some(surface) = trait_surface {
         let dependency = crate::checker::analysis::SemanticDependency::TraitSurface(surface.declaration.clone());
@@ -6686,7 +6702,10 @@ fn query_callable_body_with_requirement(
             query_cancelled(db, key)
         }
         CallableAnalysisStatus::BudgetExceeded => {
-            let report = crate::db::budget::BudgetReport::new(crate::db::budget::BudgetKind::Steps, budget.max_steps, budget.max_steps);
+            let report = match control {
+                crate::checker::analysis::AnalysisControlTerminal::BudgetExceeded(report) => report,
+                _ => crate::db::budget::BudgetReport::new(crate::db::budget::BudgetKind::Steps, budget.steps_taken, budget.max_steps),
+            };
             db.metrics().record_budget_exhaustion();
             query_budget_exceeded(db, key, report)
         }
@@ -6718,7 +6737,7 @@ fn query_callable_body_with_requirement(
                         && db.dependency_fingerprint(&dependency).is_none()
                         && let Some(inputs) = formal_inputs
                     {
-                        let outcome = ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(budget), Some(cancel), true);
+                        let outcome = ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(&mut budget), Some(cancel), true);
                         match outcome {
                             QueryOutcome::Ready(()) => {}
                             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -6745,7 +6764,7 @@ fn query_callable_body_with_requirement(
                     return query_blocked(db, key, reason);
                 }
                 let outcome = if let Some(inputs) = formal_inputs {
-                    ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(budget), Some(cancel), true)
+                    ensure_formal_semantic_dependency_current_with_policy(db, sem_dep, inputs, store, Some(&mut budget), Some(cancel), true)
                 } else {
                     ensure_semantic_dependency_current(db, sem_dep, None, declarations, None, None, Some(store), resolver)
                 };
@@ -7311,7 +7330,8 @@ mod generic_conformance_query_tests {
         let mut db = SemanticDb::new();
         db.begin_revision();
 
-        refresh_generic_conformance_root(&mut db, &key, &view, &declarations, &hierarchy, &mut store, budget, cancel)
+        let mut budget = budget;
+        refresh_generic_conformance_root(&mut db, &key, &view, &declarations, &hierarchy, &mut store, &mut budget, cancel)
     }
 
     #[test]

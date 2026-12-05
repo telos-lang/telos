@@ -15,4 +15,4 @@ pub use state::{
     join_field_validity,
 };
 
-pub use transfer::{AppliedFlowRefinement, PredicateTransfer, apply_predicate};
+pub use transfer::{AppliedFlowRefinement, PredicateTransfer, apply_predicate, apply_predicate_with_control};

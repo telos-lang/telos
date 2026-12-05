@@ -135,31 +135,18 @@ struct SemanticDbUndoJournal {
     revision_validation_transitions: usize,
     product_changes: Vec<ProductChange>,
     pending_replacements: BTreeMap<QueryKey, ProductFingerprint>,
-    // Retained products whose current-revision validation was revoked by a
-    // publication. This is not eviction and is not a provider worklist.
-    dirty_current: BTreeSet<QueryKey>,
+    // Delta log of dirty_current membership changes (true = was present before tx).
+    dirty_current_undo: BTreeMap<QueryKey, bool>,
     query_states: BTreeMap<QueryKey, Option<QueryState>>,
     query_keys_by_module: BTreeMap<ModuleId, Option<BTreeSet<QueryKey>>>,
     products: BTreeMap<QueryKey, Option<Arc<SemanticProduct>>>,
     callable_body_sources: BTreeMap<QueryKey, Option<Arc<str>>>,
     last_known_good: BTreeMap<QueryKey, Option<Arc<SemanticProduct>>>,
-    scheduler: QueryScheduler,
+    scheduler: Option<QueryScheduler>,
 }
 
 impl SemanticDbUndoJournal {
     fn new(db: &mut SemanticDb) -> Self {
-        #[cfg(feature = "perf-observability")]
-        let scheduler = {
-            use telos_observability::{PerfContext, PerfCounter, PerfOutcome, PerfPhase};
-            let context = PerfContext::current_thread();
-            let span = context.span(PerfPhase::SemanticDbSchedulerSnapshot);
-            let scheduler = db.scheduler.clone();
-            span.finish(PerfOutcome::Success);
-            context.record_counter(PerfCounter::SemanticDbSchedulerSnapshotEntries, scheduler.len() as u64);
-            scheduler
-        };
-        #[cfg(not(feature = "perf-observability"))]
-        let scheduler = db.scheduler.clone();
         Self {
             revision: db.revision,
             revision_recomputed: std::mem::take(&mut db.revision_recomputed),
@@ -167,13 +154,13 @@ impl SemanticDbUndoJournal {
             revision_validation_transitions: std::mem::take(&mut db.revision_validation_transitions),
             product_changes: std::mem::take(&mut db.product_changes),
             pending_replacements: std::mem::take(&mut db.pending_replacements),
-            dirty_current: db.dirty_current.clone(),
+            dirty_current_undo: BTreeMap::new(),
             query_states: BTreeMap::new(),
             query_keys_by_module: BTreeMap::new(),
             products: BTreeMap::new(),
             callable_body_sources: BTreeMap::new(),
             last_known_good: BTreeMap::new(),
-            scheduler,
+            scheduler: None,
         }
     }
 }
@@ -269,25 +256,34 @@ impl SemanticDb {
     /// Seeding is neither query computation nor reuse in the next revision.
     pub(crate) fn from_prior_queries(workspace: WorkspaceId, queries: &crate::canonical_image::CanonicalSemanticQueryImage) -> Self {
         let mut db = Self::with_workspace(workspace);
-        db.revision = SemanticRevision::from_raw(0);
+        db.seed_prior_queries(queries);
+        db
+    }
+
+    /// Seeds validated persisted rows into this mutable database while
+    /// preserving any immutable external query authority already attached.
+    /// Seeding is neither query computation nor reuse in the next revision.
+    pub(crate) fn seed_prior_queries(&mut self, queries: &crate::canonical_image::CanonicalSemanticQueryImage) {
+        self.revision = SemanticRevision::from_raw(0);
         for (key, entry) in queries.entries() {
-            db.index_query_key(key);
-            db.index
-                .replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |_| false);
-            db.query_states.insert(
+            self.index_query_key(key);
+            let immutable = self.canonical.as_ref();
+            self.index.replace_dependencies_with_leaves(key.clone(), entry.dependencies.iter().cloned(), |dep| {
+                queries.entry(dep).is_none() && immutable.is_some_and(|image| image.dependency_fingerprint(dep).is_some())
+            });
+            self.query_states.insert(
                 key.clone(),
                 QueryState::Ready {
-                    revision: db.revision,
-                    validated_revision: db.revision,
+                    revision: self.revision,
+                    validated_revision: self.revision,
                     input_fingerprint: entry.input_fingerprint,
                     product_fingerprint: entry.product_fingerprint,
                     value: entry.product.to_query_value(),
                 },
             );
-            db.products.insert(key.clone(), entry.product.clone());
-            db.last_known_good.insert(key.clone(), entry.product.clone());
+            self.products.insert(key.clone(), entry.product.clone());
+            self.last_known_good.insert(key.clone(), entry.product.clone());
         }
-        db
     }
 
     /// Creates a local database over the immutable Universe image. This
@@ -459,8 +455,42 @@ impl SemanticDb {
         self.revision_validation_transitions = undo.revision_validation_transitions;
         self.product_changes = undo.product_changes;
         self.pending_replacements = undo.pending_replacements;
-        self.dirty_current = undo.dirty_current;
-        self.scheduler = undo.scheduler;
+        for (key, was_present) in undo.dirty_current_undo {
+            if was_present {
+                self.dirty_current.insert(key);
+            } else {
+                self.dirty_current.remove(&key);
+            }
+        }
+        if let Some(scheduler) = undo.scheduler {
+            self.scheduler = scheduler;
+        }
+    }
+
+    fn insert_dirty_current(&mut self, key: QueryKey) {
+        if self.dirty_current.insert(key.clone())
+            && let Some(undo) = &mut self.transaction
+        {
+            undo.dirty_current_undo.entry(key).or_insert(false);
+        }
+    }
+
+    fn remove_dirty_current(&mut self, key: &QueryKey) {
+        if self.dirty_current.remove(key)
+            && let Some(undo) = &mut self.transaction
+        {
+            undo.dirty_current_undo.entry(key.clone()).or_insert(true);
+        }
+    }
+
+    fn clear_dirty_current(&mut self) {
+        if let Some(undo) = &mut self.transaction {
+            for key in std::mem::take(&mut self.dirty_current) {
+                undo.dirty_current_undo.entry(key).or_insert(true);
+            }
+        } else {
+            self.dirty_current.clear();
+        }
     }
 
     fn remember_query_state(&mut self, key: &QueryKey) {
@@ -530,7 +560,7 @@ impl SemanticDb {
         self.revision_validation_transitions = 0;
         self.product_changes.clear();
         self.pending_replacements.clear();
-        self.dirty_current.clear();
+        self.clear_dirty_current();
         self.revision
     }
 
@@ -637,7 +667,7 @@ impl SemanticDb {
             if &key == root || !self.is_current(&key) {
                 continue;
             }
-            self.dirty_current.insert(key.clone());
+            self.insert_dirty_current(key.clone());
             work.extend(self.index.dependents_of(&key).into_iter().flatten().cloned());
         }
     }
@@ -647,6 +677,23 @@ impl SemanticDb {
     }
 
     pub fn scheduler_mut(&mut self) -> &mut QueryScheduler {
+        if let Some(undo) = &mut self.transaction
+            && undo.scheduler.is_none()
+        {
+            #[cfg(feature = "perf-observability")]
+            let scheduler = {
+                use telos_observability::{PerfContext, PerfCounter, PerfOutcome, PerfPhase};
+                let context = PerfContext::current_thread();
+                let span = context.span(PerfPhase::SemanticDbSchedulerSnapshot);
+                let scheduler = self.scheduler.clone();
+                span.finish(PerfOutcome::Success);
+                context.record_counter(PerfCounter::SemanticDbSchedulerSnapshotEntries, scheduler.len() as u64);
+                scheduler
+            };
+            #[cfg(not(feature = "perf-observability"))]
+            let scheduler = self.scheduler.clone();
+            undo.scheduler = Some(scheduler);
+        }
         &mut self.scheduler
     }
 
@@ -822,7 +869,7 @@ impl SemanticDb {
         if !state.is_ready() {
             self.products.remove(&key);
         }
-        self.dirty_current.remove(&key);
+        self.remove_dirty_current(&key);
         self.query_states.insert(key, state);
     }
 
@@ -965,7 +1012,7 @@ impl SemanticDb {
             return false;
         };
         *validated_revision = current_revision;
-        self.dirty_current.remove(key);
+        self.remove_dirty_current(key);
         self.revision_revalidated.insert(key.clone());
         if !was_current {
             self.revision_validation_transitions += 1;
@@ -1013,7 +1060,7 @@ impl SemanticDb {
             return false;
         };
         *validated_revision = current_revision;
-        self.dirty_current.remove(key);
+        self.remove_dirty_current(key);
         self.revision_revalidated.insert(key.clone());
         if !was_current {
             self.revision_validation_transitions += 1;
@@ -1082,7 +1129,7 @@ impl SemanticDb {
             !local_states.contains_key(dependency) && immutable.is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
         });
         self.record_product_transition(&key, Some(product_fingerprint));
-        self.dirty_current.remove(&key);
+        self.remove_dirty_current(&key);
         self.query_states.insert(
             key.clone(),
             QueryState::Ready {
@@ -1116,7 +1163,7 @@ impl SemanticDb {
         self.remember_query_state(key);
         self.remember_query_products(key);
         self.remember_pending_replacement(key);
-        self.dirty_current.remove(key);
+        self.remove_dirty_current(key);
         let had_state = self.query_states.remove(key).is_some();
         let had_product = self.products.remove(key).is_some();
         self.index.remove_dependencies(key);
@@ -1231,7 +1278,7 @@ impl SemanticDb {
             !local_states.contains_key(dependency) && immutable.is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
         });
         self.record_product_transition(&key, None);
-        self.dirty_current.remove(&key);
+        self.remove_dirty_current(&key);
         self.products.remove(&key);
         self.query_states.insert(key.clone(), QueryState::Blocked { revision, reason });
         self.record_query_recompute_finish(&key, QueryLifecycleEvent::Blocked);
@@ -1493,7 +1540,7 @@ impl SemanticDb {
             self.remember_query_state(key);
             self.remember_query_products(key);
             self.remember_pending_replacement(key);
-            self.dirty_current.remove(key);
+            self.remove_dirty_current(key);
             self.query_states.remove(key);
             self.products.remove(key);
             self.index.remove_dependencies(key);
@@ -1511,7 +1558,7 @@ impl SemanticDb {
             self.remember_query_state(key);
             self.remember_query_products(key);
             self.remember_pending_replacement(key);
-            self.dirty_current.remove(key);
+            self.remove_dirty_current(key);
             self.query_states.remove(key);
             self.products.remove(key);
             self.index.remove_dependencies(key);
@@ -1535,7 +1582,7 @@ impl SemanticDb {
             self.remember_query_state(dependent);
             self.remember_query_products(dependent);
             self.remember_pending_replacement(dependent);
-            self.dirty_current.remove(dependent);
+            self.remove_dirty_current(dependent);
             retired += usize::from(self.query_states.remove(dependent).is_some());
             retired += usize::from(self.products.remove(dependent).is_some());
             self.index.remove_dependencies(dependent);
@@ -1546,7 +1593,7 @@ impl SemanticDb {
         self.remember_query_products(key);
         self.remember_last_known_good(key);
         self.record_product_transition(key, None);
-        self.dirty_current.remove(key);
+        self.remove_dirty_current(key);
         retired += usize::from(self.query_states.remove(key).is_some());
         retired += usize::from(self.products.remove(key).is_some());
         retired += usize::from(self.last_known_good.remove(key).is_some());
@@ -1578,7 +1625,7 @@ impl SemanticDb {
         self.remember_query_products(key);
         self.remember_last_known_good(key);
         self.record_product_transition(key, None);
-        self.dirty_current.remove(key);
+        self.remove_dirty_current(key);
         let removed = self.query_states.remove(key).is_some();
         self.products.remove(key);
         self.last_known_good.remove(key);
@@ -1620,7 +1667,7 @@ impl SemanticDb {
             self.remember_query_products(key);
             self.remember_last_known_good(key);
             self.record_product_transition(key, None);
-            self.dirty_current.remove(key);
+            self.remove_dirty_current(key);
             purged += usize::from(self.query_states.remove(key).is_some());
             purged += usize::from(self.products.remove(key).is_some());
             purged += usize::from(self.last_known_good.remove(key).is_some());

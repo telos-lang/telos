@@ -3723,7 +3723,8 @@ fn apply_generic_callable_in_context(
                 crate::checker::inference::InferenceFailureReason::StructuralMismatch { .. }
                 | crate::checker::inference::InferenceFailureReason::RowRejected(_)
                 | crate::checker::inference::InferenceFailureReason::UnresolvedSelf
-                | crate::checker::inference::InferenceFailureReason::InternalRowSolverFailure { .. } => None,
+                | crate::checker::inference::InferenceFailureReason::InternalRowSolverFailure { .. }
+                | crate::checker::inference::InferenceFailureReason::InternalRelationFailure { .. } => None,
             };
             let mut parents = session.constraint_explanation_roots(&conflict.constraint_indices);
             parents.extend(ctx.current_call_explanations());

@@ -60,6 +60,8 @@ pub(crate) fn solve_loop_header_with_limit(
 
     for iter_idx in 1..=limit {
         iterations = iter_idx as u8;
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
         let mut step_res = None;
         let _ = ctx.run_flow_probe(header.clone(), |probe_ctx| {
             step_res = Some(probe_iteration(probe_ctx, &header));
@@ -76,11 +78,23 @@ pub(crate) fn solve_loop_header_with_limit(
             });
         }
 
+        if reachable_backedges.len() == 1 && reachable_backedges[0].fixpoint_key() == header.fixpoint_key() {
+            return Ok(LoopFixpoint {
+                header,
+                convergence: LoopConvergence::Stable { iterations },
+            });
+        }
+
         let mut candidate_states = vec![entry.clone()];
         candidate_states.extend(reachable_backedges);
 
-        let candidate = FlowState::join_with_hierarchy(&candidate_states, ctx.store, &ctx.hierarchy)?;
-        let next_header = FlowState::widen_loop_state_with_hierarchy(&header, &candidate, ctx.store, &ctx.hierarchy)?;
+        let candidate = ctx
+            .control
+            .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
+        let next_header = ctx
+            .control
+            .relation(|budget, cancel| FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel))?;
+        record_flow_control_terminals(ctx, &next_header);
 
         if next_header.fixpoint_key() == header.fixpoint_key() {
             return Ok(LoopFixpoint {
@@ -93,6 +107,8 @@ pub(crate) fn solve_loop_header_with_limit(
     }
 
     // Limit exhausted: run one more probe and weaken unstable dimensions
+    #[cfg(feature = "perf-observability")]
+    telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::FlowLoopProbes, 1);
     let mut step_res = None;
     let _ = ctx.run_flow_probe(header.clone(), |probe_ctx| {
         step_res = Some(probe_iteration(probe_ctx, &header));
@@ -103,8 +119,14 @@ pub(crate) fn solve_loop_header_with_limit(
     let next_header = if !reachable_backedges.is_empty() {
         let mut candidate_states = vec![entry.clone()];
         candidate_states.extend(reachable_backedges);
-        let candidate = FlowState::join_with_hierarchy(&candidate_states, ctx.store, &ctx.hierarchy)?;
-        FlowState::widen_loop_state_with_hierarchy(&header, &candidate, ctx.store, &ctx.hierarchy)?
+        let candidate = ctx
+            .control
+            .relation(|budget, cancel| FlowState::join_with_hierarchy_with_control(&candidate_states, ctx.store, &ctx.hierarchy, budget, cancel))?;
+        let widened_next = ctx
+            .control
+            .relation(|budget, cancel| FlowState::widen_loop_state_with_hierarchy_with_control(&header, &candidate, ctx.store, &ctx.hierarchy, budget, cancel))?;
+        record_flow_control_terminals(ctx, &widened_next);
+        widened_next
     } else {
         header.clone()
     };
@@ -114,6 +136,20 @@ pub(crate) fn solve_loop_header_with_limit(
         header: weakened,
         convergence: LoopConvergence::Exhausted { iterations },
     })
+}
+
+fn record_flow_control_terminals(ctx: &mut CheckingContext<'_>, state: &FlowState) {
+    for binding in state.bindings.values() {
+        match &binding.consistency {
+            crate::checker::binding::BindingConsistency::Cancelled => {
+                ctx.record_terminal_status(crate::checker::analysis::AnalysisStatus::Cancelled);
+            }
+            crate::checker::binding::BindingConsistency::BudgetExceeded(report) => {
+                ctx.record_terminal_status(crate::checker::analysis::AnalysisStatus::BudgetExceeded(report.clone()));
+            }
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]

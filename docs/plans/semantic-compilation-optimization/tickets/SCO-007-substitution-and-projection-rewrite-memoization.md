@@ -1,7 +1,7 @@
 # SCO-007 — Make substitution and projection rewriting relevance-aware
 
 Priority: **P1**  
-State: **OPEN / source-confirmed**  
+State: **CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)**  
 Parent: [OPT-006](../../optimization/tickets/OPT-006-compiler-inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/types/substitution.rs`  
 Prerequisite: SCO-014. Benefits from SCO-008.

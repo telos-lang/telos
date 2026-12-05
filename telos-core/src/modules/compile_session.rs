@@ -11,7 +11,7 @@ use telos_modules::{
 };
 use telos_semantic::SemanticWorkspaceSession;
 
-use super::compile::{AnalyzedProgram, CompiledProgram, ProgramCompileError, ProgramCompiler};
+use super::compile::{AnalyzedProgram, CompiledProgram, ModuleLoweringCache, ProgramCompileError, ProgramCompiler};
 
 /// A persistent compilation session that replaces one fixture module at a time.
 ///
@@ -23,6 +23,7 @@ pub struct ProgramCompilationSession {
     generation: u64,
     fixture_module_id: ModuleId,
     fixture_source_id: SourceId,
+    lowering_cache: ModuleLoweringCache,
     #[cfg(any(test, feature = "test-timings"))]
     last_fixture_timing: crate::instrumentation::FixtureTiming,
     #[cfg(any(test, feature = "test-timings"))]
@@ -53,6 +54,7 @@ impl ProgramCompilationSession {
             generation: 0,
             fixture_module_id,
             fixture_source_id,
+            lowering_cache: ModuleLoweringCache::new(),
             #[cfg(any(test, feature = "test-timings"))]
             last_fixture_timing: crate::instrumentation::FixtureTiming::default(),
             #[cfg(any(test, feature = "test-timings"))]
@@ -186,7 +188,7 @@ impl ProgramCompilationSession {
 
         #[cfg(any(test, feature = "test-timings"))]
         let projection_started = Instant::now();
-        let compiled = ProgramCompiler::compile_analyzed(&analyzed);
+        let compiled = ProgramCompiler::compile_analyzed_with_cache(&analyzed, &mut self.lowering_cache);
         #[cfg(any(test, feature = "test-timings"))]
         {
             self.last_fixture_timing.compile_projection = projection_started.elapsed();

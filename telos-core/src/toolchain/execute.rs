@@ -167,6 +167,8 @@ pub fn build_package_artifact_incremental(
     let mut graph = Some(graph);
     let mut compile = |request: &crate::incremental::BuildRequest<'_>, _: &Path, prior: Option<&crate::incremental::PriorBuild<'_>>| {
         let mut rejection = None;
+        let mut prior_loaded = None;
+        let mut prior_graph_for_incremental = None;
         if let Some(prior) = prior {
             match crate::modules::load_package_telosc_from_bytes(prior.bytes, universe, &dependencies, limits) {
                 Ok(loaded) if canonical_framework.is_none() && loaded.is_executable() && prior.disposition == Disposition::Reassembled => {
@@ -199,14 +201,52 @@ pub fn build_package_artifact_incremental(
                     }
                 }
                 Ok(loaded) if !loaded.is_executable() => rejection = Some("prior package lacks executable products".into()),
-                Ok(_) => rejection = Some("package-owned mutable query reconstruction is not yet available".into()),
+                Ok(_) if canonical_framework.is_some() => rejection = Some("canonical testing framework requires a cold build".into()),
+                Ok(loaded) => {
+                    let mut old_deps = prior
+                        .manifest
+                        .dependencies
+                        .iter()
+                        .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+                        .collect::<Vec<_>>();
+                    let mut new_deps = request
+                        .dependencies
+                        .iter()
+                        .map(|dep| (&dep.name, dep.artifact_digest, dep.interface_digest))
+                        .collect::<Vec<_>>();
+                    old_deps.sort();
+                    new_deps.sort();
+                    if old_deps != new_deps {
+                        rejection = Some("package dependencies changed".into());
+                    } else {
+                        prior_loaded = Some(loaded);
+                        prior_graph_for_incremental = prior.incremental_graph;
+                    }
+                }
                 Err(error) => rejection = Some(error.to_string()),
             }
         }
         let graph = graph
             .take()
             .ok_or(TeloscArtifactError::Capability("package graph consumed twice during incremental compilation"))?;
-        let built = build_full_package_telosc_from_resolved_graph(graph, universe, limits, options)?;
+        let (built, capture_stats) = if let Some(prior_loaded) = prior_loaded.as_ref() {
+            crate::modules::package_executable::build_incremental_package_telosc_from_resolved_graph(
+                graph,
+                universe,
+                limits,
+                options,
+                prior_loaded,
+                prior_graph_for_incremental,
+            )?
+        } else {
+            (
+                build_full_package_telosc_from_resolved_graph(graph, universe, limits, options)?,
+                crate::modules::package_image::PackageIncrementalCaptureStats::default(),
+            )
+        };
+        if rejection.is_none() {
+            rejection = capture_stats.warm_start_rejection;
+        }
         let loaded = crate::modules::load_package_telosc_from_bytes(&built.bytes, universe, &dependencies, limits)?;
         let source_digest = TeloscContainerView::parse(&built.bytes, limits)
             .map_err(TeloscArtifactError::Artifact)?
@@ -223,6 +263,14 @@ pub fn build_package_artifact_incremental(
             incremental_graph,
             stats: crate::incremental::BuildStats {
                 executable_modules_rebuilt: loaded.modules().len(),
+                queries_recomputed: capture_stats.queries_recomputed,
+                queries_revalidated: capture_stats.queries_revalidated,
+                queries_reused: capture_stats.queries_reused,
+                queries_retired: capture_stats.queries_retired,
+                provider_invocations: capture_stats.provider_invocations,
+                provider_wall_time_ns: capture_stats.provider_wall_time_ns,
+                time_before_reuse_ns: capture_stats.time_before_reuse_ns,
+                invalidation_reasons: capture_stats.invalidation_reasons,
                 ..crate::incremental::BuildStats::default()
             },
         })

@@ -12,8 +12,8 @@ use crate::types::application::TypeApplicationError;
 use crate::types::evidence::{DynamicReason, EvidenceStatus, TypeKnowledge, UnknownReason};
 use crate::types::id::{AlgebraicStaticConstructorId, KindId, RigidTypeVariableId, StaticDomainId, TypeId, TypeParameterId, VariantTypeId};
 use crate::types::kind::KindData;
-use crate::types::outcome::{BlockReason, BudgetReport, CancellationToken, QueryBudget};
-use crate::types::relation::{TypeHierarchy, is_subtype};
+use crate::types::outcome::{BlockReason, BudgetReport, CancellationToken, QueryBudget, RelationOutcome};
+use crate::types::relation::{TypeHierarchy, check_subtype_bounded};
 use crate::types::row::RecordRowField;
 use crate::types::row_solver::{
     RecordRowShapeSolveResult, RecordRowSolution, RecordRowSolveResult, RecordRowSolver, RecordRowTerm, RecordRowTermTail, RecordRowVarId,
@@ -24,7 +24,7 @@ use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjectio
 use crate::types::variance::Variance;
 use crate::types::{FamilyMemberType, FamilyMemberTypeKind, FamilyOperationShape, RecordRowTail, TupleTypeElement};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::{Deref, DerefMut};
 use std::rc::{Rc, Weak};
 use telos_common::range::SourceRange;
@@ -243,6 +243,7 @@ pub enum InferenceFailureReason {
     RowRejected(crate::types::row_solver::RecordRowFailure<InferenceTerm>),
     UnresolvedSelf,
     InternalRowSolverFailure { incident: u64 },
+    InternalRelationFailure { message: String },
 }
 
 /// Description of an inference variable.
@@ -255,6 +256,52 @@ pub struct InferenceVariable {
     pub support: Option<InferenceSupport>,
     /// Complete proof state for value premises that can influence this variable.
     pub proof: Option<InferenceProofState>,
+}
+
+/// Dense slot storing all per-variable solver state indexed by `InferVarId::index()`.
+#[derive(Clone, Debug)]
+struct VarSlot {
+    id: InferVarId,
+    frame: InferenceFrameId,
+    kind: KindId,
+    state: InferVarState,
+    support: Option<InferenceSupport>,
+    proof: Option<InferenceProofState>,
+    parent: InferVarId,
+    substitution: Option<TypeId>,
+    value_substitution: Option<crate::static_value::StaticValueId>,
+    lower_bounds: Vec<TypeId>,
+    upper_bounds: Vec<TypeId>,
+    deferred_term: Option<InferenceTerm>,
+    watchers: Vec<u32>,
+    term_watchers: Vec<InferVarId>,
+    constraint_indices: Vec<u32>,
+    bound_origins: HashMap<TypeId, (u32, ConstraintOrigin)>,
+    bound_roles: HashMap<TypeId, Vec<InferenceConstraintRole>>,
+}
+
+impl VarSlot {
+    fn new(id: InferVarId, frame: InferenceFrameId, kind: KindId, support: Option<InferenceSupport>) -> Self {
+        Self {
+            id,
+            frame,
+            kind,
+            state: InferVarState::Unsolved,
+            support,
+            proof: None,
+            parent: id,
+            substitution: None,
+            value_substitution: None,
+            lower_bounds: Vec::new(),
+            upper_bounds: Vec::new(),
+            deferred_term: None,
+            watchers: Vec::new(),
+            term_watchers: Vec::new(),
+            constraint_indices: Vec::new(),
+            bound_origins: HashMap::new(),
+            bound_roles: HashMap::new(),
+        }
+    }
 }
 
 /// Value evidence supporting an inferred generic variable.
@@ -364,30 +411,30 @@ fn inference_term_contains_row_variable(
     term: &InferenceTerm,
     target: RecordRowVarId,
     row_solver: &RecordRowSolver<InferenceTerm>,
-    var_terms: &HashMap<InferVarId, InferenceTerm>,
-    aliases: &HashMap<InferVarId, InferVarId>,
+    slots: &[VarSlot],
     visiting: &mut HashSet<InferVarId>,
 ) -> bool {
     macro_rules! visit {
         ($nested:expr) => {
-            inference_term_contains_row_variable($nested, target, row_solver, var_terms, aliases, visiting)
+            inference_term_contains_row_variable($nested, target, row_solver, slots, visiting)
         };
     }
     match term {
         InferenceTerm::Var(variable) => {
             let mut representative = *variable;
-            while let Some(next) = aliases.get(&representative).copied() {
-                if next == representative {
+            while let Some(slot) = slots.get(representative.index()) {
+                if slot.parent == representative {
                     break;
                 }
-                representative = next;
+                representative = slot.parent;
             }
             if !visiting.insert(representative) {
                 return false;
             }
-            let contains = var_terms
-                .get(&representative)
-                .or_else(|| var_terms.get(variable))
+            let contains = slots
+                .get(representative.index())
+                .and_then(|slot| slot.deferred_term.as_ref())
+                .or_else(|| slots.get(variable.index()).and_then(|slot| slot.deferred_term.as_ref()))
                 .is_some_and(|nested| visit!(nested));
             visiting.remove(&representative);
             contains
@@ -396,33 +443,31 @@ fn inference_term_contains_row_variable(
             visit!(origin)
                 || arguments
                     .iter()
-                    .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, var_terms, aliases, visiting))
+                    .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, slots, visiting))
         }
         InferenceTerm::StaticData { arguments, .. } => arguments
             .iter()
-            .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, var_terms, aliases, visiting)),
+            .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, slots, visiting)),
         InferenceTerm::StaticApplication { arguments, .. } => arguments
             .iter()
-            .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, var_terms, aliases, visiting)),
+            .any(|argument| inference_static_argument_contains_row_variable(argument, target, row_solver, slots, visiting)),
         InferenceTerm::ExactCase { enum_type, .. } => visit!(enum_type),
         InferenceTerm::Union(members) | InferenceTerm::Intersection(members) => members.iter().any(|nested| visit!(nested)),
         InferenceTerm::Tuple(elements) => elements.iter().any(|element| visit!(&element.term)),
         InferenceTerm::Callable(callable) => callable.parameters.iter().any(|parameter| visit!(&parameter.term)) || visit!(&callable.return_type),
-        InferenceTerm::Record(record) => inference_record_contains_row_variable(record, target, row_solver, var_terms, aliases, visiting),
+        InferenceTerm::Record(record) => inference_record_contains_row_variable(record, target, row_solver, slots, visiting),
         InferenceTerm::Family(family) => family.iter().any(|member| visit!(&member.term)),
         InferenceTerm::AssociatedProjection { subject, trait_ref, .. } => visit!(subject) || trait_ref.arguments.iter().any(|nested| visit!(nested)),
         InferenceTerm::TypeMemberProjection { subject, arguments, .. } => {
             let subject_contains = match subject {
                 InferenceProjectionSubject::Type(term) => visit!(term),
-                InferenceProjectionSubject::RecordRow(row) => inference_record_contains_row_variable(row, target, row_solver, var_terms, aliases, visiting),
+                InferenceProjectionSubject::RecordRow(row) => inference_record_contains_row_variable(row, target, row_solver, slots, visiting),
             };
             subject_contains
                 || arguments.iter().any(|argument| match argument {
                     InferenceTypeMemberArgument::Type(term) => visit!(term),
                     InferenceTypeMemberArgument::Const(_) => false,
-                    InferenceTypeMemberArgument::RecordRow(row) => {
-                        inference_record_contains_row_variable(row, target, row_solver, var_terms, aliases, visiting)
-                    }
+                    InferenceTypeMemberArgument::RecordRow(row) => inference_record_contains_row_variable(row, target, row_solver, slots, visiting),
                 })
         }
         InferenceTerm::TypePack(elements) => elements.iter().any(|nested| visit!(nested)),
@@ -445,13 +490,12 @@ fn inference_static_argument_contains_row_variable(
     argument: &InferenceStaticArgument,
     target: RecordRowVarId,
     row_solver: &RecordRowSolver<InferenceTerm>,
-    var_terms: &HashMap<InferVarId, InferenceTerm>,
-    aliases: &HashMap<InferVarId, InferVarId>,
+    slots: &[VarSlot],
     visiting: &mut HashSet<InferVarId>,
 ) -> bool {
     match argument {
-        InferenceStaticArgument::Term(term) => inference_term_contains_row_variable(term, target, row_solver, var_terms, aliases, visiting),
-        InferenceStaticArgument::RecordRow(record) => inference_record_contains_row_variable(record, target, row_solver, var_terms, aliases, visiting),
+        InferenceStaticArgument::Term(term) => inference_term_contains_row_variable(term, target, row_solver, slots, visiting),
+        InferenceStaticArgument::RecordRow(record) => inference_record_contains_row_variable(record, target, row_solver, slots, visiting),
         InferenceStaticArgument::DynamicType | InferenceStaticArgument::Value(_) => false,
     }
 }
@@ -460,8 +504,7 @@ fn inference_record_contains_row_variable(
     record: &InferenceRecord,
     target: RecordRowVarId,
     row_solver: &RecordRowSolver<InferenceTerm>,
-    var_terms: &HashMap<InferVarId, InferenceTerm>,
-    aliases: &HashMap<InferVarId, InferVarId>,
+    slots: &[VarSlot],
     visiting: &mut HashSet<InferVarId>,
 ) -> bool {
     let normalized = row_solver.normalize_term(&record_term_for_row_solver(record));
@@ -469,7 +512,7 @@ fn inference_record_contains_row_variable(
         || normalized
             .fields
             .iter()
-            .any(|field| inference_term_contains_row_variable(&field.ty, target, row_solver, var_terms, aliases, visiting))
+            .any(|field| inference_term_contains_row_variable(&field.ty, target, row_solver, slots, visiting))
 }
 
 /// Kind of constraint relation.
@@ -583,6 +626,17 @@ pub enum SolveEffect {
     Changed,
 }
 
+enum SubtypeTermError {
+    Failure(InferenceFailureReason),
+    Outcome(Box<InferenceOutcome>),
+}
+
+impl From<InferenceFailureReason> for SubtypeTermError {
+    fn from(failure: InferenceFailureReason) -> Self {
+        Self::Failure(failure)
+    }
+}
+
 /// A required relation that could not yet be proved or refuted because a
 /// non-injective projection remained symbolic.
 ///
@@ -641,19 +695,10 @@ use crate::types::parameter::{GenericSignature, TypeTerm};
 /// Solver-local inference session.
 #[derive(Clone, Debug)]
 pub struct InferenceSession {
-    variables: Vec<InferenceVariable>,
+    slots: Vec<VarSlot>,
     constraints: Vec<InferenceConstraint>,
-    substitutions: HashMap<InferVarId, TypeId>,
-    value_substitutions: HashMap<InferVarId, crate::static_value::StaticValueId>,
-    lower_bounds: HashMap<InferVarId, Vec<TypeId>>,
-    upper_bounds: HashMap<InferVarId, Vec<TypeId>>,
-    var_aliases: HashMap<InferVarId, InferVarId>,
-    var_terms: HashMap<InferVarId, InferenceTerm>,
     required_premises: Vec<RequiredInferencePremise>,
     subtype_edges: Vec<InferenceSubtypeEdge>,
-    bound_origins: HashMap<(InferVarId, TypeId), (u32, ConstraintOrigin)>,
-    bound_roles: HashMap<(InferVarId, TypeId), Vec<InferenceConstraintRole>>,
-    variable_constraint_indices: HashMap<InferVarId, Vec<u32>>,
     next_var_index: u32,
     frames: Vec<InferenceFrame>,
     root_frame: Option<InferenceFrameId>,
@@ -673,6 +718,12 @@ pub struct InferenceSession {
     /// Constraint currently being evaluated. Projection unification uses this
     /// only to attach a residual proof obligation to its owning relation.
     active_constraint_index: Option<u32>,
+    /// Dirty-constraint worklist (`SCO-001`) and watcher indices.
+    dirty_constraints: VecDeque<u32>,
+    in_dirty_queue: Vec<bool>,
+    dirty_var_terms: BTreeSet<InferVarId>,
+    dirty_bound_vars: BTreeSet<InferVarId>,
+    subtype_edges_dirty: bool,
 }
 
 impl Default for InferenceSession {
@@ -680,19 +731,10 @@ impl Default for InferenceSession {
         #[cfg(feature = "perf-observability")]
         telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceSessions, 1);
         Self {
-            variables: Vec::new(),
+            slots: Vec::new(),
             constraints: Vec::new(),
-            substitutions: HashMap::new(),
-            value_substitutions: HashMap::new(),
-            lower_bounds: HashMap::new(),
-            upper_bounds: HashMap::new(),
-            var_aliases: HashMap::new(),
-            var_terms: HashMap::new(),
             required_premises: Vec::new(),
             subtype_edges: Vec::new(),
-            bound_origins: HashMap::new(),
-            bound_roles: HashMap::new(),
-            variable_constraint_indices: HashMap::new(),
             next_var_index: 0,
             frames: Vec::new(),
             root_frame: None,
@@ -703,6 +745,11 @@ impl Default for InferenceSession {
             residual_obligations: HashMap::new(),
             lexically_proven_constraints: HashMap::new(),
             active_constraint_index: None,
+            dirty_constraints: VecDeque::new(),
+            in_dirty_queue: Vec::new(),
+            dirty_var_terms: BTreeSet::new(),
+            dirty_bound_vars: BTreeSet::new(),
+            subtype_edges_dirty: false,
         }
     }
 }
@@ -791,12 +838,7 @@ impl InferenceSession {
             for term in terms {
                 for variable in self.term_variables(term) {
                     contains_variable = true;
-                    if self
-                        .variables
-                        .iter()
-                        .find(|candidate| candidate.id == variable)
-                        .is_some_and(|candidate| candidate.frame == frame)
-                    {
+                    if self.slot(variable).is_some_and(|slot| slot.frame == frame) {
                         return true;
                     }
                 }
@@ -894,27 +936,30 @@ impl InferenceSession {
         self.fresh_variable_with_support_in_frame(frame, kind, None)
     }
 
+    #[inline]
+    fn slot(&self, id: InferVarId) -> Option<&VarSlot> {
+        self.slots.get(id.index())
+    }
+
+    #[inline]
+    fn slot_mut(&mut self, id: InferVarId) -> Option<&mut VarSlot> {
+        self.slots.get_mut(id.index())
+    }
+
     pub(crate) fn fresh_variable_with_support_in_frame(&mut self, frame: InferenceFrameId, kind: KindId, support: Option<InferenceSupport>) -> InferVarId {
         let var = InferVarId::from_index(self.next_var_index as usize);
         self.next_var_index += 1;
-        self.variables.push(InferenceVariable {
-            id: var,
-            frame,
-            kind,
-            state: InferVarState::Unsolved,
-            support,
-            proof: None,
-        });
+        self.slots.push(VarSlot::new(var, frame, kind, support));
         var
     }
 
     /// Finds the canonical representative variable for `v`.
     pub fn find_var(&self, mut v: InferVarId) -> InferVarId {
-        while let Some(&next) = self.var_aliases.get(&v) {
-            if next == v {
+        while let Some(slot) = self.slot(v) {
+            if slot.parent == v {
                 break;
             }
-            v = next;
+            v = slot.parent;
         }
         v
     }
@@ -923,8 +968,8 @@ impl InferenceSession {
     /// Lane matching uses this to distinguish a whole-lane target from a
     /// structured lane that merely contains ordinary generic variables.
     pub fn variable_has_kind(&self, variable: InferVarId, kind: KindId) -> bool {
-        self.variable_by_representative(variable)
-            .is_some_and(|metadata| metadata.kind == kind && matches!(metadata.state, InferVarState::Unsolved))
+        self.slot_by_representative(variable)
+            .is_some_and(|slot| slot.kind == kind && matches!(slot.state, InferVarState::Unsolved))
     }
 
     pub fn solved_type_for(&self, solution: &InferenceSolution, variable: InferVarId) -> Option<TypeId> {
@@ -936,15 +981,68 @@ impl InferenceSession {
     }
 
     pub fn solved_value_for_var(&self, variable: InferVarId) -> Option<crate::static_value::StaticValueId> {
-        self.value_substitutions.get(&self.find_var(variable)).copied()
+        self.slot(self.find_var(variable)).and_then(|slot| slot.value_substitution)
+    }
+
+    fn enqueue_constraint(&mut self, index: u32) {
+        let idx = index as usize;
+        if idx >= self.in_dirty_queue.len() {
+            self.in_dirty_queue.resize(idx + 1, false);
+        }
+        if !self.in_dirty_queue[idx] {
+            self.in_dirty_queue[idx] = true;
+            self.dirty_constraints.push_back(index);
+        }
+    }
+
+    fn push_constraint(&mut self, constraint: InferenceConstraint) {
+        #[cfg(feature = "perf-observability")]
+        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsGenerated, 1);
+        let index = self.constraints.len() as u32;
+        let terms = match &constraint.relation {
+            InferenceRelation::Equivalent(left, right) | InferenceRelation::Subtype(left, right) => [left, right],
+        };
+        for term in terms {
+            for variable in self.term_variables(term) {
+                let rep = self.find_var(variable);
+                if let Some(slot) = self.slot_mut(rep) {
+                    if slot.watchers.last() != Some(&index) && !slot.watchers.contains(&index) {
+                        slot.watchers.push(index);
+                    }
+                }
+            }
+        }
+        self.constraints.push(constraint);
+        self.enqueue_constraint(index);
+    }
+
+    fn wake_variable(&mut self, var: InferVarId) {
+        let rep = self.find_var(var);
+        self.dirty_bound_vars.insert(rep);
+        self.subtype_edges_dirty = true;
+        if let Some(watchers) = self.slot(rep).map(|slot| slot.watchers.clone()) {
+            for idx in watchers {
+                let was_queued = self.in_dirty_queue.get(idx as usize).copied().unwrap_or(false);
+                if !was_queued {
+                    #[cfg(feature = "perf-observability")]
+                    telos_observability::PerfContext::current_thread()
+                        .record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsRequeued, 1);
+                    self.enqueue_constraint(idx);
+                }
+            }
+        }
+        if let Some(term_owners) = self.slot(rep).map(|slot| slot.term_watchers.clone()) {
+            for owner in term_owners {
+                let owner_rep = self.find_var(owner);
+                self.dirty_var_terms.insert(owner_rep);
+            }
+        }
     }
 
     /// Adds a constraint to the session.
     pub fn add_constraint(&mut self, relation: InferenceRelation, origin: ConstraintOrigin, explanation: Option<ExplanationId>) {
         let role = Self::role_for_origin(&origin);
-        #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsGenerated, 1);
-        self.constraints.push(InferenceConstraint {
+        self.push_constraint(InferenceConstraint {
             relation,
             origin,
             explanation,
@@ -961,9 +1059,7 @@ impl InferenceSession {
         explanation: Option<ExplanationId>,
         role: InferenceConstraintRole,
     ) {
-        #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsGenerated, 1);
-        self.constraints.push(InferenceConstraint {
+        self.push_constraint(InferenceConstraint {
             relation,
             origin,
             explanation,
@@ -982,9 +1078,7 @@ impl InferenceSession {
     ) {
         let role = Self::role_for_origin(&origin);
         self.record_relation_support(&relation, support);
-        #[cfg(feature = "perf-observability")]
-        telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsGenerated, 1);
-        self.constraints.push(InferenceConstraint {
+        self.push_constraint(InferenceConstraint {
             relation,
             origin,
             explanation,
@@ -1043,12 +1137,12 @@ impl InferenceSession {
             return InferenceProofState::Established;
         };
         let mut proof = self
-            .variable_by_representative(first)
+            .slot_by_representative(first)
             .and_then(|variable| variable.proof.clone())
             .unwrap_or(InferenceProofState::Unknown(UnknownReason::UnderconstrainedTypeVariable));
         for variable in variables {
             let current = self
-                .variable_by_representative(variable)
+                .slot_by_representative(variable)
                 .and_then(|candidate| candidate.proof.clone())
                 .unwrap_or(InferenceProofState::Unknown(UnknownReason::UnderconstrainedTypeVariable));
             proof = proof.meet(current);
@@ -1127,9 +1221,9 @@ impl InferenceSession {
         self.materialize_static_argument(&InferenceStaticArgument::Term(term.clone()), store).ok()
     }
 
-    fn variable_by_representative(&self, variable: InferVarId) -> Option<&InferenceVariable> {
+    fn slot_by_representative(&self, variable: InferVarId) -> Option<&VarSlot> {
         let representative = self.find_var(variable);
-        self.variables.iter().find(|candidate| candidate.id == representative)
+        self.slot(representative)
     }
 
     /// Instantiates fresh inference variables for each generic parameter in `generic_sig`.
@@ -1720,10 +1814,7 @@ impl InferenceSession {
             InferenceTerm::Canonical(ty) => Some(*ty),
             InferenceTerm::Var(variable) => {
                 let representative = self.find_var(*variable);
-                if let Some(&ty) = self.substitutions.get(&representative) {
-                    return Some(ty);
-                }
-                None
+                self.slot(representative).and_then(|slot| slot.substitution)
             }
             InferenceTerm::Rigid(_) => None,
             InferenceTerm::Applied { origin, arguments } => {
@@ -2313,7 +2404,7 @@ impl InferenceSession {
             return Ok(None);
         };
         let variable_kind = self
-            .variable_by_representative(variable)
+            .slot_by_representative(variable)
             .map(|candidate| candidate.kind)
             .ok_or(InferenceFailureReason::MissingVariableMetadata { var: variable })?;
         let positions = self.select_constructor_positions(variable_arguments, &view.arguments, store);
@@ -2347,40 +2438,71 @@ impl InferenceSession {
     }
 
     fn select_constructor_positions(&self, formal_arguments: &[InferenceTerm], actual_arguments: &[TypeId], store: &mut TypeStore) -> Option<Vec<usize>> {
+        #[cfg(feature = "perf-observability")]
+        let perf_context = telos_observability::PerfContext::current_thread();
+        #[cfg(feature = "perf-observability")]
+        {
+            perf_context.record_counter(telos_observability::PerfCounter::GenericInferenceConstructorPositionCalls, 1);
+            perf_context.record_distribution_sample("generic_inference_constructor_position_formal_width", formal_arguments.len() as u64);
+            perf_context.record_distribution_sample("generic_inference_constructor_position_actual_width", actual_arguments.len() as u64);
+        }
         if formal_arguments.len() > actual_arguments.len() {
+            #[cfg(feature = "perf-observability")]
+            perf_context.record_counter(telos_observability::PerfCounter::GenericInferenceConstructorPositionNoMatchSelections, 1);
             return None;
         }
-        let mut candidates = Vec::new();
-        Self::enumerate_constructor_positions(formal_arguments.len(), actual_arguments.len(), 0, &mut Vec::new(), &mut candidates);
-        candidates.retain(|positions| {
-            formal_arguments
-                .iter()
-                .zip(positions.iter())
-                .all(|(formal, position)| self.known_type_for_term(formal, store).is_none_or(|known| known == actual_arguments[*position]))
-        });
-        if candidates.len() == 1 {
-            candidates.pop()
-        } else if candidates.len() > 1 && formal_arguments.iter().all(|formal| self.known_type_for_term(formal, store).is_none()) {
+        let known_types = formal_arguments
+            .iter()
+            .map(|formal| self.known_type_for_term(formal, store))
+            .collect::<Vec<_>>();
+        if known_types.iter().all(Option::is_none) {
+            #[cfg(feature = "perf-observability")]
+            perf_context.record_counter(telos_observability::PerfCounter::GenericInferenceConstructorPositionNoEvidenceSelections, 1);
             // Preserve established HKT application convention when no formal
             // argument carries position evidence: unspecialized arguments
-            // occupy the trailing actual slots. Any known formal evidence
-            // above forces structural selection instead of this fallback.
+            // occupy the trailing actual slots.
             Some((actual_arguments.len() - formal_arguments.len()..actual_arguments.len()).collect())
         } else {
-            None
-        }
-    }
+            // For independent ordered predicates, greedily selecting the
+            // earliest and latest viable embeddings gives the two extrema.
+            // Equal extrema mean there is exactly one viable embedding.
+            let mut leftmost = Vec::with_capacity(formal_arguments.len());
+            let mut next_actual = 0;
+            for known in &known_types {
+                let Some(position) = (next_actual..actual_arguments.len()).find(|&position| known.is_none_or(|known| known == actual_arguments[position]))
+                else {
+                    #[cfg(feature = "perf-observability")]
+                    perf_context.record_counter(telos_observability::PerfCounter::GenericInferenceConstructorPositionNoMatchSelections, 1);
+                    return None;
+                };
+                leftmost.push(position);
+                next_actual = position + 1;
+            }
 
-    fn enumerate_constructor_positions(formal_len: usize, actual_len: usize, next_actual: usize, positions: &mut Vec<usize>, candidates: &mut Vec<Vec<usize>>) {
-        if positions.len() == formal_len {
-            candidates.push(positions.clone());
-            return;
-        }
-        let remaining = formal_len - positions.len();
-        for position in next_actual..=actual_len.saturating_sub(remaining) {
-            positions.push(position);
-            Self::enumerate_constructor_positions(formal_len, actual_len, position + 1, positions, candidates);
-            positions.pop();
+            let mut rightmost = vec![0; formal_arguments.len()];
+            let mut next_actual = actual_arguments.len();
+            for (formal_index, known) in known_types.iter().enumerate().rev() {
+                let Some(position) = (0..next_actual)
+                    .rev()
+                    .find(|&position| known.is_none_or(|known| known == actual_arguments[position]))
+                else {
+                    #[cfg(feature = "perf-observability")]
+                    perf_context.record_counter(telos_observability::PerfCounter::GenericInferenceConstructorPositionNoMatchSelections, 1);
+                    return None;
+                };
+                rightmost[formal_index] = position;
+                next_actual = position;
+            }
+
+            if leftmost == rightmost {
+                #[cfg(feature = "perf-observability")]
+                perf_context.record_counter(telos_observability::PerfCounter::GenericInferenceConstructorPositionUniqueSelections, 1);
+                Some(leftmost)
+            } else {
+                #[cfg(feature = "perf-observability")]
+                perf_context.record_counter(telos_observability::PerfCounter::GenericInferenceConstructorPositionAmbiguousSelections, 1);
+                None
+            }
         }
     }
 
@@ -2464,9 +2586,8 @@ impl InferenceSession {
             InferenceTerm::Canonical(ty) => InferenceTerm::Canonical(*ty),
             InferenceTerm::Rigid(rigid) => InferenceTerm::Rigid(*rigid),
             InferenceTerm::Var(variable) => self
-                .substitutions
-                .get(&self.find_var(*variable))
-                .copied()
+                .slot_by_representative(*variable)
+                .and_then(|slot| slot.substitution)
                 .map(InferenceTerm::Canonical)
                 .unwrap_or_else(|| InferenceTerm::Var(self.find_var(*variable))),
             InferenceTerm::Applied { origin, arguments } => InferenceTerm::Applied {
@@ -2747,8 +2868,14 @@ impl InferenceSession {
                 return Err(Box::new(InferenceOutcome::BudgetExceeded(report)));
             }
             let mut changed = false;
-            let constraints = self.constraints.clone();
-            for (constraint_index, constraint) in constraints.iter().enumerate() {
+            let wave_len = self.dirty_constraints.len();
+            for _ in 0..wave_len {
+                let Some(constraint_index) = self.dirty_constraints.pop_front() else {
+                    break;
+                };
+                if let Some(slot) = self.in_dirty_queue.get_mut(constraint_index as usize) {
+                    *slot = false;
+                }
                 #[cfg(feature = "perf-observability")]
                 telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceConstraintsVisited, 1);
                 if control.is_cancelled() {
@@ -2757,7 +2884,6 @@ impl InferenceSession {
                 if let Err(report) = control.charge_step() {
                     return Err(Box::new(InferenceOutcome::BudgetExceeded(report)));
                 }
-                let constraint_index = constraint_index as u32;
                 if self
                     .lexically_proven_constraints
                     .get(&constraint_index)
@@ -2771,9 +2897,17 @@ impl InferenceSession {
                 // records it again during this evaluation.
                 self.residual_obligations.remove(&constraint_index);
                 self.active_constraint_index = Some(constraint_index);
+                let constraint = self.constraints[constraint_index as usize].clone();
                 let effect = match &constraint.relation {
                     InferenceRelation::Equivalent(left, right) => self.unify_terms(left, right, store),
-                    InferenceRelation::Subtype(sub, sup) => self.subtype_terms(sub, sup, store, hierarchy),
+                    InferenceRelation::Subtype(sub, sup) => match self.subtype_terms(sub, sup, store, hierarchy, control) {
+                        Ok(effect) => Ok(effect),
+                        Err(SubtypeTermError::Failure(failure)) => Err(failure),
+                        Err(SubtypeTermError::Outcome(outcome)) => {
+                            self.active_constraint_index = None;
+                            return Err(outcome);
+                        }
+                    },
                 };
                 self.active_constraint_index = None;
                 match effect {
@@ -2794,12 +2928,15 @@ impl InferenceSession {
                 }
             }
 
-            let effect = self.propagate_subtype_edges(store, hierarchy, control)?;
-            changed |= effect.is_changed();
+            if self.subtype_edges_dirty {
+                self.subtype_edges_dirty = false;
+                let effect = self.propagate_subtype_edges(store, hierarchy, control)?;
+                changed |= effect.is_changed();
+            }
 
-            // Try to resolve remaining var_terms
-            let var_terms = self.var_terms.clone();
-            for (var, term) in var_terms {
+            // Try to resolve remaining dirty var_terms
+            let dirty_var_terms = std::mem::take(&mut self.dirty_var_terms);
+            for var in dirty_var_terms {
                 if control.is_cancelled() {
                     return Err(Box::new(InferenceOutcome::Cancelled));
                 }
@@ -2807,7 +2944,10 @@ impl InferenceSession {
                     return Err(Box::new(InferenceOutcome::BudgetExceeded(report)));
                 }
                 let rep = self.find_var(var);
-                if !self.substitutions.contains_key(&rep) && !self.term_has_projection(&term, store) {
+                let Some(term) = self.slot(rep).and_then(|slot| slot.deferred_term.clone()) else {
+                    continue;
+                };
+                if self.slot(rep).is_some_and(|slot| slot.substitution.is_none()) && !self.term_has_projection(&term, store) {
                     if let Ok(ty) = self.materialize(&term, store) {
                         match self.bind(rep, ty, store) {
                             Ok(effect) => changed |= effect.is_changed(),
@@ -2819,8 +2959,10 @@ impl InferenceSession {
                 }
             }
 
-            // Try to resolve from lower/upper bounds
-            let vars_to_check: Vec<InferVarId> = self.variables.iter().map(|v| self.find_var(v.id)).collect();
+            // Try to resolve from lower/upper bounds for variables whose bounds or bindings changed
+            let dirty_bounds = std::mem::take(&mut self.dirty_bound_vars);
+            let vars_to_check: BTreeSet<InferVarId> = dirty_bounds.into_iter().map(|v| self.find_var(v)).collect();
+            let mut validation_vars: BTreeSet<InferVarId> = vars_to_check.clone();
             for rep in vars_to_check {
                 if control.is_cancelled() {
                     return Err(Box::new(InferenceOutcome::Cancelled));
@@ -2828,75 +2970,82 @@ impl InferenceSession {
                 if let Err(report) = control.charge_step() {
                     return Err(Box::new(InferenceOutcome::BudgetExceeded(report)));
                 }
-                if !self.substitutions.contains_key(&rep) {
-                    if let Some(lowers) = self.lower_bounds.get(&rep).cloned() {
-                        if !lowers.is_empty() {
-                            let candidate = store.union(&lowers);
-                            if let Some(uppers) = self.upper_bounds.get(&rep) {
-                                let mut ok = true;
+                if self.slot(rep).is_some_and(|slot| slot.substitution.is_none()) {
+                    let lowers = self.slot(rep).map(|slot| slot.lower_bounds.clone()).unwrap_or_default();
+                    if !lowers.is_empty() {
+                        let candidate = store.union(&lowers);
+                        let uppers = self.slot(rep).map(|slot| slot.upper_bounds.clone()).unwrap_or_default();
+                        if !uppers.is_empty() {
+                            let mut ok = true;
+                            let mut failed_upper = None;
+                            for upper in uppers {
+                                if !Self::check_subtype_with_control(store, hierarchy, candidate, upper, control)? {
+                                    ok = false;
+                                    failed_upper = Some(upper);
+                                    break;
+                                }
+                            }
+                            if !ok {
+                                let failure = InferenceFailureReason::ConflictingBounds {
+                                    var: rep,
+                                    lower: candidate,
+                                    upper: failed_upper.expect("failed upper recorded with non-empty failure"),
+                                };
+                                let upper = match &failure {
+                                    InferenceFailureReason::ConflictingBounds { upper, .. } => *upper,
+                                    _ => unreachable!("bound reconciliation creates ConflictingBounds"),
+                                };
+                                let (constraint_index, origin) = self.bound_origin(rep, upper);
+                                return Err(Box::new(self.failure_outcome(failure, constraint_index, origin)));
+                            }
+                        }
+                        match self.bind(rep, candidate, store) {
+                            Ok(effect) => {
+                                changed |= effect.is_changed();
+                                validation_vars.insert(rep);
+                            }
+                            Err(failure) => {
+                                return Err(Box::new(self.failure_outcome(failure, None, None)));
+                            }
+                        }
+                    } else {
+                        let uppers = self.slot(rep).map(|slot| slot.upper_bounds.clone()).unwrap_or_default();
+                        if !uppers.is_empty() {
+                            if let Some(candidate) = self.context_selection_candidate(rep, &uppers) {
                                 let mut failed_upper = None;
-                                for &upper in uppers {
-                                    if !is_subtype(store, hierarchy, candidate, upper) {
-                                        ok = false;
+                                for &upper in &uppers {
+                                    if upper != candidate && !Self::check_subtype_with_control(store, hierarchy, candidate, upper, control)? {
                                         failed_upper = Some(upper);
                                         break;
                                     }
                                 }
-                                if !ok {
+                                if let Some(failed_upper) = failed_upper {
                                     let failure = InferenceFailureReason::ConflictingBounds {
                                         var: rep,
                                         lower: candidate,
-                                        upper: failed_upper.expect("failed upper recorded with non-empty failure"),
+                                        upper: failed_upper,
                                     };
-                                    let upper = match &failure {
-                                        InferenceFailureReason::ConflictingBounds { upper, .. } => *upper,
-                                        _ => unreachable!("bound reconciliation creates ConflictingBounds"),
-                                    };
-                                    let (constraint_index, origin) = self
-                                        .bound_origins
-                                        .get(&(rep, upper))
-                                        .map(|(index, origin)| (Some(*index), Some(origin.clone())))
-                                        .unwrap_or((None, None));
+                                    let (constraint_index, origin) = self.bound_origin(rep, failed_upper);
                                     return Err(Box::new(self.failure_outcome(failure, constraint_index, origin)));
                                 }
-                            }
-                            match self.bind(rep, candidate, store) {
-                                Ok(effect) => changed |= effect.is_changed(),
-                                Err(failure) => {
-                                    return Err(Box::new(self.failure_outcome(failure, None, None)));
+                                match self.bind(rep, candidate, store) {
+                                    Ok(effect) => {
+                                        changed |= effect.is_changed();
+                                        validation_vars.insert(rep);
+                                    }
+                                    Err(failure) => {
+                                        return Err(Box::new(self.failure_outcome(failure, None, None)));
+                                    }
                                 }
-                            }
-                        }
-                    } else if let Some(uppers) = self.upper_bounds.get(&rep).cloned() {
-                        if let Some(candidate) = self.context_selection_candidate(rep, &uppers) {
-                            if let Some(failed_upper) = uppers
-                                .iter()
-                                .copied()
-                                .find(|upper| *upper != candidate && !is_subtype(store, hierarchy, candidate, *upper))
-                            {
-                                let failure = InferenceFailureReason::ConflictingBounds {
-                                    var: rep,
-                                    lower: candidate,
-                                    upper: failed_upper,
-                                };
-                                let (constraint_index, origin) = self
-                                    .bound_origins
-                                    .get(&(rep, failed_upper))
-                                    .map(|(index, origin)| (Some(*index), Some(origin.clone())))
-                                    .unwrap_or((None, None));
-                                return Err(Box::new(self.failure_outcome(failure, constraint_index, origin)));
-                            }
-                            match self.bind(rep, candidate, store) {
-                                Ok(effect) => changed |= effect.is_changed(),
-                                Err(failure) => {
-                                    return Err(Box::new(self.failure_outcome(failure, None, None)));
-                                }
-                            }
-                        } else if uppers.len() == 1 && !self.is_declaration_restriction_only(rep, uppers[0]) {
-                            match self.bind(rep, uppers[0], store) {
-                                Ok(effect) => changed |= effect.is_changed(),
-                                Err(failure) => {
-                                    return Err(Box::new(self.failure_outcome(failure, None, None)));
+                            } else if uppers.len() == 1 && !self.is_declaration_restriction_only(rep, uppers[0]) {
+                                match self.bind(rep, uppers[0], store) {
+                                    Ok(effect) => {
+                                        changed |= effect.is_changed();
+                                        validation_vars.insert(rep);
+                                    }
+                                    Err(failure) => {
+                                        return Err(Box::new(self.failure_outcome(failure, None, None)));
+                                    }
                                 }
                             }
                         }
@@ -2909,17 +3058,14 @@ impl InferenceSession {
             // after every reconciliation pass so source lower bounds such as
             // `Number <: T` cannot be silently bypassed by an argument-derived
             // substitution.
-            for rep in self.variables.iter().map(|variable| self.find_var(variable.id)).collect::<Vec<_>>() {
-                let Some(candidate) = self.substitutions.get(&rep).copied() else {
+            for rep in validation_vars {
+                let Some(candidate) = self.slot(rep).and_then(|slot| slot.substitution) else {
                     continue;
                 };
-                for lower in self.lower_bounds.get(&rep).cloned().unwrap_or_default() {
-                    if !is_subtype(store, hierarchy, lower, candidate) {
-                        let (constraint_index, origin) = self
-                            .bound_origins
-                            .get(&(rep, lower))
-                            .map(|(index, origin)| (Some(*index), Some(origin.clone())))
-                            .unwrap_or((None, None));
+                let lowers = self.slot(rep).map(|slot| slot.lower_bounds.clone()).unwrap_or_default();
+                for lower in lowers {
+                    if !Self::check_subtype_with_control(store, hierarchy, lower, candidate, control)? {
+                        let (constraint_index, origin) = self.bound_origin(rep, lower);
                         return Err(Box::new(self.failure_outcome(
                             InferenceFailureReason::ConflictingBounds {
                                 var: rep,
@@ -2931,13 +3077,10 @@ impl InferenceSession {
                         )));
                     }
                 }
-                for upper in self.upper_bounds.get(&rep).cloned().unwrap_or_default() {
-                    if !is_subtype(store, hierarchy, candidate, upper) {
-                        let (constraint_index, origin) = self
-                            .bound_origins
-                            .get(&(rep, upper))
-                            .map(|(index, origin)| (Some(*index), Some(origin.clone())))
-                            .unwrap_or((None, None));
+                let uppers = self.slot(rep).map(|slot| slot.upper_bounds.clone()).unwrap_or_default();
+                for upper in uppers {
+                    if !Self::check_subtype_with_control(store, hierarchy, candidate, upper, control)? {
+                        let (constraint_index, origin) = self.bound_origin(rep, upper);
                         return Err(Box::new(self.failure_outcome(
                             InferenceFailureReason::ConflictingBounds {
                                 var: rep,
@@ -2952,71 +3095,85 @@ impl InferenceSession {
             }
 
             any_changed |= changed;
-            if !changed {
+            if !changed
+                && self.dirty_constraints.is_empty()
+                && self.dirty_var_terms.is_empty()
+                && self.dirty_bound_vars.is_empty()
+                && !self.subtype_edges_dirty
+            {
                 break;
-            }
-        }
-
-        // Propagate solutions across alias classes
-        for var in &self.variables {
-            let rep = self.find_var(var.id);
-            if let Some(&ty) = self.substitutions.get(&rep) {
-                self.substitutions.insert(var.id, ty);
-            }
-            if let Some(&value) = self.value_substitutions.get(&rep) {
-                self.value_substitutions.insert(var.id, value);
             }
         }
 
         Ok(any_changed)
     }
 
+    fn build_solution(&self, frame_filter: Option<InferenceFrameId>) -> InferenceSolution {
+        let mut substitutions = HashMap::new();
+        let mut value_substitutions = HashMap::new();
+        let mut support = HashMap::new();
+        for slot in &self.slots {
+            let rep = self.find_var(slot.id);
+            if let Some(rep_slot) = self.slot(rep) {
+                if let Some(ty) = rep_slot.substitution {
+                    substitutions.insert(slot.id, ty);
+                }
+                if let Some(value) = rep_slot.value_substitution {
+                    value_substitutions.insert(slot.id, value);
+                }
+            }
+            if frame_filter.is_none_or(|frame| slot.frame == frame) {
+                if let Some(slot_support) = slot.support {
+                    support.insert(slot.id, slot_support);
+                }
+            }
+        }
+        InferenceSolution {
+            substitutions,
+            value_substitutions,
+            support,
+        }
+    }
+
     /// Classifies the completion outcome for variables owned by a specific frame.
     pub fn finish_frame(&self, frame: InferenceFrameId) -> InferenceOutcome {
         let mut unsolved = Vec::new();
-        for var in &self.variables {
-            if var.frame == frame && !self.substitutions.contains_key(&var.id) && !self.value_substitutions.contains_key(&var.id) {
-                unsolved.push(var.id);
+        for slot in &self.slots {
+            if slot.frame == frame {
+                let rep = self.find_var(slot.id);
+                let is_solved = self
+                    .slot(rep)
+                    .is_some_and(|rep_slot| rep_slot.substitution.is_some() || rep_slot.value_substitution.is_some());
+                if !is_solved {
+                    unsolved.push(slot.id);
+                }
             }
         }
 
         if !unsolved.is_empty() || self.residual_blocks_frame(frame) {
             InferenceOutcome::Underconstrained(UnderconstrainedInference { unsolved_vars: unsolved })
         } else {
-            InferenceOutcome::Solved(InferenceSolution {
-                substitutions: self.substitutions.clone(),
-                value_substitutions: self.value_substitutions.clone(),
-                support: self
-                    .variables
-                    .iter()
-                    .filter(|variable| variable.frame == frame)
-                    .filter_map(|variable| variable.support.map(|support| (variable.id, support)))
-                    .collect(),
-            })
+            InferenceOutcome::Solved(self.build_solution(Some(frame)))
         }
     }
 
     /// Classifies the completion outcome across all variables in the graph.
     pub fn finish_root(&self) -> InferenceOutcome {
         let mut unsolved = Vec::new();
-        for var in &self.variables {
-            if !self.substitutions.contains_key(&var.id) && !self.value_substitutions.contains_key(&var.id) {
-                unsolved.push(var.id);
+        for slot in &self.slots {
+            let rep = self.find_var(slot.id);
+            let is_solved = self
+                .slot(rep)
+                .is_some_and(|rep_slot| rep_slot.substitution.is_some() || rep_slot.value_substitution.is_some());
+            if !is_solved {
+                unsolved.push(slot.id);
             }
         }
 
         if !unsolved.is_empty() || !self.residual_obligations.is_empty() {
             InferenceOutcome::Underconstrained(UnderconstrainedInference { unsolved_vars: unsolved })
         } else {
-            InferenceOutcome::Solved(InferenceSolution {
-                substitutions: self.substitutions.clone(),
-                value_substitutions: self.value_substitutions.clone(),
-                support: self
-                    .variables
-                    .iter()
-                    .filter_map(|variable| variable.support.map(|support| (variable.id, support)))
-                    .collect(),
-            })
+            InferenceOutcome::Solved(self.build_solution(None))
         }
     }
 
@@ -3026,7 +3183,7 @@ impl InferenceSession {
             InferenceTerm::Rigid(rigid) => InferenceTerm::Rigid(*rigid),
             InferenceTerm::Var(v) => {
                 let rep = self.find_var(*v);
-                if let Some(&ty) = self.substitutions.get(&rep) {
+                if let Some(ty) = self.slot(rep).and_then(|slot| slot.substitution) {
                     InferenceTerm::Canonical(ty)
                 } else if rep != *v {
                     InferenceTerm::Var(rep)
@@ -3333,7 +3490,7 @@ impl InferenceSession {
             if let InferenceFailureReason::ConflictingBounds { var, lower, upper } = &failure {
                 let rep = self.find_var(*var);
                 for bound in [*lower, *upper] {
-                    if let Some((index, _)) = self.bound_origins.get(&(rep, bound)) {
+                    if let Some((index, _)) = self.slot(rep).and_then(|slot| slot.bound_origins.get(&bound)) {
                         constraint_indices.push(*index);
                     }
                 }
@@ -3357,9 +3514,10 @@ impl InferenceSession {
         for term in terms {
             for variable in self.term_variables(term) {
                 let representative = self.find_var(variable);
-                let indices = self.variable_constraint_indices.entry(representative).or_default();
-                if !indices.contains(&constraint_index) {
-                    indices.push(constraint_index);
+                if let Some(slot) = self.slot_mut(representative) {
+                    if !slot.constraint_indices.contains(&constraint_index) {
+                        slot.constraint_indices.push(constraint_index);
+                    }
                 }
             }
         }
@@ -3373,8 +3531,8 @@ impl InferenceSession {
         for term in terms {
             for variable in self.term_variables(term) {
                 let representative = self.find_var(variable);
-                if let Some(recorded) = self.variable_constraint_indices.get(&representative) {
-                    indices.extend(recorded.iter().copied());
+                if let Some(slot) = self.slot(representative) {
+                    indices.extend(slot.constraint_indices.iter().copied());
                 }
             }
         }
@@ -3383,20 +3541,31 @@ impl InferenceSession {
         indices
     }
 
+    fn bound_origin(&self, rep: InferVarId, ty: TypeId) -> (Option<u32>, Option<ConstraintOrigin>) {
+        self.slot(rep)
+            .and_then(|slot| slot.bound_origins.get(&ty))
+            .map(|(index, origin)| (Some(*index), Some(origin.clone())))
+            .unwrap_or((None, None))
+    }
+
     fn record_bound_origin(&mut self, relation: &InferenceRelation, origin: ConstraintOrigin, constraint_index: u32, store: &mut TypeStore) {
         let role = Self::role_for_origin(&origin);
         match relation {
             InferenceRelation::Subtype(InferenceTerm::Var(variable), term) => {
                 let representative = self.find_var(*variable);
                 if let Ok(ty) = self.materialize(term, store) {
-                    self.bound_origins.entry((representative, ty)).or_insert((constraint_index, origin));
+                    if let Some(slot) = self.slot_mut(representative) {
+                        slot.bound_origins.entry(ty).or_insert((constraint_index, origin));
+                    }
                     self.record_bound_role(representative, ty, role);
                 }
             }
             InferenceRelation::Subtype(term, InferenceTerm::Var(variable)) => {
                 let representative = self.find_var(*variable);
                 if let Ok(ty) = self.materialize(term, store) {
-                    self.bound_origins.entry((representative, ty)).or_insert((constraint_index, origin));
+                    if let Some(slot) = self.slot_mut(representative) {
+                        slot.bound_origins.entry(ty).or_insert((constraint_index, origin));
+                    }
                     self.record_bound_role(representative, ty, role);
                 }
             }
@@ -3405,24 +3574,27 @@ impl InferenceSession {
     }
 
     fn record_bound_role(&mut self, variable: InferVarId, ty: TypeId, role: InferenceConstraintRole) {
-        let roles = self.bound_roles.entry((variable, ty)).or_default();
-        if !roles.contains(&role) {
-            roles.push(role);
+        if let Some(slot) = self.slot_mut(variable) {
+            let roles = slot.bound_roles.entry(ty).or_default();
+            if !roles.contains(&role) {
+                roles.push(role);
+            }
         }
     }
 
     fn is_declaration_restriction_only(&self, variable: InferVarId, ty: TypeId) -> bool {
         let representative = self.find_var(variable);
-        self.bound_roles
-            .get(&(representative, ty))
+        self.slot(representative)
+            .and_then(|slot| slot.bound_roles.get(&ty))
             .is_some_and(|roles| !roles.is_empty() && roles.iter().all(|role| *role == InferenceConstraintRole::DeclarationRestriction))
     }
 
     fn context_selection_candidate(&self, variable: InferVarId, bounds: &[TypeId]) -> Option<TypeId> {
         let representative = self.find_var(variable);
+        let roles_for_rep = &self.slot(representative)?.bound_roles;
         bounds.iter().copied().find(|ty| {
-            self.bound_roles
-                .get(&(representative, *ty))
+            roles_for_rep
+                .get(ty)
                 .is_some_and(|roles| roles.contains(&InferenceConstraintRole::ContextSelection))
         })
     }
@@ -3437,7 +3609,12 @@ impl InferenceSession {
     /// Callers run this after projection normalization reaches its fixpoint. A
     /// `PackFromPacks` that survives normalization has a lane of unknown length,
     /// which the canonical relation refutes for every proper `Pack`.
-    pub(crate) fn refute_settled_pack_lane_relations(&mut self, store: &mut TypeStore, hierarchy: &dyn TypeHierarchy) -> Result<(), Box<InferenceOutcome>> {
+    pub(crate) fn refute_settled_pack_lane_relations(
+        &mut self,
+        store: &mut TypeStore,
+        hierarchy: &dyn TypeHierarchy,
+        control: &CheckerControl,
+    ) -> Result<(), Box<InferenceOutcome>> {
         for (constraint_index, constraint) in self.constraints.clone().iter().enumerate() {
             let InferenceRelation::Subtype(sub, sup) = &constraint.relation else {
                 continue;
@@ -3449,7 +3626,7 @@ impl InferenceSession {
                 continue;
             };
             if !matches!((store.get(sub_ty), store.get(sup_ty)), (TypeData::Pack(_), TypeData::PackFromPacks { .. }))
-                || is_subtype(store, hierarchy, sub_ty, sup_ty)
+                || Self::check_subtype_with_control(store, hierarchy, sub_ty, sup_ty, control)?
             {
                 continue;
             }
@@ -3490,11 +3667,11 @@ impl InferenceSession {
                 continue;
             }
 
-            let sub_ty = self.substitutions.get(&sub).copied();
-            let sup_ty = self.substitutions.get(&sup).copied();
+            let sub_ty = self.slot(sub).and_then(|slot| slot.substitution);
+            let sup_ty = self.slot(sup).and_then(|slot| slot.substitution);
             match (sub_ty, sup_ty) {
                 (Some(sub_ty), Some(sup_ty)) => {
-                    if !is_subtype(store, hierarchy, sub_ty, sup_ty) {
+                    if !Self::check_subtype_with_control(store, hierarchy, sub_ty, sup_ty, control)? {
                         let failure = InferenceFailureReason::StructuralMismatch {
                             left: Box::new(InferenceTerm::Var(sub)),
                             right: Box::new(InferenceTerm::Var(sup)),
@@ -3513,7 +3690,7 @@ impl InferenceSession {
                     changed |= self.add_upper_bound(sub, sup_ty);
                 }
                 (None, None) => {
-                    let lower_bounds = self.lower_bounds.get(&sub).cloned().unwrap_or_default();
+                    let lower_bounds = self.slot(sub).map(|slot| slot.lower_bounds.clone()).unwrap_or_default();
                     for lower in lower_bounds {
                         let added = self.add_lower_bound(sup, lower);
                         changed |= added;
@@ -3521,7 +3698,7 @@ impl InferenceSession {
                             self.propagate_variable_evidence(sub, sup);
                         }
                     }
-                    let upper_bounds = self.upper_bounds.get(&sup).cloned().unwrap_or_default();
+                    let upper_bounds = self.slot(sup).map(|slot| slot.upper_bounds.clone()).unwrap_or_default();
                     for upper in upper_bounds {
                         changed |= self.add_upper_bound(sub, upper);
                     }
@@ -3533,30 +3710,38 @@ impl InferenceSession {
 
     fn add_lower_bound(&mut self, variable: InferVarId, ty: TypeId) -> bool {
         let representative = self.find_var(variable);
-        let bounds = self.lower_bounds.entry(representative).or_default();
-        if bounds.contains(&ty) {
+        let Some(slot) = self.slot_mut(representative) else {
+            return false;
+        };
+        if slot.lower_bounds.contains(&ty) {
             false
         } else {
-            bounds.push(ty);
+            slot.lower_bounds.push(ty);
+            self.dirty_bound_vars.insert(representative);
+            self.subtype_edges_dirty = true;
             true
         }
     }
 
     fn add_upper_bound(&mut self, variable: InferVarId, ty: TypeId) -> bool {
         let representative = self.find_var(variable);
-        let bounds = self.upper_bounds.entry(representative).or_default();
-        if bounds.contains(&ty) {
+        let Some(slot) = self.slot_mut(representative) else {
+            return false;
+        };
+        if slot.upper_bounds.contains(&ty) {
             false
         } else {
-            bounds.push(ty);
+            slot.upper_bounds.push(ty);
+            self.dirty_bound_vars.insert(representative);
+            self.subtype_edges_dirty = true;
             true
         }
     }
 
     fn propagate_variable_evidence(&mut self, from: InferVarId, to: InferVarId) {
         let from_rep = self.find_var(from);
-        let support = self.variable_by_representative(from_rep).and_then(|variable| variable.support);
-        let proof = self.variable_by_representative(from_rep).and_then(|variable| variable.proof.clone());
+        let support = self.slot_by_representative(from_rep).and_then(|slot| slot.support);
+        let proof = self.slot_by_representative(from_rep).and_then(|slot| slot.proof.clone());
         if let Some(support) = support {
             self.record_variable_support(to, support);
         }
@@ -3577,7 +3762,8 @@ impl InferenceSession {
         match term {
             InferenceTerm::Var(variable) => {
                 let representative = self.find_var(*variable);
-                !self.substitutions.contains_key(&representative) && !self.value_substitutions.contains_key(&representative)
+                self.slot(representative)
+                    .is_some_and(|slot| slot.substitution.is_none() && slot.value_substitution.is_none())
             }
             InferenceTerm::Applied { origin, arguments } => {
                 self.term_has_unresolved_variables(origin) || arguments.iter().any(|argument| self.static_argument_has_unresolved_variables(argument))
@@ -3653,7 +3839,7 @@ impl InferenceSession {
         let Some(row_solver) = self.row_solver.upgrade() else {
             return false;
         };
-        inference_term_contains_row_variable(term, target, &row_solver.borrow(), &self.var_terms, &self.var_aliases, &mut HashSet::new())
+        inference_term_contains_row_variable(term, target, &row_solver.borrow(), &self.slots, &mut HashSet::new())
     }
 
     fn record_row_has_unresolved_variables(&self, record: &InferenceRecord) -> bool {
@@ -3667,11 +3853,8 @@ impl InferenceSession {
         let variables = self.term_variables(term);
         let mut support: Option<InferenceSupport> = None;
         for variable in variables {
-            let current = self
-                .variables
-                .iter()
-                .find(|candidate| self.find_var(candidate.id) == self.find_var(variable))
-                .and_then(|candidate| candidate.support)?;
+            let rep = self.find_var(variable);
+            let current = self.slot(rep).and_then(|slot| slot.support)?;
             support = Some(match support {
                 Some(previous) => previous.join(current),
                 None => current,
@@ -4071,8 +4254,8 @@ impl InferenceSession {
 
     fn record_variable_support(&mut self, variable: InferVarId, support: InferenceSupport) {
         let representative = self.find_var(variable);
-        if let Some(candidate) = self.variables.iter_mut().find(|candidate| candidate.id == representative) {
-            candidate.support = Some(match candidate.support {
+        if let Some(slot) = self.slot_mut(representative) {
+            slot.support = Some(match slot.support {
                 Some(previous) => previous.join(support),
                 None => support,
             });
@@ -4081,8 +4264,8 @@ impl InferenceSession {
 
     fn record_variable_proof(&mut self, variable: InferVarId, proof: InferenceProofState) {
         let representative = self.find_var(variable);
-        if let Some(candidate) = self.variables.iter_mut().find(|candidate| candidate.id == representative) {
-            candidate.proof = Some(match candidate.proof.take() {
+        if let Some(slot) = self.slot_mut(representative) {
+            slot.proof = Some(match slot.proof.take() {
                 Some(previous) => previous.meet(proof),
                 None => proof,
             });
@@ -4098,12 +4281,13 @@ impl InferenceSession {
             InferenceFailureReason::StructuralMismatch { .. }
             | InferenceFailureReason::RowRejected(_)
             | InferenceFailureReason::UnresolvedSelf
-            | InferenceFailureReason::InternalRowSolverFailure { .. } => None,
+            | InferenceFailureReason::InternalRowSolverFailure { .. }
+            | InferenceFailureReason::InternalRelationFailure { .. } => None,
         };
         if let Some(var) = var {
             let rep = self.find_var(var);
-            if let Some(state) = self.variables.iter_mut().find(|candidate| candidate.id == rep) {
-                state.state = InferVarState::Failed(failure.clone());
+            if let Some(slot) = self.slot_mut(rep) {
+                slot.state = InferVarState::Failed(failure.clone());
             }
         }
     }
@@ -4115,10 +4299,8 @@ impl InferenceSession {
             return Err(InferenceFailureReason::OccursCheck { var: rep });
         }
         let expected_kind = self
-            .variables
-            .iter()
-            .find(|candidate| candidate.id == rep)
-            .map(|candidate| candidate.kind)
+            .slot(rep)
+            .map(|slot| slot.kind)
             .ok_or(InferenceFailureReason::MissingVariableMetadata { var: rep })?;
         let actual_kind = store.kind_of(ty);
         if expected_kind != actual_kind {
@@ -4128,13 +4310,14 @@ impl InferenceSession {
                 actual: actual_kind,
             });
         }
-        if self.substitutions.get(&rep).copied() == Some(ty) {
+        if self.slot(rep).and_then(|slot| slot.substitution) == Some(ty) {
             return Ok(SolveEffect::Unchanged);
         }
-        self.substitutions.insert(rep, ty);
-        if let Some(v) = self.variables.iter_mut().find(|v| v.id == rep) {
-            v.state = InferVarState::Solved(ty);
+        if let Some(slot) = self.slot_mut(rep) {
+            slot.substitution = Some(ty);
+            slot.state = InferVarState::Solved(ty);
         }
+        self.wake_variable(rep);
         Ok(SolveEffect::Changed)
     }
 
@@ -4237,9 +4420,9 @@ impl InferenceSession {
             InferenceTerm::Canonical(ty) => matches!(store.get(*ty), TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_)),
             InferenceTerm::Var(v) => {
                 let rep = self.find_var(*v);
-                if let Some(ty) = self.substitutions.get(&rep).copied() {
+                if let Some(ty) = self.slot(rep).and_then(|slot| slot.substitution) {
                     matches!(store.get(ty), TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_))
-                } else if let Some(t) = self.var_terms.get(&rep) {
+                } else if let Some(t) = self.slot(rep).and_then(|slot| slot.deferred_term.as_ref()) {
                     self.term_has_projection(t, store)
                 } else {
                     false
@@ -4358,13 +4541,16 @@ impl InferenceSession {
             (InferenceStaticArgument::Term(InferenceTerm::Var(variable)), InferenceStaticArgument::Value(value))
             | (InferenceStaticArgument::Value(value), InferenceStaticArgument::Term(InferenceTerm::Var(variable))) => {
                 let rep = self.find_var(*variable);
-                if self.substitutions.contains_key(&rep) {
+                let Some(slot) = self.slot_mut(rep) else {
+                    return Err(InferenceFailureReason::MissingVariableMetadata { var: rep });
+                };
+                if slot.substitution.is_some() {
                     return Err(InferenceFailureReason::StructuralMismatch {
                         left: Box::new(outer_left.clone()),
                         right: Box::new(outer_right.clone()),
                     });
                 }
-                if let Some(&existing) = self.value_substitutions.get(&rep) {
+                if let Some(existing) = slot.value_substitution {
                     if existing == *value {
                         Ok(SolveEffect::Unchanged)
                     } else {
@@ -4374,7 +4560,7 @@ impl InferenceSession {
                         })
                     }
                 } else {
-                    self.value_substitutions.insert(rep, *value);
+                    slot.value_substitution = Some(*value);
                     Ok(SolveEffect::Changed)
                 }
             }
@@ -4433,15 +4619,18 @@ impl InferenceSession {
                 if rep1 == rep2 {
                     return Ok(SolveEffect::Unchanged);
                 }
-                if let Some(ty1) = self.substitutions.get(&rep1).copied() {
+                if let Some(ty1) = self.slot(rep1).and_then(|slot| slot.substitution) {
                     let canon = InferenceTerm::Canonical(ty1);
                     return self.unify_terms(&canon, right, store);
                 }
-                if let Some(ty2) = self.substitutions.get(&rep2).copied() {
+                if let Some(ty2) = self.slot(rep2).and_then(|slot| slot.substitution) {
                     let canon = InferenceTerm::Canonical(ty2);
                     return self.unify_terms(left, &canon, store);
                 }
-                if let (Some(&val1), Some(&val2)) = (self.value_substitutions.get(&rep1), self.value_substitutions.get(&rep2)) {
+                if let (Some(val1), Some(val2)) = (
+                    self.slot(rep1).and_then(|slot| slot.value_substitution),
+                    self.slot(rep2).and_then(|slot| slot.value_substitution),
+                ) {
                     if val1 == val2 {
                         return Ok(SolveEffect::Unchanged);
                     }
@@ -4451,16 +4640,12 @@ impl InferenceSession {
                     });
                 }
                 let kind1 = self
-                    .variables
-                    .iter()
-                    .find(|candidate| candidate.id == rep1)
-                    .map(|candidate| candidate.kind)
+                    .slot(rep1)
+                    .map(|slot| slot.kind)
                     .ok_or(InferenceFailureReason::MissingVariableMetadata { var: rep1 })?;
                 let kind2 = self
-                    .variables
-                    .iter()
-                    .find(|candidate| candidate.id == rep2)
-                    .map(|candidate| candidate.kind)
+                    .slot(rep2)
+                    .map(|slot| slot.kind)
                     .ok_or(InferenceFailureReason::MissingVariableMetadata { var: rep2 })?;
                 if kind1 != kind2 {
                     return Err(InferenceFailureReason::KindMismatch {
@@ -4470,69 +4655,86 @@ impl InferenceSession {
                     });
                 }
                 let support = self
-                    .variables
-                    .iter()
-                    .find(|candidate| candidate.id == rep1)
-                    .and_then(|candidate| candidate.support)
+                    .slot(rep1)
+                    .and_then(|slot| slot.support)
                     .into_iter()
-                    .chain(
-                        self.variables
-                            .iter()
-                            .find(|candidate| candidate.id == rep2)
-                            .and_then(|candidate| candidate.support),
-                    )
+                    .chain(self.slot(rep2).and_then(|slot| slot.support))
                     .reduce(InferenceSupport::join);
                 let proof = self
-                    .variables
-                    .iter()
-                    .filter(|candidate| candidate.id == rep1 || candidate.id == rep2)
-                    .filter_map(|candidate| candidate.proof.clone())
+                    .slot(rep1)
+                    .and_then(|slot| slot.proof.clone())
+                    .into_iter()
+                    .chain(self.slot(rep2).and_then(|slot| slot.proof.clone()))
                     .reduce(InferenceProofState::meet);
-                self.var_aliases.insert(rep1, rep2);
-                if let Some(val1) = self.value_substitutions.remove(&rep1) {
-                    self.value_substitutions.entry(rep2).or_insert(val1);
+
+                let (val1, term1, lowers1, uppers1, origins1, roles1, indices1, watchers1, term_watchers1) = {
+                    let slot1 = self
+                        .slot_mut(rep1)
+                        .ok_or(InferenceFailureReason::MissingVariableMetadata { var: rep1 })?;
+                    slot1.parent = rep2;
+                    (
+                        slot1.value_substitution.take(),
+                        slot1.deferred_term.take(),
+                        std::mem::take(&mut slot1.lower_bounds),
+                        std::mem::take(&mut slot1.upper_bounds),
+                        std::mem::take(&mut slot1.bound_origins),
+                        std::mem::take(&mut slot1.bound_roles),
+                        std::mem::take(&mut slot1.constraint_indices),
+                        std::mem::take(&mut slot1.watchers),
+                        std::mem::take(&mut slot1.term_watchers),
+                    )
+                };
+                #[cfg(feature = "perf-observability")]
+                telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericInferenceAliasMerges, 1);
+
+                if let Some(slot2) = self.slot_mut(rep2) {
+                    if let Some(val1) = val1 {
+                        slot2.value_substitution.get_or_insert(val1);
+                    }
+                    if let Some(term1) = term1 {
+                        slot2.deferred_term.get_or_insert(term1);
+                    }
+                    if let Some(proof) = proof {
+                        slot2.proof = Some(proof);
+                    }
+                    slot2.lower_bounds.extend(lowers1);
+                    slot2.upper_bounds.extend(uppers1);
+                    for (ty, origin) in origins1 {
+                        slot2.bound_origins.entry(ty).or_insert(origin);
+                    }
+                    for (ty, roles_for_bound) in roles1 {
+                        let dst = slot2.bound_roles.entry(ty).or_default();
+                        for role in roles_for_bound {
+                            if !dst.contains(&role) {
+                                dst.push(role);
+                            }
+                        }
+                    }
+                    if !indices1.is_empty() {
+                        slot2.constraint_indices.extend(indices1);
+                        slot2.constraint_indices.sort_unstable();
+                        slot2.constraint_indices.dedup();
+                    }
+                    for idx in watchers1 {
+                        if !slot2.watchers.contains(&idx) {
+                            slot2.watchers.push(idx);
+                        }
+                    }
+                    for owner in term_watchers1 {
+                        if !slot2.term_watchers.contains(&owner) {
+                            slot2.term_watchers.push(owner);
+                        }
+                    }
                 }
                 if let Some(support) = support {
                     self.record_variable_support(rep2, support);
                 }
-                if let Some(proof) = proof {
-                    if let Some(candidate) = self.variables.iter_mut().find(|candidate| candidate.id == rep2) {
-                        candidate.proof = Some(proof);
-                    }
-                }
-                // Merge bounds
-                if let Some(lowers) = self.lower_bounds.remove(&rep1) {
-                    self.lower_bounds.entry(rep2).or_default().extend(lowers);
-                }
-                if let Some(uppers) = self.upper_bounds.remove(&rep1) {
-                    self.upper_bounds.entry(rep2).or_default().extend(uppers);
-                }
-                let origins = std::mem::take(&mut self.bound_origins);
-                for ((variable, ty), origin) in origins {
-                    let representative = if variable == rep1 { rep2 } else { variable };
-                    self.bound_origins.entry((representative, ty)).or_insert(origin);
-                }
-                let roles = std::mem::take(&mut self.bound_roles);
-                for ((variable, ty), roles_for_bound) in roles {
-                    let representative = if variable == rep1 { rep2 } else { variable };
-                    let target = self.bound_roles.entry((representative, ty)).or_default();
-                    for role in roles_for_bound {
-                        if !target.contains(&role) {
-                            target.push(role);
-                        }
-                    }
-                }
-                if let Some(indices) = self.variable_constraint_indices.remove(&rep1) {
-                    let target = self.variable_constraint_indices.entry(rep2).or_default();
-                    target.extend(indices);
-                    target.sort_unstable();
-                    target.dedup();
-                }
+                self.wake_variable(rep2);
                 Ok(SolveEffect::Changed)
             }
             (InferenceTerm::Var(v), term) | (term, InferenceTerm::Var(v)) => {
                 let rep = self.find_var(*v);
-                if let Some(ty) = self.substitutions.get(&rep).copied() {
+                if let Some(ty) = self.slot(rep).and_then(|slot| slot.substitution) {
                     let canon = InferenceTerm::Canonical(ty);
                     self.unify_terms(&canon, term, store)
                 } else if self.occurs_in_term(rep, term) {
@@ -4542,7 +4744,10 @@ impl InferenceSession {
                 {
                     if let TypeData::Exact(value) = store.get(ty) {
                         let value = *value;
-                        if let Some(&existing) = self.value_substitutions.get(&rep) {
+                        let Some(slot) = self.slot_mut(rep) else {
+                            return Err(InferenceFailureReason::MissingVariableMetadata { var: rep });
+                        };
+                        if let Some(existing) = slot.value_substitution {
                             if existing == value {
                                 return Ok(SolveEffect::Unchanged);
                             }
@@ -4551,17 +4756,29 @@ impl InferenceSession {
                                 right: Box::new(right.clone()),
                             });
                         }
-                        self.value_substitutions.insert(rep, value);
+                        slot.value_substitution = Some(value);
+                        self.wake_variable(rep);
                         return Ok(SolveEffect::Changed);
                     }
                     self.bind(rep, ty, store)
                 } else {
                     // Constraint replay is expected to revisit the same
                     // deferred term. Only publish progress for a new term.
-                    if self.var_terms.get(&rep) == Some(term) {
+                    if self.slot(rep).and_then(|slot| slot.deferred_term.as_ref()) == Some(term) {
                         Ok(SolveEffect::Unchanged)
                     } else {
-                        self.var_terms.insert(rep, term.clone());
+                        if let Some(slot) = self.slot_mut(rep) {
+                            slot.deferred_term = Some(term.clone());
+                        }
+                        for v in self.term_variables(term) {
+                            let dep_rep = self.find_var(v);
+                            if let Some(dep_slot) = self.slot_mut(dep_rep) {
+                                if !dep_slot.term_watchers.contains(&rep) {
+                                    dep_slot.term_watchers.push(rep);
+                                }
+                            }
+                        }
+                        self.dirty_var_terms.insert(rep);
                         Ok(SolveEffect::Changed)
                     }
                 }
@@ -5127,18 +5344,39 @@ impl InferenceSession {
         Some(self.type_id_to_inference(template.supertype, &substitution, store))
     }
 
+    fn check_subtype_with_control(
+        store: &mut TypeStore,
+        hierarchy: &dyn TypeHierarchy,
+        sub: TypeId,
+        sup: TypeId,
+        control: &CheckerControl,
+    ) -> Result<bool, Box<InferenceOutcome>> {
+        match control.relation(|budget, cancel| check_subtype_bounded(store, hierarchy, sub, sup, budget, cancel)) {
+            RelationOutcome::Proven { .. } => Ok(true),
+            RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) => Ok(false),
+            RelationOutcome::Blocked(reason) => Err(Box::new(InferenceOutcome::Blocked(reason))),
+            RelationOutcome::Cancelled => Err(Box::new(InferenceOutcome::Cancelled)),
+            RelationOutcome::BudgetExceeded(report) => Err(Box::new(InferenceOutcome::BudgetExceeded(report))),
+            RelationOutcome::InternalFailure(message) => Err(Box::new(InferenceOutcome::InternalFailure(
+                InferenceFailureReason::InternalRelationFailure { message },
+            ))),
+        }
+    }
+
+    #[allow(clippy::result_large_err)]
     fn subtype_terms(
         &mut self,
         sub: &InferenceTerm,
         sup: &InferenceTerm,
         store: &mut TypeStore,
         hier: &dyn TypeHierarchy,
-    ) -> Result<SolveEffect, InferenceFailureReason> {
+        control: &CheckerControl,
+    ) -> Result<SolveEffect, SubtypeTermError> {
         if let Some(reduced) = self.symbolic_beta_reduce(sub, store) {
-            return self.subtype_terms(&reduced, sup, store, hier);
+            return self.subtype_terms(&reduced, sup, store, hier, control);
         }
         if let Some(reduced) = self.symbolic_beta_reduce(sup, store) {
-            return self.subtype_terms(sub, &reduced, store, hier);
+            return self.subtype_terms(sub, &reduced, store, hier, control);
         }
         // Once both terms are canonical, use the single bounded relation
         // semantics. This keeps solver-local inference from inventing a second
@@ -5149,29 +5387,29 @@ impl InferenceSession {
             && !self.term_has_projection(sup, store)
             && let (Ok(sub_ty), Ok(sup_ty)) = (self.materialize(sub, store), self.materialize(sup, store))
         {
-            return if is_subtype(store, hier, sub_ty, sup_ty) {
-                Ok(SolveEffect::Unchanged)
-            } else {
-                Err(InferenceFailureReason::StructuralMismatch {
+            return match Self::check_subtype_with_control(store, hier, sub_ty, sup_ty, control) {
+                Ok(true) => Ok(SolveEffect::Unchanged),
+                Ok(false) => Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                     left: Box::new(sub.clone()),
                     right: Box::new(sup.clone()),
-                })
+                })),
+                Err(outcome) => Err(SubtypeTermError::Outcome(outcome)),
             };
         }
 
         match (sub, sup) {
-            (InferenceTerm::ExactCase { enum_type, .. }, sup) => self.subtype_terms(enum_type, sup, store, hier),
+            (InferenceTerm::ExactCase { enum_type, .. }, sup) => self.subtype_terms(enum_type, sup, store, hier, control),
             (InferenceTerm::Var(sub_var), InferenceTerm::Var(sup_var)) => {
                 let sub_rep = self.find_var(*sub_var);
                 let sup_rep = self.find_var(*sup_var);
                 if sub_rep == sup_rep {
                     return Ok(SolveEffect::Unchanged);
                 }
-                if let Some(sub_ty) = self.substitutions.get(&sub_rep).copied() {
-                    return self.subtype_terms(&InferenceTerm::Canonical(sub_ty), sup, store, hier);
+                if let Some(sub_ty) = self.slot(sub_rep).and_then(|slot| slot.substitution) {
+                    return self.subtype_terms(&InferenceTerm::Canonical(sub_ty), sup, store, hier, control);
                 }
-                if let Some(sup_ty) = self.substitutions.get(&sup_rep).copied() {
-                    return self.subtype_terms(sub, &InferenceTerm::Canonical(sup_ty), store, hier);
+                if let Some(sup_ty) = self.slot(sup_rep).and_then(|slot| slot.substitution) {
+                    return self.subtype_terms(sub, &InferenceTerm::Canonical(sup_ty), store, hier, control);
                 }
                 if self
                     .subtype_edges
@@ -5181,13 +5419,14 @@ impl InferenceSession {
                     Ok(SolveEffect::Unchanged)
                 } else {
                     self.subtype_edges.push(InferenceSubtypeEdge { sub: sub_rep, sup: sup_rep });
+                    self.subtype_edges_dirty = true;
                     Ok(SolveEffect::Changed)
                 }
             }
             (InferenceTerm::Var(v), term) => {
                 let rep = self.find_var(*v);
-                if let Some(ty) = self.substitutions.get(&rep).copied() {
-                    self.subtype_terms(&InferenceTerm::Canonical(ty), term, store, hier)
+                if let Some(ty) = self.slot(rep).and_then(|slot| slot.substitution) {
+                    self.subtype_terms(&InferenceTerm::Canonical(ty), term, store, hier, control)
                 } else if let Ok(ty) = self.materialize(term, store) {
                     Ok(if self.add_upper_bound(rep, ty) {
                         SolveEffect::Changed
@@ -5203,8 +5442,8 @@ impl InferenceSession {
             }
             (term, InferenceTerm::Var(v)) => {
                 let rep = self.find_var(*v);
-                if let Some(ty) = self.substitutions.get(&rep).copied() {
-                    self.subtype_terms(term, &InferenceTerm::Canonical(ty), store, hier)
+                if let Some(ty) = self.slot(rep).and_then(|slot| slot.substitution) {
+                    self.subtype_terms(term, &InferenceTerm::Canonical(ty), store, hier, control)
                 } else if let Ok(ty) = self.materialize(term, store) {
                     Ok(if self.add_lower_bound(rep, ty) {
                         SolveEffect::Changed
@@ -5218,7 +5457,7 @@ impl InferenceSession {
             (InferenceTerm::Union(members), sup) => {
                 let mut changed = false;
                 for member in members.iter() {
-                    changed |= self.subtype_terms(member, sup, store, hier)?.is_changed();
+                    changed |= self.subtype_terms(member, sup, store, hier, control)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5233,7 +5472,7 @@ impl InferenceSession {
                 // both T <: A and T <: B.
                 let mut changed = false;
                 for member in members.iter() {
-                    changed |= self.subtype_terms(sub, member, store, hier)?.is_changed();
+                    changed |= self.subtype_terms(sub, member, store, hier, control)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5244,8 +5483,8 @@ impl InferenceSession {
                 // materialization lets the canonical relation decide.
                 Ok(SolveEffect::Unchanged)
             }
-            (InferenceTerm::StaticData { .. }, InferenceTerm::StaticData { .. }) => self.unify_terms(sub, sup, store),
-            (InferenceTerm::StaticApplication { .. }, InferenceTerm::StaticApplication { .. }) => self.unify_terms(sub, sup, store),
+            (InferenceTerm::StaticData { .. }, InferenceTerm::StaticData { .. }) => Ok(self.unify_terms(sub, sup, store)?),
+            (InferenceTerm::StaticApplication { .. }, InferenceTerm::StaticApplication { .. }) => Ok(self.unify_terms(sub, sup, store)?),
             (
                 InferenceTerm::Applied {
                     origin: left_origin,
@@ -5263,10 +5502,10 @@ impl InferenceSession {
                 }
                 if left_origin == right_origin {
                     if left_arguments.len() != right_arguments.len() {
-                        return Err(InferenceFailureReason::StructuralMismatch {
+                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(sub.clone()),
                             right: Box::new(sup.clone()),
-                        });
+                        }));
                     }
                     let declaration = match left_origin.as_ref() {
                         InferenceTerm::Canonical(ty) => store.nominal_origin_declaration(*ty).cloned(),
@@ -5285,13 +5524,13 @@ impl InferenceSession {
                         changed |= match variance {
                             Variance::Covariant => match (left, right) {
                                 (InferenceStaticArgument::Term(left), InferenceStaticArgument::Term(right)) => {
-                                    self.subtype_terms(left, right, store, hier)?.is_changed()
+                                    self.subtype_terms(left, right, store, hier, control)?.is_changed()
                                 }
                                 _ => self.unify_static_arguments(left, right, sub, sup, store)?.is_changed(),
                             },
                             Variance::Contravariant => match (left, right) {
                                 (InferenceStaticArgument::Term(left), InferenceStaticArgument::Term(right)) => {
-                                    self.subtype_terms(right, left, store, hier)?.is_changed()
+                                    self.subtype_terms(right, left, store, hier, control)?.is_changed()
                                 }
                                 _ => self.unify_static_arguments(left, right, sub, sup, store)?.is_changed(),
                             },
@@ -5305,7 +5544,7 @@ impl InferenceSession {
                     if projected == *sub {
                         return Ok(SolveEffect::Unchanged);
                     }
-                    self.subtype_terms(&projected, sup, store, hier)
+                    self.subtype_terms(&projected, sup, store, hier, control)
                 } else {
                     Ok(SolveEffect::Unchanged)
                 }
@@ -5322,7 +5561,7 @@ impl InferenceSession {
                 if expanded == *other {
                     return Ok(SolveEffect::Unchanged);
                 }
-                self.subtype_terms(&expanded, other, store, hier)
+                self.subtype_terms(&expanded, other, store, hier, control)
             }
             (other, InferenceTerm::Canonical(ty)) => {
                 let expanded = self.type_id_to_inference(*ty, &HashMap::new(), store);
@@ -5335,44 +5574,44 @@ impl InferenceSession {
                 if expanded == *other {
                     return Ok(SolveEffect::Unchanged);
                 }
-                self.subtype_terms(other, &expanded, store, hier)
+                self.subtype_terms(other, &expanded, store, hier, control)
             }
             (InferenceTerm::Callable(left), InferenceTerm::Callable(right)) => {
                 if left.parameters.len() != right.parameters.len() {
-                    return Err(InferenceFailureReason::StructuralMismatch {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                         left: Box::new(sub.clone()),
                         right: Box::new(sup.clone()),
-                    });
+                    }));
                 }
                 let mut changed = false;
                 for (left_parameter, right_parameter) in left.parameters.iter().zip(right.parameters.iter()) {
                     if left_parameter.label != right_parameter.label || left_parameter.rest != right_parameter.rest {
-                        return Err(InferenceFailureReason::StructuralMismatch {
+                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(sub.clone()),
                             right: Box::new(sup.clone()),
-                        });
+                        }));
                     }
-                    changed |= self.subtype_terms(&right_parameter.term, &left_parameter.term, store, hier)?.is_changed();
+                    changed |= self.subtype_terms(&right_parameter.term, &left_parameter.term, store, hier, control)?.is_changed();
                 }
-                changed |= self.subtype_terms(&left.return_type, &right.return_type, store, hier)?.is_changed();
+                changed |= self.subtype_terms(&left.return_type, &right.return_type, store, hier, control)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
             (InferenceTerm::Tuple(left), InferenceTerm::Tuple(right)) => {
                 if left.len() != right.len() {
-                    return Err(InferenceFailureReason::StructuralMismatch {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                         left: Box::new(sub.clone()),
                         right: Box::new(sup.clone()),
-                    });
+                    }));
                 }
                 let mut changed = false;
                 for (left, right) in left.iter().zip(right.iter()) {
                     if left.label != right.label {
-                        return Err(InferenceFailureReason::StructuralMismatch {
+                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(sub.clone()),
                             right: Box::new(sup.clone()),
-                        });
+                        }));
                     }
-                    changed |= self.subtype_terms(&left.term, &right.term, store, hier)?.is_changed();
+                    changed |= self.subtype_terms(&left.term, &right.term, store, hier, control)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5380,12 +5619,12 @@ impl InferenceSession {
                 let mut changed = false;
                 for right_field in right.fields.iter() {
                     let Some(left_field) = left.fields.iter().find(|field| field.key == right_field.key) else {
-                        return Err(InferenceFailureReason::StructuralMismatch {
+                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(sub.clone()),
                             right: Box::new(sup.clone()),
-                        });
+                        }));
                     };
-                    changed |= self.subtype_terms(&left_field.term, &right_field.term, store, hier)?.is_changed();
+                    changed |= self.subtype_terms(&left_field.term, &right_field.term, store, hier, control)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5393,18 +5632,18 @@ impl InferenceSession {
                 let mut changed = false;
                 for right_member in right.iter() {
                     let Some(left_member) = left.iter().find(|member| member.operation == right_member.operation) else {
-                        return Err(InferenceFailureReason::StructuralMismatch {
+                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(sub.clone()),
                             right: Box::new(sup.clone()),
-                        });
+                        }));
                     };
                     if left_member.member_kind != right_member.member_kind {
-                        return Err(InferenceFailureReason::StructuralMismatch {
+                        return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                             left: Box::new(sub.clone()),
                             right: Box::new(sup.clone()),
-                        });
+                        }));
                     }
-                    changed |= self.subtype_terms(&left_member.term, &right_member.term, store, hier)?.is_changed();
+                    changed |= self.subtype_terms(&left_member.term, &right_member.term, store, hier, control)?.is_changed();
                 }
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
@@ -5424,10 +5663,10 @@ impl InferenceSession {
                     || left_trait_ref.declaration != right_trait_ref.declaration
                     || left_trait_ref.arguments.len() != right_trait_ref.arguments.len()
                 {
-                    return Err(InferenceFailureReason::StructuralMismatch {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                         left: Box::new(sub.clone()),
                         right: Box::new(sup.clone()),
-                    });
+                    }));
                 }
                 let mut changed = self.unify_terms(left_subject, right_subject, store)?.is_changed();
                 for (left_arg, right_arg) in left_trait_ref.arguments.iter().zip(right_trait_ref.arguments.iter()) {
@@ -5468,14 +5707,14 @@ impl InferenceSession {
                 InferenceTerm::Callable(sup_callable),
             ) => {
                 let Some((call_pos, call_lab)) = Self::inference_callable_lanes(sup_callable) else {
-                    return Err(InferenceFailureReason::StructuralMismatch {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                         left: Box::new(sub.clone()),
                         right: Box::new(sup.clone()),
-                    });
+                    }));
                 };
                 let mut changed = self.unify_terms(sub_pos, &call_pos, store)?.is_changed();
                 changed |= self.unify_terms(sub_lab, &call_lab, store)?.is_changed();
-                changed |= self.subtype_terms(sub_ret, &sup_callable.return_type, store, hier)?.is_changed();
+                changed |= self.subtype_terms(sub_ret, &sup_callable.return_type, store, hier, control)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
             (
@@ -5487,14 +5726,14 @@ impl InferenceSession {
                 },
             ) => {
                 let Some((call_pos, call_lab)) = Self::inference_callable_lanes(sub_callable) else {
-                    return Err(InferenceFailureReason::StructuralMismatch {
+                    return Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                         left: Box::new(sub.clone()),
                         right: Box::new(sup.clone()),
-                    });
+                    }));
                 };
                 let mut changed = self.unify_terms(&call_pos, sup_pos, store)?.is_changed();
                 changed |= self.unify_terms(&call_lab, sup_lab, store)?.is_changed();
-                changed |= self.subtype_terms(&sub_callable.return_type, sup_ret, store, hier)?.is_changed();
+                changed |= self.subtype_terms(&sub_callable.return_type, sup_ret, store, hier, control)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
             (
@@ -5539,17 +5778,17 @@ impl InferenceSession {
             ) => {
                 let mut changed = self.unify_terms(sub_pos, sup_pos, store)?.is_changed();
                 changed |= self.unify_terms(sub_lab, sup_lab, store)?.is_changed();
-                changed |= self.subtype_terms(sub_ret, sup_ret, store, hier)?.is_changed();
+                changed |= self.subtype_terms(sub_ret, sup_ret, store, hier, control)?.is_changed();
                 Ok(if changed { SolveEffect::Changed } else { SolveEffect::Unchanged })
             }
             _ => {
                 if self.term_has_projection(sub, store) || self.term_has_projection(sup, store) {
                     Ok(SolveEffect::Unchanged)
                 } else {
-                    Err(InferenceFailureReason::StructuralMismatch {
+                    Err(SubtypeTermError::Failure(InferenceFailureReason::StructuralMismatch {
                         left: Box::new(sub.clone()),
                         right: Box::new(sup.clone()),
-                    })
+                    }))
                 }
             }
         }
@@ -5563,7 +5802,7 @@ impl InferenceSession {
             InferenceTerm::Rigid(rigid) => Err(InferenceMaterializationFailure::Rigid(*rigid)),
             InferenceTerm::Var(v) => {
                 let rep = self.find_var(*v);
-                if let Some(&ty) = self.substitutions.get(&rep) {
+                if let Some(ty) = self.slot(rep).and_then(|slot| slot.substitution) {
                     Ok(ty)
                 } else {
                     Err(InferenceMaterializationFailure::Unsolved(UnderconstrainedInference { unsolved_vars: vec![*v] }))
@@ -5884,11 +6123,14 @@ impl InferenceSession {
     {
         let mut progress = false;
 
-        // Check var_terms for materialized projections
-        let var_terms = self.var_terms.clone();
-        for (var, term) in var_terms {
+        // Check deferred_term slots for materialized projections
+        for idx in 0..self.slots.len() {
+            let var = self.slots[idx].id;
+            let Some(term) = self.slots[idx].deferred_term.clone() else {
+                continue;
+            };
             let rep = self.find_var(var);
-            if !self.substitutions.contains_key(&rep) {
+            if self.slot(rep).is_some_and(|slot| slot.substitution.is_none()) {
                 if let Ok(ty) = self.materialize(&term, store) {
                     let normalized = normalizer(store, ty);
                     if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {
@@ -5906,7 +6148,9 @@ impl InferenceSession {
 
         // Check constraints for projections where one side is materialized & normalizable
         let mut constraints = self.constraints.clone();
-        for constraint in &mut constraints {
+        let mut rewritten_indices = Vec::new();
+        for (constraint_index, constraint) in constraints.iter_mut().enumerate() {
+            let mut constraint_rewritten = false;
             match &mut constraint.relation {
                 InferenceRelation::Equivalent(left, right) => {
                     let mut new_left = None;
@@ -5936,10 +6180,12 @@ impl InferenceSession {
                     if let Some(nl) = new_left {
                         *left = nl;
                         progress = true;
+                        constraint_rewritten = true;
                     }
                     if let Some(nr) = new_right {
                         *right = nr;
                         progress = true;
+                        constraint_rewritten = true;
                     }
                 }
                 InferenceRelation::Subtype(sub, sup) => {
@@ -5970,15 +6216,23 @@ impl InferenceSession {
                     if let Some(ns) = new_sub {
                         *sub = ns;
                         progress = true;
+                        constraint_rewritten = true;
                     }
                     if let Some(ns) = new_sup {
                         *sup = ns;
                         progress = true;
+                        constraint_rewritten = true;
                     }
                 }
             }
+            if constraint_rewritten {
+                rewritten_indices.push(constraint_index as u32);
+            }
         }
         self.constraints = constraints;
+        for index in rewritten_indices {
+            self.enqueue_constraint(index);
+        }
 
         Ok(progress)
     }
@@ -6163,13 +6417,12 @@ impl InferenceCoordinator {
                 .map(|equation| (record_term_for_row_solver(&equation.left), record_term_for_row_solver(&equation.right)))
                 .collect::<Vec<_>>();
             let row_state = self.rows.borrow().clone();
-            let var_terms = &self.types.var_terms;
-            let aliases = &self.types.var_aliases;
+            let slots = &self.types.slots;
             let rows = self.rows.clone();
             let row_result = control.relation(|budget, cancellation| {
                 rows.borrow_mut()
                     .solve_shapes_for_roots_with_payload_occurs(&equations, &[], budget, cancellation, |target, payload| {
-                        inference_term_contains_row_variable(payload, target, &row_state, var_terms, aliases, &mut HashSet::new())
+                        inference_term_contains_row_variable(payload, target, &row_state, slots, &mut HashSet::new())
                     })
             });
             match row_result {
@@ -6241,13 +6494,157 @@ mod tests {
     use crate::checker::context::CheckerControl;
     use crate::identity::{DeclarationId, InferVarId};
     use crate::traits::AssociatedTypeRequirementId;
-    use crate::types::id::{KindId, RigidTypeVariableId};
+    use crate::types::id::{KindId, RigidTypeVariableId, TypeId};
     use crate::types::relation::MapTypeHierarchy;
     use crate::types::store::TypeStore;
     use telos_modules::identity::ModuleId;
 
     fn test_decl(name: &str) -> DeclarationId {
         DeclarationId::new(ModuleId::universe_root(), name.into())
+    }
+
+    fn exhaustive_constructor_position_reference(known_types: &[Option<TypeId>], actual_arguments: &[TypeId]) -> Option<Vec<usize>> {
+        fn enumerate(formal_len: usize, actual_len: usize, next_actual: usize, positions: &mut Vec<usize>, candidates: &mut Vec<Vec<usize>>) {
+            if positions.len() == formal_len {
+                candidates.push(positions.clone());
+                return;
+            }
+            let remaining = formal_len - positions.len();
+            for position in next_actual..=actual_len - remaining {
+                positions.push(position);
+                enumerate(formal_len, actual_len, position + 1, positions, candidates);
+                positions.pop();
+            }
+        }
+
+        if known_types.len() > actual_arguments.len() {
+            return None;
+        }
+        let mut candidates = Vec::new();
+        enumerate(known_types.len(), actual_arguments.len(), 0, &mut Vec::new(), &mut candidates);
+        candidates.retain(|positions| {
+            known_types
+                .iter()
+                .zip(positions)
+                .all(|(known, position)| known.is_none_or(|known| known == actual_arguments[*position]))
+        });
+        if candidates.len() == 1 {
+            candidates.pop()
+        } else if candidates.len() > 1 && known_types.iter().all(Option::is_none) {
+            Some((actual_arguments.len() - known_types.len()..actual_arguments.len()).collect())
+        } else {
+            None
+        }
+    }
+
+    #[test]
+    fn constructor_position_selection_matches_exhaustive_reference_for_small_inputs() {
+        let mut store = TypeStore::new();
+        let first = store.nominal(test_decl("ConstructorPositionFirst"));
+        let second = store.nominal(test_decl("ConstructorPositionSecond"));
+        let mut session = InferenceSession::new();
+        let unknown = session.fresh_variable(KindId::TYPE);
+
+        for actual_len in 0..=5 {
+            for actual_mask in 0..(1_usize << actual_len) {
+                let actual_arguments = (0..actual_len)
+                    .map(|index| if (actual_mask & (1 << index)) == 0 { first } else { second })
+                    .collect::<Vec<_>>();
+                for formal_len in 0..=actual_len {
+                    for mut pattern in 0..3_usize.pow(formal_len as u32) {
+                        let known_types = (0..formal_len)
+                            .map(|_| {
+                                let digit = pattern % 3;
+                                pattern /= 3;
+                                match digit {
+                                    0 => None,
+                                    1 => Some(first),
+                                    _ => Some(second),
+                                }
+                            })
+                            .collect::<Vec<_>>();
+                        let formal_arguments = known_types
+                            .iter()
+                            .map(|known| known.map_or(InferenceTerm::Var(unknown), InferenceTerm::Canonical))
+                            .collect::<Vec<_>>();
+                        let expected = exhaustive_constructor_position_reference(&known_types, &actual_arguments);
+                        let actual = session.select_constructor_positions(&formal_arguments, &actual_arguments, &mut store);
+                        assert_eq!(actual, expected, "n={actual_len}, actual={actual_arguments:?}, formal={known_types:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn constructor_position_selection_handles_adversarial_width_without_enumeration() {
+        let mut store = TypeStore::new();
+        let actual_type = store.nominal(test_decl("ConstructorPositionActual"));
+        let mut session = InferenceSession::new();
+        let unknown = InferenceTerm::Var(session.fresh_variable(KindId::TYPE));
+        let actual_arguments = vec![actual_type; 64];
+        let unknown_formals = vec![unknown.clone(); 32];
+
+        assert_eq!(
+            session.select_constructor_positions(&unknown_formals, &actual_arguments, &mut store),
+            Some((32..64).collect())
+        );
+        assert_eq!(
+            session.select_constructor_positions(&vec![unknown.clone(); 65], &actual_arguments, &mut store),
+            None
+        );
+
+        let mut ambiguous_formals = unknown_formals;
+        ambiguous_formals[0] = InferenceTerm::Canonical(actual_type);
+        assert_eq!(session.select_constructor_positions(&ambiguous_formals, &actual_arguments, &mut store), None);
+    }
+
+    #[cfg(feature = "perf-observability")]
+    #[test]
+    fn constructor_position_observability_records_widths_and_outcomes() {
+        use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
+
+        let recorder = PerfRecorder::new(PerfRunMetadata::new("constructor-position", ObservabilityLevel::Detailed));
+        let _guard = recorder.context().install_current_thread();
+        let mut store = TypeStore::new();
+        let first = store.nominal(test_decl("ConstructorPositionMetricFirst"));
+        let second = store.nominal(test_decl("ConstructorPositionMetricSecond"));
+        let third = store.nominal(test_decl("ConstructorPositionMetricThird"));
+        let mut session = InferenceSession::new();
+        let unknown = InferenceTerm::Var(session.fresh_variable(KindId::TYPE));
+
+        assert_eq!(session.select_constructor_positions(&[unknown], &[first, second], &mut store), Some(vec![1]));
+        assert_eq!(
+            session.select_constructor_positions(&[InferenceTerm::Canonical(second)], &[first, second], &mut store),
+            Some(vec![1])
+        );
+        assert_eq!(
+            session.select_constructor_positions(&[InferenceTerm::Canonical(first)], &[first, first], &mut store),
+            None
+        );
+        assert_eq!(
+            session.select_constructor_positions(&[InferenceTerm::Canonical(third)], &[first, second], &mut store),
+            None
+        );
+
+        let report = recorder.report();
+        let counter = |counter| report.counters.get(&counter).copied().unwrap_or(0);
+        assert_eq!(counter(PerfCounter::GenericInferenceConstructorPositionCalls), 4);
+        assert_eq!(counter(PerfCounter::GenericInferenceConstructorPositionNoEvidenceSelections), 1);
+        assert_eq!(counter(PerfCounter::GenericInferenceConstructorPositionUniqueSelections), 1);
+        assert_eq!(counter(PerfCounter::GenericInferenceConstructorPositionAmbiguousSelections), 1);
+        assert_eq!(counter(PerfCounter::GenericInferenceConstructorPositionNoMatchSelections), 1);
+
+        let formal_width = report
+            .distributions
+            .get("generic_inference_constructor_position_formal_width")
+            .expect("formal width distribution");
+        assert_eq!((formal_width.count, formal_width.sum, formal_width.max), (4, 4, 1));
+        let actual_width = report
+            .distributions
+            .get("generic_inference_constructor_position_actual_width")
+            .expect("actual width distribution");
+        assert_eq!((actual_width.count, actual_width.sum, actual_width.max), (4, 8, 2));
     }
 
     #[test]
@@ -6385,18 +6782,8 @@ mod tests {
 
         assert_ne!(root_var, child_var);
         assert_ne!(child_var, sibling_var);
-        assert_eq!(
-            session.variables.iter().find(|variable| variable.id == root_var).map(|variable| variable.frame),
-            Some(root)
-        );
-        assert_eq!(
-            session
-                .variables
-                .iter()
-                .find(|variable| variable.id == child_var)
-                .map(|variable| variable.frame),
-            Some(child)
-        );
+        assert_eq!(session.slot(root_var).map(|slot| slot.frame), Some(root));
+        assert_eq!(session.slot(child_var).map(|slot| slot.frame), Some(child));
         assert_eq!(session.frame_parent(child), Some(root));
         assert!(!session.frame_is_closed(child));
         session.close_frame(child);
@@ -6725,7 +7112,7 @@ mod tests {
             session.unify_terms(&same, &InferenceTerm::Canonical(int), &mut store),
             Err(InferenceFailureReason::StructuralMismatch { .. })
         ));
-        assert!(session.substitutions.is_empty());
+        assert!(session.slots.iter().all(|slot| slot.substitution.is_none()));
     }
 
     #[test]
@@ -6739,8 +7126,8 @@ mod tests {
             session.unify_terms(&InferenceTerm::Var(variable), &rigid, &mut store),
             Ok(super::SolveEffect::Changed)
         );
-        assert!(session.substitutions.is_empty());
-        assert_eq!(session.var_terms.get(&variable), Some(&rigid));
+        assert!(session.slots.iter().all(|slot| slot.substitution.is_none()));
+        assert_eq!(session.slot(variable).and_then(|slot| slot.deferred_term.as_ref()), Some(&rigid));
     }
 
     #[test]
@@ -6973,8 +7360,7 @@ mod coordinated_row_completion_tests {
             .expect("ordinary term first retains the row reference");
 
         let row_state = coordinator.rows.borrow().clone();
-        let var_terms = &coordinator.types.var_terms;
-        let aliases = &coordinator.types.var_aliases;
+        let slots = &coordinator.types.slots;
         let equation = (
             RecordRowTerm::new(Vec::new(), RecordRowTermTail::Var(row_var)).unwrap(),
             RecordRowTerm {
@@ -6989,7 +7375,7 @@ mod coordinated_row_completion_tests {
                 .rows
                 .borrow_mut()
                 .solve_shapes_for_roots_with_payload_occurs(&[equation], &[], &mut budget, &cancellation, |target, payload| {
-                    super::inference_term_contains_row_variable(payload, target, &row_state, var_terms, aliases, &mut std::collections::HashSet::new())
+                    super::inference_term_contains_row_variable(payload, target, &row_state, slots, &mut std::collections::HashSet::new())
                 });
         assert!(
             matches!(outcome, RecordRowShapeSolveResult::Rejected(crate::types::row_solver::RecordRowFailure::OccursCheckFailed { var, .. }) if var == row_var)

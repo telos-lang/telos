@@ -1,7 +1,7 @@
 # SBUD-003 — Add semantic work attribution and actionable budget diagnostics
 
 Priority: **P0 measurement**  
-State: OPEN  
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
 Depends on: SBUD-001  
 Coordinates: SCO-014, OPT-010
 

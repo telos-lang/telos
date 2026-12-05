@@ -1764,6 +1764,36 @@ impl SemanticWorkspaceSession {
         }
     }
 
+    /// Creates a local workspace over a closed multi-artifact immutable base,
+    /// seeded with validated prior package-owned queries for incremental
+    /// reconstruction.
+    pub fn resume_external_artifact_base(
+        workspace: WorkspaceId,
+        seed: Arc<ExternalSemanticSessionSeed>,
+        prior_queries: &crate::canonical_image::CanonicalSemanticQueryImage,
+        prior_world: &crate::canonical_image::CanonicalSemanticWorldId,
+        deleted_modules: &[ModuleId],
+    ) -> Result<Self, ResumeRejected> {
+        for (key, _) in prior_queries.entries() {
+            if crate::canonical_image::canonical_query_persistence(key.kind()) != crate::canonical_image::CanonicalQueryPersistence::EligibleStructural
+                || matches!(key, QueryKey::ParsedModule(_))
+            {
+                return Err(ResumeRejected(format!("query is not persistable: {key:?}")));
+            }
+        }
+        prior_queries
+            .reader(prior_world, seed.store().as_ref(), seed.static_values().as_ref())
+            .map_err(|error| ResumeRejected(error.to_string()))?;
+        let mut session = Self::from_external_artifact_base(workspace, seed);
+        session.db.seed_prior_queries(prior_queries);
+        for module in deleted_modules {
+            let seeds = session.db.query_keys_for_module(module).cloned().collect::<Vec<_>>();
+            session.db.invalidate(seeds);
+            session.db.purge_module(module);
+        }
+        Ok(session)
+    }
+
     /// Creates a local workspace over a closed multi-artifact immutable base.
     ///
     /// The external seed is an aggregate semantic view only. Query provenance
@@ -10801,7 +10831,7 @@ impl SemanticWorkspaceSession {
                         &declarations,
                         &hierarchy,
                         Arc::make_mut(&mut self.store),
-                        budget,
+                        &mut budget.clone(),
                         cancel,
                     ) {
                         QueryOutcome::Ready(()) => {
@@ -13973,10 +14003,26 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_derived_conformance_rules(Arc::new(derived_conformance_rules));
         snapshot_obj = snapshot_obj.with_trait_dispatch_index(Arc::new(trait_dispatch_index));
         snapshot_obj = snapshot_obj.with_presentation_sources(Arc::new(presentation_sources));
+        let previous_snapshot = self.last_snapshot.as_ref().filter(|_| !previous_snapshot_is_immutable_base);
+        let mut snapshot_roots_retained = 0usize;
+        let mut snapshot_roots_replaced = 0usize;
+        let mut snapshot_full_map_materializations = 0usize;
         let documentation_index = if self.product_request.presentation == PresentationLevel::Full {
-            let index = crate::documentation::DocumentationIndex::build_from_sources(&retained_sources, &source_index, &snapshot_obj.callable_signatures);
-            Arc::new(index)
+            if let Some(prev) = previous_snapshot.filter(|prev| {
+                changed_modules.is_empty()
+                    && removed_modules.is_empty()
+                    && Arc::ptr_eq(&prev.source_index, &snapshot_obj.source_index)
+            }) {
+                snapshot_roots_retained += 1;
+                Arc::clone(&prev.documentation)
+            } else {
+                snapshot_roots_replaced += 1;
+                snapshot_full_map_materializations += 1;
+                let index = crate::documentation::DocumentationIndex::build_from_sources(&retained_sources, &source_index, &snapshot_obj.callable_signatures);
+                Arc::new(index)
+            }
         } else {
+            snapshot_roots_retained += 1;
             Arc::new(crate::documentation::DocumentationIndex::new())
         };
         snapshot_obj = snapshot_obj.with_documentation(documentation_index);
@@ -13999,19 +14045,43 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_module_static_bindings(Arc::new(module_static_bindings));
         snapshot_obj = snapshot_obj.with_trait_headers(Arc::new(trait_headers));
         snapshot_obj = snapshot_obj.with_trait_surfaces(Arc::new(trait_surfaces));
-        snapshot_obj = snapshot_obj.with_semantic_structure_shards(Arc::new(self.semantic_structure_shards.clone()));
-        let module_function_tables = self
-            .semantic_structure_shards
-            .iter()
-            .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
-            .collect();
-        snapshot_obj = snapshot_obj.with_module_function_tables(Arc::new(module_function_tables));
-        let module_routes = self
-            .module_routes
-            .values()
-            .flat_map(|routes| routes.iter().map(|(entry, route)| (entry.clone(), Arc::clone(route))))
-            .collect();
-        snapshot_obj = snapshot_obj.with_module_routes(Arc::new(module_routes));
+        let (semantic_structure_shards_arc, module_function_tables_arc) = if let Some(prev) =
+            previous_snapshot.filter(|_| changed_modules.is_empty() && removed_modules.is_empty())
+        {
+            snapshot_roots_retained += 2;
+            (
+                Arc::clone(&prev.semantic_structure_shards),
+                Arc::clone(&prev.module_function_tables),
+            )
+        } else {
+            snapshot_roots_replaced += 2;
+            snapshot_full_map_materializations += 2;
+            let module_function_tables = self
+                .semantic_structure_shards
+                .iter()
+                .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
+                .collect();
+            (
+                Arc::new(self.semantic_structure_shards.clone()),
+                Arc::new(module_function_tables),
+            )
+        };
+        snapshot_obj = snapshot_obj.with_semantic_structure_shards(semantic_structure_shards_arc);
+        snapshot_obj = snapshot_obj.with_module_function_tables(module_function_tables_arc);
+        let module_routes_arc = if let Some(prev) = previous_snapshot.filter(|_| changed_modules.is_empty() && removed_modules.is_empty()) {
+            snapshot_roots_retained += 1;
+            Arc::clone(&prev.module_routes)
+        } else {
+            snapshot_roots_replaced += 1;
+            snapshot_full_map_materializations += 1;
+            let module_routes = self
+                .module_routes
+                .values()
+                .flat_map(|routes| routes.iter().map(|(entry, route)| (entry.clone(), Arc::clone(route))))
+                .collect();
+            Arc::new(module_routes)
+        };
+        snapshot_obj = snapshot_obj.with_module_routes(module_routes_arc);
         snapshot_obj.advisory = Arc::new(advisory);
         snapshot_obj.module_products = module_products;
         if !input.blocked_modules.is_empty() {
@@ -14119,8 +14189,9 @@ impl SemanticWorkspaceSession {
         // keeps C0 honest while the remaining persistent-root migration is
         // completed. TypeStore and advisory flattening are already shallow at
         // this seam.
-        stats.snapshot_full_map_materializations += 8;
-        stats.snapshot_roots_replaced += 8;
+        stats.snapshot_full_map_materializations += snapshot_full_map_materializations + 4;
+        stats.snapshot_roots_retained += snapshot_roots_retained;
+        stats.snapshot_roots_replaced += snapshot_roots_replaced + 4;
         stats.type_store_snapshot_deep_copies = 0;
         stats.advisory_flattening_work = 0;
         stats.diagnostic_frontier_work = diagnostic_work_modules.len();
@@ -19069,8 +19140,16 @@ fn settle_generic_conformance_barrier(
             let query_key = QueryKey::GenericConformance(conformance_key.clone());
             let previous = db.ready_product_fingerprint(&query_key);
             let was_current = db.is_current(&query_key);
-            match crate::db::query::refresh_generic_conformance_root_for_settlement(db, &conformance_key, view, declarations, hierarchy, store, budget, cancel)
-            {
+            match crate::db::query::refresh_generic_conformance_root_for_settlement(
+                db,
+                &conformance_key,
+                view,
+                declarations,
+                hierarchy,
+                store,
+                &mut budget.clone(),
+                cancel,
+            ) {
                 QueryOutcome::Ready(()) => {
                     made_progress |= work.suspended_recursive.remove(&query_key);
                     made_progress |= !was_current && db.is_current(&query_key);
@@ -20454,7 +20533,7 @@ mod tests {
                 &DeclarationTypeTable::new(),
                 &MapTypeHierarchy::new(),
                 &mut store,
-                crate::db::QueryBudget::default(),
+                &mut crate::db::QueryBudget::default(),
                 &crate::db::CancellationToken::new(),
             );
             assert!(matches!(outcome, QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner)) if *owner == owner_key));

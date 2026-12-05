@@ -99,10 +99,13 @@ pub enum CallableBodyContent<'a> {
     Expression(&'a telos_ast::ast::Expr),
 }
 
-/// Analyzed callable body paired with the exact DB observations captured at consumption time.
+/// Analyzed callable body paired with the exact DB observations captured at consumption time
+/// and any exact operational terminal sidecar.
 pub(crate) struct ObservedCallableAnalysis {
     pub analysis: CallableAnalysis,
     pub observations: std::collections::BTreeMap<crate::db::key::QueryKey, crate::db::ProductFingerprint>,
+    pub control: crate::checker::analysis::AnalysisControlTerminal,
+    pub remaining_budget: QueryBudget,
 }
 
 /// Merges a return-contract relation status into an expression's existing status,
@@ -173,6 +176,16 @@ pub fn analyze_attribute_argument(
     attribute_context: crate::attribute_analysis::AttributeAnalysisContext,
 ) -> CallableAnalysis {
     analyze_callable_body_with_attribute_context(context, request, Some(attribute_context), None).analysis
+}
+
+/// Analyzes one attribute argument and returns its [`CallableAnalysis`] plus
+/// consumption-time observations and exact operational terminal sidecar.
+pub(crate) fn analyze_attribute_argument_with_observations(
+    context: BodyAnalysisContext<'_>,
+    request: CallableBodyRequest<'_>,
+    attribute_context: crate::attribute_analysis::AttributeAnalysisContext,
+) -> ObservedCallableAnalysis {
+    analyze_callable_body_with_attribute_context(context, request, Some(attribute_context), None)
 }
 
 fn analyze_callable_body_with_attribute_context(
@@ -359,9 +372,13 @@ fn analyze_callable_body_with_attribute_context(
         ctx.current_callable = Some(callable.clone());
         let incident = ctx.publish_analysis_incident(format!("generic evidence layout error: {error:?}"));
         let observations = ctx.semantic_observations_snapshot();
+        let (status, control) = ctx.promote_callable_status(CallableAnalysisStatus::InternalFailure(incident));
+        let remaining_budget = ctx.control.budget.borrow().clone();
         return ObservedCallableAnalysis {
-            analysis: ctx.finalize(callable, body_range, CallableAnalysisStatus::InternalFailure(incident)),
+            analysis: ctx.finalize(callable, body_range, status),
             observations,
+            control,
+            remaining_budget,
         };
     }
     ctx.generic_evidence = generic_evidence;
@@ -562,6 +579,7 @@ fn analyze_callable_body_with_attribute_context(
 
     for (statement_index, stmt) in statements.iter().enumerate() {
         if ctx.is_cancelled() {
+            ctx.record_terminal_status(AnalysisStatus::Cancelled);
             status = CallableAnalysisStatus::Cancelled;
             break;
         }
@@ -579,6 +597,7 @@ fn analyze_callable_body_with_attribute_context(
                 format!("callable body analysis exceeded step budget ({}/{})", report.used, report.limit),
                 stmt_range(stmt),
             ));
+            ctx.record_terminal_status(AnalysisStatus::BudgetExceeded(report));
             status = CallableAnalysisStatus::BudgetExceeded;
             break;
         }
@@ -616,8 +635,8 @@ fn analyze_callable_body_with_attribute_context(
                         ctx.sync_expression_outcome(&typed);
                     }
                 }
-                if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status.clone() {
-                    status = CallableAnalysisStatus::InternalFailure(incident);
+                if ctx.control_terminal.is_terminal() {
+                    status = ctx.promote_callable_status(status).0;
                     break;
                 }
                 if ctx.flow.is_reachable() && typed.knowledge.ty() != Some(ctx.store.never()) {
@@ -635,8 +654,8 @@ fn analyze_callable_body_with_attribute_context(
         }
 
         check_statement(&mut ctx, stmt);
-        if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status.clone() {
-            status = CallableAnalysisStatus::InternalFailure(incident);
+        if ctx.control_terminal.is_terminal() {
+            status = ctx.promote_callable_status(status).0;
             break;
         }
         if is_tail && ctx.flow.is_reachable() {
@@ -685,6 +704,7 @@ fn analyze_callable_body_with_attribute_context(
 
     if let Some(expression) = expression_body {
         if ctx.is_cancelled() {
+            ctx.record_terminal_status(AnalysisStatus::Cancelled);
             status = CallableAnalysisStatus::Cancelled;
         } else if let Err(report) = ctx.charge_step() {
             ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::warning_in(
@@ -693,6 +713,7 @@ fn analyze_callable_body_with_attribute_context(
                 format!("callable body analysis exceeded step budget ({}/{})", report.used, report.limit),
                 expression.range(),
             ));
+            ctx.record_terminal_status(AnalysisStatus::BudgetExceeded(report));
             status = CallableAnalysisStatus::BudgetExceeded;
         } else {
             let expected = if attribute_context.is_some() {
@@ -723,8 +744,8 @@ fn analyze_callable_body_with_attribute_context(
                 crate::checker::body::merge_return_relation_status(&mut ctx, &mut typed.status, &mut typed.causal_invalidity, &relation);
                 ctx.sync_expression_outcome(&typed);
             }
-            if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status.clone() {
-                status = CallableAnalysisStatus::InternalFailure(incident);
+            if ctx.control_terminal.is_terminal() {
+                status = ctx.promote_callable_status(status).0;
             } else if ctx.flow.is_reachable() && typed.knowledge.ty() != Some(ctx.store.never()) {
                 ctx.record_return_exit(NormalReturnFact {
                     direct_result_dependency: crate::checker::analysis::direct_result_dependency(expression, typed.callable.as_ref()),
@@ -807,12 +828,13 @@ fn analyze_callable_body_with_attribute_context(
         ));
     }
 
-    if let Some(AnalysisStatus::InternalFailure(incident)) = ctx.terminal_status {
-        status = CallableAnalysisStatus::InternalFailure(incident);
-    }
+    let (status, control) = ctx.promote_callable_status(status);
     let observations = ctx.semantic_observations_snapshot();
+    let remaining_budget = ctx.control.budget.borrow().clone();
     ObservedCallableAnalysis {
         analysis: ctx.finalize(callable, body_range, status),
         observations,
+        control,
+        remaining_budget,
     }
 }

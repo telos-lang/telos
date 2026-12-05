@@ -13,7 +13,6 @@ use crate::types::environment::TypeView;
 use crate::types::family::FamilyOperationShape;
 use crate::types::id::{KindId, TypeId};
 use crate::types::parameter::TypeParameterOwner;
-use crate::types::relation::is_subtype;
 use crate::types::row::{SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry};
 use crate::types::store::{CallableParameterType, CallableType, TypeData, TypeStore};
 use std::collections::{BTreeMap, HashSet};
@@ -981,22 +980,32 @@ pub fn specialize_associated_member(
             // GADT verification: check if owner supplied arguments conflict with variant GADT constraints
             for (param_id, &constrained_ty) in &variant_info.case_environment.bindings {
                 if let Some(supplied) = env.get_param(*param_id) {
-                    let matches =
-                        is_subtype(ctx.store, &ctx.hierarchy, supplied, constrained_ty) && is_subtype(ctx.store, &ctx.hierarchy, constrained_ty, supplied);
-
-                    if !matches {
-                        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                            ctx.current_module.clone(),
-                            DiagnosticCode::AssociatedGadtOwnerConflict,
-                            format!(
-                                "GADT variant `{}` requires type parameter to be `{}` but owner specified `{}`",
-                                variant_id.selector,
-                                ctx.store.format_type(constrained_ty),
-                                ctx.store.format_type(supplied)
-                            ),
-                            range,
-                        ));
-                        return Err(AssociatedResolutionError);
+                    let forward = ctx.check_subtype_with_control(supplied, constrained_ty);
+                    let backward = if forward.is_proven() {
+                        ctx.check_subtype_with_control(constrained_ty, supplied)
+                    } else {
+                        forward.clone()
+                    };
+                    match (&forward, &backward) {
+                        (
+                            crate::types::outcome::RelationOutcome::Proven { .. },
+                            crate::types::outcome::RelationOutcome::Proven { .. },
+                        ) => {}
+                        (crate::types::outcome::RelationOutcome::Refuted(_), _) | (_, crate::types::outcome::RelationOutcome::Refuted(_)) => {
+                            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                                ctx.current_module.clone(),
+                                DiagnosticCode::AssociatedGadtOwnerConflict,
+                                format!(
+                                    "GADT variant `{}` requires type parameter to be `{}` but owner specified `{}`",
+                                    variant_id.selector,
+                                    ctx.store.format_type(constrained_ty),
+                                    ctx.store.format_type(supplied)
+                                ),
+                                range,
+                            ));
+                            return Err(AssociatedResolutionError);
+                        }
+                        _ => return Err(AssociatedResolutionError),
                     }
                 }
             }

@@ -1,7 +1,7 @@
 # SBUD-005 — Reuse exact flow-invariant semantic work across fixed-point probes
 
 Priority: **P1**  
-State: OPEN / measure after SBUD-003  
+State: CLOSED / STRUCTURAL_VERIFIED (feat/const-data; release qualification pending OPT-010)  
 Depends on: SBUD-003  
 Coordinates: SBUD-004; consumes SCO-003/SCO-007 and OPT-006 mechanisms
 

@@ -619,10 +619,24 @@ impl FlowState {
     /// Control-flow merge with contract reconciliation against the canonical
     /// hierarchy. The compatibility `join` entry point remains available for
     /// low-level tests that do not have a hierarchy product.
+    /// Compatibility wrapper without caller resource control.
+    /// Authoritative checker/flow paths must use [`Self::join_with_hierarchy_with_control`].
     pub fn join_with_hierarchy(
         states: &[FlowState],
         store: &mut TypeStore,
         hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    ) -> Result<FlowState, FlowInvariantFailure> {
+        let mut budget = crate::types::outcome::QueryBudget::default();
+        let cancel = crate::types::outcome::CancellationToken::new();
+        Self::join_with_hierarchy_with_control(states, store, hierarchy, &mut budget, &cancel)
+    }
+
+    pub fn join_with_hierarchy_with_control(
+        states: &[FlowState],
+        store: &mut TypeStore,
+        hierarchy: &dyn crate::types::relation::TypeHierarchy,
+        budget: &mut crate::types::outcome::QueryBudget,
+        cancel: &crate::types::outcome::CancellationToken,
     ) -> Result<FlowState, FlowInvariantFailure> {
         let reachable_states: Vec<&FlowState> = states.iter().filter(|state| state.is_reachable()).collect();
         if reachable_states.len() > 1 {
@@ -669,16 +683,43 @@ impl FlowState {
                 }
             }
         }
-        Ok(Self::join_impl(states, store, Some(hierarchy)))
+        Ok(Self::join_impl_with_control(states, store, Some(hierarchy), Some((budget, cancel))))
     }
 
     fn join_impl(states: &[FlowState], store: &mut TypeStore, hierarchy: Option<&dyn crate::types::relation::TypeHierarchy>) -> FlowState {
+        Self::join_impl_with_control(states, store, hierarchy, None)
+    }
+
+    fn join_impl_with_control(
+        states: &[FlowState],
+        store: &mut TypeStore,
+        hierarchy: Option<&dyn crate::types::relation::TypeHierarchy>,
+        mut control: Option<(&mut crate::types::outcome::QueryBudget, &crate::types::outcome::CancellationToken)>,
+    ) -> FlowState {
+        #[cfg(feature = "perf-observability")]
+        {
+            let perf = telos_observability::PerfContext::current_thread();
+            perf.record_counter(telos_observability::PerfCounter::FlowJoinCalls, 1);
+            perf.record_counter(telos_observability::PerfCounter::FlowStatesJoined, states.len() as u64);
+        }
         let reachable_states: Vec<&FlowState> = states.iter().filter(|s| s.is_reachable()).collect();
         if reachable_states.is_empty() {
             return FlowState::unreachable();
         }
         if reachable_states.len() == 1 {
             return reachable_states[0].clone();
+        }
+        #[cfg(feature = "perf-observability")]
+        {
+            let perf = telos_observability::PerfContext::current_thread();
+            let bindings: usize = reachable_states.iter().map(|s| s.bindings.len()).sum();
+            let fields: usize = reachable_states.iter().map(|s| s.fields.len()).sum();
+            let facts: usize = reachable_states.iter().map(|s| s.facts.len()).sum();
+            let proofs: usize = reachable_states.iter().map(|s| s.proofs.len()).sum();
+            perf.record_counter(telos_observability::PerfCounter::FlowBindingsVisited, bindings as u64);
+            perf.record_counter(telos_observability::PerfCounter::FlowFieldsVisited, fields as u64);
+            perf.record_counter(telos_observability::PerfCounter::FlowFactsVisited, facts as u64);
+            perf.record_counter(telos_observability::PerfCounter::FlowProofEntriesVisited, proofs as u64);
         }
 
         let mut joined_bindings = BTreeMap::new();
@@ -739,7 +780,12 @@ impl FlowState {
                     .fold(CausalInvalidity::Clean, CausalInvalidity::join);
                 if let Some(hierarchy) = hierarchy {
                     if let Some(contract) = b.contract.as_ref() {
-                        let reconciliation = crate::checker::binding::reconcile_binding_contract(store, hierarchy, Some(contract), &b.current);
+                        let reconciliation = match &mut control {
+                            Some((budget, cancel)) => {
+                                crate::checker::binding::reconcile_binding_contract_with_control(store, hierarchy, Some(contract), &b.current, budget, cancel)
+                            }
+                            None => crate::checker::binding::reconcile_binding_contract(store, hierarchy, Some(contract), &b.current),
+                        };
                         b.current = reconciliation.current;
                         b.consistency = reconciliation.consistency;
                     } else if contracts_match {
@@ -837,14 +883,43 @@ impl FlowState {
         Self::widen_loop_state_with_hierarchy(header, next_header, store, &hierarchy)
     }
 
-    /// Widens loop state and immediately rechecks each widened current fact
-    /// against its persistent contract using the canonical hierarchy.
+    /// Compatibility wrapper without caller resource control.
+    /// Authoritative checker/flow paths must use [`Self::widen_loop_state_with_hierarchy_with_control`].
     pub fn widen_loop_state_with_hierarchy(
         header: &FlowState,
         next_header: &FlowState,
         store: &mut TypeStore,
         hierarchy: &dyn crate::types::relation::TypeHierarchy,
     ) -> Result<FlowState, FlowInvariantFailure> {
+        let mut budget = crate::types::outcome::QueryBudget::default();
+        let cancel = crate::types::outcome::CancellationToken::new();
+        Self::widen_loop_state_with_hierarchy_with_control(header, next_header, store, hierarchy, &mut budget, &cancel)
+    }
+
+    /// Widens loop state and immediately rechecks each widened current fact
+    /// against its persistent contract using the canonical hierarchy and caller control.
+    pub fn widen_loop_state_with_hierarchy_with_control(
+        header: &FlowState,
+        next_header: &FlowState,
+        store: &mut TypeStore,
+        hierarchy: &dyn crate::types::relation::TypeHierarchy,
+        budget: &mut crate::types::outcome::QueryBudget,
+        cancel: &crate::types::outcome::CancellationToken,
+    ) -> Result<FlowState, FlowInvariantFailure> {
+        #[cfg(feature = "perf-observability")]
+        {
+            let perf = telos_observability::PerfContext::current_thread();
+            perf.record_counter(telos_observability::PerfCounter::FlowWidenCalls, 1);
+            perf.record_counter(telos_observability::PerfCounter::FlowWidenBindingsVisited, next_header.bindings.len() as u64);
+        }
+        if header.reachable == next_header.reachable
+            && header.bindings == next_header.bindings
+            && header.fields == next_header.fields
+            && header.facts == next_header.facts
+            && header.proofs == next_header.proofs
+        {
+            return Ok(header.clone());
+        }
         for (binding, header_binding) in &header.bindings {
             let Some(next_binding) = next_header.bindings.get(binding) else {
                 continue;
@@ -895,7 +970,14 @@ impl FlowState {
                     wb.denotation = if h_b.denotation == next_b.denotation { h_b.denotation.clone() } else { None };
                     wb.causal_invalidity = h_b.causal_invalidity.join(next_b.causal_invalidity);
                     if let Some(contract) = wb.contract.as_ref() {
-                        let reconciliation = crate::checker::binding::reconcile_binding_contract(store, hierarchy, Some(contract), &widened_knowledge);
+                        let reconciliation = crate::checker::binding::reconcile_binding_contract_with_control(
+                            store,
+                            hierarchy,
+                            Some(contract),
+                            &widened_knowledge,
+                            budget,
+                            cancel,
+                        );
                         wb.current = reconciliation.current;
                         wb.consistency = reconciliation.consistency;
                     } else if h_b.consistency != next_b.consistency {
@@ -966,6 +1048,15 @@ impl FlowState {
     /// Projects the flow state into a semantic key, stripping versions,
     /// explanation IDs, and AST allocation metadata.
     pub(crate) fn fixpoint_key(&self) -> FlowFixpointKey {
+        #[cfg(feature = "perf-observability")]
+        {
+            let perf = telos_observability::PerfContext::current_thread();
+            perf.record_counter(telos_observability::PerfCounter::FlowFixpointKeyBuilds, 1);
+            perf.record_counter(
+                telos_observability::PerfCounter::FlowFixpointEntriesVisited,
+                (self.bindings.len() + self.fields.len()) as u64,
+            );
+        }
         let bindings = self
             .bindings
             .iter()
