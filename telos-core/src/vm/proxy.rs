@@ -358,11 +358,12 @@ impl VM {
 
     /// Entries that receive a stub, most-derived first.
     ///
-    /// `shape_class` is the class of the promised surface `S`, never the
-    /// target's own class (PROXY-SHAPE-FROM-S): every instance entry declared
-    /// below the root classes that the creator may access. `only` restricts
-    /// the shape to the selectors of a structural `S`. Reserved root selectors
-    /// are excluded by selector identity, wherever they are declared
+    /// `shape_class` is the implementation lookup class. For a nominal source
+    /// surface it is the nominal class named by S; for a structural source it
+    /// may be the target class, but `only` is then the authoritative S-derived
+    /// selector scope. Target lookup supplies implementations only; it must not
+    /// widen generated proxy authority (PROXY-SHAPE-FROM-S). Reserved root
+    /// selectors are excluded by selector identity, wherever they are declared
     /// (PROXY-ROOT-LOCAL).
     fn proxy_stub_shape(
         &self,

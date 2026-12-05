@@ -108,6 +108,15 @@ changes are committed but remain **uncompiled and unexecuted**:
   boundary rather than re-running it inside the Universe native frame under a
   different viewer.
 
+- `9b02f56903` — require ordinary `rawSynthesize` to receive reified runtime
+  source `S`; a missing call-environment binding now fails closed instead of
+  silently falling back to the target type.
+- `959224f2d3` — retain transforming Proxy source `S` in the runtime generic
+  environment and forward it into `rawTransform<S,T,X>`. Transforming
+  interception now uses selected source `S`, not target `T`, as its
+  source-surface identity; generic structural S uses the same runtime scope
+  recovery as ordinary Proxy.
+
 The `proxy_creation` runtime probe now covers both direct
 `Proxy<Service>(...)` and a generic contextual wrapper that deliberately calls
 `Proxy(of:...)` without spelling `S`; it also checks that a target-only
@@ -118,15 +127,24 @@ The `proxy_creation` runtime probe now covers both direct
 These are statically visible in the current runtime and require coordinated
 runtime changes. Do not paper over them in Weave.
 
-1. **Route-arm narrowing is not yet source-surface exact.**
+1. **Route-domain and route-arm narrowing are not yet source-surface exact.**
    `VM::proxy_stub_shape` restricts structural Proxy creation by selector, but
    `VM::proxy_type` clones the selected target method signature/callable
    metadata into the generated stub. Later,
    `VM::surface_route_site` derives the proven Site contract from the live
    target route candidates. If `T` has extra overload arms under a selector
    also present in `S`, those target-only arms can still influence the
-   generated stub and Site contract. The correct fix is to synthesize route
-   contracts/arms from grounded `S` and use `T` only as implementation
+   generated stub and Site contract.
+   
+   Rest entries expose the same problem at selector-domain level. Surface rows
+   carry canonical `SelectorPattern` domains, while runtime target rest methods
+   carry `RestLayout` and `*`/`**`/`***` transport spellings. The current
+   VM only uses a same-base heuristic to decide whether a target rest method is
+   in an S-derived scope; even a more exact admission test would be insufficient
+   if the generated stub then copied the target's broader `RestLayout`.
+   
+   The correct fix is to synthesize exact selector/rest domains and route
+   contracts/arms from grounded `S`, then use `T` only as implementation
    eligibility/forwarding evidence. Selector filtering alone is insufficient.
 
 2. **Generated proxy type identity still contains per-creator/world data.**

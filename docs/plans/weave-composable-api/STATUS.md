@@ -74,16 +74,19 @@ result has been recorded for this series.
 
 ## Static correctness follow-up
 
-A concurrent static audit closed three immediate explicit-`S` gaps: runtime
+A concurrent static audit closed five immediate source-surface gaps: runtime
 preservation of structural source identity, generic contextual-`S` selection,
-and runtime recovery of a generic structural selector scope. Creation no longer
-adds a second structural membership proof under the Universe native viewer.
+runtime recovery of a generic structural selector scope, fail-closed ordinary
+native S transport, and transforming-proxy runtime transport of source S rather
+than target T. Creation no longer adds a second structural membership proof
+under the Universe native viewer.
 
 Three larger runtime seams remain intentionally open because partial fixes would
-be unsound during the optimizer merge: exact source-route arm synthesis,
-semantic generated-proxy type identity independent of creator/world state, and
-creator-authority-aware runtime structural membership. The package handoff
-contains the exact code seams and required direction.
+be unsound during the optimizer merge: exact source route-domain/arm synthesis
+(including rest-pattern narrowing), semantic generated-proxy type identity
+independent of creator/world state, and creator-authority-aware runtime
+structural membership. The package handoff contains the exact code seams and
+required direction.
 
 ## Mandatory next gate
 
