@@ -1,0 +1,25 @@
+//! Internal collection-agnostic contiguous storage.
+//!
+//! Builders have a fixed logical capacity and an initialized prefix.
+//! Freezing copies only initialized values, with no deep freeze of payloads.
+
+export native class FrozenStorage<T> is Value {
+  internal native Self.empty() -> FrozenStorage<T>
+  internal native size -> Int
+  internal native rawAt(_ index: Int) -> T
+  internal native thaw(_ capacity: Int) -> BoundedStorage<T>
+}
+
+export native class BoundedStorage<T> is Object {
+  internal native Self.call(_ capacity: Int) -> BoundedStorage<T>
+  internal native Self.copying(_ source: FrozenStorage<T>, capacity: Int) -> BoundedStorage<T>
+  internal native size -> Int
+  internal native capacity -> Int
+  internal native rawAt(_ index: Int) -> T
+  internal native rawSet(_ index: Int, _ value: T) -> Unit
+  internal native rawPush(_ value: T) -> Unit
+  internal native rawInsert(_ value: T, at index: Int) -> Unit
+  internal native rawRemove(at index: Int) -> T
+  internal native freeze -> FrozenStorage<T>
+  internal native freezeSlice(_ start: Int, _ end: Int) -> FrozenStorage<T>
+}

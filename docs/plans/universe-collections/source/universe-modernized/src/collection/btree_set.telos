@@ -1,0 +1,269 @@
+//! Architectural source draft: sorted persistent and mutable sets.
+//!
+//! The first implementation reuses the BTreeMap kernel with Unit payload.
+//! C05 may erase Unit payload storage after measuring its cost.
+
+from .btree_map import BTreeMap, BTreeMapIter, BTreeMapRangeIter
+from .mutable_btree_map import MutBTreeMap
+from universe.collection.interval import Interval
+from universe.iteration import Iter, Iterate
+from universe.traits import Collect, Ord
+
+/// Persistent sorted set backed by the shared B-tree map kernel.
+///
+/// Membership classes are defined by the set's retained total ordering:
+/// values comparing `Ordering::Equal` occupy one entry and the first stored
+/// representative is preserved until removal. Iteration is ascending.
+///
+/// The initial implementation stores `Unit` payloads in `BTreeMap<T, Unit>`;
+/// a later representation optimization may erase those payloads without
+/// changing this API or duplicating balancing logic.
+///
+/// @typeparam T — Member type with total ordering.
+export class BTreeSet<T |= Ord> is Value {
+  _map: BTreeMap<T, Unit>
+
+  init Self() {
+    super()
+    _map = BTreeMap<T, Unit>()
+  }
+
+  internal init Self.state(_ map: BTreeMap<T, Unit>) {
+    super()
+    _map = map
+  }
+
+  size -> Int = _map.size
+  isEmpty -> Bool = _map.isEmpty
+
+  get(_ value: T) -> Option<T> {
+    match _map.storedEntry(value) {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+
+  /// Reports whether an ordering-equal member is present.
+  contains(_ value: T) -> Bool = get(value).isSome
+
+  /// Returns this set with `value` present.
+  ///
+  /// If an equal member already exists, preserves its representative and
+  /// returns the receiver itself. Otherwise path-copies only the changed tree
+  /// spine.
+  adding(_ value: T) -> BTreeSet<T> {
+    let next = _map.setting((), for: value)
+    if next === _map { return self }
+    return BTreeSet<T>.state(next)
+  }
+
+  /// Returns this set without the member equal to `value`.
+  ///
+  /// An absent member is a semantic no-op and returns the receiver itself.
+  removing(_ value: T) -> BTreeSet<T> {
+    let next = _map.removing(value)
+    if next === _map { return self }
+    return BTreeSet<T>.state(next)
+  }
+
+  /// Returns the least member under the retained order, or `None` if empty.
+  first -> Option<T> {
+    match _map.firstEntry {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+
+  /// Returns the greatest member under the retained order, or `None` if empty.
+  last -> Option<T> {
+    match _map.lastEntry {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+
+  /// Returns the least stored member greater than or equal to `value`.
+  lowerBound(_ value: T) -> Option<T> {
+    match _map.lowerBound(value) {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+
+  /// Returns the least stored member strictly greater than `value`.
+  upperBound(_ value: T) -> Option<T> {
+    match _map.upperBound(value) {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+
+  /// Returns an ascending iterator using O(tree height) cursor state.
+  iter -> BTreeSetIter<T> = BTreeSetIter<T>(self)
+
+  /// Iterates members admitted by `interval` in ascending order.
+  ///
+  /// Startup is O(log n); yielding k members is O(k) after positioning.
+  values(in interval: Interval<T>) -> BTreeSetRangeIter<T> {
+    return BTreeSetRangeIter<T>(_map.entries(in: interval))
+  }
+
+  internal mapValue -> BTreeMap<T, Unit> = _map
+}
+
+/// Ascending cursor over a persistent `BTreeSet`.
+///
+/// The iterator delegates to the map kernel and allocates no membership
+/// snapshot.
+export class BTreeSetIter<T |= Ord> {
+  mut _entries: BTreeMapIter<T, Unit>
+
+  init Self(_ source: BTreeSet<T>) {
+    _entries = source.mapValue.iter
+  }
+
+  next -> Option<T> {
+    match _entries.next {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+}
+
+impl<T |= Ord> Iter for BTreeSetIter<T> {
+  type Item = T
+}
+
+impl<T |= Ord> Iterate for BTreeSet<T> {
+  type Item = T
+  type Cursor = BTreeSetIter<T>
+  iter -> BTreeSetIter<T> = BTreeSetIter<T>(self)
+}
+
+/// Ascending interval-restricted cursor over a persistent `BTreeSet`.
+export class BTreeSetRangeIter<T |= Ord> {
+  mut _entries: BTreeMapRangeIter<T, Unit>
+
+  init Self(_ entries: BTreeMapRangeIter<T, Unit>) {
+    _entries = entries
+  }
+
+  next -> Option<T> {
+    match _entries.next {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+}
+
+impl<T |= Ord> Iter for BTreeSetRangeIter<T> {
+  type Item = T
+}
+
+impl<T |= Ord> Collect for BTreeSet<T> {
+  type Item = T
+
+  Self.collect<I>(_ source: I) -> BTreeSet<T>
+    where I |= Iterate<Item = T>
+  {
+    let mut result = BTreeSet<T>()
+    let mut cursor = source.iter
+    while let Option::Some(value) = cursor.next {
+      result = result.adding(value)
+    }
+    return result
+  }
+}
+
+/// Mutable identity-bearing sorted set sharing BTreeSet's ordering semantics.
+///
+/// The correctness-first representation delegates to `MutBTreeMap<T, Unit>`
+/// and inherits its fail-fast iteration/version discipline. C05 may replace
+/// the physical representation with exclusive mutable B-tree nodes.
+///
+/// @typeparam T — Member type with total ordering.
+export class MutBTreeSet<T |= Ord> is Object {
+  mut _map: MutBTreeMap<T, Unit>
+
+  init Self() {
+    _map = MutBTreeMap<T, Unit>()
+  }
+
+  internal init Self.fromPersistent(_ source: BTreeSet<T>) {
+    _map = MutBTreeMap<T, Unit>.fromPersistent(source.mapValue)
+  }
+
+  internal init Self.fromMutable(_ map: MutBTreeMap<T, Unit>) {
+    _map = map
+  }
+
+  size -> Int = _map.size
+  isEmpty -> Bool = _map.isEmpty
+
+  get(_ value: T) -> Option<T> {
+    match _map.storedEntry(value) {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+
+  contains(_ value: T) -> Bool = get(value).isSome
+
+  /// Inserts `value`, returning true only when membership changed.
+  insert(_ value: T) -> Bool {
+    match _map.insert((), for: value) {
+      Option::None => return true
+      Option::Some(_) => return false
+    }
+  }
+
+  /// Removes the member equal to `value`, returning true when present.
+  remove(_ value: T) -> Bool {
+    match _map.remove(value) {
+      Option::None => return false
+      Option::Some(_) => return true
+    }
+  }
+
+  clear -> Unit = _map.clear
+
+  clone -> MutBTreeSet<T> = MutBTreeSet<T>.fromMutable(_map.clone)
+
+  /// Returns an immutable set with the same retained ordering capability.
+  freeze -> BTreeSet<T> = BTreeSet<T>.state(_map.freeze)
+
+  iter -> MutBTreeSetIter<T> = MutBTreeSetIter<T>(self)
+
+  internal mapValue -> MutBTreeMap<T, Unit> = _map
+}
+
+/// Fail-fast ascending iterator over `MutBTreeSet`.
+export class MutBTreeSetIter<T |= Ord> {
+  mut _entries: <MutBTreeMap<T, Unit> as Iterate>::Cursor
+
+  init Self(_ source: MutBTreeSet<T>) {
+    _entries = source.mapValue.iter
+  }
+
+  next -> Option<T> {
+    match _entries.next {
+      Option::Some(entry) => return Option::Some(entry.key)
+      Option::None => return Option::None
+    }
+  }
+}
+
+impl<T |= Ord> Iter for MutBTreeSetIter<T> {
+  type Item = T
+}
+
+impl<T |= Ord> Iterate for MutBTreeSet<T> {
+  type Item = T
+  type Cursor = MutBTreeSetIter<T>
+  iter -> MutBTreeSetIter<T> = MutBTreeSetIter<T>(self)
+}
+
+impl<T |= Ord> BTreeSet<T> {
+  /// Returns an independent mutable peer retaining this set's ordering evidence.
+  thaw -> MutBTreeSet<T> = MutBTreeSet<T>.fromPersistent(self)
+}

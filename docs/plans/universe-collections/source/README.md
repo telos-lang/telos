@@ -2,6 +2,10 @@
 
 These files are implementation-grade source designs kept inside the planning workspace. They mirror intended production modules but are **not** currently wired into `packages/universe` or `telos-core`.
 
+## Staged package mirror
+
+The current full-package staging copy is [universe-modernized](universe-modernized/README.md). It preserves canonical `universe.*` paths, overlays the collection, text, and iterator drafts below, and excludes generated package caches. It remains planning source until its semantic and runtime gates close.
+
 ## Quality gates
 
 - Every Telos draft must pass `telos dev parse` against the current grammar.

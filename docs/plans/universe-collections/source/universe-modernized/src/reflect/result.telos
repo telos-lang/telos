@@ -1,0 +1,70 @@
+//! Data outcomes for tooling queries over unresolved or non-ground types.
+
+/// Result of a tooling query that may be incomplete.
+native data TypingResult {
+  /// The query produced a value.
+  TypingKnown(_ value: Any)
+
+  /// The source type could not be determined.
+  TypingUnknown(_ reason: Symbol)
+
+  /// The source type expression was invalid.
+  TypingInvalid(_ reason: Symbol)
+
+  /// Required typing metadata was unavailable.
+  TypingUnavailable(_ reason: Symbol)
+
+  /// The query was cancelled.
+  TypingCancelled
+
+  /// The query exceeded its configured budget.
+  TypingBudgetExceeded(_ reason: Symbol)
+}
+
+/// Result of a tooling relation query over non-ground source types.
+native data TypeRelationResult {
+  /// The queried relation holds.
+  RelationSatisfied(_ holds: Bool)
+
+  /// The queried relation does not hold.
+  RelationRejected(_ holds: Bool)
+
+  /// Evaluation reached a dynamic boundary.
+  RelationDynamicBoundary(_ reason: Symbol)
+
+  /// Evaluation depends on unresolved source variables.
+  RelationBlocked(_ reason: Symbol)
+
+  /// The query was cancelled.
+  RelationCancelled
+
+  /// The query exceeded its configured budget.
+  RelationBudgetExceeded(_ reason: Symbol)
+}
+
+/// Result of tooling member lookup over a source type.
+native data MemberLookupResult {
+  /// A member signature was found.
+  MemberFound(_ signature: Any)
+
+  /// No matching member exists.
+  MemberMissing(_ reason: Symbol)
+
+  /// Lookup reached a dynamic boundary.
+  MemberDynamicBoundary(_ reason: Symbol)
+
+  /// Lookup depends on unresolved source variables.
+  MemberBlocked(_ reason: Symbol)
+
+  /// The query was cancelled.
+  MemberCancelled
+
+  /// The query exceeded its configured budget.
+  MemberBudgetExceeded(_ reason: Symbol)
+}
+
+export (
+  TypingResult,
+  TypeRelationResult,
+  MemberLookupResult
+)

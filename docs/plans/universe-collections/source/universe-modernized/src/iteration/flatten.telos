@@ -1,0 +1,45 @@
+from .iter import Iter
+from .iterate import Iterate
+
+class FlattenIter<I> {
+  mut _upstream: I
+  mut _currentInner
+  mut _done: Bool
+
+
+  init Self(_ upstream: I)
+    where I |= Iter, <I as Iter>::Item |= Iterate
+  {
+    _upstream = upstream
+    _currentInner = Option<Dynamic>::None
+    _done = false
+  }
+
+  next -> Option< < <I as Iter>::Item as Iterate>::Item> {
+    if _done { return None }
+    while true {
+      if not (_currentInner === Option<Dynamic>::None) {
+        let mut innerStep = _currentInner.next
+        if innerStep.isSome {
+          return innerStep
+        }
+        _currentInner = Option<Dynamic>::None
+      }
+      let mut step = _upstream.next
+      if step.isNone {
+        _done = true
+        return None
+      }
+      let mut innerSource = step.unwrap
+      _currentInner = innerSource.iter
+    }
+  }
+}
+
+impl<I> Iter for FlattenIter<I>
+  where I |= Iter, <I as Iter>::Item |= Iterate
+{
+  type Item = < <I as Iter>::Item as Iterate>::Item
+}
+
+export FlattenIter

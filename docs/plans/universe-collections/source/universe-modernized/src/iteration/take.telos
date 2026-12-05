@@ -1,0 +1,78 @@
+from .iter import Iter
+from universe.diagnostic.argument import ArgumentError
+
+class TakeIter<I> {
+  mut _upstream: I
+  mut _remaining: Int
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ n)
+    where I |= Iter
+  {
+    if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
+      throw ArgumentError("take: n must be a non-negative integer")
+    }
+    _upstream = upstream
+    _remaining = n
+    _done = false
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _done or _remaining <= 0 {
+      _done = true
+      return None
+    }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    _remaining = _remaining - 1
+    step
+  }
+}
+
+impl<I> Iter for TakeIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+class TakeWhileIter<I> {
+  mut _upstream: I
+  mut _predicate
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ predicate: (<I as Iter>::Item) -> Bool)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _predicate = predicate
+    _done = false
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _done { return None }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    let mut val = step.unwrap
+    if _predicate.call(val) {
+      return step
+    }
+    _done = true
+    None
+  }
+}
+
+impl<I> Iter for TakeWhileIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+export TakeIter, TakeWhileIter

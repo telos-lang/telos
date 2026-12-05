@@ -1,0 +1,131 @@
+//! Bidirectional one-to-one mapping with invertible key-value lookup.
+//!
+//! [`Bijection<K, V>`] maintains an immutable one-to-one mapping between keys and values,
+//! providing O(1) forward and inverse lookups.
+
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+
+/// Bidirectional one-to-one mapping with invertible key-value lookup.
+///
+/// @typeparam K — Key type.
+/// @typeparam V — Value type.
+native class Bijection<K, V> is Value {
+
+  native Self.call() -> Bijection<K, V>
+  internal native rawSize -> Int
+  internal native rawGet(_ key: Dynamic) -> Option<V>
+  internal native rawAssociate(_ key: Dynamic, _ value: Dynamic) -> Bijection<K, V>
+  internal native rawRemoveKey(_ key: Dynamic) -> Bijection<K, V>
+  internal native rawInverse -> Bijection<V, K>
+  internal native rawKeys -> Array<K>
+
+  size -> Int = self.rawSize
+  isEmpty -> Bool = self.size == 0
+
+  get(_ key: K) -> Option<V> = self.rawGet(key)
+  at(_ key: K) -> Option<V> = self.get(key)
+  containsKey(_ key: K) -> Bool = self.get(key).isSome
+
+  keyFor(_ value: V) -> Option<K> = self.inverse.get(value)
+  containsValue(_ value: V) -> Bool = self.keyFor(value).isSome
+
+  associating(_ key: K, _ value: V) -> Bijection<K, V> {
+    self.rawAssociate(key, value)
+  }
+
+  removingKey(_ key: K) -> Bijection<K, V> {
+    self.rawRemoveKey(key)
+  }
+
+  removingValue(_ value: V) -> Bijection<K, V> {
+    let k = self.keyFor(value)
+    if k.isSome {
+      let actualKey = k.unwrap
+      return self.removingKey(actualKey)
+    }
+    return self
+  }
+
+  inverse -> Bijection<V, K> {
+    self.rawInverse
+  }
+
+  entries -> List<(key: K, value: V)> {
+    let keys = self.rawKeys
+    let mut out = List<(key: K, value: V)>()
+    let mut i = 0
+    while i < keys.size {
+      let k = keys[i]
+      let optVal = self.get(k)
+      if optVal.isSome {
+        out.append((key: k, value: optVal.unwrap))
+      }
+      i = i + 1
+    }
+    return out
+  }
+
+  iter -> BijectionIter<K, V> {
+    BijectionIter<K, V>(self)
+  }
+
+  ==(_ other: Any) -> Bool {
+    if not (Bijection.hasInstance(other)) { return false }
+    if self.size != other.size { return false }
+    let keys = self.rawKeys
+    let mut i = 0
+    while i < keys.size {
+      let k = keys.at(i)
+      let v1 = self.get(k)
+      let v2 = other.get(k)
+      if v1 != v2 {
+        return false
+      }
+      i = i + 1
+    }
+    return true
+  }
+
+  hash -> Int {
+    let keys = self.rawKeys
+    let mut acc = 0
+    let mut i = 0
+    while i < keys.size {
+      let k = keys.at(i)
+      let optV = self.get(k)
+      if optV.isSome {
+        let v = optV.unwrap
+        acc = acc ^ (k.hash * 31 + v.hash)
+      }
+      i = i + 1
+    }
+    return acc
+  }
+}
+
+class BijectionIter<K, V> {
+  mut _keys: Array<K>
+  mut _bijection: Bijection<K, V>
+  mut _index: Int
+
+
+  init Self(_ bijection: Bijection<K, V>) {
+    _bijection = bijection
+    _keys = bijection.rawKeys
+    _index = 0
+  }
+
+  next -> Option<(key: K, value: V)> {
+    while _index < _keys.size {
+      let k = _keys[_index]
+      _index = _index + 1
+      let optVal = _bijection.get(k)
+      if optVal.isSome {
+        return Some((key: k, value: optVal.unwrap))
+      }
+    }
+    return None
+  }
+}
+
+export Bijection, BijectionIter

@@ -1,0 +1,64 @@
+//! Binary64 mathematical functions, constants, and exact integer algorithms.
+//!
+//! Exposes standard mathematical functions:
+//! - Trigonometric, hyperbolic, and exponential functions
+//! - Angle conversions and mathematical constants (`pi`, `tau`, `e`, `ln2`, `ln10`, `sqrt2`)
+//! - Exact integer algorithms
+//! - A compensated float sum
+//! - Complex number mathematics ([`universe.math.complex`])
+
+expose .complex
+
+export (
+  NumericalRangeError,
+  NumericalEvaluationError
+) from .errors
+
+export sqrt(_) from .float
+export cbrt(_) from .float
+export exp(_) from .float
+export exp2(_) from .float
+export expm1(_) from .float
+export ln(_) from .float
+export ln1p(_) from .float
+export log(_, base) from .float
+export log2(_) from .float
+export log10(_) from .float
+export sin(_) from .float
+export cos(_) from .float
+export tan(_) from .float
+export asin(_) from .float
+export acos(_) from .float
+export atan(_) from .float
+export atan2(_, _) from .float
+export sinh(_) from .float
+export cosh(_) from .float
+export tanh(_) from .float
+export asinh(_) from .float
+export acosh(_) from .float
+export atanh(_) from .float
+export hypot(_, _) from .float
+export degrees(_) from .float
+export radians(_) from .float
+
+export gcd(_, _) from .integer
+export lcm(_, _) from .integer
+export factorial(_) from .integer
+export choose(_, _) from .integer
+export fallingFactorial(_, _) from .integer
+export risingFactorial(_, _) from .integer
+export isqrt(_) from .integer
+
+export sum(_) from .reduction
+export mean(_) from .reduction
+export meanOption(_) from .reduction
+export logAddExp(_, _) from .reduction
+export log1mexp(_) from .reduction
+export logSumExp(_) from .reduction
+
+export const pi: Float = 3.141592653589793
+export const tau: Float = 6.283185307179586
+export const e: Float = 2.718281828459045
+export const ln2: Float = 0.6931471805599453
+export const ln10: Float = 2.302585092994046
+export const sqrt2: Float = 1.4142135623730951

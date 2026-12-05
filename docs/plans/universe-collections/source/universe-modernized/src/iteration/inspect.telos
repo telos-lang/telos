@@ -1,0 +1,36 @@
+from .iter import Iter
+
+class InspectIter<I> {
+  mut _upstream: I
+  mut _callback
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ callback: (<I as Iter>::Item) -> Unit)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _callback = callback
+    _done = false
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _done { return None }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    let mut val = step.unwrap
+    _callback.call(val)
+    step
+  }
+}
+
+impl<I> Iter for InspectIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+export InspectIter

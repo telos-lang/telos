@@ -1,0 +1,10 @@
+//! Cryptographic primitives and secure host services.
+//!
+//! Exposes cryptographic hash algorithms such as [`SHA1`]. Random number
+//! generation and OS-backed entropy are provided by `universe.random`.
+
+expose .sha1
+
+from .sha1 import SHA1
+
+export SHA1

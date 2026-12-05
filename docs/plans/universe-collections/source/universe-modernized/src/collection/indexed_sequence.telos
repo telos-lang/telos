@@ -1,0 +1,51 @@
+//! Architectural source draft: common indexed-sequence capabilities.
+//!
+//! These traits are an API-design experiment for sharing generic algorithms
+//! across List, Array, Vector, Slice, Buffer, and future persistent sequences.
+//! They do not prescribe representation or inheritance. Exact adoption by
+//! existing Universe types requires a separate compatibility/specification pass.
+
+/// Read-only runtime-indexed sequence capability.
+///
+/// A conforming type exposes a logical element count and total optional indexed
+/// lookup. The trait says nothing about mutability, contiguity, ownership, or
+/// persistence.
+export trait IndexedSequence {
+  /// Logical element type.
+  type Item
+
+  /// Number of logical elements.
+  size -> Int
+
+  /// Returns the element at `index`, or `None` when out of range.
+  ///
+  /// Negative-index normalization is intentionally **not** specified by this
+  /// draft; adoption must choose whether it belongs in the common contract or
+  /// remains a concrete collection convenience.
+  get(_ index: Int) -> Option<Self::Item>
+}
+
+/// Indexed sequence whose elements can be replaced in place.
+///
+/// This capability implies identity-bearing/mutable behavior but does not
+/// specify growth or variable-length insertion.
+export trait MutableIndexedSequence |= IndexedSequence {
+  /// Replaces the existing element at `index`.
+  ///
+  /// Concrete conformances retain their current out-of-range error policy until
+  /// a shared contract is explicitly ratified.
+  set(_ value: Self::Item, at index: Int) -> Unit
+}
+
+/// Indexed sequence able to expose a logically contiguous subrange.
+///
+/// `View` may be a zero-copy view such as Slice/Substring-like storage, or an
+/// owning value if the concrete type's semantics require copying. Adoption
+/// should use this only when that distinction is made explicit enough for users.
+export trait ContiguousSequence |= IndexedSequence {
+  /// Concrete subrange/view type.
+  type View
+
+  /// Returns the half-open logical range `[start, end)`.
+  slice(_ start: Int, _ end: Int) -> Self::View
+}

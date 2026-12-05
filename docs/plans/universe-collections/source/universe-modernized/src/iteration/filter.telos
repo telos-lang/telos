@@ -1,0 +1,76 @@
+from .iter import Iter
+
+class FilterIter<I> {
+  mut _upstream: I
+  mut _predicate
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ predicate: (<I as Iter>::Item) -> Bool)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _predicate = predicate
+    _done = false
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _done { return None }
+    while true {
+      let mut step = _upstream.next
+      if step.isNone {
+        _done = true
+        return None
+      }
+      let mut val = step.unwrap
+      if _predicate.call(val) {
+        return Some(val)
+      }
+    }
+  }
+}
+
+impl<I> Iter for FilterIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+class FilterMapIter<I, U> {
+  mut _upstream: I
+  mut _mapper
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> Option<U>)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _mapper = mapper
+    _done = false
+  }
+
+  next -> Option<U> {
+    if _done { return None }
+    while true {
+      let mut step = _upstream.next
+      if step.isNone {
+        _done = true
+        return None
+      }
+      let mut val = step.unwrap
+      let mut mapped = _mapper.call(val)
+      if mapped.isSome {
+        return mapped
+      }
+    }
+  }
+}
+
+impl<I, U> Iter for FilterMapIter<I, U>
+  where I |= Iter
+{
+  type Item = U
+}
+
+export FilterIter, FilterMapIter

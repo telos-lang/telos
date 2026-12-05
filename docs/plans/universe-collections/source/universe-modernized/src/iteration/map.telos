@@ -1,0 +1,72 @@
+from .iter import Iter
+
+class MappedIter<I, U> {
+  mut _upstream: I
+  mut _mapper
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> U)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _mapper = mapper
+    _done = false
+  }
+
+  next -> Option<U> {
+    if _done { return None }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    let mut val = step.unwrap
+    Some(_mapper.call(val))
+  }
+}
+
+impl<I, U> Iter for MappedIter<I, U>
+  where I |= Iter
+{
+  type Item = U
+}
+
+class MapWhileIter<I, U> {
+  mut _upstream: I
+  mut _mapper
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> Option<U>)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _mapper = mapper
+    _done = false
+  }
+
+  next -> Option<U> {
+    if _done { return None }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    let mut val = step.unwrap
+    let mut mapped = _mapper.call(val)
+    if mapped.isSome {
+      return mapped
+    }
+    _done = true
+    None
+  }
+}
+
+impl<I, U> Iter for MapWhileIter<I, U>
+  where I |= Iter
+{
+  type Item = U
+}
+
+export MappedIter, MapWhileIter

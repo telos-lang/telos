@@ -1,0 +1,48 @@
+//! Structured runtime type-check failures.
+//!
+//! [`TypeError`] reports a value that failed a declared type contract, and
+//! [`TypeCheckSite`] names where the check ran. They live apart from
+//! `universe.diagnostic.error` so the root error module does not depend on
+//! reified type descriptors.
+
+from ..reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+
+/// Describes the location of a failed runtime type check.
+export data TypeCheckSite {
+  /// A selector argument failed its declared contract.
+  Argument(_ selector: Selector, _ slot: Int)
+
+  /// A value assigned through a setter or subscript failed its contract.
+  Assigned(_ selector: Selector)
+
+  /// A method result failed its declared contract.
+  Result(_ selector: Selector)
+
+  /// A field value failed its declared contract.
+  Field(_ owner: TypeDescriptor, _ name: Symbol)
+
+  /// A cast failed.
+  Cast
+
+  /// A value failed a Dynamic-to-typed boundary check.
+  Boundary
+}
+
+/// A runtime type check failed.
+export data TypeError(
+  /// The required type.
+  expected: TypeDescriptor,
+
+  /// The most specific reified type of the supplied value.
+  actual: TypeDescriptor,
+
+  /// The position where the check failed.
+  site: TypeCheckSite,
+)
+
+// No `Error` trait exists; `Error` is a class. Inherent until one is designed.
+impl TypeError {
+  /// Describes the failed type check.
+  message -> String { "expected \(expected), got \(actual) at \(site)" }
+}

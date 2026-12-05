@@ -1,0 +1,250 @@
+//! Call-key identities and compiler-derived typed-dispatch capabilities.
+//!
+//! These declarations name call applications and compiler-derived evidence
+//! used by typed interception. Their evidence is produced by the semantic
+//! layer; source `impl`s for these canonical traits are forbidden.
+//!
+//! The parser currently accepts ordinary `trait` declarations but not the
+//! ratified `intrinsic trait` spelling. Canonical identity and semantic
+//! derivation still make these declarations compiler-owned.
+
+from universe.pack import CompletePack, PositionalPack
+from universe.selector import Selector, SelectorPattern
+from universe.message import Message
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.type.type import Type
+from .function import Proceed
+
+/// Compiler-derived for every behavior-bearing type. No user conformances.
+export trait Behavioral {
+  /// Selector-keyed row of this type's members, as seen from the evaluating module.
+  type Surface
+
+  /// Associated (`::`) callable surface: constructors, cases and associated
+  /// singleton getters.
+  type Associated
+}
+
+/// Compiler-derived for protocol forms and surface rows.
+///
+/// The compiler owns Closed, Open and Requirements as intrinsic projections:
+/// Closed closes the extension tail, Open replaces it with an anonymous open
+/// tail, and Requirements removes optional exact/rest entries without changing
+/// the tail. These are not ordinary associated-type witness requirements.
+/// The intrinsic trait source spelling is not yet supported.
+export trait Protocol {}
+
+/// Compiler-derived monomorphic callable shape with one argument pack and result type.
+export trait CallShape {
+  /// The complete argument pack accepted by this callable shape.
+  type Arguments: CompletePack<Type>
+
+  /// The result type produced by this callable shape.
+  type Result
+}
+
+/// Compiler-derived evidence that `S` declares the exact selector.
+export trait Responds<Sel: Selector> {
+  /// The declared route associated with `Sel`.
+  type Route
+}
+
+/// Compiler-derived evidence that `S` accepts the exact selector, including
+/// compatible symbolic rest declarations.
+export trait Understands<Sel: Selector> {
+  /// The route resolved for `Sel`.
+  type Route
+}
+
+/// Compiler-derived evidence that `S` accepts selector `Sel` at fixed
+/// generic arguments `G`.
+export trait Accepts<Sel: Selector, G: PositionalPack<Type>> {
+  /// The route after applying `G`.
+  type Route
+}
+
+/// Compiler-derived evidence that the route for `Sel` and fixed `G` covers
+/// argument pack `A`.
+export trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>> {
+  /// The covered route, which has one monomorphic call shape.
+  type Route: CallShape
+}
+
+/// Opaque identity for one valid application of surface `S` at exact selector
+/// `Sel`, fixed generic arguments `G`, and argument pack `A`.
+///
+/// A key is well-formed only when `S |= Applies<Sel, G, A>`.
+export intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+
+/// Common projection interface for proven call keys (`Call`), checked
+/// boundary sites (`CallSite`), and instantiated arm evidence (`ArmOf`/`Intercepted`).
+export trait CallSite<S> {
+  /// The exact selector in the call key.
+  type Sel: Selector
+
+  /// The already-fixed generic arguments in the call key.
+  type Generics: PositionalPack<Type>
+
+  /// The caller's complete argument pack.
+  type Pack: CompletePack<Type>
+
+  /// The argument pack accepted by the call, equal to `Pack`.
+  type Arguments: CompletePack<Type>
+
+  /// The caller-visible or arm-declared result type.
+  type Result
+}
+
+/// Compiler-derived contract carried by a statically proven call key for surface `S`.
+export trait Call<S> |= CallSite<S> {}
+
+/// Canonical instantiated declared-arm evidence on surface `S`.
+export trait ArmOf<S> |= CallSite<S> {}
+
+/// Compiler-derived refinement for a call key that may be delivered to a
+/// typed interception handler. Finality limits inheritance only and plays no
+/// part in mediation (FINAL-INHERITANCE-ONLY).
+export trait Intercepted<S> |= ArmOf<S> {}
+
+/// Exposed surface of a uniform transforming proxy: every routable arm of the
+/// source protocol `S` with its arguments mapped by `FA` and its result by
+/// `FR` (XFORM-UNIFORM). `S` is already a `Protocol`.
+export type TransformedSurface<S, FA: Type -> Type, FR: Type -> Type> = S::MapArguments<FA>::MapResults<FR>
+
+/// Viewer-relative instance behavioral surface of `T`.
+export type SurfaceOf<T> = T::Surface
+
+/// Replaces the extension tail of an already formed protocol.
+export type OpenSurface<S> = S::Open
+
+/// Removes optional entries from an already formed protocol.
+export type RequirementsSurface<S> = S::Requirements
+
+/// Opens the viewer-relative surface of a behavior-bearing type.
+export type OpenOf<T> = T::Surface::Open
+
+/// Retains required entries of a viewer-relative surface.
+export type RequirementsOf<T> = T::Surface::Requirements
+
+/// Viewer-relative associated (`::`) callable surface of `T`.
+export type AssociatedSurfaceOf<T> = T::Associated
+
+/// Instance behavioral protocol fragment selected by selector pattern `P`.
+export type PickOf<T, P: SelectorPattern> = SurfaceOf<T>::Pick<P>
+
+/// Associated (`::`) protocol fragment selected by selector pattern `P`.
+export type PickAssociatedOf<T, P: SelectorPattern> = AssociatedSurfaceOf<T>::Pick<P>
+
+/// Compiler-derived mapping provenance of one exposed arm of
+/// `TransformedSurface<S, FA, FR>` (XFORM-CORRESPONDENCE). No user
+/// conformances; the provenance is never inferred from structural equality
+/// of the exposed protocol.
+export trait MappedArmOf<S, FA: Type -> Type, FR: Type -> Type> {
+  /// The declared source arm on `S` the exposed arm was formed from. It is
+  /// declared-arm evidence; it does not claim that source dispatch selected
+  /// it (XFORM-SOURCE-ARM).
+  type Source: Intercepted<S>
+}
+
+/// Non-transforming typed interception handler for surface `S`.
+export trait Intercept<S> {
+  /// Handles every invocation whose site and selected arm satisfy the bounds.
+  intercept<Site |= CallSite<S>, Arm |= Intercepted<S>>(
+    around invocation: Invocation<S, Site, Arm>
+  ) -> Arm::Result
+}
+
+/// Uniform transforming handler for source protocol `S`, argument map `FA`
+/// and result map `FR`.
+export trait TransformSend<S, FA: Type -> Type, FR: Type -> Type> {
+  /// Handles one selected exposed arm and returns its result
+  /// `ExposedArm::Result == FR<ExposedArm::Source::Result>`.
+  transformSend<Site, ExposedArm>(
+    around transformation: Transformation<S, FA, FR, Site, ExposedArm>
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+          ExposedArm |= MappedArmOf<S, FA, FR>
+}
+
+/// VM-constructed typed interception context. Source code cannot construct
+/// this value or choose its type indices.
+export primitive class Invocation<
+  S,
+  Site |= CallSite<S>,
+  Arm |= Intercepted<S>
+> is Object {
+  /// Checked view of the already-evaluated arguments at the selected arm's pack.
+  native arguments -> Arm::Arguments
+
+  /// Exact selector of the initiating call site.
+  selector -> Selector { self.message.selector }
+
+  /// Already-fixed generic arguments from the initiating call site.
+  native typeArguments -> PositionalPack<TypeDescriptor>
+
+  /// Caller-site message projection, materialized only when requested.
+  native message -> Message<Selector, Site::Arguments, Site::Result>
+
+  /// Starts a fresh live target send with the captured selected-arm arguments.
+  native proceed() -> Arm::Result
+
+  /// Starts a fresh live target send with replacement selected-arm arguments.
+  native proceed(with arguments: Arm::Arguments) -> Arm::Result
+
+  /// Starts a fresh live send to `target` under the selected arm contract.
+  native forward(to target: S) -> Arm::Result
+
+  /// Starts a fresh live send to `target` with replacement selected-arm
+  /// arguments under the selected arm contract.
+  native forward(to target: S, with arguments: Arm::Arguments) -> Arm::Result
+
+  /// First-class repeatable continuation for the selected source arm. Every
+  /// call starts a fresh live target send; it may escape the handler.
+  native continuation -> Proceed<S, Arm>
+}
+
+/// VM-constructed typed transformation context for one call of a transforming
+/// proxy. `Site` and `ExposedArm` belong to the exposed surface
+/// `TransformedSurface<S, FA, FR>`; `ExposedArm::Source` is the source arm the
+/// mapping derivation formed the exposed arm from. Source code cannot
+/// construct this value.
+export class Transformation<S, FA: Type -> Type, FR: Type -> Type, Site, ExposedArm> is Object
+  where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+        ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+        ExposedArm |= MappedArmOf<S, FA, FR>
+{
+  /// The captured call viewed at the exposed surface.
+  _site: Invocation<TransformedSurface<S, FA, FR>, Site, ExposedArm>
+
+  /// The same captured call viewed at the source surface with the retained
+  /// source arm (XFORM-PROCEED-SOURCE).
+  _source: Invocation<S, ExposedArm::Source, ExposedArm::Source>
+
+  /// The selected exposed arm's mapped caller arguments (XFORM-ARGUMENTS-EXPOSED).
+  arguments -> ExposedArm::Arguments { _site.arguments }
+
+  /// Exact selector of the initiating call site.
+  selector -> Selector { _site.selector }
+
+  /// Already-fixed generic arguments from the initiating call site.
+  typeArguments -> PositionalPack<TypeDescriptor> { _site.typeArguments }
+
+  /// Caller-site message projection on the exposed surface.
+  message -> Message<Selector, Site::Arguments, Site::Result> { _site.message }
+
+  /// First-class repeatable continuation for the source arm.
+  continuation -> Proceed<S, ExposedArm::Source> { _source.continuation }
+
+  /// Starts a fresh live target send with source-arm arguments. There is no
+  /// zero-argument form: the caller's arguments are mapped.
+  proceed(with arguments: <ExposedArm::Source as CallSite<S>>::Arguments) -> <ExposedArm::Source as CallSite<S>>::Result {
+    _source.proceed(with: arguments)
+  }
+
+  /// Explicit redirect to `target` with source-arm arguments, under the
+  /// authority legitimate for this explicit target.
+  forward(to target: S, with arguments: <ExposedArm::Source as CallSite<S>>::Arguments) -> <ExposedArm::Source as CallSite<S>>::Result {
+    _source.forward(to: target, with: arguments)
+  }
+}

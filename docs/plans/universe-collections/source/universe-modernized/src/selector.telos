@@ -1,0 +1,129 @@
+//! First-class dispatch selector representations.
+//!
+//! [`Selector`] represents canonical message selectors used for dynamic dispatch,
+//! method dictionaries, and reflective calls. [`SelectorPattern`] enables pattern-matching
+//! and filtering over selector families.
+
+from universe.pack import PositionalPack
+from universe.traits import Eq, Hash
+
+/// Raised when selector text is not valid exact-selector syntax.
+export class SelectorSyntaxError is Error {}
+
+/// Raised when selector components do not form a valid exact selector.
+export class SelectorFormationError is Error {}
+
+/// Base of a selector: a named member or the subscript base.
+export const native data SelectorBase {
+  Named(_ name: Symbol)
+  Subscript
+}
+
+/// The five exact selector kinds.
+export const native data SelectorKind {
+  Getter
+  Setter
+  Method
+  SubscriptGet
+  SubscriptSet
+}
+
+/// One structural slot. Positional slots precede labeled ones.
+export const native data SelectorSlot {
+  Positional
+  Label(_ name: Symbol)
+}
+
+/// Exact selector identity: base + kind + ordered slots.
+/// A setter's assigned value is not a slot. The constructor is internal: values
+/// come from literals, `parse` or `make`, which enforce slot order and that the
+/// kind fits the base.
+export const intrinsic data Selector internal(
+  base: SelectorBase,
+  kind: SelectorKind,
+  slots: PositionalPack<SelectorSlot>,
+)
+
+impl Selector {
+  /// Canonical text: `render(_,debug)`, `name=(_)`, `[_]=(_)`. Inverse of `parse`.
+  native toString -> String
+
+  /// Hash code agreeing with selector equality.
+  ///
+  /// Canonical text is injective over exact selectors, so equal selectors
+  /// render equal text and therefore hash equally (HASH-AGREE).
+  hash -> Int = toString.hash
+
+  /// Parses canonical exact-selector text.
+  ///
+  /// @param text — Canonical selector text.
+  /// @returns The selector, or a [`SelectorSyntaxError`] for invalid text.
+  native Self.parse(_ text: String) -> Result<Selector, SelectorSyntaxError>
+
+  /// Builds a selector from components, enforcing slot order and kind/base fit.
+  native Self.make(
+    base: SelectorBase,
+    kind: SelectorKind,
+    slots: PositionalPack<SelectorSlot>,
+  ) -> Result<Selector, SelectorFormationError>
+
+  /// Canonical interned dictionary symbol for this exact selector.
+  native symbol -> Symbol
+
+  /// Named base, or None for subscript selectors.
+  baseName -> Option<Symbol> {
+    match base {
+      SelectorBase::Named(name) => Some(name)
+      SelectorBase::Subscript => None
+    }
+  }
+
+  /// Number of structural slots.
+  arity -> Int { slots.size }
+
+  /// Number of positional slots in this exact selector.
+  native positionalCount -> Int
+
+  /// Ordered labels in this exact selector.
+  native labels -> PositionalPack<Symbol>
+}
+
+/// Pattern for matching selectors by name, arity, or slot structure.
+export native data SelectorPattern internal()
+
+impl SelectorPattern {
+  /// Base symbol pattern.
+  native base -> Symbol
+
+  /// Constructs a selector pattern from `value`.
+  ///
+  /// @param value — Pattern specification.
+  /// @returns A selector pattern built from `value`.
+  native Self.call(_ value: Dynamic) -> SelectorPattern
+
+  /// Coerces `value` into a [`SelectorPattern`].
+  ///
+  /// @param value — Pattern specification.
+  /// @returns The canonical selector pattern for `value`.
+  native Self.from(_ value: Dynamic) -> SelectorPattern
+
+  /// Matches `other` selector against this pattern.
+  ///
+  /// @param other — The selector to match against.
+  /// @returns `true` if `other` satisfies this pattern; otherwise `false`.
+  native matches(_ other: Dynamic) -> Bool
+
+  /// String representation of this pattern.
+  native toString -> String
+
+  /// Equality comparison.
+  ///
+  /// @param other — The value to compare against.
+  native ==(_ other: Any) -> Bool
+
+  /// Hash code for this pattern.
+  native hash -> Int
+}
+
+impl Eq for Selector {}
+impl Hash for Selector {}

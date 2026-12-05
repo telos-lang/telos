@@ -1,0 +1,14 @@
+//! Source-owned field reflection metadata.
+
+from .type_descriptor import TypeDescriptor
+
+/// Reflected field name and declared type.
+const intrinsic data FieldSignature(
+  /// External field name.
+  name: Symbol,
+
+  /// Declared field type.
+  type: TypeDescriptor,
+)
+
+export FieldSignature

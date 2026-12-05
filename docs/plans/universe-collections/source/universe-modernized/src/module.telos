@@ -1,0 +1,103 @@
+//! Module reflection and execution boundary object.
+//!
+//! [`Module`] represents an individual compiled module, providing reflective access
+//! to its namespace, parent package, export table, dependencies, and metadata.
+
+from .reflect.package_info import PackageInfo
+from .reflect.uri import Uri
+from .reflect.module_identity import ModuleIdentity
+from .reflect.module_dependency import ModuleDependency
+from .reflect.module_metadata import ModuleMetadata
+from .reflect.export_table import ExportTable
+from .attribute import PublishedRegistration
+from .message import Message
+from .selector import Selector
+from .pack import Pack, PositionalPack
+from .package import Package
+
+/// Reflected runtime module object.
+export primitive base class Module is Object {
+
+  /// Allocates a new empty module instance.
+  native Self() -> Module
+
+  /// Fallback handler for unhandled message sends on this module.
+  ///
+  /// @param message — The unhandled invocation message.
+  native doesNotUnderstand<TSel, A, R>(
+    _ message: Message<TSel, A, R>
+  ) -> R
+    where TSel <: Selector, A <: Pack<***: Any>
+
+  /// The unqualified logical name of this module.
+  native name -> Symbol
+
+  /// The root namespace symbol owning this module, if it belongs to a package.
+  ///
+  /// @returns The module's package namespace, or `None` for a standalone module.
+  native namespace -> Option<Symbol>
+
+  /// The immediate parent [`Package`] enclosing this module, if any.
+  native package -> Option<Package>
+
+  /// The root [`Package`] of the package hierarchy enclosing this module.
+  native rootPackage -> Option<Package>
+
+  /// Package metadata for the enclosing package artifact.
+  native packageInfo -> Option<PackageInfo>
+
+  /// The public export table exposed by this module.
+  native exports -> ExportTable
+
+  /// The structured source metadata attached to this module.
+  ///
+  /// @returns The module's complete metadata attribute sequence.
+  native metadata -> ModuleMetadata
+
+  /// Published registrations whose keys and metadata inhabit `K` and `M`.
+  /// Entries appear after successful initialization and retain duplicate keys.
+  native attributeRegistrations<K, M>() -> PositionalPack<PublishedRegistration<K, M>>
+
+  /// Stream of runtime module dependencies declared by this module.
+  native dependencies -> (*: ModuleDependency)
+
+  /// The canonical URI identifying this module in the module graph.
+  native uri -> Uri
+
+  /// The logical module identity object for this module.
+  native identity -> ModuleIdentity
+
+  /// Internal access to the export table.
+  native __exports__ -> ExportTable
+
+  /// Looks up an export by symbol name.
+  ///
+  /// @param name — The export symbol to look up.
+  native __export__(_ name: Symbol) -> Option<Dynamic>
+
+  /// Determines whether this module understands the specified selector.
+  ///
+  /// @param selector — The selector to inspect.
+  native __understands__(_ selector: Selector) -> Bool
+
+  /// Internal access to the structured module metadata.
+  native __metadata__ -> ModuleMetadata
+
+  /// Internal stream of module dependencies.
+  native __dependencies__ -> (*: ModuleDependency)
+
+  /// Internal canonical URI.
+  native __uri__ -> Uri
+
+  /// Internal module symbol name.
+  native __name__ -> Symbol
+
+  /// Internal module identity.
+  native __id__ -> ModuleIdentity
+
+  /// Filesystem or logical source path for this module.
+  native __path__ -> String
+
+  /// Human-readable representation of this module.
+  native toString -> String
+}

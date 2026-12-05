@@ -1,0 +1,331 @@
+//! Numeric scalar abstract base class.
+//!
+//! [`Number`] is the abstract root class for numeric types in Telos, defining
+//! arithmetic operators, comparisons, conversions, and hashing.
+
+from universe.value import Value
+
+/// Abstract base class for numeric scalar values.
+export primitive abstract base class Number is Value {
+  /// Adds an Int operand, preserving the receiver's Int or Float domain.
+  ///
+  /// @param other — Exact integer operand.
+  /// @returns The receiver-domain sum.
+  const primitive +(_ other: Int) -> Self
+
+  /// Adds a Float operand in the binary64 domain.
+  ///
+  /// @param other — Binary64 operand.
+  /// @returns The binary64 sum.
+  const primitive +(_ other: Float) -> Float
+
+  /// Declines unsupported Number representations so bilateral dispatch can try the RHS.
+  ///
+  /// @param other — Numeric operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  +(_ other: Number) -> Number
+    = unsupported()
+
+  /// Subtracts an Int operand, preserving the receiver's Int or Float domain.
+  ///
+  /// @param other — Exact integer operand.
+  /// @returns The receiver-domain difference.
+  const primitive -(_ other: Int) -> Self
+
+  /// Subtracts a Float operand in the binary64 domain.
+  ///
+  /// @param other — Binary64 operand.
+  /// @returns The binary64 difference.
+  const primitive -(_ other: Float) -> Float
+
+  /// Declines unsupported Number representations so bilateral dispatch can try the RHS.
+  ///
+  /// @param other — Numeric operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  -(_ other: Number) -> Number
+    = unsupported()
+
+  /// Multiplies by an Int operand, preserving the receiver's Int or Float domain.
+  ///
+  /// @param other — Exact integer operand.
+  /// @returns The receiver-domain product.
+  const primitive *(_ other: Int) -> Self
+
+  /// Multiplies by a Float operand in the binary64 domain.
+  ///
+  /// @param other — Binary64 operand.
+  /// @returns The binary64 product.
+  const primitive *(_ other: Float) -> Float
+
+  /// Declines unsupported Number representations so bilateral dispatch can try the RHS.
+  ///
+  /// @param other — Numeric operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  *(_ other: Number) -> Number
+    = unsupported()
+
+  /// Divides by an Int operand using true division.
+  ///
+  /// @param other — Exact integer divisor.
+  /// @returns The binary64 quotient.
+  primitive /(_ other: Int) -> Float
+
+  /// Divides by a Float operand using true division.
+  ///
+  /// @param other — Binary64 divisor.
+  /// @returns The binary64 quotient.
+  primitive /(_ other: Float) -> Float
+
+  /// Declines unsupported Number representations so bilateral dispatch can try the RHS.
+  ///
+  /// @param other — Numeric operand without a concrete Int or Float route.
+  /// @returns A Float result when a more-specific route admits the pair.
+  /(_ other: Number) -> Float
+    = unsupported()
+
+  /// Computes the floor-based remainder for an Int operand.
+  ///
+  /// @param other — Exact integer divisor.
+  /// @returns The receiver-domain remainder.
+  const primitive %(_ other: Int) -> Self
+
+  /// Computes the Float remainder for a Float operand.
+  ///
+  /// @param other — Binary64 divisor.
+  /// @returns The binary64 remainder.
+  const primitive %(_ other: Float) -> Float
+
+  /// Declines unsupported Number representations so bilateral dispatch can try the RHS.
+  ///
+  /// @param other — Numeric operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  %(_ other: Number) -> Number
+    = unsupported()
+
+  /// Computes floor division by an Int operand.
+  ///
+  /// @param other — Exact integer divisor.
+  /// @returns The exact integer quotient rounded toward negative infinity.
+  const primitive ~/(_ other: Int) -> Int
+
+  /// Computes floor division by a Float operand.
+  ///
+  /// @param other — Binary64 divisor.
+  /// @returns The exact integer quotient rounded toward negative infinity.
+  const primitive ~/(_ other: Float) -> Int
+
+  /// Declines unsupported Number representations so bilateral dispatch can try the RHS.
+  ///
+  /// @param other — Numeric operand without a concrete Int or Float route.
+  /// @returns An Int result when a more-specific route admits the pair.
+  ~/(_ other: Number) -> Int
+    = unsupported()
+
+  /// Raises this Int to an integer exponent.
+  ///
+  /// @param other — Exact integer exponent.
+  /// @returns The exact Int or Float result selected by the exponent's sign.
+  native **(_ other: Int) -> Number
+
+  /// Raises this numeric value to a Float exponent.
+  ///
+  /// @param other — Binary64 exponent.
+  /// @returns The binary64 power.
+  native **(_ other: Float) -> Float
+
+  /// Declines unsupported Number representations so bilateral dispatch can try the RHS.
+  ///
+  /// @param other — Numeric exponent without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  **(_ other: Number) -> Number
+    = unsupported()
+
+  /// Adds an Int left operand to this numeric value in the direct numeric domain.
+  ///
+  /// @param left — Exact integer left operand.
+  /// @returns The receiver-domain sum.
+  +(from left: Int) -> Self
+    = unsupported()
+
+  /// Adds a Float left operand to this numeric value in the binary64 domain.
+  ///
+  /// @param left — Binary64 left operand.
+  /// @returns The binary64 sum.
+  +(from left: Float) -> Float
+    = unsupported()
+
+  /// Declines unsupported Number representations during reflected addition.
+  ///
+  /// @param left — Numeric left operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  +(from left: Number) -> Number
+    = unsupported()
+
+  /// Subtracts this numeric value from an Int left operand.
+  ///
+  /// @param left — Exact integer left operand.
+  /// @returns The receiver-domain difference.
+  -(from left: Int) -> Self
+    = unsupported()
+
+  /// Subtracts this numeric value from a Float left operand.
+  ///
+  /// @param left — Binary64 left operand.
+  /// @returns The binary64 difference.
+  -(from left: Float) -> Float
+    = unsupported()
+
+  /// Declines unsupported Number representations during reflected subtraction.
+  ///
+  /// @param left — Numeric left operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  -(from left: Number) -> Number
+    = unsupported()
+
+  /// Multiplies an Int left operand by this numeric value.
+  ///
+  /// @param left — Exact integer left operand.
+  /// @returns The receiver-domain product.
+  *(from left: Int) -> Self
+    = unsupported()
+
+  /// Multiplies a Float left operand by this numeric value.
+  ///
+  /// @param left — Binary64 left operand.
+  /// @returns The binary64 product.
+  *(from left: Float) -> Float
+    = unsupported()
+
+  /// Declines unsupported Number representations during reflected multiplication.
+  ///
+  /// @param left — Numeric left operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  *(from left: Number) -> Number
+    = unsupported()
+
+  /// Divides an Int left operand by this numeric value.
+  ///
+  /// @param left — Exact integer numerator.
+  /// @returns The binary64 quotient.
+  /(from left: Int) -> Float
+    = unsupported()
+
+  /// Divides a Float left operand by this numeric value.
+  ///
+  /// @param left — Binary64 numerator.
+  /// @returns The binary64 quotient.
+  /(from left: Float) -> Float
+    = unsupported()
+
+  /// Declines unsupported Number representations during reflected division.
+  ///
+  /// @param left — Numeric left operand without a concrete Int or Float route.
+  /// @returns A Float result when a more-specific route admits the pair.
+  /(from left: Number) -> Float
+    = unsupported()
+
+  /// Computes floor division of an Int left operand by this numeric value.
+  ///
+  /// @param left — Exact integer numerator.
+  /// @returns The exact floor quotient.
+  ~/(from left: Int) -> Int
+    = unsupported()
+
+  /// Computes floor division of a Float left operand by this numeric value.
+  ///
+  /// @param left — Binary64 numerator.
+  /// @returns The exact floor quotient.
+  ~/(from left: Float) -> Int
+    = unsupported()
+
+  /// Declines unsupported Number representations during reflected floor division.
+  ///
+  /// @param left — Numeric left operand without a concrete Int or Float route.
+  /// @returns An Int result when a more-specific route admits the pair.
+  ~/(from left: Number) -> Int
+    = unsupported()
+
+  /// Computes the remainder of an Int left operand divided by this value.
+  ///
+  /// @param left — Exact integer dividend.
+  /// @returns The receiver-domain remainder.
+  %(from left: Int) -> Self
+    = unsupported()
+
+  /// Computes the Float remainder of a Float left operand divided by this value.
+  ///
+  /// @param left — Binary64 dividend.
+  /// @returns The binary64 remainder.
+  %(from left: Float) -> Float
+    = unsupported()
+
+  /// Declines unsupported Number representations during reflected remainder.
+  ///
+  /// @param left — Numeric left operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  %(from left: Number) -> Number
+    = unsupported()
+
+  /// Raises an Int left operand to this numeric exponent.
+  ///
+  /// @param left — Exact integer base.
+  /// @returns The exact Int or Float result selected by the exponent's sign.
+  **(from left: Int) -> Number
+    = unsupported()
+
+  /// Raises a Float left operand to this numeric exponent.
+  ///
+  /// @param left — Binary64 base.
+  /// @returns The binary64 power.
+  **(from left: Float) -> Float
+    = unsupported()
+
+  /// Declines unsupported Number representations during reflected exponentiation.
+  ///
+  /// @param left — Numeric left operand without a concrete Int or Float route.
+  /// @returns A Number result when a more-specific route admits the pair.
+  **(from left: Number) -> Number
+    = unsupported()
+
+  /// Less-than comparison.
+  ///
+  /// @param other — Number to compare against.
+  /// @returns Whether this value is less than `other`.
+  const native <(_ other: Number) -> Bool
+
+  /// Less-than-or-equal comparison.
+  ///
+  /// @param other — Number to compare against.
+  /// @returns Whether this value is less than or equal to `other`.
+  const native <=(_ other: Number) -> Bool
+
+  /// Greater-than comparison.
+  ///
+  /// @param other — Number to compare against.
+  /// @returns Whether this value is greater than `other`.
+  const native >(_ other: Number) -> Bool
+
+  /// Greater-than-or-equal comparison.
+  ///
+  /// @param other — Number to compare against.
+  /// @returns Whether this value is greater than or equal to `other`.
+  const native >=(_ other: Number) -> Bool
+
+  /// Three-way bilateral comparison against `other`.
+  ///
+  /// @param other — Number to compare against.
+  /// @returns The ordering of this value relative to `other`.
+  const primitive <=>(_ other: Number) -> Ordering
+
+  /// Unary plus operator.
+  native + -> Self
+
+  /// Unary negation operator.
+  const native - -> Self
+
+  /// Integer hash code.
+  native hash -> Int
+
+  /// String formatting.
+  const native toString -> String
+}

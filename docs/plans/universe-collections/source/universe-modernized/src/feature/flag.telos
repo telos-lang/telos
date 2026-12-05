@@ -1,0 +1,33 @@
+//! Configurable policies for disabled feature flags.
+//!
+//! Provides [`OffBehavior`] to specify whether execution should raise an error,
+//! invoke a fallback selector, or return a default value when a feature flag is disabled.
+
+from universe.selector import Selector
+
+/// Action taken when a feature is disabled.
+///
+/// `R` is the result type expected from the guarded operation.
+data OffBehavior<R> {
+  /// Raise the feature-disabled diagnostic.
+  Raise
+
+  /// Invoke an alternative operation.
+  Fallback(_ selector: Selector)
+
+  /// Skip execution and produce `value`.
+  Skip(_ value: R)
+}
+
+impl<R> OffBehavior<R> {
+  /// Raises an error when the feature flag is disabled.
+  Self.raise -> OffBehavior<R> = OffBehavior<R>::Raise
+
+  /// Falls back to invoking an alternative selector when disabled.
+  Self.fallback(_ sel: Selector) -> OffBehavior<R> = OffBehavior<R>::Fallback(sel)
+
+  /// Skips execution and returns a default value when disabled.
+  Self.skip(_ value: R) -> OffBehavior<R> = OffBehavior<R>::Skip(value)
+}
+
+export OffBehavior

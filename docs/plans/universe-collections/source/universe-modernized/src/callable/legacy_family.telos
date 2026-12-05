@@ -1,0 +1,34 @@
+//! Legacy method-family snapshot classes kept isolated during migration.
+//!
+//! New snapshot-world callable reflection and execution use `UnboundFrozenFamily`
+//! and `FrozenFamily`; [`MethodFamily`] and [`BoundMethodFamily`] remain
+//! available for existing callers during migration.
+
+from universe.selector import Selector
+from universe.reflect.routes import DynamicMethod
+
+/// Method family dictionary holding methods sharing a base name across selectors.
+export primitive class MethodFamily is Object {
+  /// Binds this method family to `receiver`, returning a [`BoundMethodFamily`].
+  ///
+  /// @param receiver — Target instance to bind.
+  native bind(_ receiver: Dynamic) -> BoundMethodFamily
+
+  /// Returns the list of selectors registered in this family.
+  native selectors -> List<Selector>
+
+  /// Returns the number of distinct selectors in this family.
+  native size -> Int
+
+  /// Looks up one exact executable method in this captured snapshot.
+  ///
+  /// The generic arguments carry the caller's compile-time message contract;
+  /// runtime lookup remains keyed by the exact first-class selector and never
+  /// reacquires from the source Behavior.
+  ///
+  /// @param selector — The exact selector to look up.
+  native methodFor<A, Sel: Selector>(_ selector: Selector) -> Option<DynamicMethod>
+}
+
+/// Method family bound to a concrete receiver instance.
+export primitive class BoundMethodFamily is Function {}

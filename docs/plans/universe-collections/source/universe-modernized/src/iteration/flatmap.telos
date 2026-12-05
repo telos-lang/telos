@@ -1,0 +1,48 @@
+from .iter import Iter
+from .iterate import Iterate
+
+class FlatMapIter<I, S> {
+  mut _upstream: I
+  mut _mapper
+  mut _currentInner
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> S)
+    where I |= Iter, S |= Iterate
+  {
+    _upstream = upstream
+    _mapper = mapper
+    _currentInner = Option<Dynamic>::None
+    _done = false
+  }
+
+  next -> Option<<S as Iterate>::Item> {
+    if _done { return None }
+    while true {
+      if not (_currentInner === Option<Dynamic>::None) {
+        let mut innerStep = _currentInner.next
+        if innerStep.isSome {
+          return innerStep
+        }
+        _currentInner = Option<Dynamic>::None
+      }
+      let mut step = _upstream.next
+      if step.isNone {
+        _done = true
+        return None
+      }
+      let mut outerVal = step.unwrap
+      let mut innerSource = _mapper.call(outerVal)
+      _currentInner = innerSource.iter
+    }
+  }
+}
+
+impl<I, S> Iter for FlatMapIter<I, S>
+  where I |= Iter, S |= Iterate
+{
+  type Item = <S as Iterate>::Item
+}
+
+export FlatMapIter

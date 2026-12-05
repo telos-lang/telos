@@ -1,0 +1,93 @@
+//! Reflection surface for classes and metaclass behaviors.
+//!
+//! [`Behavior`] provides introspection capabilities for class hierarchy, methods,
+//! selector binding, and attached attributes.
+
+from universe.reflect.attribute import DeclarationMetadata
+from universe.reflect.dynamic_route import MethodTable
+from universe.reflect.routes import DynamicMethod, MethodDescriptor
+from universe.callable.legacy_family import MethodFamily
+from universe.diagnostic.method_acquisition_error import MethodAcquisitionError
+from universe.selector import Selector
+from universe.collection.list import List
+from universe.class import Class
+
+/// Abstract root class for class behaviors and metaclasses.
+///
+/// Implemented by [`Class`] and [`Metaclass`]. Supplies reflection for methods,
+/// superclass navigation, and decorator attribute inspection.
+export primitive abstract base class Behavior is Object {
+  /// Returns the superclass of this behavior.
+  native superclass -> Option<Class>
+
+  /// Returns the name of this behavior.
+  native name -> String
+
+  /// Returns this behavior's declared methods, with each rest arm listed once.
+  native methods -> MethodTable
+
+  /// Returns declared, inherited, trait-provided, and forwarded methods.
+  native effectiveMethods -> MethodTable
+
+  /// Acquires one authorized exact implementation described by this behavior.
+  /// A symbolic rest declaration requires the explicit-selector overload.
+  native acquire(_ descriptor: MethodDescriptor) -> Result<DynamicMethod, MethodAcquisitionError>
+
+  /// Acquires the one exact selector specialization of a logical declaration.
+  /// Does not authorize another selector accepted by the declaration.
+  native acquire(
+    _ descriptor: MethodDescriptor,
+    for selector: Selector,
+  ) -> Result<DynamicMethod, MethodAcquisitionError>
+
+  /// Binds or looks up the method family for `selector`.
+  ///
+  /// @param selector — The selector to bind.
+  native >>(_ selector: Selector) -> Option<Object>
+
+  /// Captures an immutable snapshot of this behavior's effective method
+  /// implementation for the exact selector.
+  ///
+  /// Later method publication does not alter the captured family.
+  native frozenFamily(_ selector: Selector) -> MethodFamily
+
+  /// Returns all metadata attributes attached to this behavior.
+  attributes -> List<Any> = rawAttributes
+
+  /// Descriptive nominal declaration metadata for source-backed behavior.
+  native declarationMetadata -> Option<DeclarationMetadata>
+
+  /// Tests whether `value` is a direct or inherited instance of this behavior.
+  ///
+  /// This is explicit class-ancestry reflection, not semantic type membership: it
+  /// walks `value.class` through its superclass chain and compares by identity, so
+  /// applied generic arguments are never consulted. Use `is` for type membership.
+  ///
+  /// @param value — The object to classify.
+  /// @returns `true` if this behavior appears in the ancestor chain of `value.class`.
+  hasInstance(_ value: Dynamic) -> Bool {
+    let mut c: Behavior = value.class
+    let mut done = false
+    while not done {
+      if c === self {
+        return true
+      }
+      match c.superclass {
+        Option::Some(parent) => {
+          c = parent
+        }
+        Option::None => {
+          done = true
+        }
+      }
+    }
+    false
+  }
+
+  /// Filters attributes by type or class.
+  ///
+  /// @param cls — Target attribute class.
+  /// @returns List of matching attached attributes.
+  attributesOfType(_ cls: Behavior) -> List<Any>
+    = rawAttributes.filter(|a| cls.hasInstance(a))
+}

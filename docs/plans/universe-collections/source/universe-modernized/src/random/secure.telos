@@ -1,0 +1,57 @@
+//! Cryptographically secure host entropy source.
+//!
+//! Provides [`SecureRandom`] backed by the host operating system's CSPRNG,
+//! along with [`EntropyError`] raised when the host system fails to yield entropy.
+
+from universe.diagnostic.argument import ArgumentError
+
+/// Failure to acquire cryptographically suitable entropy from the host operating system.
+export class EntropyError is Error {}
+
+/// Host-backed cryptographically secure random number generator.
+///
+/// Uses operating system facilities (such as `getrandom` or `/dev/urandom`) to
+/// generate cryptographically secure bytes suitable for secrets, nonces, and keys.
+/// Does not implement [`Generator`] and never falls back to pseudo-random generators.
+export class SecureRandom {
+  /// Shared singleton instance of [`SecureRandom`].
+  mut Self._instance
+
+  /// Returns the shared singleton instance of [`SecureRandom`].
+  private init Self.create() {
+    self
+  }
+
+  /// Returns the shared system [`SecureRandom`] capability.
+  Self.system -> SecureRandom {
+    if _instance == Option<Dynamic>::None { _instance = SecureRandom.create() }
+    _instance
+  }
+
+  internal primitive rawFill(_ bytes: Bytes) -> Option<String>
+
+  /// Fills `bytes` with cryptographically secure random octets from the operating system.
+  ///
+  /// @param bytes — Destination [`Bytes`] buffer.
+  /// @raises EntropyError — When the host operating system fails to generate random bytes.
+  fill(_ bytes: Bytes) -> Unit {
+    self.rawFill(bytes).match(
+      some: |message| { EntropyError(message).raise() },
+      none: || { () }
+    )
+    ()
+  }
+
+  /// Generates a new [`Bytes`] buffer filled with cryptographically secure random bytes.
+  ///
+  /// @param count — Number of bytes to generate.
+  /// @returns A new [`Bytes`] buffer with random content.
+  /// @raises ArgumentError — When `count` is negative.
+  /// @raises EntropyError — When the host operating system fails to yield entropy.
+  bytes(_ count: Int) -> Bytes {
+    if count < 0 { ArgumentError("SecureRandom.bytes: count must be non-negative").raise() }
+    let out = Bytes(count)
+    self.fill(out)
+    out
+  }
+}

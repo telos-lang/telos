@@ -1,0 +1,5 @@
+//! Source capabilities and deferred cursor construction.
+
+export SequentialSource from .sequential
+export IterableSource from .factory
+export iterable(_) from .factory

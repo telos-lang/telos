@@ -1,0 +1,44 @@
+//! Structured errors raised by the reserved `unsupported()` intrinsic.
+
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+
+/// Describes a member or bilateral operator that does not support its operands.
+export data Unsupported {
+  /// A member explicitly rejected its current receiver and selector.
+  Member(
+    /// The runtime type descriptor of the member's lexical receiver.
+    receiver: TypeDescriptor,
+
+    /// The exact selector of the member that declined.
+    selector: Selector,
+  )
+
+  /// Every candidate orientation of a bilateral operator was absent or declined.
+  Operands(
+    /// The canonical direct selector for the operator.
+    operator: Selector,
+
+    /// The runtime type descriptor of the original left operand.
+    left: TypeDescriptor,
+
+    /// The runtime type descriptor of the original right operand.
+    right: TypeDescriptor,
+  )
+}
+
+// No `Error` trait exists; `Error` is a class. Inherent until one is designed.
+impl Unsupported {
+  /// Returns the message for this unsupported operation.
+  ///
+  /// @returns A message identifying the declined member or unsupported operands.
+  message -> String {
+    match self {
+      Unsupported::Member(receiver: r, selector: s) =>
+        "\(r) does not support \(s)"
+
+      Unsupported::Operands(operator: o, left: l, right: r) =>
+        "unsupported operands for \(o): \(l) and \(r)"
+    }
+  }
+}

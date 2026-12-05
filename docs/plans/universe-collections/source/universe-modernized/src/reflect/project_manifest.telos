@@ -1,0 +1,65 @@
+//! Validated development project manifest representation.
+//!
+//! [`ProjectManifest`] contains project configuration, metadata, source URIs,
+//! and declared dependencies.
+
+from .package_author import PackageAuthor
+from .project_dependency_declaration import ProjectDependencyDeclaration
+from .uri import Uri
+
+/// Validated project manifest descriptor.
+native data ProjectManifest(
+  /// Project name.
+  name: String,
+
+  /// Namespace symbol.
+  namespace: Symbol,
+
+  /// Semantic version string.
+  version: Option<String>,
+
+  /// Authors declared in this project manifest.
+  authors: (*: PackageAuthor),
+
+  /// Human-readable project description.
+  description: Option<String>,
+
+  /// Project license identifier.
+  license: Option<String>,
+
+  /// Project homepage URI.
+  homepage: Option<Uri>,
+
+  /// Project source repository URI.
+  repository: Option<Uri>,
+
+  /// Root source URI for this project.
+  source: Uri,
+
+  /// Main entry module path.
+  entry: Option<String>,
+
+  /// Default entry module path.
+  defaultEntry: Option<String>,
+
+  /// Declared registry or path dependencies for this project.
+  dependencyDeclarations: (*: ProjectDependencyDeclaration)
+)
+
+impl ProjectManifest {
+  /// Returns the dependency declarations from this validated manifest.
+  ///
+  /// @returns The project's registry and path dependency declarations in manifest order.
+  dependencies -> (*: ProjectDependencyDeclaration) {
+    dependencyDeclarations
+  }
+
+  /// String representation of this project manifest.
+  ///
+  /// @returns A display string containing the project name.
+  toString -> String {
+    "<ProjectManifest " + name + ">"
+  }
+}
+
+export ProjectManifest

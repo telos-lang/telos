@@ -1,0 +1,93 @@
+//! One-level public observations of closed type forms.
+
+from universe.pack import PositionalPack
+from universe.reflect.structural import ProductShape
+from .type import AnyForm, Type
+from .identity import DeclarationRef
+
+/// Rest parameter modes retained by a callable type shape.
+const intrinsic data CallableRestMode {
+  /// Positional rest parameters.
+  Positional
+
+  /// Labeled rest parameters.
+  Labeled
+
+  /// Complete argument-pack rest parameters.
+  Complete
+}
+
+/// Type contract carried by a callable rest parameter.
+const intrinsic data CallableRestContract {
+  /// The rest parameter accepts any element type.
+  Unconstrained
+
+  /// Each positional rest element has the supplied type.
+  Element(_ typeForm: Type)
+
+  /// Each labeled rest lane has the supplied type.
+  Lane(_ typeForm: Type)
+}
+
+/// One parameter in a callable type's complete shape.
+const intrinsic data CallableParameterShape {
+  /// An unlabeled positional parameter.
+  Positional(_ typeForm: Type)
+
+  /// A labeled parameter.
+  Labeled(_ label: Symbol, _ typeForm: Type)
+
+  /// A rest parameter with its mode and element contract.
+  Rest(_ mode: CallableRestMode, _ contract: CallableRestContract)
+}
+
+/// Callable parameter and result types in declaration order.
+const intrinsic data CallableShape(
+  /// Callable parameters in source order.
+  parameters: PositionalPack<CallableParameterShape>,
+
+  /// The callable's result type.
+  result: Type,
+)
+
+/// One-level structural observation of a closed type value.
+const intrinsic data TypeShape {
+  /// The top type.
+  Top
+
+  /// The bottom type.
+  Bottom
+
+  /// A nominal declaration.
+  Nominal(_ declaration: DeclarationRef)
+
+  /// An applied constructor and its static or dynamic arguments.
+  Applied(_ origin: AnyForm, _ arguments: PositionalPack<Argument>)
+
+  /// A normalized union of member types.
+  Union(_ members: PositionalPack<Type>)
+
+  /// A normalized intersection of member types.
+  Intersection(_ members: PositionalPack<Type>)
+
+  /// An exact type of a canonical static value.
+  Exact(_ value: Any)
+
+  /// A structural product type.
+  Product(_ shape: ProductShape)
+
+  /// A callable type's parameter and result shape.
+  Callable(_ signature: CallableShape)
+}
+
+/// A static type argument or an explicit dynamic boundary argument.
+const intrinsic data Argument {
+  /// A statically known argument value.
+  Static(_ value: Any)
+
+  /// A dynamic argument whose static value is not available.
+  Dynamic
+}
+
+
+export TypeShape, Argument, CallableShape, CallableParameterShape, CallableRestMode, CallableRestContract

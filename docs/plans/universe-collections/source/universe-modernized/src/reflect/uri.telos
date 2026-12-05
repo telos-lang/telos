@@ -1,0 +1,149 @@
+//! Uniform Resource Identifier (URI) value type.
+//!
+//! [`Uri`] is structured data, not a string. Every component is validated once
+//! by [`Uri.parse`], and the shape of the data forbids the combinations that
+//! RFC 3986 forbids, so a constructed `Uri` is always well formed and its text
+//! is derived, never stored.
+
+/// URI scheme: an ASCII letter followed by letters, digits, `+`, `-` or `.`.
+///
+/// The text is stored lowercase, so schemes compare case-insensitively by value.
+data UriScheme internal(text: String)
+
+/// Authority of a URI that has one: optional user information, a host that may
+/// be empty (as in `file:///`), and an optional port in `0..=65535`.
+data UriAuthority internal(userInfo: Option<String>, host: String, port: Option<Int>)
+
+/// Path that begins with `/`. A path after an authority may instead be empty;
+/// that case is `UriPath` with an empty text.
+data UriPath internal(text: String)
+
+/// Non-empty part after the scheme of a URI that has neither an authority nor
+/// an absolute path (`mailto:ada@example.org`, `mod:universe:reflect.uri`).
+data UriOpaquePart internal(text: String)
+
+/// A parsed, normalized URI.
+///
+/// The variants separate the three forms so that an authority can never sit
+/// beside a relative path and an opaque part can never carry a hierarchy.
+native data Uri {
+  /// `scheme://authority/path?query#fragment`; the path is empty or absolute.
+  WithAuthority(
+    _ scheme: UriScheme,
+    _ authority: UriAuthority,
+    _ path: UriPath,
+    _ query: Option<String>,
+    _ fragment: Option<String>
+  )
+
+  /// `scheme:/path?query#fragment`; no authority and the path is absolute.
+  Absolute(_ scheme: UriScheme, _ path: UriPath, _ query: Option<String>, _ fragment: Option<String>)
+
+  /// `scheme:part#fragment`; no hierarchy, so no query component either.
+  Opaque(_ scheme: UriScheme, _ part: UriOpaquePart, _ fragment: Option<String>)
+}
+
+/// Failure to parse a URI value.
+data UriSyntaxError internal(reason: String)
+
+impl Uri {
+  /// Parses and normalizes one URI string.
+  ///
+  /// @param text — The candidate URI text.
+  /// @returns The structured URI, or the reason the text is not a URI.
+  native Self.parse(_ text: String) -> Result<Uri, UriSyntaxError>
+
+  /// Scheme of this URI, lowercase.
+  ///
+  /// @returns The scheme text.
+  scheme -> String {
+    match self {
+      Uri::WithAuthority(scheme, _, _, _, _) => scheme.text
+      Uri::Absolute(scheme, _, _, _) => scheme.text
+      Uri::Opaque(scheme, _, _) => scheme.text
+    }
+  }
+
+  /// Path of this URI; for an opaque URI, the opaque part.
+  ///
+  /// @returns The path text, which is empty only for an authority-only URI.
+  path -> String {
+    match self {
+      Uri::WithAuthority(_, _, path, _, _) => path.text
+      Uri::Absolute(_, path, _, _) => path.text
+      Uri::Opaque(_, part, _) => part.text
+    }
+  }
+
+  /// Authority of this URI, when it has one.
+  ///
+  /// @returns The authority, or `None` for absolute-path and opaque URIs.
+  authority -> Option<UriAuthority> {
+    match self {
+      Uri::WithAuthority(_, authority, _, _, _) => Option::Some(authority)
+      Uri::Absolute(_, _, _, _) => Option::None
+      Uri::Opaque(_, _, _) => Option::None
+    }
+  }
+
+  /// Query of this URI, when it has one.
+  ///
+  /// @returns The query text without its leading `?`, or `None`.
+  query -> Option<String> {
+    match self {
+      Uri::WithAuthority(_, _, _, query, _) => query
+      Uri::Absolute(_, _, query, _) => query
+      Uri::Opaque(_, _, _) => Option::None
+    }
+  }
+
+  /// Fragment of this URI, when it has one.
+  ///
+  /// @returns The fragment text without its leading `#`, or `None`.
+  fragment -> Option<String> {
+    match self {
+      Uri::WithAuthority(_, _, _, _, fragment) => fragment
+      Uri::Absolute(_, _, _, fragment) => fragment
+      Uri::Opaque(_, _, fragment) => fragment
+    }
+  }
+
+  /// Canonical text of this URI, rebuilt from its components.
+  ///
+  /// @returns Text that `Uri.parse` maps back to an equal `Uri`.
+  toString -> String {
+    self.scheme + ":" + self.body + self.query.match(
+      some: |q| { "?" + q },
+      none: || { "" }
+    ) + self.fragment.match(
+      some: |f| { "#" + f },
+      none: || { "" }
+    )
+  }
+
+  /// Everything between the scheme's colon and the query or fragment.
+  body -> String {
+    match self {
+      Uri::WithAuthority(_, authority, path, _, _) => "//" + authority.toString + path.text
+      Uri::Absolute(_, path, _, _) => path.text
+      Uri::Opaque(_, part, _) => part.text
+    }
+  }
+}
+
+impl UriAuthority {
+  /// Canonical authority text: `userinfo@host:port` with absent parts omitted.
+  ///
+  /// @returns The authority text.
+  toString -> String {
+    self.userInfo.match(
+      some: |u| { u + "@" },
+      none: || { "" }
+    ) + self.host + self.port.match(
+      some: |p| { ":" + p.toString },
+      none: || { "" }
+    )
+  }
+}
+
+export Uri, UriScheme, UriAuthority, UriPath, UriOpaquePart, UriSyntaxError

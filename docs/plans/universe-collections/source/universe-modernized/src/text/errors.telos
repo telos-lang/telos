@@ -1,0 +1,137 @@
+//! Parsing and encoding errors for text manipulation.
+//!
+//! Defines [`Utf8Error`], [`IntParseError`], [`FloatParseError`], and [`BoolParseError`].
+
+/// Error raised when a byte sequence does not contain valid UTF-8.
+class Utf8Error is Error {
+  _validUpTo: Int
+  _errorLength: Option<Int>
+
+
+  init Self(validUpTo: Int, errorLength: Option<Int>) {
+    super()
+    _validUpTo = validUpTo
+    _errorLength = errorLength
+  }
+
+
+  init Self(_ validUpTo: Int, _ errorLength: Option<Int>) {
+    super()
+    _validUpTo = validUpTo
+    _errorLength = errorLength
+  }
+
+
+
+  /// Byte count of the valid prefix before the first invalid sequence.
+  validUpTo -> Int = _validUpTo
+  /// Length of the invalid sequence when known; otherwise `None`.
+  errorLength -> Option<Int> = _errorLength
+  message -> String = "invalid UTF-8 sequence"
+}
+
+/// Error raised when parsing an integer from text fails.
+class IntParseError is Error {
+  _message: String
+  _index: Option<Int>
+
+
+  init Self(message: String, index: Option<Int>) {
+    super()
+    _message = message
+    _index = index
+  }
+
+
+  init Self(message: String) {
+    super()
+    _message = message
+    _index = None
+  }
+
+
+  init Self(_ message: String) {
+    super()
+    _message = message
+    _index = None
+  }
+
+
+
+
+  message -> String = _message
+  index -> Option<Int> = _index
+}
+
+/// Error raised when parsing a float from text fails.
+class FloatParseError is Error {
+  _message: String
+  _index: Option<Int>
+
+
+  init Self(message: String, index: Option<Int>) {
+    super()
+    _message = message
+    _index = index
+  }
+
+
+  init Self(message: String) {
+    super()
+    _message = message
+    _index = None
+  }
+
+
+  init Self(_ message: String) {
+    super()
+    _message = message
+    _index = None
+  }
+
+
+
+
+  message -> String = _message
+  index -> Option<Int> = _index
+}
+
+/// Error raised when parsing a boolean from text fails.
+class BoolParseError is Error {
+  _message: String
+  _index: Option<Int>
+
+
+  init Self(message: String, index: Option<Int>) {
+    super()
+    _message = message
+    _index = index
+  }
+
+
+  init Self(message: String) {
+    super()
+    _message = message
+    _index = None
+  }
+
+
+  init Self(_ message: String) {
+    super()
+    _message = message
+    _index = None
+  }
+
+
+
+
+  message -> String = _message
+  index -> Option<Int> = _index
+}
+
+export (
+  Utf8Error,
+  IntParseError,
+  FloatParseError,
+  BoolParseError
+)

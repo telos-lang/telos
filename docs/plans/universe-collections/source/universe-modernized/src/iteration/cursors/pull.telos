@@ -1,0 +1,76 @@
+//! Callable-driven cursors and elementary producer constructors.
+//!
+//! Producers run only when a consumer asks for the next item. All constructors
+//! return ordinary `Iter` values with the shared sticky exhaustion behavior.
+
+from universe.iteration.iter import Iter
+from ..base.cursor import Cursor
+
+/// Adapts a lazy optional-item producer into a single-pass cursor.
+///
+/// The producer is retained and called once for each request while traversal
+/// remains active. Its first normal `None` permanently exhausts the cursor;
+/// errors propagate without becoming exhaustion.
+///
+/// @typeparam T Exact type of each produced item.
+export class PullIter<T> is Cursor<T> {
+  private _produce: () -> Option<T>
+
+  /// Retains `produce` without invoking it.
+  init Self(_ produce: () -> Option<T>) {
+    super()
+    _produce = produce
+  }
+
+  protected pull() -> Option<T> = _produce.call()
+}
+
+impl<T> Iter for PullIter<T> {
+  type Item = T
+}
+
+/// Creates a cursor from a lazy optional-item producer.
+///
+/// The producer is not called during construction. A `None` result ends the
+/// cursor permanently, while `Some(None)` is yielded when `T` is optional.
+///
+/// @typeparam T Exact produced item type.
+/// @param produce Callback evaluated once for each requested item.
+/// @returns A single-pass cursor retaining `produce`.
+export fn fromNext<T>(_ produce: () -> Option<T>) -> PullIter<T> {
+  PullIter<T>(produce)
+}
+
+/// Creates an already-empty typed cursor.
+///
+/// Calling `next` returns `None`; subsequent calls remain exhausted.
+///
+/// @typeparam T Item type carried by the empty cursor.
+/// @returns A cursor that never produces an item.
+export fn empty<T>() -> PullIter<T> {
+  PullIter<T>(|| None)
+}
+
+/// Creates an infinite cursor that yields the captured value repeatedly.
+///
+/// If `T` is an object type, each item has the captured object's identity.
+/// Use a producer when each request should create or compute a fresh value.
+///
+/// @typeparam T Repeated item type.
+/// @param value Value retained and returned for every request.
+/// @returns An infinite single-pass cursor.
+export fn repeat<T>(_ value: T) -> PullIter<T> {
+  PullIter<T>(|| Option::Some(value))
+}
+
+/// Creates an infinite cursor that calls `produce` for every requested item.
+///
+/// The callback is lazy and has no intrinsic termination condition. Callback
+/// errors propagate from `next`.
+///
+/// @typeparam T Produced item type.
+/// @param produce Callback evaluated once per requested item.
+/// @returns An infinite single-pass cursor.
+export fn generate<T>(_ produce: () -> T) -> PullIter<T> {
+  PullIter<T>(|| Option::Some(produce.call()))
+}

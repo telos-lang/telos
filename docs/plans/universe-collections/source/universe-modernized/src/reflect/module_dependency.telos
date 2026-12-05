@@ -1,0 +1,22 @@
+//! Module runtime dependency reference.
+//!
+//! [`ModuleDependency`] captures an individual dependency edge between
+//! modules in the loaded dependency graph.
+
+from ..module import Module
+from .dependency_phase import DependencyPhase
+from .dependency_reason import DependencyReason
+
+/// Reflected module dependency edge.
+native data ModuleDependency(
+  /// The dependent target module.
+  module: Module,
+
+  /// The compilation or loading phase requiring this dependency.
+  phase: DependencyPhase,
+
+  /// The runtime-linked value read requiring this dependency.
+  reason: DependencyReason
+)
+
+export ModuleDependency

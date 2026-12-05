@@ -1,0 +1,20 @@
+//! Durable package dependency requirement descriptor.
+//!
+//! [`PackageRequirement`] specifies a versioned dependency on another package.
+
+/// Declarative package dependency requirement.
+native data PackageRequirement(
+  /// Local alias used to reference the required package.
+  alias: Symbol,
+
+  /// Qualified package name required.
+  package: String,
+
+  /// SemVer version requirement string.
+  versionRequirement: String,
+
+  /// Indicates whether this dependency is optional.
+  optional: Bool
+)
+
+export PackageRequirement

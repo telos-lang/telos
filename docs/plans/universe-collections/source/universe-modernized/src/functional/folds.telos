@@ -1,0 +1,111 @@
+//! Conformance-checked folds and fail-fast or accumulating traversal.
+from .algebra import Semigroup, Monoid
+from .chain import Chain, NonEmpty
+from .validation import Validation
+from universe.iteration import Iterate
+
+class Folds {
+
+  /// Maps each source item and combines the results from the monoid identity.
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam M Result type implementing `Semigroup` and `Monoid`.
+  /// @param source Items to fold.
+  /// @param f Maps each item to an `M` value.
+  /// @returns The combined mapped value.
+  Self.foldMap<I, M>(_ source: I, using f: (<I as Iterate>::Item) -> M) -> M
+    where I |= Iterate, M |= Semigroup, M |= Monoid
+  {
+    let mut result = M.empty
+    let iterator = source.iter
+    while let Option::Some(value) = iterator.next {
+      result = result.combine(f.call(value))
+    }
+    result
+  }
+
+
+  /// Combines all source items from the monoid identity.
+  ///
+  /// @typeparam I Iterable source type with items of type `M`.
+  /// @typeparam M Item type implementing `Semigroup` and `Monoid`.
+  /// @param source Values to combine.
+  /// @returns Their combined value, or the monoid identity for an empty source.
+  Self.combineAll<I, M>(_ source: I) -> M
+    where I |= Iterate, <I as Iterate>::Item == M, M |= Semigroup, M |= Monoid
+  { Folds.foldMap(source, using: |value| { value }) }
+
+  /// Stops at the first Error; neither f nor next is called for later inputs.
+  /// Empty input succeeds with an empty persistent sequence.
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam T Mapped result type.
+  /// @typeparam E Error type returned by the callback.
+  /// @param source Items to traverse.
+  /// @param f Callback producing a result for each item.
+  /// @returns An ordered chain of values, or the first error.
+  Self.traverseResult<I, T, E>(_ source: I, using f: (<I as Iterate>::Item) -> Result<T, E>) -> Result<Chain<T>, E>
+    where I |= Iterate
+  {
+    let mut result: Chain<T> = Chain<T>::Empty
+    let iterator = source.iter
+    while let Option::Some(value) = iterator.next {
+      match f.call(value) {
+        Result::Ok(item) => { result = result.prepend(item) }
+        Result::Error(error) => { return Result<Chain<T>, E>::Error(error) }
+      }
+    }
+    Result<Chain<T>, E>::Ok(result.reverse)
+  }
+
+
+  /// Traverses a source with a callback that may return no value.
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam T Mapped result type.
+  /// @param source Items to traverse.
+  /// @param f Callback producing an optional value for each item.
+  /// @returns An ordered chain of values, or `None` when any callback returns `None`.
+  Self.traverseOption<I, T>(_ source: I, using f: (<I as Iterate>::Item) -> Option<T>) -> Option<Chain<T>>
+    where I |= Iterate
+  {
+    let mut result: Chain<T> = Chain<T>::Empty
+    let iterator = source.iter
+    while let Option::Some(value) = iterator.next {
+      match f.call(value) {
+        Option::Some(item) => { result = result.prepend(item) }
+        Option::None => { return Option<Chain<T>>::None }
+      }
+    }
+    Option<Chain<T>>::Some(result.reverse)
+  }
+
+  /// Visits every input and accumulates all errors in order. No Semigroup
+  /// constraint is needed on E; a NonEmpty<E> preserves the failure invariant.
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam T Mapped value type.
+  /// @typeparam E Error payload type.
+  /// @param source Items to validate.
+  /// @param f Callback producing a validation for each item.
+  /// @returns All mapped values, or a non-empty chain of errors in source order.
+  Self.validateAll<I, T, E>(_ source: I, using f: (<I as Iterate>::Item) -> Validation<T, E>) -> Validation<Chain<T>, NonEmpty<E>>
+    where I |= Iterate
+  {
+    let mut values: Chain<T> = Chain<T>::Empty
+    let mut errors: Chain<E> = Chain<E>::Empty
+    let iterator = source.iter
+    while let Option::Some(value) = iterator.next {
+      match f.call(value) {
+        Validation::Valid(item) => { values = values.prepend(item) }
+        Validation::Invalid(error) => { errors = errors.prepend(error) }
+      }
+    }
+    match NonEmpty<E>.fromChain(errors.reverse) {
+      Option::Some(nonempty) => Validation<Chain<T>, NonEmpty<E>>::Invalid(nonempty)
+      Option::None => Validation<Chain<T>, NonEmpty<E>>::Valid(values.reverse)
+    }
+  }
+}
+
+export Folds

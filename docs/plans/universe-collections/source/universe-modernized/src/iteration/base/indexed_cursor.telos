@@ -1,0 +1,42 @@
+//! Common source and position ownership for indexed traversal.
+//!
+//! Concrete cursors define how a logical position is read. This base retains
+//! the source value and advances one position for each present item.
+
+from .cursor import Cursor
+
+/// Base for zero-based cursors over a retained source.
+///
+/// Each successful read advances by one. The first missing position ends the
+/// cursor through the inherited sticky lifecycle.
+///
+/// @typeparam S Exact source type retained by the cursor.
+/// @typeparam T Exact type of each yielded item.
+export abstract base class IndexedCursor<S, T> is Cursor<T> {
+  private _source: S
+  private mut _index: Int
+
+  /// Retains `source` and starts reading at logical position zero.
+  init Self(_ source: S) {
+    super()
+    _source = source
+    _index = 0
+  }
+
+  /// Reads one logical position from the retained source.
+  ///
+  /// Return `None` when the source has no item at `index`; that result
+  /// permanently exhausts this cursor. Optional items must be wrapped in
+  /// `Some`, including an item whose value is `None`.
+  protected readAt(_ source: S, _ index: Int) -> Option<T>
+
+  /// Reads at the current position and advances after a present item.
+  protected final pull() -> Option<T> {
+    let result = self.readAt(_source, _index)
+    if result.isSome {
+      // Commit the next position only after the source produced an item.
+      _index = _index + 1
+    }
+    return result
+  }
+}

@@ -1,0 +1,473 @@
+//! Primordial language and object universe for Telos.
+//!
+//! Provides the root namespace, fundamental types, object model, diagnostics,
+//! collections, iteration, concurrency, I/O, text processing, math, and system
+//! capabilities.
+
+expose .any
+expose .object
+expose .value
+expose .data
+expose .behavior
+expose .class
+expose .metaclass
+expose .ellipsis
+expose .ordering
+expose .traits
+expose .bool
+expose .char
+expose .float
+expose .int
+expose .nil
+expose .number
+expose .string
+expose .string_index
+expose .symbol
+expose .unit
+expose .selector
+expose .project
+expose .module
+expose .package
+expose .system
+expose .message
+expose .attribute
+expose .result
+expose .callable
+expose .option
+expose .functional
+expose .time
+expose .concurrency
+expose .diagnostic
+expose .feature
+expose .collection
+expose .iteration
+expose .tuple
+expose .pack
+expose .record
+expose .proxy
+expose .reflect
+expose .io
+expose .fs
+expose .path
+expose .text
+expose .regex
+expose .json
+expose .math
+expose .numeric
+expose .operators
+expose .random
+expose .crypto
+expose .process
+expose .net
+expose .type;
+
+export Attribute from .attribute
+export Behavior from .behavior
+export Bool from .bool
+export (
+  Function,
+  Closure,
+  Method,
+  BoundMethod,
+  DispatchSide,
+  FamilySpec,
+  Family,
+  UnboundFamily,
+  AssociatedFamily,
+  MethodFamily,
+  BoundMethodFamily,
+  SurfaceOf,
+  AssociatedSurfaceOf,
+  PickOf,
+  PickAssociatedOf
+) from .callable
+export Char from .char
+export Class from .class
+export (
+  Array,
+  Bag,
+  BagIter,
+  Bijection,
+  BijectionIter,
+  Buffer,
+  Bytes,
+  IndexedDict,
+  Bound,
+  LowerBound,
+  UpperBound,
+  Interval,
+  IntervalView,
+  IntervalPieces,
+  IntervalRelation,
+  AllenRelation,
+  List,
+  Map,
+  MutableBag,
+  OrderedSet,
+  Range,
+  RangeMap,
+  RangeMapIter,
+  Set,
+  Slice,
+  Vector
+) from .collection
+export (
+  Backoff,
+  CompletionSource,
+  Fiber,
+  Future,
+  FutureSubscription
+) from .concurrency
+export System from .system
+export SHA1 from .crypto
+export (
+  Data,
+  SumData
+) from .data
+export (
+  ArgumentError,
+  KeyError,
+  IndexError,
+  SliceError,
+  DuplicateKeyError,
+  BijectionConflictError,
+  InvalidIntervalError,
+  RangeOverlapError
+) from .diagnostic
+export (
+  Ellipsis,
+  ellipsis
+) from .ellipsis
+export OffBehavior from .feature
+export Float from .float
+export (
+  State,
+  StateStep,
+  Reader,
+  Validation,
+  Lens,
+  Chain,
+  NonEmpty,
+  Partition,
+  Semigroup,
+  Monoid,
+  Additive,
+  Multiplicative,
+  AllTrue,
+  AnyTrue,
+  First,
+  Last,
+  Dual,
+  Endo,
+  Writer,
+  Journal,
+  StateResult,
+  ReaderResult,
+  Functor,
+  Applicative,
+  Monad,
+  Identity,
+  IdentityContext,
+  OptionContext,
+  ChainContext,
+  NonEmptyContext,
+  Effects,
+  Folds,
+  Fold,
+  FoldFactory,
+  Iso,
+  Optional,
+  Prism,
+  Either,
+  Arrow,
+  ArrowContext,
+  Profunctor
+) from .functional
+export Int from .int
+export (
+  Iter,
+  Iterate,
+  MappedIter,
+  FilterIter,
+  FilterMapIter,
+  FlatMapIter,
+  FlattenIter,
+  ChainIter,
+  SkipIter,
+  SkipWhileIter,
+  TakeIter,
+  TakeWhileIter,
+  MapWhileIter,
+  InspectIter,
+  StrictZipIter,
+  IndexedIter
+) from .iteration
+export (
+  parse,
+  stringify
+) from .json
+export (
+  pi,
+  tau,
+  e,
+  ln2,
+  ln10,
+  sqrt2,
+  NumericalRangeError,
+  NumericalEvaluationError
+) from .math
+export sum(_) from .math
+export sqrt(_) from .math
+export cbrt(_) from .math
+export exp(_) from .math
+export exp2(_) from .math
+export expm1(_) from .math
+export ln(_) from .math
+export ln1p(_) from .math
+export log(_, base) from .math
+export log2(_) from .math
+export log10(_) from .math
+export sin(_) from .math
+export cos(_) from .math
+export tan(_) from .math
+export asin(_) from .math
+export acos(_) from .math
+export atan(_) from .math
+export atan2(_, _) from .math
+export sinh(_) from .math
+export cosh(_) from .math
+export tanh(_) from .math
+export asinh(_) from .math
+export acosh(_) from .math
+export atanh(_) from .math
+export hypot(_, _) from .math
+export degrees(_) from .math
+export radians(_) from .math
+export gcd(_, _) from .math
+export lcm(_, _) from .math
+export factorial(_) from .math
+export choose(_, _) from .math
+export fallingFactorial(_, _) from .math
+export risingFactorial(_, _) from .math
+export isqrt(_) from .math
+export Message from .message
+export Metaclass from .metaclass
+export Module from .module
+export Number from .number
+export (
+  Rational,
+  Complex,
+  ComplexDivision,
+  Quaternion,
+  I,
+  J,
+  K,
+  Basis,
+  i,
+  j,
+  k,
+  Neg,
+  Zero,
+  One,
+  RealizeBasis,
+  EmbedReal
+) from .numeric
+export Object from .object
+export (Add, Sub, Mul, Pow) from .operators
+export Option from .option
+export Ordering from .ordering
+export (
+  PositionalPackView,
+  LabeledPackView,
+  PositionalTypePackView,
+  LabeledTypePackView,
+  Pack,
+  PositionalPack,
+  LabeledPack,
+  CompletePack
+) from .pack
+export Package from .package
+export Project from .project
+export (
+  Generator,
+  Xoshiro256PlusPlus,
+  Distribution,
+  UniformInt,
+  Bernoulli,
+  SecureRandom,
+  EntropyError
+) from .random
+export (
+  FieldKey,
+  RecordFields,
+  Record,
+  EmptyRecord
+) from .record
+export (
+  Capability,
+  Proxy
+) from .proxy
+export (
+  ProjectManifest,
+  ProjectDependencyDeclaration,
+  PackageInfo,
+  PackageAuthor,
+  PackageRequirement,
+  ResolvedProjectDependency,
+  ModuleDependency,
+  DependencyPhase,
+  DependencyReason,
+  Export,
+  ExportKind,
+  ExportTable,
+  ChildModuleTable,
+  ModuleIdentity,
+  PackageIdentity,
+  ProjectIdentity,
+  Uri,
+  UriScheme,
+  UriAuthority,
+  UriPath,
+  UriOpaquePart,
+  UriSyntaxError,
+  Product,
+  OrderedProduct,
+  UnorderedProduct,
+  Sum,
+  ProductKind,
+  ProductShape,
+  OrderedTail,
+  PositionalTail,
+  LabeledTail,
+  OrderedShape,
+  Presence,
+  FieldInfo,
+  ProductField,
+  FixedFields,
+  UnorderedTail,
+  UnorderedShape,
+  FieldLookup,
+  UnorderedShapeView,
+  Variant,
+  Variants,
+  VariantNames
+) from .reflect
+export (
+  TypingContext,
+  Typing,
+  ReflectionCapability,
+  GenericSignature,
+  TypingResult,
+  TypeRelationResult,
+  MemberLookupResult,
+  CallableSignature,
+  FieldSignature,
+  TypeParameter,
+  Variance,
+  GenericConstraint
+) from .reflect
+export Result from .result
+export (
+  Selector,
+  SelectorPattern
+) from .selector
+export (
+  StringChars,
+  StringCharIter,
+  StringByteSequence,
+  StringByteIter,
+  StringCodePointSequence,
+  StringCodePointIter
+) from .string
+export StringIndex from .string_index
+export Symbol from .symbol
+export (
+  Substring,
+  SubstringChars,
+  SubstringCharIter,
+  SubstringBytes,
+  SubstringByteIter,
+  Text,
+  TextPattern,
+  Split,
+  SplitIter,
+  SplitWhitespace,
+  SplitWhitespaceIter,
+  Lines,
+  LinesIter,
+  TextWriter,
+  StringBuilder,
+  TextCursor,
+  SourceLocation,
+  LineMap,
+  Utf8Error,
+  IntParseError,
+  FloatParseError,
+  BoolParseError
+) from .text
+export (
+  Clock,
+  Instant,
+  SystemClock,
+  Duration,
+  Measurement,
+  Timestamp,
+  WallClock,
+  SystemWallClock,
+  UtcOffset,
+  TimeZone,
+  ZoneTransition,
+  ZonedDateTime,
+  LocalTimeDisambiguation,
+  LocalTimeResolution,
+  Month,
+  Weekday,
+  Period,
+  Date,
+  DateOverflow,
+  Time,
+  DateTime,
+  YearMonth,
+  MonthDay,
+  clock,
+  wallClock
+) from .time
+export (
+  Eq,
+  Hash,
+  KeyEq,
+  PartialOrd,
+  Ord,
+  Enum,
+  Collect
+) from .traits
+export (
+  CompleteTypePack,
+  Tuple
+) from .tuple
+export (
+  Kind,
+  Parameter,
+  BinderMode,
+  BoundType,
+  TypeForm,
+  AnyForm,
+  Type,
+  SubtypeOf,
+  TestOf,
+  Narrow,
+  Meta,
+  Any,
+  Never,
+  Boundary,
+  Dynamic,
+  TypeShape,
+  Argument,
+  CallableShape,
+  CallableParameterShape,
+  CallableRestMode,
+  CallableRestContract,
+  DeclarationRef
+) from .type;
+export Unit from .unit
+export Value from .value

@@ -1,0 +1,49 @@
+//! Trait-constrained positional retrieval without a stored callable.
+//!
+//! The source's `SequentialSource` evidence defines logical order and missing
+//! positions. The cursor retains the exact source value and stores its own
+//! traversal index.
+
+from universe.iteration.iter import Iter
+from ..base.indexed_cursor import IndexedCursor
+from ..sources.sequential import SequentialSource
+
+/// Cursor over a source providing `SequentialSource` evidence.
+///
+/// The first absent logical position permanently ends traversal. The item type
+/// comes from the source's associated `Element` type.
+///
+/// @typeparam S Exact sequential source type.
+export class SequentialIter<S>
+  is IndexedCursor<S, <S as SequentialSource>::Element>
+  where S |= SequentialSource
+{
+  /// Retains `source` and starts at logical position zero.
+  init Self(_ source: S) {
+    super(source)
+  }
+
+  protected readAt(_ source: S, _ index: Int) -> Option< <S as SequentialSource>::Element> {
+    source.elementAt(index)
+  }
+}
+
+impl<S> Iter for SequentialIter<S>
+  where S |= SequentialSource
+{
+  type Item = <S as SequentialSource>::Element
+}
+
+/// Creates a fresh cursor from a sequential source capability.
+///
+/// Construction does not read the source. Each cursor owns independent
+/// position state while retaining the supplied source value.
+///
+/// @typeparam S Source type with `SequentialSource` evidence.
+/// @param source Source whose logical positions will be read.
+/// @returns A single-pass cursor yielding `S.Element` values.
+export fn fromIndex<S>(_ source: S) -> SequentialIter<S>
+  where S |= SequentialSource
+{
+  SequentialIter<S>(source)
+}

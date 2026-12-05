@@ -1,0 +1,107 @@
+//! Forward cursor navigation over UTF-8 text.
+//!
+//! Defines [`TextCursor`] for scanning, peeking, and consuming characters
+//! and prefixes across strings and substrings with checkpoint/restore support.
+
+from universe.string_index import StringIndex
+from universe.text.substring import Substring
+
+/// A sequential forward cursor navigating UTF-8 text.
+class TextCursor {
+  _source: Substring
+  mut _offset: Int
+
+  /// Constructs a text cursor over `source` starting at offset 0.
+  ///
+  /// @param source — String or Substring to navigate.
+  init Self(_ source: Dynamic) {
+    _source = if Substring.hasInstance(source) { source } else { source.asSubstring }
+    _offset = 0
+  }
+
+
+  /// Indicates whether the cursor has reached or passed the end of the text.
+  isAtEnd -> Bool {
+    _offset >= _source.byteCount
+  }
+
+  /// Current byte offset from the beginning of the source text.
+  offset -> Int {
+    _offset
+  }
+
+  /// Current position as a [`StringIndex`].
+  index -> StringIndex {
+    StringIndex.from(_offset)
+  }
+
+  /// Returns the unconsumed remaining text as a [`Substring`].
+  remaining -> Substring {
+    _source.slice(_offset, _source.byteCount)
+  }
+
+  /// Looks ahead at the next Unicode scalar without advancing the cursor.
+  ///
+  /// @returns `Some(Char)` or `None` if at end.
+  peek() -> Option<Char> {
+    if _offset >= _source.byteCount {
+      return None
+    }
+    _source.decodeCharAt(_offset)
+  }
+
+  /// Consumes and returns the next Unicode scalar, advancing the cursor.
+  ///
+  /// @returns `Some(Char)` or `None` if at end.
+  next() -> Option<Char> {
+    if _offset >= _source.byteCount {
+      return None
+    }
+    let opt = _source.decodeCharAt(_offset)
+    if opt.isSome {
+      let step = Int(opt.unwrap.utf8Length)
+      _offset = _offset + step
+    }
+    opt
+  }
+
+  /// Checks if the remaining text starts with `prefix`.
+  startsWith(_ prefix: Dynamic) -> Bool {
+    self.remaining.startsWith(prefix)
+  }
+
+  /// If the remaining text starts with `prefix`, advances past it and returns `true`.
+  ///
+  /// @param prefix — Prefix to match and consume.
+  /// @returns `true` if consumed, `false` otherwise.
+  consume(_ prefix: Dynamic) -> Bool {
+    if self.remaining.startsWith(prefix) {
+      let len = if Char.hasInstance(prefix) {
+        prefix.utf8Length
+      } else if String.hasInstance(prefix) {
+        prefix.rawByteCount
+      } else if Substring.hasInstance(prefix) {
+        prefix.byteCount
+      } else {
+        prefix.toString.rawByteCount
+      }
+      _offset = _offset + Int(len)
+      return true
+    }
+    return false
+  }
+
+  /// Saves the current byte offset as an integer checkpoint.
+  checkpoint() -> Int {
+    _offset
+  }
+
+  /// Restores the cursor position to a previous checkpoint.
+  ///
+  /// @param cp — Checkpoint offset previously obtained from `checkpoint()`.
+  restore(_ cp: Int) -> Unit {
+    _offset = cp
+  }
+}
+
+export TextCursor

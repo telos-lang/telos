@@ -1,0 +1,17 @@
+//! Literal attributes retained in module metadata.
+
+from universe.pack import PositionalPack
+from universe.reflect.metadata_target import MetadataTarget
+from universe.reflect.metadata_value import MetadataValue
+
+/// One literal preamble attribute retained by module reflection.
+export data MetadataAttribute(
+  /// The declaration category targeted by this attribute.
+  target: MetadataTarget,
+
+  /// The attribute's source name.
+  name: Symbol,
+
+  /// Literal arguments retained in source order.
+  arguments: PositionalPack<MetadataValue>
+)

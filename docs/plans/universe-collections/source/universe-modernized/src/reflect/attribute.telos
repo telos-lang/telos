@@ -1,0 +1,104 @@
+//! Normative attribute reflection and provenance descriptors.
+
+from universe.pack import PositionalPack
+from .routes import MethodDescriptor
+from .type_descriptor import TypeConstructor, TypeDescriptor
+
+/// Kind of a declared class storage member.
+intrinsic data StorageMemberKind {
+  Field
+  Property
+}
+
+/// Staging classification of an attribute application.
+intrinsic data AttributeStage {
+  Static
+  RuntimeRetained
+}
+
+/// Safe public effect categories produced by an attribute application.
+intrinsic data AttributeEffectDescriptor {
+  HiddenState
+  StorageRepresentation
+  ImplementationTransform
+  ImplementationProvider
+  Registration
+  RuntimeMediation
+}
+
+/// Target identity of a reflected attribute application.
+intrinsic data AttributeTargetDescriptor {
+  Declaration(_ owner: TypeConstructor)
+  Method(_ method: MethodDescriptor)
+  StorageMember(_ owner: TypeConstructor, _ sourceIndex: Int)
+  DataComponent(
+    _ owner: TypeConstructor,
+    _ variant: Option<Symbol>,
+    _ sourceIndex: Int,
+  )
+  DataVariant(_ owner: TypeConstructor, _ sourceIndex: Int)
+}
+
+/// Descriptive record of one attribute application and its safe effect provenance.
+intrinsic data AttributeApplicationDescriptor internal(
+  sourceOrdinal: Int,
+  value: Any,
+  stage: AttributeStage,
+  target: AttributeTargetDescriptor,
+  effects: PositionalPack<AttributeEffectDescriptor>,
+)
+
+/// Descriptive metadata for one class field or stored property.
+intrinsic data StorageMemberDescriptor internal(
+  owner: TypeConstructor,
+  sourceIndex: Int,
+  name: Symbol,
+  kind: StorageMemberKind,
+  logicalType: TypeDescriptor,
+  isMutable: Bool,
+  attributes: PositionalPack<Any>,
+  applications: PositionalPack<AttributeApplicationDescriptor>,
+)
+
+/// Descriptive metadata for one product or sum-variant data component.
+intrinsic data DataComponentDescriptor internal(
+  owner: TypeConstructor,
+  variant: Option<Symbol>,
+  sourceIndex: Int,
+  name: Option<Symbol>,
+  logicalType: TypeDescriptor,
+  attributes: PositionalPack<Any>,
+  applications: PositionalPack<AttributeApplicationDescriptor>,
+)
+
+/// Descriptive metadata for one sum data variant.
+intrinsic data DataVariantDescriptor internal(
+  owner: TypeConstructor,
+  sourceIndex: Int,
+  name: Symbol,
+  attributes: PositionalPack<Any>,
+  applications: PositionalPack<AttributeApplicationDescriptor>,
+  components: PositionalPack<DataComponentDescriptor>,
+)
+
+/// Descriptive attribute and storage/component provenance for a nominal declaration.
+intrinsic data DeclarationMetadata internal(
+  declaration: TypeConstructor,
+  attributes: PositionalPack<Any>,
+  applications: PositionalPack<AttributeApplicationDescriptor>,
+  storageMembers: PositionalPack<StorageMemberDescriptor>,
+  components: PositionalPack<DataComponentDescriptor>,
+  variants: PositionalPack<DataVariantDescriptor>,
+)
+
+export (
+  StorageMemberKind,
+  AttributeStage,
+  AttributeEffectDescriptor,
+  AttributeTargetDescriptor,
+  AttributeApplicationDescriptor,
+  StorageMemberDescriptor,
+  DataComponentDescriptor,
+  DataVariantDescriptor,
+  DeclarationMetadata
+)

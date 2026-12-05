@@ -1,0 +1,383 @@
+//! Generic rectangular complex numbers.
+//!
+//! [`Complex<T>`] provides immutable complex numbers parameterized over
+//! a scalar component type `T`.
+
+from universe.operators import Add, RAdd, Sub, RSub, Mul, RMul, Div, RDiv, Pow, Neg, Zero, One
+from .algebra import Basis, I, RealizeBasis, EmbedReal
+from .rational import Rational
+import .float_complex as fcomplex
+import ..math.float as float_math
+from universe.diagnostic.argument import ArgumentError
+
+/// Immutable rectangular components. Arithmetic requires only its own capabilities.
+data Complex<T>(_ real: T, _ imag: T)
+
+/// Supplies a component-aware complex quotient algorithm.
+///
+/// This class-side operation lets scalar types preserve their own numerical
+/// guarantees: Float uses scaled IEEE-aware arithmetic, while Rational stays
+/// exact. Generic `Complex<T>` division dispatches through the active type
+/// environment.
+trait ComplexDivision {
+  /// Divides a complex numerator by the supplied complex denominator.
+  ///
+  /// The receiver is the numerator's real component; `imag` is its imaginary
+  /// component.
+  ///
+  /// @param imag — Imaginary component of the numerator.
+  /// @param otherReal — Real component of the denominator.
+  /// @param otherImag — Imaginary component of the denominator.
+  /// @returns The real and imaginary quotient components.
+  divideComplexComponents(
+    _ imag: Self, _ otherReal: Self, _ otherImag: Self
+  ) -> Tuple<***(Self, Self)>
+}
+
+impl ComplexDivision for Float {
+  /// Divides a binary64 complex numerator by a complex denominator.
+  ///
+  /// @param imag — Imaginary component of the numerator.
+  /// @param otherReal — Real component of the denominator.
+  /// @param otherImag — Imaginary component of the denominator.
+  /// @returns The binary64 real and imaginary quotient components.
+  divideComplexComponents(
+    _ imag: Float, _ otherReal: Float, _ otherImag: Float
+  ) -> Tuple<***(Float, Float)> {
+    fcomplex.divide(self, imag, otherReal, otherImag)
+  }
+}
+
+impl ComplexDivision for Rational {
+  /// Divides an exact rational complex numerator by a complex denominator.
+  ///
+  /// @param imag — Imaginary component of the numerator.
+  /// @param otherReal — Real component of the denominator.
+  /// @param otherImag — Imaginary component of the denominator.
+  /// @returns The exact real and imaginary quotient components.
+  divideComplexComponents(
+    _ imag: Rational,
+    _ otherReal: Rational, _ otherImag: Rational
+  ) -> Tuple<***(Rational, Rational)> {
+    let denominator = otherReal * otherReal + otherImag * otherImag
+    let quotientReal = (self * otherReal + imag * otherImag) / denominator
+    let quotientImag = (imag * otherReal - self * otherImag) / denominator
+    return (quotientReal, quotientImag)
+  }
+}
+
+impl<T> Complex<T> {
+
+  /// Constructs a complex value from its real and imaginary components.
+  ///
+  /// @param real — Real component.
+  /// @param imag — Imaginary component.
+  /// @returns The complex value with those components.
+  Self.call<C>(_ real: C, _ imag: C) -> Complex<C> = Complex<C>(real, imag)
+
+
+  /// Constructs a binary64 complex value from polar coordinates.
+  ///
+  /// @param radius — Signed distance from the origin.
+  /// @param angle — Angle in radians.
+  /// @returns The complex value at the requested polar coordinates.
+  Self.fromPolar(radius: Float, angle: Float) -> Complex<Float> {
+    let parts = fcomplex.polar(radius, angle)
+    return Complex<Float>(parts[0], parts[1])
+  }
+
+  /// Both components remain visible, including zero signs.
+  ///
+  /// @returns A string containing the real and imaginary components.
+  toString -> String = "\(real) + \(imag)i"
+}
+
+impl<T> Zero for Complex<T> where T |= Zero {
+  /// Constructs the additive identity for the complex component type.
+  ///
+  /// @returns A complex value with both components zero.
+  Self.zero -> Complex<T> = Complex<T>(T.zero, T.zero)
+}
+
+impl<T> One for Complex<T> where T |= Zero, T |= One {
+  /// Constructs the multiplicative identity for the complex component type.
+  ///
+  /// @returns A complex value with real component one and imaginary component zero.
+  Self.one -> Complex<T> = Complex<T>(T.one, T.zero)
+}
+
+impl<T> EmbedReal for Complex<T> where T |= Zero {
+  type Scalar = T
+
+  /// Embeds a real component on the real axis.
+  ///
+  /// @param value — Real component to embed.
+  /// @returns A complex value with zero imaginary component.
+  Self.fromReal(_ value: T) -> Complex<T> = Complex<T>(value, T.zero)
+}
+
+impl<T> RealizeBasis<Basis<I>> for Complex<T> where T |= Zero, T |= One {
+  type Scalar = T
+
+  /// Realizes the imaginary basis direction for complex values.
+  ///
+  /// @param coefficient — Coefficient of the basis direction.
+  /// @param basis — Imaginary basis identity.
+  /// @returns A complex value with the coefficient in its imaginary component.
+  Self.along(_ coefficient: T, _ basis: Basis<I>) -> Complex<T> {
+    Complex<T>(T.zero, coefficient)
+  }
+}
+
+impl<T> Complex<T> where T |= Add<T, Output = T> {
+  /// Adds two complex values component by component.
+  ///
+  /// @param other — Complex addend.
+  /// @returns The component-wise sum.
+  +(_ other: Complex<T>) -> Complex<T> {
+    Complex<T>(self.real + other.real, self.imag + other.imag)
+  }
+
+  /// Adds a scalar to the real component while preserving the imaginary component.
+  ///
+  /// @param left — Scalar left operand.
+  /// @returns The complex sum.
+  +(from left: T) -> Complex<T> {
+    Complex<T>(left + self.real, self.imag)
+  }
+}
+
+impl<T> Complex<T> where T |= Sub<T, Output = T> {
+  /// Subtracts another complex value component by component.
+  ///
+  /// @param other — Complex subtrahend.
+  /// @returns The component-wise difference.
+  -(_ other: Complex<T>) -> Complex<T> {
+    Complex<T>(self.real - other.real, self.imag - other.imag)
+  }
+}
+
+impl<T> Complex<T> where T |= Sub<T, Output = T>, T |= Neg {
+  /// Subtracts this complex value from a scalar left operand.
+  ///
+  /// @param left — Scalar left operand.
+  /// @returns The complex difference.
+  -(from left: T) -> Complex<T> {
+    Complex<T>(left - self.real, -self.imag)
+  }
+}
+
+impl<T> Complex<T> where T |= Neg {
+  /// Negates both components.
+  ///
+  /// @returns The additive inverse of this complex value.
+  - -> Complex<T> = Complex<T>(-self.real, -self.imag)
+
+  /// Returns the complex conjugate.
+  ///
+  /// @returns A value with the real component unchanged and the imaginary component negated.
+  conjugate -> Complex<T> = Complex<T>(self.real, -self.imag)
+}
+
+impl<T> Neg for Complex<T> where T |= Neg {}
+
+impl<T> Complex<T> where T |= Add<T, Output = T>, T |= Mul<T, Output = T> {
+  /// Algebraic squared norm; Float component products can overflow.
+  ///
+  /// @returns The sum of the squares of the components.
+  normSquared -> T = self.real * self.real + self.imag * self.imag
+}
+
+impl<T> Complex<T> where T |= Add<T, Output = T>, T |= Sub<T, Output = T>, T |= Mul<T, Output = T> {
+  /// Multiplies two complex values using the standard component formula.
+  ///
+  /// @param other — Complex factor.
+  /// @returns The complex product.
+  *(_ other: Complex<T>) -> Complex<T> {
+    Complex<T>(self.real * other.real - self.imag * other.imag,
+               self.real * other.imag + self.imag * other.real)
+  }
+}
+
+impl<T> Complex<T> where T |= Mul<T, Output = T> {
+  /// Multiplies a scalar left operand by this complex value.
+  ///
+  /// @param left — Scalar left operand.
+  /// @returns The complex product.
+  *(from left: T) -> Complex<T> {
+    Complex<T>(left * self.real, left * self.imag)
+  }
+}
+
+impl<T> Complex<T> where T |= ComplexDivision {
+  /// Divides this value by another complex value.
+  ///
+  /// @param other — Complex divisor.
+  /// @returns The complex quotient.
+  /(_ other: Complex<T>) -> Complex<T> {
+    let parts = self.real.divideComplexComponents(
+      self.imag, other.real, other.imag
+    )
+    return Complex<T>(parts[0], parts[1])
+  }
+}
+
+impl<T> Complex<T> where T |= ComplexDivision, T |= Zero {
+  /// Divides a scalar left operand by this complex value.
+  ///
+  /// @param left — Scalar numerator.
+  /// @returns The complex quotient.
+  /(from left: T) -> Complex<T> {
+    let parts = left.divideComplexComponents(T.zero, self.real, self.imag)
+    return Complex<T>(parts[0], parts[1])
+  }
+}
+
+impl<T> Add<Complex<T>> for Complex<T> where T |= Add<T, Output = T> {
+  type Output = Complex<T>
+}
+
+impl<T> RAdd<T> for Complex<T> where T |= Add<T, Output = T> {
+  type Output = Complex<T>
+}
+
+impl<T> Sub<Complex<T>> for Complex<T> where T |= Sub<T, Output = T> {
+  type Output = Complex<T>
+}
+
+impl<T> RSub<T> for Complex<T> where T |= Sub<T, Output = T>, T |= Neg {
+  type Output = Complex<T>
+}
+
+impl<T> Mul<Complex<T>> for Complex<T> where T |= Add<T, Output = T>, T |= Sub<T, Output = T>, T |= Mul<T, Output = T> {
+  type Output = Complex<T>
+}
+
+impl<T> RMul<T> for Complex<T> where T |= Mul<T, Output = T> {
+  type Output = Complex<T>
+}
+
+impl<T> Div<Complex<T>> for Complex<T> where T |= ComplexDivision {
+  type Output = Complex<T>
+}
+
+impl<T> RDiv<T> for Complex<T> where T |= ComplexDivision, T |= Zero {
+  type Output = Complex<T>
+}
+
+impl<T> Complex<T> where T == Int {
+  /// Explicit component conversion; no implicit promotion is performed.
+  ///
+  /// @returns A binary64 complex value with each component converted to Float.
+  toFloat -> Complex<Float> = Complex<Float>(Float(self.real), Float(self.imag))
+}
+
+impl Complex<Float> {
+  /// Returns the Euclidean magnitude of this complex value.
+  ///
+  /// @returns The binary64 hypotenuse of its components.
+  abs -> Float = float_math.hypot(self.real, self.imag)
+
+  /// Returns the principal argument of this complex value.
+  ///
+  /// @returns The angle from the positive real axis, in radians.
+  arg -> Float = float_math.atan2(self.imag, self.real)
+
+  /// Tests whether both components are finite.
+  ///
+  /// @returns `true` when neither component is infinite or NaN.
+  isFinite -> Bool = self.real.isFinite and self.imag.isFinite
+
+  /// Tests whether either component is NaN.
+  ///
+  /// @returns `true` when at least one component is NaN.
+  isNaN -> Bool = self.real.isNaN or self.imag.isNaN
+
+  /// Tests whether either component is infinite.
+  ///
+  /// @returns `true` when at least one component is infinite.
+  isInfinite -> Bool = self.real.isInfinite or self.imag.isInfinite
+}
+
+impl Pow<Int> for Complex<Rational> {
+  type Output = Complex<Rational>
+
+  /// Raises an exact rational complex value to an integer power.
+  ///
+  /// @param exponent — Integer exponent.
+  /// @returns The exact complex power.
+  /// @raises ArgumentError — When the value is zero and the exponent is negative.
+  **(_ exponent: Int) -> Complex<Rational> {
+    let one = Rational.fromInt(1)
+    let zero = Rational.fromInt(0)
+    let mut n = if exponent < 0 { -exponent } else { exponent }
+    let mut factor = self
+    if exponent < 0 {
+      let norm = self.real * self.real + self.imag * self.imag
+      factor = Complex<Rational>(self.real / norm, -self.imag / norm)
+    }
+    let mut result = Complex<Rational>(one, zero)
+    while n > 0 {
+      if n % 2 == 1 { result = result * factor }
+      n = n >> 1
+      if n > 0 { factor = factor * factor }
+    }
+    return result
+  }
+}
+
+impl Pow<Int> for Complex<Int> {
+  type Output = Complex<Int>
+
+  /// Raises an integer complex value to a nonnegative integer power.
+  ///
+  /// @param exponent — Nonnegative integer exponent.
+  /// @returns The exact integer complex power.
+  /// @raises ArgumentError — When `exponent` is negative.
+  **(_ exponent: Int) -> Complex<Int> {
+    if exponent < 0 { ArgumentError("Complex<Int> power requires a non-negative exponent").raise() }
+    let mut n = exponent
+    let mut result = Complex<Int>(1, 0)
+    let mut factor = self
+    while n > 0 {
+      if n % 2 == 1 {
+        result = Complex<Int>(result.real * factor.real - result.imag * factor.imag,
+                              result.real * factor.imag + result.imag * factor.real)
+      }
+      n = n >> 1
+      if n > 0 {
+        factor = Complex<Int>(factor.real * factor.real - factor.imag * factor.imag,
+                              factor.real * factor.imag + factor.imag * factor.real)
+      }
+    }
+    return result
+  }
+}
+
+impl Pow<Int> for Complex<Float> {
+  type Output = Complex<Float>
+
+  /// Raises a binary64 complex value to an integer power.
+  ///
+  /// @param exponent — Integer exponent.
+  /// @returns The binary64 complex power.
+  **(_ exponent: Int) -> Complex<Float> {
+    let mut n = if exponent < 0 { -exponent } else { exponent }
+    let mut result = Complex<Float>(1.0, 0.0)
+    let mut factor = if exponent < 0 { Complex<Float>(1.0, 0.0) / self } else { self }
+    while n > 0 {
+      if n % 2 == 1 {
+        result = Complex<Float>(result.real * factor.real - result.imag * factor.imag,
+                                result.real * factor.imag + result.imag * factor.real)
+      }
+      n = n >> 1
+      if n > 0 {
+        factor = Complex<Float>(factor.real * factor.real - factor.imag * factor.imag,
+                                factor.real * factor.imag + factor.imag * factor.real)
+      }
+    }
+    return result
+  }
+}
+
+export Complex, ComplexDivision

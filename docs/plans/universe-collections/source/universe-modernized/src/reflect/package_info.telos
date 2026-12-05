@@ -1,0 +1,56 @@
+//! Durable package artifact metadata.
+//!
+//! [`PackageInfo`] provides declarative manifest metadata for a package,
+//! including author, license, version, repository, and dependency requirements.
+
+from .package_author import PackageAuthor
+from .package_identity import PackageIdentity
+from .package_requirement import PackageRequirement
+from .uri import Uri
+
+/// Reflected package manifest metadata.
+native data PackageInfo(
+  /// The package name.
+  name: String,
+
+  /// Root namespace symbol for this package.
+  namespace: Symbol,
+
+  /// Semantic version string, if specified.
+  version: Option<String>,
+
+  /// Stream of author descriptors for this package.
+  authors: (*: PackageAuthor),
+
+  /// Human-readable description of this package.
+  description: Option<String>,
+
+  /// Software license identifier (e.g. SPDX identifier).
+  license: Option<String>,
+
+  /// Homepage URI for this package.
+  homepage: Option<Uri>,
+
+  /// Source code repository URI.
+  repository: Option<Uri>,
+
+  /// Stream of dependency requirements.
+  requirements: (*: PackageRequirement),
+
+  /// Default entry module path, if configured.
+  defaultEntry: Option<String>,
+
+  /// Opaque durable package identity.
+  identity: PackageIdentity
+)
+
+impl PackageInfo {
+  /// Formats this package metadata as a string.
+  ///
+  /// @returns A display string containing the package name.
+  toString -> String {
+    "PackageInfo(name: \(name), version: \(version), authors: \(authors), ...)"
+  }
+}
+
+export PackageInfo

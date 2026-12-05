@@ -1,0 +1,117 @@
+//! First-class type and value pack abstractions.
+//!
+//! [`Pack`] provides structural heterogeneous packs for positional, labeled,
+//! and complete argument lists or tuple projections.
+
+from universe.tuple import CompleteTypePack
+from universe.diagnostic.argument import IndexError
+
+/// Heterogeneous pack of elements.
+export intrinsic data Pack<***Es>(***Es)
+
+export type PositionalPack<T: Type> = Pack<*: T>
+export type LabeledPack<T: Type> = Pack<**: T>
+export type CompletePack<T: Type> = Pack<***: T>
+
+export data PositionalPackView<T> {
+  Empty
+  Entry(_ value: T, _ rest: PositionalPack<T>)
+}
+
+export data LabeledPackView<T> {
+  Empty
+  Entry(_ label: Symbol, _ value: T, _ rest: LabeledPack<T>)
+}
+
+export type PositionalTypePackView = PositionalPackView<Dynamic>
+export type LabeledTypePackView = LabeledPackView<Dynamic>
+
+
+impl<***Es> Pack<***Es> {
+  internal native rawPositionalSize -> Int
+  internal native rawLabeledSize -> Int
+  internal native rawPositionalAt(_ index: Int) -> Dynamic
+  internal native rawLabelAt(_ index: Int) -> Symbol
+  internal native rawLabeledValueAt(_ index: Int) -> Dynamic
+  internal native rawPositionalRestSlice -> Dynamic
+  internal native rawLabeledRestSlice -> Dynamic
+
+  positionalSize -> Int = self.rawPositionalSize
+  labeledSize -> Int = self.rawLabeledSize
+  size -> Int = self.rawPositionalSize + self.rawLabeledSize
+  isEmpty -> Bool = self.size == 0
+
+  /// Retrieves a positional element by index; negative indices count from the end.
+  ///
+  /// Integer indexing addresses only the positional lane. Labeled entries retain
+  /// their independent labels and are not flattened into positional offsets.
+  ///
+  /// @param index Zero-based positional index, or a negative index relative to the positional lane's end.
+  /// @returns The positional element at `index`.
+  /// @raises IndexError — When the positional index is out of range.
+  [_ index: Int] -> Dynamic {
+    let len = self.rawPositionalSize
+    let mut i = index
+    if i < 0 {
+      i = len + i
+    }
+    if i >= 0 and i < len {
+      return self.rawPositionalAt(i)
+    }
+    throw IndexError("Pack positional index out of range")
+  }
+
+  positionalView -> PositionalPackView<Dynamic> {
+    if self.rawPositionalSize == 0 {
+      return PositionalPackView<Dynamic>::Empty
+    }
+    return PositionalPackView<Dynamic>::Entry(self.rawPositionalAt(0), self.rawPositionalRestSlice)
+  }
+
+  labeledView -> LabeledPackView<Dynamic> {
+    if self.rawLabeledSize == 0 {
+      return LabeledPackView<Dynamic>::Empty
+    }
+    return LabeledPackView<Dynamic>::Entry(self.rawLabelAt(0), self.rawLabeledValueAt(0), self.rawLabeledRestSlice)
+  }
+
+  ==(_ other: Any) -> Bool {
+    if not Pack.hasInstance(other) {
+      return false
+    }
+    let mut same = self.rawPositionalSize == other.rawPositionalSize and self.rawLabeledSize == other.rawLabeledSize
+    let mut i = 0
+    while same and i < self.rawPositionalSize {
+      same = self.rawPositionalAt(i) == other.rawPositionalAt(i)
+      i = i + 1
+    }
+    let mut j = 0
+    while same and j < self.rawLabeledSize {
+      same = self.rawLabelAt(j) == other.rawLabelAt(j) and self.rawLabeledValueAt(j) == other.rawLabeledValueAt(j)
+      j = j + 1
+    }
+    return same
+  }
+
+  !=(_ other: Any) -> Bool {
+    return not (self == other)
+  }
+
+  hash -> Int {
+    let mut acc = 17 + self.rawPositionalSize
+    let mut i = 0
+    while i < self.rawPositionalSize {
+      let elementHash = Int(self.rawPositionalAt(i).hash)
+      acc = (acc * 31 + elementHash) % 999999937
+      i = i + 1
+    }
+    let mut j = 0
+    while j < self.rawLabeledSize {
+      acc = (acc * 31 + self.rawLabelAt(j).hash) % 999999937
+      let valueHash = Int(self.rawLabeledValueAt(j).hash)
+      acc = (acc * 31 + valueHash) % 999999937
+      j = j + 1
+    }
+    return acc
+  }
+}

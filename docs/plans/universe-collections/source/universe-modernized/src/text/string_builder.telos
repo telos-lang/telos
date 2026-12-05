@@ -1,0 +1,118 @@
+//! Architectural replacement draft for the existing source-level StringBuilder.
+//!
+//! The important source cleanup is representational: chunks are stored as
+//! `List<String>` because every append already converts its input to String
+//! before retention. The capacity value remains a non-observable optimization
+//! hint until compiler/runtime StringBuildRegion support consumes it.
+
+from universe.text.writer import TextWriter
+
+/// Mutable one-shot builder for one contiguous UTF-8 String.
+///
+/// Each appended Dynamic value is converted to String exactly once, in source
+/// order. Empty strings do not create retained chunks. `toString` is the
+/// explicit bulk materialization boundary and returns one contiguous String.
+class StringBuilder {
+  mut _chunks: List<String>
+  mut _byteCount: Int
+  mut _capacityHint: Int
+
+  /// Constructs an empty builder with no explicit byte-capacity hint.
+  init Self() {
+    _chunks = List<String>()
+    _byteCount = 0
+    _capacityHint = 0
+  }
+
+  /// Constructs an empty builder carrying a non-observable byte-capacity hint.
+  ///
+  /// Negative/zero hints remain harmless and do not change builder semantics;
+  /// a future StringBuildRegion may clamp or ignore them.
+  init Self(capacity: Int) {
+    _chunks = List<String>()
+    _byteCount = 0
+    _capacityHint = capacity
+  }
+
+  /// Appends one text value after exactly one String conversion.
+  ///
+  /// @param text — Value whose `toString` result is appended.
+  /// @returns This builder for chaining.
+  append(_ text: Dynamic) -> StringBuilder {
+    let string = text.toString
+    let bytes = Int(string.rawByteCount)
+    if bytes > 0 {
+      _chunks.append(string)
+      _byteCount = _byteCount + bytes
+    }
+    return self
+  }
+
+  /// Appends one newline.
+  appendLine() -> StringBuilder {
+    _chunks.append("\n")
+    _byteCount = _byteCount + 1
+    return self
+  }
+
+  /// Appends `text` followed by one newline.
+  appendLine(_ text: Dynamic) -> StringBuilder {
+    append(text)
+    appendLine()
+    return self
+  }
+
+  /// Records an optimization hint for at least `additionalBytes` more bytes.
+  ///
+  /// This operation is intentionally non-observable: implementations may
+  /// ignore, clamp, or consume the hint without changing output semantics.
+  reserve(_ additionalBytes: Int) -> StringBuilder {
+    if additionalBytes > 0 {
+      let target = _byteCount + additionalBytes
+      if target > _capacityHint { _capacityHint = target }
+    }
+    return self
+  }
+
+  /// Whether no UTF-8 bytes have been appended.
+  isEmpty -> Bool = _byteCount == 0
+
+  /// Exact accumulated UTF-8 byte count.
+  byteCount -> Int = _byteCount
+
+  /// Internal non-semantic capacity hint for compiler/runtime construction.
+  internal capacityHint -> Int = _capacityHint
+
+  /// Removes all accumulated text while retaining this builder identity/hint.
+  clear() -> Unit {
+    // Reuse the private chunk List backing. List.clear retains its allocation
+    // capacity, which is useful for builders reused across repeated renders.
+    _chunks.clear
+    _byteCount = 0
+  }
+
+  /// TextWriter conformance: append one String.
+  write(_ text: String) -> Unit {
+    append(text)
+    return ()
+  }
+
+  /// TextWriter conformance: append one character.
+  writeChar(_ char: Char) -> Unit {
+    append(char)
+    return ()
+  }
+
+  /// Materializes one contiguous String in O(total bytes + chunk count).
+  ///
+  /// The corresponding `String.rawJoin` source declaration should accept
+  /// `List<String>` rather than `List<Dynamic>` after this draft is promoted.
+  toString -> String {
+    if _byteCount == 0 { return "" }
+    return String.rawJoin(_chunks)
+  }
+}
+
+impl TextWriter for StringBuilder {}
+
+export StringBuilder

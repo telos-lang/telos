@@ -1,0 +1,47 @@
+//! Shared lifecycle for ordinary source-backed cursors.
+//!
+//! The base owns the one-way transition from active traversal to exhaustion.
+//! Concrete cursors provide only the item-producing hook, so every subclass
+//! receives the same sticky `next` behavior.
+
+/// Single-pass cursor base with terminal exhaustion.
+///
+/// A normal `None` result permanently ends traversal. Errors propagate and do
+/// not set the exhausted state. If `T` is itself optional, `Some(None)` is a
+/// yielded value and leaves the cursor active.
+///
+/// @typeparam T Exact type of each yielded item.
+export abstract base class Cursor<T> {
+  private mut _done: Bool
+
+  /// Initializes a fresh cursor in the active state.
+  init Self() {
+    _done = false
+  }
+
+  /// Produces one item or signals permanent exhaustion.
+  ///
+  /// Implementations should return `None` only when no later item can be
+  /// produced. A returned error propagates through `next` without exhausting
+  /// the cursor.
+  protected pull() -> Option<T>
+
+  /// Returns the next item, or `None` after traversal has ended.
+  ///
+  /// Each request while active calls the hook once. After the first normal
+  /// `None`, later calls return `None` without invoking the hook, even if a
+  /// live source subsequently grows.
+  final next -> Option<T> {
+    if _done {
+      // Exhaustion is terminal even when a live source later gains elements.
+      return None
+    }
+
+    let result = self.pull()
+    if result.isNone {
+      // Only the outer absence ends traversal; Some(None) remains an item.
+      _done = true
+    }
+    return result
+  }
+}

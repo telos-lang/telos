@@ -1,0 +1,8 @@
+//! Value stratum root for Telos (B2-TOWER-02).
+//!
+//! Values are immutable structural types whose exact sameness is determined
+//! by exact semantic type and structural/canonical representation.
+
+from universe.any import Any
+
+export primitive abstract base class Value is Any {}

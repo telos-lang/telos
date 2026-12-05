@@ -36,3 +36,8 @@ Concrete leaf conformances are explicit pending inheritance evidence probes.
 docs/spec remains normative; docs/implementation owns canonical lifecycle.
 No plan decision claims a new ratified language feature. Coordinate with
 COLL004/COLL007 and callable-dispatch-reflection. No production edits here.
+
+The iterator source drafts are mirrored in the staged full-package copy at
+`docs/plans/universe-collections/source/universe-modernized/src/iteration/`.
+That copy is planning source only and does not claim semantic or runtime
+validation.

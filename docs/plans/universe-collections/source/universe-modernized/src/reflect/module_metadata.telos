@@ -1,0 +1,12 @@
+//! Structured metadata retained for a runtime module.
+
+from universe.pack import PositionalPack
+from universe.reflect.metadata_attribute import MetadataAttribute
+
+/// The complete metadata attribute sequence attached to a module.
+data ModuleMetadata(
+  /// Attributes in their retained source order.
+  attributes: PositionalPack<MetadataAttribute>
+)
+
+export ModuleMetadata

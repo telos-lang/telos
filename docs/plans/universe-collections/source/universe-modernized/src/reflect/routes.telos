@@ -1,0 +1,334 @@
+//! Canonical route contracts, surface observations, and route-resolution values.
+//!
+//! Route descriptors describe semantic contracts. They do not identify
+//! executable method bodies or a mutable dispatch world. Optional declaration
+//! origins are retained on each reflected route descriptor.
+
+from universe.message import Message
+from universe.pack import Pack, PositionalPack
+from universe.reflect.structural import Presence
+from universe.selector import Selector
+from .attribute import AttributeApplicationDescriptor
+from .module_identity import ModuleIdentity
+from .type_descriptor import CallableSignature, RowTail, TypeConstructor, TypeDescriptor
+
+/// Whether a declaration accepts only its fixed argument lanes or an open tail.
+intrinsic data LaneTail {
+  /// No additional positional or labeled lanes are accepted.
+  Closed
+
+  /// Additional lanes of the corresponding kind are accepted.
+  Open
+}
+
+/// Structural selector-argument lanes accepted by one method declaration.
+intrinsic data ParameterShape(
+  /// Number of fixed positional lanes.
+  positionalCount: Int,
+
+  /// Whether additional positional lanes are accepted.
+  positionalTail: LaneTail,
+
+  /// Fixed labeled lanes in declaration order.
+  labels: PositionalPack<Symbol>,
+
+  /// Whether additional labeled lanes are accepted.
+  labeledTail: LaneTail,
+)
+
+/// Exact or symbolic declaration route for a method selector.
+intrinsic data DispatchRoute {
+  /// A declaration for one exact selector.
+  Exact(_ selector: Selector)
+
+  /// A rest-capable declaration retained once for its accepted selector shape.
+  RestMethod(_ base: Symbol, _ shape: ParameterShape)
+}
+
+impl DispatchRoute {
+  /// Exact selector for an exact declaration; rest declarations have none.
+  exact -> Option<Selector> {
+    match self {
+      DispatchRoute::Exact(selector) => Some(selector)
+      DispatchRoute::RestMethod(_, _) => None
+    }
+  }
+}
+
+/// Immutable count and index view over executable methods in one route snapshot.
+primitive class DynamicMethodView is Object {
+  /// Number of executable arm methods in the captured route.
+  native count -> Int
+
+  /// Returns one executable method by route-arm index.
+  native at(_ index: Int) -> DynamicMethod
+}
+
+/// Immutable view over already-fixed generic type arguments.
+primitive class TypeArgumentView is Object {
+  /// Number of fixed type arguments.
+  native count -> Int
+
+  /// Returns one fixed type argument by declaration order.
+  native at(_ index: Int) -> TypeDescriptor
+}
+
+/// Immutable view over runtime argument type descriptors.
+primitive class TypeDescriptorView is Object {
+  /// Number of type descriptors in the view.
+  native count -> Int
+
+  /// Returns one type descriptor by argument order.
+  native at(_ index: Int) -> TypeDescriptor
+}
+
+/// Canonical reified identity of one ground call key.
+intrinsic data CallKeyDescriptor(
+  /// Canonical descriptor of the receiver surface.
+  receiver: TypeDescriptor,
+
+  /// Exact selector in the key, including rest-specialized selectors.
+  selector: Selector,
+
+  /// Fixed generic arguments in canonical declaration order.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// Monomorphic callable contract after applying those generic arguments.
+  call: CallableSignature,
+)
+
+/// One reflected route arm with a canonical signature and optional origin.
+intrinsic data RouteDescriptor(
+  /// Canonical instantiated signature for one admitted route arm.
+  signature: CallableSignature,
+
+  /// The declaration the arm comes from; absent for protocol forms.
+  origin: Option<BehaviorOrigin>,
+)
+
+/// Source declaration origin of one reflected behavior arm.
+intrinsic data BehaviorOrigin {
+  Type(_ declaration: TypeConstructor)
+  Module(_ identity: ModuleIdentity)
+}
+
+/// Classification of one concrete method implementation.
+intrinsic data ImplementationKind {
+  Source
+  Native
+  Intrinsic
+  Primitive
+  ForwardStub(_ target: Selector)
+  ProxyStub
+  TraitProvided(_ provider: TypeConstructor)
+  ModuleProjection(_ kind: ModuleProjectionKind)
+}
+
+/// Classification of a generated module behavior projection.
+intrinsic data ModuleProjectionKind {
+  BindingGetter
+  BindingSetter
+  StaticConstantGetter
+  DeclarationGetter
+  ChildModuleGetter
+  RouteAlias
+}
+
+/// Canonical admitted route set for one exact selector.
+intrinsic data RouteSetDescriptor internal(
+  /// Route arms in canonical dispatch order.
+  arms: PositionalPack<RouteDescriptor>,
+)
+
+impl RouteSetDescriptor {
+  /// Number of admitted route arms.
+  native count -> Int
+
+  /// Callable type for a one-arm route or route-set type for multiple arms.
+  native callableType -> TypeDescriptor
+
+  /// Reports whether the descriptor contains multiple route arms.
+  isMultiArm -> Bool { count > 1 }
+}
+
+/// One exact-selector entry of a viewer-scoped surface.
+intrinsic data SurfaceEntry(
+  /// Exact selector represented by this entry.
+  selector: Selector,
+
+  /// Whether the entry is required or optional in the surface.
+  presence: Presence,
+
+  /// Canonical admitted routes for the selector.
+  routes: PositionalPack<RouteDescriptor>,
+
+  /// Whether this selector may receive a proxy stub.
+  routable: Bool,
+
+  /// Visible finality; target-effective finality is resolved at send time.
+  isFinal: Bool,
+)
+
+/// One symbolic rest-capable declaration, retained once rather than expanded
+/// into exact selector entries.
+intrinsic data RestSurfaceEntry(
+  /// Symbolic dispatch route accepted by the declaration.
+  route: DispatchRoute,
+
+  /// Whether the declaration is required or optional in the surface.
+  presence: Presence,
+
+  /// Canonical contract for the declared rest arm.
+  declaration: RouteDescriptor,
+
+  /// Whether this declaration may receive a proxy stub.
+  routable: Bool,
+
+  /// Visible finality of the declaration.
+  isFinal: Bool,
+)
+
+/// Result of resolving a selector through either an exact or symbolic route.
+intrinsic data SurfaceResolution(
+  /// Exact entry specialized to the requested selector.
+  entry: SurfaceEntry,
+
+  /// Original declaration route, preserving rest provenance.
+  declarationRoute: DispatchRoute,
+)
+
+/// A surface view with authority-filtered exact and symbolic entries.
+intrinsic data SurfaceDescriptor(
+  /// Exact entries in canonical selector order.
+  entries: PositionalPack<SurfaceEntry>,
+
+  /// Rest entries in dispatch precedence order.
+  restEntries: PositionalPack<RestSurfaceEntry>,
+
+  /// Whether the reflected surface has a closed or open tail.
+  tail: RowTail,
+)
+
+impl SurfaceDescriptor {
+  /// Looks up an exact selector entry without considering rest declarations.
+  native lookup(_ selector: Selector) -> Option<SurfaceEntry>
+
+  /// Resolves an exact selector first, then a compatible rest declaration.
+  native resolve(_ selector: Selector) -> Option<SurfaceResolution>
+}
+
+/// Opaque details for a rejected fixed generic instantiation.
+intrinsic type GenericInstantiationDescriptor
+
+/// Opaque details for failed Dynamic generic inference.
+intrinsic type GenericInferenceDescriptor
+
+/// Opaque details for an argument pack admitted by no route arm.
+intrinsic type RouteMismatchDescriptor
+
+/// Exact result of fixed-generic route resolution.
+intrinsic data RouteMethodSelection {
+  /// An executable method selected from the captured route.
+  Selected(_ method: DynamicMethod)
+
+  /// Supplied generic arguments could not instantiate the route.
+  GenericInstantiationFailure(_ failure: GenericInstantiationDescriptor)
+
+  /// No admitted arm accepts the supplied argument descriptors.
+  NoAdmittingArm(_ failure: RouteMismatchDescriptor)
+}
+
+/// Exact result of Dynamic-generic route resolution.
+intrinsic data DynamicRouteResolution {
+  /// An executable method and the generic arguments inferred for it.
+  Selected(_ method: DynamicMethod, _ typeArguments: TypeArgumentView)
+
+  /// Generic arguments could not be inferred before arm selection.
+  GenericInferenceFailure(_ failure: GenericInferenceDescriptor)
+
+  /// No admitted arm accepts the argument descriptors after inference.
+  NoAdmittingArm(_ failure: RouteMismatchDescriptor)
+}
+
+/// Canonical observational descriptor for one logical method arm.
+intrinsic data MethodDescriptor internal(
+  route: DispatchRoute,
+  selector: Option<Selector>,
+  holder: TypeDescriptor,
+  signature: CallableSignature,
+  kind: ImplementationKind,
+  isConditional: Bool,
+  isFinal: Bool,
+  isConst: Bool,
+  attributes: PositionalPack<Any>,
+)
+
+impl MethodDescriptor {
+  /// Frozen attribute applications and effect provenance attached to this arm.
+  native attributeApplications -> PositionalPack<AttributeApplicationDescriptor>
+}
+
+/// One executable method implementation captured from a route snapshot.
+/// This handle is distinct from its reflected `RouteDescriptor` contract.
+primitive class DynamicMethod is Object {
+  /// Classification of this concrete implementation.
+  native kind -> ImplementationKind
+
+  /// Declaration route. Rest declarations appear once in a MethodTable.
+  native route -> DispatchRoute
+
+  /// Behavior that declares this implementation.
+  native holder -> TypeDescriptor
+
+  /// Source declaration signature, including any rest descriptors.
+  native signature -> CallableSignature
+
+  /// Whether this arm is guarded per receiver type.
+  native isConditional -> Bool
+
+  /// Canonical observational descriptor for this logical method arm.
+  native descriptor -> MethodDescriptor
+
+  /// Frozen attribute applications and effect provenance attached to this arm.
+  native attributeApplications -> PositionalPack<AttributeApplicationDescriptor>
+
+  /// Typed attributes attached to this declaration.
+  native attributes<T>() -> PositionalPack<T>
+
+  /// Checked erased invocation of this exact method implementation.
+  native invoke<TSel <: Selector, A <: Pack<***: Any>, R>(
+    _ message: Message<TSel, A, R>,
+    on receiver: Any,
+  ) -> R
+}
+
+impl DynamicMethod {
+  /// Exact selector when this handle came from an exact declaration.
+  selector -> Option<Selector> { route.exact }
+}
+
+export (
+  LaneTail,
+  ParameterShape,
+  DispatchRoute,
+  BehaviorOrigin,
+  ImplementationKind,
+  ModuleProjectionKind,
+  DynamicMethodView,
+  TypeArgumentView,
+  TypeDescriptorView,
+  CallKeyDescriptor,
+  RouteDescriptor,
+  RouteSetDescriptor,
+  SurfaceEntry,
+  RestSurfaceEntry,
+  SurfaceResolution,
+  SurfaceDescriptor,
+  GenericInstantiationDescriptor,
+  GenericInferenceDescriptor,
+  RouteMismatchDescriptor,
+  RouteMethodSelection,
+  DynamicRouteResolution,
+  MethodDescriptor,
+  DynamicMethod
+)

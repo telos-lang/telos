@@ -1,0 +1,214 @@
+//! Hamilton quaternions with generic components.
+//!
+//! [`Quaternion<T>`] provides hypercomplex numbers with four components (`real`, `i`, `j`, `k`),
+//! supporting non-commutative multiplication and 3D spatial rotations.
+
+from universe.operators import Add, RAdd, Sub, RSub, Mul, RMul, Neg, Zero, One
+from .algebra import Basis, I, J, K, RealizeBasis, EmbedReal
+from .complex import Complex
+
+/// Immutable Hamilton quaternion with four components of one scalar type.
+export data Quaternion<T>(_ real: T, _ i: T, _ j: T, _ k: T)
+
+impl<T> Quaternion<T> {
+
+  /// Constructs a quaternion from its four components.
+  ///
+  /// @param real — Real component.
+  /// @param i — Coefficient of the `i` basis.
+  /// @param j — Coefficient of the `j` basis.
+  /// @param k — Coefficient of the `k` basis.
+  /// @returns The quaternion with those components.
+  Self.call<C>(_ real: C, _ i: C, _ j: C, _ k: C) -> Quaternion<C> {
+    Quaternion<C>(real, i, j, k)
+  }
+
+  /// Returns the complex value formed by the real and `i` components.
+  ///
+  /// @returns The complex part in the `1`/`i` plane.
+  complexPart -> Complex<T> = Complex<T>(self.real, self.i)
+}
+
+impl<T> Zero for Quaternion<T> where T |= Zero {
+  /// Constructs the additive identity for the component type.
+  ///
+  /// @returns A quaternion whose four components are zero.
+  Self.zero -> Quaternion<T> {
+    Quaternion<T>(T.zero, T.zero, T.zero, T.zero)
+  }
+}
+
+impl<T> One for Quaternion<T> where T |= Zero, T |= One {
+  /// Constructs the multiplicative identity for the component type.
+  ///
+  /// @returns A quaternion with real component one and all other components zero.
+  Self.one -> Quaternion<T> {
+    Quaternion<T>(T.one, T.zero, T.zero, T.zero)
+  }
+}
+
+impl<T> EmbedReal for Quaternion<T> where T |= Zero {
+  type Scalar = T
+
+  /// Embeds a real scalar on the real axis.
+  ///
+  /// @param value — Real component to embed.
+  /// @returns A quaternion with zero imaginary components.
+  Self.fromReal(_ value: T) -> Quaternion<T> {
+    Quaternion<T>(value, T.zero, T.zero, T.zero)
+  }
+}
+
+impl<T> RealizeBasis<Basis<I>> for Quaternion<T> where T |= Zero, T |= One {
+  type Scalar = T
+
+  /// Realizes the `i` basis direction.
+  ///
+  /// @param coefficient — Coefficient of the basis direction.
+  /// @param basis — `i` basis identity.
+  /// @returns A quaternion with the coefficient in its `i` component.
+  Self.along(_ coefficient: T, _ basis: Basis<I>) -> Quaternion<T> {
+    Quaternion<T>(T.zero, coefficient, T.zero, T.zero)
+  }
+}
+
+impl<T> RealizeBasis<Basis<J>> for Quaternion<T> where T |= Zero, T |= One {
+  type Scalar = T
+
+  /// Realizes the `j` basis direction.
+  ///
+  /// @param coefficient — Coefficient of the basis direction.
+  /// @param basis — `j` basis identity.
+  /// @returns A quaternion with the coefficient in its `j` component.
+  Self.along(_ coefficient: T, _ basis: Basis<J>) -> Quaternion<T> {
+    Quaternion<T>(T.zero, T.zero, coefficient, T.zero)
+  }
+}
+
+impl<T> RealizeBasis<Basis<K>> for Quaternion<T> where T |= Zero, T |= One {
+  type Scalar = T
+
+  /// Realizes the `k` basis direction.
+  ///
+  /// @param coefficient — Coefficient of the basis direction.
+  /// @param basis — `k` basis identity.
+  /// @returns A quaternion with the coefficient in its `k` component.
+  Self.along(_ coefficient: T, _ basis: Basis<K>) -> Quaternion<T> {
+    Quaternion<T>(T.zero, T.zero, T.zero, coefficient)
+  }
+}
+
+impl<T> Quaternion<T> where T |= Add<T, Output = T> {
+  /// Adds two quaternions component by component.
+  ///
+  /// @param other — Quaternion addend.
+  /// @returns The component-wise sum.
+  +(_ other: Quaternion<T>) -> Quaternion<T> {
+    Quaternion<T>(self.real + other.real,
+                  self.i + other.i,
+                  self.j + other.j,
+                  self.k + other.k)
+  }
+
+  /// Adds a scalar left operand to the real component.
+  ///
+  /// @param left — Scalar left operand.
+  /// @returns The quaternion sum.
+  +(from left: T) -> Quaternion<T> {
+    Quaternion<T>(left + self.real, self.i, self.j, self.k)
+  }
+}
+
+impl<T> Quaternion<T> where T |= Sub<T, Output = T> {
+  /// Subtracts another quaternion component by component.
+  ///
+  /// @param other — Quaternion subtrahend.
+  /// @returns The component-wise difference.
+  -(_ other: Quaternion<T>) -> Quaternion<T> {
+    Quaternion<T>(self.real - other.real,
+                  self.i - other.i,
+                  self.j - other.j,
+                  self.k - other.k)
+  }
+}
+
+impl<T> Quaternion<T> where T |= Sub<T, Output = T>, T |= Neg {
+  /// Subtracts this quaternion from a scalar left operand.
+  ///
+  /// @param left — Scalar left operand.
+  /// @returns The quaternion difference.
+  -(from left: T) -> Quaternion<T> {
+    Quaternion<T>(left - self.real, -self.i, -self.j, -self.k)
+  }
+}
+
+impl<T> Quaternion<T> where T |= Neg {
+  /// Returns the quaternion conjugate.
+  ///
+  /// @returns A value with its three imaginary components negated.
+  conjugate -> Quaternion<T> = Quaternion<T>(self.real, -self.i, -self.j, -self.k)
+}
+
+impl<T> Neg for Quaternion<T> where T |= Neg {
+  /// Negates all four components.
+  ///
+  /// @returns The additive inverse of this quaternion.
+  - -> Quaternion<T> = Quaternion<T>(-self.real, -self.i, -self.j, -self.k)
+}
+
+impl<T> Quaternion<T> where T |= Add<T, Output = T>, T |= Mul<T, Output = T> {
+  /// Computes the algebraic squared norm.
+  ///
+  /// @returns The sum of the squares of all four components.
+  normSquared -> T {
+    self.real * self.real + self.i * self.i + self.j * self.j + self.k * self.k
+  }
+}
+
+impl<T> Quaternion<T> where T |= Add<T, Output = T>, T |= Sub<T, Output = T>, T |= Mul<T, Output = T> {
+  /// Multiplies two quaternions using the Hamilton product.
+  ///
+  /// @param other — Quaternion factor.
+  /// @returns The quaternion product.
+  *(_ other: Quaternion<T>) -> Quaternion<T> {
+    Quaternion<T>(
+      self.real * other.real - self.i * other.i - self.j * other.j - self.k * other.k,
+      self.real * other.i + self.i * other.real + self.j * other.k - self.k * other.j,
+      self.real * other.j - self.i * other.k + self.j * other.real + self.k * other.i,
+      self.real * other.k + self.i * other.j - self.j * other.i + self.k * other.real)
+  }
+}
+
+impl<T> Quaternion<T> where T |= Mul<T, Output = T> {
+  /// Multiplies a scalar left operand by this quaternion.
+  ///
+  /// @param left — Scalar left operand.
+  /// @returns The quaternion product.
+  *(from left: T) -> Quaternion<T> {
+    Quaternion<T>(left * self.real, left * self.i, left * self.j, left * self.k)
+  }
+}
+
+impl<T> Add<Quaternion<T>> for Quaternion<T> where T |= Add<T, Output = T> {
+  type Output = Quaternion<T>
+}
+
+impl<T> RAdd<T> for Quaternion<T> where T |= Add<T, Output = T> {
+  type Output = Quaternion<T>
+}
+
+impl<T> Sub<Quaternion<T>> for Quaternion<T> where T |= Sub<T, Output = T> {
+  type Output = Quaternion<T>
+}
+
+impl<T> RSub<T> for Quaternion<T> where T |= Sub<T, Output = T>, T |= Neg {
+  type Output = Quaternion<T>
+}
+
+impl<T> Mul<Quaternion<T>> for Quaternion<T> where T |= Add<T, Output = T>, T |= Sub<T, Output = T>, T |= Mul<T, Output = T> {
+  type Output = Quaternion<T>
+}
+
+impl<T> RMul<T> for Quaternion<T> where T |= Mul<T, Output = T> {
+  type Output = Quaternion<T>
+}

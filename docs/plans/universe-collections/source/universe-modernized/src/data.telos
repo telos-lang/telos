@@ -1,0 +1,9 @@
+//! Root of product and sum data types
+
+from universe.value import Value
+
+/// Product data type
+export primitive abstract base class Data is Value {}
+
+/// Sum data type
+export primitive abstract base class SumData is Data {}

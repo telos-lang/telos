@@ -1,0 +1,50 @@
+//! Kinds and binder modes: the classifiers of type-level entities.
+
+from universe.pack import PositionalPack
+
+/// A kind classifies type-level entities.
+export const intrinsic data Kind {
+  /// The kind of proper types.
+  Type
+
+  /// A type function whose parameters and result have the supplied classifiers.
+  Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+
+  /// A row kind whose fields have the supplied classifier.
+  Row(_ field: Type)
+
+  /// The kind of an earlier Arrow parameter, addressed by its binder level.
+  Bound(_ level: Int)
+}
+
+/// One arrow parameter: how arguments are collected and the classifier of each element.
+export const intrinsic data Parameter(
+  /// Argument collection mode of this arrow parameter.
+  _ mode: BinderMode,
+
+  /// Kind classifier of each collected argument.
+  _ element: Type,
+)
+
+/// How a type-level binder collects its arguments.
+export const intrinsic data BinderMode {
+  /// One argument, as in `T`.
+  Single
+
+  /// A positional pack, as in `*Ts`.
+  Positional
+
+  /// A labeled pack, as in `**Ls`.
+  Labeled
+
+  /// A complete positional and labeled argument pack, as in `***Es`.
+  Complete
+
+  /// A record field pack, as in `**Fs`.
+  Fields
+}
+
+/// An earlier arrow parameter classified by `Type`, referenced by level.
+///
+/// @typeparam L Binder level of the earlier arrow parameter to reference.
+export intrinsic type BoundType<L: Int>

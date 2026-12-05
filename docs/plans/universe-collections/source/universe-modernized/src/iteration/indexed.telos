@@ -1,0 +1,37 @@
+from .iter import Iter
+
+class IndexedIter<I> {
+  mut _upstream: I
+  mut _ordinal: Int
+  mut _done: Bool
+
+
+  init Self(_ upstream: I)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _ordinal = 0
+    _done = false
+  }
+
+  next -> Option<(Int, <I as Iter>::Item)> {
+    if _done { return None }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    let mut val = step.unwrap
+    let mut ord = _ordinal
+    _ordinal = _ordinal + 1
+    Some((ord, val))
+  }
+}
+
+impl<I> Iter for IndexedIter<I>
+  where I |= Iter
+{
+  type Item = (Int, <I as Iter>::Item)
+}
+
+export IndexedIter

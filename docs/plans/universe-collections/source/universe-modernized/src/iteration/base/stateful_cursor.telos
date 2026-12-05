@@ -1,0 +1,43 @@
+//! Shared explicit state replacement for state-machine cursors.
+//!
+//! A subclass computes a transition from the current state. The base commits
+//! the replacement state only when the transition produces an item.
+
+from .cursor import Cursor
+
+/// Base for cursors whose next item is computed from explicit state.
+///
+/// A successful transition installs its replacement state before returning
+/// the item. A missing transition permanently exhausts the cursor. Errors
+/// propagate with the stored state unchanged; effects on referenced objects
+/// are governed by the transition callback and are not rolled back.
+///
+/// @typeparam S Exact transition state type.
+/// @typeparam T Exact type of each yielded item.
+export abstract base class StatefulCursor<S, T> is Cursor<T> {
+  private mut _state: S
+
+  /// Stores the initial state for the first transition.
+  init Self(_ initial: S) {
+    super()
+    _state = initial
+  }
+
+  /// Computes a transition without direct access to the stored field.
+  ///
+  /// Return the item and next state together. Return `None` when no further
+  /// item exists.
+  protected step(_ state: S) -> Option<(value: T, state: S)>
+
+  /// Runs one transition and commits its state before yielding its item.
+  protected final pull() -> Option<T> {
+    match self.step(_state) {
+      Option::Some(result) => {
+        // Install the continuation before exposing the current item.
+        _state = result.state
+        Option::Some(result.value)
+      }
+      Option::None => None
+    }
+  }
+}

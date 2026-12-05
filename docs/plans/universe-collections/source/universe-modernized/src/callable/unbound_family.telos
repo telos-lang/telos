@@ -1,0 +1,21 @@
+//! Live unbound selector-family capabilities awaiting a receiver of type `S`.
+//!
+//! [`UnboundFamily`] captures acquisition-site authority and a selector-domain
+//! specification without evaluating or retaining a receiver.
+
+from .dispatch import Protocol
+from .family import Family
+from .spec import FamilySpec
+
+/// Live unbound selector-family capability awaiting a receiver of type `S`.
+export primitive class UnboundFamily<-S, +P> is Object
+  where P |= Protocol
+{
+  /// Canonical selector-domain specification acquired by this unbound family.
+  native spec -> FamilySpec
+
+  /// Binds this unbound family to `receiver`, returning a live [`Family`].
+  ///
+  /// @param receiver — Target receiver to bind.
+  native bind(_ receiver: S) -> Family<P>
+}

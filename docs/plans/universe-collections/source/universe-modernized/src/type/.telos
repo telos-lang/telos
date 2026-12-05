@@ -1,0 +1,20 @@
+//! Canonical type forms, domains, and their public algebra.
+
+expose .domain
+expose .boundary
+expose .shape
+expose .identity
+expose .type;
+
+export (Kind, Parameter, BinderMode, BoundType) from .domain
+export (Boundary, Dynamic) from .boundary
+export (TypeForm, AnyForm, Type, SubtypeOf, TestOf, Narrow, Meta, Any, Never) from .type;
+export (
+  TypeShape,
+  Argument,
+  CallableShape,
+  CallableParameterShape,
+  CallableRestMode,
+  CallableRestContract
+) from .shape
+export DeclarationRef from .identity

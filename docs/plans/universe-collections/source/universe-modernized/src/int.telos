@@ -1,0 +1,151 @@
+//! Fixed-width and arbitrary-precision integer scalar type.
+//!
+//! [`Int`] represents 64-bit signed integer values with support for bitwise
+//! operations, radix-based formatting, and string parsing.
+
+from .number import Number
+from universe.text.errors import IntParseError
+
+/// Signed integer scalar type.
+export primitive class Int is Number {
+  /// Bitwise AND operator.
+  ///
+  /// @param other — Operand to AND with.
+  native &(_ other: Int) -> Int
+
+  /// Bitwise OR operator.
+  ///
+  /// @param other — Operand to OR with.
+  native |(_ other: Int) -> Int
+
+  /// Bitwise XOR operator.
+  ///
+  /// @param other — Operand to XOR with.
+  native ^(_ other: Int) -> Int
+
+  /// Bitwise NOT operator.
+  native ~ -> Int
+
+  /// Left-shift operator.
+  ///
+  /// @param shift — Bit count to shift left.
+  native <<(_ shift: Int) -> Int
+
+  /// Arithmetic right-shift operator.
+  ///
+  /// @param shift — Bit count to shift right.
+  native >>(_ shift: Int) -> Int
+
+  /// Computes reflected bitwise AND for an Int left operand.
+  ///
+  /// @param left — Int operand combined with this value.
+  /// @returns The bitwise conjunction.
+  &(from left: Int) -> Int {
+    left.&(self)
+  }
+
+  /// Computes reflected bitwise OR for an Int left operand.
+  ///
+  /// @param left — Int operand combined with this value.
+  /// @returns The bitwise disjunction.
+  |(from left: Int) -> Int {
+    left.|(self)
+  }
+
+  /// Computes reflected bitwise XOR for an Int left operand.
+  ///
+  /// @param left — Int operand combined with this value.
+  /// @returns The bitwise exclusive-or.
+  ^(from left: Int) -> Int {
+    left.^(self)
+  }
+
+  /// Computes a reflected left shift with this Int as the shift count.
+  ///
+  /// @param left — Int value to shift.
+  /// @returns The left-shifted Int.
+  <<(from left: Int) -> Int {
+    left.<<(self)
+  }
+
+  /// Computes a reflected arithmetic right shift with this Int as the shift count.
+  ///
+  /// @param left — Int value to shift.
+  /// @returns The arithmetic right-shifted Int.
+  >>(from left: Int) -> Int {
+    left.>>(self)
+  }
+
+  /// Three-way comparison of this Int with `other`.
+  ///
+  /// @param other — Int to compare against.
+  /// @returns The [`Ordering`] of this Int relative to `other`.
+  compare(_ other: Int) -> Ordering {
+    if self < other {
+      Ordering::Less
+    } else if self == other {
+      Ordering::Equal
+    } else {
+      Ordering::Greater
+    }
+  }
+
+  /// Returns the bit value at 0-based `index` (0 or 1).
+  ///
+  /// @param index — Bit position to inspect.
+  native bitAt(_ index: Int) -> Int
+
+  /// Number of set bits (population count).
+  native bitCount -> Int
+
+  /// Minimum number of bits needed to represent this integer.
+  native bitLength -> Int
+
+  /// Number of consecutive least-significant zero bits.
+  native trailingZeros -> Int
+
+  /// Constructs integer zero.
+  ///
+  /// @returns The integer value zero.
+  native Self.call() -> Int
+
+
+  /// Converts a dynamic value to an integer.
+  ///
+  /// @param value — Value converted to an integer.
+  /// @returns The corresponding Int value.
+  native Self.call(_ value: Dynamic) -> Int
+
+  /// Formats this integer in the given radix (2..36).
+  ///
+  /// @param radix — Number base between 2 and 36 inclusive.
+  toString(radix: Int) -> String {
+    rawToStringRadix(self, radix)
+  }
+
+  /// Parses an integer from text in base 10.
+  ///
+  /// @param text — String representation to parse.
+  /// @returns The parsed Int or an `IntParseError`.
+  Self.parse(_ text: Dynamic) -> Result<Int, IntParseError> {
+    Int.parse(text, radix: 10)
+  }
+
+  /// Parses an integer from text in the specified radix (2..36).
+  ///
+  /// @param text — String representation to parse.
+  /// @param radix — Number base between 2 and 36 inclusive.
+  /// @returns The parsed Int or an `IntParseError`.
+  Self.parse(_ text: Dynamic, radix: Int) -> Result<Int, IntParseError> {
+    let s = text.toString
+    let opt = rawParse(s, radix)
+    if opt.isSome {
+      return Result::Ok(opt.unwrap)
+    }
+    Result::Error(IntParseError("Invalid integer string: " + s))
+  }
+}
+
+native fn rawToStringRadix(_ value: Int, _ radix: Int) -> String
+
+native fn rawParse(_ text: String, _ radix: Int) -> Option<Int>

@@ -1,0 +1,24 @@
+//! Structural selector-domain specifications for family capabilities.
+//!
+//! Defines [`DispatchSide`] and [`FamilySpec`], which describe the selector
+//! domain and dispatch side captured by live and frozen family capabilities.
+
+from universe.selector import SelectorPattern
+
+/// Dispatch side targeted by a family specification.
+export intrinsic data DispatchSide {
+  /// Instance-side receiver behavior.
+  Instance
+
+  /// Class-side behavior.
+  Class
+}
+
+/// Structural selector-domain specification acquired by a family capability.
+export intrinsic data FamilySpec(
+  /// Canonical selector pattern describing the admitted selector domain.
+  pattern: SelectorPattern,
+
+  /// Dispatch side targeted by the family.
+  side: DispatchSide,
+)

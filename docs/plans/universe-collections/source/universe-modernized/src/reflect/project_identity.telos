@@ -1,0 +1,34 @@
+//! Opaque project development environment identity.
+//!
+//! [`ProjectIdentity`] uniquely identifies an active development workspace
+//! across builds and tooling sessions.
+
+/// Opaque stable identity of a project that may cross sessions.
+native data StableProjectIdentity internal(key: String)
+
+/// Session authority token for project identities that are local to one VM.
+primitive class ProjectSessionToken is Value {}
+
+/// Opaque project identity. Session-local identities are not portable.
+native data ProjectIdentity {
+  /// Portable, canonical project identity.
+  Stable(_ key: StableProjectIdentity)
+
+  /// Session-local identity that must never be persisted.
+  Session(_ session: ProjectSessionToken, _ local: Int)
+}
+
+impl ProjectIdentity {
+  /// Canonical text form of this project identity.
+  native toString -> String
+
+  /// True only for stable, cross-session project identities.
+  isStable -> Bool {
+    match self {
+      ProjectIdentity::Stable(_) => true
+      ProjectIdentity::Session(_, _) => false
+    }
+  }
+}
+
+export StableProjectIdentity, ProjectSessionToken, ProjectIdentity

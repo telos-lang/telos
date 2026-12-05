@@ -1,0 +1,168 @@
+//! Composable one-pass folds with fresh per-run state and typed projections.
+from .chain import Chain
+from universe.iteration import Iterate
+from universe.operators import Add, Zero
+
+/// A fold with private accumulator S, input A, and output B.
+/// initialize runs once per run; step once per input; finish once at completion.
+/// Callback exceptions propagate. Fresh state depends on the initializer:
+/// returning a shared mutable object does not create an independent copy.
+data Fold<S, A, B> private(_ initialize: () -> S, _ step: (S, A) -> S, _ finish: (S) -> B)
+
+impl<S, A, B> Fold<S, A, B> {
+  /// Constructs a fold from its initializer, step, and finalizer.
+  ///
+  /// @param initialize — Creates the accumulator for each run.
+  /// @param step — Updates the accumulator for each input item.
+  /// @param finish — Converts the completed accumulator to the result.
+  /// @returns A fold with the supplied callbacks.
+  Self.call(initialize: () -> S, step: (S, A) -> S, finish: (S) -> B) -> Fold<S, A, B> {
+    Fold<S, A, B>(initialize, step, finish)
+  }
+
+  /// Runs this fold over every item in `source`.
+  ///
+  /// @param source — One-pass iterable whose item type is `A`.
+  /// @returns The result produced by the fold's finalizer.
+  run<I>(_ source: I) -> B where I |= Iterate, <I as Iterate>::Item == A {
+    let mut state = self.initialize.call()
+    let iterator = source.iter
+    while let Option::Some(value) = iterator.next {
+      state = self.step.call(state, value)
+    }
+    self.finish.call(state)
+  }
+
+  /// Maps the result produced after the fold finishes.
+  ///
+  /// @typeparam U — Type of the mapped result.
+  /// @param f — Function applied to the finished result.
+  /// @returns A fold with result type `U`.
+  map<U>(_ f: (B) -> U) -> Fold<S, A, U> {
+    Fold<S, A, U>.call(initialize: self.initialize, step: self.step, finish: |state| { f.call(self.finish.call(state)) })
+  }
+
+  /// Maps each input item before it reaches the fold's step function.
+  ///
+  /// @typeparam I — Type of the new input items.
+  /// @param f — Function converting each `I` item to `A`.
+  /// @returns A fold that accepts `I` items.
+  contramap<I>(_ f: (I) -> A) -> Fold<S, I, B> {
+    Fold<S, I, B>.call(
+      initialize: self.initialize,
+      step: |state, value| { self.step.call(state, f.call(value)) },
+      finish: self.finish
+    )
+  }
+
+  /// Transforms the input and output types while retaining accumulator S.
+  dimap<I, U>(before: (I) -> A, after: (B) -> U) -> Fold<S, I, U> {
+    self.contramap(before).map(after)
+  }
+
+  /// Filters inputs before stepping. Still consumes the whole source.
+  filter(_ predicate: (A) -> Bool) -> Fold<S, A, B> {
+    Fold<S, A, B>.call(
+      initialize: self.initialize,
+      step: |state, value| { if predicate.call(value) { self.step.call(state, value) } else { state } },
+      finish: self.finish
+    )
+  }
+
+  /// Runs two folds in a SINGLE traversal. Initialization, each paired step,
+  /// and finishing occur left to right. No input sequence is materialized.
+  zipWith<Q, U, R>(_ other: Fold<Q, A, U>, combine: (B, U) -> R) -> Fold<Tuple<***(S, Q)>, A, R> {
+    Fold<Tuple<***(S, Q)>, A, R>.call(
+      initialize: || {
+        let left = self.initialize.call()
+        let right = other.initialize.call()
+        (left, right)
+      },
+      step: |state, value| {
+        let left = self.step.call(state[0], value)
+        let right = other.step.call(state[1], value)
+        (left, right)
+      },
+      finish: |state| {
+        let left = self.finish.call(state[0])
+        let right = other.finish.call(state[1])
+        combine.call(left, right)
+      }
+    )
+  }
+}
+
+class FoldFactory {
+  /// Builds a fold that counts every input item.
+  ///
+  /// @typeparam A — Type of the counted items.
+  /// @returns A fold whose result is the number of items.
+  Self.count<A>() -> Fold<Int, A, Int> {
+    Fold<Int, A, Int>.call(initialize: || { 0 }, step: |count, _| { count + 1 }, finish: |count| { count })
+  }
+
+  /// Builds a fold that collects input items into a `Chain` in source order.
+  ///
+  /// @typeparam A — Type of the collected items.
+  /// @returns A fold whose result contains all input items.
+  Self.collect<A>() -> Fold<Chain<A>, A, Chain<A>> {
+    Fold<Chain<A>, A, Chain<A>>.call(
+      initialize: || { Chain<A>::Empty },
+      step: |values, value| { values.prepend(value) },
+      finish: |values| { values.reverse }
+    )
+  }
+
+  /// Builds a fold that adds input items starting from `A.zero`.
+  ///
+  /// @typeparam A — Item type supporting addition and a zero value.
+  /// @returns A fold whose result is the sum of the input items.
+  Self.sum<A>() -> Fold<A, A, A> where A |= Add<A, Output = A>, A |= Zero {
+    Fold<A, A, A>.call(initialize: || { A.zero }, step: |total, value| { total + value }, finish: |total| { total })
+  }
+
+  /// Skips predicate calls after the first true value; traversal still completes.
+  Self.any<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
+    Fold<Bool, A, Bool>.call(
+      initialize: || { false },
+      step: |found, value| { found or predicate.call(value) },
+      finish: |found| { found }
+    )
+  }
+  /// Skips predicate calls after the first false value; traversal still completes.
+  Self.all<A>(_ predicate: (A) -> Bool) -> Fold<Bool, A, Bool> {
+    Fold<Bool, A, Bool>.call(
+      initialize: || { true },
+      step: |valid, value| { valid and predicate.call(value) },
+      finish: |valid| { valid }
+    )
+  }
+
+  /// Builds a fold that retains the first input item, if present.
+  ///
+  /// The fold continues traversing the source after storing the first item.
+  ///
+  /// @typeparam A — Type of the input items.
+  /// @returns `Some(first item)` or `None` for an empty source.
+  Self.first<A>() -> Fold<Option<A>, A, Option<A>> {
+    Fold<Option<A>, A, Option<A>>.call(
+      initialize: || { Option<A>::None },
+      step: |current, value| { match current { Option::Some(_) => current; Option::None => Option<A>::Some(value) } },
+      finish: |current| { current }
+    )
+  }
+
+  /// Builds a fold that retains the last input item, if present.
+  ///
+  /// @typeparam A — Type of the input items.
+  /// @returns `Some(last item)` or `None` for an empty source.
+  Self.last<A>() -> Fold<Option<A>, A, Option<A>> {
+    Fold<Option<A>, A, Option<A>>.call(
+      initialize: || { Option<A>::None },
+      step: |_, value| { Option<A>::Some(value) },
+      finish: |current| { current }
+    )
+  }
+}
+
+export Fold, FoldFactory

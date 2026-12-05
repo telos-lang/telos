@@ -1,0 +1,20 @@
+//! Structured package authorship metadata.
+//!
+//! [`PackageAuthor`] represents individual authors or contributors declared
+//! in a package manifest.
+
+from .uri import Uri
+
+/// Author metadata declared in a package manifest.
+native data PackageAuthor(
+  /// Author name.
+  name: String,
+
+  /// Author contact email address, if provided.
+  email: Option<String>,
+
+  /// Author homepage or profile URI, if provided.
+  url: Option<Uri>
+)
+
+export PackageAuthor

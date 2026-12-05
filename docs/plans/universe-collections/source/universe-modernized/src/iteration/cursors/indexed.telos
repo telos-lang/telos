@@ -1,0 +1,49 @@
+//! Explicit source and callable positional retrieval.
+//!
+//! The cursor retains the source and reader and asks for positions in
+//! increasing zero-based order. A missing position ends traversal.
+
+from universe.iteration.iter import Iter
+from ..base.indexed_cursor import IndexedCursor
+
+/// Cursor over a source using a supplied optional retrieval callable.
+///
+/// The reader receives the retained source and current zero-based position.
+/// Returning `None` ends the cursor; returning `Some(value)` advances by one.
+///
+/// @typeparam S Exact source type.
+/// @typeparam T Exact type of each yielded item.
+export class IndexedSourceIter<S, T> is IndexedCursor<S, T> {
+  private _read: (S, Int) -> Option<T>
+
+  /// Retains the source and reader without reading the source.
+  init Self(_ source: S, _ read: (S, Int) -> Option<T>) {
+    super(source)
+    _read = read
+  }
+
+  protected readAt(_ source: S, _ index: Int) -> Option<T> {
+    _read.call(source, index)
+  }
+}
+
+impl<S, T> Iter for IndexedSourceIter<S, T> {
+  type Item = T
+}
+
+/// Creates a cursor that reads contiguous positions through `read`.
+///
+/// Construction performs no reads. The first missing position permanently
+/// ends traversal; the callback's errors propagate from `next`.
+///
+/// @typeparam S Source type retained by the cursor.
+/// @typeparam T Exact type of each yielded item.
+/// @param source Source passed to every reader invocation.
+/// @param read Returns the item at a position, or `None` when it is absent.
+/// @returns A single-pass indexed cursor.
+export fn fromIndex<S, T>(
+  _ source: S,
+  _ read: (S, Int) -> Option<T>
+) -> IndexedSourceIter<S, T> {
+  IndexedSourceIter<S, T>(source, read)
+}

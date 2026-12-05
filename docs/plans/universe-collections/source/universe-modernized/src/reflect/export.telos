@@ -1,0 +1,47 @@
+//! Individual reflected module export descriptor.
+//!
+//! [`Export`] describes an exported binding or child module.
+
+from .export_kind import ExportKind
+from ..module import Module
+
+/// Individual reflected module export descriptor.
+native data Export(
+  /// The symbol name of this exported binding.
+  name: Symbol,
+
+  /// The export classification ([`ExportKind`]).
+  kind: ExportKind,
+
+  /// The module defining or exposing this export.
+  module: Module
+)
+
+impl Export {
+  /// The runtime value currently bound to this export.
+  ///
+  /// @returns the exported binding value or child module.
+  native value -> Dynamic
+
+  /// Indicates whether this export represents an exposed submodule.
+  ///
+  /// @returns `true` when this export represents a submodule; otherwise `false`.
+  isModule -> Bool {
+    match kind {
+      ExportKind::Module => true
+      ExportKind::Binding => false
+    }
+  }
+
+  /// Indicates whether this export represents a regular value or type binding.
+  ///
+  /// @returns `true` when this export represents a binding; otherwise `false`.
+  isBinding -> Bool {
+    match kind {
+      ExportKind::Binding => true
+      ExportKind::Module => false
+    }
+  }
+}
+
+export Export

@@ -1,0 +1,145 @@
+from universe.concurrency import Fiber, Future
+from universe.time.duration import Duration
+
+export native class System is Object {
+
+  /// Prints the string representation of an object to the standard output.
+  ///
+  /// @param value Value to print.
+  /// @returns `Unit` after writing the value.
+  native Self.print(_ value: Any) -> Unit
+
+  /// Prevents direct instantiation of `System`.
+  ///
+  /// @returns No instance; the call raises an argument error.
+  native Self.call() -> Dynamic
+
+  /// Reads a string variable provided by the embedding host, such as Archon.
+  ///
+  /// Guest code cannot set variables; the host fixes them before execution.
+  ///
+  /// @param name Variable name.
+  /// @returns The value, or `None` when the host did not provide it.
+  native Self.hostVariable(_ name: String) -> Option<String>
+
+  /// Sends one structured event to the embedding host's event sink.
+  ///
+  /// The channel is separate from program output; the host decides what to do
+  /// with `payload`.
+  ///
+  /// @param channel Protocol name, for example `"test-event"`.
+  /// @param payload Opaque event text.
+  /// @returns `true` when delivered, `false` when the host installed no sink.
+  native Self.hostEmit(_ channel: String, _ payload: String) -> Bool
+
+  /// Enqueues a fiber for execution in the cooperative scheduler.
+  ///
+  /// @param fiber Target fiber to schedule.
+  /// @returns The scheduled fiber.
+  primitive Self.schedule(_ fiber: Object) -> Fiber
+
+  /// Suspends the current execution context asynchronously for the given duration.
+  ///
+  /// @param duration Time duration to sleep.
+  /// @returns A `Future` that fulfills with `Unit` when the duration elapses.
+  Self.sleep(_ duration: Duration) -> Future<Unit> {
+    sleepRaw(duration.nanoseconds)
+  }
+
+  /// Schedules a timer for a duration expressed in nanoseconds.
+  ///
+  /// @param nanoseconds Delay before the future completes.
+  /// @returns A future completed after the delay.
+  internal primitive Self.sleepRaw(_ nanoseconds: Int) -> Future<Unit>
+
+  /// Removes and returns the next fiber waiting in the scheduler queue.
+  ///
+  /// @returns The next scheduled fiber, or `None` when the queue is empty.
+  internal primitive Self.nextScheduled -> Option<Fiber>
+
+  /// Returns the current cursor into recorded scheduler failures.
+  ///
+  /// @returns The number of failures already observed.
+  internal native Self.schedulerFailureCursor -> Int
+
+  /// Returns an unhandled scheduled failure after `cursor`, if one exists.
+  ///
+  /// @param cursor Number of failures already observed.
+  /// @returns The next failure message, or `None` when no new failure exists.
+  internal native Self.takeUnhandledScheduledFailures(_ cursor: Int) -> Option<String>
+
+  /// Reports scheduled failures that have not yet been observed.
+  ///
+  /// @returns `Unit` after reporting available failures.
+  internal native Self.reportUnhandledScheduledFailures -> Unit
+
+  /// Wakes a fiber waiting on the given park generation.
+  ///
+  /// @param fiber Fiber to wake.
+  /// @param generation Park generation that must still be current.
+  /// @returns `true` when the fiber was woken.
+  internal primitive Self.wake(_ fiber: Fiber, _ generation: Int) -> Bool
+
+  /// Triggers a garbage collection cycle.
+  ///
+  /// @returns `Unit` after collection completes.
+  primitive Self.gc -> Unit
+
+  /// Writes a string directly to standard output without adding a newline.
+  ///
+  /// @param value Text to write.
+  /// @returns `Unit` after writing the text.
+  internal primitive Self.rawWrite(_ value: String) -> Unit
+
+  /// Returns a snapshot of retained-resource descriptions.
+  ///
+  /// @returns A list of resource descriptions.
+  internal native Self.leakReport -> List<String>
+
+  /// Enables or disables strict resource tracking.
+  ///
+  /// @param enabled Whether strict tracking should be enabled.
+  /// @returns `Unit` after updating the setting.
+  internal native Self.strictResources(_ enabled: Bool) -> Unit
+
+  /// Writes the string representation of an object to the standard output without a newline.
+  ///
+  /// @param obj Object to write.
+  /// @returns The input object.
+  Self.write(_ obj: Any) -> Any {
+    writeObject(obj)
+    obj
+  }
+
+
+  /// Writes an object's string form when it is a `String`.
+  ///
+  /// @param obj Object whose string representation is written.
+  /// @returns The object passed in.
+  private Self.writeObject(_ obj: Any) -> Any {
+    let s = obj.toString
+    if String.hasInstance(s) {
+      rawWrite(s)
+    } else {
+      rawWrite("invalid toString")
+    }
+    obj
+  }
+
+  /// Pumps all currently scheduled fibers to completion in the current thread.
+  ///
+  /// Iterates through queued fibers until the run queue is exhausted and reports
+  /// any unhandled failures.
+  ///
+  /// @returns `Unit` after the run queue is drained.
+  Self.runScheduled() -> Unit {
+    let mut next = nextScheduled
+    while next.isSome {
+      let mut f = next.unwrap
+      f.resumeScheduled()
+      next = nextScheduled
+    }
+    reportUnhandledScheduledFailures
+    ()
+  }
+}

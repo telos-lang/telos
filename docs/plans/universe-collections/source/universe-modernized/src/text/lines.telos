@@ -1,0 +1,13 @@
+//! Re-export facade for newline-delimited text line iterators.
+//!
+//! Exposes [`Lines`] and [`LinesIter`] from `universe.text.substring`.
+
+from .substring import (
+  Lines,
+  LinesIter
+)
+
+export (
+  Lines,
+  LinesIter
+)

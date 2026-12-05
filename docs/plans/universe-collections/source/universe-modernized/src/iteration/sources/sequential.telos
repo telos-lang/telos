@@ -1,0 +1,35 @@
+//! Optional zero-based retrieval capability for ordered sources.
+//!
+//! This capability specifies source order and absence. It does not by itself
+//! supply the `Iterate` evidence used by `for` loops and collection consumers.
+
+from ..cursors.sequential import SequentialIter
+
+/// A source exposing consecutive logical positions.
+///
+/// Positions are zero-based. A missing position ends a sequential cursor;
+/// holes are not skipped, and negative positions are absent. Implementations
+/// define their own pre-exhaustion mutation policy.
+export trait SequentialSource {
+  /// Exact item type; optional items remain distinct from missing positions.
+  type Element
+
+  /// Reads a logical zero-based position.
+  ///
+  /// Return `None` when the position is absent. An optional element is
+  /// represented by `Some(None)` when `Element` is itself optional.
+  ///
+  /// @param index Zero-based logical position.
+  /// @returns The item at `index`, or `None` when no item is present.
+  elementAt(_ index: Int) -> Option<Self::Element>
+
+  /// Creates a fresh cursor without reading any source elements.
+  ///
+  /// The returned cursor keeps independent position state and retains this
+  /// source value.
+  ///
+  /// @returns A cursor yielding this source's `Element` values in order.
+  sequentialCursor -> SequentialIter<Self> {
+    SequentialIter<Self>(self)
+  }
+}

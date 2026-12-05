@@ -1,0 +1,46 @@
+//! Immutable generic parameter metadata.
+
+from universe.pack import PositionalPack
+from universe.type.domain import Kind
+from universe.type.type import Type
+
+/// Variance declared by a generic parameter.
+const intrinsic data Variance {
+  /// A subtype argument preserves the declared subtype direction.
+  Covariant
+
+  /// A subtype argument reverses the declared subtype direction.
+  Contravariant
+
+  /// No subtype direction is implied for an argument.
+  Invariant
+}
+
+/// One declared generic constraint retained in a reflected signature.
+const intrinsic data GenericConstraint {
+  /// A kind constraint on a generic parameter.
+  Kind(_ kind: Kind)
+
+  /// A trait-conformance constraint.
+  Conforms(_ traitType: Type)
+
+  /// A subtype upper bound.
+  Subtype(_ upperBound: Type)
+
+  /// A type-equivalence constraint.
+  Equivalent(_ equivalentType: Type)
+}
+
+/// One generic parameter in a reflected ordered signature.
+const intrinsic data TypeParameter(
+  /// Classifier of the parameter.
+  kind: Kind,
+
+  /// Declared variance.
+  variance: Variance,
+
+  /// Declared constraints.
+  constraints: PositionalPack<GenericConstraint>,
+)
+
+export TypeParameter, Variance, GenericConstraint

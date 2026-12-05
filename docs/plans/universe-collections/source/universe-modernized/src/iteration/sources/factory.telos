@@ -1,0 +1,50 @@
+//! Deferred cursor construction for repeatable iterable sources.
+//!
+//! A factory separates the source description from each traversal. Its
+//! repeatability depends on returning an independently usable cursor for each
+//! call; this contract is documented rather than inferred from the type.
+
+from universe.iteration.iter import Iter
+from universe.iteration.iterate import Iterate
+
+/// An iterable source backed by a cursor factory.
+///
+/// Each `iter` access invokes the retained factory once. Independent
+/// traversals require the factory to return a fresh or otherwise independent
+/// cursor; the type system does not prove that property.
+///
+/// @typeparam I Cursor type returned by the factory.
+export class IterableSource<I>
+  where I |= Iter
+{
+  private _create: () -> I
+
+  /// Retains `create` without invoking it.
+  init Self(_ create: () -> I) {
+    _create = create
+  }
+
+  /// Creates one cursor by invoking the factory exactly once.
+  iter -> I = _create.call()
+}
+
+impl<I> Iterate for IterableSource<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+  type Cursor = I
+}
+
+/// Constructs an iterable source without invoking its cursor factory.
+///
+/// The factory runs once for each later `iter` access. It should return a
+/// cursor whose state is suitable for that traversal.
+///
+/// @typeparam I Cursor type produced by `create`.
+/// @param create Deferred cursor factory.
+/// @returns An `Iterate` source delegating cursor creation to `create`.
+export fn iterable<I>(_ create: () -> I) -> IterableSource<I>
+  where I |= Iter
+{
+  IterableSource<I>(create)
+}

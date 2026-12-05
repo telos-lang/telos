@@ -1,0 +1,69 @@
+//! Explicit-state cursors and single-element construction.
+//!
+//! Transitions are deferred until `next`. Successful transitions replace the
+//! stored state before their item is returned to the consumer.
+
+from universe.iteration.iter import Iter
+from ..base.stateful_cursor import StatefulCursor
+
+/// Adapts a typed state transition into a single-pass cursor.
+///
+/// The state is retained between requests. A transition returns one item and
+/// its replacement state, or `None` to end traversal permanently.
+///
+/// @typeparam S State carried between transitions.
+/// @typeparam T Exact type of each yielded item.
+export class UnfoldIter<S, T> is StatefulCursor<S, T> {
+  private _transition: (S) -> Option<(value: T, state: S)>
+
+  /// Retains the initial state and transition without running either.
+  init Self(_ initial: S, _ transition: (S) -> Option<(value: T, state: S)>) {
+    super(initial)
+    _transition = transition
+  }
+
+  protected step(_ state: S) -> Option<(value: T, state: S)> {
+    _transition.call(state)
+  }
+}
+
+impl<S, T> Iter for UnfoldIter<S, T> {
+  type Item = T
+}
+
+/// Lazily unfolds state until the transition returns `None`.
+///
+/// Each successful transition commits its returned state before yielding its
+/// item. A transition error propagates and is not treated as end of sequence.
+///
+/// @typeparam S State carried between calls.
+/// @typeparam T Exact produced item type.
+/// @param initial State supplied to the first transition.
+/// @param step Computes the next item and replacement state.
+/// @returns A single-pass cursor that retains the transition state.
+export fn unfold<S, T>(
+  _ initial: S,
+  _ step: (S) -> Option<(value: T, state: S)>
+) -> UnfoldIter<S, T> {
+  UnfoldIter<S, T>(initial, step)
+}
+
+/// Creates a cursor that yields exactly one value.
+///
+/// The value is yielded even when it is `None` and `T` is optional: the cursor
+/// returns `Some(value)` once, then returns the outer `None` forever.
+///
+/// @typeparam T Exact type of the single item.
+/// @param value Item retained until the first request.
+/// @returns A single-pass cursor containing one item.
+export fn once<T>(_ value: T) -> UnfoldIter<Option<T>, T> {
+  UnfoldIter<Option<T>, T>(Option::Some(value), |state| {
+    match state {
+      Option::Some(item) => {
+        let remaining: Option<T> = None
+        Option::Some((value: item, state: remaining))
+      }
+      Option::None => None
+    }
+  })
+}

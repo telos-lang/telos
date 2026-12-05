@@ -1,0 +1,96 @@
+//! Canonical classifiers for reified type values.
+
+from .domain import Kind
+from .shape import TypeShape
+
+/// The proper type of type-level entities with kind `K`.
+intrinsic type TypeForm<K: Kind>
+
+/// The proper type of every type-level entity, independent of kind.
+intrinsic type AnyForm
+
+/// The proper type classifier for reified types.
+type Type = TypeForm<Kind::Type>
+
+/// The proper type of reified types known to be subtypes of `B`.
+intrinsic type SubtypeOf<B: Type>
+
+/// The proper type of reified types with complete runtime membership evidence
+/// bounded by `B`.
+intrinsic type TestOf<B: Type>
+
+/// Runtime membership capability carried by a concrete testable type value.
+trait Narrow<B> {
+  /// Tests whether `value` belongs to the represented type.
+  admits(_ value: Any) -> Bool = self.narrow(value).isSome
+
+  /// Narrows `value` to `B` when it belongs to the represented type.
+  narrow(_ value: Any) -> Option<B>
+}
+
+// Planned: a compiler-owned `impl<B> Narrow<B> for TestOf<B>` supplying
+// `narrow`. The checker has no synthesized witness for it yet, so the empty
+// impl was rejected as incomplete; it returns once that witness exists.
+
+/// The proper type of class objects whose instance types are subtypes of `C`.
+intrinsic type Meta<C: Type>
+
+/// The top proper type.
+intrinsic type Any
+
+/// The bottom proper type.
+intrinsic type Never
+
+impl<K: Kind> TypeForm<K> {
+  /// Kind of the represented type-level entity.
+  const native kind -> Kind
+
+  /// Authority-filtered one-level shape of the represented type-level entity.
+  const native shape -> TypeShape
+
+  /// Human-readable display of the represented type-level entity.
+  const native display -> String
+
+  /// Semantic equality for reified type-level entities.
+  const native ==(_ other: AnyForm) -> Bool
+
+  /// Stable hash derived from canonical type identity.
+  const native hash -> Int
+
+  /// Applies an arrow-kinded type-level entity to its arguments.
+  const native apply(***arguments: Any) -> Any
+}
+
+impl TypeForm<Kind::Type> {
+  /// Tests the semantic subtype relation.
+  const native isSubtype(of other: Type) -> Bool
+
+  /// Tests semantic type identity.
+  const native isEquivalent(to other: Type) -> Bool
+
+  /// Constructs the normalized union of two types.
+  const native |(_ other: Type) -> Type
+
+  /// Constructs the normalized intersection of two types.
+  const native &(_ other: Type) -> Type
+}
+
+impl<B: Type> SubtypeOf<B> {
+  /// Returns complete membership evidence when the represented type is testable.
+  const native asTest -> Option<TestOf<B>>
+}
+
+impl<B: Type> TestOf<B> {
+  /// Tests membership through the canonical runtime membership kernel.
+  const native admits(_ value: Any) -> Bool
+
+  /// Narrows a member value through the canonical runtime membership kernel.
+  const native narrow(_ value: Any) -> Option<B>
+}
+
+impl<C: Type> Meta<C> {
+  /// Returns the declaration-level type form for this class object.
+  const native constructor -> AnyForm
+}
+
+export TypeForm, AnyForm, Type, SubtypeOf, TestOf, Narrow, Meta, Any, Never

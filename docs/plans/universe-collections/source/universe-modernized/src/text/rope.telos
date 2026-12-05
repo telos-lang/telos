@@ -1,0 +1,667 @@
+//! Persistent balanced UTF-8 rope.
+//!
+//! `Rope` stores immutable String leaves in a balanced binary tree so large
+//! concatenations and edits can share unaffected text instead of repeatedly
+//! flattening whole Strings. The implementation is ordinary Telos source.
+//!
+//! This architectural draft deliberately does not implement the current
+//! `Text` trait: that trait requires `asSubstring -> Substring`, while a Rope
+//! is not backed by one contiguous String. See the Rope implementation spec
+//! for the proposed `Text` / `ContiguousText` capability split.
+
+from universe.text.builder import StringBuilder
+from universe.diagnostic.argument import IndexError, SliceError
+
+/// Immutable internal rope tree.
+///
+/// Every node caches its logical UTF-8 byte count and Unicode-scalar count.
+/// Branches additionally cache exact AVL height.
+data RopeNode {
+  /// One contiguous immutable String leaf.
+  Leaf(_ text: String, _ byteCount: Int, _ charCount: Int)
+
+  /// Concatenation of `left` followed by `right`.
+  Branch(
+    _ left: RopeNode,
+    _ right: RopeNode,
+    _ byteCount: Int,
+    _ charCount: Int,
+    _ height: Int
+  )
+}
+
+impl RopeNode {
+  /// Returns the logical UTF-8 byte count represented by `node`. O(1).
+  Self.bytes(_ node: RopeNode) -> Int {
+    match node {
+      RopeNode::Leaf(_, bytes, _) => bytes
+      RopeNode::Branch(_, _, bytes, _, _) => bytes
+    }
+  }
+
+  /// Returns the number of Unicode scalar values represented by `node`. O(1).
+  Self.chars(_ node: RopeNode) -> Int {
+    match node {
+      RopeNode::Leaf(_, _, chars) => chars
+      RopeNode::Branch(_, _, _, chars, _) => chars
+    }
+  }
+
+  /// Returns AVL height, where a leaf has height 1.
+  Self.height(_ node: RopeNode) -> Int {
+    match node {
+      RopeNode::Leaf(_, _, _) => 1
+      RopeNode::Branch(_, _, _, _, height) => height
+    }
+  }
+
+  /// Returns a new leaf for a non-empty String.
+  ///
+  /// The String is immutable, so retaining it directly is safe. Empty text is
+  /// normalized by `Rope` before this helper is called.
+  Self.leaf(_ text: String) -> RopeNode {
+    return RopeNode::Leaf(text, text.rawByteCount, text.charCount)
+  }
+
+  /// Constructs one branch and derives all cached metrics mechanically.
+  Self.branch(_ left: RopeNode, _ right: RopeNode) -> RopeNode {
+    let leftHeight = RopeNode.height(left)
+    let rightHeight = RopeNode.height(right)
+    return RopeNode::Branch(
+      left,
+      right,
+      RopeNode.bytes(left) + RopeNode.bytes(right),
+      RopeNode.chars(left) + RopeNode.chars(right),
+      1 + if leftHeight > rightHeight { leftHeight } else { rightHeight }
+    )
+  }
+
+  /// Returns `height(left) - height(right)` for a branch, else zero.
+  Self.balance(_ node: RopeNode) -> Int {
+    match node {
+      RopeNode::Branch(left, right, _, _, _) => {
+        return RopeNode.height(left) - RopeNode.height(right)
+      }
+      _ => return 0
+    }
+  }
+
+  /// Performs one persistent right rotation.
+  ///
+  /// If the structural precondition is unexpectedly absent, returns the
+  /// original node so invariant validation can expose the upstream defect.
+  Self.rotateRight(_ node: RopeNode) -> RopeNode {
+    match node {
+      RopeNode::Branch(left, right, _, _, _) => {
+        match left {
+          RopeNode::Branch(a, b, _, _, _) => {
+            return RopeNode.branch(a, RopeNode.branch(b, right))
+          }
+          _ => return node
+        }
+      }
+      _ => return node
+    }
+  }
+
+  /// Performs one persistent left rotation.
+  Self.rotateLeft(_ node: RopeNode) -> RopeNode {
+    match node {
+      RopeNode::Branch(left, right, _, _, _) => {
+        match right {
+          RopeNode::Branch(b, c, _, _, _) => {
+            return RopeNode.branch(RopeNode.branch(left, b), c)
+          }
+          _ => return node
+        }
+      }
+      _ => return node
+    }
+  }
+
+  /// Restores the AVL height invariant after a local rebuild.
+  Self.rebalance(_ node: RopeNode) -> RopeNode {
+    let factor = RopeNode.balance(node)
+
+    if factor > 1 {
+      match node {
+        RopeNode::Branch(left, right, _, _, _) => {
+          let adjustedLeft = if RopeNode.balance(left) < 0 {
+            RopeNode.rotateLeft(left)
+          } else {
+            left
+          }
+          return RopeNode.rotateRight(RopeNode.branch(adjustedLeft, right))
+        }
+        _ => return node
+      }
+    }
+
+    if factor < -1 {
+      match node {
+        RopeNode::Branch(left, right, _, _, _) => {
+          let adjustedRight = if RopeNode.balance(right) > 0 {
+            RopeNode.rotateRight(right)
+          } else {
+            right
+          }
+          return RopeNode.rotateLeft(RopeNode.branch(left, adjustedRight))
+        }
+        _ => return node
+      }
+    }
+
+    return node
+  }
+
+  /// Concatenates two non-empty balanced trees without flattening either.
+  ///
+  /// Only the taller tree's inner spine is rebuilt, giving work proportional
+  /// to the height difference rather than the amount of represented text.
+  Self.join(_ left: RopeNode, _ right: RopeNode) -> RopeNode {
+    let leftHeight = RopeNode.height(left)
+    let rightHeight = RopeNode.height(right)
+
+    if leftHeight <= rightHeight + 1 and rightHeight <= leftHeight + 1 {
+      return RopeNode.branch(left, right)
+    }
+
+    if leftHeight > rightHeight + 1 {
+      match left {
+        RopeNode::Branch(a, b, _, _, _) => {
+          let joined = RopeNode.join(b, right)
+          return RopeNode.rebalance(RopeNode.branch(a, joined))
+        }
+        _ => return RopeNode.branch(left, right)
+      }
+    }
+
+    match right {
+      RopeNode::Branch(a, b, _, _, _) => {
+        let joined = RopeNode.join(left, a)
+        return RopeNode.rebalance(RopeNode.branch(joined, b))
+      }
+      _ => return RopeNode.branch(left, right)
+    }
+  }
+
+  /// Reports whether `offset` is a valid UTF-8 scalar boundary in this node.
+  Self.isCharBoundary(_ node: RopeNode, _ offset: Int) -> Bool {
+    let bytes = RopeNode.bytes(node)
+    if offset < 0 or offset > bytes { return false }
+    if offset == 0 or offset == bytes { return true }
+
+    match node {
+      RopeNode::Leaf(text, _, _) => return text.isCharBoundary(offset)
+      RopeNode::Branch(left, right, _, _, _) => {
+        let leftBytes = RopeNode.bytes(left)
+        if offset == leftBytes { return true }
+        if offset < leftBytes {
+          return RopeNode.isCharBoundary(left, offset)
+        }
+        return RopeNode.isCharBoundary(right, offset - leftBytes)
+      }
+    }
+  }
+
+  /// Returns the selected half-open byte range while sharing full subtrees.
+  ///
+  /// `start` and `end` are canonical validated bounds relative to `node`.
+  Self.sliceBytes(
+    _ node: RopeNode,
+    _ start: Int,
+    _ end: Int
+  ) -> Option<RopeNode> {
+    let bytes = RopeNode.bytes(node)
+    if start == end { return Option::None }
+    if start == 0 and end == bytes { return Option::Some(node) }
+
+    match node {
+      RopeNode::Leaf(text, _, _) => {
+        // Copy partial leaves into a right-sized String. This avoids retaining
+        // a huge source String through a tiny Substring view.
+        let fragment = text.slice(start, end).toString
+        if fragment.rawByteCount == 0 { return Option::None }
+        return Option::Some(RopeNode.leaf(fragment))
+      }
+
+      RopeNode::Branch(left, right, _, _, _) => {
+        let leftBytes = RopeNode.bytes(left)
+
+        if end <= leftBytes {
+          return RopeNode.sliceBytes(left, start, end)
+        }
+
+        if start >= leftBytes {
+          return RopeNode.sliceBytes(right, start - leftBytes, end - leftBytes)
+        }
+
+        let leftPart = RopeNode.sliceBytes(left, start, leftBytes)
+        let rightPart = RopeNode.sliceBytes(right, 0, end - leftBytes)
+        return RopeNode.joinOptional(leftPart, rightPart)
+      }
+    }
+  }
+
+  /// Joins optional non-empty roots while preserving empty normalization.
+  Self.joinOptional(
+    _ left: Option<RopeNode>,
+    _ right: Option<RopeNode>
+  ) -> Option<RopeNode> {
+    match left {
+      Option::None => return right
+      Option::Some(leftNode) => {
+        match right {
+          Option::None => return Option::Some(leftNode)
+          Option::Some(rightNode) => {
+            return Option::Some(RopeNode.join(leftNode, rightNode))
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Persistent non-contiguous UTF-8 text value.
+///
+/// Rope is intended for large or incrementally edited text. Small ordinary
+/// text should continue to use `String`.
+///
+/// @see String
+/// @see Substring
+export class Rope is Value {
+  _root: Option<RopeNode>
+
+  /// Constructs the canonical empty rope.
+  init Self() {
+    super()
+    _root = Option::None
+  }
+
+  /// Constructs a rope containing `text`.
+  ///
+  /// Empty Strings normalize to the empty root; non-empty Strings are retained
+  /// as one immutable leaf without copying.
+  ///
+  /// @param text — UTF-8 text to retain as the first leaf.
+  init Self(_ text: String) {
+    super()
+    _root = if text.rawByteCount == 0 {
+      Option::None
+    } else {
+      Option::Some(RopeNode.leaf(text))
+    }
+  }
+
+  /// Internal constructor used after persistent tree transformations.
+  private init Self.root(_ root: Option<RopeNode>) {
+    super()
+    _root = root
+  }
+
+  /// Number of UTF-8 bytes represented by this rope. O(1).
+  byteCount -> Int {
+    match _root {
+      Option::None => return 0
+      Option::Some(node) => return RopeNode.bytes(node)
+    }
+  }
+
+  /// Number of Unicode scalar values represented by this rope. O(1).
+  charCount -> Int {
+    match _root {
+      Option::None => return 0
+      Option::Some(node) => return RopeNode.chars(node)
+    }
+  }
+
+  /// Whether this rope represents zero UTF-8 bytes.
+  isEmpty -> Bool = _root.isNone
+
+  /// Returns a persistent concatenation of this rope and `other`.
+  ///
+  /// Neither operand is flattened. Unaffected subtrees are shared.
+  ///
+  /// @param other — Text that logically follows this rope.
+  /// @returns A balanced persistent rope.
+  concatenating(_ other: Rope) -> Rope {
+    return Rope.root(RopeNode.joinOptional(_root, other.rootNode))
+  }
+
+  /// Returns this rope followed by `text`.
+  ///
+  /// @param text — String appended as one immutable leaf.
+  appending(_ text: String) -> Rope {
+    if text.rawByteCount == 0 { return self }
+    return Rope.root(
+      RopeNode.joinOptional(_root, Option::Some(RopeNode.leaf(text)))
+    )
+  }
+
+  /// Returns `text` followed by this rope.
+  ///
+  /// @param text — String prepended as one immutable leaf.
+  prepending(_ text: String) -> Rope {
+    if text.rawByteCount == 0 { return self }
+    return Rope.root(
+      RopeNode.joinOptional(Option::Some(RopeNode.leaf(text)), _root)
+    )
+  }
+
+  /// Validates a half-open UTF-8 byte range without constructing text.
+  private validateByteRange(_ start: Int, _ end: Int) -> Unit {
+    if start < 0 or end < start or end > byteCount {
+      throw SliceError("Rope byte slice out of bounds")
+    }
+    if not isCharBoundary(start) or not isCharBoundary(end) {
+      throw SliceError("Rope byte slice boundaries must be UTF-8 scalar boundaries")
+    }
+  }
+
+  /// Returns the half-open UTF-8 byte range `[start, end)`.
+  ///
+  /// Both offsets must be valid scalar boundaries. Completely covered
+  /// subtrees are shared; partial leaves are copied into right-sized Strings.
+  ///
+  /// @raises SliceError — If bounds are invalid or split a UTF-8 scalar.
+  sliceBytes(_ start: Int, _ end: Int) -> Rope {
+    validateByteRange(start, end)
+    if start == end { return Rope() }
+
+    match _root {
+      Option::None => return Rope()
+      Option::Some(node) => {
+        return Rope.root(RopeNode.sliceBytes(node, start, end))
+      }
+    }
+  }
+
+  /// Returns whether `offset` lies between UTF-8 scalar values.
+  isCharBoundary(_ offset: Int) -> Bool {
+    if offset < 0 or offset > byteCount { return false }
+    match _root {
+      Option::None => return offset == 0
+      Option::Some(node) => return RopeNode.isCharBoundary(node, offset)
+    }
+  }
+
+  /// Returns a rope with `text` inserted at UTF-8 byte boundary `offset`.
+  ///
+  /// @raises IndexError — If offset is outside the rope.
+  /// @raises SliceError — If offset splits a UTF-8 scalar.
+  inserting(_ text: String, atByte offset: Int) -> Rope {
+    if offset < 0 or offset > byteCount {
+      throw IndexError("Rope insertion offset out of bounds")
+    }
+    if not isCharBoundary(offset) {
+      throw SliceError("Rope insertion offset must be a UTF-8 scalar boundary")
+    }
+    if text.rawByteCount == 0 { return self }
+
+    let left = sliceBytes(0, offset)
+    let right = sliceBytes(offset, byteCount)
+    return left.appending(text).concatenating(right)
+  }
+
+  /// Removes the half-open UTF-8 byte range `[start, end)`.
+  removingBytes(_ start: Int, _ end: Int) -> Rope {
+    validateByteRange(start, end)
+    if start == end { return self }
+
+    let left = sliceBytes(0, start)
+    let right = sliceBytes(end, byteCount)
+    return left.concatenating(right)
+  }
+
+  /// Replaces the half-open UTF-8 byte range `[start, end)` with `text`.
+  replacingBytes(
+    _ start: Int,
+    _ end: Int,
+    with text: String
+  ) -> Rope {
+    validateByteRange(start, end)
+    if start == end and text.rawByteCount == 0 { return self }
+
+    let left = sliceBytes(0, start)
+    let right = sliceBytes(end, byteCount)
+    return left.appending(text).concatenating(right)
+  }
+
+  /// Returns a lazy left-to-right iterator over contiguous String leaves.
+  ///
+  /// Iterating chunks never flattens the rope and uses O(tree height) stack
+  /// state.
+  chunks -> RopeChunkIter = RopeChunkIter(self)
+
+  /// Flattens the rope into one contiguous String.
+  ///
+  /// This is the explicit O(n) materialization boundary.
+  toString -> String {
+    if _root.isNone { return "" }
+    let builder = StringBuilder(byteCount)
+    let cursor = chunks
+    while let Option::Some(chunk) = cursor.next {
+      builder.append(chunk)
+    }
+    return builder.toString
+  }
+
+  /// Internal immutable root access for iterators and validators.
+  internal rootNode -> Option<RopeNode> = _root
+}
+
+/// Iterator over Rope's contiguous String leaves.
+///
+/// The cursor expands branch nodes lazily and yields each leaf exactly once.
+export class RopeChunkIter {
+  mut _pending: List<RopeNode>
+
+  /// Creates a chunk iterator positioned before the first leaf.
+  init Self(_ source: Rope) {
+    _pending = List<RopeNode>()
+    match source.rootNode {
+      Option::Some(node) => { _pending.append(node) }
+      Option::None => {}
+    }
+  }
+
+  /// Returns the next contiguous String chunk, or `None` when exhausted.
+  next -> Option<String> {
+    while _pending.size > 0 {
+      let node = _pending.popLast.unwrap
+      match node {
+        RopeNode::Leaf(text, _, _) => return Option::Some(text)
+        RopeNode::Branch(left, right, _, _, _) => {
+          // Stack is LIFO: push right first so left is visited first.
+          _pending.append(right)
+          _pending.append(left)
+        }
+      }
+    }
+    return Option::None
+  }
+}
+
+/// Mutable one-shot builder that accumulates Rope parts without flattening.
+///
+/// The first implementation keeps a list of parts and performs balanced joins
+/// at finalization. A binary-carry level array is the preferred C05
+/// optimization for very large part counts.
+export class RopeBuilder is Object {
+  mut _parts: List<Rope>
+  mut _byteCount: Int
+
+  /// Constructs an empty Rope builder.
+  init Self() {
+    _parts = List<Rope>()
+    _byteCount = 0
+  }
+
+  /// Total bytes appended so far.
+  byteCount -> Int = _byteCount
+
+  /// Whether no non-empty text has been appended.
+  isEmpty -> Bool = _byteCount == 0
+
+  /// Appends one String part.
+  ///
+  /// Empty Strings are ignored.
+  append(_ text: String) -> RopeBuilder {
+    if text.rawByteCount == 0 { return self }
+    _parts.append(Rope(text))
+    _byteCount = _byteCount + text.rawByteCount
+    return self
+  }
+
+  /// Appends one existing Rope without flattening it.
+  append(_ rope: Rope) -> RopeBuilder {
+    if rope.isEmpty { return self }
+    _parts.append(rope)
+    _byteCount = _byteCount + rope.byteCount
+    return self
+  }
+
+  /// Removes all accumulated parts while retaining this builder identity.
+  clear -> Unit {
+    _parts.clear
+    _byteCount = 0
+  }
+
+  /// Finalizes accumulated parts into one balanced persistent Rope.
+  ///
+  /// Pairwise reduction avoids the degenerate tree produced by naively
+  /// left-folding thousands of small parts.
+  build -> Rope {
+    if _parts.size == 0 { return Rope() }
+
+    // Runtime cardinality is an allocation hint, not permission to introduce
+    // List.withCapacity's explicit reservation failure boundary.
+    let current = List<Rope>()
+    let mut i = 0
+    while i < _parts.size {
+      current.append(_parts[i])
+      i = i + 1
+    }
+
+    while current.size > 1 {
+      let next = List<Rope>()
+      i = 0
+      while i < current.size {
+        if i + 1 < current.size {
+          next.append(current[i].concatenating(current[i + 1]))
+        } else {
+          next.append(current[i])
+        }
+        i = i + 2
+      }
+      current.clear
+      i = 0
+      while i < next.size {
+        current.append(next[i])
+        i = i + 1
+      }
+    }
+
+    return current[0]
+  }
+}
+
+/// Recursive structural summary used by Rope's internal validator.
+data RopeNodeSummary(
+  byteCount: Int,
+  charCount: Int,
+  height: Int
+)
+
+impl RopeNode {
+  /// Recursively validates cached metrics and AVL balance.
+  ///
+  /// This hook is intended for focused/property tests. A failure is an
+  /// implementation defect, never a recoverable user-input condition.
+  Self.validate(_ node: RopeNode) -> RopeNodeSummary {
+    match node {
+      RopeNode::Leaf(text, bytes, chars) => {
+        if bytes <= 0 {
+          throw Error("Rope invariant violated: published leaf is empty")
+        }
+        if bytes != text.rawByteCount {
+          throw Error("Rope invariant violated: leaf byte count is stale")
+        }
+        if chars != text.charCount {
+          throw Error("Rope invariant violated: leaf char count is stale")
+        }
+        return RopeNodeSummary(
+          byteCount: bytes,
+          charCount: chars,
+          height: 1
+        )
+      }
+
+      RopeNode::Branch(left, right, bytes, chars, height) => {
+        let leftSummary = RopeNode.validate(left)
+        let rightSummary = RopeNode.validate(right)
+        let expectedBytes = leftSummary.byteCount + rightSummary.byteCount
+        let expectedChars = leftSummary.charCount + rightSummary.charCount
+        let taller = if leftSummary.height > rightSummary.height {
+          leftSummary.height
+        } else {
+          rightSummary.height
+        }
+        let expectedHeight = taller + 1
+        let balance = leftSummary.height - rightSummary.height
+
+        if bytes != expectedBytes {
+          throw Error("Rope invariant violated: branch byte count is stale")
+        }
+        if chars != expectedChars {
+          throw Error("Rope invariant violated: branch char count is stale")
+        }
+        if height != expectedHeight {
+          throw Error("Rope invariant violated: branch height is stale")
+        }
+        if balance < -1 or balance > 1 {
+          throw Error("Rope invariant violated: branch is not AVL balanced")
+        }
+
+        return RopeNodeSummary(
+          byteCount: bytes,
+          charCount: chars,
+          height: height
+        )
+      }
+    }
+  }
+}
+
+impl Rope {
+  /// Validates the complete internal Rope representation.
+  ///
+  /// Empty Rope has no root. Non-empty Rope must have exact root metrics and
+  /// every branch must satisfy the AVL height invariant.
+  internal validateInvariants -> Unit {
+    match _root {
+      Option::None => {
+        if validationByteCount != 0 {
+          throw Error("Rope invariant violated: empty root has bytes")
+        }
+      }
+      Option::Some(node) => {
+        let summary = RopeNode.validate(node)
+        if summary.byteCount != byteCount {
+          throw Error("Rope invariant violated: root byte count mismatch")
+        }
+        if summary.charCount != charCount {
+          throw Error("Rope invariant violated: root char count mismatch")
+        }
+      }
+    }
+  }
+
+  /// Internal helper keeping the empty-case check explicit for validation.
+  private validationByteCount -> Int {
+    match _root {
+      Option::None => return 0
+      Option::Some(node) => return RopeNode.bytes(node)
+    }
+  }
+}

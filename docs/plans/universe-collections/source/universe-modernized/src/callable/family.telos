@@ -1,0 +1,66 @@
+//! Live bound selector-family capabilities produced by reference acquisition.
+//!
+//! [`Family`] wraps a hidden receiver and a selector-domain specification,
+//! activating through live dispatch in the latest published world.
+
+from universe.selector import Selector, SelectorPattern
+from .dispatch import Protocol
+from .spec import FamilySpec
+
+/// Live bound selector-family capability over a hidden receiver.
+export primitive class Family<+P> is Function
+  where P |= Protocol
+{
+  /// Canonical selector-domain specification acquired by this family.
+  native spec -> FamilySpec
+
+  /// Forms a new live capability restricted to Q's required closed surface.
+  ///
+  /// Restriction never reacquires behavior from the hidden receiver. The
+  /// compiler certifies coverage from P and attaches the effective selector
+  /// scope to this exact call site; the VM authenticates non-expansion against
+  /// the Family's retained acquisition inventory.
+  native restrict<Q>() -> Family<Q::Closed>
+    where Q |= Protocol,
+          P <: Q::Requirements::Open
+
+  /// Canonical selector identifying this method family.
+  native selector -> Selector
+
+  /// Selector pattern for family member lookup.
+  native pattern -> SelectorPattern
+
+  /// Indicates whether this family resolution was exact.
+  native isExact -> Bool
+
+  /// Invokes the family zero-argument getter.
+  native get() -> Dynamic
+
+  /// Invokes the family setter with `method`.
+  ///
+  /// @param method — Method or value to assign.
+  native set(_ method: Dynamic) -> Dynamic
+
+  /// Reads the current value from this family.
+  native value -> Dynamic
+
+  /// Sets the value on this family.
+  ///
+  /// @param newValue — Value to assign.
+  native value=(_ newValue: Dynamic) -> Dynamic
+
+  /// Invokes the family getter using a dynamic call shape.
+  ///
+  /// The call shape is selected at runtime and has no fixed Tuple specialization here.
+  ///
+  /// @param shape — Runtime argument shape descriptor.
+  native get(_ shape: Dynamic) -> Dynamic
+
+  /// Invokes the family setter using a dynamic call shape.
+  ///
+  /// The call shape is selected at runtime and has no fixed Tuple specialization here.
+  ///
+  /// @param shape — Runtime argument shape descriptor.
+  /// @param value — Value to assign.
+  native set(_ shape: Dynamic, _ value: Dynamic) -> Dynamic
+}

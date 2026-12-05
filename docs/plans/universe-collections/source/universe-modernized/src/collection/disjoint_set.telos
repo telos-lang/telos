@@ -1,0 +1,155 @@
+//! Architectural source draft: mutable disjoint-set / union-find utility.
+//!
+//! DisjointSet<T> is source-authored over MutMap<T,Int> plus dense Lists.
+//! Union-by-size and path compression keep amortized operations near constant
+//! while exercising the ordinary hash-map and proven-index compiler paths.
+
+from universe.collection.mutable_map import MutMap
+from universe.collection.list import List
+from universe.traits import Hash
+
+/// Mutable partition of hash-keyed values into disjoint connected components.
+///
+/// Equal key classes are determined by T's canonical Hash evidence. The first
+/// admitted representative is retained in the dense value table.
+///
+/// @typeparam T — Member type with canonical Hash/key-equivalence evidence.
+export class DisjointSet<T |= Hash> is Object {
+  _index: MutMap<T, Int>
+  _values: List<T>
+  _parent: List<Int>
+  _componentSize: List<Int>
+  mut _components: Int
+
+  /// Constructs an empty partition.
+  init Self() {
+    _index = MutMap<T, Int>()
+    _values = List<T>()
+    _parent = List<Int>()
+    _componentSize = List<Int>()
+    _components = 0
+  }
+
+  /// Number of admitted members.
+  size -> Int = _values.size
+
+  /// Number of currently distinct components.
+  componentCount -> Int = _components
+
+  /// Whether a key-equivalent member has been admitted.
+  contains(_ value: T) -> Bool = _index.containsKey(value)
+
+  /// Adds a singleton component for a new key class.
+  ///
+  /// @returns true only when a new member was admitted.
+  /// Draft limitation: transactional admission across the map and Lists is
+  /// not yet implemented. See the DisjointSet planning contract.
+  add(_ value: T) -> Bool {
+    if _index.containsKey(value) { return false }
+
+    let slot = _values.size
+    _values.append(value)
+    _parent.append(slot)
+    _componentSize.append(1)
+    _index.insert(slot, for: value)
+    _components = _components + 1
+    return true
+  }
+
+  /// Finds a root slot and compresses every traversed parent edge.
+  private rootOf(_ start: Int) -> Int {
+    let mut root = start
+    while _parent[root] != root {
+      root = _parent[root]
+    }
+
+    let mut cursor = start
+    while _parent[cursor] != cursor {
+      let next = _parent[cursor]
+      _parent[cursor] = root
+      cursor = next
+    }
+
+    return root
+  }
+
+  /// Returns the stored member at the current union-find root.
+  /// Later merges may change this representative; it is not a canonical ID.
+  representative(_ value: T) -> Option<T> {
+    match _index.get(value) {
+      Option::None => return Option::None
+      Option::Some(slot) => {
+        let root = rootOf(slot)
+        return Option::Some(_values[root])
+      }
+    }
+  }
+
+  /// Returns the current component size for value.
+  componentSize(_ value: T) -> Option<Int> {
+    match _index.get(value) {
+      Option::None => return Option::None
+      Option::Some(slot) => {
+        let root = rootOf(slot)
+        return Option::Some(_componentSize[root])
+      }
+    }
+  }
+
+  /// Tests connectivity.
+  ///
+  /// @returns None when either member is absent.
+  connected(_ left: T, _ right: T) -> Option<Bool> {
+    let a = _index.get(left)
+    let b = _index.get(right)
+
+    match a {
+      Option::None => return Option::None
+      Option::Some(aSlot) => {
+        match b {
+          Option::None => return Option::None
+          Option::Some(bSlot) => {
+            return Option::Some(rootOf(aSlot) == rootOf(bSlot))
+          }
+        }
+      }
+    }
+  }
+
+  /// Merges the components containing left and right using union-by-size.
+  ///
+  /// @returns None when either member is absent; Some(false) when they were
+  /// already connected; Some(true) when a merge occurred.
+  union(_ left: T, _ right: T) -> Option<Bool> {
+    let a = _index.get(left)
+    let b = _index.get(right)
+
+    match a {
+      Option::None => return Option::None
+      Option::Some(aSlot) => {
+        match b {
+          Option::None => return Option::None
+          Option::Some(bSlot) => {
+            let mut aRoot = rootOf(aSlot)
+            let mut bRoot = rootOf(bSlot)
+
+            if aRoot == bRoot {
+              return Option::Some(false)
+            }
+
+            if _componentSize[aRoot] < _componentSize[bRoot] {
+              let swap = aRoot
+              aRoot = bRoot
+              bRoot = swap
+            }
+
+            _parent[bRoot] = aRoot
+            _componentSize[aRoot] = _componentSize[aRoot] + _componentSize[bRoot]
+            _components = _components - 1
+            return Option::Some(true)
+          }
+        }
+      }
+    }
+  }
+}

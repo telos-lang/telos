@@ -1,0 +1,56 @@
+//! Reified method reflection and invocation.
+//!
+//! [`Method`] represents a compiled method stored in a behavior's method table,
+//! exposing declaration metadata and runtime invocation.
+
+from universe.pack import PositionalPack
+from universe.reflect.routes import DispatchRoute, ImplementationKind, MethodDescriptor
+from universe.reflect.type_descriptor import CallableSignature, TypeDescriptor
+from universe.selector import Selector
+from universe.callable.dispatch import Understands
+
+/// Reified method object belonging to a behavior's method table.
+export primitive class Method<H, Sel: Selector, F> is Object
+  where H |= Understands<Sel>
+{
+  /// Returns the arity of this method.
+  native arity -> Int
+
+  /// Returns the symbol name of this method.
+  native name -> Symbol
+
+  /// Exact declaration route, preserving exact versus rest provenance.
+  native declarationRoute -> DispatchRoute
+
+  /// Binds this method to a specific `receiver` instance, returning a [`BoundMethod`].
+  ///
+  /// @param receiver — Target instance to bind.
+  native bind(_ receiver: H) -> BoundMethod<H, Sel, F>
+
+  /// Returns the canonical selector for this method.
+  selector -> Selector = Sel
+
+  /// Returns the canonical holder type of this implementation.
+  native holder -> TypeDescriptor
+
+  /// Source declaration signature, including any rest descriptors.
+  native signature -> CallableSignature
+
+  /// Implementation classification for this concrete method.
+  native kind -> ImplementationKind
+
+  /// Whether this method is final.
+  native isFinal -> Bool
+
+  /// Whether this method is declared constant.
+  native isConst -> Bool
+
+  /// Canonical observational descriptor for this method declaration.
+  native descriptor -> MethodDescriptor
+
+  /// Typed attribute query for this method declaration.
+  native attributes<T>() -> PositionalPack<T>
+}
+
+/// Method bound to a specific receiver instance, behaving as a [`Function`].
+export primitive class BoundMethod<H, Sel: Selector, F> is Function {}

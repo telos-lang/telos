@@ -1,0 +1,90 @@
+//! Reified message invocation object.
+//!
+//! [`Message`] represents an unhandled or dynamically captured invocation,
+//! containing the message selector, string name, label components, and arguments.
+
+from .reflect.type_descriptor import TypeDescriptor
+from universe.diagnostic.argument import ArgumentError
+from .diagnostic.type_error import TypeError
+from universe.pack import Pack, PositionalPack
+from universe.selector import Selector
+
+/// A send, typed by what the caller knows: A is its argument pack, R the result it
+/// expects. Covariant in A and R. The data constructor stays internal.
+intrinsic data Message<
+  +TSel <: Selector,
+  +A <: Pack<***: Any>,
+  +R
+> internal(
+  /// Exact selector value at the precision carried by TSel.
+  selector: TSel,
+
+  /// Fixed route generic arguments retained by a VM-built Message.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// The arguments for this message.
+  arguments: A,
+)
+
+/// Erased message type. The runtime specialization may retain narrower
+/// selector/argument/result indices even when observed through this alias.
+export type AnyMessage = Message<Selector, Pack<***: Any>, Any>
+
+impl<
+  TSel <: Selector,
+  A <: Pack<***: Any>,
+  R
+> Message<TSel, A, R> {
+  /// Builds a message from Telos code. See MSG-OF-CHECKED.
+  ///
+  /// @param selector — The exact selector to send.
+  /// @param arguments — The complete positional and labeled argument pack.
+  /// @returns A checked message, or an [`ArgumentError`] when the selector and arguments do not agree.
+  Self(for selector: TSel, with arguments: A) -> Result<Message<TSel, A, R>, ArgumentError> {
+    if not Message.rawShapeAgrees(selector, arguments) {
+      return Result::Error(ArgumentError("message arguments do not match the slots of \(selector)"))
+    }
+    return Result::Ok(Message<TSel, A, R>(selector: selector, typeArguments: Pack(), arguments: arguments))
+  }
+
+  /// MSG-OF-CHECKED shape test: one positional per positional slot (plus a
+  /// setter's assigned value) and exactly the selector's labels.
+  ///
+  /// @param selector — The selector whose slots the arguments must fill.
+  /// @param arguments — The candidate argument pack.
+  /// @returns Whether the pack's shape agrees with the selector.
+  internal native Self.rawShapeAgrees(_ selector: Selector, _ arguments: Pack<***: Any>) -> Bool
+
+  /// Caller-static argument types in value/slot order, read from reified A.
+  /// Labels are not duplicated here: they remain in selector.slots.
+  ///
+  /// @returns The caller's argument types in value/slot order.
+  native argumentTypes -> PositionalPack<TypeDescriptor>
+
+  /// The caller's expected result type, read from the reified R. Survives upcasting.
+  ///
+  /// @returns The expected result type descriptor.
+  native expects -> TypeDescriptor
+
+  /// For Setter and SubscriptSet selectors, the assigned value; otherwise None.
+  ///
+  /// @returns The assigned value when this is a setter message; otherwise `None`.
+  native assigned -> Option<Any>
+
+  /// Exact checked view of the arguments as pack type `B`, using their reified types.
+  /// The error is `TypeError(site: Argument(selector, slot))`.
+  ///
+  /// @returns The arguments typed as `B`, or a [`TypeError`] identifying the incompatible selector slot.
+  native decode<B <: Pack<***: Any>>() -> Result<B, TypeError>
+
+  /// Sends this message through the Dynamic boundary.
+  /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
+  /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
+  /// The result is checked against reified R (DSP-RESULT-EXPECTS).
+  ///
+  /// @param receiver — The receiver for the dynamic send.
+  /// @returns The send result after checking it against the reified expected result type.
+  native send(to receiver: Any) -> R
+}
+
+export Message

@@ -1,0 +1,48 @@
+//! Root object model and foundational class hierarchy for Telos.
+//!
+//! [`Object`] is the root superclass of reference-identity allocations in Telos (object stratum).
+//! Universal reflection, conversion, and classification operations are inherited from [`Any`].
+
+from universe.any import Any
+from universe.collection.list import List
+
+/// Root class for reference-identity allocated objects in Telos (object stratum).
+export primitive base class Object is Any {
+  /// Returns the reflection name of this object's class.
+  native name -> String
+
+  /// Returns an integer hash code for this object.
+  primitive hash -> Int
+
+  /// Enters a guarded invariant-checking section for this object.
+  ///
+  /// @returns A runtime token for the entered section.
+  internal primitive invariantEnter() -> Bool
+
+  /// Leaves the current guarded invariant-checking section.
+  ///
+  /// Completes the guard cleanup without producing a result payload.
+  internal primitive invariantExit() -> ()
+
+  /// Returns the object's attached runtime attributes.
+  ///
+  /// @returns The attribute collection.
+  internal native rawAttributes -> List<Any>
+
+  /// Attaches an attribute to this object.
+  ///
+  /// @param attribute Attribute to attach.
+  /// @returns The updated attribute state.
+  internal native attachAttribute(_ attribute: Object) -> ()
+
+  /// Attaches an attribute to a declared storage member on a class object.
+  internal native attachStorageMemberAttribute(_ key: Symbol, _ attribute: Object) -> ()
+
+  /// Attaches an attribute to a declared data component or variant on a data/enum class object.
+  internal native attachDataComponentAttribute(_ key: Symbol, _ attribute: Object) -> ()
+
+  /// Prevents further mutation of the object's attached attributes.
+  ///
+  /// @returns The frozen attribute state.
+  internal native freezeAttributes() -> ()
+}

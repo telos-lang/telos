@@ -1,0 +1,23 @@
+//! Standard error and exception hierarchy.
+//!
+//! Exposes language and runtime error types:
+//! - [`Error`] — Primordial base class for all catchable exceptions.
+//! - [`ArgumentError`], [`KeyError`], [`IndexError`], [`SliceError`], [`DuplicateKeyError`]
+//! - Contract verification errors ([`PreconditionError`], [`PostconditionError`], [`InvariantError`])
+//! - Structured bottom-intrinsic errors ([`Unimplemented`]; [`Unsupported`] lives in `universe.feature.unsupported`)
+//! - Structured runtime type-check failures ([`TypeError`], [`TypeCheckSite`])
+//! - Execution tracing ([`Tracer`])
+
+expose .error
+expose .argument
+expose .iteration
+expose .indexing
+expose .contracts
+expose .unimplemented
+expose .type_error
+expose .method_acquisition_error
+export MethodAcquisitionError from .method_acquisition_error
+expose .tracer
+
+from .argument import ArgumentError, KeyError, IndexError, SliceError, DuplicateKeyError, BijectionConflictError, InvalidIntervalError, RangeOverlapError
+export ArgumentError, KeyError, IndexError, SliceError, DuplicateKeyError, BijectionConflictError, InvalidIntervalError, RangeOverlapError
