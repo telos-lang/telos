@@ -65,7 +65,7 @@ weave_composable_api
 └── bench       bench
 ```
 
-Observation boundary: public history/binding list getters return detached snapshots; querying a state machine does not claim or advance its control state. Memoization exposes immutable `MemoStats` for ordinary inspection; direct access to its mutable LRU is compatibility-only.
+Observation boundary: public history/binding list getters return detached snapshots; querying a state machine does not claim or advance its control state. Memoization exposes immutable `MemoStats` for ordinary inspection; direct access to its mutable LRU is compatibility-only. Contract erasure preserves applicability separately from pass/fail, so metrics never count type-mismatched clauses as successful checks.
 
 Dependency direction: `support` ← everything; `attributes` depends on `support`, `errors`, and
 leaf state machines (`Budget`, `Circuit`, `TokenBucket`) from `intercept`; `mirror` ← `dispatch`;

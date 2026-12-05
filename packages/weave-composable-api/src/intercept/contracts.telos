@@ -15,13 +15,16 @@ data Phase {
 }
 
 /// One erased check. `test` receives the arguments (for `Pre`) or the result
-/// (for `Post`) as `Any` and answers whether the contract holds. A clause
-/// whose reified type does not match the value is not applicable and passes.
+/// (for `Post`) as `Any`.
+///
+/// `None` means the clause's reified subject type does not apply. `Some(true)`
+/// means it applied and passed; `Some(false)` means it applied and failed.
+/// Non-applicability is therefore distinct from a successful check.
 data Clause(
   pattern: SelectorPattern,
   phase: Phase,
   label: String,
-  test: (Any) -> Bool,
+  test: (Any) -> Option<Bool>,
 )
 
 /// A set of preconditions and postconditions.
@@ -57,9 +60,9 @@ class Contracts {
         label: label,
         test: |arguments| {
           if arguments is B {
-            predicate.call(arguments)
+            Option<Bool>::Some(predicate.call(arguments))
           } else {
-            true
+            Option<Bool>::None
           }
         }
       )
@@ -80,9 +83,9 @@ class Contracts {
         label: label,
         test: |result| {
           if result is R {
-            predicate.call(result)
+            Option<Bool>::Some(predicate.call(result))
           } else {
-            true
+            Option<Bool>::None
           }
         }
       )
@@ -106,17 +109,25 @@ class Contracts {
   }
 
   /// Runs every applicable clause of `phase` against `subject`.
+  ///
+  /// Selector matches whose erased subject type does not match are skipped and
+  /// do not increment `checked`.
   verify(_ phase: Phase, _ selector: Selector, _ subject: Any) -> Unit {
     for clause in _clauses {
       if clause.phase == phase and clause.pattern.matches(selector) {
-        _checked = _checked + 1
-        if not clause.test.call(subject) {
-          _violations = _violations + 1
-          let kind = match phase {
-            Phase::Pre => "precondition"
-            Phase::Post => "postcondition"
+        match clause.test.call(subject) {
+          Option::None => {}
+          Option::Some(passed) => {
+            _checked = _checked + 1
+            if not passed {
+              _violations = _violations + 1
+              let kind = match phase {
+                Phase::Pre => "precondition"
+                Phase::Post => "postcondition"
+              }
+              throw ContractViolation("\(selector): \(kind) failed: \(clause.label)")
+            }
           }
-          throw ContractViolation("\(selector): \(kind) failed: \(clause.label)")
         }
       }
     }

@@ -301,17 +301,22 @@ suite.case("token buckets and budgets reject without delivering") || {
   Test.expectEqual(budget.spent, 1, "one call spent")
 }
 
-suite.case("contracts check preconditions and postconditions against caller types") || {
+suite.case("contracts distinguish applicability from successful checks") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let contracts = Contracts()
     .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
     .ensures<Int>(SelectorPattern.from(#double(_)), "even", |result| { result % 2 == 0 })
     .requires<Pack<String>>(SelectorPattern.from(#double(_)), "never applies", |arguments| { false })
   let svc = Weave.of(counter).with(contracts).build
+
   Test.expectEqual(svc.double(2), 4, "valid call")
+  Test.expectEqual(contracts.checked, 2, "only applicable pre/post clauses count as checked")
+  Test.expectEqual(contracts.violations, 0, "successful call has no violation")
+
   let message = Test.expectRaises("negative argument", || { svc.double(-1) })
   Test.expectContains(message, "precondition failed: n >= 0", "precondition message")
   Test.expectEqual(counter.runs, 1, "a failed precondition does not deliver")
+  Test.expectEqual(contracts.checked, 3, "failing applicable clause counts once")
   Test.expectEqual(contracts.violations, 1, "one violation")
 }
 
