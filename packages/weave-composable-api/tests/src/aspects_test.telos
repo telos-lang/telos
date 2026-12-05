@@ -12,7 +12,7 @@ from weave_composable_api import (
   Circuit,
   CircuitBreaker,
   CircuitPolicy,
-  Contracts,
+  ContractPolicy,
   Histogram,
   Memoize,
   MemoPolicy,
@@ -479,17 +479,23 @@ suite.case("token buckets and budgets reject without delivering") || {
   Test.expectEqual(budget.spent, 1, "one call spent")
 }
 
-suite.case("contracts distinguish applicability from successful checks") || {
-  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let contracts = Contracts()
+suite.case("contract policies attach fresh counters and preserve applicability") || {
+  let policy = ContractPolicy()
     .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
     .ensures<Int>(SelectorPattern.from(#double(_)), "even", |result| { result % 2 == 0 })
     .requires<Pack<String>>(SelectorPattern.from(#double(_)), "never applies", |arguments| { false })
+
+  let contracts = policy.attach
+  let fresh = policy.attach
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let svc = Weave.of(counter).with(contracts).build
 
+  Test.expectEqual(policy.size, 3, "policy owns three reusable clauses")
+  Test.expectEqual(fresh.checked, 0, "second attachment starts with fresh counters")
   Test.expectEqual(svc.double(2), 4, "valid call")
   Test.expectEqual(contracts.checked, 2, "only applicable pre/post clauses count as checked")
   Test.expectEqual(contracts.violations, 0, "successful call has no violation")
+  Test.expectEqual(fresh.checked, 0, "other attachment remains independent")
 
   let message = Test.expectRaises("negative argument", || { svc.double(-1) })
   Test.expectContains(message, "precondition failed: n >= 0", "precondition message")

@@ -10,7 +10,7 @@ from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocat
 from weave_composable_api import (
   BreakerScope,
   CircuitBreaker,
-  Contracts,
+  ContractPolicy,
   Histogram,
   LeanTiming,
   Memoize,
@@ -97,7 +97,7 @@ Bench.micro("aspect: breaker (closed)", body: || { breaker.square(7) })
 let limiter = Weave.of(Pure()).with(RateLimiter(capacity: 1000000000, perSecond: 1000000000, clock: clock)).build
 Bench.micro("aspect: rate limiter (admitting)", body: || { limiter.square(7) })
 
-let contracts = Weave.of(Pure()).with(Contracts()).build
+let contracts = Weave.of(Pure()).with(ContractPolicy().attach).build
 Bench.micro("aspect: contracts (empty)", body: || { contracts.square(7) })
 
 System.print("## group: a realistic stack: contracts, retry, breaker, timing, memoize")
@@ -106,7 +106,7 @@ let stack = Weave.of(Pure())
   .with(Timing(Histogram(), clock: clock))
   .with(CircuitBreaker(scope: BreakerScope::PerSelector, threshold: 5, cooldown: Duration.seconds(1), clock: clock))
   .with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper()))
-  .with(Contracts())
+  .with(ContractPolicy().attach)
   .build
 Bench.micro("stack: five layers, memoized hit", body: || { stack.square(7) })
 

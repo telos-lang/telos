@@ -72,7 +72,7 @@ candidate.
 
 The service-stack example now constructs reusable policy values before attaching fresh runtime state. Stateful policy values are already reusable independently of the ordinary-Proxy blocker:
 `CircuitPolicy.attach`, `RateLimitPolicy.attach`, `RetryPolicy.attach`, and
-`MemoPolicy.attach` create fresh runtime state. Configuration factories keep
+`MemoPolicy.attach` and `ContractPolicy.attach` create fresh runtime state. Configuration factories keep
 intent visible: `CircuitPolicy.whole` / `perSelector`,
 `RetryPolicy.attempts(..., matching:)`, and `MemoPolicy.matching`. Internally these policies share `CallSelection` for the same all-vs-pattern scope semantics. Memo policies copy and
 validate their rule configuration before attachment. The zero-argument retry

@@ -28,22 +28,60 @@ data Clause(
   test: (Any) -> Option<Bool>,
 )
 
-/// A set of preconditions and postconditions.
-///
-/// Clauses are typed once, at registration, by a reified type parameter, and
-/// erased into `Clause.test`. The check re-establishes the type with a reified
-/// `is` test, so registering `requires<Pack<Int>>` for `deposit(_)` never
-/// misfires on a selector whose arguments have another shape.
-class Contracts {
-  _clauses: List<Clause>
-  mut _checked: Int
-  mut _violations: Int
+impl Clause {
+  /// Creates one typed precondition erased behind an applicability test.
+  Self.pre<B>(
+    _ pattern: SelectorPattern,
+    _ label: String,
+    _ predicate: (B) -> Bool,
+  ) -> Clause
+    where B <: Pack<***: Any>
+  {
+    Clause(
+      selection: CallSelection.matching(pattern),
+      phase: Phase::Pre,
+      label: label,
+      test: |arguments| {
+        if arguments is B {
+          Option<Bool>::Some(predicate.call(arguments))
+        } else {
+          Option<Bool>::None
+        }
+      }
+    )
+  }
 
-  /// Creates an empty contract set.
+  /// Creates one typed postcondition erased behind an applicability test.
+  Self.post<R>(
+    _ pattern: SelectorPattern,
+    _ label: String,
+    _ predicate: (R) -> Bool,
+  ) -> Clause {
+    Clause(
+      selection: CallSelection.matching(pattern),
+      phase: Phase::Post,
+      label: label,
+      test: |result| {
+        if result is R {
+          Option<Bool>::Some(predicate.call(result))
+        } else {
+          Option<Bool>::None
+        }
+      }
+    )
+  }
+}
+
+/// Reusable contract configuration with no runtime counters.
+///
+/// The policy may be built fluently and attached more than once. Each
+/// attachment snapshots the clauses and receives independent checked/violation
+/// counters.
+class ContractPolicy {
+  _clauses: List<Clause>
+
   init Self() {
     _clauses = List<Clause>()
-    _checked = 0
-    _violations = 0
   }
 
   /// Adds a precondition over the selected arm's argument pack `B`.
@@ -51,23 +89,10 @@ class Contracts {
     _ pattern: SelectorPattern,
     _ label: String,
     _ predicate: (B) -> Bool,
-  ) -> Contracts
+  ) -> ContractPolicy
     where B <: Pack<***: Any>
   {
-    _clauses.append(
-      Clause(
-        selection: CallSelection.matching(pattern),
-        phase: Phase::Pre,
-        label: label,
-        test: |arguments| {
-          if arguments is B {
-            Option<Bool>::Some(predicate.call(arguments))
-          } else {
-            Option<Bool>::None
-          }
-        }
-      )
-    )
+    _clauses.append(Clause.pre<B>(pattern, label, predicate))
     self
   }
 
@@ -76,22 +101,36 @@ class Contracts {
     _ pattern: SelectorPattern,
     _ label: String,
     _ predicate: (R) -> Bool,
-  ) -> Contracts {
-    _clauses.append(
-      Clause(
-        selection: CallSelection.matching(pattern),
-        phase: Phase::Post,
-        label: label,
-        test: |result| {
-          if result is R {
-            Option<Bool>::Some(predicate.call(result))
-          } else {
-            Option<Bool>::None
-          }
-        }
-      )
-    )
+  ) -> ContractPolicy {
+    _clauses.append(Clause.post<R>(pattern, label, predicate))
     self
+  }
+
+  /// Number of configured clauses.
+  size -> Int {
+    _clauses.size
+  }
+
+  /// Creates fresh runtime contract counters over a detached clause snapshot.
+  attach -> Contracts {
+    Contracts.from(_clauses)
+  }
+}
+
+/// Runtime contract interceptor for one attachment.
+class Contracts {
+  _clauses: List<Clause>
+  mut _checked: Int
+  mut _violations: Int
+
+  private init Self.create(_ clauses: List<Clause>) {
+    _clauses = clauses
+    _checked = 0
+    _violations = 0
+  }
+
+  internal Self.from(_ clauses: List<Clause>) -> Contracts {
+    Contracts.create(clauses.iter.toList)
   }
 
   /// Number of clauses.
@@ -113,7 +152,7 @@ class Contracts {
   ///
   /// Selector matches whose erased subject type does not match are skipped and
   /// do not increment `checked`.
-  verify(_ phase: Phase, _ selector: Selector, _ subject: Any) -> Unit {
+  internal verify(_ phase: Phase, _ selector: Selector, _ subject: Any) -> Unit {
     for clause in _clauses {
       if clause.phase == phase and clause.selection.covers(selector) {
         match clause.test.call(subject) {
@@ -149,4 +188,4 @@ impl<S> Intercept<S> for Contracts {
   }
 }
 
-export Phase, Clause, Contracts
+export Phase, Clause, ContractPolicy, Contracts

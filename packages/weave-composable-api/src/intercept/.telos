@@ -24,7 +24,7 @@ from .memoize import MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoiz
 from .retry import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 from .breaker import BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 from .limiter import TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
-from .contracts import Phase, Clause, Contracts
+from .contracts import Phase, Clause, ContractPolicy, Contracts
 from .rewrite import Rewrite, Substitute
 from .transform import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 from .gate import Revoker, Gate, RevocableGrant, Grant
@@ -39,7 +39,7 @@ export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
 export BreakerState, CircuitSnapshot, Circuit, BreakerScope, CircuitPolicy, CircuitBreaker
 export TokenBucket, RateLimitPolicy, RateLimiterStats, RateLimiter, Budget, Metered
-export Phase, Clause, Contracts
+export Phase, Clause, ContractPolicy, Contracts
 export Rewrite, Substitute
 export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 export Revoker, Gate, RevocableGrant, Grant
