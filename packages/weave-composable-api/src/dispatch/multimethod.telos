@@ -77,6 +77,9 @@ class Multimethod<R> {
 
   /// Creates an empty multimethod named `name` whose arm cache holds `capacity` entries.
   init Self(_ name: String, capacity: Int, viewer: Module) {
+    if capacity < 1 {
+      throw Error("Multimethod: capacity must be positive, got \(capacity)")
+    }
     _name = name
     _cases = List<MultimethodCase<R>>()
     _root = ArmNode()
@@ -114,8 +117,16 @@ class Multimethod<R> {
   }
 
   /// Adds a case with explicit parameter types.
+  ///
+  /// Registration owns a detached copy of `parameters`; later mutation of
+  /// the caller's list cannot rewrite dispatch semantics.
   add(_ parameters: List<TypeDescriptor>, _ body: (List<Dynamic>) -> R) -> Multimethod<R> {
-    _cases.append(MultimethodCase<R>(parameters: parameters, body: body))
+    _cases.append(
+      MultimethodCase<R>(
+        parameters: parameters.iter.toList,
+        body: body,
+      )
+    )
     self.flush
     self
   }
@@ -187,18 +198,14 @@ class Multimethod<R> {
     self.run(types, values)
   }
 
-  /// Calls with the positional arguments of a message, using the message's
-  /// caller-static argument types for the cache key but each value's exact type for selection.
+  /// Calls with the positional arguments of a message.
+  ///
+  /// Both selection and the cache key use each value's exact runtime type.
   call<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any> {
     let values = Packs.values(message.arguments)
-    let types = List<TypeDescriptor>()
-    // `values` is a `List<Dynamic>`, which canonical `for` iteration cannot
-    // prove `Iterate` for; walk it by index.
-    let mut index = 0
-    while index < values.size {
-      types.append(TypeDescriptor(of: values.at(index)))
-      index = index + 1
-    }
+    let types = values.iter
+      .map<TypeDescriptor>(|value| { TypeDescriptor(of: value) })
+      .toList
     self.run(types, values)
   }
 

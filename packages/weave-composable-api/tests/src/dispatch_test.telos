@@ -1,4 +1,5 @@
 from testkit import Suite
+from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from weave_composable_api import (
   Broadcast, Composite, Failover, Handles, Multimethod, Registry, Viewer,
@@ -101,6 +102,19 @@ suite.case("ambiguity and gaps are errors, never silent choices") || {
   let gap = Multimethod<String>.named("gap")
   gap.on1<Circle>(|c| { "circle" })
   let _ = Test.expectRaises("no case admits a Square", || { gap.call1(Square(side: 1)) })
+}
+
+suite.case("multimethod registration snapshots its parameter contract") || {
+  let parameters = List<TypeDescriptor>()
+  parameters.append(TypeDescriptor.reflect<Shape>())
+  let dispatch = Multimethod<String>.named("snapshot")
+  dispatch.add(parameters, |arguments| { "shape" })
+  parameters.clear
+
+  Test.expectEqual(dispatch.call1(Circle(radius: 1)), "shape", "caller mutation cannot rewrite the registered case")
+  Test.expectRaises("cache capacity must be positive", || {
+    Multimethod<Int>("invalid", capacity: 0, viewer: Viewer.library)
+  })
 }
 
 suite.case("the arm cache hits on repeated argument types and stays bounded") || {
