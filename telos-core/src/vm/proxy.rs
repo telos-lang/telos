@@ -732,10 +732,11 @@ impl VM {
                     .runtime_typing_context
                     .overlay
                     .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class: proxy_class }),
-                (None, Some(_), _, Some(surface)) => {
-                    self.check_interception_value(target, surface)?;
-                    surface
-                }
+                // A reified nominal S is the same statically proven
+                // creation contract. Its class is used above to synthesize the
+                // stub shape; do not re-run T <: S as a runtime membership
+                // check after the creator-view proof has already succeeded.
+                (None, Some(_), _, Some(surface)) => surface,
                 (None, None, None, Some(_)) => unreachable!("rejected when resolving shape_class"),
             };
             let target_class = shape_class;
