@@ -68,3 +68,50 @@ The workspace is not complete when one microbenchmark gets faster. It closes whe
 7. interpreter-loop and safepoint overhead are measured and reduced where material;
 8. pricing allocation/GC behavior is quantified and representation changes are evidence-driven;
 9. performance improvements are recorded under the parent optimization evidence/log policy.
+
+
+## Immediate execution sequence
+
+The practical next work should be divided into bounded patches rather than attempting the whole runtime program at once.
+
+### Patch A — observability contract
+
+Implement RTO-001 counters with no intended execution behavior change. The deliverable is a reproducible report for all three Ecom registrations and the existing VM microbenchmarks.
+
+### Patch B — executable call-site structure
+
+Implement the smallest RTO-002 slice that makes one repeated ordinary method call execute with zero selector decode and zero invocation-layout allocation after artifact load. Preserve the generic send on misses.
+
+This patch should deliberately avoid RTO-004 direct target selection until the structured call-site representation is stable.
+
+### Patch C — one numeric specialization
+
+Use RTO-001 evidence to select one fiscal-dominant operator. Implement one guarded specialization end-to-end, including invalidation/fallback tests. Do not add the full operator family at once.
+
+### Patch D — exact selected/bound calls
+
+After RTO-002, independently implement:
+
+- one compiler-selected exact call category under RTO-004;
+- one exact bound callable category under RTO-005.
+
+Do not merge these until their world/capture authority is demonstrably the same.
+
+### Patch E — interpreter-core work
+
+Reprofile before RTO-007/RTO-008. Earlier patches may change the ranking substantially.
+
+### Patch F — representation/GC
+
+Only after allocation evidence, decide whether RTO-009 or OPT-013/RTO-011 is the better next step.
+
+## Planning drift rule
+
+This is an active branch. Before implementing any RTO ticket:
+
+1. re-read the named source symbols;
+2. record current HEAD;
+3. compare against the plan's source assumptions;
+4. update the ticket when the source has already implemented or invalidated an assumption.
+
+A stale ticket should be corrected rather than mechanically executed.

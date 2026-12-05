@@ -52,3 +52,52 @@ Each ticket must close with:
 - documentation update stating whether the hypothesis was confirmed, disproved or superseded.
 
 Do not keep an optimization solely because it sounds conventional. If the measured mechanism is absent or neutral and the change adds complexity, close/defer the ticket with evidence.
+
+
+## Implementation complexity and risk
+
+| Ticket | Expected implementation breadth | Semantic risk | Recommended first slice |
+|---|---|---|---|
+| RTO-001 | medium, cross-cutting instrumentation | low if recorder-only | opcode + Invoke counters |
+| RTO-002 | high, compiler/artifact/VM | medium | fixed ordinary call-site shape |
+| RTO-003 | medium | high around bilateral semantics | one Int operator |
+| RTO-004 | high | high around authority/worlds | existing trait-selected target |
+| RTO-005 | medium-high | high around captured world semantics | Ecom exact bound apply |
+| RTO-006 | medium | medium | direct Data component |
+| RTO-007 | medium-high | high control-flow risk | IP local state only |
+| RTO-008 | medium | high concurrency/latency risk | idle reactor notification |
+| RTO-009 | very high representation reach | very high | descriptor abstraction before compact value |
+| RTO-010 | high representation reach | medium-high | metadata/key allocator + one cache |
+| RTO-011 | medium instrumentation/accounting; collector work varies | high GC safety | Ecom allocation profile |
+| RTO-012 | very high | very high | design/spike only after readiness |
+
+## Parallelism guidance
+
+Safe parallel work is limited by shared VM seams.
+
+Can often proceed independently:
+
+- RTO-001 instrumentation with documentation/audit;
+- RTO-003 numeric authority analysis;
+- RTO-011 allocation profiling.
+
+Should not be implemented concurrently without coordination:
+
+- RTO-002 and RTO-004 both modify executable invocation metadata;
+- RTO-004 and RTO-005 both modify selected activation;
+- RTO-007 and RTO-008 both modify `run_until_inner`;
+- RTO-009 and RTO-010 both modify `Value` representation.
+
+Prefer sequential patches at those shared seams so performance and correctness attribution remains clear.
+
+## Canonical implementation promotion
+
+When an RTO ticket is accepted for implementation:
+
+1. identify the owning PERF/MEMM/other canonical program;
+2. link the RTO analysis/ticket;
+3. copy only the accepted implementation tasks/invariants into the canonical program as required;
+4. leave RTO as the research/ranking context;
+5. record achieved result under optimization logs after verification.
+
+This prevents `docs/plans/runtime-opt` from becoming a competing lifecycle system.

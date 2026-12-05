@@ -159,3 +159,95 @@ Timing: pricing stress and dedicated churn.
 Use paired same-machine before/after runs where possible. At least five successful measured iterations for normal runtime benchmarks. Report median and min/max; add p95/p99 for pause/event-latency work. If thermal or background load creates visible drift, rerun rather than averaging incompatible regimes.
 
 A structural win with neutral timing may still be accepted if it removes provable work and does not regress memory/latency, but it must be recorded as structural rather than measured throughput improvement.
+
+
+## Evidence package required per optimization
+
+Every RTO implementation should leave a small evidence bundle containing:
+
+```text
+manifest.md/json
+before/
+  raw benchmark output
+  counters
+  profile summary/path
+after/
+  raw benchmark output
+  counters
+  profile summary/path
+correctness/
+  focused test output
+interpretation.md
+```
+
+The manifest should identify commit/executable/artifact hashes and feature flags.
+
+The parent optimization workspace remains authoritative for long-term verified-improvement logs; this plan's evidence may be raw working material.
+
+## Differential semantic testing strategy
+
+For optimizations with a generic fallback, add a test mode or focused fixture that can force both paths.
+
+Examples:
+
+- RTO-003: generic bilateral vs quickened Int path;
+- RTO-004: generic resolution vs selected direct target;
+- RTO-006: generic descriptor lookup vs direct component;
+- RTO-009: forced heap vs compact data representation;
+- RTO-010: ClassId guard vs DispatchKey guard.
+
+Compare:
+
+- return value;
+- raised error kind/payload;
+- visible method/interception behavior;
+- reflection where relevant;
+- resulting world/heap state where observable.
+
+This is stronger than simply running the existing suite because it proves equivalence at the optimized seam.
+
+## Performance regression budgets
+
+Do not impose arbitrary global percentages, but guard against local regressions.
+
+Examples:
+
+- RTO-002 should not materially increase artifact size or cold load time without quantified justification;
+- RTO-003 guard should not slow non-numeric/operator-miss cases significantly;
+- RTO-008 must include event latency, not just throughput;
+- RTO-009 must include descriptor metadata/RSS, not only object count;
+- RTO-010 must measure Value construction cost because embedding DispatchKey may move work from send to allocation/construction.
+
+A local speedup that shifts larger cost elsewhere is not a win.
+
+## Benchmark order after each patch
+
+Run in this order:
+
+1. focused correctness tests;
+2. mechanism microbenchmark;
+3. fiscal Ecom benchmark if execution-core related;
+4. pricing 10k;
+5. pricing 100k;
+6. broader runtime suite when the focused evidence is clean.
+
+This sequence catches correctness/obvious regressions before expensive full qualification.
+
+## Acceptance terminology
+
+Use these labels consistently:
+
+- **STRUCTURAL_CONFIRMED** — intended repeated work is demonstrably removed.
+- **MEASURED_IMPROVEMENT** — controlled release timing improves with correctness intact.
+- **MEASURED_NEUTRAL** — structural work removed but timing is within noise.
+- **MEASURED_REGRESSION** — timing/memory/latency worsens materially.
+- **HYPOTHESIS_REJECTED** — measured mechanism is absent or too small to justify implementation.
+- **BLOCKED** — correctness/authority question unresolved.
+
+Do not call a structural result a throughput win.
+
+## Cross-ticket rebaseline
+
+After RTO-002/003/004/005/006, rerun the full counter profile before starting representation or JIT work.
+
+The expected bottleneck order can change dramatically. The plan explicitly permits reprioritizing tickets based on this rebaseline.

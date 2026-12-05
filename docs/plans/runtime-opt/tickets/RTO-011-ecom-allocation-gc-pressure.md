@@ -137,3 +137,159 @@ The ticket closes with an attributable allocation/GC profile and either:
 - an evidence-backed decision that collector changes are not currently a priority.
 
 "GC is probably slow" is not an acceptable outcome.
+
+
+## Separate guest-heap allocation from Rust host allocation
+
+Ecom runtime cost can come from two allocation domains:
+
+### Guest heap
+
+Examples:
+
+- Money/Data objects;
+- Family/callable objects;
+- closures;
+- LargeInt;
+- strings/lists created by guest semantics.
+
+Owned by `Heap`/MEMM001.
+
+### Rust host temporaries
+
+Examples:
+
+- selector-decoding `String`/`Vec`;
+- temporary label vectors;
+- route viable-arm vectors;
+- argument/environment copies;
+- profiler/metrics storage.
+
+These may not appear in guest heap counters but still affect runtime.
+
+RTO-001 plus an allocator/profile tool should distinguish them. RTO-002 may reduce host allocation without changing guest object counts.
+
+## Ecom allocation hypothesis table
+
+Before measurement, record hypotheses explicitly:
+
+| Source expression | Expected category | Frequency hypothesis |
+|---|---|---|
+| `Money(1000 + ...)` | Data | 1/order |
+| `DiscountPolicy.apply -> Money(...)` | Data | up to 1/order |
+| `total.plus -> Money(...)` | Data | 1/order |
+| bound `apply` | Family/callable | once/benchmark |
+| ordinary arithmetic | immediate Int | no guest alloc unless overflow |
+| selector/layout | Rust host temp | potentially per call today |
+
+Then compare actual counters. Any discrepancy is valuable architecture evidence.
+
+## Allocation-site attribution
+
+For high-frequency guest object categories, add an optional coarse allocation-site ID or descriptor ID.
+
+Avoid storing full source spans per allocation. A small enum/category is enough:
+
+```text
+DataConstruction
+Closure
+FamilyAcquisition
+LargeIntPromotion
+Message/DNU
+RuntimeMetadata
+Other
+```
+
+For Data, descriptor ID can reveal Money specifically.
+
+## Survivor analysis implementation
+
+At GC, optionally count survivors/reclaimed by category.
+
+This can be done during sweep without storing per-object lifetime histories.
+
+For example:
+
+```text
+Money allocated 300k
+Money survived GC 2
+Money reclaimed 299,998
+```
+
+would strongly support compact representation or nursery/scalar replacement.
+
+If most Money objects are reclaimed before a GC because heap threshold is large, allocation cost may dominate more than tracing.
+
+## GC trigger analysis
+
+Record each collection's trigger:
+
+- object-count threshold;
+- explicit force;
+- allocation/resource limit;
+- test/host request.
+
+Once byte-sensitive pressure lands, record byte threshold separately.
+
+This prevents attributing an explicit benchmark teardown GC to steady-state pressure.
+
+## Collector phase timing
+
+If practical, split:
+
+```text
+root enumeration
+mark
+sweep
+post-accounting
+side-table pruning
+```
+
+Use one timestamp per phase, not per object.
+
+This identifies whether OPT-013's extra accounting pass or root construction is material.
+
+## RTO-009 decision example
+
+Suppose pricing stress shows:
+
+```text
+~300k Money objects
+<1% survive
+15% wall time in GC
+significant time in Heap::alloc
+```
+
+Then RTO-009 has strong evidence.
+
+If instead:
+
+```text
+~300k Money objects
+GC <2% wall
+call/operator profile dominates
+```
+
+RTO-009 may still help allocation throughput, but RTO-003/005/007 should remain ahead.
+
+## Nursery decision evidence
+
+A nursery is justified only if, after representation work:
+
+- short-lived heap allocation remains high;
+- survivor ratio is low;
+- mark/sweep traverses many old/live objects repeatedly;
+- write barrier overhead is likely smaller than saved tracing.
+
+Create a dedicated design ticket/program at that point. Do not implement a nursery inside RTO-011 as an unreviewed extension.
+
+## Memory correctness
+
+Logical byte accounting must distinguish:
+
+- object header/slot storage;
+- owned capacity;
+- shared backing counted once;
+- runtime metadata outside guest heap.
+
+Document approximation error. The project does not need allocator-exact bytes to make pressure proportional, but it must not label logical estimates as exact RSS.

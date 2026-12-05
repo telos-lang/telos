@@ -2,7 +2,7 @@
 
 Status: **PLANNED — Ecom-driven, source-mapped, implementation not started**  
 Branch: `feat/const-data`  
-Planning source audit: current branch at creation time  
+Planning source audit: refreshed against `56a479176ca2556ddda2e1c1160aaabde44172bd` before this expansion  
 Benchmark execution artifact: `d50def8f84ef3610fbfedd7ed4a540a7db5ef9aa`  
 Scope: guest execution throughput and memory only; semantic/build latency is measured separately.
 
@@ -162,9 +162,112 @@ generic operator site
 
 1. [Status](STATUS.md)
 2. [Decisions](DECISIONS.md)
-3. [Ecom benchmark baseline](analysis/ecom-benchmark-baseline.md)
-4. [Runtime hot-path map](analysis/runtime-hot-path-map.md)
-5. [Target execution model](architecture/target-execution-model.md)
-6. [Ticket register](tickets/README.md)
-7. [Benchmark/verification matrix](verification/benchmark-matrix.md)
-8. Individual RTO tickets in dependency order.
+3. [Open architectural questions](QUESTIONS.md)
+4. [Ecom benchmark baseline](analysis/ecom-benchmark-baseline.md)
+5. [Execution cost model](analysis/execution-cost-model.md)
+6. [Runtime hot-path map](analysis/runtime-hot-path-map.md)
+7. [Target execution model](architecture/target-execution-model.md)
+8. [Invalidation and fallback model](architecture/invalidation-and-fallback-model.md)
+9. [Implementation checkpoint sequence](checkpoints/implementation-sequence.md)
+10. [Ticket register](tickets/README.md)
+11. [Benchmark/verification matrix](verification/benchmark-matrix.md)
+12. Individual RTO tickets in dependency order.
+
+
+## Why this plan is intentionally deeper than micro-optimization
+
+The Ecom numbers are large enough that Telos should not approach this as a sequence of isolated nanosecond cuts. The runtime has already harvested several obvious first-generation interpreter wins. The remaining opportunity is architectural: reduce how much of the language's semantic machinery must be replayed for each execution event.
+
+A useful way to think about the current runtime is that it has three partially overlapping layers:
+
+```text
+semantic identity / authority
+  -> executable metadata and bytecode
+    -> generic dynamic execution machinery
+```
+
+Today the third layer still reconstructs facts that the first two layers already know. Examples include selector structure, invocation layout, exact callable identity, call-environment shape, representation descriptor, and in some cases world-relative dispatch information.
+
+The runtime-opt program therefore follows a repeated pattern:
+
+```text
+prove once
+  -> encode once
+    -> validate once
+      -> execute many times with a cheap guard
+        -> fall back to complete generic semantics on guard failure
+```
+
+That pattern is more important than any one opcode.
+
+## Runtime maturity model
+
+This plan uses the following maturity model when deciding whether a ticket is worth implementing.
+
+| Stage | Runtime behavior | Telos status |
+|---|---|---|
+| M0 — correctness interpreter | generic lookup/boxing/allocation for nearly every operation | surpassed |
+| M1 — cached interpreter | monomorphic ICs, shared callables, fused opcodes, trace gates | substantially present |
+| M2 — structured executable interpreter | predecoded sites, selected targets, cheap activation, specialization state | **primary target of RTO-002 through RTO-010** |
+| M3 — representation-specialized interpreter | compact values, descriptor-specialized fields, allocation-aware execution | partial/future target |
+| M4 — tiered native execution | baseline/optimizing native tiers with deoptimization | deliberately deferred |
+
+The immediate objective is to move Telos decisively from M1 to M2. A runtime that has not completed M2 will force any JIT to rediscover exactly the same metadata and authority rules again.
+
+## Optimization leverage by benchmark
+
+The three initial Ecom registrations are intentionally treated as different probes rather than one aggregate score.
+
+### Pricing
+
+`pricingEnterpriseBatch` and `pricingStressBatch` amplify:
+
+- exact/bound callable invocation;
+- nominal data construction;
+- component reads;
+- ordinary integer arithmetic;
+- method activation;
+- dispatch cache guards;
+- heap pressure from immutable domain values.
+
+A pricing improvement can therefore come from several mechanisms. Structural counters are required to attribute it.
+
+### Fiscal
+
+`signedFiscalRoundingBatch` is much more useful for isolating execution-core cost. It repeatedly executes integer operators, branches, a method call, component reads and enum matching while avoiding the same stream of `Money` materialization.
+
+If fiscal remains expensive after RTO-003/RTO-006/RTO-007, the remaining interpreter-loop and activation costs become much easier to rank.
+
+### Cross-benchmark interpretation
+
+A change that improves pricing but not fiscal is likely reducing object/callable/data costs. A change that improves both is more likely reducing interpreter, dispatch, frame or integer-operator overhead. A change that improves fiscal much more than pricing may reveal that pricing has become allocation-bound.
+
+This is why the plan never treats one benchmark as the sole acceptance gate.
+
+## Source ownership map
+
+| Concern | Primary source seams | RTO ownership |
+|---|---|---|
+| ordinary send | `telos-core/src/vm/dispatch.rs::invoke_at` | 002, 004, 010 |
+| call activation | `telos-core/src/vm/send.rs` selected/call-method helpers | 004, 005, 007 |
+| executable call metadata | `telos-core/src/chunk.rs`, artifact prototype/capture | 002, 004 |
+| Family/reference execution | `telos-core/src/vm/send.rs::activate_function`, Family helpers | 005 |
+| numeric primitives | `telos-core/src/primitive/number.rs`, `int.rs` | 003 |
+| data descriptors/components | `telos-core/src/data/`, chunk semantic pool, dispatch handlers | 006, 009 |
+| interpreter loop | `telos-core/src/vm/dispatch.rs::run_until_inner` | 007, 008 |
+| safepoints/reactor | `telos-core/src/vm/gc.rs`, reactor, execution control | 008 |
+| Value representation | `telos-core/src/value/` | 009, 010 |
+| guest heap | `telos-core/src/heap/mod.rs`, `vm/gc.rs` | 011 |
+| future tiering | executable metadata + frame/deopt model | 012 |
+
+## Engineering standard for an RTO implementation
+
+An implementation is not considered complete merely because a benchmark gets faster. The implementer must be able to answer five questions:
+
+1. **What repeated work was removed?** Name the functions/counters.
+2. **Why was that work semantically redundant?** Name the compiler/runtime authority.
+3. **What invalidates the fast path?** Name the generation, descriptor, target identity or other guard.
+4. **What happens on invalidation?** The generic path must remain explicit.
+5. **What workload proves the benefit?** Provide both structural and release timing evidence.
+
+A ticket that cannot answer those questions remains exploratory.

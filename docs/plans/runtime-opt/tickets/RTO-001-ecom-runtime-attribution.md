@@ -149,3 +149,171 @@ RTO-001 is not complete until it can answer:
 - Observer overhead is measured.
 - No benchmark timer includes compilation or metric rendering.
 - A report updates the RTO ticket ranking with confirmed/falsified hypotheses.
+
+
+## Detailed instrumentation architecture
+
+### Keep counters close to the mechanism
+
+Prefer counters at the semantic action boundary rather than inferring behavior from generic function-entry counts.
+
+Examples:
+
+- increment `selector_decode_hot` at the selector decode used by executable invocation, not every diagnostic decode in the process;
+- count `invoke_ic_hit` only after class/world guard success;
+- count `runtime_type_environment_materialize` only when materialization actually executes, with a separate `recipe_present` count;
+- count guest allocation in `Heap::alloc` by stable object category, then optionally supplement with higher-level "Money/Data constructor" counters where descriptor identity is available.
+
+This distinction matters because otherwise a counter may grow for cold diagnostics or artifact setup and incorrectly implicate the guest hot path.
+
+### Counter storage
+
+Use the existing observability recorder pattern. The ideal hot operation is:
+
+```text
+feature/recorder enabled?
+  -> integer increment
+```
+
+Avoid:
+
+- `HashMap<String, _>` lookup per opcode;
+- dynamic label construction;
+- source-range formatting;
+- timestamps on every operation.
+
+For opcode histograms, a fixed array indexed by opcode discriminant is preferable if the current enum/wire representation provides a stable local indexing function. Do not make the portable opcode number part of metrics semantics unnecessarily.
+
+### Duration measurement
+
+Use duration spans only for coarse operations:
+
+- complete benchmark body;
+- GC cycle;
+- possibly generic resolution slow path;
+- possibly environment materialization.
+
+Do not timestamp every send/operator. Counts plus sampling profiler data are better for hot events.
+
+### Object-category attribution
+
+Define stable diagnostic categories such as:
+
+```text
+String
+List/Array
+Instance
+Class
+Closure
+Method
+Family
+Data
+Adt
+LargeInt
+Existential
+Buffer/Bytes
+Other
+```
+
+If `Object` changes, metrics should fail compilation or map new variants to an explicit `Other` that is audited. Silent omission is worse than coarse attribution.
+
+Where Data descriptor identity is available, add a bounded top-level count for the benchmark-relevant data constructor IDs rather than storing an unbounded per-type map in the VM.
+
+## Suggested implementation slices
+
+### RTO-001.A — opcode and call counters
+
+Files:
+
+- `telos-core/src/vm/dispatch.rs::run_until_inner`;
+- `invoke_at`;
+- `telos-observability` registry.
+
+Deliver:
+
+- opcode histogram;
+- Invoke count;
+- IC hit/miss;
+- frame push/pop.
+
+This slice alone should already explain a substantial fraction of fiscal.
+
+### RTO-001.B — selector/layout/Family counters
+
+Files:
+
+- `vm/send.rs`;
+- selector decode helpers;
+- Family acquisition/activation.
+
+Deliver:
+
+- hot selector decodes;
+- layout builds/clones;
+- Family candidate enumeration;
+- exact bound activations.
+
+This is the direct gate for RTO-002/RTO-005.
+
+### RTO-001.C — operator counters
+
+Instrument bilateral dispatch at the semantic candidate-selection seam, not only the native Number primitive.
+
+Deliver:
+
+- generic operator sites;
+- left/right candidate choice;
+- native immediate hit;
+- BigInt promotion;
+- decline/Unsupported.
+
+### RTO-001.D — allocation/GC counters
+
+Reuse OPT-013 metrics where possible.
+
+Deliver:
+
+- object categories;
+- allocation bytes;
+- GC cycles/time;
+- survivors/reclaimed.
+
+## Report format
+
+For each benchmark, produce a compact table like:
+
+| Metric | Total | Per order/application |
+|---|---:|---:|
+| bytecodes | ... | ... |
+| ordinary invokes | ... | ... |
+| IC hit rate | ... | — |
+| selector decodes | ... | ... |
+| layouts built | ... | ... |
+| bilateral probes | ... | ... |
+| frames pushed | ... | ... |
+| Data objects | ... | ... |
+| GC time | ... | ... |
+
+Then add an interpretation paragraph that explicitly changes the RTO priority if evidence contradicts the original assumptions.
+
+## Failure modes
+
+Instrumentation is considered invalid if:
+
+- enabling it changes selected dispatch behavior;
+- counters include warmup/setup while timings exclude them without disclosure;
+- GC timing uses per-object timestamps;
+- metrics require source files during source-denied execution;
+- the observer allocates enough to materially change GC behavior without overhead disclosure.
+
+## Handoff evidence
+
+The implementer should leave:
+
+- exact commands;
+- executable/artifact hashes;
+- raw counter output;
+- uninstrumented timing;
+- instrumented timing;
+- profile path if profiler used;
+- one summarized priority update to `STATUS.md`.

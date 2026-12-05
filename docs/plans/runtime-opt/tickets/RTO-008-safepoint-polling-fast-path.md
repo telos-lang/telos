@@ -145,3 +145,170 @@ Performance workloads:
 - throughput improvement is measured separately from latency.
 
 Do not trade event correctness or resource enforcement for benchmark throughput.
+
+
+## Separate three different polling concerns
+
+Current loop-level service combines concerns that have different correctness requirements.
+
+### GC pressure
+
+Needs:
+
+- coherent safepoint;
+- prompt enough service to bound heap growth.
+
+Does not require channel/OS polling.
+
+### Execution control
+
+May include:
+
+- exact instruction step budget;
+- allocation budget;
+- cancellation;
+- perhaps time/deadline policy.
+
+Step charging can be exact every opcode while expensive budget work is conditional.
+
+### Reactor/scheduler progress
+
+Needs bounded external-event latency, not necessarily per-opcode OS polling.
+
+The optimized design should not retain one monolithic helper merely because the current implementation has one call site.
+
+## Pending-work word implementation
+
+A possible representation:
+
+```rust
+bitflags! {
+    struct RuntimeWork: u8 {
+        const GC = 1 << 0;
+        const REACTOR = 1 << 1;
+        const CANCEL = 1 << 2;
+        const RESOURCE = 1 << 3;
+        const SCHEDULER = 1 << 4;
+    }
+}
+```
+
+This is conceptual. If atomics are unnecessary because all mutation occurs on the VM thread except producer wakeups, separate:
+
+- VM-local bitset;
+- atomic reactor/cancellation notification.
+
+Avoid making every opcode perform multiple atomic loads if one combined cheap read can suffice.
+
+## Reactor race protocol
+
+The implementation should document a lost-wakeup-proof algorithm.
+
+A common pattern:
+
+```text
+producer:
+  enqueue completion
+  set pending flag
+  wake VM if sleeping
+
+consumer:
+  drain queue
+  clear pending
+  memory fence / recheck queue or flag
+  if raced enqueue -> continue drain
+```
+
+Exact ordering depends on channel implementation.
+
+Write a stress test with many producer/consumer races. A performance optimization that occasionally strands a completion is unacceptable.
+
+## Poll cadence
+
+If active OS pollables need periodic zero-timeout polling because no producer can set a flag, use a deadline/counter.
+
+Examples:
+
+- every N bytecodes;
+- every M microseconds;
+- at backward branches/calls plus idle boundaries.
+
+The choice should be driven by latency measurements. A hybrid time/instruction cadence may be best.
+
+Do not choose N from intuition and stop there.
+
+## Allocation budget integration
+
+OPT-012/013 identify the worst case: periodic full-heap byte refresh.
+
+After continuous logical accounting exists, `check_execution_control` should read:
+
+```text
+current_live_logical_bytes
+current_allocated_since_gc
+configured_limit
+```
+
+in O(1).
+
+If over threshold:
+
+1. latch GC/limit work;
+2. service at safepoint;
+3. collect once if policy allows reclamation;
+4. evaluate post-GC gauge;
+5. raise typed resource error if still over.
+
+No second O(H) recount should be necessary.
+
+## Exact step accounting
+
+If fused bytecodes count as one VM instruction today, preserve that contract unless the resource specification says logical operations rather than bytecodes.
+
+Do not optimize by charging every N instructions in bulk if an error/limit must trigger at an exact boundary.
+
+A cheap decrement/check can remain per opcode while reactor/GC work becomes event-driven.
+
+## Latency benchmark design
+
+Create a benchmark where a worker completion arrives while the VM runs a long arithmetic loop.
+
+Measure:
+
+- completion-to-observation latency;
+- p50/p95/p99;
+- loop throughput.
+
+Repeat with:
+
+- no active source;
+- one active pollable;
+- many completions;
+- timer.
+
+This produces the throughput/latency curve needed to select cadence.
+
+## Interaction with sleeping/idle VM
+
+Before the VM blocks waiting for external work, it must:
+
+- publish sleeping state;
+- recheck pending notifications;
+- avoid race where a completion arrives just before sleep.
+
+Reuse existing reactor wake primitives rather than inventing a second sleep protocol.
+
+## Structural success
+
+The strongest evidence is:
+
+```text
+normal idle arithmetic:
+  service_gc_safepoint calls: may remain logical safepoint count
+  reactor channel probes: near 0 / cadence-bound
+  OS polls: 0 unless active deadline due
+  full heap refreshes: 0
+
+active reactor:
+  polls proportional to selected cadence/events, not bytecodes
+```

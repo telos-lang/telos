@@ -117,3 +117,123 @@ Before any speedup percentage is published:
 - collect at least five successful release samples;
 - record median, range and per-registration counters;
 - keep compile/semantic/build duration in a separate record.
+
+
+## Concrete source operations behind the benchmarks
+
+The benchmark interpretation is grounded in the Ecom source rather than treating the registrations as opaque loops.
+
+### `priceBatch`
+
+The hot expression:
+
+```telos
+total = total.plus(apply(Money(1000 + index % 10 * 10)))
+```
+
+contains at least the following semantic operations:
+
+1. read loop local `index`;
+2. remainder;
+3. multiply;
+4. add;
+5. construct `Money`;
+6. call an acquired/bound `DiscountPolicy.apply`;
+7. read policy/data components;
+8. compare amount/minimum and basis-point bounds;
+9. multiply and floor-divide;
+10. construct discounted `Money`;
+11. invoke `Money.plus`;
+12. read two `minorUnits` components;
+13. integer add;
+14. construct accumulator `Money`;
+15. assign local;
+16. increment loop index and branch.
+
+The benchmark therefore deliberately composes many language features. It should not be used to infer that any one of them dominates without counters.
+
+### `signedFiscalRoundingBatch`
+
+The hot call:
+
+```telos
+rate.apply(i, rounding: Rounding::HalfEven)
+```
+
+performs a denser sequence of integer operations and branches with less guest object creation.
+
+This makes it a useful control. If a change targets allocation/GC and fiscal moves by the same amount, the result is probably coming from a shared call/interpreter side effect rather than allocation.
+
+## Working hypotheses by expected discriminator
+
+| Hypothesis | Pricing | Fiscal | Best proof |
+|---|---:|---:|---|
+| selector/layout reconstruction | high | medium | RTO-001 decode/layout counts |
+| exact bound callable overhead | high | low | Family activation counters |
+| generic bilateral arithmetic | medium | very high | bilateral/native counters |
+| component access | high | high | component descriptor counters |
+| frame/activation | high | high | frame pushes + profiler |
+| safepoint polling | proportional to bytecodes | proportional to bytecodes | poll counters |
+| small immutable data allocation | very high | low | object category counts |
+| GC | possibly high at stress size | low | GC time/cycles |
+| DispatchKey class derivation | send-dependent | send-dependent | cache-hit class count |
+
+## Controlled baseline matrix
+
+The first RTO-001 evidence batch should include:
+
+| Build | Revision | Instrumentation | Purpose |
+|---|---|---|---|
+| release | one pinned revision | off | throughput baseline |
+| release | same revision | on | counters/profile |
+| debug | same revision | off | correctness/developer comparison only |
+
+For each release build:
+
+- same toolchain;
+- same Ecom artifact bytes;
+- same Universe/dependency bytes;
+- same benchmark IDs;
+- no concurrent Rust build;
+- same machine/power mode;
+- same warmup protocol.
+
+The debug lane may demonstrate optimizer sensitivity but is not part of the performance acceptance ratio.
+
+## Scaling extensions
+
+After the first controlled baseline, add input sizes around the existing points when easy to expose without changing benchmark semantics:
+
+```text
+pricing: 1k, 10k, 100k, optionally 1M
+fiscal: 1k, 10k, 100k
+```
+
+The purpose is to estimate:
+
+- fixed benchmark-call overhead;
+- steady per-iteration cost;
+- GC threshold steps;
+- cache warmup effects.
+
+Do not add sizes by editing the canonical benchmark bodies if the testkit can parameterize or add separate registrations. Preserve the original 10k/100k registrations for continuity.
+
+## Profile interpretation discipline
+
+Sampling profiles should be interpreted alongside counters.
+
+Examples:
+
+- `invoke_at` high samples + high selector-decode count -> RTO-002 strengthened;
+- `invoke_at` high samples + zero decode/layout after RTO-002 -> inspect class/world/activation;
+- `Heap::collect` high samples + many short-lived Money objects -> RTO-009/RTO-011;
+- `number_add` low samples but bilateral machinery high -> RTO-003;
+- `run_until_inner` branch/control high with low call overhead -> RTO-007/RTO-008.
+
+A profile label alone is not a root cause; source trace and counters determine the mechanism.
+
+## Baseline preservation
+
+Never overwrite this provisional evidence with later results. Add dated evidence under the plan or parent optimization logs and update status with the new authoritative baseline.
+
+This preserves the history of why the optimization program was prioritized while preventing stale numbers from being mistaken for current performance.

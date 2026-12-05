@@ -137,3 +137,149 @@ Performance:
 ## Acceptance
 
 Land only under the existing PERF004 representation contract and with a single coordinated metadata layout. Record whether the measured whole-workload benefit is low-single-digit, larger, or neutral; do not inherit historical percentages as current evidence.
+
+
+## Reconcile the existing PERF004 design with current Value code
+
+Before implementation, re-audit `telos-core/src/value/repr.rs` because the earlier DispatchKey proposal was written against a specific metadata layout.
+
+Produce a table:
+
+```text
+bits 0..?
+  tag
+bits ?..?
+  wrapper/option metadata
+bits ?..?
+  currently reserved
+payload interpretation by tag
+```
+
+Then allocate DispatchKey width based on actual maximum live behavior identities, not convenience.
+
+If 24 bits remains available, document the maximum ~16.7M-key namespace and explicit exhaustion behavior. If layout changed, revise the proposal.
+
+## Key assignment ownership
+
+There should be one VM authority:
+
+```rust
+struct DispatchKeyAllocator {
+    next: ...
+}
+```
+
+Key assignment occurs when a behavior class/descriptor is installed.
+
+Map:
+
+- primitive built-ins;
+- dynamic classes;
+- metaclasses/class objects;
+- Data descriptors;
+- ADT variants/cases if behavior differs;
+- wrappers.
+
+Do not assign keys opportunistically at `Value` construction; that would require lookup and defeat the point.
+
+## Immediate values
+
+Immediate primitives can embed fixed well-known keys.
+
+For heap LargeInt, Value should still expose Int behavior key without looking up the object if metadata can retain it.
+
+This is an important test because numeric values cross immediate/heap representation at overflow.
+
+## Object references
+
+A general `Value::obj(id)` constructor currently may know only ObjRef, not behavior key.
+
+To avoid heap lookup on every send, the key must be available when the Value is created.
+
+Options:
+
+1. encode key into Value alongside ObjRef;
+2. encode behavior key in ObjRef/slot metadata accessible without object variant lookup;
+3. use specialized Value constructors for behavior-bearing object categories.
+
+Audit every `Value::obj` call site before selecting the design. A partial migration that silently uses UNKNOWN keys and falls back to `class(vm)` can preserve correctness but dilute performance; measure fallback frequency.
+
+## Wrapper semantics
+
+For wrappers such as Option/Existential:
+
+- effective dispatch behavior may be wrapper behavior;
+- underlying base value still needs recovery;
+- unwrapping should restore original key.
+
+Define APIs explicitly:
+
+```rust
+value.dispatch_key()
+value.base_dispatch_key()
+value.with_dispatch_key(...)
+value.wrap_with_effective_dispatch_key(...)
+```
+
+Names should match existing PERF004 proposal/current style.
+
+## Inline cache shape
+
+Current cache:
+
+```rust
+InlineCache {
+    class: ClassId,
+    method: ObjRef,
+    version: u64,
+}
+```
+
+Potential target:
+
+```rust
+InlineCache {
+    key: DispatchKey,
+    method: ObjRef,
+    version: u64,
+}
+```
+
+Keep `version` separate.
+
+If miss handling still needs `ClassId`, derive it only on miss:
+
+```text
+key guard hit -> no class lookup
+key guard miss -> receiver.class(vm) -> generic lookup
+```
+
+This is the core win.
+
+## Cache refill correctness
+
+When generic lookup resolves receiver class and method:
+
+- obtain the class's authoritative DispatchKey;
+- populate cache with key + world generation;
+- never derive key by truncating/transmuting ClassId.
+
+Route heads retain existing special treatment.
+
+## Key exhaustion
+
+Even if practically unreachable, define behavior:
+
+- VM construction/install returns typed/internal resource error;
+- never wrap to zero;
+- never reuse collected class key.
+
+Add a test with an artificially tiny key width/allocator limit rather than allocating millions of classes.
+
+## Performance interpretation
+
+DispatchKey is likely an enabling optimization more than the largest standalone Ecom win.
+
+It becomes more valuable after RTO-002 removes selector/layout work because then class derivation represents a larger fraction of the remaining warm-send prefix.
+
+Therefore benchmark it in that order and do not reject it solely because pre-RTO-002 whole-program gain is small.

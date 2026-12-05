@@ -145,3 +145,143 @@ A future baseline/JIT spike must:
 - beat the optimized interpreter on a sustained hot workload enough to justify tiering overhead.
 
 Until then, this ticket remains architecture guidance, not an implementation mandate.
+
+
+## Treat Tier 1 quickening as the executable-IR experiment
+
+RTO-003 and later site specializations should be designed so Tier 1 teaches the project what native tiers would need:
+
+- guard representation;
+- invalidation;
+- profile counters;
+- site identity;
+- generic fallback;
+- source position.
+
+This makes interpreter specialization an architectural precursor, not throwaway work.
+
+## Hotness policy questions
+
+A future tiered runtime must decide:
+
+- hot callable threshold;
+- hot loop/backedge threshold;
+- whether counters decay;
+- whether one-shot CLI programs can amortize compilation;
+- code cache size/eviction.
+
+Ecom bench loops are intentionally hot, but real Telos CLI workloads may be short-lived. Baseline/native tier compile latency therefore matters as much as peak speed.
+
+## Baseline compiler scope
+
+A first native tier should be deliberately unoptimizing:
+
+```text
+bytecode -> native basic blocks
+stack slots -> fixed frame locations/register temporaries
+calls -> runtime helper/structured call site
+safepoints -> explicit calls/checks
+exceptions -> runtime control transfer
+```
+
+Its purpose is to remove interpreter dispatch overhead while reusing runtime semantics.
+
+If the baseline compiler needs its own method lookup/type inference implementation, M2 is not ready.
+
+## Optimizing tier dependency on escape analysis
+
+The biggest Ecom pricing opportunity beyond a fast interpreter is likely eliminating intermediate `Money` materialization entirely.
+
+That requires:
+
+- inlining `DiscountPolicy.apply` and `Money.plus`;
+- proving Money values do not escape;
+- keeping `minorUnits` scalar in registers;
+- materializing only if reflection/escape/deopt requires it.
+
+This is why RTO-009 should not become excessively complex trying to solve every possible immutable aggregate in the interpreter. Compact representation is useful, but scalar replacement has a higher ultimate ceiling.
+
+## Deoptimization state map
+
+For each native PC/safepoint, a future tier needs a logical map:
+
+```text
+callable/prototype
+bytecode IP
+operand stack values or reconstruction expressions
+locals/upvalues
+runtime type environment
+conformance environment
+home frame token / non-local return state
+control-stack state
+fiber identity
+```
+
+Not every machine instruction needs a full map; guards/safepoints/deopt points do.
+
+RTO-007 should preserve enough logical frame identity to make this possible.
+
+## GC integration options
+
+A baseline compiler can initially use conservative/simple safepoints around:
+
+- calls;
+- backward branches;
+- allocation;
+- explicit runtime service.
+
+But Telos Value roots must still be enumerated exactly enough for current GC invariants.
+
+Technology selection should be strongly influenced by stack-map/root support.
+
+## Code cache and world invalidation
+
+Native code containing direct selected targets must react to world publication.
+
+Options:
+
+- guards at call sites;
+- dependency lists and invalidation;
+- both.
+
+Historical captured-world code may remain valid under its lease even after current-world changes.
+
+The JIT cannot use one global "invalidate everything" assumption without understanding these semantics.
+
+## Reflection/debugging
+
+Optimized/native execution must preserve logical stack visibility.
+
+The runtime may expose:
+
+- logical Telos frames rather than native helper frames;
+- source spans from deopt metadata;
+- inlined call information in a future optimizing tier.
+
+This is another reason to keep semantic call-site IDs stable.
+
+## Technology spike criteria
+
+When the readiness gate is met, compare candidate backends on:
+
+| Criterion | Importance |
+|---|---|
+| compile latency | very high for CLI |
+| code quality | high |
+| stack maps/GC | mandatory |
+| deopt support | mandatory or implementable |
+| exception/control transfer integration | high |
+| platform coverage | high |
+| binary footprint | material |
+| maintenance complexity | material |
+
+Do not choose solely from benchmark peak throughput.
+
+## First spike workload
+
+Use two functions:
+
+1. fiscal-like integer loop with no dynamic miss;
+2. monomorphic method-call loop using structured call sites.
+
+Exclude the full Ecom app initially. The spike should prove integration and deoptimization before large workloads.

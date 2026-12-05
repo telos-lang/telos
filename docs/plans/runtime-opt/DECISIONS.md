@@ -73,3 +73,34 @@ A timing improvement alone can be noise or a semantic shortcut. Every accepted c
 1. a structural counter or disassembly/source invariant showing the intended work was removed;
 2. correctness/differential coverage;
 3. controlled release timing on the relevant micro and Ecom workloads.
+
+
+## RTO-D011 — Artifact-loaded execution must receive the same optimization as source execution
+
+Any structured call-site, selected-target, representation or specialization metadata that affects steady-state execution must survive the portable artifact path or be deterministically reconstructed during admission.
+
+A source-only optimization is insufficient because Archon/package execution is artifact-centered. Source-free execution is also a correctness boundary used throughout the project.
+
+## RTO-D012 — Cache identity and semantic world authority are separate concepts
+
+A receiver behavior key answers "what behavior class is this value?" A dispatch-world generation answers "which method publication world is authoritative?" A selected target answers "which executable did semantic/lowering evidence choose?"
+
+These identifiers may be compared in one fast path, but they must not be collapsed into one token. Conflation makes historical captured worlds and redefinition semantics unsound.
+
+## RTO-D013 — Quickening state is disposable execution state
+
+Adaptive specialization may be discarded and rebuilt without changing program meaning. Portable artifacts should carry semantic/executable facts, not machine-specific or run-history-specific profile state, unless a future profile-guided format is explicitly designed.
+
+This keeps artifact identity deterministic and prevents execution history from becoming semantic authority.
+
+## RTO-D014 — Cold diagnostics may remain rich
+
+The runtime does not need to make diagnostics, reflection, malformed-artifact rejection or cache-miss handling as cheap as the successful hot path. It is acceptable for slow paths to decode selector text, allocate diagnostic structures or traverse richer metadata when doing so preserves clarity.
+
+Optimization should remove repeated cost from successful steady-state execution, not obscure every cold path.
+
+## RTO-D015 — Representation and dispatch specialization share one metadata budget
+
+`Value` metadata is a scarce global resource. DispatchKey, wrapper state, compact-data descriptors and future immediate representations must be designed together. No RTO ticket owns bits independently.
+
+The first representation-changing implementation must publish an explicit bit allocation and exhaustion strategy.

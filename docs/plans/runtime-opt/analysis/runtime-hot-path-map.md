@@ -147,3 +147,98 @@ Pricing's `let apply = &policy.apply(_)` is created once and invoked repeatedly.
 ### compiler artifact executable prototype schema
 
 RTO-002/RTO-004 require lowering work, not only VM changes. The executable must carry structured call-site identity so loaded artifacts receive the same optimization as source-compiled execution. Any wire/schema change must be versioned and validated; source-only hidden metadata is not sufficient.
+
+
+## Concrete current ordinary-send trace
+
+The current `invoke_at` implementation makes the optimization opportunity unusually clear. For a fixed ordinary call site, the repeated sequence is approximately:
+
+```text
+stack window
+  -> unwrap existential
+  -> receiver.class(self)
+  -> constant-pool selector
+  -> invocation_layout_for_selector(selector, arity)
+  -> source span
+  -> capture dispatch world
+  -> dispatch_send_site_at(cache_ip)
+  -> decode_selector(resolve_symbol(selector))
+  -> Family/UnboundFamily special-case classification
+  -> optional runtime type environment materialization
+  -> optional runtime conformance environment materialization
+  -> subscript/Family special-case
+  -> monomorphic cache probe
+```
+
+Only at that point can the ordinary direct-method cache hit be used.
+
+Even the cached-rest-method branch decodes the selector again to recover positional and label structure.
+
+This trace should be the baseline against which RTO-002 is implemented. The desired warm fixed-arity non-Family path is closer to:
+
+```text
+stack window
+  -> receiver behavior key
+  -> site/world guard
+  -> cache hit
+  -> selected activation
+```
+
+Every removed step must either move to lowering/admission or remain on the miss/slow path.
+
+## Existing executable-semantic infrastructure is already suitable
+
+`Chunk::ExecutableSemanticPool` already carries many typed runtime projections:
+
+- data construction specs and descriptor caches;
+- call-environment recipes;
+- associated invocation targets and caches;
+- Family descriptors/candidate sets;
+- full and runtime-projected trait invocation specs;
+- exact trait selection targets;
+- runtime type recipes.
+
+This is important because RTO-002/RTO-004 do not need to invent a parallel metadata subsystem. The preferred direction is to add a small invocation-site projection beside the existing semantic pool and portable artifact representation.
+
+## Selected-call precedent
+
+`ExecutableTraitInvocationSpec` already demonstrates the desired architectural pattern:
+
+```text
+semantic proof product
+  -> runtime-only executable projection
+  -> VM consumes exact selection without checker search state
+```
+
+RTO-004 generalizes this principle to more compiler-proven exact call sites.
+
+## Existential requirement path as a warning
+
+The current existential requirement execution path still interns/encodes a requirement selector and calls `invocation_layout_for_selector` before invoking an already selected world binding.
+
+That path is semantically richer than an ordinary call, but it shows why predecoded invocation layout should be a reusable executable concept across:
+
+- ordinary sends;
+- trait-selected sends;
+- existential requirement sends;
+- bound Family calls.
+
+Avoid fixing only `invoke_at` while leaving other exact selected paths to rebuild the same selector shape.
+
+## Hot-path classification table
+
+| Work | Runtime-dependent? | Move out of hot path? |
+|---|---:|---:|
+| receiver value | yes | no |
+| receiver behavior identity | yes | make cheaper, RTO-010 |
+| exact selector identity | no | yes, site metadata |
+| selector base/kind | no | yes |
+| positional/label layout | no | yes |
+| send boundary classification | no | yes |
+| source range | no | already indexed |
+| current/captured dispatch world | yes | cannot remove; can make guard/capture cheaper |
+| exact method target | sometimes compiler-proven | RTO-004 |
+| generic environment | sometimes runtime-dependent | precompute recipe; materialize only if needed |
+| checked argument/result validation | value-dependent | retain where required |
+| route predicate admission | value-dependent | retain; immutable route-shape validation moves elsewhere |
+| dNU/interception | miss/semantic dependent | retain slow path |

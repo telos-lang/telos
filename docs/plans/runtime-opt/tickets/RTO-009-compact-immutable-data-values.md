@@ -180,3 +180,154 @@ Performance:
 ## Acceptance
 
 The first production compact representation must show a clear allocation/memory or throughput benefit and retain complete nominal semantics. If metadata complexity is high for a small win, keep the descriptor abstraction and defer inlining to a future compiler/JIT.
+
+
+## Start by defining representation semantics, not a tag
+
+The first artifact from this ticket should be a representation design table, not code.
+
+For each current Value category record:
+
+| Category | Payload bits | Metadata bits | Heap? | Behavior identity source | GC references? |
+|---|---:|---:|---:|---|---:|
+| Int | ... | ... | no | core Int | no |
+| Float | ... | ... | no | core Float | no |
+| ObjRef | ... | ... | yes | heap object/class/descriptor | yes |
+| Data | ... | ... | current representation | descriptor | depends |
+| wrappers | ... | ... | mixed | wrapper/base | depends |
+
+Then evaluate compact-data candidates against RTO-010 DispatchKey requirements.
+
+## The semantic question: value identity
+
+Before inlining `Money`, verify whether Telos `data` values have object identity observable through:
+
+- identity comparison operator;
+- object IDs/debug APIs;
+- weak references;
+- reflection;
+- hashing default.
+
+If data semantics are structural/nominal value semantics, compact representation is straightforward conceptually. If identity leaks, eligibility must exclude identity-observable data or provide a semantic identity abstraction.
+
+## Descriptor as central abstraction
+
+A robust representation descriptor may contain:
+
+```rust
+struct RuntimeDataRepresentation {
+    behavior_key/class,
+    semantic_data_id,
+    component_count,
+    layout_kind: HeapSlots | InlineI64 | InlineBits | ...,
+    gc_shape,
+    component access descriptors,
+}
+```
+
+Construction, component access, type test and reflection consult the same descriptor.
+
+This is more scalable than special-casing one-field data in `Value::class`, constructor code, matcher, printer and reflection separately.
+
+## Eligibility derivation
+
+Compute compact eligibility once at data descriptor installation.
+
+A conservative first rule might be:
+
+```text
+non-generic
+immutable
+exactly one component
+component runtime representation == immediate Int/Bool/etc.
+no identity semantics
+no custom storage/reification requirement
+```
+
+Record the chosen layout in the descriptor.
+
+The compiler should not guess layout independently; artifacts name semantic data, runtime installation chooses validated representation.
+
+## Generic evidence strategy options
+
+For future generic compact data, options include:
+
+### Descriptor specialization
+
+Create a distinct runtime descriptor for `FiscalAmount<USD>`, `FiscalAmount<EUR>`, etc., so the descriptor itself retains type identity.
+
+Cost: descriptor cardinality.
+
+### Side metadata/evidence handle
+
+Compact payload carries an evidence/descriptor key in metadata.
+
+Cost: metadata bits and possible registry lookup.
+
+### Restrict compactness to closed non-generic data initially
+
+Lowest risk and recommended first production slice.
+
+The plan should explicitly choose the third until evidence shows generic data is necessary for benchmark value.
+
+## Pattern matching/type tests
+
+Audit match/type-test code that currently assumes data is heap-backed.
+
+The descriptor API must support:
+
+- classify nominal data identity;
+- extract component;
+- compare singleton/case where applicable.
+
+A compact value should not be accidentally classified as primitive Int just because its payload is an integer.
+
+This is where DispatchKey/behavior identity becomes important.
+
+## Hash/equality
+
+If data equality is derived structurally, compact and heap forms must hash/compare identically.
+
+Differential test:
+
+```text
+force heap Money(100)
+force compact Money(100)
+assert ==, hash equality, map key interchangeability
+```
+
+Even if production never mixes representations, this test proves representation transparency.
+
+## Artifact boundary
+
+Artifacts should encode semantic data construction, not "inline i64 Money" as a permanent ABI unless the artifact schema intentionally includes representation choice.
+
+Prefer:
+
+```text
+artifact DataConstructorId
+ -> runtime descriptor install
+ -> current VM chooses layout
+```
+
+This keeps future representation changes possible without changing source semantics.
+
+## Memory accounting
+
+Compact values should reduce guest heap object counts, but may increase descriptor tables.
+
+Report both:
+
+- heap objects/bytes eliminated;
+- new descriptor metadata bytes;
+- artifact/code size changes.
+
+Do not claim memory improvement from object-count reduction alone.
+
+## Interaction with escape analysis
+
+RTO-009 is interpreter-level representation specialization. A future JIT may scalar-replace even multi-field data.
+
+Design descriptors so native tiers can query field layout and materialize a heap/boxed value on deoptimization/reflection when needed.
+
+Do not embed assumptions that only the interpreter can understand.

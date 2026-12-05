@@ -1,0 +1,222 @@
+# Invalidation, fallback and deoptimization model
+
+## Purpose
+
+Runtime optimization is safe only when the VM can state why a fast path remains equivalent to generic Telos semantics.
+
+This document defines the common vocabulary RTO-002 through RTO-012 should use.
+
+## Three different identities
+
+### Behavior identity
+
+Answers:
+
+> What runtime behavior/class does this receiver have?
+
+Candidate representation: `DispatchKey`.
+
+Behavior identity does not say which method version is current.
+
+### World/version identity
+
+Answers:
+
+> Which dispatch publication world is authoritative for this call?
+
+Current ordinary inline caches already carry a version/generation.
+
+A historical captured callable may intentionally reference an older world.
+
+### Executable target identity
+
+Answers:
+
+> Which exact callable/method/primitive/data component was selected?
+
+This may come from semantic proof, installation, Family acquisition or cache lookup.
+
+These identities can coexist in one guard but must remain conceptually distinct.
+
+## Fast-path classes
+
+### Class A — shape-only optimization
+
+Example: RTO-002 predecoded invocation layout.
+
+Authority:
+
+- executable artifact validation.
+
+Invalidation:
+
+- none during execution; call-site shape is immutable.
+
+Fallback:
+
+- not usually needed for the shape itself. Dynamic selector operations use a different generic path.
+
+This is the safest optimization category.
+
+### Class B — observed cache specialization
+
+Example: ordinary monomorphic inline cache, RTO-010 DispatchKey guard.
+
+Authority:
+
+- receiver behavior identity;
+- world/version generation.
+
+Invalidation:
+
+- receiver class differs;
+- world generation differs.
+
+Fallback:
+
+- generic method lookup;
+- refill cache if current world permits.
+
+### Class C — adaptive semantic specialization
+
+Example: RTO-003 numeric quickening.
+
+Authority:
+
+- operand representation;
+- built-in behavior/world guard.
+
+Invalidation:
+
+- non-Int operand;
+- changed behavior authority;
+- reflected/override/interception condition;
+- overflow for a machine-width-only subpath.
+
+Fallback:
+
+- generic bilateral dispatch or exact BigInt kernel as appropriate.
+
+Quickening state is disposable.
+
+### Class D — compiler-selected current-world target
+
+Example: RTO-004 selected direct call.
+
+Authority:
+
+- executable semantic target identity;
+- world/behavior guard;
+- admitted artifact provenance.
+
+Invalidation:
+
+- publication changes relevant target;
+- receiver no longer satisfies expected behavior;
+- required environment authority unavailable.
+
+Fallback:
+
+- generic resolution or selected-target refresh through the canonical resolver.
+
+### Class E — captured historical target
+
+Example: some exact Family/callable acquisitions under RTO-005.
+
+Authority:
+
+- retained dispatch-world lease;
+- exact acquired target.
+
+Invalidation:
+
+- normally not by current-world publication; the historical lease is the semantic authority.
+
+Fallback:
+
+- only for malformed/stale internal handles, which should normally be impossible while rooted.
+
+This category must not be accidentally "fixed" to current-world lookup.
+
+## Guard ordering
+
+Cheap, non-allocating guards should execute before expensive guards.
+
+Typical order:
+
+```text
+Value tag / representation
+ -> DispatchKey
+ -> world generation
+ -> exact target/descriptor identity
+ -> value-dependent checked boundary
+```
+
+Do not materialize runtime environments before discovering that the receiver/world guard already missed, unless those environments are required to perform correct resolution.
+
+This ordering is one concrete opportunity in current `invoke_at`, where environment materialization can occur before the ordinary cache probe.
+
+## Fallback discipline
+
+The slow path is the semantic source of truth.
+
+A fast path miss should call existing generic machinery rather than copy its lookup algorithm.
+
+Bad:
+
+```text
+fast path
+  if miss:
+    reimplement hierarchy search here
+```
+
+Preferred:
+
+```text
+fast path
+  if miss:
+    generic_resolve(site, receiver, world)
+    refill specialization
+```
+
+This rule reduces semantic drift and makes differential tests meaningful.
+
+## Cache refill rules
+
+Refill only when the resolution result is valid for the cache's authority scope.
+
+Examples:
+
+- a current-world ordinary send can refill a current-generation IC;
+- a historical-world call should not poison the current-world cache;
+- a route head whose arm table is mutable cannot be treated like a fully self-contained direct method;
+- a Family pattern result may depend on argument shape and cannot populate a selector-only exact cache.
+
+## Deoptimization terminology
+
+For interpreter quickening, "deoptimization" usually means returning to generic bytecode execution. It does not yet require reconstructing a native machine frame.
+
+For a future JIT, deoptimization additionally requires:
+
+- logical bytecode IP;
+- operand stack reconstruction;
+- locals;
+- runtime type/conformance environments;
+- exception/control state;
+- fiber/frame identity.
+
+RTO-012 should build on the same guard vocabulary rather than invent new invalidation semantics.
+
+## Testing invalidation
+
+Every specialization ticket should include forced invalidation tests.
+
+Examples:
+
+- populate IC, publish a new method world, call again;
+- quicken numeric site, execute with non-Int/reflected operand;
+- select exact current-world target, mutate relevant class/world;
+- acquire historical callable, mutate current world, verify old callable remains old;
+- compact data descriptor, load artifact with incompatible descriptor and ensure admission rejects it.
+
+Performance tests without invalidation tests are insufficient.

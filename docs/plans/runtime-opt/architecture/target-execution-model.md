@@ -202,3 +202,120 @@ After the above, a baseline/JIT tier can consume:
 - source-span/logical-frame metadata.
 
 That is the point at which native inlining, scalar replacement, loop optimization and escape analysis can be added without rebuilding the semantic model inside the JIT.
+
+
+## 12. Authority lattice for optimized execution
+
+Every fast path should be described in terms of the strongest authority it possesses.
+
+From weakest to strongest:
+
+```text
+observed monomorphic receiver
+  < behavior-key + world-generation cache
+  < compiler-proven call-site shape
+  < installed stable callable identity
+  < selected executable target with runtime guard
+  < frozen historical-world selected target
+```
+
+The stronger authority may skip work performed by weaker layers, but only within its scope.
+
+For example:
+
+- RTO-010 gives a cheap receiver behavior guard but does not prove the selected method.
+- RTO-002 proves call shape but does not prove receiver method identity.
+- RTO-004 may prove target identity but still require a world/invalidation guard.
+- RTO-005 may retain a frozen historical target whose semantics intentionally differ from current-world lookup.
+
+This lattice should be documented in types/APIs. Avoid helpers that accept an ambiguous "already resolved" boolean.
+
+## 13. Hot-path API shape
+
+The current VM helpers are semantically comprehensive and therefore parameter-rich. As structured sites become available, prefer explicit prepared structures over ever-longer argument lists.
+
+A conceptual split:
+
+```rust
+struct PreparedInvocation<'a> {
+    site: &'a ExecutableInvocationSite,
+    receiver_idx: usize,
+    receiver: Value,
+    authority: CallerAuthority,
+    world: DispatchWorldCapture,
+}
+
+enum ResolvedTarget {
+    Cached(MethodRef),
+    Selected(SelectedExecutableTarget),
+    Bound(BoundExecutableTarget),
+}
+```
+
+Then activation consumes a prepared invocation plus resolved target.
+
+This is not a required exact API. The rule is that "prepared call shape", "dispatch resolution", and "activation" should become distinct seams so each can be optimized and tested independently.
+
+## 14. Miss path must refill, not duplicate
+
+When a specialized/IC guard fails:
+
+```text
+fast path miss
+  -> generic semantic resolution
+  -> validate result
+  -> publish/refill cache or specialization
+  -> invoke
+```
+
+Do not maintain a separate second implementation of lookup inside the fast path. One generic resolution function should remain the source of truth for misses.
+
+This is especially important for:
+
+- method redefinition;
+- rest fallback;
+- Family gateway behavior;
+- bilateral operators;
+- route heads;
+- interception/dNU.
+
+## 15. Artifact validation responsibilities
+
+The artifact validator/admission layer must reject malformed optimized metadata before execution.
+
+Examples:
+
+- invocation-site index outside pool;
+- selector symbol inconsistent with encoded structural shape;
+- label count inconsistent with arity;
+- setter lane on a non-setter;
+- selected target whose stable owner/callable identity is not admitted;
+- call-environment recipe from another prototype/pool;
+- representation descriptor that does not match the data constructor;
+- impossible quickening seed state.
+
+Runtime hot paths may use unchecked indexing only if existing project safety policy and prior validation justify it; this plan does not itself authorize unsafe operations.
+
+## 16. Performance budget layering
+
+After M2 specialization, a useful conceptual budget for one ordinary monomorphic call is:
+
+```text
+receiver/key guard
++ world/version guard
++ stack/frame activation
++ callee bytecodes
++ semantically required argument/result checks
+```
+
+Selector parsing, label allocation, hierarchy search, generic environment synthesis and diagnostic construction should not appear in that budget on a successful stable hit unless the call's semantics genuinely require them.
+
+For one immediate integer operation, the target budget is:
+
+```text
+operand tag/key checks
++ machine operation
++ overflow/policy branch
+```
+
+with exact kernel or generic bilateral semantics only on exceptional/fallback lanes.

@@ -140,3 +140,158 @@ while canonical environment/checked-boundary counters remain when required.
 Ecom uses precise nominal/generic APIs heavily. Even if the three initial benches are not dominated by selected trait calls, this optimization is strategically important: it ensures richer static typing can reduce runtime work instead of increasing metadata overhead.
 
 Performance acceptance still requires measured benefit on at least one representative real or micro workload.
+
+
+## Why the current executable semantic pool matters
+
+The runtime already contains a strong precedent for this ticket.
+
+`ExecutableTraitInvocationSpec` converts checker-level semantic selection into a runtime projection containing:
+
+- selected callable/data component target;
+- requirement identity and slot;
+- requirement target map;
+- antecedent slots;
+- type bindings;
+- optional call-environment recipe.
+
+Its documentation explicitly says the VM should not retain checker search state.
+
+That is precisely the architecture RTO-004 should extend: **semantic proof becomes compact executable target metadata, not repeated runtime proof search.**
+
+## Candidate first target categories
+
+Rank by implementation risk:
+
+### 1. Existing trait-selected callable
+
+Best initial candidate because runtime projection already names the selected `CallableId`.
+
+Questions:
+
+- how is `CallableId` resolved to installed `MethodObject`?
+- can resolution be cached in the executable semantic pool?
+- what world/version guard is required?
+
+### 2. Data component target
+
+Potentially combines RTO-004 and RTO-006: a selected trait requirement may resolve directly to a data component.
+
+Prefer a shared direct-component primitive rather than synthesizing a fake method.
+
+### 3. Associated invocation
+
+`ExecutableSemanticPool.associated_targets` and `AssociatedTargetCache` already cache receiver/method/world version. Audit whether this path can supply the generic model for direct selected calls.
+
+### 4. Ordinary nominal statically exact call
+
+Potentially broadest payoff but may require new semantic lowering proof/product. Do this after existing exact-target categories are proven.
+
+## Runtime target cache
+
+If portable metadata names a stable semantic callable rather than a raw heap method, materialization can either:
+
+- resolve once during artifact/module install; or
+- lazily resolve into a `Cell<Option<ResolvedSelectedTarget>>`.
+
+A lazy cache should store enough authority:
+
+```rust
+struct ResolvedSelectedTarget {
+    method: ObjRef,
+    world_version: u64,
+    receiver_behavior: Option<DispatchKey/ClassId>,
+}
+```
+
+Exact fields depend on target semantics.
+
+Do not store an `ObjRef` without ensuring the method remains rooted for the cache lifetime.
+
+## Activation reuse before new fast frame
+
+The first implementation should bypass **resolution**, not rewrite **activation**.
+
+That is:
+
+```text
+site -> selected target
+     -> existing call_selected_method_at_site(...)
+```
+
+Measure.
+
+Only if activation remains dominant should a later slice introduce a compact activation helper for common empty-environment/proven-boundary cases.
+
+This staging makes correctness much easier to isolate.
+
+## Empty environment optimization
+
+Many exact calls may have:
+
+- `RuntimeTypeEnvironmentId::EMPTY`;
+- `RuntimeConformanceEnvironmentId::EMPTY`;
+- no checked caller contract.
+
+Represent this explicitly in site/target flags so the direct path can avoid:
+
+- recipe lookup;
+- environment interning;
+- vector construction;
+- merge.
+
+But do not infer emptiness from "generic parameter count = 0" alone if trait/default evidence can still require runtime conformance slots.
+
+## Interception and checked boundary matrix
+
+For every direct-call category document:
+
+| Property | Can direct path bypass? |
+|---|---|
+| method lookup | yes if target authority exact |
+| access check | only if acquisition/site already authorizes it |
+| interception | only if spec says this invocation category is non-interceptable |
+| argument checked boundary | no when site is Checked |
+| return checked boundary | no when site is Checked |
+| runtime generic environment | no when target requires it |
+| dispatch world capture | depends on target authority |
+| dNU | irrelevant only when exact target authority guarantees existence |
+
+Do not rely on a blanket "proven call" flag.
+
+## Artifact/source-free requirement
+
+The portable artifact must include enough stable target identity to reconstruct direct execution without source semantic DB.
+
+A source-denied test should:
+
+1. compile producer/consumer artifact;
+2. remove provider source as existing project fixtures do;
+3. load artifact;
+4. execute direct-selected call;
+5. verify no checker/source fallback is attempted.
+
+## Malformed artifact cases
+
+Add validator negatives for:
+
+- target index out of range;
+- target callable owner inconsistent with requirement;
+- data component used where callable expected;
+- recipe index from wrong pool;
+- missing admitted runtime target;
+- target/cache world version impossible if serialized (prefer not serializing mutable cache state).
+
+## Performance decomposition
+
+Measure separately:
+
+```text
+generic exact call:
+  target resolution + activation
+
+direct selected:
+  guard + activation
+```
+
+If activation dominates, RTO-004 still succeeds structurally but points to RTO-007 or a later activation specialization.

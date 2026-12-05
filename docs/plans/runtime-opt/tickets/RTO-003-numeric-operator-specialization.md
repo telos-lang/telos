@@ -171,3 +171,192 @@ Drop or defer a specialization if:
 - the site is not hot in Ecom/VM benchmarks;
 - invalidation complexity is disproportionate;
 - the operation already reaches an equivalent sacred fast path.
+
+
+## Bilateral semantics must be mapped before coding
+
+The implementation should first write down the exact generic operator decision tree for one chosen operator.
+
+A useful template:
+
+```text
+source operator
+ -> left candidate identity
+ -> right/reflected candidate identity
+ -> subclass/specificity preference
+ -> arm candidate probe
+ -> possible decline / Unsupported
+ -> selected primitive/user method
+ -> activation
+ -> exact numeric kernel
+```
+
+Then mark which nodes can be skipped under the proposed fast-path authority.
+
+This prevents the common mistake of optimizing the arithmetic primitive while leaving the expensive selection machinery untouched.
+
+## Select the first operator from evidence
+
+The first specialization should satisfy all of:
+
+- high count in fiscal;
+- immediate Int operands dominate;
+- semantics are already centralized in shared integer kernel;
+- authority/invalidation is simple;
+- overflow/error behavior is well tested.
+
+Likely candidates are add or multiply, but the counter result decides.
+
+Floor division/remainder should come later because signed floor semantics, divide-by-zero, and `i64::MIN / -1` require more careful fallback.
+
+## Site-state representation
+
+Three broad options:
+
+### A. Mutable bytecode replacement
+
+Replace generic opcode with specialized opcode in the chunk.
+
+Advantages:
+
+- very cheap dispatch;
+- no parallel state lookup.
+
+Risks:
+
+- mutating shared `Rc<Callable>`/Chunk may be incompatible with current ownership;
+- source spans/cache metadata must remain aligned;
+- thread/fiber safety and artifact immutability assumptions.
+
+### B. Parallel quickening table
+
+Keep bytecode immutable; each eligible site has a small `Cell<QuickeningState>`.
+
+Advantages:
+
+- compatible with immutable code;
+- disposable state;
+- easy invalidation.
+
+Risks:
+
+- extra side-table load/branch.
+
+### C. Compiler-emitted guarded opcode
+
+Use static proof to emit a specialized opcode from the start.
+
+Advantages:
+
+- no warmup.
+
+Risks:
+
+- only applies when proof authority is strong;
+- more artifact schema surface.
+
+The recommended first implementation is B unless current Chunk ownership already makes A safe and simple. Static initialization can later seed the same state.
+
+## Fast arithmetic helpers
+
+Do not route the specialized path through the full native primitive ABI if that ABI is what the ticket is trying to avoid.
+
+Extract or reuse a small internal helper whose contract is the numeric law, e.g.:
+
+```rust
+fn fast_int_add(a: i64, b: i64, vm: &mut VM) -> PhResult<Value>
+```
+
+Implementation:
+
+```text
+checked_add
+ -> immediate Value::int
+overflow
+ -> shared int_kernel::add(BigInt, BigInt, limit)
+ -> normalize_bigint
+```
+
+The helper must preserve numeric limit and error mapping.
+
+For comparisons, return the exact Telos Bool representation directly only after authority guard succeeds.
+
+## Invalidation implementation choices
+
+### Global dispatch generation
+
+Simplest if any relevant method publication bumps a generation already available cheaply.
+
+Cost: unrelated publications invalidate all specialized numeric sites.
+
+### Per-core-class epoch
+
+More selective but adds state/maintenance complexity.
+
+### Sealed sacred-selector authority
+
+Cheapest if the language/runtime already guarantees exact core behavior for the site.
+
+The ticket should explicitly record why one is chosen.
+
+## Guard ordering
+
+For binary Int fast path:
+
+```text
+left immediate Int?
+ -> right immediate Int?
+ -> numeric behavior authority valid?
+ -> arithmetic
+```
+
+If Value tags already guarantee exact core Int semantics, authority guard may be folded/omitted only with explicit proof.
+
+Avoid world-generation reads before operand tag checks when non-Int values are common.
+
+## Fallback behavior
+
+On guard failure, do not partially execute arithmetic and then dispatch.
+
+The original operands must remain available in the exact stack shape expected by the generic bilateral path.
+
+This strongly influences whether specialization lives directly in the opcode handler or in a helper that can return:
+
+```rust
+enum FastOp {
+    Completed(Value),
+    Fallback,
+}
+```
+
+A `Fallback` result must be side-effect free.
+
+## Interaction with overflow
+
+Overflow is not necessarily a generic-dispatch miss. For exact core Int behavior, overflow can usually remain inside the numeric fast path by promoting through the shared BigInt kernel.
+
+That avoids turning large integers into repeated method-dispatch misses.
+
+However if either operand is already heap LargeInt, the first implementation may deliberately fall back to generic/native handling until borrowed-BigInt optimization is addressed.
+
+## Test expansion
+
+In addition to semantic tests, add transition tests:
+
+- site starts generic, quickens after threshold/first hit;
+- quickened site sees non-Int and falls back;
+- later Int values can still use specialization if policy allows;
+- world invalidation resets or bypasses quickened state;
+- overflow does not corrupt quickening state;
+- exception/divide-by-zero leaves stack/control state identical to generic path.
+
+## Profiling expectation
+
+After one operator specialization, rerun fiscal and inspect whether time shifts into:
+
+- next operator family;
+- method activation;
+- component reads;
+- interpreter dispatch.
+
+Do not add all operators mechanically. The point is to follow the moving bottleneck.
