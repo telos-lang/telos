@@ -487,8 +487,8 @@ impl VM {
     /// Resolve the exact source selector scope without scanning target
     /// dictionaries. An implementation may accept a rest domain, but an
     /// exact source acquisition must still install an exact selector stub.
-    /// Structural rest contracts require source-owned lane metadata and are
-    /// rejected until that metadata can be represented without widening.
+    /// Certified symbolic source keys are handled separately; this exact
+    /// lookup never accepts a declaration-domain pseudo-selector.
     fn structural_proxy_stub_shape(
         &mut self,
         shape_class: ClassId,
@@ -508,7 +508,7 @@ impl VM {
                 continue;
             }
             let exact = Selector::try_decode_exact(&text).map_err(|_| {
-                RuntimeError::NotAllowed("structural proxy source requires a rest selector contract that cannot yet be reified exactly".into())
+                RuntimeError::NotAllowed("structural proxy source contains an uncertified non-exact selector key".into())
             })?;
             let binding = match capture.world().lookup_method(&self.heap, shape_class, selector) {
                 Some(binding) => Some(binding),
@@ -843,7 +843,7 @@ impl VM {
     /// target's method dictionary (PROXY-SHAPE-FROM-S). `only` is the selector
     /// set of a structural surface certified at the creating site. When a
     /// generic wrapper leaves that surface symbolic until runtime, the same
-    /// finite required/routable selector set is recovered from the grounded
+    /// finite required/routable exact and declared-domain key set is recovered from the grounded
     /// runtime surface row. Otherwise a reified nominal surface or an
     /// already-generated proxy class supplies the finite shape. With none of
     /// those authorities, creation fails closed.
@@ -990,13 +990,27 @@ impl VM {
             };
             let target_class = shape_class;
             let (access_class, access_origin) = authority;
-            if mode != ProxySynthesisMode::Attenuating {
-                let rest = self.certify_structural_proxy_rest(target, surface, access_origin)?;
-                if !rest.is_empty() {
-                    // The current class rest index and invocation path still
-                    // need source-owned generated stub publication. A valid
-                    // certificate alone is not executable interception authority.
-                    return Err(RuntimeError::NotAllowed("certified structural proxy rest publication is not yet supported".into()).into());
+            let rest = if mode != ProxySynthesisMode::Attenuating {
+                self.certify_structural_proxy_rest(target, surface, access_origin)?
+            } else {
+                Box::new([])
+            };
+            let mut symbolic_keys = Vec::with_capacity(rest.len());
+            if !rest.is_empty() {
+                if mode != ProxySynthesisMode::Intercepting || generated_target_class.is_some() {
+                    return Err(RuntimeError::NotAllowed("symbolic proxy transformation or stacking is not yet supported".into()).into());
+                }
+                let required = only.ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy creation has no certified source scope".into()))?;
+                for entry in rest.iter() {
+                    // Preflight supported layout even on cache hits; target
+                    // coverage above is checked for every individual instance.
+                    self.positional_proxy_rest_signature(entry)?;
+                    let encoded = telos_common::selector::SurfaceRestDomain::Declared(entry.domain.clone()).encode();
+                    let symbol = self.get_or_intern(&encoded);
+                    if !required.contains(&symbol) {
+                        return Err(RuntimeError::NotAllowed("symbolic proxy creation omits a required source domain".into()).into());
+                    }
+                    symbolic_keys.push(symbol);
                 }
             }
             let shape = if mode == ProxySynthesisMode::Attenuating {
@@ -1028,17 +1042,24 @@ impl VM {
                 }
                 shape.into_boxed_slice()
             } else if let Some(required) = only {
-                self.structural_proxy_stub_shape(shape_class, access_class, access_origin, required)?
+                let exact = required.iter().copied().filter(|selector| !symbolic_keys.contains(selector)).collect::<Vec<_>>();
+                self.structural_proxy_stub_shape(shape_class, access_class, access_origin, &exact)?
             } else {
                 self.proxy_stub_shape(shape_class, access_class, access_origin)
             };
             let structural = mode != ProxySynthesisMode::Attenuating
                 && crate::typing::environment::runtime_surface_row(surface, &self.runtime_typing_context, &self.typing_registry).is_some();
+            let mut key_shape = shape.iter().map(|&(selector, method)| (selector, (!structural).then_some(method)))
+                .chain(symbolic_keys.into_iter().map(|selector| (selector, None))).collect::<Vec<_>>();
+            if structural {
+                key_shape.sort_by(|(left, _), (right, _)| self.resolve_symbol(*left).cmp(self.resolve_symbol(*right)));
+                key_shape.dedup();
+            }
             let key = ProxyTypeKey {
                 surface,
                 mode,
                 transform,
-                shape: shape.iter().map(|&(selector, method)| (selector, (!structural).then_some(method))).collect(),
+                shape: key_shape.into_boxed_slice(),
             };
             let class = self.proxy_type(key, target_class)?;
             let transform_state = if mode == ProxySynthesisMode::Transforming {
@@ -1134,9 +1155,6 @@ impl VM {
             .proxy_stub
             .clone()
             .ok_or_else(|| RuntimeError::Internal("ProxyStub method has no typed interception runtime metadata".into()))?;
-        if spec.exposed_rest_domain.is_some() {
-            return Err(RuntimeError::NotAllowed("symbolic proxy activation requires certified raw-argument admission".into()).into());
-        }
         let receiver = self.stack[receiver_idx];
         let (slots, state) = match receiver.as_obj().and_then(|id| self.heap.try_get(id)) {
             Some(Object::Instance(instance)) => {
@@ -1163,6 +1181,26 @@ impl VM {
                 .ok_or_else(|| RuntimeError::Internal("generated proxy is missing a hidden slot".into()))
         };
         let target = slot(spec.target_slot)?;
+        if spec.exposed_rest_domain.is_some() {
+            let exact = telos_common::selector::Selector::try_decode_exact(self.resolve_symbol(selector))
+                .map_err(|_| RuntimeError::NotAllowed("symbolic proxy activation requires an exact selector".into()))?;
+            let arms = self.structural_proxy_stub_arms(method, &exact)?
+                .ok_or_else(|| RuntimeError::NotAllowed("symbolic proxy activation has no source arms".into()))?;
+            if arms.is_empty() {
+                return Err(RuntimeError::NotAllowed("symbolic proxy activation is outside its source declaration".into()).into());
+            }
+            // Authenticate the actual generated stub's scope and the raw
+            // window here. Capture independently resolves S before T.
+            if exact.slots.len() != arity
+                || receiver_idx.checked_add(1).and_then(|start| start.checked_add(arity)) != Some(self.stack.len())
+            {
+                return Err(RuntimeError::NotAllowed("symbolic proxy activation has an invalid raw argument window".into()).into());
+            }
+            if !matches!(spec.delivery, ProxyStubDelivery::Intercept { .. }) || state.transform.is_some()
+                || self.generated_proxy_source_surface(target).is_some() {
+                return Err(RuntimeError::NotAllowed("symbolic proxy activation requires ordinary non-stacked interception".into()).into());
+            }
+        }
         let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
         // Both deliveries replace the stub window in place and run on the VM
         // control stack, never in a nested Rust drive (interception depth is
@@ -1188,7 +1226,9 @@ impl VM {
                         target,
                         selector,
                         arguments,
-                        type_arguments: None,
+                        // This source-owned symbolic slice is monomorphic.
+                        // Do not let a wider target infer a different G.
+                        type_arguments: spec.exposed_rest_domain.as_ref().map(|_| Vec::new()),
                         surface: spec.source_surface,
                         source_site,
                         caller_environment,
@@ -1533,8 +1573,8 @@ let shadow = IncompatibleShadow()
         let contract = templates.instantiate(&mut vm, &RuntimeTypeEnvironment::new(Vec::new())).unwrap();
         assert!(contract.slots[1].is_some_and(|ty| equivalent(&vm, ty, int)));
 
-        let error = vm.send_dynamic(proxy, send, &arguments).expect_err("publication must not enable activation yet");
-        assert!(format!("{error:?}").contains("symbolic proxy activation requires certified raw-argument admission"));
+        let error = vm.send_dynamic(proxy, send, &arguments).expect_err("synthetic instance has no handler witness");
+        assert!(format!("{error:?}").contains("generated intercepting proxy instance has no exact handler"));
     }
 
     #[test]

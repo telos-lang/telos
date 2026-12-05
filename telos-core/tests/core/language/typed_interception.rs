@@ -1168,6 +1168,133 @@ let calls = gate.calls
     );
 }
 
+/// REP-07.6-E: a positional source owns the selector domain even when
+/// the target captures both lanes. Checked calls must preserve raw operands.
+#[test]
+fn symbolic_positional_proxy_preserves_source_and_raw_arguments() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Collector {
+  collect(*items: Int) -> Int
+  format(_ head: Int, *items: Int, mode flag: Bool) -> Int
+  ...
+}
+class Broad {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  collect(***items: Any) -> Int {
+    _calls = _calls + 1
+    items.positionalSize * 10 + items.labeledSize
+  }
+  format(_ head: Int, ***items: Any) -> Int {
+    _calls = _calls + 1
+    head * 100 + items.positionalSize * 10 + items.labeledSize
+  }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let target = Broad()
+let gate = Gate()
+let proxy = Proxy<Collector>(of: target, via: gate)
+let empty = proxy.collect()
+let many = proxy.collect(1, 2, 3)
+let erased = Opaque.pass(proxy)
+let checked: Int = erased.collect(4, 5)
+let fixedEmpty = proxy.format(2, mode: true)
+let fixedMany = proxy.format(3, 6, 7, mode: false)
+let fixedChecked: Int = erased.format(4, 9, mode: true)
+let wrong = (|| { erased.collect(Opaque.pass("outside")) }).attempt().isErr
+let label = (|| { erased.collect(extra: 1) }).attempt().isErr
+let rejectedValue = if wrong { 1 } else { 0 }
+let rejectedLabel = if label { 1 } else { 0 }
+let missing = (|| { erased.format(2, 3) }).attempt().isErr
+let wrongFixed = (|| { erased.format(2, mode: Opaque.pass(1)) }).attempt().isErr
+let rejectedMissing = if missing { 1 } else { 0 }
+let rejectedFixed = if wrongFixed { 1 } else { 0 }
+let handlerCalls = gate.calls
+let targetCalls = target.calls
+"#;
+    assert_eq!(
+        run_project_ints("symbolicposproxy", source, &["empty", "many", "checked", "fixedEmpty", "fixedMany", "fixedChecked", "rejectedValue", "rejectedLabel", "rejectedMissing", "rejectedFixed", "handlerCalls", "targetCalls"]),
+        vec![Some(0), Some(30), Some(20), Some(201), Some(321), Some(411), Some(1), Some(1), Some(1), Some(1), Some(6), Some(6)],
+    );
+}
+
+/// An exact source declaration shadows its rest envelope even when the
+/// target independently chooses a different executable capture layout.
+#[test]
+fn symbolic_positional_proxy_exact_shadow_owns_selector() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Collector {
+  collect(*items: Int) -> Int
+  collect(_ item: Bool) -> Int
+  ...
+}
+class Broad {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  collect(***items: Any) -> Int {
+    _calls = _calls + 1
+    items.positionalSize * 10 + items.labeledSize
+  }
+  collect(_ item: Any) -> Int {
+    _calls = _calls + 1
+    99
+  }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let target = Broad()
+let gate = Gate()
+let proxy = Proxy<Collector>(of: target, via: gate)
+let exact = proxy.collect(true)
+let rest = proxy.collect(1, 2)
+let erased = Opaque.pass(proxy)
+let checked: Int = erased.collect(false)
+let invalid = (|| { erased.collect(1) }).attempt().isErr
+let rejected = if invalid { 1 } else { 0 }
+let handlerCalls = gate.calls
+let targetCalls = target.calls
+"#;
+    assert_eq!(
+        run_project_ints("symbolicproxyshadow", source, &["exact", "rest", "checked", "rejected", "handlerCalls", "targetCalls"]),
+        vec![Some(99), Some(20), Some(99), Some(1), Some(3), Some(3)],
+    );
+}
+
 /// PROXY-S-CONTEXT: a protocol result expectation selects S at creation time,
 /// before the target's wider surface can become proxy shape.
 #[test]

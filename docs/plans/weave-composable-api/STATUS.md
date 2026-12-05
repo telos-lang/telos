@@ -1215,6 +1215,68 @@ target packing, checked/proven site keys, then Proceed replacement and
 result checks (REP-07.6-F). Do not relax generic binder authorization or
 the public gate for unsupported source shapes. REP-07 remains open.
 
+### REP-07.6-E continuation: public symbolic positional Proxy activation
+
+Public ordinary Proxy synthesis now consumes the certified source-domain
+keys alongside exact source keys. Required exact shadows use the existing
+authorized exact lookup; symbolic entries are preflighted for supported
+source layout and full creator-view target coverage on every creation,
+including generated class cache hits. The generated key is canonicalized
+and never retains the wider target's method handles for structural S.
+
+Activation authenticates the installed symbolic stub against the actual
+exact selector, source arm set and raw argument window before delivery.
+It passes the original caller operands and send-site evidence to the
+existing capture kernel, which admits the complete source tuple before
+independent target route resolution. The supported monomorphic symbolic
+rest stub supplies fixed empty G, not target-inferred generic authority.
+Ordinary complete-rest target reshaping is still performed by the target
+activation path, never by the generated positional source stub.
+
+Two guest-language fixtures now execute through public Proxy<S> creation
+and real Intercept handler delivery with proceed():
+- `symbolic_positional_proxy_preserves_source_and_raw_arguments`: empty,
+  multi-element and checked Dynamic sends, fixed positional prefix and
+  trailing required label, wider complete-rest target Pack sizes, rejection
+  of wrong element/fixed types and unauthorized/missing labels before
+  handler or target execution. Six admitted calls produce exactly six
+  handler and six target activations.
+- `symbolic_positional_proxy_exact_shadow_owns_selector`: Bool exact
+  source shadow owns collect(_); Int rest handles other shapes. Target
+  independently selects its broader exact versus complete-rest body.
+  Checked exact calls work and the Int one-argument call is denied;
+  three admitted calls produce exactly three handler/target activations.
+
+Final focused verification (fresh integration and unit builds):
+- Guest symbolic fixtures: 2/2 passed.
+- Internal symbolic Proxy publication/capture: 2/2 passed.
+- VM interception unit tests: 10/10 passed.
+- Existing exact structural Proxy regressions: 2/2 passed.
+- git diff --check passed; no artifact/schema/ABI changes.
+- Direct-binary broad regression run was interrupted after its first
+  Universe-backed fixture ran unusually long; standard Cargo invocations
+  completed successfully. The previous seven integration failures and
+  nominal generated membership failure remain unresolved; neither full
+  suite was rerun.
+- Logs: /tmp/telos-rep076e-guest.log, /tmp/telos-rep076e-expanded.log,
+  /tmp/telos-rep076e-shadow.log, /tmp/telos-rep076e-unit.log,
+  /tmp/telos-rep076e-interception.log, /tmp/telos-rep076e-exact.log.
+
+This enables only the previously certified ground, open positional
+element/unconstrained source publication slice. Unsupported source
+layouts, restricted whole-Pack captures, symbolic transformations and
+symbolic-on-generated-target stacking remain explicitly gated. Generic
+source binders and generic target route inference are not enabled by
+this symbolic slice. The public guest tests cover ordinary proceed() but
+not hostile replacement packs, escaped continuations, live result
+refinement or checked caller-result failure specific to symbolic routes.
+
+Next REP-07.6-F: verify pinned source argument/result contracts through
+proceed(with:), forward(to:with:), repeated and escaped continuations,
+independent exact/rest target reselection and target result refinement,
+checked result boundary diagnostics with the actual caller selector,
+and negative forged or widened replacement cases. REP-07 remains open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:
