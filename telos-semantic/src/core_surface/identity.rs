@@ -171,7 +171,8 @@ pub fn ground_attenuation_surface(store: &crate::types::store::TypeStore, surfac
     };
     let row = store.surface_row(*row_id);
     let open_tail = matches!(row.tail, SurfaceRowTail::Parameter(_) | SurfaceRowTail::Projection(_));
-    (!open_tail && row.rest_entries.iter().all(|rest| rest.optional)).then_some(*row_id)
+    (!open_tail && row.entries.iter().all(|entry| entry.optional || !entry.arms.is_empty()) && row.rest_entries.iter().all(|rest| rest.optional))
+        .then_some(*row_id)
 }
 
 /// Ground exact attenuation surface whose generated required-only shape

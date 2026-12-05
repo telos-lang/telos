@@ -25,7 +25,8 @@ use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
 use crate::types::relation::{TypeHierarchy, check_assignability_bounded, check_knowledge_against_type_bounded, check_subtype_bounded};
 use crate::types::rigid::{LocalConstraint, LocalType, RigidArena};
 use crate::types::specialization::SpecializationControl;
-use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, specialize_receiver_to_owner};
+use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, project_direct_supertype, projected_owner_environment, specialize_receiver_to_owner};
+use crate::types::TypeView;
 use crate::types::store::{TypeData, TypeStore};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1018,6 +1019,7 @@ pub struct TrackingTypeHierarchy<'a> {
     /// Published declaration member surfaces, read to compute behavioral
     /// surfaces (`T::Surface`) for structural `<:` against protocols.
     member_surfaces: Option<Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>>,
+    callable_signatures: Option<&'a crate::signature::CallableSignatureTable>,
 }
 
 impl<'a> TrackingTypeHierarchy<'a> {
@@ -1030,6 +1032,7 @@ impl<'a> TrackingTypeHierarchy<'a> {
             observation_db: None,
             authority: None,
             member_surfaces: None,
+            callable_signatures: None,
         }
     }
 
@@ -1046,6 +1049,11 @@ impl<'a> TrackingTypeHierarchy<'a> {
 
     fn with_member_surfaces(mut self, member_surfaces: Option<Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>>) -> Self {
         self.member_surfaces = member_surfaces;
+        self
+    }
+
+    fn with_callable_signatures(mut self, signatures: Option<&'a crate::signature::CallableSignatureTable>) -> Self {
+        self.callable_signatures = signatures;
         self
     }
 
@@ -1114,11 +1122,6 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
             TypeData::Applied { .. } => store.nominal_origin_declaration(receiver)?.clone(),
             _ => return None,
         };
-        let substitution = if matches!(store.get(receiver), TypeData::Applied { .. }) {
-            Some(crate::types::substitution::substitution_for_applied(self.declarations, store, receiver)?)
-        } else {
-            None
-        };
         let base = [
             crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any),
             crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object),
@@ -1130,15 +1133,60 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
         let mut unavailable_exact = Vec::new();
         let mut visited = BTreeSet::new();
         let mut owner = Some(start.clone());
+        let mut projected = Some(receiver);
+        let mut incomplete = false;
+        let mut owners = Vec::new();
+        let mut environments = BTreeMap::new();
         while let Some(current) = owner {
-            if !visited.insert(current.clone()) || base.contains(&current) {
+            if base.contains(&current) {
                 break;
             }
-            let inherited_generic = current != start
-                && self
-                    .declarations
-                    .generic_signature(&current)
-                    .is_some_and(|signature| !signature.parameters.is_empty());
+            if !visited.insert(current.clone()) {
+                incomplete = true;
+                break;
+            }
+            if let Some(environment) = projected.and_then(|form| projected_owner_environment(store, form, &current, receiver)) {
+                environments.insert(current.clone(), environment);
+            }
+            owners.push(current.clone());
+            owner = self.superclass(&current).cloned();
+            projected = projected.and_then(|form| project_direct_supertype(store, self, form));
+            if owner.as_ref().is_some_and(|owner| !base.contains(owner)) && projected.is_none() {
+                incomplete = true;
+            }
+        }
+
+        // Project individual certified arms rather than an entry-level union.
+        let lower_arm =
+            |store: &mut TypeStore, signature: &crate::dispatch::CallableSignature, owner: &DeclarationId, is_final, routable| -> Option<SurfaceRouteArm> {
+                if signature.generics.is_some() {
+                    return None;
+                }
+                let environment = environments.get(owner)?;
+                let specialize = |store: &mut TypeStore, ty| TypeView::new(ty, environment.clone()).materialize(store);
+                let mut parameters = Vec::with_capacity(signature.parameters.len());
+                for parameter in &signature.parameters {
+                    let mut parameter = parameter.structural_type(store)?;
+                    parameter.ty = specialize(store, parameter.ty);
+                    if !store.is_proper_type(parameter.ty)
+                        || parameter.rest_value == Some(telos_type_meta::declaration::RestValueKindRef::Lane)
+                            && !store.is_structural_rest_lane_operand(parameter.ty)
+                    {
+                        return None;
+                    }
+                    parameters.push(parameter);
+                }
+                let return_type = specialize(store, signature.return_type.ty()?);
+                if !store.is_proper_type(return_type) {
+                    return None;
+                }
+                let signature = store.callable(CallableType {
+                    parameters: parameters.into_boxed_slice(),
+                    return_type,
+                });
+                Some(SurfaceRouteArm { signature, is_final, routable })
+            };
+        for current in owners {
             if let Some(surface) = surfaces.get(&current) {
                 record_declaration_surface_dependency(&self.dependencies, &self.observations, self.observation_db, &current);
                 for (selector, signature) in surface.instance.callable_signatures.iter() {
@@ -1154,63 +1202,106 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
                         continue;
                     }
                     let visibility = surface.instance.callable_visibility.get(selector).copied().unwrap_or_default();
-                    if inherited_generic
-                        || visibility != crate::surface::MemberVisibility::Public
-                        || signature.generics.is_some()
-                        || signature.route.is_some() && is_rest
-                    {
+                    if visibility != crate::surface::MemberVisibility::Public {
                         if !is_rest {
                             unavailable_exact.push(selector.clone());
                         }
                         continue;
                     }
-                    let specialize = |store: &mut TypeStore, ty: TypeId| {
-                        let ty = crate::types::substitution::specialize_self_type(store, self.declarations, receiver, ty);
-                        match &substitution {
-                            Some(substitution) => substitution.apply(store, ty),
-                            None => ty,
+                    // An unavailable public declaration is present, not absent.
+                    // Preserve exact shadow identity; rest domains without a
+                    // representable contract make the extension tail unknown.
+                    let mut unavailable = || {
+                        if is_rest {
+                            incomplete = true;
+                        } else {
+                            unavailable_exact.push(selector.clone());
+                            entries.push(SurfaceRowEntry {
+                                selector: selector.clone(),
+                                optional: false,
+                                arms: Box::new([]),
+                            });
                         }
                     };
-                    let mut parameters = Vec::with_capacity(signature.parameters.len());
-                    let mut complete = true;
-                    for parameter in &signature.parameters {
-                        let Some(mut parameter) = parameter.structural_type(store) else {
-                            complete = false;
-                            break;
-                        };
-                        parameter.ty = specialize(store, parameter.ty);
-                        if parameter.rest_value == Some(telos_type_meta::declaration::RestValueKindRef::Lane)
-                            && !store.is_structural_rest_lane_operand(parameter.ty)
-                        {
-                            complete = false;
-                            break;
-                        }
-                        parameters.push(parameter);
+                    // The ordinary VM does not yet publish a typed rest
+                    // head into the rest index. Its source arms must not be
+                    // advertised as executable structural rest authority.
+                    if is_rest && signature.route.is_some() {
+                        unavailable();
+                        continue;
                     }
-                    let Some(return_type) = signature.return_type.ty().filter(|_| complete) else {
-                        if !is_rest {
-                            unavailable_exact.push(selector.clone());
+                    let arms = if let Some(route) = &signature.route {
+                        route
+                            .arms
+                            .iter()
+                            .map(|arm| {
+                                let owner = arm.source_callable.try_declaration_owner()?;
+                                let origin = surfaces.get(owner)?;
+                                if origin.instance.callable_visibility.get(&arm.signature.selector).copied().unwrap_or_default()
+                                    != crate::surface::MemberVisibility::Public
+                                {
+                                    return None;
+                                }
+                                lower_arm(store, &arm.signature, owner, arm.is_final, !arm.is_intrinsic)
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    } else {
+                        let contract = surface
+                            .instance
+                            .callables_by_selector
+                            .get(selector)
+                            .and_then(|callable| self.callable_signatures.and_then(|table| table.get(callable)));
+                        if let Some(contract) = contract {
+                            if is_query_owned_module(contract.callable.module()) && !is_bootstrap_declaration(&current) {
+                                record_observed_query_dependency(
+                                    &self.dependencies,
+                                    &self.observations,
+                                    self.observation_db,
+                                    None,
+                                    SemanticDependency::CallableSignature(contract.callable.clone()),
+                                );
+                            }
                         }
+                        lower_arm(
+                            store,
+                            signature,
+                            &current,
+                            contract.is_some_and(|contract| contract.is_final),
+                            !contract.is_some_and(|contract| contract.is_intrinsic),
+                        )
+                        .map(|arm| vec![arm])
+                    };
+                    let Some(arms) = arms.filter(|arms| !arms.is_empty()) else {
+                        unavailable();
                         continue;
                     };
                     let domain = if is_rest {
-                        let Some(domain) = declared_rest_domain(selector.clone(), &parameters) else {
+                        let mut domain = None;
+                        let mut valid = true;
+                        for arm in &arms {
+                            let TypeData::Callable(callable) = store.get(arm.signature) else {
+                                valid = false;
+                                break;
+                            };
+                            let Some(candidate) = declared_rest_domain(selector.clone(), &callable.parameters) else {
+                                valid = false;
+                                break;
+                            };
+                            if domain.as_ref().is_some_and(|domain| domain != &candidate) {
+                                valid = false;
+                                break;
+                            }
+                            domain = Some(candidate);
+                        }
+                        if !valid || domain.is_none() {
+                            unavailable();
                             continue;
-                        };
-                        Some(domain)
+                        }
+                        domain
                     } else {
                         None
                     };
-                    let return_type = specialize(store, return_type);
-                    let callable = store.callable(CallableType {
-                        parameters: parameters.into_boxed_slice(),
-                        return_type,
-                    });
-                    let arms = Box::new([SurfaceRouteArm {
-                        signature: callable,
-                        is_final: false,
-                        routable: true,
-                    }]);
+                    let arms = arms.into_boxed_slice();
                     if let Some(domain) = domain {
                         rest_entries.push(SurfaceRestEntry { domain, optional: false, arms });
                     } else {
@@ -1221,18 +1312,21 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
                         });
                     }
                 }
+            } else {
+                incomplete = true;
             }
-            owner = self.superclass(&current).cloned();
         }
-        let tail = if self.inheritance_policy(&start).is_some_and(|policy| policy.is_base) {
+        // A hidden or incomplete exact override can prevent an otherwise
+        // valid rest promise. Until exclusions are representable, remove
+        // the shadowed rest contract and do not claim closed absence.
+        let rest_count = rest_entries.len();
+        rest_entries.retain(|entry| !unavailable_exact.iter().any(|selector| entry.domain.contains(selector)));
+        incomplete |= rest_entries.len() != rest_count;
+        let tail = if incomplete || self.inheritance_policy(&start).is_some_and(|policy| policy.is_base) {
             SurfaceRowTail::Open
         } else {
             SurfaceRowTail::Closed
         };
-        // An omitted exact member can shadow a public rest declaration at
-        // one shape. Without an explicit exclusion product, omit the whole
-        // rest route rather than claim that shape.
-        rest_entries.retain(|entry| !unavailable_exact.iter().any(|selector| entry.domain.contains(selector)));
         let row = SurfaceRowData::new(entries, rest_entries, tail).ok()?;
         Some(store.surface(row))
     }
@@ -1947,7 +2041,8 @@ impl<'a> CheckingContext<'a> {
             hierarchy: TrackingTypeHierarchy::new(self.hierarchy.inner, self.declarations, self.semantic_dependencies.clone())
                 .with_observations(self.semantic_observations.clone(), self.observation_db)
                 .with_authority(self.hierarchy.authority)
-                .with_member_surfaces(self.hierarchy.member_surfaces.clone()),
+                .with_member_surfaces(self.hierarchy.member_surfaces.clone())
+                .with_callable_signatures(self.hierarchy.callable_signatures),
             resolver: self.resolver.with_inner(resolver),
             declarations: self.declarations,
             current_module: self.current_module.clone(),
@@ -5065,6 +5160,7 @@ impl<'a> CheckingContext<'a> {
 
     pub fn attach_callable_signatures(&mut self, signatures: &'a crate::signature::CallableSignatureTable) {
         self.callable_signatures = Some(signatures);
+        self.hierarchy.callable_signatures = Some(signatures);
     }
 
     /// Attaches compiler-owned data semantics table.

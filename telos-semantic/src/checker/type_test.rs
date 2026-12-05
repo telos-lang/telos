@@ -720,12 +720,24 @@ fn surface_row_is_ground(store: &TypeStore, row_id: SurfaceRowId, visited: &mut 
     if !matches!(row.tail, SurfaceRowTail::Closed | SurfaceRowTail::Open) {
         return false;
     }
-    if !row.rest_entries.is_empty() {
-        return false;
-    }
+    // Runtime evidence must carry actual callable contracts, not merely
+    // selector presence or a legacy acquisition pattern.
     row.entries
         .iter()
-        .all(|entry| entry.arms.iter().all(|arm| type_is_ground(store, arm.signature, visited)))
+        .all(|entry| !entry.arms.is_empty() && entry.arms.iter().all(|arm| type_is_ground(store, arm.signature, visited)))
+        && row.rest_entries.iter().all(|entry| {
+            let telos_common::selector::SurfaceRestDomain::Declared(domain) = &entry.domain else {
+                return false;
+            };
+            !entry.arms.is_empty()
+                && entry.arms.iter().all(|arm| {
+                    let TypeData::Callable(callable) = store.get(arm.signature) else {
+                        return false;
+                    };
+                    crate::types::row::declared_rest_domain(domain.fixed().clone(), &callable.parameters).as_ref() == Some(&entry.domain)
+                        && type_is_ground(store, arm.signature, visited)
+                })
+        })
 }
 
 fn record_row_is_ground(store: &TypeStore, row_id: RecordRowId, visited: &mut HashSet<TypeId>) -> bool {

@@ -107,6 +107,29 @@ fn bind_owner_parameters(store: &TypeStore, owner: &DeclarationId, args: &[Stati
     true
 }
 
+/// Bind an already-projected owner form without rewalking its ancestors.
+/// The original receiver remains the Self binding. Unsaturated owners and
+/// malformed projection coordinates are not usable as behavioral proofs.
+pub fn projected_owner_environment(store: &mut TypeStore, projected: TypeId, owner: &DeclarationId, receiver: TypeId) -> Option<TypeEnvironment> {
+    let (actual, arguments) = receiver_parts(store, projected)?;
+    if &actual != owner
+        || store
+            .find_type_parameter_id(
+                &super::parameter::TypeParameterOwner::Declaration(owner.clone()),
+                u32::try_from(arguments.len()).ok()?,
+            )
+            .is_some()
+    {
+        return None;
+    }
+    let mut environment = TypeEnvironment::new();
+    if !bind_owner_parameters(store, owner, &arguments, &mut environment) {
+        return None;
+    }
+    environment.bind_self(receiver).ok()?;
+    Some(environment)
+}
+
 /// Projects one proper nominal receiver to its immediately declared ancestor.
 ///
 /// This is the shared generic-supertype-template materialization contract for

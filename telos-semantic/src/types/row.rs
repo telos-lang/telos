@@ -521,6 +521,10 @@ impl SurfaceRowData {
     /// conservatively reject such formations.
     pub fn confined_requirements(&self) -> Option<Self> {
         let required = self.requirements();
+        // Presence without a projected contract is not callable authority.
+        if required.entries.iter().any(|entry| entry.arms.is_empty()) {
+            return None;
+        }
         if self
             .entries
             .iter()
@@ -574,7 +578,7 @@ pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) ->
         let selector = Selector::new(pattern.base.clone(), *kind, slots.into_boxed_slice()).ok()?;
         if let Some(entry) = row.find_entry(&selector) {
             // An optional entry alone does not establish the required route.
-            if entry.optional {
+            if entry.optional || entry.arms.is_empty() {
                 return None;
             }
             return SurfaceRowData::closed(vec![entry.clone()]).ok();
@@ -589,7 +593,10 @@ pub fn pick_surface_fragment(row: &SurfaceRowData, pattern: &SelectorPattern) ->
     if row.tail != SurfaceRowTail::Closed {
         return None;
     }
-    let entries = row.entries.iter().filter(|entry| pattern.matches(&entry.selector)).cloned().collect();
+    let entries = row.entries.iter().filter(|entry| pattern.matches(&entry.selector)).cloned().collect::<Vec<_>>();
+    if entries.iter().any(|entry| entry.arms.is_empty()) {
+        return None;
+    }
     let mut rest_entries = Vec::new();
     for rest in row.rest_entries.iter() {
         match &rest.domain {

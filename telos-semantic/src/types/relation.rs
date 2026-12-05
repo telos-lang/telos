@@ -1662,11 +1662,7 @@ fn check_declared_rest_arm_cover(
         return RelationOutcome::Refuted(failure);
     }
     let mut arms = RelationReducer::new(RelationConnective::Any, failure.clone());
-    for arm in implementation
-        .arms
-        .iter()
-        .filter(|arm| (arm.is_final || !promised.is_final) && (arm.routable || !promised.routable))
-    {
+    for arm in implementation.arms.iter().filter(|arm| arm.routable || !promised.routable) {
         if let Err(report) = budget.charge_step() {
             return RelationOutcome::BudgetExceeded(report);
         }
@@ -1721,7 +1717,7 @@ fn check_declared_rest_arm_cover(
 }
 
 /// Whether some arm of the subtype entry covers `sup_arm`: its route is a
-/// subtype, and a final requirement is met only by a final arm.
+/// subtype. Finality is implementation metadata, not a structural obligation.
 #[allow(clippy::too_many_arguments)]
 fn check_surface_arm_cover(
     store: &mut TypeStore,
@@ -1736,10 +1732,7 @@ fn check_surface_arm_cover(
     depth: u16,
 ) -> RelationOutcome {
     let mut arms = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
-    for sub_arm in sub_arms
-        .iter()
-        .filter(|arm| (arm.is_final || !sup_arm.is_final) && (arm.routable || !sup_arm.routable))
-    {
+    for sub_arm in sub_arms.iter().filter(|arm| arm.routable || !sup_arm.routable) {
         observe_branch!(
             arms,
             check_subtype_impl(store, hierarchy, sub_arm.signature, sup_arm.signature, budget, cancellation, visited, depth + 1)
@@ -2429,6 +2422,11 @@ mod tests {
         let sup = make(&mut store, vec![], vec![required.clone()], SurfaceRowTail::Open);
         let sub = make(&mut store, vec![], vec![wide.clone()], SurfaceRowTail::Closed);
         assert!(relate(&mut store, &hierarchy, sub, sup).is_proven());
+        // Finality describes the declaration, not the structural caller contract.
+        let mut final_required = required.clone();
+        final_required.arms[0].is_final = true;
+        let final_sup = make(&mut store, vec![], vec![final_required], SurfaceRowTail::Open);
+        assert!(relate(&mut store, &hierarchy, sub, final_sup).is_proven());
         let opt = make(&mut store, vec![], vec![optional], SurfaceRowTail::Closed);
         assert!(!relate(&mut store, &hierarchy, opt, sup).is_proven());
         let signature = store.callable(CallableType {

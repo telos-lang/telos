@@ -467,7 +467,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
         adapter: &mut RuntimeTypes<'_>,
         pool: MetadataPoolId,
         rec: &CallableSemanticRecord,
-        subst: &TypeSubstitution,
+        specialize: impl Fn(&mut TypeStore, TypeId) -> TypeId,
         result_override: Option<RuntimeTypeRef>,
     ) -> Option<SurfaceRouteArm> {
         if rec.generic_signature.is_some() {
@@ -501,7 +501,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             let param_ty = match node {
                 Some(node) => {
                     let ty = adapter.ty(RuntimeTypeRef::Base { pool, node })?;
-                    subst.apply(&mut adapter.store, ty)
+                    specialize(&mut adapter.store, ty)
                 }
                 None => adapter.store.any(),
             };
@@ -541,7 +541,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             };
             adapter.ty(RuntimeTypeRef::Base { pool, node: *form })?
         };
-        let return_type = subst.apply(&mut adapter.store, return_type);
+        let return_type = specialize(&mut adapter.store, return_type);
         let signature = adapter.store.callable(CallableType {
             parameters: parameters.into_boxed_slice(),
             return_type,
@@ -549,7 +549,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
         Some(SurfaceRouteArm {
             signature,
             is_final: rec.is_final == Some(true),
-            routable: true,
+            routable: rec.is_intrinsic != Some(true),
         })
     }
 
@@ -585,6 +585,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             let mut seen_selectors = BTreeSet::new();
             let mut seen_rest_bases = HashSet::new();
             let mut unavailable_exact = Vec::new();
+            let mut incomplete = false;
             let mut visited_classes = HashSet::new();
             let any_meta = self.heap.class(self.any_class).class;
             let object_meta = self.heap.class(self.object_class).class;
@@ -593,41 +594,111 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             let mut current_instance = Some(start_class);
             let mut current_ty = self_ty;
 
+            let mut owner_views = HashMap::new();
+            let mut walk = Vec::new();
             while let Some(walk_cls) = current_walk {
-                if !visited_classes.insert(walk_cls)
-                    || walk_cls == self.any_class
-                    || walk_cls == self.object_class
-                    || walk_cls == any_meta
-                    || walk_cls == object_meta
-                {
+                if walk_cls == self.any_class || walk_cls == self.object_class || walk_cls == any_meta || walk_cls == object_meta {
+                    break;
+                }
+                if !visited_classes.insert(walk_cls) {
+                    incomplete = true;
                     break;
                 }
                 let semantic_cls = current_instance.unwrap_or(walk_cls);
                 let decl_record = inspect::declaration_record_for_class(self.registry, semantic_cls);
-                let inherited_uninstantiated_generic = walk_cls != first_walk_class
-                    && current_ty.is_none()
-                    && decl_record.as_ref().is_some_and(|(pool, decl)| {
-                        decl.generic_signature
-                            .and_then(|sig| self.registry.get_pool(*pool)?.bundle.generic_signatures.get(sig.0 as usize))
-                            .is_some_and(|sig| !sig.parameters.is_empty())
-                    });
+                // Materialize each owner from the already projected receiver,
+                // not from the starting class's parameter coordinates. Load
+                // all of this owner's binders before authenticating saturation.
+                let mut owner_parameters_ready = true;
+                if let Some((pool, decl)) = decl_record.as_ref()
+                    && let Some(sig_id) = decl.generic_signature
+                {
+                    let params = self
+                        .registry
+                        .get_pool(*pool)
+                        .and_then(|loaded| loaded.bundle.generic_signatures.get(sig_id.0 as usize))
+                        .map(|sig| sig.parameters.clone());
+                    owner_parameters_ready = params.is_some_and(|params| params.iter().all(|param| adapter.intern_parameter(param).is_some()));
+                }
+                let owner_env = if !is_class_side && owner_parameters_ready {
+                    current_ty.zip(self_ty).and_then(|(form, receiver)| {
+                        let declaration = self.registry.declaration_for_nominal(semantic_cls).and_then(|decl| adapter.declaration(decl))?;
+                        telos_semantic::types::specialization::projected_owner_environment(&mut adapter.store, form, &declaration, receiver)
+                    })
+                } else {
+                    None
+                };
+                let generic_owner = decl_record.as_ref().is_some_and(|(pool, decl)| {
+                    decl.generic_signature
+                        .and_then(|sig| self.registry.get_pool(*pool)?.bundle.generic_signatures.get(sig.0 as usize))
+                        .is_some_and(|sig| !sig.parameters.is_empty())
+                });
+                let unprojectable_owner = !owner_parameters_ready
+                    || (!is_class_side && owner_env.is_none() && (generic_owner || self_ty.is_some()))
+                    || (is_class_side && generic_owner && current_ty.is_none());
+                let subst = if is_class_side {
+                    self.class_substitution(&mut adapter, semantic_cls, current_ty)
+                } else {
+                    TypeSubstitution::new()
+                };
+                owner_views.insert(semantic_cls, (owner_env, subst, unprojectable_owner));
+                walk.push((walk_cls, semantic_cls));
+                let next_walk = self.heap.class(walk_cls).superclass;
+                let next_instance = current_instance.and_then(|c| self.heap.class(c).superclass);
+                let next_ty = if !is_class_side {
+                    current_ty.and_then(|form| telos_semantic::types::specialization::project_direct_supertype(&mut adapter.store, self, form))
+                } else {
+                    None
+                };
+                current_walk = next_walk;
+                current_instance = next_instance;
+                current_ty = next_ty;
+            }
 
-                let subst = self.class_substitution(&mut adapter, semantic_cls, current_ty);
-
+            for (walk_cls, semantic_cls) in walk {
+                let Some((owner_env, subst, unprojectable_owner)) = owner_views.get(&semantic_cls) else {
+                    incomplete = true;
+                    continue;
+                };
+                let specialize = |store: &mut TypeStore, ty| {
+                    if let Some(environment) = owner_env {
+                        telos_semantic::types::environment::TypeView::new(ty, environment.clone()).materialize(store)
+                    } else {
+                        subst.apply(store, ty)
+                    }
+                };
                 for (sym, binding) in self.dispatch_world.local_methods(walk_cls) {
                     let selector_str = self.interner.lookup(sym);
                     if crate::modules::semantic_lowering::is_initializer_body_selector(selector_str) {
                         continue;
                     }
+                    let head_id = binding.head();
+                    let head_method = self.heap.method(head_id);
+                    if head_method.signature.rest.is_some() {
+                        // A typed rest head can exist in the exact dictionary
+                        // without the executable rest-base binding. Preserve
+                        // this as unknown, never as a closed absent family.
+                        let (base, _, _) = crate::method::decode_selector(selector_str);
+                        if !self
+                            .interner
+                            .find(&base)
+                            .and_then(|symbol| self.dispatch_world.local_rest_method(walk_cls, symbol))
+                            .is_some_and(|rest| rest.head() == head_id)
+                        {
+                            if Self::method_visible(head_method, &self.viewer_origin) {
+                                incomplete = true;
+                            }
+                            seen_rest_bases.insert(base);
+                        }
+                        continue;
+                    }
                     let Ok(selector) = Selector::try_decode_exact(selector_str) else {
                         continue;
                     };
-                    let head_id = binding.head();
-                    let head_method = self.heap.method(head_id);
-                    if head_method.signature.rest.is_some() || !seen_selectors.insert(selector_str.to_owned()) {
+                    if !seen_selectors.insert(selector_str.to_owned()) {
                         continue;
                     }
-                    if inherited_uninstantiated_generic || !Self::method_visible(head_method, &self.viewer_origin) {
+                    if !Self::method_visible(head_method, &self.viewer_origin) {
                         unavailable_exact.push(selector);
                         continue;
                     }
@@ -649,33 +720,86 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         });
                         continue;
                     }
-                    let arm_ids: Vec<crate::heap::ObjRef> = match head_method.route.as_deref() {
-                        Some(MethodRoute::Head { arms }) => arms.iter().flatten().copied().collect(),
-                        _ => vec![head_id],
+                    if *unprojectable_owner {
+                        unavailable_exact.push(selector.clone());
+                        entries.push(SurfaceRowEntry {
+                            selector,
+                            optional: false,
+                            arms: Box::new([]),
+                        });
+                        continue;
+                    }
+                    let frozen_arms = binding.route_arms();
+                    let arm_ids = match frozen_arms {
+                        Some(arms) => arms.iter().copied().collect::<Option<Vec<_>>>(),
+                        None => Some(vec![head_id]),
                     };
                     let mut arms = Vec::new();
-                    let mut arm_ok = !arm_ids.is_empty();
-                    for arm_id in arm_ids {
+                    let mut arm_ok = arm_ids.as_ref().is_some_and(|arms| !arms.is_empty());
+                    for arm_id in arm_ids.into_iter().flatten() {
                         let arm_method = self.heap.method(arm_id);
                         if !Self::method_visible(arm_method, &self.viewer_origin) {
                             arm_ok = false;
                             break;
                         }
-                        let found_rec = if let Some(call_ref) = self.registry.method_semantics.get(arm_id) {
+                        let mut leaf = arm_id;
+                        let mut aliases = HashSet::new();
+                        while matches!(self.heap.method(leaf).kind, crate::method::MethodKind::InheritedAlias) {
+                            if !aliases.insert(leaf) {
+                                arm_ok = false;
+                                break;
+                            }
+                            let Some(delegate) = self.heap.method(leaf).inherited_alias.as_ref().and_then(|alias| alias.delegate) else {
+                                arm_ok = false;
+                                break;
+                            };
+                            leaf = delegate;
+                        }
+                        if !arm_ok {
+                            break;
+                        }
+                        let found_rec = if let Some(call_ref) = self.registry.method_semantics.get(leaf) {
                             self.registry
                                 .get_pool(call_ref.pool)
                                 .and_then(|loaded| loaded.bundle.callables.get(call_ref.record.0 as usize))
                                 .map(|rec| (call_ref.pool, rec))
-                        } else {
-                            let holder = arm_method.holder.unwrap_or(semantic_cls);
+                        } else if frozen_arms.is_none() {
+                            let holder = self.heap.method(leaf).holder.unwrap_or(semantic_cls);
                             self.lookup_callable_record(holder, is_class_side, selector_str)
+                        } else {
+                            None
                         };
                         let Some((pool, rec)) = found_rec else {
                             arm_ok = false;
                             break;
                         };
-                        let result_override = self.registry.method_semantics.result_override(arm_id);
-                        let Some(arm) = self.lower_callable_record_arm(&mut adapter, pool, rec, &subst, result_override) else {
+                        let owner_class = rec
+                            .callable
+                            .owner
+                            .enclosing_declaration()
+                            .and_then(|owner| self.registry.resolve_nominal(owner))
+                            .unwrap_or(semantic_cls);
+                        let Some((environment, substitution, unavailable)) = owner_views.get(&owner_class) else {
+                            arm_ok = false;
+                            break;
+                        };
+                        if *unavailable {
+                            arm_ok = false;
+                            break;
+                        }
+                        let specialize_arm = |store: &mut TypeStore, ty| {
+                            if let Some(environment) = environment {
+                                telos_semantic::types::environment::TypeView::new(ty, environment.clone()).materialize(store)
+                            } else {
+                                substitution.apply(store, ty)
+                            }
+                        };
+                        let result_override = self
+                            .registry
+                            .method_semantics
+                            .result_override(arm_id)
+                            .or_else(|| self.registry.method_semantics.result_override(leaf));
+                        let Some(arm) = self.lower_callable_record_arm(&mut adapter, pool, rec, specialize_arm, result_override) else {
                             arm_ok = false;
                             break;
                         };
@@ -696,15 +820,17 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                 // A more derived declaration shadows the base even if it is
                 // not visible or its semantic contract cannot be reified.
                 for (base, binding) in self.dispatch_world.local_rest_methods(walk_cls) {
-                    if !seen_rest_bases.insert(base) || inherited_uninstantiated_generic {
+                    if !seen_rest_bases.insert(self.interner.lookup(base).to_owned()) {
                         continue;
                     }
                     let method_id = binding.head();
                     let method = self.heap.method(method_id);
-                    if !Self::method_visible(method, &self.viewer_origin)
-                        || method.proxy_stub.is_some()
-                        || matches!(method.route.as_deref(), Some(MethodRoute::Head { .. }))
-                    {
+                    if !Self::method_visible(method, &self.viewer_origin) {
+                        continue;
+                    }
+                    let previously_incomplete = incomplete;
+                    incomplete = true;
+                    if *unprojectable_owner || method.proxy_stub.is_some() || matches!(method.route.as_deref(), Some(MethodRoute::Head { .. })) {
                         continue;
                     }
                     let Some(layout) = &method.signature.rest else { continue };
@@ -725,7 +851,17 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                             .map(|rec| (call_ref.pool, rec))
                     });
                     let Some((pool, rec)) = found_rec else { continue };
-                    let Some(arm) = self.lower_callable_record_arm(&mut adapter, pool, rec, &subst, self.registry.method_semantics.result_override(method_id))
+                    if rec
+                        .callable
+                        .owner
+                        .enclosing_declaration()
+                        .and_then(|owner| self.registry.resolve_nominal(owner))
+                        != Some(semantic_cls)
+                    {
+                        continue;
+                    }
+                    let Some(arm) =
+                        self.lower_callable_record_arm(&mut adapter, pool, rec, &specialize, self.registry.method_semantics.result_override(method_id))
                     else {
                         continue;
                     };
@@ -751,35 +887,24 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         R::Complete { param_index } => (None, None, Some(param_index)),
                     };
                     if coordinates != expected
-                        || !matches!(method.signature.kind, crate::method::SignatureKind::Method(n) if usize::from(n) == callable.parameters.len())
+                        || !matches!(method.signature.kind, crate::method::SignatureKind::Method(n) if usize::from(n) == callable.parameters.iter().filter(|parameter| parameter.rest == M::None).count())
                     {
                         continue;
                     }
+                    incomplete = previously_incomplete;
                     rest_entries.push(SurfaceRestEntry {
                         domain,
                         optional: false,
                         arms: Box::new([arm]),
                     });
                 }
-
-                let next_walk = self.heap.class(walk_cls).superclass;
-                let next_instance = current_instance.and_then(|c| self.heap.class(c).superclass);
-                let next_ty = if !is_class_side
-                    && let Some(decl_ref) = self.registry.declaration_for_nominal(semantic_cls)
-                    && let Some(decl_id) = adapter.declaration(decl_ref)
-                    && let Some(template) = self.map.supertype_template(&decl_id)
-                {
-                    Some(subst.apply(&mut adapter.store, template.supertype))
-                } else {
-                    None
-                };
-                current_walk = next_walk;
-                current_instance = next_instance;
-                current_ty = next_ty;
             }
 
+            let rest_count = rest_entries.len();
             rest_entries.retain(|entry| !unavailable_exact.iter().any(|selector| entry.domain.contains(selector)));
-            let row = SurfaceRowData::new(entries, rest_entries, SurfaceRowTail::Closed).ok()?;
+            incomplete |= rest_entries.len() != rest_count;
+            let tail = if incomplete { SurfaceRowTail::Open } else { SurfaceRowTail::Closed };
+            let row = SurfaceRowData::new(entries, rest_entries, tail).ok()?;
             Some(adapter.store.surface(row))
         })();
         std::mem::swap(&mut adapter.store, store);
@@ -1168,7 +1293,7 @@ pub(crate) fn method_callable_satisfies_target(
     let subst = matched_subst.unwrap_or_default();
     let mut arm_adapter = RuntimeTypes::new_borrowed(context, registry, hierarchy.parameter_records, hierarchy.static_domains, self_ty);
     std::mem::swap(&mut arm_adapter.store, &mut adapter.store);
-    let arm_opt = hierarchy.lower_callable_record_arm(&mut arm_adapter, pool, &rec, &subst, result_override);
+    let arm_opt = hierarchy.lower_callable_record_arm(&mut arm_adapter, pool, &rec, |store, ty| subst.apply(store, ty), result_override);
     std::mem::swap(&mut arm_adapter.store, &mut adapter.store);
     let arm = arm_opt?;
 

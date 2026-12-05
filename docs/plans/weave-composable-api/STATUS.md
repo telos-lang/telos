@@ -649,17 +649,59 @@ Pick, runtime reflection, source-owned stubs, and source-free / Universe /
 Weave acceptance. REP-07.5, REP-07.6 and REP-07.7 remain open. No persisted
 schema or bytecode ABI changes were needed.
 
+### REP-07.5-F: owner-relative nominal behavioral projection
+
+Semantic and runtime nominal projection now materialize each declaring owner
+through the canonical generic superclass template chain, preserving the
+original receiver for `Self`. Certified exact route arms retain their separate
+argument/result contracts rather than the widened head signature. Runtime
+projection consumes frozen arm inventories, follows inherited aliases, and
+requires arm-specific metadata for typed routes. Declaration finality is
+retained where available but is not a structural subtype obligation
+(SURF-FINAL-NOT-STRUCTURAL).
+
+A public exact declaration that cannot be projected retains an empty-arm
+presence marker; a public unprojectable rest declaration leaves the extension
+tail open. Pick, confined requirements, exact attenuation and runtime witness
+formation reject incomplete required contracts rather than treating presence
+as authority. Ground authored rest domains can form runtime type-test evidence
+only when their arm layout authenticates the declaration domain and their
+argument/result terms are ground. Legacy acquisition patterns remain excluded.
+
+Verification: all three new source-level nominal projection fixtures passed;
+the complete 27-test semantic surface group passed on the rebuilt integration
+binary with `RUST_MIN_STACK=33554432`; 13 row-pick tests and all three
+`declared_rest_coverage` tests passed, including the added finality assertion.
+Semantic and core compilation succeeded during implementation. The final
+semantic unit binary also passed all 31 relation and 2 specialization tests.
+The new core runtime fixture initially exposed the missing structural witness
+gate and then a false negative in runtime rest projection: the encoded method
+arity is the fixed-parameter count, not the total number of formals including
+rest captures. Both were repaired. On the rebuilt core integration binary,
+`runtime_protocol_nominal_projection` passed (1 test, covering inherited
+generic rest and Self, incompatible and unavailable optional routes, known
+exact behavior, and protocol-narrowed dispatch). The test harness refreshed
+the canonical Universe artifact, which is excluded from this source commit.
+
+The typed-rest route-head installation path still lacks publication in the
+rest-base dictionary; its executable authority remains deliberately withheld.
+The open-tail representation of unavailable rest behavior is conservative and
+can block otherwise unrelated absence proofs. Full metadata parity for missing
+declaration flags, abstract correlated products, symbolic Family/Pick
+confinement, descriptor reflection, source-owned rest stubs and source-free /
+Universe / Weave acceptance remain outstanding. No persisted schema or bytecode
+ABI changes were introduced.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:
 
-1. REP-07.5: construct symbolic required rest entries in protocol rows and
-   nominal behavioral projection rather than publishing only the minimum
-   exact selector. Derive a precise `SelectorDomain` from ordered fixed
-   slots and independent positional/labeled rest lanes; a single-gap
-   `SelectorPattern` alone is insufficient for split/complete lane authority.
-   Update row coverage and exact/rest precedence without widening optional
-   or open-tail routes.
+1. REP-07.5: finish abstract/correlated cross-layout coverage, symbolic
+   Family restriction and partial symbolic Pick. Preserve declaration-owned
+   independent positional/labeled domains, exact/rest precedence, and
+   optional/unknown exclusions. Complete typed-rest route-head publication,
+   frozen arm dispatch, and runtime reflection parity before granting
+   executable authority to those domains.
 2. REP-07.6: synthesize source-owned stubs and select complete source-arm
    argument contracts; validate the target supports the selected domain,
    but never copy the wider target signature as the source's authority.

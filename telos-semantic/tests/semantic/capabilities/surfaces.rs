@@ -752,3 +752,69 @@ class Probe {
     );
     f.assert_no_error_diagnostics();
 }
+
+#[test]
+fn nominal_behavioral_projection_specializes_inherited_rest_and_self() {
+    let f = fixture(
+        r#"
+base class RestParent<T> {
+    collect(_ first: T, *items: T) -> T { first }
+    identity() -> Self { self }
+}
+base class RestMiddle<T> is RestParent<Opt<T>> {}
+class RestLeaf<T> is RestMiddle<T> {}
+protocol Expected {
+    collect(_ first: Opt<Int>, *items: Opt<Int>) -> Opt<Int>
+    identity() -> RestLeaf<Int>
+    ...
+}
+class Probe {
+    Self.cast(_ x: RestLeaf<Int>) -> Expected { x }
+    Self.run(_ x: Expected, _ item: Opt<Int>) -> Opt<Int> { x.collect(item, item) }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
+fn nominal_behavioral_projection_does_not_treat_unavailable_public_routes_as_absent() {
+    let f = fixture(
+        r#"
+class GenericTarget {
+    probe<T>(_ value: T) -> Int { 1 }
+    collect<T>(*items: T) -> Int { 2 }
+    known() -> Int { 3 }
+}
+protocol MaybeProbe { optional probe(_ value: Int) -> String; ... }
+protocol MaybeCollect { optional collect(*items: Int) -> String; ... }
+protocol Known { known() -> Int; ... }
+class Probe {
+    Self.badExact(_ x: GenericTarget) -> MaybeProbe { x }
+    Self.badRest(_ x: GenericTarget) -> MaybeCollect { x }
+    Self.badClosed(_ x: GenericTarget) -> protocol { known() -> Int } { x }
+    Self.good(_ x: GenericTarget) -> Known { x }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 3);
+}
+
+#[test]
+fn nominal_behavioral_projection_preserves_certified_exact_arm_correlation() {
+    let f = fixture(
+        r#"
+base class RouteInput {}
+class RouteNarrow is RouteInput {}
+class RouteTarget {
+    route(_ value: RouteInput) -> Any { 1 }
+    route(_ value: RouteNarrow) -> Int { 2 }
+}
+protocol NarrowRoute { route(_ value: RouteNarrow) -> Int; ... }
+class Probe {
+    Self.cast(_ x: RouteTarget) -> NarrowRoute { x }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}

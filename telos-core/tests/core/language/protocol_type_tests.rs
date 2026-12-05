@@ -295,3 +295,62 @@ export let generic_no = Probe.admits<((String) -> Bool)>(Probe.make<Int>(1))
         assert_eq!(named(&vm, module, name).and_then(|value| value.as_bool()), Some(expected), "{name}");
     }
 }
+
+#[test]
+fn runtime_protocol_nominal_projection_specializes_inherited_rest_and_blocks_unavailable_routes() {
+    let (vm, module) = run_protocol_project(
+        r#"
+base class RestParent<T> {
+    init Self() {}
+    collect(_ first: T, *items: T) -> T { first }
+    identity() -> Self { self }
+}
+base class RestMiddle<T> is RestParent<T> {
+    init Self() { super() }
+}
+class RestLeaf is RestMiddle<Int> {
+    init Self() { super() }
+}
+class GenericTarget {
+    init Self() {}
+    probe<T>(_ value: T) -> Int { 1 }
+    collect<T>(*items: T) -> Int { 2 }
+    known() -> Int { 3 }
+}
+protocol Expected {
+    collect(_ first: Int, *items: Int) -> Int
+    identity() -> RestLeaf
+    ...
+}
+protocol Wrong {
+    collect(_ first: String, *items: String) -> String
+    ...
+}
+protocol MaybeProbe { optional probe(_ value: Int) -> String; ... }
+protocol MaybeCollect { optional collect(*items: Int) -> String; ... }
+protocol Known { known() -> Int; ... }
+class Probe {
+    Self.erase(_ x: Any) -> Any { x }
+    Self.check(_ x: Any) -> Int {
+        if x is Expected { x.collect(1, 2) } else { -1 }
+    }
+}
+export let good: Bool = Probe.erase(RestLeaf()) is Expected
+export let wrong: Bool = Probe.erase(RestLeaf()) is Wrong
+export let optionalExact: Bool = Probe.erase(GenericTarget()) is MaybeProbe
+export let optionalRest: Bool = Probe.erase(GenericTarget()) is MaybeCollect
+export let known: Bool = Probe.erase(GenericTarget()) is Known
+export let sent: Int = Probe.check(RestLeaf())
+"#,
+    );
+    for (name, expected) in [
+        ("good", true),
+        ("wrong", false),
+        ("optionalExact", false),
+        ("optionalRest", false),
+        ("known", true),
+    ] {
+        assert_eq!(named(&vm, module, name).and_then(|v| v.as_bool()), Some(expected), "{name}");
+    }
+    assert_eq!(named(&vm, module, "sent").and_then(|v| v.as_int()), Some(1));
+}

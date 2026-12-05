@@ -378,3 +378,21 @@ fn declared_rest_exact_pick_confines_a_concrete_pack_contract() {
     let shadowed = store.surface(SurfaceRowData::new(vec![optional], vec![rest], SurfaceRowTail::Closed).unwrap());
     assert!(pick_known_surface(&mut store, shadowed, &pattern).is_none());
 }
+
+#[test]
+fn incomplete_exact_presence_never_grants_pick_authority() {
+    let selector = Selector::try_decode_exact("probe(_)").unwrap();
+    let unavailable = SurfaceRowEntry {
+        selector: selector.clone(),
+        optional: false,
+        arms: Box::new([]),
+    };
+    let row = SurfaceRowData::closed(vec![unavailable]).unwrap();
+    assert!(matches!(row.effective_route(&selector), super::EffectiveSurfaceRoute::Exact(entry) if entry.arms.is_empty()));
+    assert!(row.confined_requirements().is_none());
+    let mut store = TypeStore::new();
+    let surface = store.surface(row.clone());
+    assert!(crate::core_surface::identity::ground_attenuation_surface(&store, surface).is_none());
+    assert!(pick(row.clone(), &SelectorPattern::exact(&selector)).is_none());
+    assert!(pick(row, &SelectorPattern::try_decode_pattern("probe(...)").unwrap()).is_none());
+}
