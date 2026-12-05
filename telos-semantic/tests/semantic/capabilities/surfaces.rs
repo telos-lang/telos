@@ -460,6 +460,80 @@ let result: Int = family(1, 2)
 }
 
 #[test]
+fn exact_whole_lane_family_acquisition_preserves_pointwise_signature() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+class Target {
+    init Self() {}
+    accept(*args: *(Int, String)) -> Unit {}
+}
+let target = Target()
+let family = &target.accept(_, _)
+family(1, "name")
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert!(
+        diagnostics.iter().all(|d| d.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        "{diagnostics:#?}"
+    );
+    let store = &analysis.snapshot.store;
+    let reference = analysis
+        .snapshot
+        .callable_analyses
+        .iter()
+        .filter(|(callable, _)| callable.owner.module() == &module)
+        .flat_map(|(_, body)| body.callable_reference_resolutions.values())
+        .find_map(|reference| match &reference.kind {
+            telos_semantic::checker::CallableReferenceResolutionKind::BoundFamily { family_type, .. } => Some(*family_type),
+            _ => None,
+        })
+        .expect("exact lane acquisition must resolve");
+    let fragment = telos_semantic::types::family::bound_family_fragment(store, reference).expect("Family fragment");
+    let telos_semantic::types::TypeData::Surface(row) = store.get(fragment) else {
+        panic!("expected structural surface");
+    };
+    let row = store.surface_row(*row);
+    assert!(row.rest_entries.is_empty());
+    assert_eq!(row.entries.len(), 1);
+    assert_eq!(row.entries[0].selector.encode(), "accept(_,_)");
+    let telos_semantic::types::TypeData::Callable(call) = store.get(row.entries[0].arms[0].signature) else {
+        panic!("expected exact callable");
+    };
+    assert_eq!(call.parameters.len(), 2);
+    assert!(call.parameters.iter().all(|p| !p.is_rest()));
+    assert_ne!(call.parameters[0].ty, call.parameters[1].ty, "lane elements must remain distinct");
+}
+
+#[test]
+fn exact_whole_lane_family_acquisition_rejects_wrong_capture_shape() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+class Target {
+    init Self() {}
+    accept(*args: *(Int, String)) -> Unit {}
+}
+let target = Target()
+let family = &target.accept(_)
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert!(
+        diagnostics.iter().any(|d| d.code == DiagnosticCode::AssociatedFamilyTypeInvalid),
+        "{diagnostics:#?}"
+    );
+    assert!(
+        !analysis
+            .snapshot
+            .callable_analyses
+            .iter()
+            .filter(|(callable, _)| callable.owner.module() == &module)
+            .flat_map(|(_, body)| body.callable_reference_resolutions.values())
+            .any(|reference| matches!(&reference.kind, telos_semantic::checker::CallableReferenceResolutionKind::BoundFamily { .. }))
+    );
+}
+
+#[test]
 fn nominal_family_exact_activation_ignores_unrelated_symbolic_rest_entries() {
     let (analysis, module) = analyze_universe_client(
         r#"

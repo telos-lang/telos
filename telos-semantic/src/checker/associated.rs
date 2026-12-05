@@ -423,9 +423,7 @@ pub fn resolve_bound_behavioral_family(
                     ));
                     return Err(AssociatedResolutionError);
                 }
-                if let Some(callable_type) =
-                    exact_callable_type_from_signature(ctx, &resolved.signature, selector).or_else(|| callable_type_from_signature(ctx, &resolved.signature))
-                {
+                if let Some(callable_type) = exact_callable_type_from_signature(ctx, &resolved.signature, selector) {
                     let member_kind = if selector.kind == SelectorKind::Getter {
                         crate::types::family::FamilyMemberTypeKind::Value
                     } else {
@@ -440,6 +438,17 @@ pub fn resolve_bound_behavioral_family(
                         conditional_capability: resolved.conditional_capability.clone(),
                         trait_dispatch: resolved.trait_dispatch.clone(),
                     });
+                } else if resolved.signature.parameters.iter().any(|parameter| parameter.is_rest()) {
+                    // An empty checked inventory is not a certificate for an
+                    // exact rest acquisition. Lowering could otherwise emit
+                    // MakeFamily and rediscover the unprojected declaration.
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::AssociatedFamilyTypeInvalid,
+                        format!("cannot certify the rest contract for exact Family selector `{}`", selector.encode()),
+                        range,
+                    ));
+                    return Err(AssociatedResolutionError);
                 }
             }
         }
@@ -718,8 +727,7 @@ pub fn behavioral_family_protocol_fragment(
             let arms = grouped.entry(selector.clone()).or_default();
             for route_arm in route.arms.iter() {
                 let signature = match specification {
-                    BehavioralFamilySpec::Exact(exact) => exact_callable_type_from_signature(ctx, &route_arm.arm.signature, exact)
-                        .or_else(|| callable_type_from_signature(ctx, &route_arm.arm.signature)),
+                    BehavioralFamilySpec::Exact(exact) => exact_callable_type_from_signature(ctx, &route_arm.arm.signature, exact),
                     BehavioralFamilySpec::Pattern(_) => callable_type_from_signature(ctx, &route_arm.arm.signature),
                 }
                 .ok_or(AssociatedResolutionError)?;
@@ -807,83 +815,185 @@ pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisiti
 }
 
 fn exact_callable_type_from_signature(ctx: &mut CheckingContext<'_>, signature: &crate::dispatch::CallableSignature, selector: &Selector) -> Option<TypeId> {
-    use crate::dispatch::{CallableParameterContract, RestValueContractKnowledge};
     use telos_ast::ast::RestMode;
 
     if signature.selector == *selector && signature.parameters.iter().all(|parameter| parameter.rest == RestMode::None) {
         return callable_type_from_signature(ctx, signature);
     }
-    if !signature.accepts_selector(selector) || signature.generics.is_some() {
-        return None;
-    }
-
-    let fixed_positionals = signature
-        .parameters
-        .iter()
-        .enumerate()
-        .filter(|(_, parameter)| parameter.rest == RestMode::None && parameter.external_label.is_none())
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
-    let positional_rest = signature
-        .parameters
-        .iter()
-        .enumerate()
-        .find(|(_, parameter)| matches!(parameter.rest, RestMode::Positional | RestMode::Complete))
-        .map(|(index, _)| index);
-    let labeled_rest = signature
-        .parameters
-        .iter()
-        .enumerate()
-        .find(|(_, parameter)| matches!(parameter.rest, RestMode::Labeled | RestMode::Complete))
-        .map(|(index, _)| index);
-
-    let parameter_type = |parameter: &crate::dispatch::CallableParameter| -> Option<TypeId> {
-        match &parameter.contract {
-            CallableParameterContract::Fixed(knowledge) => knowledge.ty(),
-            CallableParameterContract::Rest {
-                contract: RestValueContractKnowledge::Element(knowledge),
-                ..
-            } => knowledge.ty(),
-            CallableParameterContract::Rest {
-                contract: RestValueContractKnowledge::Lane(_) | RestValueContractKnowledge::Unconstrained | RestValueContractKnowledge::Invalid(_),
-                ..
-            } => None,
-        }
-    };
-
-    let mut positional_cursor = 0usize;
-    let mut parameters = Vec::with_capacity(selector.slots.len());
-    for slot in selector.slots.iter() {
-        let parameter_index = match slot {
-            SelectorSlot::Positional => {
-                let fixed = fixed_positionals.get(positional_cursor).copied();
-                positional_cursor += usize::from(fixed.is_some());
-                fixed.or(positional_rest)?
-            }
-            SelectorSlot::Label(label) => signature
-                .parameters
-                .iter()
-                .enumerate()
-                .find(|(_, parameter)| parameter.rest == RestMode::None && parameter.external_label.as_deref() == Some(label.as_str()))
-                .map(|(index, _)| index)
-                .or(labeled_rest)?,
-        };
-        let ty = parameter_type(&signature.parameters[parameter_index])?;
-        parameters.push(CallableParameterType {
-            label: match slot {
-                SelectorSlot::Positional => None,
-                SelectorSlot::Label(label) => Some(label.clone().into()),
-            },
-            ty,
-            rest: RestMode::None,
-        });
-    }
-
+    let parameters = exact_rest_argument_types(ctx.store, signature, selector)?;
     let return_type = signature.return_type.ty()?;
     Some(ctx.store.callable(CallableType {
         parameters: parameters.into_boxed_slice(),
         return_type,
     }))
+}
+
+/// Project a rest declaration into one exact selector, retaining the declaration's
+/// distinction between a repeated element and a captured whole lane. The result
+/// contains only fixed parameters and cannot authorize any other selector.
+fn exact_rest_argument_types(store: &mut TypeStore, signature: &crate::dispatch::CallableSignature, selector: &Selector) -> Option<Vec<CallableParameterType>> {
+    use crate::dispatch::{CallableParameterContract, RestValueContractKnowledge};
+    use telos_ast::ast::RestMode;
+
+    if signature.generics.is_some() || selector.kind != SelectorKind::Method || !signature.accepts_selector(selector) {
+        return None;
+    }
+    let mut fixed_positionals = Vec::new();
+    let mut fixed_labels = BTreeMap::new();
+    let mut positional_rest = None;
+    let mut labeled_rest = None;
+    for (i, parameter) in signature.parameters.iter().enumerate() {
+        if parameter.contract.rest_mode() != parameter.rest {
+            return None;
+        }
+        match parameter.rest {
+            RestMode::None => {
+                if let Some(label) = parameter.external_label.as_deref() {
+                    if fixed_labels.insert(label, i).is_some() {
+                        return None;
+                    }
+                } else {
+                    fixed_positionals.push(i);
+                }
+            }
+            mode => {
+                if matches!(mode, RestMode::Positional | RestMode::Complete) && positional_rest.replace(i).is_some() {
+                    return None;
+                }
+                if matches!(mode, RestMode::Labeled | RestMode::Complete) && labeled_rest.replace(i).is_some() {
+                    return None;
+                }
+            }
+        }
+    }
+    // Capture slots by parameter index first. A complete lane must be checked
+    // as one product, and even an empty capture has a contract to satisfy.
+    let mut captures = vec![Vec::new(); signature.parameters.len()];
+    let mut positional_cursor = 0;
+    for (slot_index, slot) in selector.slots.iter().enumerate() {
+        let index = match slot {
+            SelectorSlot::Positional => {
+                let fixed = fixed_positionals.get(positional_cursor).copied();
+                positional_cursor += usize::from(fixed.is_some());
+                fixed.or(positional_rest)?
+            }
+            SelectorSlot::Label(label) => fixed_labels.get(label.as_str()).copied().or(labeled_rest)?,
+        };
+        captures[index].push(slot_index);
+    }
+    let mut types = vec![None; selector.slots.len()];
+    for (parameter, capture) in signature.parameters.iter().zip(captures.iter()) {
+        let slots = capture.iter().map(|&index| &selector.slots[index]).collect::<Vec<_>>();
+        let projected = match &parameter.contract {
+            CallableParameterContract::Fixed(knowledge) if capture.len() == 1 => vec![knowledge.ty()?],
+            CallableParameterContract::Fixed(_) => return None,
+            CallableParameterContract::Rest { mode, contract } => match contract {
+                RestValueContractKnowledge::Element(knowledge) => vec![knowledge.ty()?; capture.len()],
+                RestValueContractKnowledge::Unconstrained => vec![store.any(); capture.len()],
+                RestValueContractKnowledge::Lane(lane) => exact_lane_argument_types(store, *lane, *mode, &slots)?,
+                RestValueContractKnowledge::Invalid(_) => return None,
+            },
+        };
+        if projected.len() != capture.len() || projected.iter().any(|ty| !store.is_proper_type(*ty)) {
+            return None;
+        }
+        for (&index, ty) in capture.iter().zip(projected) {
+            types[index] = Some(ty);
+        }
+    }
+    selector
+        .slots
+        .iter()
+        .zip(types)
+        .map(|(slot, ty)| {
+            Some(CallableParameterType {
+                label: match slot {
+                    SelectorSlot::Positional => None,
+                    SelectorSlot::Label(label) => Some(label.clone().into()),
+                },
+                ty: ty?,
+                rest: RestMode::None,
+            })
+        })
+        .collect()
+}
+
+/// Ground a declared whole-lane constraint for an exact capture. Abstract
+/// whole-pack operands are intentionally not decomposed without proof.
+fn exact_lane_argument_types(store: &mut TypeStore, lane: TypeId, mode: telos_ast::ast::RestMode, slots: &[&SelectorSlot]) -> Option<Vec<TypeId>> {
+    use crate::types::store::AnonymousTupleRemainder;
+    use telos_ast::ast::RestMode;
+
+    let pos = slots.iter().take_while(|slot| matches!(slot, SelectorSlot::Positional)).count();
+    let labels = &slots[pos..];
+    if (pos != 0 && mode == RestMode::Labeled) || (!labels.is_empty() && mode == RestMode::Positional) || mode == RestMode::None {
+        return None;
+    }
+
+    // A proper Pack constraint (including its open remainders) denotes the
+    // entire captured value, not one element. Validate both lanes, including
+    // the empty lane, just as ordered-product assignability does.
+    if let TypeData::Pack(pack) = store.get(lane).clone() {
+        let fixed_pos = pack.elements.iter().take_while(|element| element.label.is_none()).count();
+        let fixed_labels = &pack.elements[fixed_pos..];
+        if pos < fixed_pos || labels.len() < fixed_labels.len() {
+            return None;
+        }
+        let mut projected = Vec::with_capacity(slots.len());
+        let any = store.any();
+        let remainder_type = |remainder| match remainder {
+            AnonymousTupleRemainder::None => None,
+            AnonymousTupleRemainder::Unconstrained => Some(any),
+            AnonymousTupleRemainder::Typed(ty) => Some(ty),
+        };
+        for i in 0..pos {
+            projected.push(match pack.elements.get(i).filter(|_| i < fixed_pos) {
+                Some(element) => element.ty,
+                None => remainder_type(pack.positional_remainder)?,
+            });
+        }
+        for (i, slot) in labels.iter().enumerate() {
+            let SelectorSlot::Label(label) = slot else { return None };
+            projected.push(match fixed_labels.get(i) {
+                Some(element) if element.label.as_deref() == Some(label.as_str()) => element.ty,
+                Some(_) => return None,
+                None => remainder_type(pack.labeled_remainder)?,
+            });
+        }
+        return Some(projected);
+    }
+
+    // Non-proper operands are declaration-owned projected lane products. Their
+    // ordered shape must be fully known; do not approximate a symbolic pack.
+    if store.is_whole_pack_lane(lane) {
+        return None;
+    }
+    let mut projected = Vec::with_capacity(slots.len());
+    if matches!(mode, RestMode::Positional | RestMode::Complete) {
+        let positional = store.project_positionals(lane).ok()?;
+        let TypeData::TypePack(elements) = store.get(positional) else { return None };
+        if elements.len() != pos {
+            return None;
+        }
+        projected.extend(elements.iter().copied());
+    }
+    if matches!(mode, RestMode::Labeled | RestMode::Complete) {
+        let labeled = store.project_labeled(lane).ok()?;
+        let TypeData::LabeledTypePack(elements) = store.get(labeled) else {
+            return None;
+        };
+        if elements.len() != labels.len() {
+            return None;
+        }
+        for (element, slot) in elements.iter().zip(labels) {
+            let SelectorSlot::Label(label) = slot else { return None };
+            if element.label.as_ref() != label.as_str() {
+                return None;
+            }
+            projected.push(element.element);
+        }
+    }
+    Some(projected)
 }
 
 /// Projects a monomorphic declaration signature into a structural callable.
@@ -1669,6 +1779,88 @@ mod tests {
 
     fn owner(name: &str) -> DeclarationId {
         DeclarationId::new(ModuleId::universe_root(), name.into())
+    }
+
+    #[test]
+    fn exact_rest_projection_distinguishes_element_and_lane_contracts() {
+        use super::exact_rest_argument_types;
+        use crate::dispatch::{CallableParameter, CallableParameterContract, CallableSignature, RestValueContractKnowledge};
+        use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
+        use crate::types::store::{AnonymousTupleRemainder, LabeledTypePackElement, PackTypeElement};
+        use telos_ast::ast::RestMode;
+        use telos_common::selector::{Selector, SelectorSlot};
+
+        let mut store = TypeStore::new();
+        let int = store.nominal_type(owner("Int"));
+        let string = store.nominal_type(owner("String"));
+        let pack = store
+            .pack(Box::new([PackTypeElement::unlabeled(int), PackTypeElement::labeled("name".into(), string)]))
+            .unwrap();
+        let knowledge = |ty| TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature);
+        let rest = |mode, contract| CallableParameter::new("rest", knowledge(int)).with_contract(CallableParameterContract::Rest { mode, contract });
+        let fixed = CallableParameter::new("head", knowledge(string));
+        let selector = |slots: Vec<SelectorSlot>| Selector::method("take", slots).unwrap();
+        let signature = |parameters| CallableSignature::new(selector(vec![SelectorSlot::Positional]), parameters, knowledge(int));
+        let exact = |store: &mut TypeStore, sig: &CallableSignature, slots| {
+            exact_rest_argument_types(store, sig, &selector(slots)).map(|params| {
+                assert!(params.iter().all(|p| p.rest == RestMode::None));
+                params.into_iter().map(|p| p.ty).collect::<Vec<_>>()
+            })
+        };
+        let p = SelectorSlot::Positional;
+        let l = |name: &str| SelectorSlot::Label(name.into());
+
+        let element = signature(vec![
+            fixed.clone(),
+            rest(RestMode::Complete, RestValueContractKnowledge::Element(knowledge(pack))),
+        ]);
+        let lane = signature(vec![fixed.clone(), rest(RestMode::Complete, RestValueContractKnowledge::Lane(pack))]);
+        let slots = vec![p.clone(), p.clone(), l("name")];
+        assert_eq!(exact(&mut store, &element, slots.clone()), Some(vec![string, pack, pack]));
+        assert_eq!(exact(&mut store, &lane, slots.clone()), Some(vec![string, int, string]));
+        assert_eq!(exact(&mut store, &lane, vec![p.clone()]), None, "required lane cannot be empty");
+        assert_eq!(exact(&mut store, &lane, vec![p.clone(), p.clone(), l("wrong")]), None);
+        assert_eq!(exact(&mut store, &lane, vec![p.clone(), p.clone(), p.clone(), l("name")]), None);
+
+        let positional = store.type_pack(Box::new([int])).unwrap();
+        let labeled = store
+            .labeled_type_pack(Box::new([LabeledTypePackElement {
+                label: "name".into(),
+                element: string,
+            }]))
+            .unwrap();
+        let split = signature(vec![
+            fixed.clone(),
+            rest(RestMode::Positional, RestValueContractKnowledge::Lane(positional)),
+            rest(RestMode::Labeled, RestValueContractKnowledge::Lane(labeled)),
+        ]);
+        assert_eq!(exact(&mut store, &split, slots.clone()), Some(vec![string, int, string]));
+        assert_eq!(exact(&mut store, &split, vec![p.clone(), p.clone()]), None);
+        assert_eq!(exact(&mut store, &split, vec![p.clone(), l("name")]), None);
+
+        let open = store
+            .open_pack(
+                Box::new([PackTypeElement::unlabeled(int)]),
+                AnonymousTupleRemainder::Typed(string),
+                AnonymousTupleRemainder::Unconstrained,
+            )
+            .unwrap();
+        let open_sig = signature(vec![fixed.clone(), rest(RestMode::Complete, RestValueContractKnowledge::Lane(open))]);
+        let any = store.any();
+        assert_eq!(
+            exact(&mut store, &open_sig, vec![p.clone(), p.clone(), p.clone(), l("extra")]),
+            Some(vec![string, int, string, any])
+        );
+        assert_eq!(exact(&mut store, &open_sig, vec![p.clone()]), None);
+
+        let unconstrained = signature(vec![fixed.clone(), rest(RestMode::Complete, RestValueContractKnowledge::Unconstrained)]);
+        assert_eq!(exact(&mut store, &unconstrained, slots), Some(vec![string, any, any]));
+        assert_eq!(exact(&mut store, &unconstrained, vec![p.clone()]), Some(vec![string]));
+        let invalid = signature(vec![
+            fixed,
+            rest(RestMode::Complete, RestValueContractKnowledge::Invalid(UnknownReason::NoTypeEvidence)),
+        ]);
+        assert_eq!(exact(&mut store, &invalid, vec![p]), None);
     }
 
     #[test]

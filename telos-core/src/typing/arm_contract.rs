@@ -344,27 +344,32 @@ pub(crate) fn project_argument_slots(vm: &VM, contract: &ArgumentContract, selec
                     .collect()
             }
         };
-        if indexes.len() != elements.len() {
-            continue;
-        }
-        let mut positionals = elements.iter().filter(|element| element.label.is_none());
-        let projected = indexes
-            .iter()
-            .map(|&index| match &selector.slots[index] {
-                SelectorSlot::Positional => positionals.next().map(|element| element.ty),
-                SelectorSlot::Label(label) => elements
-                    .iter()
-                    .find(|element| element.label.as_deref() == Some(label.as_str()))
-                    .map(|element| element.ty),
-            })
-            .collect::<Option<Vec<_>>>();
-        if let Some(projected) = projected {
+        if let Some(projected) = project_closed_lane_slots(selector, indexes, &elements) {
             for (&index, ty) in indexes.iter().zip(projected) {
                 slots[index] = Some(ty);
             }
         }
     }
     slots
+}
+
+/// A closed lane is an ordered product. Matching labels as an unordered
+/// set would describe a contract for a selector that the lane cannot admit.
+fn project_closed_lane_slots(selector: &Selector, indexes: &[usize], elements: &[crate::typing::overlay::RuntimeTupleElement]) -> Option<Vec<RuntimeTypeRef>> {
+    if indexes.len() != elements.len() {
+        return None;
+    }
+    indexes
+        .iter()
+        .zip(elements)
+        .map(|(&index, element)| {
+            let matches = match selector.slots.get(index)? {
+                SelectorSlot::Positional => element.label.is_none(),
+                SelectorSlot::Label(label) => element.label.as_deref() == Some(label.as_str()),
+            };
+            matches.then_some(element.ty)
+        })
+        .collect()
 }
 
 /// A closed Pack type describing the exact captured descriptor lane.
@@ -447,4 +452,35 @@ pub(crate) fn value_contract_admits(
         }
     }
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::typing::handle::RuntimeOverlayTypeId;
+    use crate::typing::overlay::RuntimeTupleElement;
+
+    #[test]
+    fn closed_rest_lane_projection_preserves_ordered_capture_shape() {
+        let first = RuntimeTypeRef::Overlay(RuntimeOverlayTypeId(1));
+        let second = RuntimeTypeRef::Overlay(RuntimeOverlayTypeId(2));
+        let elements = [
+            RuntimeTupleElement {
+                label: Some("a".into()),
+                ty: first,
+            },
+            RuntimeTupleElement {
+                label: Some("b".into()),
+                ty: second,
+            },
+        ];
+        let make = |labels: &[&str]| Selector::method("route", labels.iter().map(|label| SelectorSlot::Label((*label).into())).collect::<Vec<_>>()).unwrap();
+        let exact = make(&["fixed", "a", "b"]);
+        assert_eq!(project_closed_lane_slots(&exact, &[1, 2], &elements), Some(vec![first, second]));
+        let reversed = make(&["fixed", "b", "a"]);
+        assert_eq!(project_closed_lane_slots(&reversed, &[1, 2], &elements), None);
+        assert_eq!(project_closed_lane_slots(&exact, &[1], &elements), None);
+        assert_eq!(project_closed_lane_slots(&exact, &[1, 3], &elements), None);
+        assert_eq!(project_closed_lane_slots(&exact, &[], &[]), Some(vec![]));
+    }
 }
