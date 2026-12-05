@@ -12,7 +12,18 @@ The replacement candidate exposes `weave_composable_api.catching`,
 `weave_composable_api.deferring` over explicit protocol surfaces. Their source
 and root exports are in place, but no verification has been run. Continue from
 [`docs/plans/weave-composable-api`](../../../docs/plans/weave-composable-api/README.md);
-focused verification of the direct transformations remains outstanding. The direct layer now shares one typed construction kernel and has a `direct_transforms` runtime probe.
+focused verification of the direct transformations remains outstanding. The
+direct layer shares one typed construction kernel and has a `direct_transforms`
+runtime probe.
+
+Ordinary `Proxy` explicit-source support has now been implemented in source on
+this branch: `Proxy<S, T, I>(of:via:)` selects `S` before target/handler
+validation, lowering projects creation shape from `S`, and native synthesis
+reifies `S` in generic slot 0. This is **not execution-proven yet**. The
+focused verification script now runs both `proxy_creation --run` and
+`direct_transforms --run`. Do not add layered `weave(target, ...)` overloads
+until those gates are green and the canonical Universe artifact has been
+regenerated for the changed callable ABI.
 
 ## Status
 
@@ -55,8 +66,8 @@ evidence and rerun probes before assigning ownership.
 - Sleeper implementations, low-level transform handlers/maps, and `Bench`/`BenchResult` are advanced-submodule APIs rather than root exports; semantic result maps remain root-visible.
 - Generic support helpers (`Attempt`, `Packs`, `Lru`) are support-submodule APIs rather than root exports; `Viewer` remains root-visible as a semantic reflection choice.
 - Stateful runtime engines/resources (`Memoize`, `Retry`, `Circuit`/`CircuitBreaker`, `TokenBucket`/`RateLimiter`, `Budget`/`Metered`, `Contracts`) are `.intercept` APIs; root exposes reusable policies and immutable observations.
-- Root exposes targetless semantic layer factories (`tracing`, `timing`, `retrying`, `memoizing`, `circuitBreaking`, `rateLimiting`, `quotaLimiting`, `contracting`, `gating`, `spying`, `stubbing`, `recording`, `rewriting`, `substituting`). Concrete interceptor classes live in advanced submodules; applying heterogeneous layers directly to a target remains gated on explicit-`S` ordinary Proxy.
-- `weave(target)` is implemented and law-tested as exact identity. No layered `weave` overload exists yet; adding one with current ordinary Proxy semantics would violate the explicit-source-surface contract.
+- Root exposes targetless semantic layer factories (`tracing`, `timing`, `retrying`, `memoizing`, `circuitBreaking`, `rateLimiting`, `quotaLimiting`, `contracting`, `gating`, `spying`, `stubbing`, `recording`, `rewriting`, `substituting`). Concrete interceptor classes live in advanced submodules; applying heterogeneous layers directly to a target remains gated on verification of ordinary explicit-`S` Proxy.
+- `weave(target)` is implemented and law-tested as exact identity. No layered `weave` overload exists yet; add them only after the new ordinary `Proxy<S, T, I>` path is compile/runtime-proven.
 - Focused package tests consume semantic layer factories rather than demoted concrete layer classes; rewrite and substitute factories both have typed-pack regressions.
 - Composition order is law-tested with memoization/quota: `.with(inner).with(outer)` means `outer(inner(target))`; future `weave(target, outer, inner)` must preserve the same nesting while listing outer-first.
 - `Multimethod.add` snapshots caller-owned parameter lists, cache capacity is strictly positive, and message dispatch derives exact runtime argument types through the standard iterator pipeline.
@@ -88,7 +99,8 @@ From the repository root:
 packages/weave-composable-api/scripts/verify.sh
 ```
 
-The script orchestrates the focused Archon package gates plus
+The script orchestrates the focused Archon package gates, the explicit-source
+`proxy_creation --run` discriminator, the direct-transform runtime probe, and
 `scripts/probe.sh attribute-negative`. Run the benchmark separately when performance numbers, rather
 than compile validity, are required:
 
