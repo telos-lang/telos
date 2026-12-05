@@ -525,7 +525,10 @@ impl VM {
         let arm = match (&selected_contract, &binding) {
             (Some((arm, _)), _) => *arm,
             (_, super::dispatch_world::WorldMethodBinding::Direct(method)) => *method,
-            (_, super::dispatch_world::WorldMethodBinding::Route { head, arms }) => match self.select_route_arms(*head, arms, arguments.len())? {
+            (_, super::dispatch_world::WorldMethodBinding::Route { head, arms }) => match {
+                let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
+                self.select_route_arms_with_layout(*head, arms, arguments.len(), Some(&layout))?
+            } {
                 super::dispatch::RouteSelection::Selected(arm) => arm,
                 super::dispatch::RouteSelection::NoAdmittingArm(_) => {
                     return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());

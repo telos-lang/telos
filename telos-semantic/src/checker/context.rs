@@ -1223,13 +1223,6 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
                             });
                         }
                     };
-                    // The ordinary VM does not yet publish a typed rest
-                    // head into the rest index. Its source arms must not be
-                    // advertised as executable structural rest authority.
-                    if is_rest && signature.route.is_some() {
-                        unavailable();
-                        continue;
-                    }
                     let arms = if let Some(route) = &signature.route {
                         route
                             .arms

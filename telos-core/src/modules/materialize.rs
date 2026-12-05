@@ -1595,6 +1595,9 @@ impl VM {
                 target_methods.get(&selector).copied()
             };
             if let Some(method) = matched {
+                if matches!(self.heap.method(method).kind, crate::method::MethodKind::RouteHead) {
+                    continue;
+                }
                 method_semantics.push((
                     method,
                     crate::typing::side_table::RuntimeCallableRef {
@@ -1681,7 +1684,7 @@ impl VM {
                 DispatchSide::Instance => class_id,
                 DispatchSide::Class => self.heap.class(class_id).class,
             };
-            let selector_text = callable.selector.encode();
+            let selector_text = crate::compiler::lib::runtime_callable_selector(signature);
             let selector = self.interner.intern(&selector_text);
             let head = self.heap.class(target_class).get_method(selector).ok_or_else(|| {
                 RuntimeError::Internal(format!(

@@ -11,6 +11,7 @@
 mod associated;
 mod attribute_value;
 mod class_decl;
+pub(crate) use class_decl::runtime_callable_selector;
 mod data_decl;
 mod enum_decl;
 mod error;

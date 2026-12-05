@@ -3296,7 +3296,9 @@ fn validate_typed_routes(
                     } else {
                         StableDispatchSide::Instance
                     };
-                    let entry = (declaration.clone(), side, recipe.signature.selector.clone());
+                    let semantic_selector = canonical_method_identity_selector(&recipe.signature)
+                        .map_err(|detail| invalid(instruction_index, detail))?;
+                    let entry = (declaration.clone(), side, semantic_selector.encode());
                     let set = sets
                         .get(&entry)
                         .ok_or_else(|| invalid(instruction_index, format!("no certified route set for `{}`", recipe.signature.selector)))?;
@@ -3312,10 +3314,28 @@ fn validate_typed_routes(
                             return Err(invalid(instruction_index, "typed route arm holder differs from its installing class".into()));
                         }
                     }
-                    let native = signatures
-                        .get(callable)
-                        .map(|signature| signature.implementation == telos_common::modifier::ImplementationKind::Native)
+                    let source_signature = signatures.get(callable)
                         .ok_or_else(|| invalid(instruction_index, "certified route arm has no callable signature".into()))?;
+                    // A normalized fixed selector is not sufficient to
+                    // authenticate a rest arm. The physical declaration
+                    // spelling and capture coordinates must agree with the
+                    // certified source formal layout, including aliases.
+                    if recipe.signature.selector != crate::compiler::lib::runtime_callable_selector(source_signature) {
+                        return Err(invalid(instruction_index, "typed route arm declaration spelling differs from its certified callable".into()));
+                    }
+                    use telos_ast::ast::RestMode as M;
+                    let at = |mode| source_signature.parameters.iter().position(|p| p.rest == mode).and_then(|i| u16::try_from(i).ok());
+                    let actual = match recipe.signature.rest.as_ref().map(|rest| &rest.mode) {
+                        None => (None, None, None),
+                        Some(RestModeV1::Positional { param_index }) => (Some(*param_index), None, None),
+                        Some(RestModeV1::Labeled { param_index }) => (None, Some(*param_index), None),
+                        Some(RestModeV1::Complete { param_index }) => (None, None, Some(*param_index)),
+                        Some(RestModeV1::Split { positional_param_index, labeled_param_index }) => (Some(*positional_param_index), Some(*labeled_param_index), None),
+                    };
+                    if actual != (at(M::Positional), at(M::Labeled), at(M::Complete)) {
+                        return Err(invalid(instruction_index, "typed route arm capture coordinates differ from its certified callable".into()));
+                    }
+                    let native = source_signature.implementation == telos_common::modifier::ImplementationKind::Native;
                     if is_inherited_alias {
                         if arm_owner.as_ref() == Some(&declaration) {
                             return Err(invalid(instruction_index, "inherited alias typed route arm targets a local callable".into()));

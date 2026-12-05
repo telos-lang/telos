@@ -812,7 +812,8 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
-        let method = match self.resolve_world_binding_method(binding, total, caller_authority)? {
+        let selection_layout = InvocationLayout::ordinary(positional_count, labels.to_vec().into_boxed_slice());
+        let method = match self.resolve_world_binding_method_with_layout(binding, total, caller_authority, Some(&selection_layout))? {
             super::send::WorldBindingResolution::Selected(method) => method,
             super::send::WorldBindingResolution::Consumed => return Ok(()),
         };
@@ -991,12 +992,25 @@ impl VM {
         if rank >= arm_count {
             return Err(RuntimeError::Internal("typed route arm rank exceeds its arm count".into()).into());
         }
+        // Validate both dictionaries before mutating either one. The rest
+        // index must point to the head, never to an individual typed arm.
+        let rest_base = self.validate_method_installation(target_class, selector, method)?;
         let existing = self.heap.class(target_class).get_method(selector).filter(|existing| {
             matches!(
                 self.heap.method(*existing).route.as_deref(),
                 Some(crate::method::MethodRoute::Head { arms }) if arms.len() == arm_count
             )
         });
+        if let Some(head) = existing {
+            let head_signature = &self.heap.method(head).signature;
+            let arm_signature = &self.heap.method(method).signature;
+            if head_signature.rest != arm_signature.rest
+                || head_signature.kind != arm_signature.kind
+                || head_signature.positional_arity != arm_signature.positional_arity
+            {
+                return Err(RuntimeError::Internal("typed route arms disagree on invocation layout".into()).into());
+            }
+        }
         let head = match existing {
             Some(head) => head,
             None => {
@@ -1016,6 +1030,9 @@ impl VM {
         };
         if let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method_mut(head).route.as_deref_mut() {
             arms[rank] = Some(method);
+        }
+        if let Some(base) = rest_base {
+            self.heap.class_mut(target_class).add_rest_method(base, head);
         }
         self.publish_dispatch_class(target_class);
         Ok(())
@@ -1040,6 +1057,61 @@ impl VM {
     /// exclusively from `arms`; callers retaining an older world therefore do
     /// not observe later in-place mutations of the legacy route-head object.
     pub(crate) fn select_route_arms(&self, head: ObjRef, arms: &[Option<ObjRef>], arity: usize) -> Result<RouteSelection, RuntimeError> {
+        self.select_route_arms_with_layout(head, arms, arity, None)
+    }
+
+    /// Predicate slots are declaration-local coordinates; incoming rest
+    /// arguments are still raw. Map only fixed slots, without packing or
+    /// evaluating any capture before arm selection.
+    pub(crate) fn select_route_arms_with_layout(
+        &self,
+        head: ObjRef,
+        arms: &[Option<ObjRef>],
+        arity: usize,
+        layout: Option<&InvocationLayout>,
+    ) -> Result<RouteSelection, RuntimeError> {
+        let signature = &self.heap.method(head).signature;
+        let rest = signature.rest.as_ref();
+        let mut fixed_raw_slots = Vec::new();
+        if let Some(rest) = rest {
+            let layout = layout.ok_or_else(|| RuntimeError::Internal("typed rest route selection requires an invocation layout".into()))?;
+            layout.validate_for_signature(signature)?;
+            if layout.physical_arity() != arity {
+                return Err(RuntimeError::Internal("typed rest route invocation arity disagrees with its layout".into()));
+            }
+            let capture_slots = match rest.mode() {
+                crate::method::RestMode::Positional { param_index }
+                | crate::method::RestMode::Labeled { param_index }
+                | crate::method::RestMode::Complete { param_index } => vec![usize::from(param_index)],
+                crate::method::RestMode::Split { positional_param_index, labeled_param_index } =>
+                    vec![usize::from(positional_param_index), usize::from(labeled_param_index)],
+            };
+            let fixed_pos = usize::from(rest.fixed_positionals());
+            let fixed_count = fixed_pos + rest.fixed_labels().len();
+            let formal_count = fixed_count + capture_slots.len();
+            if capture_slots.iter().any(|&slot| slot >= formal_count)
+                || capture_slots.len() == 2 && capture_slots[0] == capture_slots[1]
+            {
+                return Err(RuntimeError::Internal("typed rest route capture coordinates are invalid".into()));
+            }
+            let mut fixed = 0;
+            for slot in 0..formal_count {
+                if capture_slots.contains(&slot) {
+                    fixed_raw_slots.push(None);
+                } else {
+                    let raw = if fixed < fixed_pos { fixed } else { layout.structural_positionals() + fixed - fixed_pos };
+                    fixed_raw_slots.push(Some(raw));
+                    fixed += 1;
+                }
+            }
+        }
+        let raw_slot = |slot: u16| -> Option<usize> {
+            if rest.is_some() {
+                fixed_raw_slots.get(usize::from(slot)).copied().flatten()
+            } else {
+                (usize::from(slot) < arity).then_some(usize::from(slot))
+            }
+        };
         if !matches!(self.heap.method(head).route.as_deref(), Some(crate::method::MethodRoute::Head { .. })) {
             return Err(RuntimeError::Internal("captured route head lost route identity".into()));
         }
@@ -1059,6 +1131,9 @@ impl VM {
             let Some(crate::method::MethodRoute::Arm(runtime)) = self.heap.method(arm).route.as_deref() else {
                 return Err(RuntimeError::Internal("typed route arm lost its predicate table".into()));
             };
+            if self.heap.method(arm).signature.rest != signature.rest {
+                return Err(RuntimeError::Internal("typed route arm rest layout disagrees with head".into()));
+            }
             if !runtime.is_complete() {
                 return Err(RuntimeError::Internal("typed route arm predicates are not initialized yet".into()));
             }
@@ -1078,7 +1153,7 @@ impl VM {
             }
             let mut slots = runtime.slots.iter().map(|(slot, _)| *slot).collect::<Vec<_>>();
             slots.sort_unstable();
-            if slots.windows(2).any(|pair| pair[0] == pair[1]) || slots.iter().any(|slot| usize::from(*slot) >= arity) {
+            if slots.windows(2).any(|pair| pair[0] == pair[1]) || slots.iter().any(|slot| raw_slot(*slot).is_none()) {
                 return Err(RuntimeError::Internal("typed route predicate slot is invalid".into()));
             }
             if let Some(expected) = &slot_order {
@@ -1120,7 +1195,7 @@ impl VM {
                 crate::method::RuntimeRoutePredicate::Always => true,
                 crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(first)
                     .chain(rest.iter())
-                    .any(|class| crate::typing::membership::value_in_class_ancestry(self, self.stack[base + usize::from(slot)], *class)),
+                    .any(|class| crate::typing::membership::value_in_class_ancestry(self, self.stack[base + raw_slot(slot).expect("predicate slot validated")], *class)),
             };
             if admits {
                 telos_semantic::route_kernel::Admission::Admits
@@ -1132,7 +1207,7 @@ impl VM {
             telos_semantic::route_kernel::LeastArm::Selected(rank) => Ok(RouteSelection::Selected(viable[usize::from(rank)].0)),
             telos_semantic::route_kernel::LeastArm::Miss(frontier) => Ok(RouteSelection::NoAdmittingArm(RouteMissFrontier {
                 slot: frontier.slot,
-                actual: self.stack[base + usize::from(frontier.slot)],
+                actual: self.stack[base + raw_slot(frontier.slot).expect("frontier slot validated")],
                 viable_ranks: frontier.viable_ranks,
             })),
             telos_semantic::route_kernel::LeastArm::Undecided { .. } => Err(RuntimeError::Internal("typed route predicate admission is undecidable".into())),
@@ -2799,7 +2874,7 @@ impl VM {
         };
 
         if let Some(binding) = rest {
-            let selected = match self.resolve_world_binding_method(&binding, arity, caller_authority)? {
+            let selected = match self.resolve_world_binding_method_with_layout(&binding, arity, caller_authority, Some(&layout))? {
                 super::send::WorldBindingResolution::Selected(method) => method,
                 super::send::WorldBindingResolution::Consumed => return Ok(()),
             };
@@ -6997,7 +7072,7 @@ impl VM {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConditionalInvocation, VM};
+    use super::{ConditionalInvocation, VM, InvocationLayout};
     use crate::callable::Callable;
     use crate::chunk::Chunk;
     use crate::compiler::lib::UnitKind;
@@ -7409,6 +7484,70 @@ mod tests {
         );
         frontier.viable_ranks = vec![0, 2];
         assert_eq!(vm.route_miss_expected_type(head, &frontier).expect("certified subtype is subsumed"), types[2]);
+    }
+
+    #[test]
+    fn typed_rest_head_publishes_frozen_arms_and_maps_fixed_labeled_slots() {
+        let mut vm = VM::new_kernel();
+        let target = vm.heap.alloc_class(ClassObject::bare("TypedRestTarget"));
+        let narrow = vm.heap.alloc_class(ClassObject::bare("RestNarrow"));
+        let wide = vm.heap.alloc_class(ClassObject::bare("RestWide"));
+        let selector = vm.get_or_intern("route(_,*,mode,**)");
+        let base = vm.get_or_intern("route");
+        let mode = vm.get_or_intern("mode");
+        let extra = vm.get_or_intern("extra");
+        let signature = Signature::new_with_arity(
+            selector, SignatureKind::Method(2), 1,
+            Some(RestLayout::new(1, Box::new([mode]), RestMode::Split { positional_param_index: 1, labeled_param_index: 3 })),
+        );
+        let narrow_ty = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, narrow);
+        let expected: Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]> = vec![
+            crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
+                slot: 2, atoms: vec![narrow_ty].into(), subtype_of: vec![vec![0].into()].into(),
+                arm_atoms: vec![vec![0].into(), vec![].into()].into(), arm_always: vec![false, true].into(),
+            }
+        ].into();
+        let make_arm = |vm: &mut VM, rank: u16| {
+            let mut method = MethodObject::new_single(signature.clone(), MethodKind::RouteHead);
+            let predicate = if rank == 0 {
+                crate::method::RuntimeRoutePredicate::NominalAnyOf { first: narrow, rest: Box::default() }
+            } else {
+                crate::method::RuntimeRoutePredicate::Always
+            };
+            method.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+                rank, arm_count: 2, expected_slots: 1, slots: vec![(2, predicate)], expected: Some(expected.clone()),
+            })));
+            vm.heap.alloc(Object::Method(Box::new(method)))
+        };
+        let first = make_arm(&mut vm, 0);
+        let second = make_arm(&mut vm, 1);
+        vm.install_method_binding(target, selector, first).unwrap();
+        vm.install_method_binding(target, selector, second).unwrap();
+        let old_world = vm.capture_dispatch_world();
+        let old = old_world.world().local_rest_method(target, base).expect("rest head published");
+        let exact = old_world.world().local_method(target, selector).expect("declaration head published");
+        assert_eq!(old.head(), exact.head());
+        assert_eq!(old.route_arms().unwrap(), &[Some(first), Some(second)]);
+        let replacement = make_arm(&mut vm, 0);
+        vm.install_method_binding(target, selector, replacement).unwrap();
+        let current = vm.capture_dispatch_world().world().local_rest_method(target, base).unwrap();
+        assert_eq!(current.route_arms().unwrap(), &[Some(replacement), Some(second)]);
+        assert_eq!(old.route_arms().unwrap(), &[Some(first), Some(second)]);
+        let narrow_value = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(narrow, 0))));
+        let wide_value = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(wide, 0))));
+        // The discriminating label follows two excess positional arguments.
+        // Neither the raw slot at formal index 2 nor any rest value may select an arm.
+        vm.stack.extend([Value::nil(), wide_value, wide_value, wide_value, narrow_value, wide_value]);
+        let invocation = InvocationLayout::ordinary(3, Box::new([mode, extra]));
+        let selected = vm.select_route_arms_with_layout(old.head(), old.route_arms().unwrap(), 5, Some(&invocation)).unwrap();
+        assert!(matches!(selected, super::RouteSelection::Selected(arm) if arm == first));
+        let selected = vm.select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 5, Some(&invocation)).unwrap();
+        assert!(matches!(selected, super::RouteSelection::Selected(arm) if arm == replacement));
+        vm.stack.truncate(0);
+        vm.stack.extend([Value::nil(), narrow_value, wide_value]);
+        let empty = InvocationLayout::ordinary(1, Box::new([mode]));
+        assert!(matches!(vm.select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 2, Some(&empty)).unwrap(), super::RouteSelection::Selected(arm) if arm == second));
+        assert!(vm.select_route_arms(current.head(), current.route_arms().unwrap(), 2).is_err());
     }
 
     #[test]

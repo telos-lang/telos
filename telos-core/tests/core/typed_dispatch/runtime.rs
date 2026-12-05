@@ -355,3 +355,46 @@ let router = Router()
         "a shared foreign-class fixed slot remains part of the route entry contract"
     );
 }
+
+
+#[test]
+fn typed_rest_routes_dispatch_on_fixed_slots_before_capture() {
+    use telos_core::value::Value;
+    let (mut vm, module) = crate::vm_support::run_inline(
+        r#"
+base class RouteInput {}
+class NarrowInput is RouteInput {}
+class RestRouter {
+    route(_ value: RouteInput, *items: Int) -> Int { 10 }
+    route(_ value: NarrowInput, *items: Int) -> Int { 20 }
+}
+protocol NarrowRest {
+    route(_ value: NarrowInput, *items: Int) -> Int
+    ...
+}
+class Probe {
+    Self.erase(_ x: Any) -> Any { x }
+    Self.cast(_ x: RestRouter) -> NarrowRest { x }
+    Self.check(_ x: Any) -> Int {
+        if x is NarrowRest { x.route(NarrowInput(), 1, 2) } else { -1 }
+    }
+}
+let receiver = RestRouter()
+let narrow = NarrowInput()
+let wide = RouteInput()
+let directEmpty = receiver.route(narrow)
+let directRest = receiver.route(narrow, 1, 2)
+let directWide = receiver.route(wide, 3)
+let structural = Probe.check(Probe.erase(receiver))
+"#,
+    ).expect("typed rest fixture compiles and executes");
+    let lookup = |vm: &telos_core::vm::VM, name: &str| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    assert_eq!(lookup(&vm, "directEmpty").as_int(), Some(20));
+    assert_eq!(lookup(&vm, "directRest").as_int(), Some(20));
+    assert_eq!(lookup(&vm, "directWide").as_int(), Some(10));
+    assert_eq!(lookup(&vm, "structural").as_int(), Some(20));
+    let receiver = lookup(&vm, "receiver");
+    let narrow = lookup(&vm, "narrow");
+    let selector = vm.get_or_intern("route(_,_,_)");
+    assert_eq!(vm.send_dynamic(receiver, selector, &[narrow, Value::int(1), Value::int(2)]).unwrap().as_int(), Some(20));
+}

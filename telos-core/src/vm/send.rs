@@ -627,11 +627,21 @@ impl VM {
         arity: usize,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> VmDriveResult<WorldBindingResolution> {
+        self.resolve_world_binding_method_with_layout(binding, arity, caller_authority, None)
+    }
+
+    pub(crate) fn resolve_world_binding_method_with_layout(
+        &mut self,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        layout: Option<&InvocationLayout>,
+    ) -> VmDriveResult<WorldBindingResolution> {
         match binding {
             super::dispatch_world::WorldMethodBinding::Direct(method) => Ok(WorldBindingResolution::Selected(*method)),
             super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
                 self.authorize_method_access_as(*head, caller_authority.0, caller_authority.1)?;
-                match self.select_route_arms(*head, arms, arity)? {
+                match self.select_route_arms_with_layout(*head, arms, arity, layout)? {
                     super::dispatch::RouteSelection::Selected(arm) => Ok(WorldBindingResolution::Selected(arm)),
                     super::dispatch::RouteSelection::NoAdmittingArm(_) if self.native_candidate_boundary == Some(self.native_activation_depth + 1) => {
                         Err(crate::error::PhError::NativeDecline.into())
@@ -705,7 +715,7 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
         selected_trait: Option<&crate::chunk::ExecutableTraitInvocationSpec>,
     ) -> VmDriveResult<()> {
-        let method = match self.resolve_world_binding_method(binding, arity, caller_authority)? {
+        let method = match self.resolve_world_binding_method_with_layout(binding, arity, caller_authority, layout.as_ref())? {
             WorldBindingResolution::Selected(method) => method,
             WorldBindingResolution::Consumed => return Ok(()),
         };
@@ -745,7 +755,7 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<()> {
-        let method = match self.resolve_world_binding_method(binding, arity, caller_authority)? {
+        let method = match self.resolve_world_binding_method_with_layout(binding, arity, caller_authority, layout.as_ref())? {
             WorldBindingResolution::Selected(method) => method,
             WorldBindingResolution::Consumed => return Ok(()),
         };
@@ -2244,21 +2254,19 @@ impl VM {
         self.stack[receiver_idx] = receiver;
         let total = view.physical_arity();
         let before = self.frames.len();
-        let outcome = if self.heap.method(method).signature.rest.is_some()
-            && !matches!(
-                self.heap.method(method).kind,
-                MethodKind::Primitive(PrimitiveFn::Shape(_)) | MethodKind::ProxyStub
-            ) {
-            self.call_rest_method_as_with_environments(
+        let outcome = if self.heap.method(method).signature.rest.is_some() {
+            self.activate_rest_world_binding_as_with_environment_at_site(
                 &receiver,
-                method,
+                binding,
                 receiver_idx,
                 view.positional_count(),
                 view.labels(),
+                actual_selector,
                 source_range,
                 view.caller_authority(),
                 type_environment,
                 conformance_environment,
+                None,
             )?;
             if self.frames.len() > before {
                 CallOutcome::EnteredFrame
@@ -2329,7 +2337,7 @@ impl VM {
 
         if let Some(binding) = override_binding {
             let before = self.frames.len();
-            let method = match self.resolve_world_binding_method(&binding, view.physical_arity(), view.caller_authority())? {
+            let method = match self.resolve_world_binding_method_with_layout(&binding, view.physical_arity(), view.caller_authority(), Some(view.layout()))? {
                 WorldBindingResolution::Selected(method) => method,
                 WorldBindingResolution::Consumed => {
                     return if self.frames.len() > before {
@@ -2517,7 +2525,7 @@ impl VM {
             };
             let shaped = view.with_layout(layout);
             let frames_before = self.frames.len();
-            let method = match self.resolve_world_binding_method(&binding, shaped.physical_arity(), shaped.caller_authority())? {
+            let method = match self.resolve_world_binding_method_with_layout(&binding, shaped.physical_arity(), shaped.caller_authority(), Some(shaped.layout()))? {
                 WorldBindingResolution::Selected(method) => method,
                 WorldBindingResolution::Consumed => {
                     return if self.frames.len() > frames_before {
@@ -3190,7 +3198,7 @@ impl VM {
             let binding = self.lookup_exact_family_binding(family.receiver, selector, capture);
             if let Some(binding) = binding {
                 let before = self.frames.len();
-                let method = match self.resolve_world_binding_method(&binding, view.physical_arity(), view.caller_authority())? {
+                let method = match self.resolve_world_binding_method_with_layout(&binding, view.physical_arity(), view.caller_authority(), Some(view.layout()))? {
                     WorldBindingResolution::Selected(method) => method,
                     WorldBindingResolution::Consumed => {
                         return if self.frames.len() > before {
@@ -3369,7 +3377,7 @@ impl VM {
         // against the acquisition authority. Never fall through to dNU.
         self.authorize_method_access_as(binding.head(), entry_authority.0, entry_authority.1)?;
         let before = self.frames.len();
-        let method = match self.resolve_world_binding_method(&binding, view.physical_arity(), entry_authority)? {
+        let method = match self.resolve_world_binding_method_with_layout(&binding, view.physical_arity(), entry_authority, Some(view.layout()))? {
             WorldBindingResolution::Selected(method) => method,
             WorldBindingResolution::Consumed => {
                 return if self.frames.len() > before {

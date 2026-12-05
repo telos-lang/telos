@@ -692,6 +692,41 @@ confinement, descriptor reflection, source-owned rest stubs and source-free /
 Universe / Weave acceptance remain outstanding. No persisted schema or bytecode
 ABI changes were introduced.
 
+### REP-07.5-F/H continuation: typed-rest route publication
+
+Typed rest heads now occupy the declaration and secondary rest-base indexes
+under one publication. Installation authenticates the shared physical layout
+before updating either dictionary. Selection consumes the frozen arm table
+and maps declaration-local fixed predicates to the raw invocation window;
+capture slots are excluded from discrimination. Rest capture is materialized
+only after the arm is selected. Captured Family activation uses the same
+shape-aware selection path.
+
+Compiler route lowering and callable metadata binding now distinguish the
+fixed semantic callable selector from the executable declaration spelling
+with rest markers. Artifact admission normalizes the selector for route
+identity, then authenticates the physical spelling and capture coordinates
+against the certified source arm. Inherited route alias recipes retain the
+source signature's physical layout. The runtime behavioral projection shares
+one frozen-arm lowering operation for exact and declared-rest bindings;
+missing arms, incomplete predicates, and unauthenticated metadata still
+withhold authority. The source-side blanket prohibition on typed rest
+behavioral projection was removed.
+
+Initial focused verification: direct and Dynamic positional-rest typed
+dispatch passed, including empty captures; the frozen-world unit regression
+passed (split capture, fixed label after excess positionals, replacement
+of one arm without changing the old world). The complete source compiled
+with `cargo check -p telos-core`. The expanded runtime fixture also passed after the final projection and
+artifact-admission changes (1/1): it verifies structural membership and
+protocol-narrowed dispatch in addition to direct and Dynamic calls.
+
+Source-free typed-rest readmission, inherited typed-rest execution,
+all-layout authored capture tests, symbolic Family restriction, partial
+symbolic Pick, full descriptor parity, and source-owned executable
+interception stubs remain separate acceptance gates. No persisted schema
+or ABI changes are introduced.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:
@@ -699,8 +734,8 @@ REP-07 is **not** closed. The next steps are:
 1. REP-07.5: finish abstract/correlated cross-layout coverage, symbolic
    Family restriction and partial symbolic Pick. Preserve declaration-owned
    independent positional/labeled domains, exact/rest precedence, and
-   optional/unknown exclusions. Complete typed-rest route-head publication,
-   frozen arm dispatch, and runtime reflection parity before granting
+   optional/unknown exclusions. Finish typed-rest source-free and inherited-route acceptance
+   and runtime reflection parity before granting
    executable authority to those domains.
 2. REP-07.6: synthesize source-owned stubs and select complete source-arm
    argument contracts; validate the target supports the selected domain,

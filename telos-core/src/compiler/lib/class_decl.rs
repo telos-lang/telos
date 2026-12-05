@@ -168,6 +168,40 @@ fn encode_rest_selector<'a>(name: &str, slots: impl Iterator<Item = (Option<&'a 
     format!("{name}({slots})")
 }
 
+/// Runtime declaration spelling retains capture markers; semantic callable
+/// identity contains only the fixed selector. Use the certified signature
+/// when crossing that boundary.
+pub(crate) fn runtime_callable_selector(signature: &telos_semantic::signature::CallableSemanticSignature) -> String {
+    if signature.parameters.iter().any(|parameter| parameter.rest != RestMode::None)
+        && let telos_common::selector::SelectorBase::Named(name) = &signature.selector.base
+    {
+        return encode_rest_selector(name, signature.parameters.iter().map(|parameter| (parameter.external_label.as_deref(), parameter.rest)));
+    }
+    signature.selector.encode()
+}
+
+fn runtime_callable_signature(vm: &mut crate::vm::VM, signature: &telos_semantic::signature::CallableSemanticSignature) -> Signature {
+    let mut result = vm.signature_for_structural_selector(&signature.selector);
+    result.selector = vm.interner.intern(&runtime_callable_selector(signature));
+    let parameters = &signature.parameters;
+    let pos = parameters.iter().position(|p| p.rest == RestMode::Positional);
+    let lab = parameters.iter().position(|p| p.rest == RestMode::Labeled);
+    let complete = parameters.iter().position(|p| p.rest == RestMode::Complete);
+    let mode = match (pos, lab, complete) {
+        (Some(p), Some(l), None) => Some(RuntimeRestMode::Split { positional_param_index: p as u16, labeled_param_index: l as u16 }),
+        (Some(p), None, None) => Some(RuntimeRestMode::Positional { param_index: p as u16 }),
+        (None, Some(l), None) => Some(RuntimeRestMode::Labeled { param_index: l as u16 }),
+        (None, None, Some(c)) => Some(RuntimeRestMode::Complete { param_index: c as u16 }),
+        (None, None, None) => None,
+        _ => unreachable!("certified rest signature"),
+    };
+    if let Some(mode) = mode {
+        let labels = parameters.iter().filter_map(|p| p.external_label.as_deref()).map(|label| vm.interner.intern(label)).collect();
+        result.rest = Some(RestLayout::new(result.positional_arity, labels, mode));
+    }
+    result
+}
+
 /// Returns the runtime dispatch identity for a class member that may carry an
 /// abstract obligation. The boolean distinguishes instance and class-side
 /// contracts; the selector alone is not sufficient because both sides may
@@ -445,7 +479,7 @@ impl<'vm> Compiler<'vm> {
                 Selector(bool, String),
             }
             let mut seen: std::collections::HashMap<MemberKey, (String, SourceRange)> = std::collections::HashMap::new();
-            let mut rest_families: std::collections::HashMap<(bool, String), SourceRange> = std::collections::HashMap::new();
+            let mut rest_families: std::collections::HashMap<(bool, String), (String, SourceRange)> = std::collections::HashMap::new();
             // Certified typed route arms of this class, keyed by (class side,
             // encoded selector, source-callable ordinal). Repeated selectors
             // are legal exactly when semantic analysis certified them as arms.
@@ -457,15 +491,16 @@ impl<'vm> Compiler<'vm> {
                         .effective_route_arms
                         .iter()
                         .filter(|((receiver, callable), _)| receiver == &class_declaration && callable.try_declaration_owner() == Some(&class_declaration))
-                        .map(|((_, callable), spec)| {
-                            (
+                        .filter_map(|((_, callable), spec)| {
+                            let signature = lowering.callable_signatures.get(callable)?;
+                            Some((
                                 (
                                     callable.side == telos_semantic::identity::DispatchSide::Class,
-                                    callable.selector.encode(),
+                                    runtime_callable_selector(signature),
                                     callable.local.0,
                                 ),
                                 spec.clone(),
-                            )
+                            ))
                         })
                         .collect::<std::collections::HashMap<_, _>>()
                 })
@@ -483,7 +518,7 @@ impl<'vm> Compiler<'vm> {
                             let signature = lowering.callable_signatures.get(callable)?;
                             (signature.implementation == ImplementationKind::Native).then(|| NativeRouteArm {
                                 class_side: callable.side == telos_semantic::identity::DispatchSide::Class,
-                                selector: callable.selector.encode(),
+                                selector: runtime_callable_selector(signature),
                                 local: callable.local.0,
                                 spec: spec.clone(),
                                 key: signature.native_id.map(|id| id.0),
@@ -582,6 +617,28 @@ impl<'vm> Compiler<'vm> {
                     }
                     *ordinal += 1;
                 }
+                if let ClassMember::Method(method) = member
+                    && method.params.iter().any(telos_ast::ast::ParameterDef::is_rest)
+                    && let Some((first_selector, first_span)) = rest_families.get(&(method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()))
+                    && first_selector != &display
+                {
+                    let source = self.source_text();
+                    let (first_line, first_col) = crate::diagnostics::line_col(&source, first_span.start);
+                    return Err(CompilerError::DuplicateRestMethodFamily {
+                        class: class_def.name.clone(),
+                        base: method.name.clone(),
+                        span: member_name_range,
+                        first_span: *first_span,
+                        first_line,
+                        first_col,
+                    });
+                }
+                if let ClassMember::Method(method) = member
+                    && method.params.iter().any(telos_ast::ast::ParameterDef::is_rest)
+                {
+                    rest_families.entry((method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()))
+                        .or_insert_with(|| (display.clone(), member_name_range));
+                }
                 if certified_arm {
                     seen.entry(key).or_insert((display, member_name_range));
                     continue;
@@ -603,22 +660,6 @@ impl<'vm> Compiler<'vm> {
                         }
                     };
                     return Err(err);
-                }
-                if let ClassMember::Method(method) = member
-                    && method.params.iter().any(telos_ast::ast::ParameterDef::is_rest)
-                    && let Some(first_span) =
-                        rest_families.insert((method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()), member_name_range)
-                {
-                    let source = self.source_text();
-                    let (first_line, first_col) = crate::diagnostics::line_col(&source, first_span.start);
-                    return Err(CompilerError::DuplicateRestMethodFamily {
-                        class: class_def.name.clone(),
-                        base: method.name.clone(),
-                        span: member_name_range,
-                        first_span,
-                        first_line,
-                        first_col,
-                    });
                 }
                 seen.insert(key, (display, member_name_range));
             }
@@ -1671,8 +1712,12 @@ impl<'vm> Compiler<'vm> {
                     ))
                 })?;
 
-            let selector_symbol = self.vm.interner.intern(&alias.selector.encode());
-            let signature = self.vm.signature_for_structural_selector(&alias.selector);
+            let source_signature = self.lowering()
+                .and_then(|lowering| lowering.callable_signatures.get(&alias.source_callable))
+                .cloned()
+                .ok_or_else(|| CompilerError::Message(format!("inherited route alias {:?} has no source signature", alias.source_callable)))?;
+            let signature = runtime_callable_signature(self.vm, &source_signature);
+            let selector_symbol = signature.selector;
             let mut alias_method = MethodObject::new_single(signature, MethodKind::InheritedAlias);
             alias_method.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {
                 target: crate::method::InheritedMethodAliasTarget::RouteArm {
