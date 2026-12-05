@@ -46,7 +46,7 @@ from .intercept import Weaver, Weave
 from .mirror import TypeText, Mirror, MethodIndex
 from .mirror import CompatIssue, CompatReport, SurfaceCompat, Conformance
 from .mirror import Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
-from .dispatch import Multimethod
+from .dispatch import MultimethodStats, Multimethod
 from .dispatch import Handles, Binding, RegistryStats, Registry
 from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Spy, Stubs, Stubbing
@@ -74,7 +74,7 @@ export Weaver, Weave
 export TypeText, Mirror, MethodIndex
 export CompatIssue, CompatReport, SurfaceCompat, Conformance
 export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
-export Multimethod
+export MultimethodStats, Multimethod
 export Handles, Binding, RegistryStats, Registry
 export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Spy, Stubs, Stubbing

@@ -50,6 +50,7 @@ evidence and rerun probes before assigning ownership.
 - Recorder mutation hooks (`Tracer.enter/leave/append`, `CallLog.append`, `Tape.append`) are internal; public APIs expose observation/control semantics rather than backing-state mutation.
 - The root namespace no longer promotes implementation-only cache/dispatch accumulator types; advanced submodules retain them for compatibility.
 - `Multimethod.add` snapshots caller-owned parameter lists, cache capacity is strictly positive, and message dispatch derives exact runtime argument types through the standard iterator pipeline.
+- `Multimethod.stats` is the immutable observation surface for registered cases and cache state; scalar counters remain compatibility accessors.
 - Contract clause applicability is explicit: erased type mismatch is `None`, not a successful check, and does not increment `Contracts.checked`.
 - `CircuitPolicy`, `RateLimitPolicy`, `RetryPolicy`, and `MemoPolicy` are valid-by-construction reusable configurations; `attach` creates fresh runtime state, and memo rules are copied at the boundary.
 - Policy construction favors semantic factories (`CircuitPolicy.whole`/`perSelector`, `RetryPolicy.attempts(..., matching:)`, `MemoPolicy.matching`) over raw configuration boilerplate.

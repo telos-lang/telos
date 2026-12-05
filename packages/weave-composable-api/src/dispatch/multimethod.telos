@@ -21,6 +21,16 @@ data MultimethodCase<R>(
   body: (List<Dynamic>) -> R,
 )
 
+/// Immutable point-in-time observation of multimethod/cache state.
+data MultimethodStats(
+  cases: Int,
+  cachedChoices: Int,
+  capacity: Int,
+  hits: Int,
+  misses: Int,
+  flushes: Int,
+)
+
 /// A node of the arm-choice cache: a trie keyed by successive argument types.
 class ArmNode {
   _next: MutMap<TypeDescriptor, ArmNode>
@@ -99,6 +109,18 @@ class Multimethod<R> {
   /// Number of registered cases.
   size -> Int {
     _cases.size
+  }
+
+  /// Immutable dispatch/cache statistics.
+  stats -> MultimethodStats {
+    MultimethodStats(
+      cases: _cases.size,
+      cachedChoices: _entries,
+      capacity: _capacity,
+      hits: _hits,
+      misses: _misses,
+      flushes: _flushes,
+    )
   }
 
   /// Cache hits.
@@ -325,4 +347,4 @@ impl ArmNode {
   }
 }
 
-export MultimethodCase, ArmNode, Multimethod
+export MultimethodCase, MultimethodStats, ArmNode, Multimethod

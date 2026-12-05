@@ -139,8 +139,8 @@ suite.case("law: multimethod choice equals the nominal answer for random values"
     }
     round = round + 1
   }
-  Test.expectEqual(pick.misses, 3, "full selection ran once per distinct type")
-  Test.expectEqual(pick.hits, 197, "every other call hit the cache")
+  Test.expectEqual(pick.stats.misses, 3, "full selection ran once per distinct type")
+  Test.expectEqual(pick.stats.hits, 197, "every other call hit the cache")
 }
 
 export suite

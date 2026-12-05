@@ -124,10 +124,10 @@ suite.case("the arm cache hits on repeated argument types and stays bounded") ||
   bounded.on1<Float>(|f| { 0 })
   bounded.call1(1)
   bounded.call1(2)
-  Test.expectEqual(bounded.hits, 1, "second Int call hit the cache")
+  Test.expectEqual(bounded.stats.hits, 1, "second Int call hit the cache")
   bounded.call1("a")
   bounded.call1(1.5)
-  Test.expect(bounded.flushes >= 1, "a third distinct type flushed the capacity-2 cache")
+  Test.expect(bounded.stats.flushes >= 1, "a third distinct type flushed the capacity-2 cache")
 }
 
 suite.case("a registry dispatches by the exact type of the command") || {
