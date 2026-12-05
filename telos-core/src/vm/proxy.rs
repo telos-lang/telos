@@ -217,23 +217,24 @@ impl VM {
     ) -> Option<RuntimeConformanceSlot> {
         let frame = self.frames.last()?;
         let environment = self.runtime_conformance_environments.get(frame.conformance_environment)?;
-        environment
-            .slots
-            .iter()
-            .flatten()
-            .find(|slot| {
-                let Some(selection) = slot.selection.as_deref() else {
-                    return false;
-                };
-                if selection.selector.encode().as_ref() != handler_selector {
-                    return false;
-                }
-                match expected_target {
-                    Some(target) => &selection.target == target,
-                    None => true,
-                }
-            })
-            .cloned()
+        let mut matches = environment.slots.iter().flatten().filter(|slot| {
+            let Some(selection) = slot.selection.as_deref() else {
+                return false;
+            };
+            if selection.selector.encode().as_ref() != handler_selector {
+                return false;
+            }
+            match expected_target {
+                Some(target) => &selection.target == target,
+                None => true,
+            }
+        });
+        let witness = matches.next()?.clone();
+        // Exact creation additionally constrains the selected target above.
+        // Forwarded creation currently transports only the handler kind, not
+        // the caller evidence-slot coordinate. Never let slot ordering choose
+        // authority when more than one same-selector witness is in scope.
+        matches.next().is_none().then_some(witness)
     }
 
     /// The exact handler of a handler-bearing proxy creation.
