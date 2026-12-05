@@ -828,6 +828,11 @@ impl VM {
             Some(boundary) => Some(boundary),
             None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
         };
+        // Interception may complete after the initiating caller frame is no
+        // longer current (the handler can be in another module). Preserve the
+        // checked boundary's lexical viewer now instead of reconstructing it
+        // from whatever frame happens to finish the handler.
+        let site_viewer_module = checked_return.as_ref().and_then(|boundary| boundary.viewer_module);
         let spec = self
             .heap
             .method(method)
@@ -875,6 +880,7 @@ impl VM {
                         surface: spec.source_surface,
                         source_site,
                         caller_environment,
+                        site_viewer_module,
                         transform: transform.clone(),
                         access_class: spec.access_class,
                         access_origin: spec.access_origin,

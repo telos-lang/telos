@@ -57,6 +57,10 @@ pub struct InterceptionCall {
     pub(crate) site_result: RuntimeTypeRef,
     /// Whether the initiating site was proven or a checked boundary.
     pub(crate) site_mode: InterceptionSiteMode,
+    /// Lexical module of the initiating checked send, captured before handler
+    /// execution changes the active frame. `None` for sites with no module
+    /// viewer or when no checked boundary exists.
+    pub(crate) site_viewer_module: Option<ObjRef>,
     /// Invocation identity, unique within one VM.
     pub(crate) id: u64,
     /// Token of the Proceed activation whose target send reached this

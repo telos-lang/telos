@@ -58,6 +58,10 @@ pub struct InterceptionRequest {
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
+    /// Lexical module of the initiating checked send. This is captured before
+    /// the handler runs; the active frame at handler completion is not
+    /// necessarily the caller whose visibility governs the checked boundary.
+    pub site_viewer_module: Option<ObjRef>,
     /// Construction product of a transforming proxy. When present, `surface`
     /// is the source surface `S`, the initiating site belongs to the exposed
     /// surface `TransformedSurface<S, FA, FR>` (XFORM-SITE-EXPOSED), and the
@@ -585,7 +589,7 @@ impl VM {
         let result = (|| {
             self.stack.push(request.target);
             self.stack.extend_from_slice(&request.arguments);
-            self.check_interception_value(request.target, request.surface)?;
+            self.check_interception_value_as(request.target, request.surface, request.access_origin)?;
             // PROXY-ONE-SURFACE: a nominal `S` owns the route the source arm
             // is selected in. A structural `S` has no runtime class, so its
             // certified entries are resolved on the target that proved it.
@@ -807,6 +811,7 @@ impl VM {
                 site_contract: contract,
                 site_result,
                 site_mode,
+                site_viewer_module: request.site_viewer_module,
                 id: self.interception_state.next(),
                 parent_continuation: self.interception_state.active_continuations.last().copied(),
                 access_class: request.access_class,
@@ -1297,7 +1302,7 @@ impl VM {
     /// a checked site.
     pub(super) fn finish_interception_handler(&mut self, call: &InterceptionCall, expected: RuntimeTypeRef, value: Value) -> PhResult<()> {
         self.trace_value_event("handler_return", call, value, None);
-        self.check_interception_value(value, expected)?;
+        self.check_interception_value_as(value, expected, call.access_origin)?;
         // A checked exposed site keeps the outer check against its
         // `Site::Result` (XFORM-CHECKED-RESULT).
         self.check_checked_site_boundary(call, value)
@@ -1314,8 +1319,9 @@ impl VM {
         if let Some(proceed_id) = proceed_id {
             self.trace_target_return(call, token, proceed_id, value);
         }
-        // A fresh, more-specific arm still returns Arm::Result.
-        self.check_interception_value(value, call.result_type)?;
+        // A fresh, more-specific arm still returns Arm::Result under the
+        // creator authority that selected the retained source route.
+        self.check_interception_value_as(value, call.result_type, call.access_origin)?;
         Ok(())
     }
 
@@ -1327,8 +1333,7 @@ impl VM {
             self.trace_value_event("deliver", call, value, Some("none"));
             return Ok(());
         }
-        let viewer_module = self.current_viewer_module();
-        match self.check_result_boundary(call.selector, value, call.site_result, viewer_module, "interception boundary") {
+        match self.check_result_boundary(call.selector, value, call.site_result, call.site_viewer_module, "interception boundary") {
             Ok(_) => {
                 self.trace_value_event("deliver", call, value, Some("site_result"));
                 Ok(())
@@ -1463,7 +1468,38 @@ impl VM {
     }
 
     pub(crate) fn check_interception_value(&mut self, value: Value, expected: RuntimeTypeRef) -> Result<(), RuntimeError> {
-        match reflected_value_membership(self, value, expected) {
+        self.check_interception_value_with_viewer(value, expected, None)
+    }
+
+    /// Checks one interception-owned value contract under captured lexical
+    /// authority when that authority has an exact module identity.
+    ///
+    /// RuntimeAccessOrigin may also represent project-only authority (for
+    /// example Universe natives). There is no sound ModuleId to invent in that
+    /// case, so this deliberately falls back to the existing no-viewer check.
+    fn check_interception_value_as(
+        &mut self,
+        value: Value,
+        expected: RuntimeTypeRef,
+        origin: RuntimeAccessOrigin,
+    ) -> Result<(), RuntimeError> {
+        let viewer = origin.module.and_then(|module_obj| {
+            let module = match self.heap.try_get(module_obj) {
+                Some(Object::Module(module)) => module,
+                _ => return None,
+            };
+            (self.access_origin_for_module(module_obj) == origin).then(|| module.id.clone())
+        });
+        self.check_interception_value_with_viewer(value, expected, viewer.as_ref())
+    }
+
+    fn check_interception_value_with_viewer(
+        &mut self,
+        value: Value,
+        expected: RuntimeTypeRef,
+        viewer: Option<&telos_modules::ModuleId>,
+    ) -> Result<(), RuntimeError> {
+        match crate::typing::membership::reflected_value_membership_with_viewer(self, value, expected, viewer) {
             ReflectedMembership::Member => Ok(()),
             ReflectedMembership::NotMember => Err(RuntimeError::Message("value does not satisfy the selected interception contract".into())),
             ReflectedMembership::Unavailable => Err(RuntimeError::Message(
@@ -1490,9 +1526,12 @@ impl VM {
             return Err(RuntimeError::Internal("explicit interception target and forwarding authority must be supplied together".into()).into());
         }
         let call = self.interception_call(capability, proceed)?;
+        let target_membership_origin = explicit_target_authority
+            .map(|(_, origin)| origin)
+            .unwrap_or(call.access_origin);
         let target = match target {
             Some(target) => {
-                self.check_interception_value(target, call.surface)?;
+                self.check_interception_value_as(target, call.surface, target_membership_origin)?;
                 target
             }
             None => call.target,
@@ -1506,7 +1545,7 @@ impl VM {
         }
         for (&argument, expected) in arguments.iter().zip(call.argument_types.iter()) {
             if let Some(expected) = *expected {
-                self.check_interception_value(argument, expected)?;
+                self.check_interception_value_as(argument, expected, target_membership_origin)?;
             }
         }
         let (target_access_class, target_access_origin) = explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
