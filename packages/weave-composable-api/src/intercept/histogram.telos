@@ -4,6 +4,67 @@ from universe.collection import MutMap
 from universe.selector import Selector
 from weave_composable_api.intercept.timing import TimingRecord, TimingSink
 
+/// Immutable latency observation captured at one point in time.
+class LatencySnapshot {
+  _count: Int
+  _failures: Int
+  _total: Int
+  _min: Int
+  _max: Int
+  _buckets: List<Int>
+
+  init Self(
+    count: Int,
+    failures: Int,
+    totalNanoseconds: Int,
+    minNanoseconds: Int,
+    maxNanoseconds: Int,
+    buckets: List<Int>,
+  ) {
+    _count = count
+    _failures = failures
+    _total = totalNanoseconds
+    _min = minNanoseconds
+    _max = maxNanoseconds
+    _buckets = buckets.iter.toList
+  }
+
+  count -> Int { _count }
+
+  failures -> Int { _failures }
+
+  totalNanoseconds -> Int { _total }
+
+  minNanoseconds -> Int { _min }
+
+  maxNanoseconds -> Int { _max }
+
+  meanNanoseconds -> Int {
+    if _count == 0 { 0 } else { _total ~/ _count }
+  }
+
+  percentileNanoseconds(_ percent: Int) -> Int {
+    if _count == 0 {
+      return 0
+    }
+    let target = ((_count * percent) + 99) ~/ 100
+    let mut seen = 0
+    let mut bucket = 0
+    while bucket < _buckets.size {
+      seen = seen + _buckets.at(bucket)
+      if seen >= target {
+        return 1 << bucket
+      }
+      bucket = bucket + 1
+    }
+    _max
+  }
+
+  bucketCount(_ index: Int) -> Int {
+    _buckets.at(index)
+  }
+}
+
 /// Count, extremes, mean and a log2 bucket histogram of one selector's latency.
 class LatencyStats {
   mut _count: Int
@@ -29,7 +90,7 @@ class LatencyStats {
   }
 
   /// Adds one observation of `nanoseconds`.
-  record(_ nanoseconds: Int, failed: Bool) -> Unit {
+  internal record(_ nanoseconds: Int, failed: Bool) -> Unit {
     if _count == 0 {
       _min = nanoseconds
       _max = nanoseconds
@@ -120,6 +181,19 @@ class LatencyStats {
   }
 }
 
+  /// Captures an immutable copy of the current statistics.
+  snapshot -> LatencySnapshot {
+    LatencySnapshot(
+      count: _count,
+      failures: _failures,
+      totalNanoseconds: _total,
+      minNanoseconds: _min,
+      maxNanoseconds: _max,
+      buckets: _buckets,
+    )
+  }
+
+
 /// A `TimingSink` that keeps `LatencyStats` for every selector it sees.
 class Histogram {
   _by: MutMap<Selector, LatencyStats>
@@ -144,9 +218,12 @@ class Histogram {
     }
   }
 
-  /// Statistics for `selector`, when it was observed.
-  stats(for selector: Selector) -> Option<LatencyStats> {
-    _by.get(selector)
+  /// Immutable statistics snapshot for `selector`, when it was observed.
+  stats(for selector: Selector) -> Option<LatencySnapshot> {
+    match _by.get(selector) {
+      Option::Some(stats) => Option<LatencySnapshot>::Some(stats.snapshot)
+      Option::None => Option<LatencySnapshot>::None
+    }
   }
 
   /// Every observed selector, in first-seen order.
@@ -175,4 +252,4 @@ class Histogram {
 
 impl TimingSink for Histogram {}
 
-export LatencyStats, Histogram
+export LatencySnapshot, LatencyStats, Histogram

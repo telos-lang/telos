@@ -16,7 +16,7 @@ expose .weaver
 
 from .record import Outcome, CallRecord, CallSink, Recorder
 from .timing import TimingRecord, TimingSink, Timing, LeanTiming
-from .histogram import LatencyStats, Histogram
+from .histogram import LatencySnapshot, LatencyStats, Histogram
 from .tracing import Tracer, Tracing
 from .memoize import MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 from .retry import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
@@ -30,7 +30,7 @@ from .weaver import Weaver, Weave
 
 export Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming
-export LatencyStats, Histogram
+export LatencySnapshot, LatencyStats, Histogram
 export Tracer, Tracing
 export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry

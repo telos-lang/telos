@@ -48,7 +48,10 @@ suite.case("timing feeds per-selector latency statistics") || {
   Test.expectEqual(stats.count, 3, "three timed calls")
   Test.expectEqual(stats.meanNanoseconds, 5000000, "each call cost five milliseconds")
   Test.expectEqual(stats.minNanoseconds, stats.maxNanoseconds, "deterministic clock gives equal extremes")
-  Test.expectEqual(histogram.count, 4, "four observations in all")
+  svc.double(4)
+  Test.expectEqual(stats.count, 3, "captured statistics do not change after later observations")
+  Test.expectEqual(histogram.stats(for: Selector.parse("double(_)").unwrap).unwrap.count, 4, "fresh snapshot sees the later observation")
+  Test.expectEqual(histogram.count, 5, "five observations in all")
   Test.expectEqual(histogram.selectors.size, 2, "two selectors")
 }
 

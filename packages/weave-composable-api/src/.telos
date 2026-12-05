@@ -32,7 +32,7 @@ from .errors import AmbiguousDispatchError, ReplayMismatchError
 from .support import Attempt, Packs, Viewer, Lru
 from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 from .intercept import Outcome, CallRecord, CallSink, Recorder
-from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
+from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, LatencyStats, Histogram
 from .intercept import Tracer, Tracing
 from .intercept import MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 from .intercept import Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
@@ -60,7 +60,7 @@ export AmbiguousDispatchError, ReplayMismatchError
 export Attempt, Packs, Viewer, Lru
 export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 export Outcome, CallRecord, CallSink, Recorder
-export TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
+export TimingRecord, TimingSink, Timing, LeanTiming, LatencySnapshot, LatencyStats, Histogram
 export Tracer, Tracing
 export MemoRule, MemoKey, MemoEntry, MemoStats, MemoPolicy, Memoize
 export Backoff, Sleeper, NoSleeper, SystemSleeper, RecordingSleeper, RetryPolicy, Retry
