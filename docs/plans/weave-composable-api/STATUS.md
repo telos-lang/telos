@@ -1,6 +1,6 @@
 # Status
 
-**IMPLEMENTATION_IN_PROGRESS / SOURCE_IMPLEMENTED / UNVERIFIED / NOT_RUNTIME_VERIFIED**
+**IMPLEMENTATION_IN_PROGRESS / SOURCE_IMPLEMENTED / PROXY_RUNTIME_VERIFIED / PACKAGE_UNVERIFIED**
 
 Updated: 2026-12-05 on `feat/const-data`.
 
@@ -69,8 +69,27 @@ wrapper forwarding, invalid targets, and Dynamic-target rejection. The
 compatibility builder and `Grant.revocable<T>` now consume explicit source
 surfaces so ordinary package verification exercises symbolic source forwarding.
 
-**None of this is execution-proven yet.** No successful local compile/runtime
-result has been recorded for this series.
+The ordinary explicit-S Proxy foundation is now execution-proven by the
+focused typed-interception gate. On 2026-12-05, after aligning the native
+`Proxy.rawSynthesize<S, T, I>(T, I) -> S` signature and preserving terminal
+generic-constraint failures, the following completed successfully:
+
+```text
+RUSTFLAGS='' cargo check -p telos-core
+PASS
+
+RUSTFLAGS='' cargo test -p telos-core --test core language::typed_interception -- --nocapture
+44 passed, 0 failed, 1 ignored; 1,360 filtered out
+```
+
+The targeted `proxy_of_explicit_source_rejects_ineligible_target` regression
+also passed. The native surface generator reported all 562 declarations current,
+and the canonical Universe artifact was refreshed for the native signature
+change.
+
+This verifies the primitive explicit-S Proxy path exercised by that fixture
+group. It does **not** by itself verify the `weave-composable-api` package,
+its direct-transform scripts, or future layered composition.
 
 ## Static correctness follow-up
 
@@ -109,8 +128,10 @@ direct_transforms --run
 in addition to package check/tests/examples/bench compile validity and the
 negative attribute probes.
 
-Repair compile/type/runtime failures in the explicit-S Proxy path before
-starting another major API slice.
+The explicit-S Proxy fixture gate is green. Before starting another major API
+slice, run the package-specific verification below and repair any failures in
+`weave-composable-api`; do not treat the primitive fixture result as package
+acceptance.
 
 ## Layered composition boundary
 
@@ -133,13 +154,12 @@ propagation, fresh-attachment semantics, and explicit shared-resource behavior.
 
 ## Verification status
 
-No current package verification result is recorded. In particular, this status
-does **not** claim:
+Primitive ordinary Proxy verification is current as recorded above. No current
+`weave-composable-api` package verification result is recorded. In particular,
+this status does **not** claim:
 
-- canonical Universe rebuild success;
 - `archon check` success for `weave-composable-api`;
-- runtime or transformations test success;
-- executable-artifact explicit-S Proxy success;
+- package runtime or transformations test success;
 - direct-transform runtime success;
 - layered `weave` readiness.
 
