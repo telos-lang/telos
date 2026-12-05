@@ -5482,6 +5482,44 @@ fn publish_call_specialization(
             .map(|(parameter, ty)| (parameter, crate::types::store::StaticArgument::Term(ty))),
     );
 
+    if let Some(index) = crate::core_surface::proxy_argument_map_parameter(&callable) {
+        let argument_map = bindings
+            .iter()
+            .find(|(parameter, _)| ctx.store.type_parameter(**parameter).index == index)
+            .map(|(_, argument)| *argument);
+        let identity = matches!(
+            argument_map,
+            Some(crate::types::store::StaticArgument::Term(ty))
+                if crate::types::projection::is_identity_type_map(ctx.store, ty)
+        );
+        if !identity {
+            // The public transformation algebra can describe argument maps,
+            // but generated proxy stubs do not yet synthesize mapped argument
+            // signatures or invert mapped arguments for target dispatch.
+            // Reject that unsupported contract while the exact FA binding is
+            // still static; runtime rejection would make a type-checked call
+            // fail only when the proxy is activated.
+            let found = match argument_map {
+                Some(crate::types::store::StaticArgument::Term(ty)) => ctx.store.format_type(ty),
+                Some(crate::types::store::StaticArgument::DynamicType) => "Dynamic".to_string(),
+                Some(other) => format!("{other:?}"),
+                None => "<unbound>".to_string(),
+            };
+            let diagnostic = SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::GenericConstraintUnsatisfied,
+                format!(
+                    "Proxy.transforming currently requires an identity argument map (such as Same); `{found}` is not supported"
+                ),
+                call_range,
+            );
+            if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+                ctx.record_call_status(AnalysisStatus::Invalid(cause));
+            }
+            return;
+        }
+    }
+
     if let Some(index) = crate::core_surface::attenuation_surface_parameter(&callable)
         && let Some((_, surface)) = bindings.iter().find(|(parameter, _)| ctx.store.type_parameter(**parameter).index == index)
     {
