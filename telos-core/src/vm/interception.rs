@@ -686,7 +686,7 @@ impl VM {
                 let index = exact.slots.iter().enumerate().position(|(i, slot)| {
                     physical[i].is_none() && match (label.as_deref(), slot) {
                         (None, SelectorSlot::Positional) => true,
-                        (Some(label), SelectorSlot::Label(actual)) => label == actual,
+                        (Some(label), SelectorSlot::Label(actual)) => label == actual.as_str(),
                         _ => false,
                     }
                 }).or_else(|| {

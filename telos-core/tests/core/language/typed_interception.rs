@@ -1076,6 +1076,50 @@ let missed = if wrote { 1 } else { 0 }
     );
 }
 
+/// A target's wider same-selector domain is not proxy authority. The
+/// rejected dynamic call must never reach the interceptor or the target.
+#[test]
+fn proxy_structural_source_rejects_wider_target_argument_domain() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Parser {
+  parse(_ value: Int) -> Int; ...
+}
+class GeneralParser {
+  init Self() {}
+  parse(_ value: Int | String) -> Int { 7 }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+let gate = Gate()
+let proxy = Proxy<Parser>(of: GeneralParser(), via: gate)
+let good = proxy.parse(42)
+let erased: Dynamic = proxy
+let denied = (|| { erased.parse("outside") }).attempt().isErr
+let rejected = if denied { 1 } else { 0 }
+let calls = gate.calls
+"#;
+    assert_eq!(
+        run_project_ints("proxysourcedomain", source, &["good", "rejected", "calls"]),
+        vec![Some(7), Some(1), Some(1)],
+        "the target's wider callable domain must not expand source proxy authority",
+    );
+}
+
 /// PROXY-S-CONTEXT: a protocol result expectation selects S at creation time,
 /// before the target's wider surface can become proxy shape.
 #[test]

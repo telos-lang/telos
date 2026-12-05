@@ -485,6 +485,56 @@ impl VM {
         shape.into_boxed_slice()
     }
 
+    /// Resolve the exact source selector scope without scanning target
+    /// dictionaries. An implementation may accept a rest domain, but an
+    /// exact source acquisition must still install an exact selector stub.
+    /// Structural rest contracts require source-owned lane metadata and are
+    /// rejected until that metadata can be represented without widening.
+    fn structural_proxy_stub_shape(
+        &mut self,
+        shape_class: ClassId,
+        access_class: Option<ClassId>,
+        access_origin: RuntimeAccessOrigin,
+        required: &[Symbol],
+    ) -> PhResult<Box<[(Symbol, ObjRef)]>> {
+        use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
+
+        let capture = self.capture_dispatch_world();
+        let mut shape = Vec::with_capacity(required.len());
+        for &selector in required {
+            let text = self.resolve_symbol(selector).to_owned();
+            if crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&text.as_str())
+                || crate::modules::semantic_lowering::is_initializer_body_selector(&text)
+            {
+                continue;
+            }
+            let exact = Selector::try_decode_exact(&text).map_err(|_| {
+                RuntimeError::NotAllowed("structural proxy source requires a rest selector contract that cannot yet be reified exactly".into())
+            })?;
+            let binding = match capture.world().lookup_method(&self.heap, shape_class, selector) {
+                Some(binding) => Some(binding),
+                None if exact.kind == SelectorKind::Method => {
+                    let base = self.get_or_intern(exact.name().ok_or_else(|| RuntimeError::Internal("method selector has no name".into()))?);
+                    let labels = exact.slots.iter().filter_map(|slot| match slot {
+                        SelectorSlot::Label(label) => Some(self.get_or_intern(label)),
+                        SelectorSlot::Positional => None,
+                    }).collect::<Vec<_>>();
+                    let positionals = exact.slots.len() - labels.len();
+                    capture.world().lookup_rest_method(&self.heap, shape_class, base)
+                        .filter(|binding| self.heap.method(binding.head()).signature.rest.as_ref()
+                            .is_some_and(|rest| rest.accepts(positionals, &labels)))
+                }
+                None => None,
+            }.ok_or_else(|| RuntimeError::NotAllowed(format!("generated proxy has no implementation for required source selector {text}")))?;
+            let method = binding.head();
+            self.authorize_method_access_as(method, access_class, access_origin)?;
+            shape.push((selector, method));
+        }
+        shape.sort_by(|(left, _), (right, _)| self.resolve_symbol(*left).cmp(self.resolve_symbol(*right)));
+        shape.dedup_by_key(|(selector, _)| *selector);
+        Ok(shape.into_boxed_slice())
+    }
+
     /// Returns the generated proxy type for `key`, synthesizing it on a miss.
     fn proxy_type(&mut self, key: ProxyTypeKey, target_class: ClassId) -> PhResult<ClassId> {
         if let Some(class) = self.proxy_types.get(&key) {
@@ -557,7 +607,26 @@ impl VM {
                     }
                     _ => self.typing_registry.method_semantics.result_override(semantic_source_method),
                 };
-                let signature = self.heap.method(target_method).signature.clone();
+                let signature = if key.mode != ProxySynthesisMode::Attenuating
+                    && crate::typing::environment::runtime_surface_row(
+                        key.surface, &self.runtime_typing_context, &self.typing_registry,
+                    ).is_some()
+                {
+                    // Source exact selector authority includes physical arity
+                    // and labels, even if the implementation is a rest method.
+                    let text = self.resolve_symbol(selector);
+                    let exact = telos_common::selector::Selector::try_decode_exact(text)
+                        .map_err(|_| RuntimeError::Internal("structural proxy stub selector is not exact".into()))?;
+                    let (_, _, kind) = crate::method::decode_selector(text);
+                    let assigned = matches!(exact.kind, telos_common::selector::SelectorKind::Setter | telos_common::selector::SelectorKind::SubscriptSet);
+                    let positionals = exact.slots.iter()
+                        .filter(|slot| matches!(slot, telos_common::selector::SelectorSlot::Positional)).count();
+                    let positional_arity = u8::try_from(positionals + usize::from(assigned))
+                        .map_err(|_| RuntimeError::NotAllowed("structural proxy source exceeds the exact stub arity limit".into()))?;
+                    crate::method::Signature::new(selector, kind, positional_arity)
+                } else {
+                    self.heap.method(target_method).signature.clone()
+                };
                 let mut stub = MethodObject::new(signature, MethodKind::ProxyStub, Some(class));
                 stub.visibility = MemberVisibility::Public;
                 stub.access_owner = None;
@@ -774,8 +843,10 @@ impl VM {
                     shape.push((selector, method));
                 }
                 shape.into_boxed_slice()
+            } else if let Some(required) = only {
+                self.structural_proxy_stub_shape(shape_class, access_class, access_origin, required)?
             } else {
-                self.proxy_stub_shape(shape_class, access_class, access_origin, only)
+                self.proxy_stub_shape(shape_class, access_class, access_origin, None)
             };
             let key = ProxyTypeKey {
                 surface,
