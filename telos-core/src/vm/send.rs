@@ -2756,16 +2756,23 @@ impl VM {
         closure.callable.chunk.family_restriction_site_at(frame.ip.checked_sub(1)?).cloned()
     }
 
-    fn active_native_type_environment(&self) -> crate::typing::RuntimeTypeEnvironment {
-        let environment = self
-            .native_method_contexts
-            .last()
-            .map(|context| context.type_environment)
-            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
-        self.runtime_type_environments
-            .get(environment)
-            .cloned()
-            .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()))
+    /// Restriction type recipes are projected from the checked caller
+    /// expression, so their free parameters belong to the lexical caller,
+    /// not the native Family.restrict binder. Authenticate the exact site
+    /// and use the environment of the frame that owns that recipe.
+    fn family_restriction_caller_environment(
+        &self,
+        spec: &crate::chunk::ExecutableFamilyRestrictionSpec,
+    ) -> PhResult<crate::typing::RuntimeTypeEnvironment> {
+        let frame = self.frames.last()
+            .ok_or_else(|| RuntimeError::NotAllowed("Family restriction has no lexical caller".into()))?;
+        let published = self.family_restriction_site()
+            .ok_or_else(|| RuntimeError::NotAllowed("Family restriction has no certified caller site".into()))?;
+        if !std::ptr::eq(published.as_ref(), spec) {
+            return Err(RuntimeError::NotAllowed("Family restriction recipe does not belong to the active caller site".into()).into());
+        }
+        self.runtime_type_environments.get(frame.type_environment).cloned()
+            .ok_or_else(|| RuntimeError::Internal("Family restriction caller environment is unavailable".into()).into())
     }
 
     /// Resolves the effective scope authorized by one compiler-certified
@@ -2776,7 +2783,7 @@ impl VM {
         let Some(scope_type) = spec.scope_type else {
             return Ok(spec.scope.clone());
         };
-        let environment = self.active_native_type_environment();
+        let environment = self.family_restriction_caller_environment(spec)?;
         let protocol = crate::typing::instantiate_ground_type_recipe(scope_type, &environment, &mut self.runtime_typing_context, &self.typing_registry)
             .ok_or_else(|| RuntimeError::NotAllowed("Family restriction protocol specialization is unavailable".into()))?;
         crate::typing::environment::confined_runtime_protocol_scope(
@@ -2796,9 +2803,9 @@ impl VM {
     /// Retains the certified restricted Family result identity without
     /// reconstructing capability authority from the runtime protocol argument.
     /// Ground sites carry a closed recipe; generic wrappers carry a template
-    /// over their resolved native call environment.
+    /// over their authenticated lexical caller environment.
     pub(crate) fn retain_family_restriction_result_type(&mut self, value: Value, spec: &crate::chunk::ExecutableFamilyRestrictionSpec) -> PhResult<()> {
-        let environment = self.active_native_type_environment();
+        let environment = self.family_restriction_caller_environment(spec)?;
         let exact = crate::typing::instantiate_ground_type_recipe(spec.result_type, &environment, &mut self.runtime_typing_context, &self.typing_registry)
             .ok_or_else(|| RuntimeError::Internal("Family restriction result specialization is unavailable".into()))?;
         self.retain_value_runtime_type(value, exact);

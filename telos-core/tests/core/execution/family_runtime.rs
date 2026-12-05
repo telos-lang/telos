@@ -1994,7 +1994,8 @@ class Channel {
 }
 class Narrower {
     Self.narrow<P, Q>(_ family: Family<P>) -> Family<Q::Closed>
-      where Q |= Protocol,
+      where P |= Protocol,
+            Q |= Protocol,
             P <: Q::Requirements::Open
     {
         family.restrict<Q>()
@@ -2017,6 +2018,19 @@ let result: Int = restricted(41)
         &[],
         &[(".telos", "expose .main\n"), ("main.telos", source)],
     );
+    // Family's declaration requires Protocol evidence for P. The generic
+    // wrapper must declare that obligation, not synthesize it from spelling
+    // the applied type or leave the checked restriction site unpublished.
+    let missing_bound = source.replace("where P |= Protocol,\n            Q |= Protocol,", "where Q |= Protocol,");
+    let invalid = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "familyrestrictmissingbound",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", &missing_bound)],
+    );
+    let error = ProgramCompiler::compile_entry_selection(EntrySelection::Project(invalid))
+        .err().expect("missing owner Protocol evidence must reject generic restriction");
+    assert!(format!("{error:?}").contains("does not conform to trait `Protocol`"));
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("generic Family restriction wrapper project compiles");
     let mut vm = crate::vm_support::universe_vm();
     vm.run_compiled(&program).expect("generic Family restriction wrapper executes");

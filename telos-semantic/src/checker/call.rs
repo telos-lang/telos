@@ -3739,13 +3739,6 @@ fn apply_generic_callable_in_context(
         ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::RecursiveFixpoint));
     }
 
-    #[cfg(debug_assertions)]
-    if callable.as_ref().is_some_and(|callable| callable.selector.encode() == "restrict()") {
-        eprintln!(
-            "[family-restrict-inference-debug] outcome={outcome:?} fixed_generics={fixed_generics:?} vars={var_map:?} residuals={:?}",
-            session_handle.borrow().residual_obligations()
-        );
-    }
     if let crate::checker::inference::InferenceOutcome::Solved(_) = &outcome {
         for parameter in domains.signatures().flat_map(|signature| signature.parameters.iter()).copied() {
             let projected_solution = {
@@ -5284,6 +5277,21 @@ fn discharge_generic_obligations_with_instantiation(
                         continue;
                     };
 
+                    // An explicitly declared lexical subtype assumption is
+                    // already a proof of this exact instantiated proposition.
+                    // Do not lose it by normalizing its two projections
+                    // independently and comparing against unnormalized bounds.
+                    // Only unconditional lexical assumptions qualify here;
+                    // branch-local proof dependencies still use the usual path.
+                    let lower_term = TypeTerm::Canonical(lower);
+                    let upper_term = TypeTerm::Canonical(upper);
+                    if ctx.generic_evidence.constraints().iter().any(|constraint| {
+                        matches!(constraint, GenericConstraint::Subtype { lower: assumed_lower, upper: assumed_upper }
+                            if ctx.generic_evidence.are_equivalent(assumed_lower, &lower_term).is_proven()
+                                && ctx.generic_evidence.are_equivalent(assumed_upper, &upper_term).is_proven())
+                    }) {
+                        continue;
+                    }
                     // Resolve instantiated projections with the current module's member surfaces.
                     // The relation can then prove nominal behavioral surfaces without losing
                     // the proof dependencies needed by call specialization.
@@ -5730,6 +5738,23 @@ fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &Calla
         .and_then(|callable| callable.try_declaration_owner())
         .and_then(|owner| ctx.declaration_generic_signature(owner));
     if let Some(owner) = owner {
+        // A specialized receiver can remove its declaration parameters from
+        // the visible signature while its where-clauses still refer to them.
+        // Preserve dispatch-established owner arguments before inference and
+        // obligation publication; never infer fresh owner arguments for a
+        // saturated receiver.
+        if target.authority == CallTargetAuthority::ExactDispatch
+            && let Some(dispatch) = target.specialization.as_ref()
+            && !dispatch.receiver_parameters_unsaturated
+        {
+            for &parameter in owner.parameters.iter() {
+                if !fixed.iter().any(|(existing, _)| *existing == parameter)
+                    && let Some(crate::types::store::StaticArgument::Term(ty)) = dispatch.environment.argument(parameter)
+                {
+                    fixed.push((parameter, ty));
+                }
+            }
+        }
         for (parameter, owner_parameter) in impl_parameters_for_owner(ctx, target, &owner) {
             if fixed.iter().any(|(fixed_parameter, _)| *fixed_parameter == parameter) {
                 continue;

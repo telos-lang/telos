@@ -239,6 +239,35 @@ argument, but specialization publication subsequently records
 Blocked(RecursiveFixpoint) in subtype-obligation discharge and drops the
 checked call specialization. This is not a runtime selector lookup miss.
 
+### Generic Family restriction publication checkpoint
+
+The restriction call previously solved its fixed generic argument and then
+lost specialization when subtype-obligation discharge blocked. Exact
+receiver dispatch now retains saturated owner type arguments before generic
+inference and obligation publication. Exact unconditional lexical subtype
+assumptions discharge their instantiated propositions before projection
+normalization can destroy the correspondence. The native restriction
+gateway grounds the published caller-owned recipes against the frame and
+exact site that supplied them, not the native callee's binder environment.
+
+The second positive generic restriction fixture now declares the owner
+constraint P |= Protocol in addition to Q |= Protocol and coverage. The
+negative variant verifies that a missing owner Protocol obligation is
+rejected during checking rather than silently losing restriction metadata.
+This follows the current declared-constraint semantics; no implicit-bound
+inference from an applied type annotation is introduced.
+
+Verified locally: full `execution_family_runtime` integration gate:
+**54 passed, 2 failed** (152.09 seconds including Universe refresh).
+Both previously failing generic restriction wrapper fixtures pass. Remaining
+failures are `repeated_and_empty_family_restriction_preserve_monotonicity_and_runtime_membership`
+(matchesNarrow is false) and
+`trait_derived_default_family_observes_subclass_override`
+(receiver does not conform to Printable). No weakening of the runtime
+admission or membership boundary was made to hide either failure.
+The interception integration rerun was not terminal when this checkpoint
+was prepared. K04 was green before the Family changes.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and
