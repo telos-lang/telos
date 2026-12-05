@@ -100,12 +100,21 @@ native S transport, and transforming-proxy runtime transport of source S rather
 than target T. Creation no longer adds a second structural membership proof
 under the Universe native viewer.
 
-Three larger runtime seams remain intentionally open because partial fixes would
-be unsound during the optimizer merge: exact source route-domain/arm synthesis
-(including rest-pattern narrowing), semantic generated-proxy type identity
-independent of creator/world state, and creator-authority-aware runtime
-structural membership. The package handoff contains the exact code seams and
-required direction.
+Subsequent remote repairs resolve handler evidence through the canonical
+Universe wrapper layout, synthesize exact grounded structural selectors and
+whole source arm contracts, publish source-owned reflected arms, and remove
+target method handles from grounded structural cache keys. Regression fixtures
+cover wider same-selector target domains and different implementations sharing
+one structural source. These changes have been inspected statically, not
+compiled or executed. The 44-pass result above predates them.
+
+Remaining gates: verify direct/forwarded evidence across source-free artifacts;
+full creator-authority-aware membership; structural rest lane contracts and
+generic binders; overloaded method-table reflection; and target-independent
+identity for remaining nominal/attenuation paths. Unsupported structural
+contracts must fail closed rather than inherit target authority. Do not treat
+the previous fixture result as verification of these changes or enable
+additional Weave composition on that basis.
 
 ## Mandatory next gate
 

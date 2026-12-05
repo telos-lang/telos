@@ -1278,6 +1278,47 @@ let secondCalls = secondGate.calls
     );
 }
 
+/// Distinct implementations of the same structural source reuse one class.
+#[test]
+fn proxy_structural_class_identity_ignores_target_implementation() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Reader {
+  read() -> Int; ...
+}
+class First {
+  init Self() {}
+  read() -> Int { 3 }
+}
+class Second {
+  init Self() {}
+  read() -> Int { 5 }
+  extra() -> Int { 99 }
+}
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+let first = Proxy<Reader>(of: First(), via: Gate())
+let second = Proxy<Reader>(of: Second(), via: Gate())
+let sameClass = if first.class === second.class { 1 } else { 0 }
+let firstValue = first.read()
+let secondValue = second.read()
+"#;
+    assert_eq!(
+        run_project_ints("proxystructuralidentity", source, &["sameClass", "firstValue", "secondValue"]),
+        vec![Some(1), Some(3), Some(5)],
+    );
+}
+
 /// Explicit S still requires the target to satisfy T <: S.
 #[test]
 fn proxy_of_explicit_source_rejects_ineligible_target() {

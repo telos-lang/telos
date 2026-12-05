@@ -1216,7 +1216,8 @@ pub(crate) fn reflected_value_membership_with_viewer(vm: &mut VM, value: Value, 
                 RuntimeOverlayTypeNode::Callable { .. } => check_callable_membership(vm, value, CallableCheckTarget::Reified(target), viewer),
                 RuntimeOverlayTypeNode::Applied { .. } => check_applied_membership(vm, value, target, viewer),
                 RuntimeOverlayTypeNode::SurfaceOf(inner) => {
-                    if let Some(proxy_surface) = vm.generated_proxy_source_surface(value)
+                    if vm.generated_proxy_preserves_source_surface(value)
+                        && let Some(proxy_surface) = vm.generated_proxy_source_surface(value)
                         && crate::typing::inspect::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, proxy_surface, target)
                     {
                         return ReflectedMembership::Member;

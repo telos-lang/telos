@@ -1,7 +1,7 @@
 //! Generated proxy types and proxy stub activation.
 //!
 //! A proxy is an instance of a VM-generated class with one stub per routable
-//! entry of the wrapped target (INT-STUB-PER-ROUTE). The target and the
+//! entry of the exposed source surface (INT-STUB-PER-ROUTE). The target and the
 //! interceptor live in hidden instance slots that no selector reaches
 //! (REFL-NO-UNWRAP). A stub either captures the call and delivers it to the
 //! interceptor (`Proxy(of:via:)`) or sends it straight to the target under
@@ -204,6 +204,13 @@ impl VM {
             return Some(surface);
         }
         self.proxy_types.iter().find_map(|(key, &cls)| (cls == class).then_some(key.surface))
+    }
+
+    /// Only ordinary interception preserves its source surface unchanged.
+    /// Transforming and attenuating proxies establish membership from exposed routes.
+    pub(crate) fn generated_proxy_preserves_source_surface(&self, value: Value) -> bool {
+        let class = value.class(self);
+        self.proxy_types.iter().any(|(key, &candidate)| candidate == class && key.mode == ProxySynthesisMode::Intercepting)
     }
 
     /// Lexical authority of the compiler-certified send that created the
@@ -642,7 +649,7 @@ impl VM {
                 stub.origin = RuntimeAccessOrigin::none();
                 stub.proxy_stub = Some(if let Some(row) = structural_row.as_ref() {
                     let selector_text = self.resolve_symbol(selector).to_owned();
-                    let entry = row.entries.iter().find(|entry| &*entry.selector == selector_text && !entry.optional)
+                    let entry = row.entries.iter().find(|entry| entry.selector.as_ref() == selector_text.as_str() && !entry.optional)
                         .ok_or_else(|| RuntimeError::Internal("structural proxy stub has no required source entry".into()))?;
                     let mut arms = entry.arms.iter().filter(|arm| arm.routable).copied().collect::<Vec<_>>();
                     if arms.is_empty() {
@@ -764,7 +771,7 @@ impl VM {
         // runtime surface metadata already contains the same required/routable
         // row used by lowering; recover that finite authority here rather than
         // widening to the target's method dictionary.
-        let runtime_scope = if mode != ProxySynthesisMode::Attenuating && only.is_none() {
+        let runtime_scope = if mode != ProxySynthesisMode::Attenuating {
             surface
                 .and_then(|surface| {
                     crate::typing::inspect::structural_surface_proxy_scope(
@@ -783,7 +790,26 @@ impl VM {
         } else {
             None
         };
-        let only = only.or(runtime_scope.as_deref());
+        if let (Some(projected), Some(grounded)) = (only, runtime_scope.as_deref()) {
+            let canonical_scope = |selectors: &[Symbol]| {
+                let mut names = selectors.iter().map(|&symbol| self.resolve_symbol(symbol))
+                    .filter(|text| !crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(text)
+                        && !crate::modules::semantic_lowering::is_initializer_body_selector(text))
+                    .collect::<Vec<_>>();
+                names.sort_unstable();
+                names.dedup();
+                names
+            };
+            if canonical_scope(projected) != canonical_scope(grounded) {
+                return Err(RuntimeError::NotAllowed("projected proxy selector scope disagrees with grounded source surface".into()).into());
+            }
+        }
+        let only = runtime_scope.as_deref().or(only);
+        if runtime_scope.is_some() && surface.is_some_and(|source| {
+            crate::typing::environment::runtime_surface_row(source, &self.runtime_typing_context, &self.typing_registry).is_none()
+        }) {
+            return Err(RuntimeError::NotAllowed("structural proxy source contract cannot be fully reified".into()).into());
+        }
 
         let (transform, law) = match transform {
             Some((creation, creator_env, law)) => {
