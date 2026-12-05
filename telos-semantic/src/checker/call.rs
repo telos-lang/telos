@@ -3630,10 +3630,11 @@ fn apply_generic_callable_in_context(
         && !ctx.call_status_is_recorded()
         && !matches!(expected, ExpectedType::Inference { .. })
     {
-        // A known callee binding with an unproved declaration equality is a
-        // constraint failure, not missing value evidence. Keep the residual
-        // mandatory and do not publish a specialization for this call.
-        let unproved_equality = underconstrained.unsolved_vars.is_empty() && {
+        // Once every inference variable has a concrete binding, a refuted
+        // declaration-owned where-clause is a constraint failure, not missing
+        // value evidence. Keep genuinely symbolic residuals underconstrained:
+        // only a fully grounded subtype relation is classified here.
+        let unproved_declared_constraint = underconstrained.unsolved_vars.is_empty() && {
             let session = session_handle.borrow();
             let evidence = ctx.effective_generic_evidence().into_owned();
             let store = &mut *ctx.store;
@@ -3642,18 +3643,26 @@ fn apply_generic_callable_in_context(
                     if !matches!(&obligation.origin, ConstraintOrigin::GenericWhere { callable: owner, .. } if Some(owner) == callable.as_ref()) {
                         return false;
                     }
-                    let InferenceRelation::Equivalent(left, right) = &obligation.relation else {
-                        return false;
-                    };
-                    let Ok(left_ty) = session.materialize(left, store) else {
-                        return true;
-                    };
-                    let Ok(right_ty) = session.materialize(right, store) else {
-                        return true;
-                    };
-                    let left_term = crate::types::parameter::TypeTerm::Canonical(left_ty);
-                    let right_term = crate::types::parameter::TypeTerm::Canonical(right_ty);
-                    !evidence.are_equivalent(&left_term, &right_term).is_proven() && !evidence.are_types_equivalent(store, left_ty, right_ty).is_proven()
+                    match &obligation.relation {
+                        InferenceRelation::Equivalent(left, right) => {
+                            let (Ok(left_ty), Ok(right_ty)) = (session.materialize(left, store), session.materialize(right, store)) else {
+                                return false;
+                            };
+                            let left_term = crate::types::parameter::TypeTerm::Canonical(left_ty);
+                            let right_term = crate::types::parameter::TypeTerm::Canonical(right_ty);
+                            !evidence.are_equivalent(&left_term, &right_term).is_proven()
+                                && !evidence.are_types_equivalent(store, left_ty, right_ty).is_proven()
+                        }
+                        InferenceRelation::Subtype(lower, upper) => {
+                            let (Ok(lower_ty), Ok(upper_ty)) = (session.materialize(lower, store), session.materialize(upper, store)) else {
+                                return false;
+                            };
+                            if store.contains_any_type_parameter(lower_ty) || store.contains_any_type_parameter(upper_ty) {
+                                return false;
+                            }
+                            !crate::types::relation::is_subtype(store, &ctx.hierarchy, lower_ty, upper_ty)
+                        }
+                    }
                 })
         };
         let parameter = underconstrained
@@ -3674,13 +3683,13 @@ fn apply_generic_callable_in_context(
         );
         let mut diagnostic = SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
-            if unproved_equality {
+            if unproved_declared_constraint {
                 DiagnosticCode::GenericConstraintUnsatisfied
             } else {
                 DiagnosticCode::GenericInferenceUnderconstrained
             },
-            if unproved_equality {
-                "generic constraint unsatisfied: associated type equality cannot be proven"
+            if unproved_declared_constraint {
+                "generic constraint unsatisfied: declared generic relation cannot be proven"
             } else {
                 "generic inference has insufficient value-producing evidence"
             },
