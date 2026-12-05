@@ -127,7 +127,7 @@ TryRuntimeIntrinsic {
 }
 ```
 
-not an RTO-specific `TryIntBinary`.
+not a ticket-local Int-only opcode.
 
 The successful path performs representation guard + exact kernel in one interpreter dispatch.
 
