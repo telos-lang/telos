@@ -83,6 +83,8 @@ fn literal_reified_type_tests_match_source_after_package_loading_without_source(
     let source = r#"
 class Probe {
   Self.accept<T>(_ value: Any) -> Bool { value is T }
+  Self.acceptNone(_ value: Any) -> Bool { value is None }
+  Self.acceptNoneOrInt(_ value: Any) -> Bool { value is (None | Int) }
 }
 let ints: List<Int> = [1, 2]
 let predicate = |x: Int| { x > 0 }
@@ -94,6 +96,12 @@ System.print(Probe.accept<{ x: Int }>({ x: 1 }))
 System.print(Probe.accept<{ x: Int }>({ x: "no" }))
 System.print(Probe.accept<((Int) -> Bool)>(predicate))
 System.print(Probe.accept<((String) -> Bool)>(predicate))
+let absent: Option<Int> = None
+System.print(Probe.acceptNone(absent))
+System.print(Probe.acceptNone(1))
+System.print(Probe.acceptNoneOrInt(absent))
+System.print(Probe.acceptNoneOrInt(1))
+System.print(Probe.acceptNoneOrInt("miss"))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -111,7 +119,7 @@ System.print(Probe.accept<((String) -> Bool)>(predicate))
     let source_captured = source_output.handle();
     source_vm.set_output(Box::new(source_output));
     source_vm.run_compiled(&source_program).expect("execute source");
-    assert_eq!(source_captured.bytes(), b"true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n");
+    assert_eq!(source_captured.bytes(), b"true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\n");
 
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package");
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
@@ -142,6 +150,50 @@ System.print(Probe.accept<((String) -> Bool)>(predicate))
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute package without source");
     assert_eq!(captured.bytes(), source_captured.bytes());
+}
+
+#[test]
+fn selected_default_and_family_observe_subclass_override_without_source() {
+    let source = r#"
+trait Printable {
+  raw -> String
+  formatted() -> String { "[" + self.raw + "]" }
+}
+base class Base {
+  init Self() {}
+  raw -> String = "base"
+}
+impl Printable for Base {}
+class Sub is Base {
+  init Self() { super() }
+  raw -> String = "sub"
+}
+class Capture {
+  Self.make(_ value: Base) -> Dynamic { &value.formatted() }
+  Self.direct(_ value: Base) -> String { value.formatted() }
+}
+let family = Capture.make(Sub())
+System.print(family())
+System.print(Capture.direct(Sub()))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "selecteddefault",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build selected trait default package");
+    remove_package_source(&project);
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load selected trait default without source");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute selected trait default without source");
+    assert_eq!(captured.bytes(), b"[sub]\n[sub]\n");
 }
 
 #[test]
