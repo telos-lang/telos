@@ -185,6 +185,8 @@ Why carry both `callable` and `native_anchor` for native L1 sites:
 
 - `callable` proves semantic declaration identity;
 - `native_anchor` proves the exact runtime native implementation binding;
+- native capture already indexes anchors by the full `PrimitiveKey`, including its typed `arm`;
+- therefore validation must use the anchor's exact `PrimitiveKey` arm and must not reconstruct a typed native row from selector/callable text alone;
 - the executable native ABI digest protects the native catalog globally.
 
 For a later certified source wrapper, `native_anchor` is `None` and the portable wrapper certificate/fingerprint must provide equivalent authority.

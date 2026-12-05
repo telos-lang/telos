@@ -32,7 +32,8 @@ Required changes:
 
 - add `runtime_intrinsic: Option<RuntimeIntrinsicOperation>` to `PrimitiveSurfaceSpec`;
 - preserve existing `intrinsic: Option<NativeIntrinsicId>`;
-- document that the two fields are independent.
+- document that the two fields are independent;
+- update every manual `PrimitiveSurfaceSpec { ... }` initializer, including current test/support constructors in `telos-core/src/native/verify.rs` and `telos-core/src/native/install.rs`, in addition to macro/generated initializers.
 
 ### `telos-native-surface/src/lib.rs`
 
@@ -341,6 +342,8 @@ This is the semantic-pool capture owner.
 
 Add runtime intrinsic row capture and portable conversions.
 
+The function currently begins with an exhaustive destructuring of `ExecutableSemanticPool` specifically to force every emitter-pool field to receive a portable/runtime-only disposition. Add `runtime_intrinsic_sites` to that destructure and project it explicitly; do not weaken the exhaustiveness with `..`.
+
 Update `empty_pool()`.
 
 ### `telos-core/src/artifact/instruction.rs`
@@ -399,3 +402,26 @@ Expected test areas:
 - `telos-core/src/artifact/validate.rs` hostile-artifact unit tests;
 - primitive numeric tests;
 - Ecom benchmark/counter harness.
+
+
+## Typed native-arm identity
+
+`ExecutableImageCapture::capture_native_anchors` already builds `native_anchor_by_key: HashMap<PrimitiveKey, NativeAnchorId>` and obtains each descriptor's exact `descriptor.surface.key`.
+
+That key includes:
+
+```text
+owner
+side
+selector
+arm
+```
+
+For native runtime-intrinsic sites, capture/validation should therefore:
+
+1. retain the exact `PrimitiveKey` selected by the semantic runtime-intrinsic registry;
+2. look up the corresponding `NativeAnchorId` in `native_anchor_by_key`;
+3. persist that anchor on `PortableRuntimeIntrinsicSiteV1`;
+4. during admission, resolve the anchor back to the current runtime/catalog binding and verify the full key, including `arm`, maps to the declared `RuntimeIntrinsicOperation`.
+
+Do not select a typed Number intrinsic by `owner + selector` alone.

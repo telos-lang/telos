@@ -149,8 +149,9 @@ It must prove:
 5. authority category is legal for that callable;
 6. native L1 site carries a valid native anchor;
 7. anchor key maps to the same canonical operation in the current native surface catalog;
-8. callable/anchor owner, side, selector and typed arm agree;
-9. malformed/forged site fails before execution.
+8. validation resolves the exact native `PrimitiveKey` represented by the anchor, including its typed `arm`; selector-level matching is insufficient;
+9. callable/anchor owner, side, selector and typed arm agree;
+10. malformed/forged site fails before execution.
 
 Structural decoding alone is insufficient.
 
