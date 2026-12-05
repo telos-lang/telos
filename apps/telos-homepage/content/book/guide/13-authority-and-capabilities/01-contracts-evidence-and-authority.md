@@ -69,6 +69,7 @@ A protocol answers a structural question:
 ```telos
 protocol ReportSource {
   read -> Int
+  ...
 }
 ```
 
@@ -79,7 +80,7 @@ T |= Trait        admitted nominal evidence
 T <: Protocol     structural compatibility
 ```
 
-Protocols are especially useful for consumer-owned service contracts, but an ordinary protocol view remains a typing relationship. If a concrete receiver has more operations, merely storing it under a protocol type does not erase those operations from the receiver.
+Here the open tail permits compatible providers to have additional extension behavior. Protocols are especially useful for consumer-owned service contracts, but an ordinary protocol view remains a typing relationship. If a concrete receiver has more operations, merely storing it under a protocol type does not erase those operations from the receiver.
 
 ## Domain permission values are application evidence
 

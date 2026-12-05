@@ -17,6 +17,7 @@ Consider a service that supports both reading and mutation:
 ```telos
 protocol AccountReader {
   balance() -> Int
+  ...
 }
 
 class Account {

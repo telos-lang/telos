@@ -84,19 +84,26 @@ The target may have surplus behavior. It only has to cover the required open req
 
 ## Static narrowing and attenuation are different
 
-A static view:
+For a surplus-tolerant static view, use an open protocol:
 
 ```telos
-let reader: Reader = file
+protocol ReaderView {
+  read() -> Int
+  ...
+}
+
+let reader: ReaderView = file
 ```
 
-retains the same runtime object:
+That assignment retains the same runtime object:
 
 ```text
 reader --------> File
                  read()
                  write(_)
 ```
+
+The closed `Reader` used by attenuation is deliberately different: `Capability.attenuate` proves the target against `Reader::Requirements::Open`, then returns `Reader::Closed`. Ordinary closed-surface subtyping is not relaxed just to make attenuation work.
 
 Attenuation creates a second identity:
 
