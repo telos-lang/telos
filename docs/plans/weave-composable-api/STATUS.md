@@ -308,7 +308,14 @@ Verified locally on the combined worktree:
 
 Commits: `4d92574a9`, `748d9db7a`, `ae6944d20`. The concurrent zero-slot
 conformance changes and other worktree modifications were not included in
-these commits. The full source-free artifact recheck is a separate gate.
+these commits. Additional source-free package verification using the freshly
+built full Universe artifact passed:
+
+- Reified None and mixed-union membership, source/artifact parity: 1 passed,
+  0 failed (12.57 s).
+- Selected default and acquired Family observing subclass override without
+  package source: 1 passed, 0 failed (6.97 s).
+- Native surface generator check: all 562 primitive declarations current.
 
 Next priority remains REP-07: source-owned structural rest contracts.
 The semantic, portable, and runtime surface rows already retain distinct
