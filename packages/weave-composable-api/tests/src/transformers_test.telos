@@ -5,14 +5,14 @@ from weave_composable_api import (
   Attempted,
   Catching,
   Deferred,
-  Maybe,
   Measured,
   Postponing,
-  Quieting,
   Timed,
   Weave,
   catching,
   deferring,
+  measuring,
+  quieting,
 )
 from weave_composable_api.fixtures import Accounts, Counter
 from .support import Test
@@ -97,10 +97,10 @@ suite.case("the transformed surface keeps every selector of the source") || {
   }
 }
 
-suite.case("timed pairs each result with its elapsed time") || {
+suite.case("direct measuring pairs each result with its elapsed time") || {
   let clock = ManualClock(0)
   let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
-  let svc = Weave.of(counter).transforming<Measured>(Timed(clock: clock)).build
+  let svc = measuring<Counter::Surface, Counter>(counter, clock: clock)
   let measured = svc.double(21)
   Test.expectEqual(measured.value, 42, "value")
   Test.expectEqual(measured.elapsed, Duration.milliseconds(3), "elapsed")
@@ -116,8 +116,9 @@ suite.case("postponing returns thunks that deliver on every call") || {
   Test.expectEqual(counter.runs, 2, "each run is a fresh delivery (Proceed may escape and repeat)")
 }
 
-suite.case("quieting maps failures to None") || {
-  let svc = Weave.of(Accounts()).transforming<Maybe>(Quieting()).build
+suite.case("direct quieting maps failures to None") || {
+  let accounts = Accounts()
+  let svc = quieting<Accounts::Surface, Accounts>(accounts)
   Test.expectEqual(svc.deposit("a", amount: 1), Option::Some(1), "success")
   Test.expectEqual(svc.withdraw("a", amount: 9), Option<Int>::None, "failure")
 }

@@ -52,7 +52,7 @@ from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Spy, Stubs, Stubbing
 from .testing import Take, Tape, Recording, Divergence, Replay, Expect
 from .bench import BenchResult, Bench
-from .transform import catching, deferring
+from .transform import catching, deferring, measuring, quieting
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
@@ -80,4 +80,4 @@ export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Spy, Stubs, Stubbing
 export Take, Tape, Recording, Divergence, Replay, Expect
 export BenchResult, Bench
-export catching, deferring
+export catching, deferring, measuring, quieting

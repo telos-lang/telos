@@ -1,9 +1,9 @@
 # weave-composable-api: design
 
-> This document is inherited from `packages/weave` and describes the copied
-> implementation's architecture. Historical test, probe and benchmark results
-> refer to the original package; none is evidence for this namespace-adjusted
-> copy. The direct transformation API is tracked in
+> This document began as the architecture of `packages/weave` and now tracks
+> its replacement candidate under the temporary `weave_composable_api` namespace.
+> Historical test, probe and benchmark results from the original package remain
+> context only; they are not verification evidence for this candidate. The direct transformation API is tracked in
 > [`docs/plans/weave-composable-api`](../../../docs/plans/weave-composable-api/README.md).
 > The copy and its direct transformations remain unverified.
 
@@ -57,6 +57,7 @@ weave_composable_api
 ├── attributes  lru, cached, retry, quota/metered, circuit_breaker, rate_limit
 ├── intercept   record, timing, histogram, tracing, memoize, retry, breaker, limiter,
 │               contracts, rewrite, transform, gate, weaver
+├── transform    catching, quieting, measuring, deferring
 ├── mirror      type_text, mirror, method_index, surface_compat, conformance, snapshot
 ├── dispatch    multimethod, registry, delegation, reflective
 ├── testing     doubles, tape, expect (depends on testkit)
@@ -147,7 +148,7 @@ been run against this package copy.
 | INT-MESSAGE-CALLER / MSG-CALLER-TYPED | `Tracing`, `Recording` | `interception_test`, `tape_test` |
 | INT-MESSAGE-LAZY / INT-ARGUMENT-VIEW | `LeanTiming` vs `Tracing` | `intercept_overhead` (rows differ by one `message`) |
 | INT-PROCEED-REPEATABLE, INT-TARGET-RESELECTS | `Retry`, `Postponing`, `Twice` | `aspects_test`, `transformers_test`, `interception_test` |
-| INT-TRANSFORM-KEYS, SURF-MAP-REKEY | `Catching`, `Timed`, `Postponing`, `Quieting` | `transformers_test` |
+| XFORM-UNIFORM, XFORM-NO-REKEY | `Catching`, `Timed`, `Postponing`, `Quieting`; direct `catching`, `measuring`, `deferring`, `quieting` | `transformers_test`, `direct_transforms` probe |
 | INT-STUB-PER-ROUTE | `Weaver` | `capability_test` (rest stays symbolic) |
 | INT-RESULT-IS-SURFACE | fixtures `Ledger`/`Teller` | `capability_test`, `compat_test` |
 | PROXY-EXACT-GENERATED, PROXY-CLASS-AGREES, REFL-NO-UNWRAP | `Mirror` | `capability_test`, `stress_test` (shared generated type) |
@@ -224,9 +225,9 @@ map is not verification evidence for the package copy.
 
 | Needed | State | Where the copied package depends on it |
 |---|---|---|
-| `Intercept`, `Transformer`, `Invocation`, `Call`, `Intercepted`, `Rekey` | declared in `universe/type/dispatch.telos`, matching `typed-interception.md` | everywhere in `intercept` |
+| `Intercept`, `TransformSend`, `Invocation`, `Transformation`, `CallSite`, `Intercepted`, `MappedArmOf`, `TransformedSurface` | declared in `universe.callable.dispatch`; ordinary and transforming interception use distinct typed capabilities | `intercept`, direct `transform.telos` |
 | `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | implemented typed interception surface; declaration mediation uses the separate cursor-stable `DeclarationInvocation` continuation contract | every interceptor and declaration-mediator test |
-| `Proxy(of:via:)`, `Proxy.transforming<T, F, X>(target:via:)` | declared in `universe.proxy`; executable projection/materialization now has portable proxy-creation rows. Full artifact equivalence remains part of broader release closure rather than the historical `UnportableProxyCreation` blocker. | `intercept/weaver.telos`, `intercept/gate.telos` |
+| `Proxy(of:via:)`, `Proxy.transforming<S, T, FA, FR, X>(of:via:)` | declared in `universe.proxy`; transforming creation already carries explicit source `S`. Ordinary explicit-`S` Proxy remains the blocker for canonical direct behavior-preserving wrappers. | `intercept/weaver.telos`, `intercept/gate.telos`, direct `transform.telos` |
 | `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/src/capability_test.telos` |
 | `T::Surface`, `S::Surface::MapResults<F>`, `P::Surface::Exact`, `protocol` types | spec only (`surfaces.md`) | fixtures, tests, `Weaver`, `Grant`, `transform.telos` |
 | `MapResults<S, F>` alias | declared **locally** in `intercept/transform.telos` with the `surfaces.md` equation, so only the intrinsic projection is needed | `intercept/transform.telos` |
@@ -292,8 +293,7 @@ is the dated probe log.
    closure; both package namespaces should consume that path rather than add package-specific persistence.
 2. **Bodyless members in base classes** (`Sleeper.pause`, `Shape.area`) copy `Clock.now`.
 3. **Import paths.** Absolute `from weave_composable_api.support import ...` inside the package.
-4. **Inference of `U` in `Weaver.transforming<U, X>`** from `impl … Transformer<S, MapResults<S, F>>`.
-   Same shape as the spec's `Proxy.transforming<T, U, X>`. If not inferred, callers pass `U`.
+4. **Transform result-map inference in the compatibility `Weaver.transforming` path.** The direct operations avoid this ambiguity by choosing their result map explicitly and routing through the shared typed `transformResults` kernel.
 5. **`P::Surface::Surface == P::Surface`** in `Weaver.with`/`Weave.stack`; `surfaces.md` says a
    protocol form's surface is itself, but the checker must normalize it.
 6. **Empty pack type and value** (`Pack<>`, `Pack()`), used by `Inspector.read` and a stress test.

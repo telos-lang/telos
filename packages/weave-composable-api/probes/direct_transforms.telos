@@ -1,0 +1,34 @@
+// Question: do the direct result-transform operations preserve typed route semantics?
+// Healthy: every `##probe direct-* pass` line is printed.
+from universe.time.duration import Duration
+from universe.time.testing import ManualClock
+from weave_composable_api import catching, deferring, measuring, quieting
+from weave_composable_api.fixtures import Accounts, Counter
+
+let accounts = Accounts()
+accounts.open("a", balance: 5)
+
+let safe = catching<Accounts::Surface, Accounts>(accounts)
+let caught = match safe.withdraw("a", amount: 50) {
+  Result::Ok(_) => false
+  Result::Error(_) => true
+}
+System.print("##probe direct-catching \(if caught { "pass" } else { "FAIL" })")
+
+let optional = quieting<Accounts::Surface, Accounts>(accounts)
+let quiet = optional.withdraw("a", amount: 50) == Option<Int>::None
+System.print("##probe direct-quieting \(if quiet { "pass" } else { "FAIL" })")
+
+let clock = ManualClock(0)
+let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
+let measured = measuring<Counter::Surface, Counter>(counter, clock: clock).double(7)
+let measuredOk = measured.value == 14 and measured.elapsed == Duration.milliseconds(3)
+System.print("##probe direct-measuring \(if measuredOk { "pass" } else { "FAIL" })")
+
+let deferredCounter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+let thunk = deferring<Counter::Surface, Counter>(deferredCounter).add(2, 3)
+let before = deferredCounter.runs == 0
+let first = thunk.call() == 5
+let second = thunk.call() == 5
+let deferredOk = before and first and second and deferredCounter.runs == 2
+System.print("##probe direct-deferring \(if deferredOk { "pass" } else { "FAIL" })")

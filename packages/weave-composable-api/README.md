@@ -1,44 +1,75 @@
 # weave-composable-api
 
-A namespace-adjusted working copy of [`packages/weave`](../weave/README.md).
-It keeps the original package available while the composable API is developed
-under the `weave_composable_api` namespace.
+The replacement candidate for `packages/weave`, developed under a temporary
+`weave_composable_api` namespace so the existing package can remain untouched
+for comparison. At cutover, this implementation is intended to replace
+`packages/weave`; the temporary package and namespace are not a second
+long-lived implementation.
 
 ## Direct result transformations
 
-Both functions require an explicit source protocol `S` and a static target type
-`T` proven to satisfy it. They return a generated `TransformedSurface`, not an
-instance of the target's nominal type or the original source surface. Selectors
-and argument types are preserved; each routable result is mapped uniformly.
+The direct transformation layer is already independent of the ordinary
+`Proxy(of:via:)` explicit-surface blocker because `Proxy.transforming`
+carries its source protocol `S` explicitly.
+
+All four operations require an explicit source protocol `S` and a static target
+type `T` proven to satisfy it. They return a generated `TransformedSurface`,
+not an instance of the target's nominal type or the original source surface.
+Selectors and argument types are preserved; each routable result is mapped
+uniformly.
 
 | Function | Result mapping | Delivery |
 |---|---|---|
-| `catching<S, T>(target)` | `R` becomes `Result<R, Error>` | Calls the target immediately. Success becomes `Result::Ok`; raised errors become `Result::Error`. |
-| `deferring<S, T>(target)` | `R` becomes `() -> R` | Captures call arguments. Each thunk invocation starts a fresh target delivery; target errors are raised when the thunk runs. |
+| `catching<S, T>(target)` | `R` → `Result<R, Error>` | Immediate. Success becomes `Result::Ok`; raised errors become `Result::Error`. |
+| `quieting<S, T>(target)` | `R` → `Option<R>` | Immediate. Success becomes `Some`; raised errors become `None`. |
+| `measuring<S, T>(target, clock:)` | `R` → `(value: R, elapsed: Duration)` | Immediate. Errors still propagate; elapsed time covers target delivery. |
+| `deferring<S, T>(target)` | `R` → `() -> R` | Deferred. Arguments are captured; each thunk invocation starts a fresh target delivery. |
 
 ```telos
-from weave_composable_api import catching, deferring
-from weave_composable_api.fixtures import Accounts
+from universe.time.clock import SystemClock
+from weave_composable_api import catching, deferring, measuring, quieting
+from weave_composable_api.fixtures import Accounts, Counter
 
 let accounts = Accounts()
-let safe = catching<Accounts::Surface, Accounts>(accounts)
-let deferred = deferring<Accounts::Surface, Accounts>(accounts)
 
-let result = safe.withdraw("alice", amount: 25)
+let safe = catching<Accounts::Surface, Accounts>(accounts)
+let optional = quieting<Accounts::Surface, Accounts>(accounts)
+
+let measured = measuring<Accounts::Surface, Accounts>(
+  accounts,
+  clock: SystemClock.instance,
+)
+
+let deferred = deferring<Accounts::Surface, Accounts>(accounts)
 let balanceLater = deferred.balance("alice")
 let balance = balanceLater.call()
 ```
 
-`S` is explicit so proxy creation uses the caller-approved source surface.
-The result type is `TransformedSurface<S, Same, Attempted>` for `catching`
-and `TransformedSurface<S, Same, Deferred>` for `deferring`.
+The four functions share one package-private typed construction kernel. This
+keeps the public API semantic—callers choose the operation they want—while the
+implementation centralizes the `S`, `T <: S`, `TransformSend`, and
+`TransformedSurface` constraints.
+
+The explicit `T` in examples is provisional compiler-era syntax, not the
+desired long-term ergonomic contract. The package should eventually require at
+most explicit `S`, with `T` inferred from the target.
+
+## Ordinary behavior-preserving wrappers
+
+Operations such as `tracing`, `retrying`, `memoizing`, and
+`circuitBreaking` should become direct functions too, but their canonical
+implementation must wait for ordinary `Proxy` to honor caller-selected
+explicit `S`. Until then the inherited `Weave` / `Weaver` surface remains
+available as compatibility and comparison machinery inside this replacement
+candidate.
 
 ## Remaining package content
 
-The copy also includes the source package's attributes, interceptors, reflection,
-dispatch, testing utilities, fixtures, and benchmarks. The original package
-README describes those inherited APIs; its verification claims do not apply to
-this namespace-adjusted copy.
+The package also includes attributes, interceptors, reflection, dispatch,
+testing utilities, fixtures, and benchmarks inherited from the earlier
+implementation. Those areas are being migrated toward the composable API in
+place under this temporary namespace.
 
-**Verification status:** This package copy has not yet been compiled or run.
-Its direct wrappers and examples remain unverified.
+**Verification status:** these direct wrappers have source tests and a focused
+`direct_transforms` probe, but this GitHub-side change has not been compiled or
+executed locally yet.

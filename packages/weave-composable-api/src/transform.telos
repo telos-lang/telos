@@ -4,9 +4,41 @@
 //! selected protocol. The proxy keeps the source route shape and maps each
 //! result through the operation's result type constructor.
 
-from universe.callable.dispatch import Protocol, TransformedSurface
+from universe.callable.dispatch import Protocol, TransformedSurface, TransformSend
 from universe.proxy import Proxy
-from .intercept.transform import Attempted, Catching, Deferred, Postponing, Same
+from universe.time.clock import Clock
+from universe.type.type import Type
+from .intercept.transform import (
+  Attempted,
+  Catching,
+  Deferred,
+  Measured,
+  Maybe,
+  Postponing,
+  Quieting,
+  Same,
+  Timed,
+)
+
+/// Shared construction kernel for direct result-transform operations.
+///
+/// Public operations select a result map and transformer, while this helper
+/// owns the invariant that the target satisfies the caller-approved source
+/// protocol and the exposed surface remains a valid protocol.
+fn transformResults<S, T, F: Type -> Type, X>(
+  _ target: T,
+  via transformer: X,
+) -> TransformedSurface<S, Same, F>
+  where S |= Protocol,
+        T <: S,
+        X |= TransformSend<S, Same, F>,
+        TransformedSurface<S, Same, F> |= Protocol
+{
+  Proxy.transforming<S, T, Same, F, X>(
+    of: target,
+    via: transformer,
+  )
+}
 
 /// Wraps a target in a result-mapping proxy derived from source protocol `S`.
 ///
@@ -24,9 +56,55 @@ export fn catching<S, T>(_ target: T) -> TransformedSurface<S, Same, Attempted>
         T <: S,
         TransformedSurface<S, Same, Attempted> |= Protocol
 {
-  Proxy.transforming<S, T, Same, Attempted, Catching>(
-    of: target,
+  transformResults<S, T, Attempted, Catching>(
+    target,
     via: Catching(),
+  )
+}
+
+/// Wraps a target in a result-mapping proxy that suppresses raised errors.
+///
+/// Calls run immediately. Successful results become `Option::Some(value)`;
+/// a raised `Error` becomes `Option::None`. Use `catching` when callers need
+/// to retain the actual error value.
+///
+/// @typeparam S — Caller-approved source protocol that `T` must satisfy.
+/// @typeparam T — Static target type satisfying `S`.
+/// @param target — Target captured for each delivery.
+/// @returns A generated surface whose route results are `Option<R>`.
+export fn quieting<S, T>(_ target: T) -> TransformedSurface<S, Same, Maybe>
+  where S |= Protocol,
+        T <: S,
+        TransformedSurface<S, Same, Maybe> |= Protocol
+{
+  transformResults<S, T, Maybe, Quieting>(
+    target,
+    via: Quieting(),
+  )
+}
+
+/// Wraps a target in a result-mapping proxy that records elapsed delivery time.
+///
+/// Calls run immediately. Successful results become
+/// `(value: R, elapsed: Duration)`. Errors still propagate: measuring is an
+/// observation transform, not an error boundary.
+///
+/// @typeparam S — Caller-approved source protocol that `T` must satisfy.
+/// @typeparam T — Static target type satisfying `S`.
+/// @param target — Target captured for each delivery.
+/// @param clock — Clock used to measure delivery.
+/// @returns A generated surface whose route results pair values with duration.
+export fn measuring<S, T>(
+  _ target: T,
+  clock: Clock,
+) -> TransformedSurface<S, Same, Measured>
+  where S |= Protocol,
+        T <: S,
+        TransformedSurface<S, Same, Measured> |= Protocol
+{
+  transformResults<S, T, Measured, Timed>(
+    target,
+    via: Timed(clock: clock),
   )
 }
 
@@ -48,8 +126,8 @@ export fn deferring<S, T>(_ target: T) -> TransformedSurface<S, Same, Deferred>
         T <: S,
         TransformedSurface<S, Same, Deferred> |= Protocol
 {
-  Proxy.transforming<S, T, Same, Deferred, Postponing>(
-    of: target,
+  transformResults<S, T, Deferred, Postponing>(
+    target,
     via: Postponing(),
   )
 }

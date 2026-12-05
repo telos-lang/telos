@@ -7,11 +7,12 @@ composable API can evolve without changing the original package. The existing
 material below is inherited context, not a current verification report for this
 copy.
 
-The copy exposes `weave_composable_api.catching` and
+The replacement candidate exposes `weave_composable_api.catching`,
+`weave_composable_api.quieting`, `weave_composable_api.measuring`, and
 `weave_composable_api.deferring` over explicit protocol surfaces. Their source
 and root exports are in place, but no verification has been run. Continue from
 [`docs/plans/weave-composable-api`](../../../docs/plans/weave-composable-api/README.md);
-focused verification of the direct transformations remains outstanding.
+focused verification of the direct transformations remains outstanding. The direct layer now shares one typed construction kernel and has a `direct_transforms` runtime probe.
 
 ## Status
 
