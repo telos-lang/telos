@@ -720,7 +720,7 @@ fn scoped_type_is_closed(
 /// projection is identity-preserving. Changing a recursive root requires the
 /// capture-avoiding `SurfaceSelf` rewrite that the semantic layer also treats
 /// as an explicit blocker.
-fn runtime_surface_row(
+pub(crate) fn runtime_surface_row(
     subject: RuntimeTypeRef,
     context: &crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,

@@ -199,6 +199,16 @@ pub(super) struct ResolvedTarget {
     candidates: Vec<ObjRef>,
 }
 
+
+/// Ground source-side contract of a structural proxy send. These types are
+/// owned by S, not by the target's implementation declaration.
+struct StructuralProxyRoute {
+    selected_arguments: Vec<RuntimeTypeRef>,
+    selected_result: RuntimeTypeRef,
+    site_arguments: Vec<RuntimeTypeRef>,
+    site_result: RuntimeTypeRef,
+}
+
 /// Where the source arm of a capture is selected.
 pub(super) enum ArmSelection {
     /// The receiver's own runtime class: an ordinary live target send.
@@ -577,6 +587,162 @@ impl VM {
         })
     }
 
+    /// Select the structural source route before consulting the target's
+    /// overload table. A required exact entry owns the selector even when
+    /// the target has a broader domain or an additional overload.
+    ///
+    /// The current callable type representation does not preserve all rest
+    /// lane roles. Do not turn that loss of information into permission to
+    /// use a target-owned rest contract.
+    fn structural_proxy_route(
+        &mut self,
+        surface: RuntimeTypeRef,
+        selector: Symbol,
+        arguments: &[Value],
+        origin: RuntimeAccessOrigin,
+    ) -> PhResult<Option<StructuralProxyRoute>> {
+        use telos_common::selector::{Selector, SelectorKind, SelectorPattern, SelectorSlot};
+        use crate::typing::overlay::RuntimeOverlayTypeNode;
+        use telos_type_meta::type_node::TypeNode;
+
+        let Some(row) = crate::typing::environment::runtime_surface_row(
+            surface, &self.runtime_typing_context, &self.typing_registry,
+        ) else {
+            // A symbolic structural row is not a nominal surface. If its
+            // selector scope is recognizable but its full contract is not,
+            // deny activation rather than reconstructing it from T.
+            if crate::typing::inspect::structural_surface_proxy_scope(
+                &self.runtime_typing_context, &self.typing_registry, surface,
+            ).is_some() {
+                return Err(RuntimeError::NotAllowed("structural proxy source route cannot be reified".into()).into());
+            }
+            return Ok(None);
+        };
+        let text = self.resolve_symbol(selector);
+        let exact = Selector::try_decode_exact(text)
+            .map_err(|_| RuntimeError::Internal("structural proxy received a noncanonical selector".into()))?;
+        let arms = match row.entries.iter().find(|entry| entry.selector.as_ref() == text) {
+            Some(entry) if !entry.optional => entry.arms.as_ref(),
+            Some(_) => return Err(RuntimeError::NotAllowed("optional structural source route grants no proxy authority".into()).into()),
+            None => {
+                // Canonical selector patterns, not name-family equality,
+                // delimit the authority of a required rest entry.
+                let mut matching = row.rest_entries.iter().filter(|entry| {
+                    !entry.optional && SelectorPattern::try_decode_pattern(&entry.pattern)
+                        .is_ok_and(|pattern| pattern.matches(&exact))
+                });
+                let Some(entry) = matching.next() else {
+                    return Err(RuntimeError::NotAllowed("selector is outside the required structural proxy source surface".into()).into());
+                };
+                if matching.next().is_some() {
+                    return Err(RuntimeError::NotAllowed("structural proxy rest route has ambiguous source coverage".into()).into());
+                }
+                entry.arms.as_ref()
+            }
+        };
+        let assigned = matches!(exact.kind, SelectorKind::Setter | SelectorKind::SubscriptSet);
+        if arguments.len() != exact.slots.len() + usize::from(assigned) {
+            return Err(RuntimeError::Internal("structural proxy source selector and arguments disagree".into()).into());
+        }
+
+        // Convert each source callable into physical argument order. Never
+        // use a per-slot union for admission: the whole arm must admit the
+        // argument tuple, preserving correlations between slots.
+        let mut contracts = Vec::new();
+        for arm in arms.iter().filter(|arm| arm.routable) {
+            let (parameters, result) = match arm.signature {
+                RuntimeTypeRef::Base { pool, node } => {
+                    let loaded = self.typing_registry.get_pool(pool)
+                        .ok_or_else(|| RuntimeError::Internal("structural proxy source pool is absent".into()))?;
+                    let Some(TypeNode::Callable(callable)) = loaded.bundle.types.get(node.0 as usize).map(|node| &node.form) else {
+                        return Err(RuntimeError::NotAllowed("structural proxy source arm is not a reified callable".into()).into());
+                    };
+                    (
+                        callable.parameters.iter().map(|parameter| (
+                            parameter.label.clone(),
+                            RuntimeTypeRef::Base { pool, node: parameter.ty },
+                            parameter.rest,
+                        )).collect::<Vec<_>>(),
+                        RuntimeTypeRef::Base { pool, node: callable.return_type },
+                    )
+                }
+                RuntimeTypeRef::Overlay(id) => {
+                    let Some(RuntimeOverlayTypeNode::Callable { parameters, return_type }) =
+                        self.runtime_typing_context.overlay.type_node(id)
+                    else {
+                        return Err(RuntimeError::NotAllowed("structural proxy source arm is not a grounded callable".into()).into());
+                    };
+                    (
+                        parameters.iter().map(|parameter| (parameter.label.clone(), parameter.ty, parameter.rest)).collect(),
+                        *return_type,
+                    )
+                }
+            };
+            let mut physical = vec![None; arguments.len()];
+            for (label, ty, rest) in parameters {
+                if rest {
+                    return Err(RuntimeError::NotAllowed("structural proxy source rest contract has no exact runtime lane representation".into()).into());
+                }
+                let index = exact.slots.iter().enumerate().position(|(i, slot)| {
+                    physical[i].is_none() && match (label.as_deref(), slot) {
+                        (None, SelectorSlot::Positional) => true,
+                        (Some(label), SelectorSlot::Label(actual)) => label == actual,
+                        _ => false,
+                    }
+                }).or_else(|| {
+                    (label.is_none() && assigned && physical[exact.slots.len()].is_none()).then_some(exact.slots.len())
+                }).ok_or_else(|| RuntimeError::NotAllowed("structural proxy source arm does not describe this selector".into()))?;
+                physical[index] = Some(ty);
+            }
+            let physical = physical.into_iter().collect::<Option<Vec<_>>>()
+                .ok_or_else(|| RuntimeError::NotAllowed("structural proxy source arm has an uncovered argument lane".into()))?;
+            contracts.push((physical, result));
+        }
+        if contracts.is_empty() {
+            return Err(RuntimeError::NotAllowed("structural proxy source entry has no routable arms".into()).into());
+        }
+
+        let mut admitted = Vec::new();
+        for (index, (lanes, _)) in contracts.iter().enumerate() {
+            let mut matches = true;
+            for (&value, &expected) in arguments.iter().zip(lanes) {
+                match self.interception_membership_as(value, expected, origin) {
+                    ReflectedMembership::Member => {}
+                    ReflectedMembership::NotMember => { matches = false; break; }
+                    ReflectedMembership::Unavailable => {
+                        return Err(RuntimeError::NotAllowed("structural proxy source arm admission is unavailable".into()).into());
+                    }
+                }
+            }
+            if matches {
+                admitted.push(index);
+            }
+        }
+
+        // Structural row ordering is a canonical serialization order, not
+        // a specificity order. Recover the unique least admitted source arm
+        // by its argument-domain and result refinement relations.
+        let subtype = |left, right| {
+            crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right)
+                || crate::typing::relation::subtype(
+                    &self.runtime_typing_context, &self.typing_registry, &self.heap, left, right,
+                ) == Some(true)
+        };
+        let selected = admitted.iter().copied().find(|&candidate| {
+            admitted.iter().copied().all(|other| {
+                let (left, left_result) = &contracts[candidate];
+                let (right, right_result) = &contracts[other];
+                left.iter().zip(right).all(|(&a, &b)| subtype(a, b)) && subtype(*left_result, *right_result)
+            })
+        }).ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route has no uniquely least admitting arm".into()))?;
+        let (selected_arguments, selected_result) = contracts[selected].clone();
+        let site_arguments = (0..arguments.len()).map(|index| {
+            self.runtime_join(contracts.iter().map(|(lanes, _)| lanes[index]).collect())
+        }).collect();
+        let site_result = self.runtime_join(contracts.iter().map(|(_, result)| *result).collect());
+        Ok(Some(StructuralProxyRoute { selected_arguments, selected_result, site_arguments, site_result }))
+    }
+
     /// Captures an intercepted call in heap-owned storage.
     ///
     /// The VM selects `Arm` for the evaluated arguments under the caller's `G`
@@ -588,6 +754,9 @@ impl VM {
             self.stack.push(request.target);
             self.stack.extend_from_slice(&request.arguments);
             self.check_interception_value_as(request.target, request.surface, request.access_origin)?;
+            let structural_route = self.structural_proxy_route(
+                request.surface, request.selector, &request.arguments, request.access_origin,
+            )?;
             // PROXY-ONE-SURFACE: a nominal `S` owns the route the source arm
             // is selected in. A structural `S` has no runtime class, so its
             // certified entries are resolved on the target that proved it.
@@ -620,19 +789,21 @@ impl VM {
                 request.access_origin,
                 "interception capture",
             )?;
-            let result_type = resolved
-                .instantiated
-                .result_type
-                .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?;
-            // Ground keys (INT-REIFIED). Unpublished arm lanes take the exact
-            // runtime type of the evaluated argument, which the arm admitted.
-            let lanes = resolved
-                .instantiated
-                .argument_types
-                .iter()
-                .zip(request.arguments.iter())
-                .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
-                .collect::<Box<[_]>>();
+            let result_type = match structural_route.as_ref() {
+                Some(route) => route.selected_result,
+                None => resolved.instantiated.result_type
+                    .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?,
+            };
+            // Ground keys (INT-REIFIED). A structural source's selected arm
+            // owns its argument/result indices. T supplies the live body,
+            // not a wider replacement-argument authority.
+            let lanes = match structural_route.as_ref() {
+                Some(route) => route.selected_arguments.clone().into_boxed_slice(),
+                None => resolved.instantiated.argument_types.iter()
+                    .zip(request.arguments.iter())
+                    .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
+                    .collect::<Box<[_]>>(),
+            };
             let arm_pack = self.selector_pack_type(request.selector, &lanes);
             let transform = request.transform.as_deref();
             let (site_pack, site_result, contract, site_mode, site_contract_is_exposed) = match request.source_site.as_ref() {
@@ -687,11 +858,12 @@ impl VM {
                     ..
                 })
                 | None => {
-                    // Compatibility / unprojectable-contract fallback. This is
-                    // exact for nominal S because resolution selected S's class
-                    // above. Structural S still needs source-surface arm/domain
-                    // synthesis when no certified A/R pair was exportable.
-                    let (site_pack, site_result) = self.surface_route_site(request.selector, &resolved, &lanes)?;
+                    // Recover an unprojected Site from S, never from a
+                    // structural implementation's wider overload table.
+                    let (site_pack, site_result) = match structural_route.as_ref() {
+                        Some(route) => (self.selector_pack_type(request.selector, &route.site_arguments), route.site_result),
+                        None => self.surface_route_site(request.selector, &resolved, &lanes)?,
+                    };
                     (site_pack, site_result, None, InterceptionSiteMode::Proven, false)
                 }
             };
@@ -799,7 +971,10 @@ impl VM {
                 arguments: request.arguments.clone().into_boxed_slice(),
                 type_arguments: resolved.generics,
                 arm: resolved.arm,
-                argument_types: resolved.instantiated.argument_types,
+                argument_types: match structural_route {
+                    Some(route) => route.selected_arguments.into_iter().map(Some).collect(),
+                    None => resolved.instantiated.argument_types,
+                },
                 result_type,
                 surface: request.surface,
                 site_key,
@@ -1481,6 +1656,19 @@ impl VM {
         expected: RuntimeTypeRef,
         origin: RuntimeAccessOrigin,
     ) -> Result<(), RuntimeError> {
+        match self.interception_membership_as(value, expected, origin) {
+            ReflectedMembership::Member => Ok(()),
+            ReflectedMembership::NotMember => Err(RuntimeError::Message("value does not satisfy the selected interception contract".into())),
+            ReflectedMembership::Unavailable => Err(RuntimeError::Message("interception contract requires unavailable runtime membership evidence".into())),
+        }
+    }
+
+    fn interception_membership_as(
+        &mut self,
+        value: Value,
+        expected: RuntimeTypeRef,
+        origin: RuntimeAccessOrigin,
+    ) -> ReflectedMembership {
         let viewer = origin.module.and_then(|module_obj| {
             let module = match self.heap.try_get(module_obj) {
                 Some(Object::Module(module)) => module,
@@ -1488,7 +1676,7 @@ impl VM {
             };
             (self.access_origin_for_module(module_obj) == origin).then(|| module.id.clone())
         });
-        self.check_interception_value_with_viewer(value, expected, viewer.as_ref())
+        crate::typing::membership::reflected_value_membership_with_viewer(self, value, expected, viewer.as_ref())
     }
 
     fn check_interception_value_with_viewer(
