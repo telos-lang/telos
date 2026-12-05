@@ -1,41 +1,63 @@
 # RIF-007 — Protocol kernel specialization
 
 Priority: **P2**  
-State: **OPEN**
+State: **OPEN**  
+Depends on: scalar RIF stability and RTO-004/conformance target architecture.
 
 ## Goal
 
-Remove repeated dynamic protocol dispatch *inside* standard algorithms once exact witness/iterator behavior is proven.
+Remove repeated protocol dispatch inside standard algorithms when exact witness/iterator behavior is already proven.
 
-## Candidate A — iterator stepping
+## Iterator lane
 
-Exact standard iterators:
+Candidates:
 
-- List/Array/Slice/Vector;
-- Range;
-- String byte/char/code-point;
-- Map/Set.
+- Range iterator;
+- List/Array/Slice/Vector iterators;
+- String byte/char/code-point iterators;
+- Map/Set iterators.
 
-A proven iterator `next` can use a specialized step kernel instead of one send per element.
+A specialized `next` kernel can remove one dynamic send per element.
 
-## Candidate B — Hash/equality witnesses
+## Hash/equality lane
 
-For Map/Set with exact canonical witnesses such as Int/String/Symbol/Char/Bool:
+Map/Set may execute many hash/equality operations per public lookup/update.
+
+When exact canonical witnesses are proven:
 
 ```text
-dynamic Hash/equality send per trie probe
-    ->
-exact witness kernel
+Hash<Int>
+Hash<String>
+Hash<Symbol>
+Hash<Char>
+Hash<Bool>
 ```
 
-This has potentially larger leverage than call-site-only specialization because one public operation may perform many internal probes.
+use exact kernels inside trie/probe logic.
 
 ## Authority
 
-Consume existing trait/conformance evidence. Do not create a Hash-specific or Iterator-specific resolver.
+Consume canonical trait/conformance evidence.
 
-RTO-004 selected target architecture remains the fallback/precedent where the operation still requires callable activation.
+Do not create an Iterator-specific or Hash-specific resolver.
 
-## Stop condition
+If witness activation itself remains semantically relevant, use RTO-004 selected activation rather than forcing a RIF kernel.
 
-Do not begin before scalar RIF architecture is stable and profiling shows protocol dispatch is material.
+## Data model
+
+Prefer extending `RuntimeIntrinsicOperation`/site shape only when the protocol kernel really has scalar-operation semantics.
+
+For algorithm-internal witness caches, a separate reusable witness-kernel descriptor may be cleaner; decide after profiling rather than overloading the scalar bytecode.
+
+## Metrics
+
+Measure:
+
+- sends per element/probe;
+- hash/equality activations;
+- iterator next activations;
+- whole workload speedup.
+
+## Exit criteria
+
+Start only if post-scalar profiling proves protocol dispatch remains material.

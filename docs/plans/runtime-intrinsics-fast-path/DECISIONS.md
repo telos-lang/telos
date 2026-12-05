@@ -1,45 +1,75 @@
 # Runtime intrinsic fast-path decisions
 
-## RIF-D001 — Intrinsic eligibility is based on exact semantic identity
+## RIF-D001 — Exact callable identity is mandatory
 
-Selector spelling is never sufficient. The compiler consumes checker/lowering proof of exact canonical callable/operation identity.
+No selector/name-based intrinsic recognition.
 
-## RIF-D002 — RuntimeIntrinsicId is distinct from NativeIntrinsicId
+## RIF-D002 — RuntimeIntrinsicOperation is distinct from NativeIntrinsicId
 
-Existing `NativeIntrinsicId` semantics remain unchanged. RuntimeIntrinsicId names an executable optimization kernel and can cover native and validated source-wrapper operations.
+`NativeIntrinsicId` remains the existing semantic/native channel. Runtime intrinsic metadata is a separate execution optimization channel.
 
-## RIF-D003 — Intrinsic bytecode is stack execution, not callable activation
+## RIF-D003 — Operation and fast representation shape are separate
 
-Use arity-class runtime-intrinsic bytecodes for scalar operations. Do not model them as an `Invoke` variant that reintroduces call-frame/native-ABI overhead.
+`NumberMul` names semantics. `ImmediateIntImmediateInt` names one executable representation lane.
 
-## RIF-D004 — Guard and intrinsic are separate in the first design
+## RIF-D004 — Static Int does not imply immediate Int
 
-`GuardRuntimeIntrinsic` peeks and branches without stack mutation. `RuntimeIntrinsicUnary/Binary/Ternary` executes only after proof succeeds.
+LargeInt is Int. First numeric Int intrinsics guard immediate representation and miss to generic semantics for LargeInt inputs.
 
-This keeps fallback stack semantics simple and allows closed intrinsics to omit the guard entirely.
+## RIF-D005 — Overflow result is not deoptimization
 
-A future fused guarded-intrinsic superinstruction is allowed only after profiling.
+Immediate Int overflow uses the canonical BigInt promotion helper inside the intrinsic hit.
 
-## RIF-D005 — Existing canonical kernels are reused
+## RIF-D006 — TryRuntimeIntrinsic fuses guard and kernel
 
-No bytecode handler may implement a second arithmetic, Unicode, bounds, equality, or collection algorithm.
+The first design uses one conditional opcode rather than separate guard + execution opcodes.
 
-## RIF-D006 — LANG003 remains the operator semantic floor
+Miss preserves operands; hit consumes operands and pushes one result.
 
-Single-candidate numeric fast paths fall back to the unchanged bilateral sequence. Two-candidate quickening is later work.
+## RIF-D007 — RuntimeIntrinsic is reserved for no-miss proof
 
-## RIF-D007 — Static evaluation beats runtime intrinsic execution
+Use unconditional `RuntimeIntrinsic` only when both semantic authority and representation are guaranteed.
 
-If the result is compile-time known, emit/load the constant. Runtime intrinsics exist for runtime operands whose operation identity is statically proven.
+## RIF-D008 — First authority is CandidateBinding::Exact
 
-## RIF-D008 — Source wrappers require an explicit semantic certificate
+Do not implement virtual/current-world intrinsic caching in the first patch.
 
-No `telos-core` AST peephole recognizes `size = rawLength` or similar source text. Wrapper elimination is keyed by canonical callable identity and a checker/compiler-owned equivalence proof.
+## RIF-D009 — Decline evidence is preserved
 
-## RIF-D009 — Portable artifacts carry semantic identity, not VM state
+A `MayDecline` candidate cannot be treated as non-declining unless an explicit intrinsic totality-on-fast-shape proof exists.
 
-No ObjRef, ClassId, world generation, host function pointer, or adaptive profile state is serialized as intrinsic authority.
+## RIF-D010 — Canonical helpers are shared
 
-## RIF-D010 — Expansion is evidence-driven
+Ordinary primitive and intrinsic handler call the same exact kernel helper.
 
-Implement one measured Int operator first, then Float/mixed Number, then immediate/structural stdlib operations as counters justify them.
+## RIF-D011 — Runtime intrinsic metadata affects native ABI compatibility
+
+Add the mapping to native catalog fingerprinting.
+
+## RIF-D012 — Portable site is the instruction's source of truth
+
+Bytecode references a runtime intrinsic semantic-pool site; it does not duplicate operation identity in the instruction.
+
+## RIF-D013 — V33/V19 are the current reserved compatibility increments
+
+At HEAD 594637681f..., schema V32, bytecode ABI V18 and max opcode tag 156 are current. Use V33/V19/tags 157-158 if still free at implementation time.
+
+## RIF-D014 — Artifact admission revalidates semantic/native identity
+
+A decoded site is not trusted. Validator checks callable, operation, shape, authority and native anchor.
+
+## RIF-D015 — LANG003 remains the fallback authority
+
+Bilateral fast-path miss enters the unchanged existing candidate machinery.
+
+## RIF-D016 — RTO-004 and RIF have different activation boundaries
+
+RTO-004 skips target discovery but still activates a callable. RIF skips activation only for operations whose canonical kernel can be executed directly.
+
+## RIF-D017 — Source wrappers require explicit certification
+
+No AST-text peepholes in `telos-core`.
+
+## RIF-D018 — Expansion is evidence-driven
+
+One Int operation first, then measured Float/immediate/structural families.

@@ -1,172 +1,248 @@
-# Candidate runtime intrinsic catalog
+# Runtime intrinsic catalog and rollout policy
 
-This is a prioritized candidate catalog, not blanket authorization. RTO-001/RIF counters decide expansion.
+This catalog separates **operation semantics** from **fast representation shape**. Entries are candidates, not automatic authorization.
 
-## Tier 0 — implementation proof slice
+## Phase 0 — one measured numeric operation
 
-Start with one RTO-001-selected Int arithmetic operator whose bilateral plan proves one exact canonical candidate.
+Use RTO-001 evidence to select one of:
 
-Likely candidates: `+`, `*`, `~/`, `%`. Do not choose by intuition if counters are available.
+| Operation | First fast shape | Notes |
+|---|---|---|
+| NumberAdd | ImmediateInt × ImmediateInt | cheap, overflow promotes |
+| NumberSub | ImmediateInt × ImmediateInt | cheap, overflow promotes |
+| NumberMul | ImmediateInt × ImmediateInt | likely Ecom fiscal hotspot |
+| NumberFloorDiv | ImmediateInt × ImmediateInt | richer divide/error law |
+| NumberMod | ImmediateInt × ImmediateInt | richer sign/zero law |
 
-## Tier 1 — numeric scalar kernels
+Prefer add/sub/mul unless counters strongly favor division/remainder.
 
-### Number / Int / Float arithmetic
+## Phase 1 — core numeric arithmetic
 
-Candidate operand shapes:
+Operation families:
 
 ```text
-Int × Int
-Int × Float
-Float × Int
-Float × Float
+NumberAdd
+NumberSub
+NumberMul
+NumberDiv
+NumberFloorDiv
+NumberMod
+NumberCompare
+NumberNegate
 ```
 
-for applicable:
+Potential shapes:
 
-- add;
-- subtract;
-- multiply;
-- divide;
-- floor divide;
-- remainder;
-- comparison;
-- unary negate.
+```text
+ImmediateInt × ImmediateInt
+Float × Float
+Float × ImmediateInt
+ImmediateInt × Float
+```
 
-Int/Int arithmetic must preserve exact BigInt promotion and resource limits.
+Do not assume `Int × Int` means immediate. LargeInt remains fallback until a separate lane is implemented.
 
-Float/mixed arithmetic must preserve current IEEE-754, NaN, signed-zero, infinity and conversion semantics.
+## Phase 2 — Int bit kernels
 
-### Int bit kernels
+Operations:
 
-High-value candidates:
+```text
+IntBitAnd
+IntBitOr
+IntBitXor
+IntBitNot
+IntShiftLeft
+IntShiftRight
+IntBitAt
+IntBitCount
+IntBitLength
+IntTrailingZeros
+```
 
-- `&`, `|`, `^`, `~`;
-- `<<`, `>>`;
-- `bitAt`;
-- `bitCount`;
-- `bitLength`;
-- `trailingZeros`.
+First shapes should be immediate-only where the existing primitive already has a cheap machine lane.
 
-### Float scalar kernels
+## Phase 3 — Float scalar kernels
 
-High-value low-body-cost candidates:
+Strong early candidates:
 
-- `abs`;
-- `isNaN`;
-- `isFinite`;
-- `isInfinite`;
-- `isNormal`;
-- `isSubnormal`;
-- `isPositiveZero`;
-- `isNegativeZero`;
-- `nextUp`;
-- `nextDown`;
-- `ulp`;
-- `floor`, `ceil`, `truncated`, `rounded`;
-- `totalCompare`;
-- `fma`;
-- `copySign`;
-- `scalePow2`.
-
-Transcendental module functions (`sqrt`, `sin`, `exp`, etc.) are exact-native-call candidates, but their kernel cost is larger, so dispatch removal may produce smaller relative gains.
-
-## Tier 2 — immediate values
-
-### Bool
-
-`Bool.not` is a simple value intrinsic candidate. Lazy `and`/`or` and conditional selectors should generally remain compiler-owned control lowering rather than scalar intrinsic calls.
-
-### Char
-
-Excellent low-risk candidates:
-
-- `codePoint`;
-- `utf8Length`;
-- ASCII classification;
-- whitespace/control classification;
-- simple case conversion;
-- hash.
-
-### Option
-
-Immediate representation makes these attractive:
-
-- `isSome`;
-- `isNone`;
-- `unwrapOr`;
-- `flatten`.
-
-Callback forms (`map`, `flatMap`, `filter`, `orElse`) are later control/protocol specialization.
-
-## Tier 3 — structural standard-library operations
-
-### String
-
-First candidates:
-
-- byte count / size;
-- byte-at;
-- equality;
-- hash;
-- byte slice;
-- char boundary test.
+```text
+FloatAbs
+FloatIsNaN
+FloatIsFinite
+FloatIsInfinite
+FloatIsNormal
+FloatIsSubnormal
+FloatIsPositiveZero
+FloatIsNegativeZero
+FloatNextUp
+FloatNextDown
+FloatUlp
+```
 
 Later:
 
-- find/rfind;
-- decode-char;
-- case conversion.
+```text
+FloatFloor
+FloatCeil
+FloatTruncated
+FloatRounded
+FloatToIntExact
+FloatTotalCompare
+FloatFma
+FloatCopySign
+FloatScalePow2
+```
 
-### Collections
+The latter set interacts with BigInt/numeric limits or more complex semantics and needs broader tests.
 
-First candidates where canonical native storage helpers already exist:
+## Phase 4 — immediate values
 
-- List length / rawAt;
-- Array length / rawAt;
-- Slice length / rawAt;
-- Vector length / rawAt;
-- Tuple size / rawAt;
-- Bytes size / rawAt.
+### Bool
 
-Mutation (`rawSet`, `rawPush`) comes later and must preserve barriers/accounting exactly.
+Candidate:
 
-## Tier 4 — validated source wrappers
+```text
+BoolNot
+```
+
+Keep lazy `and`/`or` and conditional selectors in compiler-owned control lowering.
+
+### Char
 
 Candidates:
 
 ```text
-List.size   -> rawLength
-Array.size  -> rawLength
-Slice.size  -> rawLength
-Vector.size -> rawLength
-Tuple.size  -> rawSize
-Bytes.size  -> rawSize
-String.isEmpty -> rawByteCount == 0
-Option.isSome / isNone -> tag test
+CharCodePoint
+CharUtf8Length
+CharIsAscii
+CharIsAsciiDigit
+CharIsAsciiAlphabetic
+CharIsAsciiLowercase
+CharIsAsciiUppercase
+CharIsAsciiAlphanumeric
+CharIsAsciiHexDigit
+CharIsWhitespace
+CharIsControl
+CharSimpleLowercase
+CharSimpleUppercase
+CharHash
 ```
 
-These remove both method dispatch and trivial Telos source-frame execution.
+### Option
 
-## Tier 5 — protocol kernel specialization
+Candidates:
 
-High potential, higher complexity:
+```text
+OptionIsSome
+OptionIsNone
+OptionUnwrapOr
+OptionFlatten
+```
 
-- exact standard iterator `next`;
-- Range iterator stepping;
-- String byte/char iterator stepping;
-- Map/Set iterator stepping;
-- exact Hash witness for Int/String/Symbol/Char/Bool;
-- exact equality witness in Map/Set probes.
+Callback-based methods remain later control/protocol work.
 
-These require careful conformance/witness authority and should follow the scalar architecture rather than lead it.
+## Phase 5 — structural native kernels
 
-## Explicit non-candidates for early phases
+### String
 
-Do not initially intrinsic-lower:
+First:
 
-- arbitrary user source methods;
-- operations whose behavior is dominated by callback invocation;
-- IO/scheduling/reflection;
-- operations requiring unresolved interception;
-- complex generic methods with invocation-dependent evidence;
-- methods selected only by nominal type guess rather than exact callable identity.
+```text
+StringByteCount
+StringByteAt
+StringEquals
+StringHash
+StringByteSlice
+StringIsCharBoundary
+```
+
+Later search/decode/case conversion.
+
+### Collections
+
+Read-only first:
+
+```text
+ListLength
+ListAt
+ArrayLength
+ArrayAt
+SliceLength
+SliceAt
+VectorLength
+VectorAt
+TupleSize
+TupleAt
+BytesSize
+BytesAt
+```
+
+Mutation later:
+
+```text
+ListSet
+ListPush
+ArraySet
+BytesSet
+BytesFill
+BytesCopyInto
+```
+
+Mutation requires exact GC/write/accounting helper reuse.
+
+## Phase 6 — native math module functions
+
+Candidates:
+
+```text
+sqrt cbrt exp exp2 expm1 ln ln1p log log2 log10
+sin cos tan asin acos atan atan2
+sinh cosh tanh asinh acosh atanh hypot
+```
+
+These are exact native-call candidates, but their host kernel cost is much larger than scalar predicates; measure before prioritizing.
+
+## Phase 7 — certified source wrappers
+
+Potential wrapper-to-operation mappings:
+
+| Wrapper | Underlying intrinsic |
+|---|---|
+| List.size | ListLength |
+| Array.size | ArrayLength |
+| Slice.size | SliceLength |
+| Vector.size | VectorLength |
+| Tuple.size | TupleSize |
+| Bytes.size | BytesSize |
+| String.isEmpty | StringByteCount + zero test, or dedicated certified op |
+| Option.isSome | OptionIsSome |
+| Option.isNone | OptionIsNone |
+
+Do not create a dedicated operation merely to mirror every wrapper if a small future inliner can represent it better.
+
+## Phase 8 — protocol kernel specialization
+
+Potential high-leverage work:
+
+- exact iterator `next`;
+- Range stepping;
+- String iterators;
+- Map/Set iterators;
+- exact Hash witnesses for Int/String/Symbol/Char/Bool;
+- exact equality witnesses inside Map/Set probes.
+
+These require conformance/witness authority and belong after scalar intrinsics.
+
+## Priority heuristic
+
+Prefer operations with:
+
+```text
+high execution frequency
+× very cheap actual kernel
+× high current dispatch/activation overhead
+× simple exact proof
+× low semantic risk
+```
+
+This is why `Float.isFinite` or `List.size` may eventually have a larger relative speedup than a transcendental math function even if the latter is computationally expensive.

@@ -1,39 +1,67 @@
-# RIF-004 — Immediate-value fast paths
+# RIF-004 — Immediate-value runtime intrinsics
 
 Priority: **P1**  
-State: **OPEN**
+State: **OPEN**  
+Depends on: stable RIF-001/RIF-002 substrate.
 
 ## Goal
 
-Exploit operations whose receiver is already represented directly in `Value` and whose canonical kernel is a tag/payload operation.
+Use direct Value tag/payload operations for exact canonical Bool, Char, and Option operations.
 
-## First candidates
+## Candidate order
 
-### Option
+1. `Float.isFinite/isNaN` may arrive through RIF-003 first.
+2. `Bool.not`.
+3. `Char.codePoint` / ASCII predicates.
+4. `Option.isSome/isNone`.
 
-- `isSome`;
-- `isNone`;
-- `unwrapOr` where eager fallback semantics permit a simple select;
-- `flatten` if representation semantics remain exact.
+## Bool
 
-### Char
+Do not intrinsic-lower lazy `and`/`or` as eager scalar calls.
 
-- `codePoint`;
-- `utf8Length`;
-- ASCII classification;
-- simple case conversion;
-- hash.
+Existing compiler-owned control lowering remains authoritative.
 
-### Bool
+## Char
 
-- `not`.
+Fast shape is immediate Char.
 
-Lazy `and`/`or` remain compiler-owned control-flow lowering; do not convert them to eager scalar intrinsic calls.
+Kernel helpers use current Value/Char representation APIs rather than raw bit masks duplicated in VM code.
 
-## Implementation rule
+## Option
 
-Reuse existing Value/primitive representation helpers. Runtime intrinsic metadata must not expose raw tag layout as language semantics.
+Nested Some representation has depth/specialization metadata. Use existing `option_case_value`/Value helpers.
 
-## Acceptance
+Do not assume "non-None" means Some without canonical Option representation handling.
 
-Each operation eliminates callable dispatch/activation and has representation-boundary tests, including nested Option wrappers and exact `===` behavior where relevant.
+First candidates:
+
+```text
+OptionIsSome
+OptionIsNone
+```
+
+Then consider `unwrapOr` only after eager fallback evaluation semantics are mapped exactly.
+
+## Semantic proof
+
+The call must select the exact canonical callable or certified source wrapper.
+
+No method name matching.
+
+## Artifact
+
+All operations use the same V33 runtime intrinsic site form; do not add Option-specific artifact rows.
+
+## Tests
+
+- Bool true/false;
+- every Char boundary/classification category;
+- Option None;
+- Some immediate;
+- nested Some;
+- Some values carrying specialization bits;
+- exact-sameness behavior unaffected.
+
+## Exit criteria
+
+At least one immediate-value operation skips callable activation with no representation-law regression.

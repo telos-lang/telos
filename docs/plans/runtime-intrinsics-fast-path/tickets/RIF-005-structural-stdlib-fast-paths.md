@@ -1,46 +1,89 @@
-# RIF-005 — Structural standard-library fast paths
+# RIF-005 — Structural String/collection runtime intrinsics
 
 Priority: **P1**  
 State: **OPEN**
 
 ## Goal
 
-Directly execute cheap native storage operations after exact canonical callable proof.
+Skip method/native activation for exact built-in structural reads whose physical storage helper is already canonical.
 
-## First wave
+## Read-only first wave
 
-- String byteCount/size;
-- String byteAt;
-- String equality/hash if profiling justifies;
-- List rawLength/rawAt;
-- Array rawLength/rawAt;
-- Slice rawLength/rawAt;
-- Vector rawLength/rawAt;
-- Tuple rawSize/rawAt;
-- Bytes rawSize/rawAt.
+Suggested order from measured frequency:
 
-## Why these matter
+```text
+StringByteCount
+ListLength
+ArrayLength
+SliceLength
+VectorLength
+TupleSize
+BytesSize
 
-Many public Universe methods are thin Telos wrappers around these native floors. Even before source-wrapper elimination, exact native calls can skip lookup/activation. After RIF-006, a public wrapper such as `List.size` can skip both the source frame and raw primitive call boundary.
+then
 
-## Mutation
+StringByteAt
+ListAt
+ArrayAt
+SliceAt
+VectorAt
+TupleAt
+BytesAt
+```
 
-Defer rawSet/rawPush/fill/copy until read-only kernels are stable.
+## Proof
 
-Mutation intrinsics must call the exact storage helper that performs:
+Require exact canonical callable identity.
 
-- write barriers/rooting;
-- heap byte accounting;
-- bounds/type checks;
-- mutation/version semantics.
+For a public source wrapper such as `List.size`, use RIF-006; this ticket alone handles the exact underlying native structural operation.
+
+## Kernel factoring
+
+Call the same storage helper as native primitive.
+
+Do not duplicate:
+
+- bounds checks;
+- negative-index behavior;
+- Option wrapping;
+- UTF-8 boundary rules;
+- storage type checks.
+
+## Mutation is separate
+
+Do not add `rawSet`, `rawPush`, `fill`, or copy operations in the first read-only patch.
+
+Mutation must preserve:
+
+- heap write barriers/rooting;
+- guest allocation accounting;
+- object/storage versioning;
+- all current type/bounds errors.
 
 ## Files
 
-- `packages/universe/src/string.telos`;
-- `packages/universe/src/collection/{list,array,slice,vector,bytes}.telos`;
-- `packages/universe/src/tuple.telos`;
-- corresponding `telos-core/src/primitive/*.rs` modules.
+Native primitive modules include:
 
-## Acceptance
+- `string.rs`;
+- `list.rs`;
+- `array.rs`;
+- `slice.rs`;
+- `vector.rs`;
+- `tuple.rs`;
+- `bytes.rs`.
 
-Structural counters show method/native activation removed for the exact sites, with no change to bounds/errors/Unicode/storage semantics.
+Universe wrapper sources provide workload/context but are not changed merely to enable native intrinsics.
+
+## Metrics
+
+For each candidate:
+
+- calls;
+- current activation count;
+- kernel execution count;
+- intrinsic hit rate;
+- bytes/time if operation allocates.
+
+## Exit criteria
+
+Read-only structural hit performs no method lookup or callable activation and remains exactly source-free portable.

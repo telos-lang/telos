@@ -34,15 +34,15 @@ Encoded selector identity remains canonical for artifact/reflection purposes.
 
 A compiler-proven exact callable or selected trait/route target may lower to a more direct executable operation when the artifact carries sufficient identity and world/invalidation authority. Lack of proof falls back to ordinary dynamic dispatch. This preserves Telos's dynamic model while allowing precise code to run precisely.
 
-## RTO-D005 — Numeric specialization starts with one semantically single-candidate site
+## RTO-D005 — Numeric specialization starts with one exact single-candidate runtime intrinsic
 
-The first RTO-003 implementation may specialize only a bilateral site whose semantic plan proves one exact executable orientation/target.
+The first RTO-003 implementation specializes only a bilateral site whose semantic plan proves one exact executable orientation and `CandidateBinding::Exact`.
 
-It executes the existing exact numeric kernel under target/world guards and falls through to the unchanged bilateral sequence on guard failure.
+It is implemented through the shared RIF `TryRuntimeIntrinsic` path. The first Int lane distinguishes semantic `Int × Int` from the narrower `ImmediateInt × ImmediateInt` fast representation. LargeInt inputs miss to the unchanged bilateral path; overflow from immediate inputs remains a hit and may promote through the canonical BigInt kernel.
+
+An exact closed/final callable does not require an artificial per-execution world-generation lookup merely because activation is bypassed. World/generation guards belong to later virtual/current-world authority classes.
 
 Two-candidate adaptive quickening is follow-on work, not the first implementation.
-
-Overflow remains inside the exact shared numeric kernel; it is not permission to wrap or change Int semantics.
 
 ## RTO-D006 — Do not replace GC before proving GC is dominant
 
@@ -219,3 +219,10 @@ In particular, `Value::same_bits`/`===` behavior must mask DispatchKey bits when
 RTO-003 remains the first measured numeric specialization slice, but reusable intrinsic identity, guard bytecode, kernel execution, Float/mixed Number expansion, standard-library intrinsic catalog and portable validation are owned by [`docs/plans/runtime-intrinsics-fast-path/`](../runtime-intrinsics-fast-path/README.md).
 
 RTO-004 remains the path for exact selected calls that still require callable activation semantics. Runtime intrinsics are used only when semantic proof authorizes bypassing activation and executing the canonical kernel directly.
+
+
+## RTO-D026 — Static Int and immediate Int are different facts
+
+Telos `Int` includes immediate integers and heap LargeInt values. Numeric runtime specialization must therefore separate semantic type/domain proof from physical fast-shape proof.
+
+The first RIF/RTO-003 integer lane is `ImmediateInt × ImmediateInt`; LargeInt operands fall back. An immediate-operation overflow may still create a LargeInt result through the canonical kernel without deoptimizing.

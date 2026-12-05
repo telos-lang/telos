@@ -1,160 +1,216 @@
-# Proposed bytecode contract
+# Runtime intrinsic bytecode contract
 
-## 1. First implementation shape
+## 1. Final first-phase shape
 
-Prefer a small bytecode family instead of one enum variant for every operation.
-
-Conceptually:
+Use two generic instructions:
 
 ```rust
-Bytecode::GuardRuntimeIntrinsic {
+Bytecode::TryRuntimeIntrinsic {
     site: u16,
+    operands: u8,
     miss_offset: i32,
 }
 
-Bytecode::RuntimeIntrinsicUnary {
-    intrinsic: RuntimeIntrinsicId,
-}
-
-Bytecode::RuntimeIntrinsicBinary {
-    intrinsic: RuntimeIntrinsicId,
-}
-
-Bytecode::RuntimeIntrinsicTernary {
-    intrinsic: RuntimeIntrinsicId,
+Bytecode::RuntimeIntrinsic {
+    site: u16,
+    operands: u8,
 }
 ```
 
-If artifact constraints make a compact integer operand preferable, the portable instruction may store a validated runtime-intrinsic index/ID and materialization can map it to the in-memory ID. The semantic contract is unchanged.
+Do not use separate Guard + Intrinsic instructions in the first implementation. The successful scalar path should cost one interpreter dispatch.
 
-Do not call these `InvokeIntrinsic` for scalar hot operations: they are stack operations, not callable activation.
+## 2. TryRuntimeIntrinsic semantics
 
-## 2. Stack semantics
-
-### GuardRuntimeIntrinsic
-
-- peeks at the receiver/operands required by the referenced site;
-- validates operand representation and runtime authority;
-- on hit: falls through without changing the stack;
-- on miss: branches by `miss_offset` without changing the stack.
-
-This property makes the generic fallback easy to reason about and validate.
-
-### RuntimeIntrinsicUnary
+Input:
 
 ```text
-[..., operand] -> [..., result]
+[..., operand_0, ..., operand_n-1]
 ```
 
-### RuntimeIntrinsicBinary
+### Hit edge
+
+- validate the site's fast representation shape;
+- validate any cheap authority guard required by the site;
+- consume exactly `operands`;
+- execute canonical kernel;
+- push exactly one Telos result value;
+- fall through to the next instruction.
+
+Stack transfer:
 
 ```text
-[..., lhs, rhs] -> [..., result]
+pop operands, push 1
 ```
 
-### RuntimeIntrinsicTernary
+### Miss edge
+
+- perform no kernel side effect;
+- leave all operands untouched;
+- branch by `miss_offset`.
+
+Stack transfer:
 
 ```text
-[..., a, b, c] -> [..., result]
+pop 0, push 0
 ```
 
-Errors produced by the canonical kernel retain the source range of the intrinsic instruction.
+This asymmetry is supported by the existing validator's `StackTransfer::Conditional`, exactly as `TryInvokeExact` and `ArmBilateralCandidate` already use edge-specific deltas.
 
-## 3. Guarded bilateral example
+## 3. RuntimeIntrinsic semantics
+
+For a proof that needs no miss path:
 
 ```text
-GetLocal lhs
-GetLocal rhs
-GuardRuntimeIntrinsic site=#12, miss_offset=+3
-RuntimeIntrinsicBinary NumericMulIntInt
-Jump +N
-slow:
-    <existing compiler-emitted LANG003 bilateral sequence>
-done:
+[..., operands] -> [..., result]
 ```
 
-The compiler may need scratch locals when the existing slow sequence expects a different stack layout. The first implementation should favor explicit, verifiable stack shape over clever operand reuse.
+It consumes `operands`, executes the site kernel, pushes one result, and falls through.
 
-## 4. Closed intrinsic example
+A representation mismatch is an internal invariant failure because the compiler/admission authority promised the shape. Use this only when the representation fact itself is guaranteed.
 
-If an operation is permanently language/runtime-owned and no publication guard is semantically required:
+## 4. Portable instruction tags
+
+At current branch HEAD:
+
+- highest portable opcode tag: 156;
+- portable bytecode ABI: V18.
+
+Reserve for this feature:
 
 ```text
-GetLocal value
-RuntimeIntrinsicUnary FloatIsFinite
+157 => TryRuntimeIntrinsic
+158 => RuntimeIntrinsic
 ```
 
-Do not emit a redundant guard.
+and portable bytecode ABI V19.
 
-## 5. Constant-folded example
+If another concurrent patch consumes tag 157/158 or ABI V19 before implementation lands, use the next free tags/ABI; do not renumber already-published tags.
 
-If static evaluation already computed the value:
+Recommended manifest rows:
 
-```text
-LoadStaticConstant ...
+```rust
+157 => TryRuntimeIntrinsic => ConditionalBranch {
+    site: u16 => RuntimeIntrinsicSite,
+    operands: u8 => Count,
+    miss_offset: i32 => RelativeJump
+},
+
+158 => RuntimeIntrinsic => Fallthrough {
+    site: u16 => RuntimeIntrinsicSite,
+    operands: u8 => Count
+},
 ```
 
-No runtime intrinsic is emitted.
+## 5. In-memory Bytecode index/name table
 
-## 6. Control intrinsics
+Update together:
 
-Control/laziness operations should continue lowering to control bytecode where that better represents semantics.
+- `BYTECODE_NAMES`;
+- `Bytecode::VARIANTS`;
+- `Bytecode::index()`;
+- disassembler;
+- artifact instruction conversion both directions;
+- any exhaustive VM/validator matches.
+
+Append; do not disturb historical indices.
+
+## 6. Artifact stack validation
+
+Add to `instruction_stack_transfer`:
+
+```rust
+I::TryRuntimeIntrinsic { operands, .. } => {
+    let operands = usize::from(operands);
+    require_stack_values(..., operands)?;
+    Ok(StackTransfer::Conditional {
+        taken: StackDelta { pop: 0, push: 0 },      // miss branch
+        fallthrough: StackDelta { pop: operands, push: 1 }, // hit
+    })
+}
+
+I::RuntimeIntrinsic { operands, .. } => {
+    let operands = usize::from(operands);
+    require_stack_values(..., operands)?;
+    Ok(linear(operands, 1))
+}
+```
+
+The site validator separately verifies the instruction `operands` matches the site's operation/shape descriptor.
+
+## 7. Branch handling
+
+Add `TryRuntimeIntrinsic` to:
+
+- `ControlFlowKindV1::ConditionalBranch`;
+- `relative_jump_offset`;
+- branch-target structural validation;
+- CFG/provenance traversal code that switches on control-flow kind.
+
+No special fallthrough width is required.
+
+## 8. VM handler contract
+
+Conceptual handler:
+
+```rust
+Bytecode::TryRuntimeIntrinsic { site, operands, miss_offset } => {
+    let site = callable.chunk.executable_semantics
+        .runtime_intrinsic_site(site)
+        .ok_or_else(...)?;
+
+    if !self.runtime_intrinsic_guard(site, stack_window)? {
+        self.frames.last_mut().unwrap().ip =
+            branch_target_from_advanced_ip(...);
+        continue;
+    }
+
+    let result = self.execute_runtime_intrinsic(site, stack_window)?;
+    self.stack.truncate(receiver_index);
+    self.stack.push(result);
+}
+```
+
+Requirements:
+
+- no selector decoding;
+- no `Value::class(vm)` unless a later authority explicitly requires it;
+- no method lookup;
+- no MethodObject allocation/activation;
+- no Family creation;
+- no native argument Vec;
+- no call-frame push.
+
+## 9. Error behavior
+
+A kernel error is a real Telos runtime error and does not fall back.
 
 Examples:
 
-- `Bool.and` / `Bool.or` with lazy blocks;
-- `ifTrue` / `ifFalse`;
-- Option eliminators with visible callback/control structure.
+- integer resource limit;
+- divide-by-zero for operations whose canonical semantics throw;
+- conversion error.
 
-Do not force all intrinsic concepts through Unary/Binary/Ternary.
+Only **guard/representation mismatch** takes the miss edge.
 
-## 7. Bytecode validation
+## 10. Source span
 
-Artifact/bytecode validation must reject:
+The intrinsic instruction carries the same source range as the original operation. Kernel errors therefore report the same call/operator site.
 
-- unknown RuntimeIntrinsicId;
-- arity mismatch;
-- operand/result-shape mismatch between instruction and descriptor;
-- guard site whose descriptor names a different intrinsic;
-- invalid fallback target or stack merge;
-- a guarded site that lacks stable callable authority;
-- intrinsic use forbidden by the executable's semantic contract.
+Do not use a synthetic source range.
 
-## 8. Disassembly
+## 11. Disassembly
 
-Disassembly must print both operation and shape:
+Required form:
 
 ```text
-GuardRuntimeIntrinsic(site=12, NumericMulIntInt, miss=+3)
-RuntimeIntrinsicBinary(NumericMulIntInt)
-RuntimeIntrinsicUnary(FloatIsFinite)
+TryRuntimeIntrinsic(site=3, op=NumberMul, shape=ImmediateIntImmediateInt, operands=2, miss=+2)
+RuntimeIntrinsic(site=7, op=FloatIsFinite, shape=Float, operands=1)
 ```
 
-This is a structural performance/debugging requirement, not cosmetic output.
+Disassembly may read the semantic pool for descriptive operation/shape text.
 
-## 9. Why not per-operation bytecodes first
+## 12. Future fusion
 
-Avoid:
+Do not introduce a second "guarded intrinsic" superinstruction because `TryRuntimeIntrinsic` already fuses guard + kernel.
 
-```text
-IntAdd
-IntSub
-IntMul
-FloatAdd
-FloatSub
-FloatMul
-StringLength
-ListLength
-...
-```
-
-as the initial encoding.
-
-A compact operation ID plus arity-class bytecode:
-
-- keeps the bytecode enum stable as the catalog grows;
-- centralizes artifact validation;
-- allows generated descriptor tables;
-- gives future baseline native/JIT tiers one operation registry to consume.
-
-If profiling later proves the ID dispatch itself material, the hottest operations may gain superinstructions without changing semantic identity.
+Future superinstructions may fuse producer + intrinsic, e.g. `GetLocal + TryRuntimeIntrinsic`, only after profiling and only with the same site identity.

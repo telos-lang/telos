@@ -1,72 +1,132 @@
-# RIF-002 — Bytecode and VM execution seam
+# RIF-002 — Executable site, bytecode, and VM execution
 
 Priority: **P0**  
 State: **OPEN**  
 Depends on: RIF-001.
 
-## Goal
+## Objective
 
-Execute an already-proven runtime intrinsic without method lookup, callable activation, or native primitive ABI setup.
+Execute a proven operation as one VM dispatch on the hit path.
 
-## Bytecodes
+## Deliverable A — executable site
 
-First implementation:
-
-```rust
-GuardRuntimeIntrinsic { site: u16, miss_offset: i32 }
-RuntimeIntrinsicBinary { intrinsic: RuntimeIntrinsicId }
-```
-
-Add Unary/Ternary when a measured operation requires them; do not inflate the first patch.
-
-## VM behavior
-
-`GuardRuntimeIntrinsic`:
-
-- obtains the executable intrinsic site;
-- checks operand representation;
-- checks target/world authority;
-- leaves stack untouched;
-- branches on miss.
-
-`RuntimeIntrinsicBinary`:
-
-- consumes two operands;
-- invokes the canonical kernel helper;
-- pushes one result.
-
-No selector decoding, hierarchy lookup, MethodObject lookup, Family creation, frame push, or primitive argument-array setup occurs on a hit.
-
-## Kernel factoring
-
-If the primitive currently mixes validation/ABI with arithmetic:
+In `telos-core/src/chunk.rs` add:
 
 ```text
-primitive function
-  -> factor exact kernel helper
-primitive function -> helper
-intrinsic handler  -> helper
+ExecutableRuntimeIntrinsicSite
+ExecutableSemanticPool.runtime_intrinsic_sites
+add_runtime_intrinsic_site
+runtime_intrinsic_site
 ```
 
-The helper owns semantic arithmetic/results/errors.
+First authority class: `ExactCallable`.
 
-## Files
+No world cache in first implementation.
 
-- `telos-core/src/bytecode.rs`;
-- `telos-core/src/vm/dispatch.rs`;
-- `telos-core/src/disasm.rs`;
-- bytecode validation;
-- runtime intrinsic registry/dispatcher module;
-- primitive helper module(s).
+## Deliverable B — bytecodes
 
-## Counters
+In `telos-core/src/bytecode.rs` add:
 
-Add feature-gated VM-local counters consistent with RTO-001:
+```rust
+TryRuntimeIntrinsic {
+    site: u16,
+    operands: u8,
+    miss_offset: i32,
+}
 
-- guard hit/miss;
-- intrinsic executions by ID;
-- fallback count.
+RuntimeIntrinsic {
+    site: u16,
+    operands: u8,
+}
+```
 
-## Acceptance
+Update name/index/variant count exhaustively.
 
-Disassembly and counters prove one chosen numeric site reaches the kernel with zero ordinary dispatch/activation work.
+## Deliverable C — runtime helper
+
+Add a focused helper module rather than a large inline VM match arm.
+
+Recommended API:
+
+```rust
+fn try_execute_runtime_intrinsic(
+    &mut self,
+    site: &ExecutableRuntimeIntrinsicSite,
+    receiver_index: usize,
+    operands: usize,
+) -> VmDriveResult<RuntimeIntrinsicOutcome>;
+```
+
+Outcome:
+
+```text
+Hit(Value)
+Miss(RuntimeIntrinsicMissReason)
+```
+
+Miss reasons are observability only and must not alter semantics.
+
+## Deliverable D — guard
+
+For first Int shape:
+
+```text
+ImmediateIntImmediateInt
+```
+
+check both stack values via representation accessors.
+
+Do not call `Value::class(vm)`.
+
+For `ExactCallable`, no world-generation lookup is needed.
+
+## Deliverable E — hit semantics
+
+On hit:
+
+- extract i64 operands;
+- call shared canonical helper;
+- truncate two stack operands;
+- push result.
+
+Kernel error propagates; do not fallback.
+
+## Deliverable F — miss semantics
+
+On miss:
+
+- leave stack untouched;
+- advance IP to relative miss target;
+- increment miss counter if enabled.
+
+No allocation, error construction, or method lookup on miss.
+
+## Deliverable G — disassembly/counters
+
+Disassembly includes operation/shape from site.
+
+Counters:
+
+```text
+attempt
+hit
+miss_shape
+miss_authority
+execute
+```
+
+feature-gated consistently with RTO-001.
+
+## Tests
+
+- hit stack transition;
+- miss stack preservation;
+- overflow produces LargeInt and remains hit;
+- helper error propagates;
+- malformed site index fails internal invariant;
+- no method frame pushed;
+- disassembly text.
+
+## Exit criteria
+
+A hand-built/probed chunk executes one numeric intrinsic with zero selector/method dispatch and safely branches on representation miss.

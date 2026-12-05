@@ -1,51 +1,78 @@
 # RIF-006 — Certified source-wrapper intrinsics
 
 Priority: **P1–P2**  
-State: **OPEN**
+State: **OPEN**  
+Depends on: RIF-001/RIF-002/RIF-005.
 
 ## Problem
 
-Canonical Universe source often intentionally wraps a native floor:
+Canonical Universe often exposes a Telos wrapper over a native floor:
 
 ```telos
 size -> Int = self.rawLength
 ```
 
-Devirtualizing only the outer callable still creates a Telos frame and then another native call.
+Selected direct invocation still enters the source frame and then the raw native operation.
 
 ## Goal
 
-Allow semantic lowering to certify that a canonical source callable is exactly equivalent to a runtime intrinsic.
+Certify tiny canonical wrappers as exactly equivalent to an existing runtime intrinsic.
 
-Examples:
+## Do not implement AST peepholes
 
-- List/Array/Slice/Vector size;
-- Tuple size;
-- Bytes size;
-- String isEmpty;
-- Option isSome/isNone.
+Forbidden pattern:
 
-## Required authority
+```text
+if method name == "size" and body looks like rawLength:
+    intrinsic
+```
 
-Do not pattern-match source AST in `telos-core`.
+The proof belongs in semantic/compiler analysis.
 
-The checker/compiler must publish a certificate bound to:
+## Certificate
 
-- exact canonical CallableId;
-- body/semantic fingerprint or equally durable body identity;
-- exact delegated operation;
-- no additional observable effect/control behavior.
+Conceptual:
 
-If the body changes, intrinsic eligibility disappears automatically.
+```rust
+pub struct RuntimeIntrinsicWrapperCertificate {
+    pub callable: CallableId,
+    pub operation: RuntimeIntrinsicOperation,
+    pub body_fingerprint: [u8; N],
+    pub delegated_callable: CallableId,
+    pub effects: CertifiedWrapperEffects,
+}
+```
 
-## Implementation order
+The certificate is produced only for canonical Universe/source callables whose analyzed body is semantically equivalent.
 
-1. define certificate format;
-2. certify one wrapper (`List.size` is a reasonable microbenchmark);
-3. emit the existing RIF intrinsic, not a new wrapper-specific opcode;
-4. prove source-free parity;
-5. expand only from measurements.
+## First wrapper
 
-## Non-goal
+Pick one measured wrapper after structural native intrinsics exist.
 
-This is not a general inliner. Larger source methods should use future inlining/optimization infrastructure rather than a hand-maintained intrinsic catalog.
+Reasonable candidate:
+
+```text
+List.size -> List.rawLength
+```
+
+but measurement decides.
+
+## Compiler behavior
+
+At the call site, publish the same `RuntimeIntrinsicLoweringSpec` as a native L1 intrinsic with authority `CertifiedWrapper`.
+
+The VM does not know or care that the source had a wrapper.
+
+## Invalidation
+
+If body fingerprint/delegated target/effects change, certificate disappears and generic compilation returns automatically.
+
+## Artifact
+
+Portable site must carry enough stable wrapper authority to validate source-free.
+
+Do not rely on source text being available at runtime.
+
+## Exit criteria
+
+One wrapper's full Telos frame + delegated native call is replaced by one existing runtime intrinsic, and a body mutation disables the optimization.

@@ -1,22 +1,32 @@
-# RTO-003 — Specialize proven hot Int operators without replacing bilateral semantics
+# RTO-003 — First measured numeric runtime-intrinsic slice
 
 Priority: **P0–P1**  
 State: **OPEN — LANG003 substrate already implemented**  
 Primary workload: `signedFiscalRoundingBatch`.  
-Depends on: RTO-001; consumes RTO-002 prepared-site concepts where useful.  
-Canonical owner: LANG003 bilateral operator semantics; numeric kernels under OPT-019/PERF004.
+Depends on: RTO-001; reusable implementation substrate is owned by [runtime-intrinsics-fast-path](../../runtime-intrinsics-fast-path/README.md).  
+Canonical semantic owner: LANG003 bilateral operator semantics.  
+Canonical execution owner: RIF runtime-intrinsic architecture.  
+Numeric kernel owner: OPT-019/PERF004 numeric/value operations.
 
-## Runtime intrinsic fast-path ownership
+## Scope
 
-This ticket remains the **first measured numeric implementation slice**. The reusable architecture for runtime-intrinsic identity, bytecode shape, semantic proof, Float/mixed Number expansion, standard-library intrinsic catalog, artifacts and validation is now owned by [`docs/plans/runtime-intrinsics-fast-path/`](../../runtime-intrinsics-fast-path/README.md).
+RTO-003 no longer defines an Int-only opcode subsystem.
 
-Implement RTO-003 through RIF-001/RIF-002/RIF-003 rather than inventing an Int-only opcode subsystem. RTO-003 still owns its Ecom forcing workload and LANG003 differential requirements.
+Its responsibilities are:
 
-## Problem
+1. measure which Ecom numeric operator is actually hot;
+2. select the first semantically eligible single-candidate operator;
+3. implement that slice through RIF-001/RIF-002/RIF-003;
+4. prove structural removal of bilateral lookup/activation work;
+5. decide whether broader numeric intrinsic expansion is justified.
+
+The reusable operation vocabulary, executable-site representation, bytecode ABI, artifact persistence, Float/mixed Number expansion, standard-library intrinsic catalog, and validation model are owned by `docs/plans/runtime-intrinsics-fast-path/`.
+
+## Current execution problem
 
 Telos already implements bilateral cooperative operators correctly.
 
-The compiler can emit:
+Current compiler/runtime machinery includes:
 
 - `BilateralPreferReflected`;
 - `ArmBilateralCandidate`;
@@ -24,198 +34,335 @@ The compiler can emit:
 - `DisarmBilateralCandidate`;
 - `JumpIfUnsupported`;
 - `RaiseUnsupported`;
-- `ValidateOrdering`.
+- `ValidateOrdering`;
+- semantic `BilateralDispatchPlan` rows that can refute an orientation.
 
-Semantic lowering can also prove one orientation non-executable and omit it.
-
-The remaining cost is that a simple immediate integer operation can still execute several interpreter instructions, exact method probes and method/native activation before reaching the already-fast integer kernel.
-
-The optimization must preserve:
-
-- direct/reflected precedence;
-- strict-RHS-subtype preference;
-- `unsupported` decline;
-- real-error propagation;
-- numeric overflow/promotion laws;
-- method/world publication;
-- interception/authority where applicable.
-
-## Recommended solution — normative
-
-Implement **one compiler-authorized guarded Int operator superinstruction at a time**, starting only at sites where semantic lowering proves a single exact candidate.
-
-Do not begin with speculative quickening of arbitrary two-candidate operator sites.
-
-### First candidate
-
-Use RTO-001 to choose between `*`, `+`, `~/` and `%`.
-
-Prefer the highest-frequency site satisfying all of:
-
-1. semantic bilateral plan has exactly one executable orientation;
-2. selected callable identity is known;
-3. normal successful operands are exact Int;
-4. the selected implementation can be guarded against dispatch-world replacement;
-5. the operation has a reusable exact numeric kernel.
-
-Fiscal multiplication is the likely first candidate, but the counter report decides.
-
-## Fast instruction shape
-
-Conceptually:
+For a site with one semantically surviving candidate, a cheap integer operation can still pay:
 
 ```text
-GetLocal lhs
-GetLocal rhs
-TryIntBinary {
-    operation,
-    selected_target,
-    success_offset
+scratch loads
+-> exact candidate invocation/probe
+-> selected Method/native activation
+-> cooperative numeric classification
+-> exact integer kernel
+```
+
+RTO-003 removes the lookup/activation portion only when semantic proof makes it redundant.
+
+## First-candidate selection
+
+RTO-001 decides among measured operators.
+
+Likely candidates:
+
+```text
+*
++
+-
+~/
+%
+```
+
+If frequencies are close, prefer `*`, `+`, or `-` because their canonical kernels are simpler than floor division/remainder.
+
+Do not choose multiplication merely because Ecom fiscal source appears multiplication-heavy if counters show another operator dominates.
+
+## First-slice semantic eligibility
+
+The first implementation is deliberately stricter than "static operands are Int".
+
+Require all of:
+
+1. `BilateralDispatchPlan` has exactly one executable orientation;
+2. that orientation is `OrientationPlan::Admitted`;
+3. `binding == CandidateBinding::Exact(callable)`;
+4. entry evidence is `EntryEvidence::Proven`;
+5. exact callable maps through the RIF runtime-intrinsic registry;
+6. site has no checked/intercepted boundary that direct kernel execution would bypass;
+7. site has no invocation-dependent call environment;
+8. candidate is `DeclineEvidence::ProvenNever`, or RIF explicitly certifies `TotalOnFastShape`;
+9. the chosen operation supports the first fast representation shape.
+
+Reject in the first patch:
+
+- `CandidateBinding::Virtual`;
+- `OrientationPlan::Residual`;
+- two executable orientations;
+- runtime entry guards;
+- unresolved checked/intercepted calls;
+- invocation-dependent generic/conformance environments.
+
+## Static Int is not immediate Int
+
+This is a critical representation rule.
+
+Telos `Int` includes both:
+
+- immediate machine-sized Int values;
+- heap LargeInt values.
+
+Therefore the first fast lane is:
+
+```text
+semantic domain:
+    Int × Int
+
+runtime intrinsic fast shape:
+    ImmediateInt × ImmediateInt
+```
+
+A LargeInt input is still a valid Int. It simply misses the first fast representation lane and executes the unchanged generic candidate path.
+
+Do not emit an unconditional machine-integer operation from static `Int` type information alone.
+
+## Bytecode shape
+
+The first implementation uses the shared RIF instruction:
+
+```rust
+TryRuntimeIntrinsic {
+    site,
+    operands: 2,
+    miss_offset,
 }
-<existing bilateral slow sequence>
-success:
-...
 ```
 
-The fast instruction:
+not an RTO-specific `TryIntBinary`.
 
-1. consumes the two temporary operand values;
-2. verifies both are the exact supported Int representation/class required by the specialization;
-3. verifies the selected-target/world guard;
-4. executes the same numeric helper used by the canonical primitive;
-5. pushes the result;
-6. jumps over the slow bilateral sequence.
+The successful path performs representation guard + exact kernel in one interpreter dispatch.
 
-On any guard failure it discards only its temporary operand copies and falls through to the **unchanged existing bilateral sequence**, which reloads the source values from the compiler's scratch locals.
-
-This avoids duplicating the resolver.
-
-Exact opcode spelling is secondary; the semantic shape above is required.
-
-## Target/world guard
-
-Do not assume core numeric methods are permanently immutable unless the language/runtime authority explicitly proves that.
-
-The executable specialization should retain/reference the exact selected callable identity and a VM-local resolved-target cache.
-
-A valid fast hit requires the current/captured dispatch generation to still authorize the same canonical numeric implementation.
-
-On generation mismatch:
+### Hit
 
 ```text
-fast guard fails
- -> existing bilateral sequence
- -> normal current-world selection
+receiver/argument are ImmediateInt
+exact callable authority is valid
+    -> consume two operands
+    -> execute shared exact integer helper
+    -> push result
+    -> fall through to success jump
 ```
 
-A later patch may refresh specialization state after the generic path proves the same canonical target again. The first patch does not require adaptive re-quickening.
+### Miss
 
-## Numeric kernel
+```text
+representation/authority fast guard fails
+    -> leave both operands unchanged
+    -> branch to existing emit_bilateral_candidate path
+```
 
-The fast path must call the same exact helpers as the primitive implementation.
+The unchanged stack on miss is important: the compiler's existing `emit_bilateral_candidate` already expects receiver + argument on the stack.
 
-For integer add/multiply/subtract:
+## Exact-callable authority versus world guards
 
-- immediate result when representable;
-- exact BigInt promotion on overflow;
-- same configured bit/resource limits;
-- same error categories.
+Do not require a world-generation lookup merely because the optimization bypasses method dispatch.
 
-Do not implement a second arithmetic algorithm in the opcode handler.
+The current semantic model explicitly distinguishes:
 
-For division/remainder, preserve Telos floor/sign laws exactly; therefore do not choose them as the first operator unless their existing helper can be reused without semantic duplication.
+```rust
+CandidateBinding::Exact(callable)
+CandidateBinding::Virtual { declared }
+```
 
-## Why not optimize two-candidate sites first
+`Exact` means the receiver is closed or the member is final so no override can intervene.
 
-A site with both direct and reflected candidates may need:
+For the first RTO-003/RIF slice:
 
-- RHS subtype preference;
-- a reflected override;
-- `unsupported` fallback.
+- only `CandidateBinding::Exact` is accepted;
+- artifact/native identity is validated;
+- the runtime fast guard checks representation shape;
+- no per-execution world-generation lookup is required solely for this exact authority.
 
-A tag-only Int fast path can accidentally suppress those semantics after method publication.
+A later optimization for `Virtual` or otherwise current-world-selected callables **does** require world/generation authority and must miss to generic resolution on invalidation.
 
-Once the single-candidate implementation proves useful, a later RTO-003B may add an adaptive bilateral-site cache guarded by both operand behavior identities and world generation. That is explicitly not the first patch.
+This distinction prevents an unnecessary guard from consuming much of the gain of a trivial arithmetic intrinsic.
 
 ## Compiler integration
 
-Use the existing semantic `bilateral_plans` as the authority.
+Current insertion point:
 
-Do not infer specialization from source syntax or nominal type text in `telos-core`.
+```text
+Compiler::compile_bilateral_binary
+  -> evaluate lhs once into $bilateral_left
+  -> evaluate rhs once into $bilateral_right
+  -> detect one surviving orientation
+  -> GetLocal(receiver_slot)
+  -> GetLocal(argument_slot)
+  -> [INSERT TryRuntimeIntrinsic]
+  -> generic emit_bilateral_candidate fallback
+```
 
-The compiler records:
+Recommended CFG:
 
-- operator kind;
-- chosen orientation;
-- exact selected callable identity;
-- fast-path eligibility.
+```text
+GetLocal receiver
+GetLocal argument
+TryRuntimeIntrinsic site, miss -> generic
+Jump cleanup
 
-The VM only executes that projection.
+generic:
+    <existing emit_bilateral_candidate>
+    [ValidateOrdering when applicable]
+    Jump cleanup
+
+unsupported:
+    <existing RaiseUnsupported>
+
+cleanup:
+    <existing scratch release>
+```
+
+Operands are evaluated exactly once. Intrinsic miss does not re-evaluate source expressions.
+
+Do not modify the two-candidate `BilateralPreferReflected` path in the first implementation.
+
+## Shared numeric kernel
+
+Do not reimplement arithmetic in the opcode handler.
+
+For add/sub/mul, factor an exact immediate-Int helper from `telos-core/src/primitive/number.rs`, for example:
+
+```rust
+pub(crate) fn exact_int_mul_i64(
+    vm: &mut VM,
+    left: i64,
+    right: i64,
+) -> PhResult<Value>
+```
+
+Both:
+
+- ordinary `number_mul` `PromotedPair::Int` arm; and
+- runtime intrinsic handler
+
+call the same helper.
+
+### Overflow
+
+Overflow of two immediate inputs is **not** a fast-path miss.
+
+The shared helper:
+
+```text
+checked machine operation
+  -> if representable: Value::int
+  -> otherwise: existing BigInt kernel
+                 -> enforce numeric bit/resource limit
+                 -> normalize/push LargeInt
+```
+
+This preserves exact Int semantics.
+
+### LargeInt input
+
+LargeInt **input** misses the first fast shape and reaches ordinary Number semantics.
+
+This is intentionally different from overflow promotion of an immediate-input result.
+
+## Private decline
+
+The ordinary Number cooperative primitives can return `NativeDecline` outside supported numeric pairings.
+
+The fast path may skip private decline only when its exact fast shape is certified total for the exact callable.
+
+Therefore first implementation requires either:
+
+- semantic `DeclineEvidence::ProvenNever`; or
+- RIF registry `TotalOnFastShape` for the exact operation + representation lane.
+
+Do not treat `MayDecline` as equivalent to non-declining.
 
 ## Source-free artifacts
 
-The optimized instruction/site must be reconstructible from durable semantic identity.
+RTO-003 consumes RIF-008.
 
-Portable form stores stable selected callable identity or the existing portable projection that already represents it.
+At current planning HEAD the portable executable is schema V32 / bytecode ABI V18. RIF reserves V33/V19 and opcode tags 157/158 if still free at implementation time.
 
-VM-local Method handles and world generations are not serialized.
+Portable intrinsic authority carries stable facts such as:
 
-Artifact validation rejects:
+- operation;
+- stable callable;
+- fast shape;
+- authority category;
+- exact native anchor for native L1 sites.
 
-- target kind mismatch;
-- operator/selector mismatch;
-- target not authorized for the operator site.
+It never carries:
+
+- ObjRef;
+- ClassId;
+- world generation;
+- host function pointer;
+- run-history quickening state.
+
+Formal admission revalidates operation/callable/native-anchor/shape consistency.
 
 ## Counters
 
-Per operator report:
+Per operation report:
 
-| Metric | Before | Fast-path target |
-|---|---:|---:|
-| source semantic operator executions | same | same |
-| bilateral preference ops | current | 0 for specialized single-candidate hit |
-| exact method probes | current | 0 on fast hit |
-| source/native method activation | current | 0 on fast hit |
-| generic bilateral fallbacks | n/a | guard misses only |
-| numeric kernel executions | same | same |
-| bytecodes/operator | current | materially lower |
+| Metric | Fast-hit target |
+|---|---:|
+| semantic operator executions | unchanged |
+| `TryRuntimeIntrinsic` attempts | one per eligible execution |
+| intrinsic hits | common immediate lane |
+| intrinsic shape misses | LargeInt/non-fast representations only |
+| `TryInvokeExact` | 0 on intrinsic hit |
+| exact method lookup | 0 on intrinsic hit |
+| source/native activation | 0 on intrinsic hit |
+| numeric kernel execution | exactly one |
+| bilateral preference op | 0 for single-candidate site |
 
-## Correctness tests
+Overflow-to-LargeInt remains an intrinsic **hit**, not a shape miss.
 
-Mandatory:
+## Mandatory correctness tests
 
-- positive/negative Int operands;
+- positive/negative immediate Int;
 - zero;
-- immediate overflow to LargeInt;
+- immediate min/max boundaries;
+- overflow result promoting to LargeInt;
 - configured integer bit/resource limit;
-- method/world replacement forcing slow path;
-- non-Int operand forcing slow path;
+- LargeInt lhs miss;
+- LargeInt rhs miss;
+- user-defined numeric type remains generic;
 - reflected custom numeric type remains generic;
-- subclass/reflected preference remains generic;
-- direct candidate returning `unsupported` remains generic;
-- source-free artifact;
-- error/source span equivalence.
+- virtual candidate remains generic;
+- two-candidate subtype/reflected preference remains generic;
+- private Unsupported decline remains generic unless total-on-fast-shape is certified;
+- checked/intercepted call remains generic;
+- source-free artifact parity;
+- malformed intrinsic artifact rejection;
+- source span/error equivalence.
 
 ## Performance gates
 
-1. operator-only microbenchmark;
-2. fiscal benchmark;
-3. pricing as regression control.
+1. chosen operator microbenchmark;
+2. `signedFiscalRoundingBatch`;
+3. pricing benchmarks as regression controls.
 
-Report both wall-clock and bytecodes/operator.
+Use default release build timings and feature-enabled builds only for structural counts.
+
+Report:
+
+- bytecodes/operator;
+- hit/miss counts;
+- method/native activation reduction;
+- median/dispersion;
+- Ecom whole-benchmark delta.
 
 ## Acceptance
 
-Keep the specialization only if:
+Keep the first slice when:
 
-- structural counters prove lookup/activation/interpreter work disappeared;
 - semantic differential tests pass;
-- default release timing improves outside noise.
+- source-free artifact parity passes;
+- structural counters prove lookup/activation disappeared on hit;
+- default release timing improves outside normal noise.
 
-A structurally correct but timing-neutral specialization may be retained only if it is required as shared Tier-1 infrastructure and has negligible code/memory cost; otherwise revert it.
+If structural work disappears but timing is neutral, retain only when the shared RIF substrate is demonstrably needed by the next measured intrinsic family at negligible steady-state cost.
 
 ## Stop conditions
 
-- If RTO-001 shows semantic lowering already reduces fiscal operators to near-kernel cost, demote this ticket.
-- Do not add fast paths for all operators in one patch.
-- Do not make numeric coercion part of the bilateral resolver; LANG003 keeps numeric promotion in the Number protocol/kernel.
+- If RTO-001 shows few exact single-candidate sites, demote this ticket.
+- Do not add every Number operator in one patch.
+- Do not add a second bilateral resolver.
+- Do not make LargeInt input support part of the first patch without evidence.
+- Do not add current-world/virtual quickening until exact-callable specialization is measured.

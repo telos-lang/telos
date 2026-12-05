@@ -2,7 +2,8 @@
 
 Status: **PLANNED — Ecom-driven, source-mapped, implementation not started**  
 Branch: `feat/const-data`  
-Planning source audit: refreshed against `71e55f497cb1579cec48e806c7218859d6b5c00d` for the ticket solution audit  
+Planning source audit: refreshed against `71e55f497cb1579cec48e806c7218859d6b5c00d` for the broad ticket solution audit  
+Runtime-intrinsic reconciliation audit: `594637681fde50419da46848b87d3ffde8cc2a02`  
 Benchmark execution artifact: `d50def8f84ef3610fbfedd7ed4a540a7db5ef9aa`  
 Scope: guest execution throughput and memory only; semantic/build latency is measured separately.
 
@@ -112,13 +113,13 @@ cache miss / invalidated guard
 The first desired integer-operator fast path is deliberately narrower:
 
 ```text
-semantic bilateral plan proves one exact candidate
-  -> guarded Int fast instruction
+semantic bilateral plan proves one exact CandidateBinding::Exact
+  -> TryRuntimeIntrinsic with ImmediateInt × ImmediateInt fast shape
   -> shared exact integer kernel
-  -> existing bilateral bytecode sequence on any guard failure
+  -> unchanged bilateral candidate path on representation miss
 ```
 
-Adaptive two-candidate quickening is later work only if this first slice proves useful.
+LargeInt operands are valid Int values but miss the first physical fast lane. Overflow from two immediate operands remains a hit and may promote to LargeInt through the shared kernel. Adaptive two-candidate or current-world/virtual quickening is later work only if this first exact-callable slice proves useful.
 
 ## Ticket register
 

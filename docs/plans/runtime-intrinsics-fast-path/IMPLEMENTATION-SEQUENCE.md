@@ -1,154 +1,220 @@
-# Implementation sequence and source map
+# Implementation sequence
 
-## Checkpoint 0 — measurement
+The sequence deliberately separates metadata/proof, execution, portability and expansion.
 
-Complete the relevant RTO-001 counters first.
+## Patch 0 — counters and site census
 
-For numeric sites record:
+Owner: RTO-001.
 
-- semantic operator executions by operator;
-- single-candidate versus two-candidate bilateral plans;
-- exact canonical selected target frequency;
-- TryInvokeExact count;
-- method/native activation count;
-- primitive kernel count;
-- bytecodes/operator.
+Add/confirm counters for:
 
-Do not time counter-enabled builds as the performance result.
+- operator by kind;
+- single-candidate vs two-candidate plan;
+- `CandidateBinding::Exact` vs `Virtual`;
+- entry/result/decline evidence;
+- native typed-arm identity;
+- immediate Int/Float representation frequency;
+- TryInvokeExact executions;
+- method/native activations.
 
-## Patch 1 — RIF-001 identity and semantic projection
+Exit gate: choose one exact operation from evidence.
 
-Primary files to inspect/change:
+## Patch 1 — common operation vocabulary
+
+Files:
+
+- `telos-common/src/runtime_intrinsic.rs`;
+- `telos-common/src/lib.rs`.
+
+Implement:
+
+- `RuntimeIntrinsicOperation`;
+- `RuntimeIntrinsicFastShape`;
+- documentation/tests for stable operation/shape mapping.
+
+Only include operations needed by near-term patches; do not predeclare hundreds of unused IDs.
+
+## Patch 2 — native metadata and catalog binding
+
+Files:
 
 - `telos-native-meta/src/primitive.rs`;
+- `telos-native-macros/src/lib.rs`;
+- `telos-native-surface-gen/src/main.rs`;
 - `telos-native-surface/src/lib.rs`;
-- native surface generator/macros if metadata is generated;
-- semantic checker/lowering structures that currently publish bilateral plans and selected callables;
-- `telos-core/src/modules/semantic_lowering.rs`;
-- `telos-core/src/chunk.rs` executable semantic pool.
+- chosen primitive in `telos-core/src/primitive/number.rs`.
 
-Deliver:
+Implement:
 
-- stable RuntimeIntrinsicId/descriptor model;
-- separate optional native runtime-intrinsic mapping;
-- one semantic lowering spec for eligible sites;
-- first Int operator registration.
+- `runtime_intrinsic` field;
+- macro/generator support;
+- catalog accessor;
+- fingerprint participation;
+- validation;
+- annotate exact typed arm(s) of chosen operation.
 
-No new fast bytecode is required until the projection is inspectable/tested.
+Exit gate: exact `PrimitiveKey` deterministically maps to operation.
 
-## Patch 2 — RIF-002 bytecode + VM seam
+## Patch 3 — semantic registry and lowering proof
 
-Primary files:
+Files:
+
+- new `telos-semantic/src/runtime_intrinsic.rs`;
+- bilateral analysis/checker publication code;
+- `telos-core/src/modules/semantic_lowering.rs`.
+
+Implement:
+
+- registry from native surface;
+- first eligibility function;
+- `RuntimeIntrinsicLoweringSpec`;
+- `ModuleLoweringSemantics.runtime_intrinsics`.
+
+First eligibility is exact/single-orientation only.
+
+Exit gate: focused semantic test shows one canonical numeric site gets a row and negative sites do not.
+
+## Patch 4 — executable site and kernel factorization
+
+Files:
+
+- `telos-core/src/chunk.rs`;
+- chosen numeric primitive module.
+
+Implement:
+
+- `ExecutableRuntimeIntrinsicSite`;
+- semantic-pool vector/add/get;
+- extract exact immediate Int helper from chosen primitive;
+- ordinary primitive calls same helper.
+
+No new bytecode yet if review scope benefits from splitting.
+
+## Patch 5 — bytecode and VM execution
+
+Files:
 
 - `telos-core/src/bytecode.rs`;
 - `telos-core/src/vm/dispatch.rs`;
-- `telos-core/src/disasm.rs`;
-- `telos-core/src/chunk.rs`;
-- bytecode validation/tests.
+- recommended runtime intrinsic helper module;
+- `telos-core/src/disasm.rs`.
+
+Implement:
+
+- `TryRuntimeIntrinsic`;
+- `RuntimeIntrinsic`;
+- representation guard;
+- chosen operation kernel dispatch;
+- counters.
+
+Exit gate: unit-constructed chunk can execute hit/miss semantics without artifact persistence.
+
+## Patch 6 — compiler integration
+
+File:
+
+- `telos-core/src/compiler/lib/expr.rs`.
+
+Modify only the one-orientation branch.
+
+Emit:
+
+```text
+GetLocal receiver
+GetLocal argument
+TryRuntimeIntrinsic
+Jump success
+generic:
+  existing emit_bilateral_candidate
+...
+```
+
+Exit gate:
+
+- source operands evaluated once;
+- immediate Int hit uses intrinsic;
+- LargeInt miss uses generic candidate;
+- custom/reflected sites remain unchanged.
+
+## Patch 7 — executable persistence V33/V19
+
+Files:
+
+- `telos-compiler-artifact/src/executable/{mod,instruction,semantic,image,compatibility}.rs`;
+- `telos-core/src/artifact/{instruction,semantic,validate,semantic_materialize}.rs`;
+- helper literals/tests.
+
+Implement all requirements in [ARTIFACT-CONTRACT.md](ARTIFACT-CONTRACT.md).
+
+Do not merge source-only optimization before this patch is complete if normal package execution is artifact-centered.
+
+## Patch 8 — first performance decision
+
+Run:
+
+- exact operation microbenchmark;
+- Ecom fiscal;
+- pricing regression controls;
+- structural counter comparison.
+
+Decision:
+
+```text
+semantic correct + structural removal + measurable speedup
+    -> keep and expand
+
+semantic correct + structural removal + timing neutral
+    -> retain only if shared substrate cost is negligible and next measured
+       family depends on it
+
+no structural removal / regression
+    -> fix or revert before catalog expansion
+```
+
+## Patch 9 — Float/Float
 
 Add:
 
-- GuardRuntimeIntrinsic;
-- RuntimeIntrinsicUnary/Binary/Ternary as needed by the first slice;
-- runtime kernel dispatch table/helper;
-- structural counters.
+- `FloatFloat` fast shape;
+- Number operation kernels for add/mul first;
+- Float predicate unary sites after generic call-site integration exists.
 
-For the first patch only Binary may be implemented if that keeps review scope small.
+Test NaN, signed zero, infinities, subnormals.
 
-## Patch 3 — RIF-003 one Int operator
+## Patch 10 — mixed Number
 
-Primary files:
+Add only after deciding LargeInt policy.
 
-- `telos-core/src/compiler/lib/expr.rs`;
-- bilateral lowering helpers;
-- `telos-core/src/primitive/number.rs` / `int.rs`;
-- semantic lowering projection.
-
-Compiler shape:
+First mixed lane may be:
 
 ```text
-evaluate lhs/rhs once
-guard intrinsic
-intrinsic binary
-jump over
-existing bilateral slow sequence
+ImmediateInt × Float
+Float × ImmediateInt
 ```
 
-Reuse the canonical integer kernel. Preserve BigInt promotion.
+LargeInt mixed inputs miss to generic semantics.
 
-Run operator microbenchmark + Ecom fiscal benchmark.
+## Patch 11 — immediate/structural stdlib
 
-## Patch 4 — Float and mixed numeric shapes
+Implement RIF-004 and RIF-005 according to counters.
 
-Add only after the Int slice proves structural/timing value.
+## Patch 12 — certified source wrappers
 
-Primary files:
+Implement RIF-006 only with a durable body/equivalence certificate.
 
-- `telos-core/src/primitive/number.rs`;
-- `telos-core/src/primitive/float.rs`;
-- semantic type/callable mapping for Number typed arms;
-- intrinsic descriptor registry.
+## Patch 13 — protocol specialization
 
-Recommended order:
+RIF-007 after RTO-004 target/conformance architecture is stable.
 
-1. Float+Float add/mul;
-2. comparisons;
-3. unary Float predicates;
-4. Int/Float and Float/Int mixed shapes;
-5. floor/div/rem/pow only after correctness matrix is complete.
+## Review discipline
 
-## Patch 5 — RIF-008 artifact parity
+Each patch should include:
 
-Do not leave this until the catalog is large.
+- source map touched;
+- semantic invariant;
+- portable impact;
+- negative tests;
+- structural counter expectation;
+- explicit non-goals.
 
-Primary files:
-
-- `telos-core/src/artifact/instruction.rs`;
-- portable instruction DTO definitions in `telos-compiler-artifact`;
-- `telos-core/src/artifact/validate.rs`;
-- `telos-core/src/modules/materialize.rs`;
-- parity/source-free tests.
-
-Portable artifacts carry stable intrinsic identity + stable callable/authority facts. They never carry VM-local generation, ObjRef, class IDs or function pointers.
-
-## Patch 6 — immediate-value intrinsics
-
-Implement RIF-004 after numeric infrastructure is stable.
-
-Start with Option tag tests and Char/Bool trivial operations where the representation helper is already canonical.
-
-## Patch 7 — structural stdlib kernels
-
-Implement RIF-005:
-
-- String byte count/equality/access;
-- List/Array/Slice/Vector/Tuple/Bytes size/index.
-
-Measure before adding mutation.
-
-## Patch 8 — source-wrapper elimination
-
-Implement RIF-006 only after a checker-owned wrapper-equivalence certificate exists.
-
-No AST pattern matching in `telos-core`.
-
-## Patch 9 — protocol kernel specialization
-
-RIF-007: iterator/hash/equality witness specialization.
-
-This should reuse exact conformance/target evidence rather than introduce protocol-specific lookup systems.
-
-## Interaction with runtime-opt ordering
-
-Recommended combined campaign:
-
-```text
-RTO-001
- -> RTO-002 prepared invoke sites
- -> RIF-001 / RIF-002 substrate
- -> RTO-003 == RIF-003 first Int slice
- -> RTO-005 / RTO-006 where Ecom counters justify
- -> RTO-004 selected activation
- -> expand RIF catalog from evidence
- -> reprofile before RTO-010/RTO-011/JIT work
-```
+Avoid one mega-patch that changes semantic proof, bytecode ABI, numeric kernels, artifact schema, and a large intrinsic catalog simultaneously.

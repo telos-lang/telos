@@ -1,46 +1,154 @@
-# RIF-001 — Runtime intrinsic identity and semantic proof
+# RIF-001 — Runtime intrinsic identity, native mapping, and semantic proof
 
 Priority: **P0**  
-State: **OPEN**
+State: **OPEN**  
+Depends on: RTO-001 attribution for final first-operation choice.
 
-## Goal
+## Objective
 
-Define one stable runtime-intrinsic identity/descriptor model and publish checker/lowering evidence that an exact canonical callable may execute through that intrinsic.
+Create the VM-free vocabulary and semantic proof that authorizes a call/operator site to bypass callable activation.
 
-## Required changes
+## Deliverable A — common vocabulary
 
-1. Introduce `RuntimeIntrinsicId` in a shared metadata layer.
-2. Define descriptor metadata: arity, operand shape, result shape, kernel category.
-3. Keep `NativeIntrinsicId` unchanged.
-4. Add a separate native-surface runtime-intrinsic mapping for eligible native rows.
-5. Extend semantic/lowering products with `RuntimeIntrinsicLoweringSpec`.
-6. Project eligible sites into `ExecutableSemanticPool` records with stable callable identity and authority.
-7. Implement only the first selected Int operation registration initially.
+Create:
 
-## Source map
+```text
+telos-common/src/runtime_intrinsic.rs
+```
 
-Inspect/change:
+with:
+
+- `RuntimeIntrinsicOperation`;
+- `RuntimeIntrinsicFastShape`.
+
+Initially include only operations needed for first numeric and immediate next-wave work.
+
+Do not encode `IntInt` into operation names.
+
+## Deliverable B — native metadata
+
+Modify:
 
 - `telos-native-meta/src/primitive.rs`;
-- `telos-native-surface/src/lib.rs`;
-- `telos-native-macros/src/lib.rs` and surface generator if metadata is macro/generated;
-- semantic native-surface projection;
-- bilateral-plan/checker analysis structures;
-- `telos-core/src/modules/semantic_lowering.rs`;
-- `telos-core/src/chunk.rs`.
+- `telos-native-macros/src/lib.rs`;
+- `telos-native-surface-gen/src/main.rs`;
+- `telos-native-surface/src/lib.rs`.
 
-## Invariants
+Add:
 
-- no selector-only mapping;
-- typed native arms map by exact PrimitiveKey/arm identity;
-- one runtime intrinsic has one canonical descriptor contract;
-- no VM handle appears in semantic or portable identity;
-- generic sites remain unchanged when proof is absent.
+```rust
+PrimitiveSurfaceSpec {
+    ...
+    intrinsic: Option<NativeIntrinsicId>,
+    runtime_intrinsic: Option<RuntimeIntrinsicOperation>,
+    ...
+}
+```
+
+Update catalog fingerprint to include `runtime_intrinsic`.
+
+Add runtime mapping validation independent from `validate_intrinsic_expectations`.
+
+## Deliverable C — annotate one native typed arm
+
+After RTO-001 selects the first operation, annotate its exact Number arm(s).
+
+Example if multiplication wins:
+
+```rust
+#[telos_native_macros::primitive(
+    Number,
+    "*(_)",
+    arm = "Int",
+    ...
+    runtime_intrinsic = NumberMul
+)]
+```
+
+Do not annotate all Number operations in this ticket.
+
+## Deliverable D — semantic registry
+
+Create:
+
+```text
+telos-semantic/src/runtime_intrinsic.rs
+```
+
+with a canonical registry built from native surface metadata.
+
+Recommended API:
+
+```rust
+pub fn binding_for_callable(
+    callable: &CallableId,
+) -> Option<RuntimeIntrinsicBinding>;
+```
+
+Binding contains:
+
+- exact operation;
+- exact native PrimitiveKey when native;
+- supported fast shapes;
+- totality-on-fast-shape if needed.
+
+## Deliverable E — eligibility projection
+
+Consume `BilateralDispatchPlan`.
+
+First-slice positive rule:
+
+```text
+one orientation executable
+AND OrientationPlan::Admitted
+AND CandidateBinding::Exact(callable)
+AND EntryEvidence::Proven
+AND runtime intrinsic registry has callable
+AND supported fast shape can be selected
+AND no required runtime boundary/interception
+AND no invocation-dependent call environment
+AND decline is ProvenNever OR explicit TotalOnFastShape
+```
+
+Everything else produces no intrinsic fact.
+
+## Deliverable F — lowering DTO
+
+Add `RuntimeIntrinsicLoweringSpec` and:
+
+```rust
+ModuleLoweringSemantics::runtime_intrinsics
+```
+
+Projection is keyed by the bilateral source range initially.
 
 ## Tests
 
-- duplicate/illegal mapping rejected;
-- wrong arity/type shape rejected;
-- canonical first numeric callable publishes intrinsic proof;
-- user method with same selector does not;
-- reflected/two-candidate site does not publish first-slice proof.
+Positive:
+
+- exact canonical Number arm;
+- one orientation refuted;
+- immediate-Int fast shape selected.
+
+Negative:
+
+- `CandidateBinding::Virtual`;
+- two executable orientations;
+- residual orientation;
+- runtime entry guard;
+- user-defined same selector;
+- wrong typed arm;
+- checked boundary;
+- call environment;
+- unregistered native callable.
+
+Metadata tests:
+
+- macro field emitted;
+- generator field emitted;
+- catalog fingerprint changes when runtime mapping changes;
+- existing NativeIntrinsicId behavior unaffected.
+
+## Exit criteria
+
+A compiler-independent test can inspect `ModuleLoweringSemantics.runtime_intrinsics` and see one exact operation proof without any selector inference in `telos-core`.

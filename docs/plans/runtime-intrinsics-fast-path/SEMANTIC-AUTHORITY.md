@@ -1,125 +1,198 @@
 # Semantic authority and eligibility
 
-## 1. Intrinsic eligibility is checker/lowering-owned
+## 1. Ownership
 
-`telos-core` must not infer an intrinsic from:
+Intrinsic eligibility is checker/semantic-lowering authority. The compiler consumes a published fact; the VM only executes it.
+
+The compiler/VM must never infer eligibility from:
 
 - selector spelling;
-- source owner name text;
-- nominal type text;
-- a primitive function pointer;
-- an inline-cache hit;
-- a successful previous execution.
+- owner name text;
+- a Value tag alone;
+- native function pointer identity;
+- previous successful execution;
+- inline-cache contents;
+- nominal type guesses.
 
-Semantic analysis/lowering publishes the eligibility fact.
+## 2. Bilateral first-slice rule
 
-## 2. Required proof
+The first numeric slice consumes the existing `BilateralDispatchPlan` for the operator source range.
 
-A runtime-intrinsic projection should contain enough evidence to answer:
+Require one executable orientation only:
 
-1. Which canonical callable/operation was selected?
-2. Why is that selection legal at this site?
-3. Which operand shape is proven?
-4. Which runtime facts can invalidate the proof?
-5. Which generic/conformance/caller-authority obligations remain?
-6. What exact slow path preserves semantics on miss?
+```text
+(direct executable, reflected refuted)
+or
+(direct refuted, reflected executable)
+```
 
-Conceptually:
+Then require that executable orientation to be:
 
 ```rust
-struct RuntimeIntrinsicLoweringSpec {
-    intrinsic: RuntimeIntrinsicId,
-    callable: CallableId,
-    authority: RuntimeIntrinsicAuthoritySpec,
-    operand_shape: RuntimeIntrinsicOperandShape,
-    fallback: RuntimeIntrinsicFallbackSpec,
+OrientationPlan::Admitted {
+    binding: CandidateBinding::Exact(callable),
+    entry: EntryEvidence::Proven,
+    ...
 }
 ```
 
-## 3. Numeric operators
+The first implementation must reject `CandidateBinding::Virtual` and `OrientationPlan::Residual`.
 
-Numeric operator intrinsic lowering consumes LANG003 bilateral plans.
+## 3. Result and decline requirements
 
-First-slice eligibility:
-
-- exactly one executable bilateral orientation;
-- exact selected canonical callable identity;
-- exact supported operand domain;
-- canonical numeric kernel registered for that callable;
-- no unresolved interception/call-environment behavior the kernel would bypass;
-- runtime invalidation rule representable by a cheap guard.
-
-If both direct and reflected candidates remain semantically live, keep the site generic in the first implementation.
-
-## 4. Native primitive mapping
-
-Add a runtime-intrinsic mapping separate from `NativeIntrinsicId`.
-
-For native operations this may be generated from primitive metadata:
+Prefer:
 
 ```text
-PrimitiveKey / exact typed arm
-  -> RuntimeIntrinsicId
+ResultEvidence::StaticallyProven(...)
+DeclineEvidence::ProvenNever
 ```
 
-Validation must ensure:
+for the first implementation.
 
-- owner/side/selector/typed-arm identity matches;
-- arity and declared types agree with the intrinsic descriptor;
-- expected effects/raises contract is compatible;
-- the registered runtime kernel corresponds to the same canonical primitive.
+If the canonical native primitive is conservatively marked `MayDecline` even though the runtime-intrinsic fast shape is a total subset, do not simply ignore the decline evidence.
 
-## 5. Source wrappers
+Instead add an explicit registry property:
 
-Source-authored standard-library wrappers require a stronger proof than "same selector".
+```rust
+RuntimeIntrinsicTotality::TotalOnFastShape
+```
 
-For a future `List.size -> rawLength` intrinsic, publish a checker/compiler-owned certificate tied to:
-
-- canonical callable identity;
-- exact semantic body identity/fingerprint;
-- exact target of the wrapper operation;
-- absence of extra observable behavior.
-
-If the source body changes, the certificate must fail and generic compilation must continue.
-
-No public source syntax is required for the first implementation.
-
-## 6. Interaction with effects
-
-Intrinsic execution may bypass callable activation, so effect/control metadata must be explicit.
-
-First-wave scalar intrinsics should be pure or have tightly specified VM-local effects.
-
-Defer operations that depend on:
-
-- arbitrary callbacks;
-- scheduling;
-- IO;
-- reflection;
-- dynamic interception;
-- mutation with complex barriers;
-- non-local control.
-
-Collection mutation can be added later only when the intrinsic reuses the same storage/GC/write-barrier helper as the native primitive.
-
-## 7. Generic/conformance evidence
-
-An exact callable is not sufficient if its semantics depend on runtime type/conformance environments.
-
-Eligibility classes:
+and prove:
 
 ```text
-NoEnvironment
-ReusableClosedEnvironment
-InvocationDependentEnvironment
+exact callable
++ exact operation mapping
++ exact fast shape
+=> the canonical implementation cannot NativeDecline on that shape
 ```
 
-Start with `NoEnvironment`.
+Only then may the fast kernel skip the ordinary private-decline path on a hit.
 
-If an intrinsic requires invocation-dependent evidence, use RTO-004 selected activation until there is a specific design proving that the kernel can consume the evidence directly.
+## 4. Semantic domain versus fast shape
 
-## 8. Interception and checked boundaries
+The semantic plan says what Telos values are legal. The fast shape says which physical lane this optimization handles.
 
-Do not intrinsic-lower a call if doing so would skip a language-visible interception or checked boundary unless the semantic authority explicitly states that the intrinsic operation is outside/inside those mechanisms exactly as required.
+Example:
 
-RIF removes execution overhead, not semantic boundaries.
+```text
+semantic:
+    left_type  = Int
+    right_type = Int
+
+fast:
+    ImmediateIntImmediateInt
+```
+
+This is intentionally narrower.
+
+A LargeInt is a legal Int but does not satisfy the first fast shape, so `TryRuntimeIntrinsic` misses without changing the stack.
+
+## 5. Exact callable mapping
+
+The exact `CallableId` from `CandidateBinding::Exact` must resolve through `RuntimeIntrinsicRegistry`.
+
+Example:
+
+```text
+CallableId(Number::*(_), typed arm Int)
+    -> RuntimeIntrinsicOperation::NumberMul
+```
+
+The semantic registry must originate from canonical native metadata or a certified wrapper product. No compiler-side selector table.
+
+## 6. Boundary requirement
+
+Inspect the corresponding bilateral boundary:
+
+```text
+BilateralDispatchPlan.direct_boundary
+BilateralDispatchPlan.reflected_boundary
+```
+
+The first implementation may intrinsic-lower only if bypassing callable activation does not skip a required checked boundary.
+
+Recommended initial policy:
+
+- `None` or proven/no-runtime-check boundary: eligible;
+- runtime-checked boundary: ineligible;
+- intercepted call: ineligible;
+- caller access obligations not already discharged: ineligible.
+
+Do not move checked-boundary logic into the numeric kernel to make a site qualify.
+
+## 7. Call environment requirement
+
+Before emitting a runtime intrinsic, check that the same site does not require an invocation-dependent `RuntimeCallEnvironmentRecipe`.
+
+First implementation policy:
+
+```text
+no call environment => eligible
+call environment present => generic path
+```
+
+A later phase may allow closed/reusable environments only if the kernel actually consumes the same evidence.
+
+## 8. Native operation metadata
+
+Add a separate runtime-intrinsic property to native metadata. The exact typed native arm is important.
+
+For Number multiplication:
+
+```rust
+#[primitive(
+    Number,
+    "*(_)",
+    arm = "Int",
+    ...,
+    runtime_intrinsic = NumberMul
+)]
+```
+
+and separately for the Float arm.
+
+The operation ID is the same; the typed arm identity and executable fast shape determine legal lanes.
+
+## 9. Semantic registry validation
+
+At canonical Universe validation/build time, reject a runtime-intrinsic mapping when:
+
+- the operation is unknown;
+- callable arity/kind is incompatible;
+- the primitive typed arm is not one allowed by the operation;
+- the declared result/effect contract conflicts with the operation descriptor;
+- the same `PrimitiveKey` maps to two operations.
+
+This should be analogous to existing native intrinsic expectation validation, but separate.
+
+## 10. Static evaluation interaction
+
+If the static evaluator computes the whole expression, no runtime intrinsic lowering fact is necessary for that expression's executable code.
+
+Do not use runtime intrinsic machinery as a replacement for constant evaluation.
+
+## 11. Source-wrapper authority
+
+Later wrapper certification must be checker/compiler-owned.
+
+A certificate needs:
+
+- exact CallableId;
+- exact canonical body/semantic fingerprint;
+- exact underlying runtime operation;
+- proof of no extra observable effects/control flow;
+- proof that generic/conformance environment behavior is preserved.
+
+A body edit invalidates the certificate.
+
+## 12. Artifact admission
+
+Portable intrinsic authority is revalidated against:
+
+- stable callable identity;
+- portable operation/shape legality;
+- native anchor for native L1 sites;
+- native executable ABI digest;
+- formal semantic snapshot where required.
+
+A portable row is never trusted merely because it decoded structurally.

@@ -1,188 +1,290 @@
 # Runtime intrinsic fast-path architecture
 
-## 1. Architectural rule
+## 1. Architectural invariant
 
-A runtime intrinsic is an **execution projection of already-established semantics**.
-
-It is not a second resolver and not an alternative definition of a standard-library operation.
-
-The only legal direction is:
+A runtime intrinsic is an **execution projection of semantics already proved elsewhere**.
 
 ```text
-canonical semantic/callable identity
-  + exact operation contract
-  + runtime authority
-  + operand/result shape proof
-        |
-        v
-ExecutableRuntimeIntrinsicSite
-        |
-        +-- guard required? -> guard
-        |
-        v
-canonical VM/native kernel
+checker/semantic registry
+  -> exact canonical callable and operator facts
+  -> ModuleLoweringSemantics.runtime_intrinsics[site]
+  -> compiler executable site
+  -> artifact-preserved executable site
+  -> VM representation/authority guard
+  -> canonical kernel
 ```
 
-No lowering step may start from a selector string such as `"+(_)"`, `"size"`, or `"isSome"` and decide that it "looks builtin".
+The VM never discovers that an operation is intrinsic by examining a selector.
 
 ## 2. Identity layers
 
-Keep four identities distinct:
+Keep these identities separate:
 
-1. **Callable identity** — semantic identity of the canonical Telos/native callable.
-2. **Runtime intrinsic identity** — executable operation to perform when that callable is proven.
-3. **Dispatch-world authority** — whether the selected callable is still valid in the current/captured world.
-4. **Operand representation shape** — e.g. Int/Int, Int/Float, Float/Float, immediate Option.
+| Identity | Meaning | Example |
+|---|---|---|
+| callable identity | exact Telos declaration selected | canonical Number `*(_)` typed arm |
+| operation identity | semantic kernel family | `NumberMul` |
+| semantic domain | language-level operand domain | `Int × Int` |
+| fast representation shape | representation lane optimized | immediate Int × immediate Int |
+| authority | why bypassing callable activation is legal | exact closed/final callable |
+| runtime cache state | disposable resolved generation/target data | later current-world cache |
 
-These may be stored together in an executable site but are not interchangeable.
+A `RuntimeIntrinsicOperation` must not encode a VM object, class ID, world generation, or run-history state.
 
-## 3. Do not overload NativeIntrinsicId
+## 3. Shared operation vocabulary
 
-Current `telos-native-meta::NativeIntrinsicId` contains:
+Place the stable, VM-free operation vocabulary in `telos-common`, not `telos-core`.
 
-```rust
-BoolAnd,
-BoolOr,
-BoolNot,
+Recommended module:
+
+```text
+telos-common/src/runtime_intrinsic.rs
 ```
-
-and participates in native-surface semantic metadata.
-
-Introduce a separate executable identity, conceptually:
-
-```rust
-pub struct RuntimeIntrinsicId(u16);
-```
-
-with a canonical descriptor table:
-
-```rust
-pub struct RuntimeIntrinsicDescriptor {
-    pub id: RuntimeIntrinsicId,
-    pub arity: RuntimeIntrinsicArity,
-    pub operand_shape: RuntimeIntrinsicOperandShape,
-    pub result_shape: RuntimeIntrinsicResultShape,
-    pub kernel: RuntimeIntrinsicKernel,
-}
-```
-
-The exact crate location must respect the dependency graph. The ID must live in a shared metadata layer reachable from semantic lowering, compiler artifact DTOs, and `telos-core`; it must not be a VM-only enum that artifacts cannot validate.
-
-For native L1 kernels, native surface metadata may gain a separate optional `runtime_intrinsic` field. Do not reinterpret the existing `intrinsic` field.
-
-## 4. Executable site
 
 Conceptually:
 
 ```rust
-struct ExecutableRuntimeIntrinsicSite {
-    intrinsic: RuntimeIntrinsicId,
-    canonical_callable: StableCallableRef,
-    authority: RuntimeIntrinsicAuthority,
-    guard: RuntimeIntrinsicGuard,
-    fallback_kind: RuntimeIntrinsicFallbackKind,
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum RuntimeIntrinsicOperation {
+    NumberAdd,
+    NumberSub,
+    NumberMul,
+    NumberDiv,
+    NumberFloorDiv,
+    NumberMod,
+    NumberCompare,
+    NumberNegate,
+
+    IntBitAnd,
+    IntBitOr,
+    IntBitXor,
+    IntBitNot,
+    IntShiftLeft,
+    IntShiftRight,
+    IntBitCount,
+    IntBitLength,
+    IntTrailingZeros,
+
+    FloatAbs,
+    FloatIsFinite,
+    FloatIsNaN,
+    FloatIsInfinite,
+    // expand only with implemented kernels
 }
 ```
 
-Possible authority classes:
+Do not expose this as Telos source syntax. It is implementation metadata.
+
+## 4. Native mapping
+
+Extend `PrimitiveSurfaceSpec` with a separate field:
+
+```rust
+pub runtime_intrinsic: Option<RuntimeIntrinsicOperation>,
+```
+
+and add the corresponding `NativeSurfaceRecord::runtime_intrinsic()` accessor.
+
+The Rust primitive declaration uses:
+
+```rust
+runtime_intrinsic = NumberMul
+```
+
+separately from the existing:
+
+```rust
+intrinsic = BoolNot
+```
+
+The two metadata channels have different meanings and lifecycles.
+
+For typed Number routes, annotate each exact `PrimitiveKey` arm that participates. The operation remains `NumberMul`; the executable site's fast shape distinguishes Int/Int from Float/Int, etc.
+
+## 5. Native catalog compatibility
+
+`telos-native-surface::catalog_fingerprint_for` currently fingerprints `surface.intrinsic`. Add `surface.runtime_intrinsic` to the same deterministic stream.
+
+This is required so an executable compiled against one operation mapping cannot load against a runtime whose native intrinsic mapping changed while the selector/signature remained identical.
+
+The existing native executable ABI digest then becomes an additional compatibility defense.
+
+## 6. Semantic registry
+
+Add a semantic registry keyed by exact callable identity, not selector:
+
+```rust
+RuntimeIntrinsicRegistry
+    CallableId -> RuntimeIntrinsicBinding
+```
+
+A binding contains at least:
+
+```rust
+pub struct RuntimeIntrinsicBinding {
+    pub operation: RuntimeIntrinsicOperation,
+    pub native_key: Option<PrimitiveKey>,
+    pub supported_fast_shapes: &'static [RuntimeIntrinsicFastShape],
+}
+```
+
+The registry is built from canonical native-surface records and later from explicit certified source-wrapper products.
+
+Do not build a second hand-written selector table in `telos-core`.
+
+## 7. Lowering proof
+
+Add to `ModuleLoweringSemantics`:
+
+```rust
+pub runtime_intrinsics:
+    BTreeMap<SourceRange, RuntimeIntrinsicLoweringSpec>,
+```
+
+First-slice conceptual structure:
+
+```rust
+pub struct RuntimeIntrinsicLoweringSpec {
+    pub operation: RuntimeIntrinsicOperation,
+    pub callable: CallableId,
+    pub orientation: Option<BilateralOrientation>,
+    pub semantic_domain: RuntimeIntrinsicSemanticDomain,
+    pub fast_shape: RuntimeIntrinsicFastShape,
+    pub authority: RuntimeIntrinsicAuthoritySpec,
+    pub fallback: RuntimeIntrinsicFallbackSpec,
+}
+```
+
+Use a richer lowering-site key later if source ranges cease to be unique enough. The first bilateral integration can reuse the existing exact `range` key because `bilateral_plans` is already keyed that way.
+
+## 8. First authority class
+
+The first implementation should authorize only:
 
 ```text
-LanguageOwned
-ClosedInstalledCallable
+CandidateBinding::Exact(callable)
+```
+
+from `BilateralDispatchPlan`.
+
+That semantic variant already means the declaration is exact because the receiver is closed or the member is final and no override can intervene.
+
+This avoids prematurely implementing current-world target caches.
+
+Additional first-slice requirements:
+
+- exactly one orientation executable;
+- entry evidence is `Proven`;
+- no checked/intercepted boundary the intrinsic would bypass;
+- no invocation-dependent call environment;
+- operation registry matches the exact callable;
+- fast shape is a supported subset of the semantic domain.
+
+If decline evidence remains `MayDecline`, either keep the site generic or separately prove that the registered kernel is total on the fast shape. Do not silently treat `MayDecline` as `ProvenNever`.
+
+## 9. Representation guarding
+
+Static semantic type and representation are different.
+
+For first Int arithmetic:
+
+```text
+semantic domain  = Int × Int
+fast shape       = ImmediateInt × ImmediateInt
+miss             = either operand is LargeInt / not immediate Int
+```
+
+For Float:
+
+```text
+semantic domain  = Float × Float
+fast shape       = Float × Float
+```
+
+because current Float values are immediate binary64.
+
+Later representation work such as CompactData or alternate numeric layouts must either satisfy the same fast-shape predicate or miss safely.
+
+## 10. Executable site
+
+Add to `ExecutableSemanticPool`:
+
+```rust
+pub runtime_intrinsic_sites: Vec<ExecutableRuntimeIntrinsicSite>,
+```
+
+with:
+
+```rust
+pub struct ExecutableRuntimeIntrinsicSite {
+    pub operation: RuntimeIntrinsicOperation,
+    pub callable: CallableId,
+    pub fast_shape: RuntimeIntrinsicFastShape,
+    pub authority: RuntimeIntrinsicAuthority,
+    pub native_key: Option<PrimitiveKey>,
+    pub cache: Cell<Option<RuntimeIntrinsicResolvedAuthority>>,
+}
+```
+
+For first-slice `ExactCallable`, `cache` can remain absent/unused. If no mutable state is needed, do not add a Cell until a later authority class requires it.
+
+## 11. Activation boundary
+
+The three execution tiers remain distinct:
+
+```text
+ordinary Invoke
+  -> selector/hierarchy resolution
+  -> callable activation
+  -> kernel
+
+RTO-004 selected invoke
+  -> selected target
+  -> callable activation
+  -> kernel
+
+RIF runtime intrinsic
+  -> representation/authority guard
+  -> kernel
+```
+
+Use RTO-004 when activation carries required semantics. Use RIF only when semantic proof says activation can be bypassed.
+
+## 12. Fallback
+
+Fallback is existing semantics, not a new resolver.
+
+For the initial bilateral insertion:
+
+```text
+TryRuntimeIntrinsic miss
+   -> existing emit_bilateral_candidate(...)
+   -> existing TryInvokeExact / evidence-bearing Invoke
+   -> existing unsupported/fallback handling
+```
+
+No resolver logic is duplicated inside the intrinsic handler.
+
+## 13. Future current-world authority
+
+Only after exact-callable intrinsics are proven useful, add a guarded authority class such as:
+
+```text
 CurrentWorldSelectedCallable
-TraitSelectedCallable
-AssociatedSelectedCallable
-ValidatedCanonicalWrapper
 ```
 
-The first implementation should need only the smallest subset required by the chosen numeric site.
-
-## 5. Guard model
-
-A guard exists only to prove that bypassing dispatch is still equivalent to the generic path.
-
-Guard dimensions may include:
-
-- current/captured dispatch generation;
-- selected callable identity;
-- receiver behavior identity / DispatchKey when RTO-010 exists;
-- operand Value tags/representation class;
-- required call-environment absence or validated reusable environment;
-- native catalog/runtime-intrinsic fingerprint when relevant.
-
-A guard must **not** perform the full generic resolver. If proving the hit requires hierarchy traversal or selector decoding, the fast path has failed architecturally.
-
-## 6. Kernel rule
-
-Every intrinsic calls or shares the same canonical semantic kernel as the ordinary implementation.
-
-Examples:
-
-- Int add/mul/sub uses the same exact arithmetic helper and BigInt promotion path;
-- Float arithmetic uses the same IEEE-754 host operation/helper as the canonical Number primitive;
-- Float predicates use the existing Float primitive helper;
-- String length/indexing uses the same representation helper used by the native primitive;
-- collection length/indexing uses the existing storage primitive;
-- Option tag tests use the canonical Value representation helpers.
-
-Do not duplicate arithmetic, bounds, Unicode, hashing, or error semantics inside bytecode handlers.
-
-Where current primitive functions mix dispatch/ABI validation with the actual kernel, first factor an internal kernel helper and make both the ordinary primitive and intrinsic handler call it.
-
-## 7. Activation boundary
-
-RTO-004 removes target resolution while still entering a selected callable. Runtime intrinsics go one step further for eligible operations:
+with disposable VM-local cache:
 
 ```text
-ordinary send:
-  resolve -> activate Telos/native callable -> kernel
-
-RTO-004 selected call:
-  selected target -> activate Telos/native callable -> kernel
-
-runtime intrinsic:
-  proven target -> kernel
+selected method identity
+world generation
+optional receiver behavior key
 ```
 
-Therefore RIF and RTO-004 compose:
+On generation mismatch, `TryRuntimeIntrinsic` misses to the ordinary path. It does not refresh by doing a hierarchy lookup inside the fast opcode.
 
-- use RTO-004 for exact calls that still need callable activation semantics;
-- use RIF when activation itself is semantically redundant and the canonical kernel can be executed directly.
+## 14. Source-wrapper intrinsics
 
-## 8. Fallback rule
+A source wrapper such as `List.size -> rawLength` may later map to the same runtime intrinsic operation, but only through a checker/compiler certificate bound to exact CallableId and body/semantic fingerprint.
 
-The slow path is the existing semantic implementation.
-
-For bilateral operators, the fallback is the existing LANG003 bytecode sequence, not a new intrinsic resolver.
-
-For ordinary method-shaped intrinsics, fallback is the existing selected/direct or ordinary send path appropriate to the site's authority.
-
-A fast-path miss is not an error and must not alter observable program state before fallback begins.
-
-## 9. Native versus source-wrapper intrinsics
-
-### L1 native kernel intrinsic
-
-The exact selected callable is a canonical native primitive and exposes a reusable kernel. This is the first implementation class.
-
-### L2 validated source wrapper
-
-A canonical source method such as:
-
-```telos
-size -> Int = self.rawLength
-```
-
-may later be replaced by a direct structural intrinsic, but only after semantic lowering publishes a validated wrapper equivalence. Do not infer this by AST text in `telos-core`.
-
-The proof should bind to canonical callable identity plus the body/semantic fingerprint or another durable checker-owned certificate.
-
-### L3 protocol/algorithm specialization
-
-Map/Set hashing, equality witnesses, and iterator stepping specialize an internal repeated protocol. These are later work because they require generic/conformance evidence and may cross callback boundaries.
-
-## 10. Quickening
-
-Initial RIF sites are compiler-authorized, not speculative.
-
-Future adaptive quickening may reuse the same `RuntimeIntrinsicId` and kernel registry, but mutable quickening state is disposable VM state and is never portable semantic authority.
+AST text matching in `telos-core` is prohibited.
