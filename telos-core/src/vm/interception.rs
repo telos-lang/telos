@@ -1948,15 +1948,35 @@ impl VM {
     /// continuation's retained result bound (WORLD-PROOF-STABLE).
     ///
     /// A live `Proceed` for `selector` whose target class is `class` or one
-    /// of its subclasses may later select `method`. Its declared result under
+    /// of its subclasses may later select `method`, including a rest
+    /// declaration whose physical layout admits the retained exact selector.
+    /// Its declared result under
     /// the continuation's fixed `G` must refine the retained `Arm::Result`;
     /// a method that publishes no result, or does not accept that `G`, is
     /// refused while such a continuation is alive.
     pub(crate) fn validate_continuation_dependencies(&mut self, class: ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
         let leases = self.interception_state.leases.iter().filter_map(std::sync::Weak::upgrade).collect::<Vec<_>>();
         for lease in leases {
-            if lease.selector != selector || !self.class_descends_from(lease.target_class, class) {
+            if !self.class_descends_from(lease.target_class, class) {
                 continue;
+            }
+            if lease.selector != selector {
+                // A continuation retains an exact incoming selector, not the
+                // rest declaration's pseudo-selector. A newly published rest
+                // arm can nevertheless serve that exact invocation.
+                let signature = self.heap.method(method).signature.clone();
+                let Some(rest) = signature.rest.as_ref() else { continue; };
+                let (base, _, kind) = crate::method::decode_selector(self.resolve_symbol(selector));
+                let (retained_base, _, retained_kind) = crate::method::decode_selector(self.resolve_symbol(lease.selector));
+                if base != retained_base || !matches!(kind, SignatureKind::Method(_))
+                    || !matches!(retained_kind, SignatureKind::Method(_))
+                {
+                    continue;
+                }
+                let layout = self.invocation_layout_for_selector(lease.selector, lease.arity)?;
+                if !rest.accepts(layout.structural_positionals(), layout.labels()) {
+                    continue;
+                }
             }
             let refines = crate::primitive::route_reflection::instantiate_route_arm_result(self, method, &lease.type_arguments, "continuation dependency")
                 .ok()

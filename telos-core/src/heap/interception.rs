@@ -128,7 +128,8 @@ pub struct ContinuationToken {
 ///
 /// Every later activation reselects in the target's class under the fixed `G`
 /// and must stay within `result`. Publication that would install, for the
-/// same selector on that class or an ancestor, an arm whose declared result
+/// same exact selector or an admitting rest declaration on that class or
+/// an ancestor, an arm whose declared result
 /// does not refine `result` is refused while the lease is alive
 /// (WORLD-PROOF-STABLE).
 #[derive(Debug)]

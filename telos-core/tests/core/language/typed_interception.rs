@@ -1295,6 +1295,146 @@ let targetCalls = target.calls
     );
 }
 
+/// REP-07.6-F: an escaped symbolic continuation preserves the selected
+/// source tuple and selector, even when its target accepts arbitrary values.
+#[test]
+fn symbolic_positional_proxy_replacement_and_escaped_proceed() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Collector {
+  collect(_ head: Int, *items: Int, mode flag: Bool) -> Int
+  ...
+}
+class Broad {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  hits -> Int { _hits }
+  collect(_ head: Int, ***items: Any) -> Int {
+    _hits = _hits + 1
+    head * 100 + items.positionalSize * 10 + items.labeledSize
+  }
+}
+class Alternate {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  hits -> Int { _hits }
+  collect(_ head: Int, *items: Int, mode flag: Bool) -> Int {
+    _hits = _hits + 1
+    head * 100
+  }
+}
+class Narrow {
+  collect(_ head: Int, *items: String, mode flag: Bool) -> Int { 0 }
+}
+class Gate {
+  mut _saved: Dynamic
+  mut _invocation: Dynamic
+  mut _arguments: Dynamic
+  init Self() {
+    _saved = 0
+    _invocation = 0
+    _arguments = 0
+  }
+  keep(_ continuation: Dynamic, _ invocation: Dynamic, _ arguments: Dynamic) -> Unit {
+    _saved = continuation
+    _invocation = invocation
+    _arguments = arguments
+  }
+  replay() -> Dynamic { _saved.call(with: _arguments) }
+  replace(_ arguments: Dynamic) -> Dynamic { _saved.call(with: arguments) }
+  redirect(_ target: Dynamic, with arguments: Dynamic) -> Dynamic {
+    _invocation.forward(to: target, with: arguments)
+  }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.keep(inv.continuation, inv, inv.arguments)
+    inv.proceed(with: inv.arguments)
+  }
+}
+let target = Broad()
+let alternate = Alternate()
+let gate = Gate()
+let proxy = Proxy<Collector>(of: target, via: gate)
+let first = proxy.collect(2, 7, mode: true)
+let replayed: Int = gate.replay()
+let replaced: Int = gate.replace(Pack(3, 8, mode: false))
+let redirected: Int = gate.redirect(alternate, with: Pack(4, 9, mode: false))
+let wrongElement = (|| { gate.replace(Pack(3, "outside", mode: false)) }).attempt().isErr
+let wrongFixed = (|| { gate.replace(Pack(3, 8, mode: 1)) }).attempt().isErr
+let wrongArity = (|| { gate.replace(Pack(3, mode: true)) }).attempt().isErr
+let wrongLabel = (|| { gate.replace(Pack(3, 8, other: true)) }).attempt().isErr
+let wrongTarget = (|| { gate.redirect(Narrow(), with: Pack(4, 9, mode: false)) }).attempt().isErr
+let wrongForward = (|| { gate.redirect(alternate, with: Pack(4, "outside", mode: false)) }).attempt().isErr
+let denied = if wrongElement and wrongFixed and wrongArity and wrongLabel and wrongTarget and wrongForward { 1 } else { 0 }
+let targetHits = target.hits
+let alternateHits = alternate.hits
+"#;
+    let (_scratch, program) = compile_capability_project("symbolicproxyproceed", source);
+    let program = program.expect("symbolic continuation fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("symbolic continuation fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let actual = ["first", "replayed", "replaced", "redirected", "denied", "targetHits", "alternateHits"]
+        .map(|name| module_binding(&vm, module, name).as_int());
+    assert_eq!(actual, [Some(211), Some(211), Some(311), Some(400), Some(1), Some(3), Some(1)]);
+    assert!(vm.interception_state().live_continuation_dependencies() >= 1);
+}
+
+/// The checked caller's R is not the selected source arm's R. Report the
+/// actual exact caller selector, never the declaration's rest spelling.
+#[test]
+fn symbolic_positional_proxy_checked_result_preserves_exact_selector() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.diagnostic.type_error import TypeError
+
+protocol Collector {
+  collect(*items: Int) -> Int | String
+  ...
+}
+class Broad {
+  collect(***items: Any) -> String { "outside" }
+}
+class Gate {
+  mut _wide: Int
+  init Self() { _wide = 0 }
+  wide -> Int { _wide }
+  mark(_ n: Int) -> Unit { _wide = n }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let text: Any = "text"
+    self.mark(if text is Arm::Result { 1 } else { 0 })
+    inv.proceed()
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let gate = Gate()
+let proxy = Proxy<Collector>(of: Broad(), via: gate)
+let direct = proxy.collect(1, 2)
+let leaked = Opaque.pass(proxy)
+let error = (|| { let bad: Int = leaked.collect(1, 2); bad }).on(TypeError) |e| { e }
+let wide = gate.wide
+"#;
+    let (_scratch, program) = compile_capability_project("symbolicproxycheckedresult", source);
+    let program = program.expect("symbolic checked result fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("symbolic checked result fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "wide").as_int(), Some(1));
+    assert_result_type_error(&vm, module_binding(&vm, module, "error"), "collect(_,_)", "Int", "String");
+}
+
 /// PROXY-S-CONTEXT: a protocol result expectation selects S at creation time,
 /// before the target's wider surface can become proxy shape.
 #[test]

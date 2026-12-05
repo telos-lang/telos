@@ -1277,6 +1277,66 @@ independent exact/rest target reselection and target result refinement,
 checked result boundary diagnostics with the actual caller selector,
 and negative forged or widened replacement cases. REP-07 remains open.
 
+### REP-07.6-F continuation: pinned resumption and result boundaries
+
+Fixed WORLD-PROOF-STABLE for rest-backed continuations. The lease retains
+an exact selector, but rest publication uses the declaration selector.
+Previously the direct selector equality test missed an admitting rest
+replacement. Publication now checks affected target ancestry, same method
+family and RestLayout admission of the retained exact selector before
+requiring the candidate result to refine the lease result under fixed G.
+The guard is deliberately conservative: it does not prove that an exact
+shadow, a more-derived override or an incompatible value contract would
+prevent selection of an otherwise shape-admitting rest candidate.
+Non-admitting layouts and unrelated families are excluded. No persisted
+schema or ABI changes.
+
+The expanded internal symbolic fixture verifies real continuation lease
+acquisition, rejection of an incompatible complete-rest publication,
+unchanged world generation and binding on rejection, compatible result
+publication and unrelated/non-admitting declaration exclusion. A synthetic
+host publication with a widened result override (before lease acquisition)
+exercises live target reselection and pre-activation result refinement;
+restoring the original binding permits the same Invocation to proceed.
+An escaped Int-arm continuation rejects a String tuple that a separately
+captured Invocation admits via another source arm, and remains usable
+with its original Int tuple after rejection.
+
+New guest regressions:
+- `symbolic_positional_proxy_replacement_and_escaped_proceed`: typed
+  proceed(with: inv.arguments), escaped replay, replacement Pack and
+  forward(to:with:) to an independently shaped positional target.
+  Wrong element/fixed values, arity, label, incompatible forward target
+  and wrong forward replacement are denied. Three successful hidden
+  target activations and one alternate target activation; no extra hits.
+- `symbolic_positional_proxy_checked_result_preserves_exact_selector`:
+  source Int | String, target String, checked caller expects Int.
+  Arm::Result retains source authority and caller gets structured
+  TypeError(Result(collect(_,_))) with exact selector, expected Int and
+  actual String.
+
+Final verification:
+- Internal symbolic Proxy unit tests: 2/2 passed.
+- VM interception unit tests: 10/10 passed.
+- Guest symbolic positional Proxy tests: 4/4 passed.
+- git diff --check passed. Fresh compilation and Universe refresh succeeded.
+- Initial replacement fixture used an arithmetic expression involving
+  positional rest items.size that the semantic checker rejected with
+  type.return.mismatch. Simplified the alternate body to head * 100;
+  the final fixture verifies different target layout and forwarded values
+  without depending on this unrelated expression typing issue.
+- Logs: /tmp/telos-rep076f-pinned.log, /tmp/telos-rep076f-interception.log,
+  /tmp/telos-rep076f-final-guest.log.
+- The previously reported seven integration failures and nominal generated
+  membership failure remain unresolved; full suites not rerun.
+
+Next REP-07.6-G: extend source-owned symbolic publication/activation to
+transforming and stacked proxies without target-derived arm metadata or
+double result mapping. Revisit physical source layout coverage beyond
+open positional element capture; preserve exact shadows, source-owned
+generic authority, independent target selection, and per-layer pinned
+result contracts. H and REP-07.7 remain open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

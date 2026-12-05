@@ -1385,6 +1385,13 @@ class Broad {
 class Narrow {
     collect(*items: String) -> Int { 1 }
 }
+class WiderResult {
+    collect(***items: Any) -> Int | String { "outside" }
+    unrelated(***items: Any) -> Int | String { "outside" }
+}
+class LabeledOnly {
+    collect(**items: Any) -> String { "outside" }
+}
 class IncompatibleShadow {
     collect(***items: Any) -> Int { 42 }
     collect(_ item: String) -> Int { 2 }
@@ -1392,6 +1399,8 @@ class IncompatibleShadow {
 let broad = Broad()
 let narrow = Narrow()
 let shadow = IncompatibleShadow()
+let widerResult = WiderResult()
+let labeledOnly = LabeledOnly()
 "#))).expect("compile symbolic target coverage fixture");
         let mut vm = VM::new();
         vm.run_compiled(&program).expect("run symbolic target coverage fixture");
@@ -1542,8 +1551,72 @@ let shadow = IncompatibleShadow()
         assert!(captured.argument_types.iter().all(|ty| ty.is_some_and(|ty| equivalent(&vm, ty, int))));
         assert!(equivalent(&vm, captured.result_type, int));
         assert_eq!(vm.heap.method(captured.arm).signature.rest.as_ref().unwrap().mode(), crate::method::RestMode::Complete { param_index: 0 });
-        assert!(vm.capture_intercepted_call(InterceptionRequest { arguments: vec![Value::int(1), Value::bool(true)], ..request }).is_err(),
+        assert!(vm.capture_intercepted_call(InterceptionRequest { arguments: vec![Value::int(1), Value::bool(true)], ..request.clone() }).is_err(),
             "capture cannot admit a tuple merely because T accepts it");
+
+        // A bare Invocation must also reselect the live target and check
+        // its result before activation, even without an escaped lease.
+        // Model a host publication with a widened result side-table entry.
+        let original = vm.heap.method(captured.arm);
+        let original_selector = original.signature.selector;
+        let replacement = MethodObject::new(original.signature.clone(), original.kind, Some(target_class));
+        let callable = vm.typing_registry.method_semantics.get(captured.arm).unwrap();
+        let replacement = vm.heap.alloc(Object::Method(Box::new(replacement)));
+        vm.typing_registry.method_semantics.insert(replacement, callable);
+        vm.typing_registry.method_semantics.insert_result_override(replacement, string);
+        vm.install_method_binding(target_class, original_selector, replacement).unwrap();
+        let proceed_selector = vm.get_or_intern("proceed()");
+        let roots = vm.stack.len();
+        let error = vm.send_dynamic(invocation, proceed_selector, &[]).expect_err("live widened target must be rejected");
+        assert!(format!("{error:?}").contains("live target result does not refine the retained source arm"), "{error:?}");
+        vm.stack.truncate(roots);
+        vm.install_method_binding(target_class, original_selector, captured.arm).unwrap();
+        assert_eq!(vm.send_dynamic(invocation, proceed_selector, &[]).unwrap().as_int(), Some(42));
+
+        // WORLD-PROOF-STABLE: a real escaped symbolic continuation protects
+        // its exact call against replacement of the target's rest declaration.
+        let continuation = vm.capture_proceed(invocation).expect("retain symbolic continuation");
+        vm.stack.push(continuation);
+        let wider = target(&mut vm, "widerResult");
+        let labeled_only = target(&mut vm, "labeledOnly");
+        let wider_method = vm.dispatch_world.local_rest_method(wider.class(&vm), base).unwrap().head();
+        let labeled_method = vm.dispatch_world.local_rest_method(labeled_only.class(&vm), base).unwrap().head();
+        let wider_selector = vm.heap.method(wider_method).signature.selector;
+        let labeled_selector = vm.heap.method(labeled_method).signature.selector;
+        let unrelated_base = vm.get_or_intern("unrelated");
+        let unrelated_method = vm.dispatch_world.local_rest_method(wider.class(&vm), unrelated_base).unwrap().head();
+        let unrelated_selector = vm.heap.method(unrelated_method).signature.selector;
+        let generation = vm.world_version;
+        assert!(vm.validate_continuation_dependencies(target_class, wider_selector, wider_method).is_err(),
+            "rest declaration replacement must not bypass an exact continuation lease");
+        assert!(vm.install_method_binding(target_class, wider_selector, wider_method).is_err());
+        assert_eq!(vm.world_version, generation, "rejected publication must not advance the dispatch world");
+        assert_eq!(vm.dispatch_world.local_rest_method(target_class, base).unwrap().head(), captured.arm);
+        assert!(vm.validate_continuation_dependencies(target_class, wider_selector, captured.arm).is_ok(),
+            "refining rest publication is compatible with the lease");
+        assert!(vm.validate_continuation_dependencies(target_class, unrelated_selector, unrelated_method).is_ok());
+        assert!(vm.validate_continuation_dependencies(target_class, labeled_selector, labeled_method).is_ok(),
+            "non-admitting rest layouts are unrelated to the retained exact selector");
+
+        // A tuple of Strings is valid for the other source arm, but the
+        // escaped continuation retains the original Int arm, not the row.
+        let text = vm.alloc_string_value("sibling".into());
+        vm.stack.push(text);
+        let sibling_args = [text, text];
+        let sibling = vm.capture_intercepted_call(InterceptionRequest { arguments: sibling_args.to_vec(), ..request }).unwrap();
+        vm.stack.push(sibling);
+        let sibling_call = vm.interception_call(sibling, false).unwrap();
+        assert!(sibling_call.argument_types.iter().all(|ty| ty.is_some_and(|ty| equivalent(&vm, ty, string))));
+        let pack = vm.message_argument_pack(send, &sibling_args).unwrap();
+        vm.stack.push(pack);
+        let call_with = vm.get_or_intern("call(with)");
+        let roots = vm.stack.len();
+        let error = vm.send_dynamic(continuation, call_with, &[pack]).expect_err("replacement cannot switch source arms");
+        assert!(format!("{error:?}").contains("selected interception contract"), "{error:?}");
+        vm.stack.truncate(roots);
+        let pack = vm.message_argument_pack(send, &arguments).unwrap();
+        vm.stack.push(pack);
+        assert_eq!(vm.send_dynamic(continuation, call_with, &[pack]).unwrap().as_int(), Some(42));
 
         // Single-arm template consumers retain fixed observations separately
         // from rest element contracts.
