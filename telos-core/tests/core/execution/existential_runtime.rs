@@ -205,7 +205,7 @@ fn test_12_carrier_survives_gc_and_traces_underlying_value() {
 
     // Allocate target instance
     let class = vm.universe.classes.object_class;
-    let target = vm.heap.alloc(Object::Instance(telos_core::heap::InstanceObject { class, slots: Box::new([]) }));
+    let target = vm.heap.alloc(Object::Instance(telos_core::heap::InstanceObject::new(class, 0)));
     assert_eq!(vm.heap.live_count(), before + 1);
 
     // Allocate existential carrier wrapping target

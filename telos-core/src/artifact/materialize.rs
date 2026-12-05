@@ -178,6 +178,7 @@ fn project_universe_static_constants(
         lowering.route_arms = route_arms;
         lowering.effective_route_arms = effective_route_arms;
         lowering.inherited_route_aliases = inherited_route_aliases;
+        lowering.callable_signatures = Arc::clone(&snapshot.callable_signatures);
         vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
     }
     Ok(())

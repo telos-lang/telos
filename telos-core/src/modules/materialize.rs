@@ -1504,9 +1504,8 @@ impl VM {
                     let _ = self.bind_route_arm_metadata_for_class(
                         class_id,
                         &declaration.declaration,
-                        &lowering.route_arms,
+                        &lowering,
                         &identity_context,
-                        &lowering.callable_signatures,
                     );
                 }
                 return Ok(());
@@ -1544,9 +1543,8 @@ impl VM {
                 let _ = self.bind_route_arm_metadata_for_class(
                     class_id,
                     &declaration.declaration,
-                    &lowering.route_arms,
+                    &lowering,
                     &identity_context,
-                    &lowering.callable_signatures,
                 );
             }
         }
@@ -1658,13 +1656,24 @@ impl VM {
         &mut self,
         class_id: crate::heap::ClassId,
         stable_declaration: &telos_type_meta::identity::StableDeclarationRef,
-        route_arms: &std::collections::BTreeMap<telos_semantic::identity::CallableId, crate::modules::semantic_lowering::RouteArmLoweringSpec>,
+        lowering: &crate::modules::semantic_lowering::ModuleLoweringSemantics,
         identity_context: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
-        callable_signatures: &telos_semantic::signature::CallableSignatureTable,
     ) -> PhResult<()> {
         use telos_semantic::identity::DispatchSide;
 
-        for (callable, spec) in route_arms {
+        // A descendant's local arm can occupy a different rank in its
+        // effective route. Bind that local executable to its exact source
+        // record; inherited aliases keep the metadata of their frozen leaf.
+        let effective_local = lowering.effective_route_arms.iter()
+            .filter_map(|((receiver, callable), spec)| {
+                (callable.try_declaration_owner() == Some(receiver)).then_some((callable, spec))
+            });
+        let declared_only = lowering.route_arms.iter().filter(|(callable, _)| {
+            callable.try_declaration_owner().is_none_or(|owner| {
+                !lowering.effective_route_arms.contains_key(&(owner.clone(), (*callable).clone()))
+            })
+        });
+        for (callable, spec) in effective_local.chain(declared_only) {
             let Some(owner) = callable.try_declaration_owner() else {
                 // Conformance and detached module callables are bound at their
                 // exact compilation site, where their MethodObject is known.
@@ -1673,7 +1682,7 @@ impl VM {
             if telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context) != *stable_declaration {
                 continue;
             }
-            let signature = callable_signatures
+            let signature = lowering.callable_signatures
                 .get(callable)
                 .ok_or_else(|| RuntimeError::Internal(format!("typed route lowering has no callable signature for {callable:?}")))?;
             if signature.implementation == telos_common::modifier::ImplementationKind::Native {
@@ -1801,9 +1810,8 @@ impl VM {
                 self.bind_route_arm_metadata_for_class(
                     class_id,
                     &declaration.declaration,
-                    &compiled_module.lowering.route_arms,
+                    &compiled_module.lowering,
                     &identity_context,
-                    &compiled_module.lowering.callable_signatures,
                 )?;
             }
         }

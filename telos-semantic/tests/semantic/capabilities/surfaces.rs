@@ -818,3 +818,69 @@ class Probe {
     );
     f.assert_no_error_diagnostics();
 }
+
+
+#[test]
+fn inherited_typed_rest_contribution_preserves_parent_contracts() {
+    let f = fixture(
+        r#"
+base class Input {}
+base class Narrow is Input {}
+class Narrowest is Narrow {}
+base class Parent {
+    route(_ x: Input, *items: Int) -> Any { 1 }
+    route(_ x: Narrow, *items: Int) -> Int { 2 }
+}
+class Child is Parent {
+    route(_ x: Narrowest, *items: Int) -> Int { 3 }
+}
+protocol Broad {
+    route(_ x: Input, *items: Int) -> Any
+    ...
+}
+protocol Specific {
+    route(_ x: Narrow, *items: Int) -> Int
+    ...
+}
+class Probe {
+    Self.broad(_ x: Child) -> Broad { x }
+    Self.specific(_ x: Child) -> Specific { x }
+    Self.run(_ x: Child) -> Int { x.route(Narrowest(), 1, 2) }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
+fn inherited_typed_rest_contribution_does_not_bypass_route_or_ordinary_override_checks() {
+    let ordinary = fixture(
+        r#"
+base class Input {}
+class Narrow is Input {}
+base class Parent {
+    route(_ x: Input, *items: Int) -> Int { 1 }
+}
+class Child is Parent {
+    route(_ x: Narrow, *items: Int) -> Int { 2 }
+}
+"#,
+    );
+    ordinary.assert_diagnostic(DiagnosticCode::IncompatibleOverride, 1);
+    let route = fixture(
+        r#"
+base class Input {}
+base class Narrow is Input {}
+class Narrowest is Narrow {}
+base class Parent {
+    route(_ x: Input, *items: Int) -> Int { 1 }
+    route(_ x: Narrow, *items: Int) -> Int { 2 }
+}
+class Child is Parent {
+    route(_ x: Narrowest, *items: Int) -> String { "bad" }
+}
+"#,
+    );
+    // The new arm violates the result contract of both inherited arms.
+    route.assert_diagnostic(DiagnosticCode::RouteNonMonotoneResult, 2);
+}

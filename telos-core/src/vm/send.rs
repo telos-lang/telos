@@ -659,12 +659,18 @@ impl VM {
                     }
                     super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
                         let signature = &self.heap.method(*head).signature;
-                        let selected_selector = signature.selector;
                         let assigned =
-                            matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_)) && usize::from(frontier.slot) + 1 == arity;
+                            matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_)) && usize::from(frontier.raw_slot) + 1 == arity;
+                        // TypeCheckSite carries the exact incoming selector,
+                        // never the declaration's non-exact capture markers.
+                        let selected_selector = if signature.rest.is_some() {
+                            self.validate_captured_method_shape(*head, layout.ok_or_else(|| RuntimeError::Internal("rest route miss has no invocation layout".into()))?)?
+                        } else {
+                            signature.selector
+                        };
                         let expected = self.route_miss_expected_type_from_arms(*head, arms, &frontier)?;
                         Err(self
-                            .route_type_error(selected_selector, frontier.slot, assigned, frontier.actual, expected)?
+                            .route_type_error(selected_selector, frontier.raw_slot, assigned, frontier.actual, expected)?
                             .into())
                     }
                 }

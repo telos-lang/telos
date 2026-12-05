@@ -721,6 +721,12 @@ with `cargo check -p telos-core`. The expanded runtime fixture also passed after
 artifact-admission changes (1/1): it verifies structural membership and
 protocol-narrowed dispatch in addition to direct and Dynamic calls.
 
+Additional acceptance fixtures are authored for source-free readmission
+(including hostile split-capture coordinates), inherited positional-rest
+behavior, labeled/split/complete capture layouts, and preserved parent
+semantic contracts. They were not run in this continuation and provide no new
+verification evidence; these gates remain open.
+
 Source-free typed-rest readmission, inherited typed-rest execution,
 all-layout authored capture tests, symbolic Family restriction, partial
 symbolic Pick, full descriptor parity, and source-owned executable

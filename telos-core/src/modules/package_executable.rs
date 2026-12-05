@@ -1061,7 +1061,15 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact route type-root projection failed for {id}: {error}")))?;
         let route_arms = super::semantic_lowering::project_route_arms(&generation.snapshot, id, &runtime_route_type_roots)
             .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact typed-route projection failed for {id}: {error}")))?;
-        lowerings.insert(id.clone(), (static_constants, route_arms));
+        let (effective_route_arms, inherited_route_aliases) = super::semantic_lowering::project_effective_route_arms(
+            &generation.snapshot,
+            id,
+            &runtime_route_type_roots,
+            &route_arms,
+            &std::collections::BTreeMap::new(),
+        )
+        .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact effective typed-route projection failed for {id}: {error}")))?;
+        lowerings.insert(id.clone(), (static_constants, route_arms, effective_route_arms, inherited_route_aliases));
     }
     let program = CompiledProgram {
         compile_mode: crate::compiler::attributes::CompileMode::Debug,
@@ -1073,11 +1081,14 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             .map(|(id, module)| {
                 let mut lowering = super::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
                 if id.project == telos_modules::ProjectIdentity::Resolved(package.project) {
-                    let (static_constants, route_arms) = lowerings
+                    let (static_constants, route_arms, effective_route_arms, inherited_route_aliases) = lowerings
                         .remove(id)
                         .ok_or_else(|| crate::error::RuntimeError::Internal(format!("artifact lowering is missing for package module {id}")))?;
                     lowering.static_constants = static_constants;
                     lowering.route_arms = route_arms;
+                    lowering.effective_route_arms = effective_route_arms;
+                    lowering.inherited_route_aliases = inherited_route_aliases;
+                    lowering.callable_signatures = Arc::clone(&generation.snapshot.callable_signatures);
                 }
                 let lowering = Arc::new(lowering);
                 Ok((id.clone(), super::compile::compile_module(id.clone(), module, None, None, lowering)))

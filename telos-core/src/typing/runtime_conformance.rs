@@ -997,14 +997,11 @@ fn resolve_runtime_conformance_environment_impl(
             return Ok(projected_conformance_env_id);
         }
         if has_callable_constraints || has_decl_conforms_hint {
-            if allow_legacy_forwarding {
-                if caller_conformance_env_id != RuntimeConformanceEnvironmentId::EMPTY {
-                    return Ok(caller_conformance_env_id);
-                }
-                if receiver_evidence_id != RuntimeConformanceEnvironmentId::EMPTY {
-                    return Ok(receiver_evidence_id);
-                }
-            }
+            // A nonempty caller/receiver environment does not identify the
+            // callee's constraints. In particular, marker obligations have
+            // no executable slot whose provenance could authenticate them.
+            // Without the layout/proof authority, unprojected activation
+            // must fail closed rather than transfer an unrelated environment.
             return Err(RuntimeError::Message(format!(
                 "{context_label}: required conformance authority is unavailable for bounded callable `{}`",
                 stable_callable.selector
@@ -1378,10 +1375,13 @@ fn resolve_runtime_conformance_environment_impl(
                         TypeTerm::SelfType(_) | TypeTerm::Infer(_) => true,
                     } || subst_args.iter().any(|&arg| contains_unresolved_terms(&adapter.store, arg));
                     let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                    if is_polymorphic && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty()) {
+                    let has_runtime_slots = callee_evidence.layout().slots.iter().any(|(slot_key, _)| slot_key.conformance == key);
+                    // A missing marker conformance cannot be discharged by
+                    // the presence of unrelated evidence: there is no slot to
+                    // authenticate. Checked zero-slot obligations were handled
+                    // above; the dynamic lane must establish the proof.
+                    if is_polymorphic && has_runtime_slots && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty()) {
                         fallback_slots.insert(key, true);
-                    } else if is_polymorphic && !callee_evidence.layout().slots.iter().any(|(slot_key, _)| slot_key.conformance == key) {
-                        continue;
                     } else {
                         let rendered_subject = match subst_subject {
                             TypeTerm::Canonical(ty) => adapter.store.format_type(ty),
@@ -1811,6 +1811,90 @@ mod tests {
     use std::sync::Arc;
     use crate::modules::compile::{EntrySelection, ProgramCompiler};
     use telos_semantic::metadata::stable_identity::to_stable_callable;
+
+    /// Marker traits have no executable witness slots. A dynamic activation
+    /// must nevertheless prove them, including when the subject is unresolved.
+    #[test]
+    fn zero_slot_conformance_requires_runtime_proof() {
+        let source = r#"
+trait Marker {}
+class Granted {}
+impl Marker for Granted {}
+class Denied {}
+class Checker {
+    check<T>(_ value: T) -> Int where T |= Marker { 7 }
+}
+let granted = Granted()
+let denied = Denied()
+let checker = Checker()
+let checked = checker.check(granted)
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
+            .expect("marker trait fixture compiles");
+        let snapshot = program.semantic_snapshot.as_ref().expect("semantic authority");
+        let callable = snapshot.callable_signatures().iter()
+            .map(|(id, _)| to_stable_callable(id))
+            .find(|id| id.selector.as_ref() == "check(_)")
+            .expect("marker-bound callable");
+        let metadata = program.semantic_metadata.as_ref().expect("runtime metadata").clone();
+        let record = metadata.callables.iter().position(|record| record.callable == callable)
+            .expect("marker-bound callable record");
+        let signature = metadata.callables[record].generic_signature.expect("generic signature");
+        let parameter = metadata.generic_signatures[signature.0 as usize].parameters[0].clone();
+
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("compiler-projected marker call executes");
+        let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+        let get = |vm: &VM, name: &str| {
+            let symbol = vm.interner.find(name).expect("fixture symbol");
+            vm.heap.module(module).get(symbol).expect("fixture binding")
+        };
+        assert_eq!(get(&vm, "checked").as_int(), Some(7));
+        let checker = get(&vm, "checker");
+        let selector = vm.get_or_intern("check(_)");
+        let method = vm.heap.class(checker.class(&vm)).get_method(selector).expect("checker method");
+        let granted = get(&vm, "granted");
+        let denied = get(&vm, "denied");
+        let granted_type = value_receiver_runtime_type(&mut vm, granted);
+        let denied_type = value_receiver_runtime_type(&mut vm, denied);
+        let granted_env = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(vec![(parameter.clone(), granted_type)]));
+        let denied_env = vm.runtime_type_environments.intern(RuntimeTypeEnvironment::new(vec![(parameter, denied_type)]));
+        let empty = RuntimeConformanceEnvironmentId::EMPTY;
+        assert_eq!(
+            resolve_runtime_conformance_environment(&mut vm, method, Some(checker), granted_env, empty, "marker positive")
+                .expect("dynamic activation proves the marker obligation"),
+            empty,
+        );
+        assert!(resolve_runtime_conformance_environment(&mut vm, method, Some(checker), denied_env, empty, "marker negative").is_err());
+        let unrelated = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(vec![
+            Some(RuntimeConformanceSlot::direct(method, RuntimeTypeEnvironmentId::EMPTY, empty)),
+        ]));
+        assert!(resolve_runtime_conformance_environment(
+            &mut vm, method, Some(checker), RuntimeTypeEnvironmentId::EMPTY, unrelated, "unresolved marker"
+        ).is_err(), "unrelated caller evidence must not discharge a zero-slot obligation");
+
+        // Exercise the metadata-only branch independently. No semantic
+        // snapshot is installed; the caller's unrelated slot is not evidence
+        // of the bounded callable's marker obligation.
+        let mut vm = VM::new_kernel();
+        let pool = vm.typing_registry.register_pool(crate::typing::loader::LoadedSemanticMetadata::new(
+            crate::typing::handle::MetadataPoolId(0), metadata,
+        ));
+        let selector = vm.get_or_intern("check(_)");
+        let method = vm.heap.alloc(crate::heap::Object::Method(Box::new(crate::method::MethodObject::new_single_positional(
+            selector, crate::method::SignatureKind::Method(1), crate::method::MethodKind::RouteHead,
+        ))));
+        vm.typing_registry.method_semantics.insert(method, crate::typing::side_table::RuntimeCallableRef {
+            pool, record: telos_type_meta::declaration::CallableRecordId(record as u32),
+        });
+        let unrelated = vm.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(vec![
+            Some(RuntimeConformanceSlot::direct(method, RuntimeTypeEnvironmentId::EMPTY, empty)),
+        ]));
+        assert!(vm.typing_registry.semantic_snapshots().next().is_none());
+        assert!(resolve_runtime_conformance_environment(
+            &mut vm, method, None, RuntimeTypeEnvironmentId::EMPTY, unrelated, "metadata-only marker"
+        ).is_err(), "metadata-only dynamic activation must not transfer an unrelated environment");
+    }
 
     #[test]
     fn receiver_self_specialization_preserves_only_exact_receivers() {

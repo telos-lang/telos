@@ -3337,10 +3337,25 @@ fn validate_typed_routes(
                     }
                     let native = source_signature.implementation == telos_common::modifier::ImplementationKind::Native;
                     if is_inherited_alias {
-                        if arm_owner.as_ref() == Some(&declaration) {
-                            return Err(invalid(instruction_index, "inherited alias typed route arm targets a local callable".into()));
+                        use telos_compiler_artifact::executable::constant::InheritedAliasTargetV1;
+                        use telos_semantic::routes::EffectiveRouteArmBinding;
+                        let receiver = telos_semantic::metadata::stable_identity::from_stable_declaration(&declaration)
+                            .map_err(|detail| invalid(instruction_index, detail))?;
+                        let semantic_side = if *class_side { telos_semantic::identity::DispatchSide::Class } else { telos_semantic::identity::DispatchSide::Instance };
+                        let effective_arm = snapshot.dispatch.effective_route(&receiver, semantic_side, &semantic_selector)
+                            .and_then(|route| route.arms.get(rank));
+                        let valid_alias = match (&recipe.body, effective_arm) {
+                            (
+                                MethodBodyV1::InheritedAlias { target: InheritedAliasTargetV1::RouteArm { parent_rank } },
+                                Some(effective),
+                            ) => matches!(&effective.binding, EffectiveRouteArmBinding::Inherited { parent_rank: certified, .. }
+                                if certified == parent_rank && &effective.arm.source_callable == callable),
+                            _ => false,
+                        };
+                        if !valid_alias || arm_owner.as_ref() == Some(&declaration) {
+                            return Err(invalid(instruction_index, "inherited typed route alias does not match its certified parent rank".into()));
                         }
-                    } else if native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
+                    } else if arm_owner.as_ref() != Some(&declaration) || native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
                         return Err(invalid(
                             instruction_index,
                             "typed route arm body kind differs from its certified callable".into(),

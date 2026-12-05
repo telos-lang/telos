@@ -1151,8 +1151,13 @@ impl<S> Intercept<S> for Gate {
 let gate = Gate()
 let proxy = Proxy<Parser>(of: GeneralParser(), via: gate)
 let good = proxy.parse(42)
-let erased: Dynamic = proxy
-let denied = (|| { erased.parse("outside") }).attempt().isErr
+// A Dynamic annotation alone can retain the receiver's flow-refined type.
+// Cross an actual dynamic-return boundary so the negative send reaches the VM.
+class OpaqueParser {
+  Self.pass(_ value: Dynamic) -> Dynamic { value }
+}
+let erased = OpaqueParser.pass(proxy)
+let denied = (|| { erased.parse(OpaqueParser.pass("outside")) }).attempt().isErr
 let rejected = if denied { 1 } else { 0 }
 let calls = gate.calls
 "#;

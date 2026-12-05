@@ -28,7 +28,10 @@ pub(crate) enum RouteSelection {
 
 /// The first slot at which the previously viable arms stop admitting the call.
 pub(crate) struct RouteMissFrontier {
+    /// Declaration-local predicate coordinate, used by the certified product.
     pub slot: u16,
+    /// Physical caller argument coordinate, used by the structured error.
+    pub raw_slot: u16,
     pub actual: Value,
     /// Canonical ranks of the arms that admitted every preceding slot.
     pub viable_ranks: Vec<u16>,
@@ -1207,6 +1210,8 @@ impl VM {
             telos_semantic::route_kernel::LeastArm::Selected(rank) => Ok(RouteSelection::Selected(viable[usize::from(rank)].0)),
             telos_semantic::route_kernel::LeastArm::Miss(frontier) => Ok(RouteSelection::NoAdmittingArm(RouteMissFrontier {
                 slot: frontier.slot,
+                raw_slot: u16::try_from(raw_slot(frontier.slot).expect("frontier slot validated"))
+                    .map_err(|_| RuntimeError::Internal("route diagnostic argument coordinate overflow".into()))?,
                 actual: self.stack[base + raw_slot(frontier.slot).expect("frontier slot validated")],
                 viable_ranks: frontier.viable_ranks,
             })),
@@ -7472,6 +7477,7 @@ mod tests {
         let head = vm.heap.alloc(Object::Method(Box::new(head)));
         let mut frontier = super::RouteMissFrontier {
             slot: 0,
+            raw_slot: 0,
             actual: Value::nil(),
             viable_ranks: vec![0, 1],
         };
