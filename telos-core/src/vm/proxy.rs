@@ -210,7 +210,7 @@ impl VM {
     /// creation evidence additionally requires the same compiler-selected
     /// callable target. `None` means the active Universe member frame carries
     /// no matching canonical handler evidence.
-    pub(crate) fn proxy_creator_handler_witness(
+    fn proxy_exact_handler_witness(
         &self,
         handler_selector: &str,
         expected_target: Option<&ExecutableTraitSelectionTarget>,
@@ -230,10 +230,9 @@ impl VM {
             }
         });
         let witness = matches.next()?.clone();
-        // Exact creation additionally constrains the selected target above.
-        // Forwarded creation currently transports only the handler kind, not
-        // the caller evidence-slot coordinate. Never let slot ordering choose
-        // authority when more than one same-selector witness is in scope.
+        // Exact creation constrains both the requirement selector and the
+        // compiler-selected target. Never let slot ordering choose authority
+        // if malformed evidence presents more than one exact match.
         matches.next().is_none().then_some(witness)
     }
 
@@ -324,7 +323,7 @@ impl VM {
                 };
                 let selector = invocation.requirement.selector.encode();
                 let witness = self
-                    .proxy_creator_handler_witness(&selector, Some(&invocation.selection))
+                    .proxy_exact_handler_witness(&selector, Some(&invocation.selection))
                     .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
                 let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
                     .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
