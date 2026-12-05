@@ -1108,7 +1108,7 @@ impl VM {
             view,
             telos_common::range::SourceRange::default(),
             resolved.instantiated.environment,
-            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            resolved.conformance_environment,
         )?;
         match outcome {
             CallOutcome::EnteredFrame => {

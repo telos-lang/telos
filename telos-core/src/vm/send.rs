@@ -1051,7 +1051,7 @@ impl VM {
         }
         if contract.has_lanes() {
             let args_slice = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
-            if !crate::typing::arm_contract::value_contract_admits(self, &contract, &exact_selector, &args_slice)? {
+            if !crate::typing::arm_contract::value_contract_admits(self, &contract, &exact_selector, &args_slice, viewer.as_ref())? {
                 return Err(RuntimeError::Message(format!(
                     "checked entry arguments do not satisfy declared rest lane contract for `{}`",
                     exact_selector.encode()

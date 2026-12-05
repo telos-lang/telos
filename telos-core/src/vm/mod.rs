@@ -963,6 +963,25 @@ impl VM {
         }
     }
 
+    /// Resolve the exact module viewer of retained lexical authority. An
+    /// origin with an invalid module handle must never degrade to a different
+    /// viewer; module-less native/host origins have no module viewer.
+    pub(crate) fn membership_viewer_for_origin(
+        &self,
+        origin: crate::method::RuntimeAccessOrigin,
+    ) -> Result<Option<telos_modules::ModuleId>, crate::error::RuntimeError> {
+        let Some(handle) = origin.module else { return Ok(None); };
+        let Some(crate::heap::Object::Module(module)) = self.heap.try_get(handle) else {
+            return Err(crate::error::RuntimeError::NotAllowed("retained membership viewer is unavailable".into()));
+        };
+        if self.access_origin_for_module(handle) != origin
+            || self.module_registry.get(&module.id).map(|record| record.object) != Some(handle)
+        {
+            return Err(crate::error::RuntimeError::NotAllowed("retained membership viewer does not match lexical authority".into()));
+        }
+        Ok(Some(module.id.clone()))
+    }
+
     /// Checks if a module has privileged Universe status.
     #[inline]
     pub fn is_privileged_universe_module(&self, module: ObjRef) -> bool {

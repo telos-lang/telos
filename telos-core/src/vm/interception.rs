@@ -515,6 +515,7 @@ impl VM {
                         &exact_selector,
                         arguments,
                         context,
+                        access_origin,
                     )?
                     .ok_or_else(|| RuntimeError::Message(format!("{context}: target route admits no arm under fixed generic arguments")))?,
                 )
@@ -713,17 +714,21 @@ impl VM {
         let contracts = self.structural_proxy_contracts(exact, arms, arguments.len())?;
         let mut admitted = Vec::new();
         for (index, (lanes, _)) in contracts.iter().enumerate() {
-            let mut matches = true;
+            let mut rejected = false;
+            let mut unavailable = false;
             for (&value, &expected) in arguments.iter().zip(lanes) {
                 match self.interception_membership_as(value, expected, origin) {
                     ReflectedMembership::Member => {}
-                    ReflectedMembership::NotMember => { matches = false; break; }
-                    ReflectedMembership::Unavailable => {
-                        return Err(RuntimeError::NotAllowed("structural proxy source arm admission is unavailable".into()).into());
-                    }
+                    ReflectedMembership::NotMember => { rejected = true; break; }
+                    ReflectedMembership::Unavailable => unavailable = true,
                 }
             }
-            if matches {
+            // A definite miss dominates an unavailable lane. An otherwise
+            // viable unknown arm must not be silently removed from selection.
+            if !rejected {
+                if unavailable {
+                    return Err(RuntimeError::NotAllowed("structural proxy source arm admission is unavailable".into()).into());
+                }
                 admitted.push(index);
             }
         }
@@ -738,13 +743,17 @@ impl VM {
                 ) == Some(true)
         };
         if admitted.is_empty() { return Ok(None); }
-        let selected = admitted.iter().copied().find(|&candidate| {
+        let mut least = admitted.iter().copied().filter(|&candidate| {
             admitted.iter().copied().all(|other| {
                 let (left, left_result) = &contracts[candidate];
                 let (right, right_result) = &contracts[other];
                 left.iter().zip(right).all(|(&a, &b)| subtype(a, b)) && subtype(*left_result, *right_result)
             })
-        }).ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route has no uniquely least admitting arm".into()))?;
+        });
+        let selected = least.next().ok_or_else(|| RuntimeError::NotAllowed("structural proxy source route has no uniquely least admitting arm".into()))?;
+        if least.next().is_some() {
+            return Err(RuntimeError::NotAllowed("structural proxy source route has multiple least admitting arms".into()).into());
+        }
         let (selected_arguments, selected_result) = contracts[selected].clone();
         let site_arguments = (0..arguments.len()).map(|index| {
             self.runtime_join(contracts.iter().map(|(lanes, _)| lanes[index]).collect())
@@ -800,7 +809,10 @@ impl VM {
                 "interception capture",
             )?;
             let result_type = match structural_route.as_ref() {
-                Some(route) => route.selected_result,
+                Some(route) => {
+                    self.require_interception_result_refinement(resolved.instantiated.result_type, route.selected_result, "structural interception capture")?;
+                    route.selected_result
+                },
                 None => resolved.instantiated.result_type
                     .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?,
             };
@@ -1679,13 +1691,9 @@ impl VM {
         expected: RuntimeTypeRef,
         origin: RuntimeAccessOrigin,
     ) -> ReflectedMembership {
-        let viewer = origin.module.and_then(|module_obj| {
-            let module = match self.heap.try_get(module_obj) {
-                Some(Object::Module(module)) => module,
-                _ => return None,
-            };
-            (self.access_origin_for_module(module_obj) == origin).then(|| module.id.clone())
-        });
+        let Ok(viewer) = self.membership_viewer_for_origin(origin) else {
+            return ReflectedMembership::Unavailable;
+        };
         crate::typing::membership::reflected_value_membership_with_viewer(self, value, expected, viewer.as_ref())
     }
 
@@ -1759,6 +1767,7 @@ impl VM {
             target_access_origin,
             "interception target send",
         )?;
+        self.require_interception_result_refinement(resolved.instantiated.result_type, call.result_type, "interception target send")?;
         // Every activation is a fresh live send with its own token; an
         // interception it reaches records the token as its parent.
         let token = ContinuationToken {
@@ -1813,6 +1822,26 @@ impl VM {
             Ok(CallOutcome::SwitchedFiber) => Ok(CallOutcome::SwitchedFiber),
             Ok(CallOutcome::EnteredFrame | CallOutcome::EnteredControl) => Ok(CallOutcome::EnteredControl),
         }
+    }
+
+    /// A fresh target body may be selected only if its instantiated declared
+    /// result refines the retained source arm. Post-return membership is a
+    /// separate integrity check, not permission to execute an incompatible arm.
+    fn require_interception_result_refinement(
+        &self,
+        actual: Option<RuntimeTypeRef>,
+        expected: RuntimeTypeRef,
+        context: &str,
+    ) -> PhResult<()> {
+        let refines = actual.is_some_and(|result| {
+            crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, result, expected)
+                || crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, expected)
+                    .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, expected))
+        });
+        if !refines {
+            return Err(RuntimeError::NotAllowed(format!("{context}: live target result does not refine the retained source arm")).into());
+        }
+        Ok(())
     }
 
     /// Starts recording a schema-3 interception trace, replacing any trace
@@ -2193,6 +2222,96 @@ export let target = Target()
             rendered.contains("no certified call environment"),
             "unexpected fail-closed forwarding diagnostic: {rendered}"
         );
+    }
+
+    #[test]
+    fn structural_arm_admission_preserves_tuple_and_unique_least() {
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeSurfaceRouteArm};
+        use crate::method::RuntimeAccessOrigin;
+        let mut vm = VM::new_kernel();
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let boolean = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.bool_class);
+        let unavailable = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("unavailable-test-form".into()));
+        let mut arm = |first, second| {
+            let signature = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: vec![first, second].into_iter().map(|ty| RuntimeCallableParameter { label: None, ty, rest: false }).collect(),
+                return_type: int,
+            });
+            RuntimeSurfaceRouteArm { signature, is_final: false, routable: true }
+        };
+        let left = arm(int, boolean);
+        let right = arm(boolean, int);
+        let unknown_miss = arm(unavailable, boolean);
+        let admitted = arm(int, int);
+        let selector = telos_common::selector::Selector::try_decode_exact("pair(_,_)").unwrap();
+        let args = [Value::int(1), Value::int(2)];
+        let origin = RuntimeAccessOrigin::none();
+        assert!(vm.select_structural_proxy_arms(&selector, &[left, right], &args, origin).unwrap().is_none(),
+            "independent unions must not manufacture admission for a mixed tuple");
+        assert!(vm.select_structural_proxy_arms(&selector, &[unknown_miss, admitted], &args, origin).unwrap().is_some(),
+            "a definite rejection dominates an unknown lane of the same arm");
+        assert!(vm.select_structural_proxy_arms(&selector, &[admitted, admitted], &args, origin).is_err(),
+            "serialization order must not break a least-arm tie");
+        assert!(vm.select_structural_proxy_arms(&selector, &[unknown_miss], &[Value::int(1), Value::bool(true)], origin).is_err(),
+            "a potentially viable unknown arm cannot be silently ignored");
+    }
+
+    #[test]
+    fn live_interception_result_requires_published_refining_contract() {
+        let mut vm = VM::new_kernel();
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let boolean = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.bool_class);
+        assert!(vm.require_interception_result_refinement(Some(int), int, "test").is_ok());
+        assert!(vm.require_interception_result_refinement(Some(boolean), int, "test").is_err());
+        assert!(vm.require_interception_result_refinement(None, int, "test").is_err());
+    }
+
+    #[test]
+    fn retained_interception_viewer_controls_target_argument_admission() {
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        use crate::typing::RuntimeTypeEnvironmentId;
+        use crate::method::RuntimeAccessOrigin;
+        use std::sync::Arc;
+        let source = r#"
+protocol SecretView {
+  secret -> Int; ...
+}
+class Hidden {
+  init Self() {}
+  module secret -> Int = 42
+}
+class Reader {
+  init Self() {}
+  read(_ item: SecretView) -> Int { item.secret }
+}
+let hidden = Hidden()
+let reader = Reader()
+"#;
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("viewer fixture compiles");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("viewer fixture executes");
+        let module = vm.module_registry.get(&program.entry).unwrap().object;
+        let hidden_symbol = vm.get_or_intern("hidden");
+        let reader_symbol = vm.get_or_intern("reader");
+        let hidden = vm.heap.module(module).get(hidden_symbol).unwrap();
+        let reader = vm.heap.module(module).get(reader_symbol).unwrap();
+        let surface = crate::typing::reify::runtime_type_of_value(&mut vm, reader);
+        let selector = vm.get_or_intern("read(_)");
+        let origin = vm.access_origin_for_module(module);
+        let request = super::InterceptionRequest {
+            target: reader, selector, arguments: vec![hidden], type_arguments: Some(Vec::new()),
+            surface, source_site: None, caller_environment: RuntimeTypeEnvironmentId::EMPTY,
+            transform: None, access_class: None, access_origin: origin, site_viewer_module: None,
+        };
+        let invocation = vm.capture_intercepted_call(request.clone()).expect("creator viewer sees module-only argument surface");
+        let proceed = vm.get_or_intern("proceed()");
+        assert_eq!(vm.send_dynamic(invocation, proceed, &[]).expect("continuation retains creator viewer").as_int(), Some(42));
+        let mut external = request.clone();
+        external.access_origin = RuntimeAccessOrigin::none();
+        assert!(vm.capture_intercepted_call(external).is_err(), "a different viewer must not see the hidden structural member");
+        let mut invalid = request;
+        invalid.access_origin.project = None;
+        assert!(vm.capture_intercepted_call(invalid).is_err(), "inconsistent viewer authority must fail closed");
     }
 
     /// WORLD-PROOF-STABLE: while an escaped continuation's lease is alive, a

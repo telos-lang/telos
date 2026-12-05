@@ -4646,7 +4646,8 @@ pub(crate) fn checked_route_arm_as(
     let Some(contract) = argument_contract(vm, leaf, &environment, selector, arguments.len(), false)? else {
         return Ok(None);
     };
-    if !value_contract_admits(vm, &contract, selector, arguments)? {
+    let viewer = vm.membership_viewer_for_origin(origin)?;
+    if !value_contract_admits(vm, &contract, selector, arguments, viewer.as_ref())? {
         return Ok(None);
     }
     let result_type = match arm_result_template(vm, arm) {
@@ -4678,11 +4679,12 @@ pub(crate) fn select_instantiated_route_arm_with_receiver(
     selector: &Selector,
     arguments: &[Value],
     context: &str,
+    origin: RuntimeAccessOrigin,
 ) -> PhResult<Option<(ObjRef, InstantiatedArm)>> {
     let mut contracts = Vec::with_capacity(candidates.len());
     for &arm in candidates {
         let environment = route_arm_environment_with_receiver(vm, candidates, arm, generics, receiver_type, context)?;
-        contracts.push(checked_route_arm(vm, arm, environment, selector, arguments, context)?);
+        contracts.push(checked_route_arm_as(vm, arm, environment, selector, arguments, context, origin)?);
     }
     match select_least_arm(candidates.len(), &[0], &mut |rank: u16, _: u16| {
         if contracts[usize::from(rank)].is_some() {

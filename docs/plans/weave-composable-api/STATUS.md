@@ -145,6 +145,38 @@ must still address relocation between otherwise legitimate sites and forged
 type-binding recipes. The full interception gate is green; the separate
 Weave package verification remains outstanding.
 
+### REP-03/04/06 live route and continuation checkpoint
+
+Structural source-arm capture now requires the selected live target's
+published instantiated result to refine the retained source arm. Fresh
+Proceed and explicit forwarding activations repeat that check before target
+execution. The post-return value boundary remains independently enforced.
+Ordinary fixed and rest-lane argument membership, and instantiated generic
+route selection, now consume the exact retained module viewer; inconsistent
+module origins fail closed. Structural selection rejects equally least arms
+and preserves whole-tuple three-valued admission (a definite rejection
+dominates unknown evidence in the same arm). Attenuation forwarding retains
+the resolved conformance environment rather than substituting EMPTY.
+
+Verified locally:
+
+- `RUSTFLAGS='' TELOS_TEST_FULL_TELOSC_PATH=/tmp/telos-rep02-full-universe.telosc cargo test -p telos-core --test core language::typed_interception -- --nocapture`:
+  **47 passed, 0 failed, 1 ignored** (56.97 seconds).
+- `RUSTFLAGS='' cargo test -p telos-core --lib vm::interception::tests -- --nocapture`:
+  **9 passed, 0 failed** (26.38 seconds), including three new regressions:
+  `structural_arm_admission_preserves_tuple_and_unique_least`,
+  `live_interception_result_requires_published_refining_contract` and
+  `retained_interception_viewer_controls_target_argument_admission`.
+- `git diff --check`: passed.
+
+This is a focused correctness checkpoint, not completion of REP-03/04/06.
+Generated-class SurfaceOf membership shortcuts, class/project-only viewer
+authority, reflective Family/DynamicMethod lanes, structural rest/generic
+contracts and complete source-owned nominal/attenuation route products
+still require separate work. The new result-refinement helper shares the
+existing runtime subtype/nominal fallback policy; structural result proofs
+under lexical visibility remain a separate coverage concern.
+
 ## Mandatory next gate
 
 Because the Universe callable ABI changed, refresh the local toolchain and

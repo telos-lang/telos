@@ -4,7 +4,7 @@
 
 use crate::error::{PhResult, RuntimeError};
 use crate::heap::ObjRef;
-use crate::typing::membership::{ReflectedMembership, reflected_value_membership};
+use crate::typing::membership::{ReflectedMembership, reflected_value_membership_with_viewer};
 use crate::typing::{RuntimeTypeEnvironment, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use crate::vm::VM;
@@ -410,10 +410,16 @@ pub(crate) fn descriptor_contract_admits(vm: &mut VM, contract: &ArgumentContrac
 /// Runtime value admission under a fixed environment. Unlike descriptor
 /// admission, fixed and element slots use value membership (including
 /// singleton values) rather than approximate runtime-class subtyping.
-pub(crate) fn value_contract_admits(vm: &mut VM, contract: &ArgumentContract, selector: &Selector, arguments: &[Value]) -> PhResult<bool> {
+pub(crate) fn value_contract_admits(
+    vm: &mut VM,
+    contract: &ArgumentContract,
+    selector: &Selector,
+    arguments: &[Value],
+    viewer: Option<&telos_modules::ModuleId>,
+) -> PhResult<bool> {
     for (&actual, expected) in arguments.iter().zip(&contract.slots) {
         if let Some(expected) = expected {
-            match reflected_value_membership(vm, actual, *expected) {
+            match reflected_value_membership_with_viewer(vm, actual, *expected, viewer) {
                 ReflectedMembership::Member => {}
                 ReflectedMembership::NotMember => return Ok(false),
                 ReflectedMembership::Unavailable => return Err(RuntimeError::Message("argument admission requires runtime membership evidence".into()).into()),
@@ -432,7 +438,7 @@ pub(crate) fn value_contract_admits(vm: &mut VM, contract: &ArgumentContract, se
         let lane = crate::product::finish_pack_value(vm, positionals, labeled)?;
         let roots = vm.stack.len();
         vm.stack.push(lane);
-        let membership = reflected_value_membership(vm, lane, *expected);
+        let membership = reflected_value_membership_with_viewer(vm, lane, *expected, viewer);
         vm.stack.truncate(roots);
         match membership {
             ReflectedMembership::Member => {}
