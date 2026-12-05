@@ -2201,9 +2201,15 @@ pub struct FamilyRestrictionSpec {
 /// Compiler-certified creation evidence for one generated-proxy creation send.
 ///
 /// Attenuation lowers its static surface `S` to the selectors of `S`'s
-/// required, routable, non-reserved entries. The instruction never carries the
-/// target's class, and `S` never becomes a runtime generic argument: the VM
-/// builds the stub shape from this evidence alone (capabilities.md section 1).
+/// required, routable, non-reserved entries. Its surface parameter remains
+/// static-only and the VM builds the attenuation stub shape from that evidence.
+///
+/// Handler-bearing Proxy creation is different: ordinary and transforming
+/// Proxy retain the selected source `S` in runtime generic slot 0. Ground
+/// structural creation may additionally carry a finite selector projection;
+/// a symbolic generic structural `S` is projected from its grounded runtime
+/// surface metadata during synthesis. Neither path substitutes target `T`
+/// for the selected interception source.
 ///
 /// A handler-bearing creation (`Proxy(of:via:)`,
 /// `Proxy.transforming(of:via:)`) also carries the exact handler

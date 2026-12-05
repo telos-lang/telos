@@ -582,8 +582,7 @@ impl VM {
     /// Creation evidence and creator authority of the send that called the
     /// Universe creation member whose internal native is active.
     ///
-    /// The frame contract is the one [`VM::proxy_creator_authority`] relies
-    /// on: the active frame is the Universe member's own, and the frame below
+    /// The active frame is the Universe member's own, and the frame below
     /// it issued the creating send as its previous instruction. The evidence
     /// is read from that exact instruction and the authority is that frame's.
     /// `None` means the send carries no creation evidence, for example when

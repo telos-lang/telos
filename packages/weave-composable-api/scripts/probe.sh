@@ -48,6 +48,10 @@ cmd_tools() {
 cmd_check() {
   target="${1:-all}"
   case "$target" in
+    lib|test|example|bench|all) ;;
+    *) echo "unknown check target $target (expected lib, test, example, bench, or all)" >&2; exit 2 ;;
+  esac
+  case "$target" in
     lib|all) echo "== lib"; archon_check "$pkg/Archon.toml" | tally ;;
   esac
   case "$target" in
@@ -112,20 +116,27 @@ cmd_probe() {
   fi
 }
 
-# Asserts one compile-negative declaration-attribute probe by matching the
-# attribute-owned diagnostic text. The scratch package keeps proxy lowering
-# shadowed so unrelated proxy portability cannot hide the rejection.
+# Asserts one compile-negative declaration-attribute probe. A negative gate
+# must prove both facts: compilation actually failed, and the failure contains
+# the attribute-owned diagnostic expected by the fixture. The current Proxy
+# lowering remains intact so this also rejects an unrelated false-green caused
+# by swallowing Archon's exit status.
 negative_probe() { # negative_probe <name> <expected-substring>
   name="$1"; expected="$2"
   src="$pkg/probes/$name.telos"
   [ -f "$src" ] || { echo "missing negative probe $name" >&2; return 1; }
   prepare_copy 1
   cp "$src" "$work/examples/service_stack.telos"
-  out=$(archon_check "$work/Archon.toml" --example service_stack)
+  if out=$("$archon" check --toolchain "$toolchain" --manifest-path "$work/Archon.toml" --plain \
+      --diagnostic-detail compact --example service_stack 2>&1); then
+    echo "FAIL $name: compile unexpectedly succeeded; expected diagnostic substring: $expected" >&2
+    printf '%s\n' "$out" >&2
+    return 1
+  fi
   if printf '%s\n' "$out" | grep -F "$expected" >/dev/null 2>&1; then
     echo "PASS $name"
   else
-    echo "FAIL $name: expected diagnostic substring: $expected" >&2
+    echo "FAIL $name: compile failed for the wrong reason; expected diagnostic substring: $expected" >&2
     printf '%s\n' "$out" >&2
     return 1
   fi

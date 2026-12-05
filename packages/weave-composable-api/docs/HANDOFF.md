@@ -116,6 +116,16 @@ changes are committed but remain **uncompiled and unexecuted**:
   interception now uses selected source `S`, not target `T`, as its
   source-surface identity; generic structural S uses the same runtime scope
   recovery as ordinary Proxy.
+- `f416b02dca` — harden runtime synthesis around that source contract:
+  creator authority now comes from the same certified creation-site record as
+  the Proxy evidence; handler witnesses require canonical conformance-selection
+  provenance (and exact creation additionally matches the compiler-selected
+  target); an inaccessible most-derived selector can no longer fall through to
+  an accessible parent implementation; generated shape ordering is
+  deterministic; method-semantic binding failures fail synthesis instead of
+  being ignored; inherited aliases read callable/result metadata from their
+  canonical leaf; and transforming result-map normalization preserves unbound
+  method generics instead of erasing them to `Dynamic`.
 
 The `proxy_creation` runtime probe now covers both direct
 `Proxy<Service>(...)` and a generic contextual wrapper that deliberately calls
@@ -199,8 +209,10 @@ than compile validity, are required:
 archon bench --manifest-path packages/weave-composable-api/Archon.toml --bench cache_attributes
 ```
 
-The negative gate asserts the expected diagnostic substring for invalid static configuration and
-illegal targets; it is stronger than checking only for a non-zero compiler exit.
+The negative gate now requires **both** a non-zero Archon exit and the expected
+diagnostic substring for invalid static configuration and illegal targets.
+A successful compile cannot satisfy a negative fixture, and an unrelated
+compile failure cannot satisfy it merely by being non-zero.
 
 ## Important runtime coverage
 
