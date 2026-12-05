@@ -7,6 +7,7 @@ Benchmark execution artifact: `d50def8f84ef3610fbfedd7ed4a540a7db5ef9aa`
 Scope: guest execution throughput and memory only; semantic/build latency is measured separately.
 
 Parent optimization workspace: [`docs/plans/optimization/`](../optimization/README.md)
+Runtime intrinsic fast-path architecture: [`docs/plans/runtime-intrinsics-fast-path/`](../runtime-intrinsics-fast-path/README.md)
 
 ## Mission
 
@@ -125,7 +126,7 @@ Adaptive two-candidate quickening is later work only if this first slice proves 
 |---|---|---:|---|
 | [RTO-001](tickets/RTO-001-ecom-runtime-attribution.md) | Ecom guest-runtime attribution harness and counters | P0 | OPT-010 |
 | [RTO-002](tickets/RTO-002-predecoded-call-sites.md) | Sparse prepared invoke-site pool; move IC into per-invoke metadata | P0–P1 | OPT-011 / PERF002 |
-| [RTO-003](tickets/RTO-003-numeric-operator-specialization.md) | One compiler-authorized guarded Int operator with bilateral fallthrough | P0–P1 | OPT-019 / LANG003 |
+| [RTO-003](tickets/RTO-003-numeric-operator-specialization.md) | First measured guarded Int intrinsic slice; reusable intrinsic architecture lives in `runtime-intrinsics-fast-path` | P0–P1 | OPT-019 / LANG003 / RIF |
 | [RTO-004](tickets/RTO-004-statically-selected-direct-invoke.md) | Shared stable executable-callable target pool; start with trait-selected Callable | P1 | PERF002 / typed dispatch |
 | [RTO-005](tickets/RTO-005-bound-exact-call-fast-path.md) | Exact callable capability fast path; preserve live Family vs frozen BoundMethod | P1 | OPT-011 |
 | [RTO-006](tickets/RTO-006-component-field-access-specialization.md) | Optimize existing Data component/product projection | P1 | LANG005 / data runtime |

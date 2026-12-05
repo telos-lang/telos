@@ -212,3 +212,10 @@ The first optimization gives worker/external completions an atomic ingress signa
 A Value carrying an embedded DispatchKey and the otherwise identical UNKNOWN-key Value must compare identically under guest-visible equality, hashing and exact-sameness semantics.
 
 In particular, `Value::same_bits`/`===` behavior must mask DispatchKey bits when `some_depth == 0`; while wrapped, the same bits remain Some-specialization data and retain current wrapper semantics.
+
+
+## RTO-D025 — Runtime intrinsic fast paths have one reusable architecture
+
+RTO-003 remains the first measured numeric specialization slice, but reusable intrinsic identity, guard bytecode, kernel execution, Float/mixed Number expansion, standard-library intrinsic catalog and portable validation are owned by [`docs/plans/runtime-intrinsics-fast-path/`](../runtime-intrinsics-fast-path/README.md).
+
+RTO-004 remains the path for exact selected calls that still require callable activation semantics. Runtime intrinsics are used only when semantic proof authorizes bypassing activation and executing the canonical kernel directly.

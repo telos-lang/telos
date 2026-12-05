@@ -6,6 +6,12 @@ Primary workload: `signedFiscalRoundingBatch`.
 Depends on: RTO-001; consumes RTO-002 prepared-site concepts where useful.  
 Canonical owner: LANG003 bilateral operator semantics; numeric kernels under OPT-019/PERF004.
 
+## Runtime intrinsic fast-path ownership
+
+This ticket remains the **first measured numeric implementation slice**. The reusable architecture for runtime-intrinsic identity, bytecode shape, semantic proof, Float/mixed Number expansion, standard-library intrinsic catalog, artifacts and validation is now owned by [`docs/plans/runtime-intrinsics-fast-path/`](../../runtime-intrinsics-fast-path/README.md).
+
+Implement RTO-003 through RIF-001/RIF-002/RIF-003 rather than inventing an Int-only opcode subsystem. RTO-003 still owns its Ecom forcing workload and LANG003 differential requirements.
+
 ## Problem
 
 Telos already implements bilateral cooperative operators correctly.
