@@ -28,6 +28,8 @@ class Probe {
     Self.checkCallable(_ x: Any) -> Bool { x is (Int) -> String }
     Self.checkPack(_ x: Any) -> Bool { x is Pack<Int, String> }
     Self.checkUnit(_ x: Any) -> Bool { x is Unit }
+    Self.checkNone(_ x: Any) -> Bool { x is None }
+    Self.checkNoneUnion(_ x: Any) -> Bool { x is (None | Int) }
     Self.checkMixedNominalApplied(_ x: Any) -> Bool { x is (Int | Box<Int>) }
     Self.checkMixedStructuralSurface(_ x: Any) -> Bool { x is ((Int, String) | HasBalance) }
 }
@@ -42,6 +44,8 @@ class Probe {
         "checkCallable",
         "checkPack",
         "checkUnit",
+        "checkNone",
+        "checkNoneUnion",
         "checkMixedNominalApplied",
         "checkMixedStructuralSurface",
     ] {
