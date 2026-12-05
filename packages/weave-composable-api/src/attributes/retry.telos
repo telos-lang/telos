@@ -49,7 +49,9 @@ impl<R> DeclarationIntercept<R> for retryIntercept {
       attempt = attempt + 1
     }
     throw RetryExhaustedError(
-      "\(invocation.selector) failed after \(self.attempts) attempts: \(last.unwrap.message)"
+      selector: invocation.selector,
+      attempts: self.attempts,
+      cause: last.unwrap,
     )
   }
 }

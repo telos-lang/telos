@@ -957,7 +957,13 @@ suite.case("retry, metered, circuitBreaker, and rateLimit enforce receiver-local
   let exhausted = PolicyFixture(failures: 5)
   let exhaustedResult = Attempt.run<Int>(|| { exhausted.flaky(1) })
   Test.expect(exhaustedResult.isErr, "exhausted retries raise")
-  Test.expect(exhaustedResult.unwrapErr is RetryExhaustedError, "raises RetryExhaustedError")
+  let exhaustedError = exhaustedResult.unwrapErr
+  Test.expect(exhaustedError is RetryExhaustedError, "raises RetryExhaustedError")
+  if exhaustedError is RetryExhaustedError {
+    Test.expectEqual(exhaustedError.attempts, 3, "attribute retry preserves configured attempt count")
+    Test.expectEqual("\(exhaustedError.selector)", "flaky(_)", "attribute retry preserves exact selector")
+    Test.expectContains(exhaustedError.cause.message, "temporary failure 3", "attribute retry preserves final downstream cause")
+  }
   Test.expectEqual(exhausted.calls, 3, "stopped at configured attempt cap")
 
   let weaveErr = PolicyFixture(failures: 0)

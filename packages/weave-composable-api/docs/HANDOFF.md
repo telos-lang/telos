@@ -58,6 +58,7 @@ evidence and rerun probes before assigning ownership.
 - Memo invalidation removes matching bounded-LRU entries immediately; there is no selector epoch map or stale-entry retention.
 - `Tracer` reserves sequence slots at call entry, so `records` is already in pre-order and requires no sort; both `Tracer.records` and `Recorder.records` are detached snapshots.
 - `RetryExhaustedError` preserves `selector`, `attempts`, and the final downstream `cause`; its `message` remains a compatibility rendering.
+- Proxy `Retry` and declaration `@retry` construct the same structured exhaustion error; declaration mediation does not flatten the final cause.
 - Retry delay configuration uses `universe.concurrency.Backoff`; the package no longer maintains a parallel schedule type. Production attachment uses `SystemSleeper`/`System.sleep`, while `NoSleeper` remains explicit test/override behavior.
 - `WeaveError` policy failures are terminal to `@retry`.
 - Circuit breakers distinguish neutral policy rejection from represented downstream failure:
