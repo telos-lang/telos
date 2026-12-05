@@ -199,7 +199,11 @@ suite.case("reusable policies create fresh runtime attachment state") || {
   let firstBreaker = circuitPolicy.attach(clock: clock)
   let secondBreaker = circuitPolicy.attach(clock: clock)
   firstBreaker.circuitFor(selector).failed
-  Test.expect(firstBreaker.circuitFor(selector).state is BreakerState::Open, "first breaker owns its trip")
+  let firstOpen = match firstBreaker.circuitFor(selector).state {
+    BreakerState::Open(_) => true
+    _ => false
+  }
+  Test.expect(firstOpen, "first breaker owns its trip")
   Test.expect(secondBreaker.circuitFor(selector).state === BreakerState::Closed, "second breaker starts fresh")
 
   let ratePolicy = RateLimitPolicy(capacity: 1, perSecond: 1)

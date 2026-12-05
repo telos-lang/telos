@@ -68,17 +68,6 @@ data RateLimitPolicy(
   perSecond: Int,
 )
 
-impl RateLimitPolicy {
-  /// Creates fresh runtime limiter state using `clock`.
-  attach(clock: Clock) -> RateLimiter {
-    RateLimiter(
-      capacity: capacity,
-      perSecond: perSecond,
-      clock: clock,
-    )
-  }
-}
-
 /// Limits the call rate of each selector independently.
 class RateLimiter {
   _capacity: Int
@@ -122,6 +111,17 @@ class RateLimiter {
       _rejected = _rejected + 1
     }
     allowed
+  }
+}
+
+impl RateLimitPolicy {
+  /// Creates fresh runtime limiter state using `clock`.
+  attach(clock: Clock) -> RateLimiter {
+    RateLimiter(
+      capacity: capacity,
+      perSecond: perSecond,
+      clock: clock,
+    )
   }
 }
 

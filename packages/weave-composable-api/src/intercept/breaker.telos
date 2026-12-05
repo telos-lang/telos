@@ -164,18 +164,6 @@ data CircuitPolicy(
   cooldown: Duration,
 )
 
-impl CircuitPolicy {
-  /// Creates fresh runtime breaker state using `clock`.
-  attach(clock: Clock) -> CircuitBreaker {
-    CircuitBreaker(
-      scope: scope,
-      threshold: threshold,
-      cooldown: cooldown,
-      clock: clock,
-    )
-  }
-}
-
 /// Rejects calls while a circuit is open. Rejections raise `CircuitOpenError`
 /// without reaching the target. `CircuitOpenError` is a `WeaveError`, so the
 /// default `Retry` policy never retries it.
@@ -212,6 +200,18 @@ class CircuitBreaker {
         }
       }
     }
+  }
+}
+
+impl CircuitPolicy {
+  /// Creates fresh runtime breaker state using `clock`.
+  attach(clock: Clock) -> CircuitBreaker {
+    CircuitBreaker(
+      scope: scope,
+      threshold: threshold,
+      cooldown: cooldown,
+      clock: clock,
+    )
   }
 }
 
