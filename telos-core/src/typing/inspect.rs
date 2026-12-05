@@ -960,6 +960,58 @@ pub fn nominal_origin_class(context: &TypingContextData, registry: &RuntimeTypin
     }
 }
 
+/// Finite required routable selector scope of a grounded structural surface.
+///
+/// This is the runtime counterpart of proxy-creation selector projection in
+/// semantic lowering. It deliberately ignores optional entries and the open
+/// tail: neither grants generated proxy authority. Rest patterns remain
+/// encoded patterns so proxy stub synthesis can match them by selector family.
+pub fn structural_surface_proxy_scope(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    handle: RuntimeTypeRef,
+) -> Option<Box<[Box<str>]>> {
+    let mut selectors = match handle {
+        RuntimeTypeRef::Overlay(id) => {
+            let RuntimeOverlayTypeNode::Surface(row) = context.overlay.type_node(id)? else {
+                return None;
+            };
+            row.entries
+                .iter()
+                .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
+                .map(|entry| entry.selector.clone())
+                .chain(
+                    row.rest_entries
+                        .iter()
+                        .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
+                        .map(|entry| entry.pattern.clone()),
+                )
+                .collect::<Vec<_>>()
+        }
+        RuntimeTypeRef::Base { pool, node } => {
+            let entry = registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?;
+            let row = match &entry.form {
+                TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => row,
+                _ => return None,
+            };
+            row.entries
+                .iter()
+                .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
+                .map(|entry| entry.selector.clone())
+                .chain(
+                    row.rest_entries
+                        .iter()
+                        .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
+                        .map(|entry| entry.pattern.clone()),
+                )
+                .collect::<Vec<_>>()
+        }
+    };
+    selectors.sort();
+    selectors.dedup();
+    Some(selectors.into_boxed_slice())
+}
+
 /// Resolves the nominal class object represented by a closed nominal, applied,
 /// or behavioral-surface (`T::Surface`) runtime type.
 pub fn surface_origin_class(context: &TypingContextData, registry: &RuntimeTypingRegistry, handle: RuntimeTypeRef) -> Option<ClassId> {

@@ -579,9 +579,12 @@ impl VM {
     ///
     /// The stub shape comes from the promised surface, never from the
     /// target's method dictionary (PROXY-SHAPE-FROM-S). `only` is the selector
-    /// set of a structural surface certified at the creating site; without it,
-    /// a reified nominal surface or an already-generated proxy class supplies
-    /// the finite shape. With neither, creation fails closed.
+    /// set of a structural surface certified at the creating site. When a
+    /// generic wrapper leaves that surface symbolic until runtime, the same
+    /// finite required/routable selector set is recovered from the grounded
+    /// runtime surface row. Otherwise a reified nominal surface or an
+    /// already-generated proxy class supplies the finite shape. With none of
+    /// those authorities, creation fails closed.
     ///
     /// `surface` is also the exact source `S` interception reports. Ordinary
     /// `Proxy<S, T, I>` therefore preserves a provided structural runtime type
@@ -611,6 +614,32 @@ impl VM {
             }
         };
         let (interceptor, handler) = interceptor.map_or((None, None), |(value, handler)| (Some(value), Some(handler)));
+        // A generic wrapper can carry structural S only at runtime, so the
+        // creating send has no compile-time selector evidence. Grounded
+        // runtime surface metadata already contains the same required/routable
+        // row used by lowering; recover that finite authority here rather than
+        // widening to the target's method dictionary.
+        let runtime_scope = if mode == ProxySynthesisMode::Intercepting && only.is_none() {
+            surface
+                .and_then(|surface| {
+                    crate::typing::inspect::structural_surface_proxy_scope(
+                        &self.runtime_typing_context,
+                        &self.typing_registry,
+                        surface,
+                    )
+                })
+                .map(|selectors| {
+                    selectors
+                        .iter()
+                        .filter(|selector| !crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&selector.as_ref()))
+                        .map(|selector| self.get_or_intern(selector))
+                        .collect::<Vec<_>>()
+                })
+        } else {
+            None
+        };
+        let only = only.or(runtime_scope.as_deref());
+
         let (transform, law) = match transform {
             Some((creation, creator_env, law)) => {
                 let recipe = creation
