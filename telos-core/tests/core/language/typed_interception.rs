@@ -1793,6 +1793,54 @@ let wide = gate.wide
 /// INT-PROCEED-ESCAPABLE and WORLD-PROCEED-LIVE: a continuation acquired in
 /// the handler stays callable after the handler returned, and every call is a
 /// fresh live send to the hidden target.
+/// INT-PROVEN-SITE-RESULT: for structural S, a compiler-recorded Proven
+/// caller contract is the Site authority. The hidden target may implement a
+/// narrower same-selector result, but that must not narrow Site::Result.
+#[test]
+fn structural_proven_site_uses_the_compiler_recorded_surface_contract() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol WideLabel {
+  label() -> Int | String; ...
+}
+class NarrowLabel {
+  init Self() {}
+  label() -> Int { 4 }
+}
+class Gate {
+  mut _wide: Int
+  init Self() { _wide = 0 }
+  mark(_ value: Int) -> Unit { _wide = value }
+  wide -> Int { _wide }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let text: Any = "text"
+    self.mark(if text is Site::Result { 1 } else { 0 })
+    inv.proceed()
+  }
+}
+class Wrap {
+  Self.over(_ target: WideLabel, via gate: Gate) -> WideLabel::Surface {
+    Proxy<WideLabel>(of: target, via: gate)
+  }
+}
+let gate = Gate()
+let proxy = Wrap.over(NarrowLabel(), via: gate)
+let value = proxy.label()
+let wide = gate.wide
+"#;
+    assert_eq!(
+        run_project_ints("structuralprovensite", source, &["value", "wide"]),
+        vec![Some(4), Some(1)],
+        "Site::Result must come from the statically proven WideLabel surface, not NarrowLabel's live target route"
+    );
+}
+
 #[test]
 fn escaped_continuation_runs_fresh_target_sends_after_the_handler_returned() {
     let source = r#"

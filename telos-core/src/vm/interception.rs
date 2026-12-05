@@ -663,7 +663,28 @@ impl VM {
                 Some(crate::chunk::ExecutableSendSite::Unrecorded) => {
                     return Err(RuntimeError::Internal("interception send site has no recorded boundary row".into()).into());
                 }
-                Some(crate::chunk::ExecutableSendSite::Proven { .. }) | None => {
+                Some(crate::chunk::ExecutableSendSite::Proven {
+                    caller_contract: Some(caller_contract),
+                    ..
+                }) => {
+                    // The compiler already projected the exact statically
+                    // proven Site A/R pair for this send. Prefer that authority
+                    // over reconstructing Site from the live target route:
+                    // structural S has no runtime class, and the target may
+                    // publish additional overload arms that are not in S.
+                    let site_pack = self.instantiate_in_environment(caller_contract.arguments, request.caller_environment)?;
+                    let site_result = self.instantiate_in_environment(caller_contract.result, request.caller_environment)?;
+                    (site_pack, site_result, None, InterceptionSiteMode::Proven)
+                }
+                Some(crate::chunk::ExecutableSendSite::Proven {
+                    caller_contract: None,
+                    ..
+                })
+                | None => {
+                    // Compatibility / unprojectable-contract fallback. This is
+                    // exact for nominal S because resolution selected S's class
+                    // above. Structural S still needs source-surface arm/domain
+                    // synthesis when no certified A/R pair was exportable.
                     let (site_pack, site_result) = self.surface_route_site(request.selector, &resolved, &lanes)?;
                     (site_pack, site_result, None, InterceptionSiteMode::Proven)
                 }

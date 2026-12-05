@@ -139,14 +139,17 @@ runtime changes. Do not paper over them in Weave.
 
 1. **Route-domain and route-arm narrowing are not yet source-surface exact.**
    `VM::proxy_stub_shape` restricts structural Proxy creation by selector, but
-   `VM::proxy_type` clones the selected target method signature/callable
-   metadata into the generated stub. Later,
-   `VM::surface_route_site` derives the proven Site contract from the live
-   target route candidates. If `T` has extra overload arms under a selector
-   also present in `S`, those target-only arms can still influence the
-   generated stub and Site contract.
+   `VM::proxy_type` still clones the selected target method
+   signature/callable metadata into the generated stub. Proven interception
+   sites now prefer the compiler-recorded `ProvenCallSiteSpec` A/R pair, so a
+   live target's extra overload arms no longer widen or narrow `Site` when
+   that certified contract is available. The fallback for an unprojectable
+   Proven A/R pair still reconstructs Site from runtime route metadata.
    
-   Rest entries expose the same problem at selector-domain level. Surface rows
+   The remaining correctness gap is **Arm/domain exactness** for structural S:
+   source-arm selection still resolves through T when S has no nominal runtime
+   class, so a target-only overload can become `Arm`. Rest entries expose the
+   same problem at selector-domain level. Surface rows
    carry canonical `SelectorPattern` domains, while runtime target rest methods
    carry `RestLayout` and `*`/`**`/`***` transport spellings. The current
    VM only uses a same-base heuristic to decide whether a target rest method is

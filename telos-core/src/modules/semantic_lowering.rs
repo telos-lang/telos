@@ -2338,12 +2338,10 @@ pub(crate) fn is_static_only_proxy_surface(
     if proxy_creation_surface_parameter(callable) == Some(index) {
         return true;
     }
-    // Family.restrict<Q>() deliberately keeps Q in the ordinary runtime type
-    // environment. Q is type/reification evidence, not capability authority:
-    // the certified restriction site still supplies the only executable
-    // selector scope, and VM confinement independently proves non-expansion.
-    // Retaining Q is required to instantiate the promised Family<Q::Closed>
-    // runtime identity and later enables symbolic generic restriction wrappers.
+    // Transforming Proxy keeps source S reified but treats its argument map
+    // FA as creation-site-only evidence. FA is consumed while synthesizing the
+    // exposed surface/stub contract and must not become an ordinary runtime
+    // call-environment binding.
     telos_semantic::core_surface::proxy_transforming_callable(callable)
         && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
 }
