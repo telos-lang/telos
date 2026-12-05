@@ -24,11 +24,11 @@ export primitive class Family<+P> is Function
     where Q |= Protocol,
           P <: Q::Requirements::Open
 
-  /// Canonical selector identifying this method family.
-  native selector -> Selector
+  /// Exact selector of the effective scope, or None when no single exact selector exists.
+  native selector -> Selector | None
 
-  /// Selector pattern for family member lookup.
-  native pattern -> SelectorPattern
+  /// Representable pattern of the effective scope, or None otherwise.
+  native pattern -> SelectorPattern | None
 
   /// Indicates whether this family resolution was exact.
   native isExact -> Bool
