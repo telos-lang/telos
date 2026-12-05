@@ -641,3 +641,32 @@ let narrow: Int = family(Narrow())
         "multi-arm route must preserve correlated arms instead of flattening them"
     );
 }
+
+#[test]
+fn authored_protocol_rest_sends_use_declared_capture_contracts() {
+    let f = fixture(
+        r#"
+protocol RestRoutes {
+    pos(*items: Int) -> Int
+    lab(**items: Int) -> Int
+    split(_ first: Int, *items: Int, mode m: Int, **options: Int) -> Int
+    complete(***items: Int) -> Int
+    ...
+}
+class RestTarget {
+    init Self() {}
+    pos(*items: Int) -> Int { 1 }
+    lab(**items: Int) -> Int { 2 }
+    split(_ first: Int, *items: Int, mode m: Int, **options: Int) -> Int { 3 }
+    complete(***items: Int) -> Int { 4 }
+}
+class RestProbe {
+    Self.cast(_ x: RestTarget) -> RestRoutes { x }
+    Self.run(_ x: RestRoutes) -> Int {
+        x.pos() + x.pos(1, 2) + x.lab(option: 1) + x.split(1, 2, mode: 3, other: 4) + x.complete(1, option: 2)
+    }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}

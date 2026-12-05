@@ -513,6 +513,67 @@ coverage. Keep proxy execution fail-closed until those semantics and the
 source-owned stub product are implemented. REP-07.5 remains partial;
 REP-07.6–07.7 remain open.
 
+### REP-07.5b — authored protocol rest and initial nominal projection
+
+Implemented on top of `c45c4bf85`. Protocol methods publish the minimum
+fixed selector and independent rest lanes as a declared `SurfaceRestEntry`,
+not a minimum-only exact entry. Formation validates the physical formal
+layout, rejects conflicting authored/inherited symbolic overlaps and rest
+accessors, preserves optional presence, and merges identical inherited
+domains under the existing override rule. Method-local generic rest binders
+remain unsupported (REP-08); complete abstract whole-Pack operands require
+retained Pack-bound evidence.
+
+`SurfaceRowData::effective_route` distinguishes exact, declared, absent and
+unresolved entries. Exact presence (including optional exact presence)
+shadows symbolic routes. The checker reconstructs original declaration
+formals for a unique required single-arm declared route and uses existing
+argument binding and rest-value checking; it does not widen a rest signature
+into a fixed per-slot approximation. Ambiguous or legacy symbolic matches
+remain unavailable.
+
+Semantic nominal projection uses `CallableParameter::structural_type`.
+Runtime nominal projection traverses the independently indexed effective
+rest base table, uses normalized `RestLayout`, verifies capture parameter
+indices and exact semantic-record roles, and requires an authenticated
+method-to-record coordinate. Both omit a rest domain if an inaccessible or
+unavailable exact declaration shadows a shape in it. Runtime proxy-generated
+rest stubs are still deliberately excluded. Inherited generic owner
+specialization, static finality/route-head projection and runtime source
+metadata attachment need further validation.
+
+Same-envelope declared-row coverage now uses the existing contravariant
+capture-domain/covariant-result relation and checks finality/routability.
+Optional absence must be real absence; intersecting symbolic entries or
+additional exact overrides inside a promised rest domain require further
+proof and are rejected for now. Different envelopes and different physical
+capture layouts are not yet normalized. Closed structural row width rules
+remain unchanged.
+
+Verification: `cargo check -p telos-semantic` and `cargo check -p telos-core`
+passed before final formatting. The reduced-debug `declared_` semantic
+filter passed 13/13, including both authored-rest formation regressions and
+the same-envelope coverage regression. The authored-rest tests (2), coverage
+test (1), row-pick tests (11), and structural-role tests (3) were rerun from
+the built binary; all passed. The source integration fixture
+`authored_protocol_rest_sends_use_declared_capture_contracts` compiled but
+could not execute: debug stripping ran out of disk space and left a corrupt
+test executable. Only this tranche's generated test binary and failed
+integration build outputs were retired; shared build caches and unrelated
+worktree edits were preserved. No full Universe or runtime package gate ran.
+
+**Next executable task:** finish REP-07.5c–f with exact-route specialization
+and cross-layout argument-domain coverage. In particular, proper open Pack
+operands in authored protocol lane annotations still use the existing
+closed-lane projection path, which rejects open remainders; preserve the
+proper Pack contract (and project only the selected lane without discarding
+its remainder) instead of flattening it. Prove abstract positional/labeled
+Pack bounds, finite whole-lane effective shapes, inherited generic owner
+specialization, exact override compatibility, and shared Family/Surface Pick
+resolution before enabling source-owned rest stubs. Re-run the new source
+fixture once the host has sufficient free space. REP-07.5 is not closed,
+and REP-07.6–07.7 remain open.
+
 ### Next: REP-07.5 source-owned symbolic selector domains
 
 REP-07 is **not** closed. The next steps are:

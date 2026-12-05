@@ -478,6 +478,9 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             use telos_type_meta::declaration::{CallableParameterRoleRef as Role, RestContractRef, RestValueKindRef as R};
             let (rest, rest_value, node) = match &param.role {
                 Some(Role::Rest { mode, contract }) => {
+                    if !matches!(mode, RestModeRef::Positional | RestModeRef::Labeled | RestModeRef::Complete) || param.rest != *mode {
+                        return None;
+                    }
                     let rest = Self::rest_mode_from_meta(*mode);
                     let (role, node) = match contract {
                         RestContractRef::Unconstrained => (R::Unconstrained, None),
@@ -519,7 +522,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             } else {
                 param_ty
             };
-            if !adapter.store.is_proper_type(param_ty) {
+            if !adapter.store.is_proper_type(param_ty) || rest_value == Some(R::Lane) && !adapter.store.is_structural_rest_lane_operand(param_ty) {
                 return None;
             }
             parameters.push(CallableParameterType {
@@ -578,7 +581,10 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
         std::mem::swap(&mut adapter.store, store);
         let result = (|| {
             let mut entries = Vec::new();
+            let mut rest_entries = Vec::new();
             let mut seen_selectors = BTreeSet::new();
+            let mut seen_rest_bases = HashSet::new();
+            let mut unavailable_exact = Vec::new();
             let mut visited_classes = HashSet::new();
             let any_meta = self.heap.class(self.any_class).class;
             let object_meta = self.heap.class(self.object_class).class;
@@ -616,12 +622,13 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     let Ok(selector) = Selector::try_decode_exact(selector_str) else {
                         continue;
                     };
-                    if !seen_selectors.insert(selector_str.to_owned()) || inherited_uninstantiated_generic {
-                        continue;
-                    }
                     let head_id = binding.head();
                     let head_method = self.heap.method(head_id);
-                    if !Self::method_visible(head_method, &self.viewer_origin) {
+                    if head_method.signature.rest.is_some() || !seen_selectors.insert(selector_str.to_owned()) {
+                        continue;
+                    }
+                    if inherited_uninstantiated_generic || !Self::method_visible(head_method, &self.viewer_origin) {
+                        unavailable_exact.push(selector);
                         continue;
                     }
                     // A structural proxy's executable implementation is
@@ -674,11 +681,84 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         };
                         arms.push(arm);
                     }
+                    if !arm_ok {
+                        unavailable_exact.push(selector.clone());
+                    }
                     let final_arms = if arm_ok { arms.into_boxed_slice() } else { Box::new([]) };
                     entries.push(SurfaceRowEntry {
                         selector,
                         optional: false,
                         arms: final_arms,
+                    });
+                }
+
+                // Rest is indexed by base independently of exact dispatch.
+                // A more derived declaration shadows the base even if it is
+                // not visible or its semantic contract cannot be reified.
+                for (base, binding) in self.dispatch_world.local_rest_methods(walk_cls) {
+                    if !seen_rest_bases.insert(base) || inherited_uninstantiated_generic {
+                        continue;
+                    }
+                    let method_id = binding.head();
+                    let method = self.heap.method(method_id);
+                    if !Self::method_visible(method, &self.viewer_origin)
+                        || method.proxy_stub.is_some()
+                        || matches!(method.route.as_deref(), Some(MethodRoute::Head { .. }))
+                    {
+                        continue;
+                    }
+                    let Some(layout) = &method.signature.rest else { continue };
+                    let mut slots = vec![telos_common::selector::SelectorSlot::Positional; usize::from(layout.fixed_positionals())];
+                    slots.extend(
+                        layout
+                            .fixed_labels()
+                            .iter()
+                            .map(|label| telos_common::selector::SelectorSlot::Label(self.interner.lookup(*label).to_owned())),
+                    );
+                    let Ok(fixed) = Selector::method(self.interner.lookup(base), slots) else {
+                        continue;
+                    };
+                    let found_rec = self.registry.method_semantics.get(method_id).and_then(|call_ref| {
+                        self.registry
+                            .get_pool(call_ref.pool)
+                            .and_then(|loaded| loaded.bundle.callables.get(call_ref.record.0 as usize))
+                            .map(|rec| (call_ref.pool, rec))
+                    });
+                    let Some((pool, rec)) = found_rec else { continue };
+                    let Some(arm) = self.lower_callable_record_arm(&mut adapter, pool, rec, &subst, self.registry.method_semantics.result_override(method_id))
+                    else {
+                        continue;
+                    };
+                    let TypeData::Callable(callable) = adapter.store.get(arm.signature) else {
+                        continue;
+                    };
+                    let Some(domain) = telos_semantic::types::row::declared_rest_domain(fixed, &callable.parameters) else {
+                        continue;
+                    };
+                    // Authenticate the physical rest parameter coordinates, not
+                    // only the equivalent selector envelope (split != complete).
+                    use crate::method::RestMode as R;
+                    use telos_ast::ast::RestMode as M;
+                    let at = |mode| callable.parameters.iter().position(|p| p.rest == mode).and_then(|i| u16::try_from(i).ok());
+                    let coordinates = (at(M::Positional), at(M::Labeled), at(M::Complete));
+                    let expected = match layout.mode() {
+                        R::Positional { param_index } => (Some(param_index), None, None),
+                        R::Labeled { param_index } => (None, Some(param_index), None),
+                        R::Split {
+                            positional_param_index,
+                            labeled_param_index,
+                        } => (Some(positional_param_index), Some(labeled_param_index), None),
+                        R::Complete { param_index } => (None, None, Some(param_index)),
+                    };
+                    if coordinates != expected
+                        || !matches!(method.signature.kind, crate::method::SignatureKind::Method(n) if usize::from(n) == callable.parameters.len())
+                    {
+                        continue;
+                    }
+                    rest_entries.push(SurfaceRestEntry {
+                        domain,
+                        optional: false,
+                        arms: Box::new([arm]),
                     });
                 }
 
@@ -698,7 +778,8 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                 current_ty = next_ty;
             }
 
-            let row = SurfaceRowData::new(entries, Vec::new(), SurfaceRowTail::Closed).ok()?;
+            rest_entries.retain(|entry| !unavailable_exact.iter().any(|selector| entry.domain.contains(selector)));
+            let row = SurfaceRowData::new(entries, rest_entries, SurfaceRowTail::Closed).ok()?;
             Some(adapter.store.surface(row))
         })();
         std::mem::swap(&mut adapter.store, store);

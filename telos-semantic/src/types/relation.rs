@@ -1355,8 +1355,9 @@ fn check_subtype_impl(
 }
 
 /// Width subtyping over selector rows (SURF-WIDTH-SUB, SURF-OPTIONAL-SOUND,
-/// SURF-ENTRY-FINAL). Rest clauses are compared symbolically: a required rest
-/// clause must appear in the subtype row unchanged.
+/// SURF-ENTRY-FINAL). Declared rest clauses currently require equal selector
+/// envelopes and compatible callable arms. Cross-layout coverage and exact
+/// override specialization remain conservative.
 #[allow(clippy::too_many_arguments)]
 fn check_surface_row_subtype(
     store: &mut TypeStore,
@@ -1370,7 +1371,8 @@ fn check_surface_row_subtype(
     visited: &mut RelationMemo,
     depth: u16,
 ) -> RelationOutcome {
-    use crate::types::row::SurfaceRowTail;
+    use crate::types::row::{EffectiveSurfaceRoute, SurfaceRowTail};
+    use telos_common::selector::SurfaceRestDomain;
     let mismatch = || RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
     if sub_row == sup_row {
         return RelationOutcome::proven(());
@@ -1398,7 +1400,7 @@ fn check_surface_row_subtype(
     for sup_entry in sup_data.entries.iter() {
         let Some(sub_entry) = sub_data.find_entry(&sup_entry.selector) else {
             // SURF-OPTIONAL-SOUND: only a closed subtype may lack an optional entry.
-            if sup_entry.optional && sub_closed {
+            if sup_entry.optional && sub_closed && matches!(sub_data.effective_route(&sup_entry.selector), EffectiveSurfaceRoute::Absent) {
                 continue;
             }
             return mismatch();
@@ -1413,10 +1415,45 @@ fn check_surface_row_subtype(
         }
     }
     for sup_rest in sup_data.rest_entries.iter() {
-        if sub_data.rest_entries.iter().any(|candidate| candidate == sup_rest) || (sup_rest.optional && sub_closed) {
+        let mut overlapping = sub_data.rest_entries.iter().filter(|candidate| candidate.domain.overlaps(&sup_rest.domain));
+        let candidate = overlapping.next();
+        if overlapping.next().is_some() {
+            return mismatch();
+        }
+        // Any exact override not also specified by the destination row
+        // requires exact specialization of the destination rest contract.
+        // Until that proof exists, do not claim coverage.
+        if sub_data
+            .entries
+            .iter()
+            .any(|entry| sup_rest.domain.contains(&entry.selector) && sup_data.find_entry(&entry.selector).is_none())
+        {
+            return mismatch();
+        }
+        let Some(candidate) = candidate else {
+            if sup_rest.optional && sub_closed && !sub_data.entries.iter().any(|entry| sup_rest.domain.contains(&entry.selector)) {
+                continue;
+            }
+            return mismatch();
+        };
+        if candidate == sup_rest {
             continue;
         }
-        return mismatch();
+        if !matches!(sup_rest.domain, SurfaceRestDomain::Declared(_))
+            || candidate.domain != sup_rest.domain
+            || candidate.optional && !sup_rest.optional
+            || candidate.arms.is_empty()
+            || sup_rest.arms.is_empty()
+        {
+            return mismatch();
+        }
+        // Same-envelope contracts use the canonical callable relation.
+        // It already compares capture domains contravariantly and results
+        // covariantly, without conflating element and whole-Pack roles.
+        for sup_arm in sup_rest.arms.iter() {
+            let arm_outcome = check_surface_arm_cover(store, hierarchy, &candidate.arms, *sup_arm, sub, sup, budget, cancellation, visited, depth);
+            observe_branch!(reducer, arm_outcome);
+        }
     }
     reducer.finish()
 }
@@ -1437,7 +1474,10 @@ fn check_surface_arm_cover(
     depth: u16,
 ) -> RelationOutcome {
     let mut arms = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
-    for sub_arm in sub_arms.iter().filter(|arm| arm.is_final || !sup_arm.is_final) {
+    for sub_arm in sub_arms
+        .iter()
+        .filter(|arm| (arm.is_final || !sup_arm.is_final) && (arm.routable || !sup_arm.routable))
+    {
         observe_branch!(
             arms,
             check_subtype_impl(store, hierarchy, sub_arm.signature, sup_arm.signature, budget, cancellation, visited, depth + 1)
@@ -2089,6 +2129,65 @@ mod tests {
     fn relate(store: &mut TypeStore, hier: &MapTypeHierarchy, sub: TypeId, sup: TypeId) -> RelationOutcome {
         let mut budget = QueryBudget::default();
         check_subtype_bounded(store, hier, sub, sup, &mut budget, &CancellationToken::new())
+    }
+
+    #[test]
+    fn declared_rest_coverage_checks_variance_and_exact_overrides() {
+        use crate::types::row::{SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail, declared_rest_domain};
+        use crate::types::store::{CallableParameterType, CallableType};
+        use telos_ast::ast::RestMode;
+        use telos_common::selector::Selector;
+        use telos_type_meta::declaration::RestValueKindRef as R;
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let any = store.any();
+        let unit = store.unit();
+        let fixed = Selector::try_decode_exact("r()").unwrap();
+        let rest = |store: &mut TypeStore, parameter, result, optional| {
+            let parameters = Box::new([CallableParameterType::new(parameter).with_rest_value(RestMode::Positional, R::Element)]);
+            let domain = declared_rest_domain(fixed.clone(), parameters.as_ref()).unwrap();
+            let signature = store.callable(CallableType {
+                parameters,
+                return_type: result,
+            });
+            SurfaceRestEntry {
+                domain,
+                optional,
+                arms: Box::new([SurfaceRouteArm {
+                    signature,
+                    is_final: false,
+                    routable: true,
+                }]),
+            }
+        };
+        let required = rest(&mut store, unit, any, false);
+        let wide = rest(&mut store, any, unit, false);
+        let optional = rest(&mut store, any, unit, true);
+        let make = |store: &mut TypeStore, entries, rest_entries, tail| store.surface(SurfaceRowData::new(entries, rest_entries, tail).unwrap());
+        let sup = make(&mut store, vec![], vec![required.clone()], SurfaceRowTail::Open);
+        let sub = make(&mut store, vec![], vec![wide.clone()], SurfaceRowTail::Closed);
+        assert!(relate(&mut store, &hierarchy, sub, sup).is_proven());
+        let opt = make(&mut store, vec![], vec![optional], SurfaceRowTail::Closed);
+        assert!(!relate(&mut store, &hierarchy, opt, sup).is_proven());
+        let signature = store.callable(CallableType {
+            parameters: Box::new([]),
+            return_type: unit,
+        });
+        let shadow = SurfaceRowEntry {
+            selector: fixed,
+            optional: true,
+            arms: Box::new([SurfaceRouteArm {
+                signature,
+                is_final: false,
+                routable: true,
+            }]),
+        };
+        let shadowed = make(&mut store, vec![shadow], vec![wide], SurfaceRowTail::Closed);
+        assert!(!relate(&mut store, &hierarchy, shadowed, sup).is_proven());
+        let opt_requirement = SurfaceRestEntry { optional: true, ..required };
+        let opt_sup = make(&mut store, vec![], vec![opt_requirement], SurfaceRowTail::Open);
+        let absent = make(&mut store, vec![], vec![], SurfaceRowTail::Closed);
+        assert!(relate(&mut store, &hierarchy, absent, opt_sup).is_proven());
     }
 
     #[test]

@@ -1098,12 +1098,12 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
 
     /// Projects the public instance members of a ground nominal subject, most
     /// derived first, into a `Surface` row. The implicit `Any`/`Object` base is
-    /// omitted (PROT-ANY-BASE). Generic, rest-capable and untyped members are
-    /// left out: their routes need instantiation this projection cannot prove,
-    /// so the row under-approximates and never fabricates an entry.
+    /// omitted (PROT-ANY-BASE). Rest entries preserve declaration-owned
+    /// formal roles and minimum selectors; unsupported exact overrides must
+    /// not disappear underneath a retained symbolic route.
     fn behavioral_surface(&self, store: &mut TypeStore, subject: TypeId) -> Option<TypeId> {
-        use crate::types::row::{SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
-        use crate::types::store::{CallableParameterType, CallableType};
+        use crate::types::row::{SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail, declared_rest_domain};
+        use crate::types::store::CallableType;
         let surfaces = self.member_surfaces.as_ref().or_else(|| self.inner.member_surfaces())?;
         let receiver = match store.get(subject) {
             TypeData::ExactCase { enum_type, .. } => *enum_type,
@@ -1124,7 +1124,10 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
             crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object),
         ];
         let mut entries = Vec::new();
+        let mut rest_entries = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut seen_rest_bases = BTreeSet::new();
+        let mut unavailable_exact = Vec::new();
         let mut visited = BTreeSet::new();
         let mut owner = Some(start.clone());
         while let Some(current) = owner {
@@ -1139,14 +1142,26 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
             if let Some(surface) = surfaces.get(&current) {
                 record_declaration_surface_dependency(&self.dependencies, &self.observations, self.observation_db, &current);
                 for (selector, signature) in surface.instance.callable_signatures.iter() {
-                    if !seen.insert(selector.clone()) || inherited_generic {
+                    let is_rest = signature.parameters.iter().any(|p| p.is_rest());
+                    if is_rest {
+                        // The runtime has one effective rest declaration per
+                        // base; a derived rest declaration shadows that base,
+                        // even when its contract is not projectable.
+                        if !seen_rest_bases.insert(selector.base.clone()) {
+                            continue;
+                        }
+                    } else if !seen.insert(selector.clone()) {
                         continue;
                     }
                     let visibility = surface.instance.callable_visibility.get(selector).copied().unwrap_or_default();
-                    if visibility != crate::surface::MemberVisibility::Public
+                    if inherited_generic
+                        || visibility != crate::surface::MemberVisibility::Public
                         || signature.generics.is_some()
-                        || signature.parameters.iter().any(|parameter| parameter.is_rest())
+                        || signature.route.is_some() && is_rest
                     {
+                        if !is_rest {
+                            unavailable_exact.push(selector.clone());
+                        }
                         continue;
                     }
                     let specialize = |store: &mut TypeStore, ty: TypeId| {
@@ -1159,34 +1174,52 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
                     let mut parameters = Vec::with_capacity(signature.parameters.len());
                     let mut complete = true;
                     for parameter in &signature.parameters {
-                        let Some(ty) = parameter.ty.ty() else {
+                        let Some(mut parameter) = parameter.structural_type(store) else {
                             complete = false;
                             break;
                         };
-                        parameters.push(CallableParameterType {
-                            label: parameter.external_label.clone().map(Into::into),
-                            ty: specialize(store, ty),
-                            rest: parameter.rest,
-                            rest_value: None,
-                        });
+                        parameter.ty = specialize(store, parameter.ty);
+                        if parameter.rest_value == Some(telos_type_meta::declaration::RestValueKindRef::Lane)
+                            && !store.is_structural_rest_lane_operand(parameter.ty)
+                        {
+                            complete = false;
+                            break;
+                        }
+                        parameters.push(parameter);
                     }
                     let Some(return_type) = signature.return_type.ty().filter(|_| complete) else {
+                        if !is_rest {
+                            unavailable_exact.push(selector.clone());
+                        }
                         continue;
+                    };
+                    let domain = if is_rest {
+                        let Some(domain) = declared_rest_domain(selector.clone(), &parameters) else {
+                            continue;
+                        };
+                        Some(domain)
+                    } else {
+                        None
                     };
                     let return_type = specialize(store, return_type);
                     let callable = store.callable(CallableType {
                         parameters: parameters.into_boxed_slice(),
                         return_type,
                     });
-                    entries.push(SurfaceRowEntry {
-                        selector: selector.clone(),
-                        optional: false,
-                        arms: Box::new([SurfaceRouteArm {
-                            signature: callable,
-                            is_final: false,
-                            routable: true,
-                        }]),
-                    });
+                    let arms = Box::new([SurfaceRouteArm {
+                        signature: callable,
+                        is_final: false,
+                        routable: true,
+                    }]);
+                    if let Some(domain) = domain {
+                        rest_entries.push(SurfaceRestEntry { domain, optional: false, arms });
+                    } else {
+                        entries.push(SurfaceRowEntry {
+                            selector: selector.clone(),
+                            optional: false,
+                            arms,
+                        });
+                    }
                 }
             }
             owner = self.superclass(&current).cloned();
@@ -1196,7 +1229,11 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
         } else {
             SurfaceRowTail::Closed
         };
-        let row = SurfaceRowData::new(entries, Vec::new(), tail).ok()?;
+        // An omitted exact member can shadow a public rest declaration at
+        // one shape. Without an explicit exclusion product, omit the whole
+        // rest route rather than claim that shape.
+        rest_entries.retain(|entry| !unavailable_exact.iter().any(|selector| entry.domain.contains(selector)));
+        let row = SurfaceRowData::new(entries, rest_entries, tail).ok()?;
         Some(store.surface(row))
     }
 
@@ -5863,28 +5900,41 @@ impl<'a> CheckingContext<'a> {
         matches!(self.store.get(grounded), TypeData::Surface(_) | TypeData::RecursiveSurface(_)).then_some(grounded)
     }
 
-    /// Types a send on a structural protocol receiver from its exact row
-    /// entry (step 2 of "Typing a send"). The send stays a dynamic selector
-    /// send; no nominal callable is selected. Optional entries need narrowing
-    /// first, and symbolic rest clauses are not yet synthesized here.
+    /// Types a send on a structural protocol receiver from its effective
+    /// row entry (step 2 of "Typing a send"). The send stays a dynamic selector
+    /// send; no nominal callable is selected. A unique required declared rest
+    /// entry retains its original formals for argument binding and lane checks.
     fn resolve_surface_row_target(&mut self, receiver: TypeId, selector: &Selector) -> Option<ResolvedDispatchResult> {
         let (TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id)) = self.store.get(receiver) else {
             return None;
         };
         let row = self.store.surface_row(*row_id).clone();
         let missing = ResolvedDispatchResult::Missing { visited_owners: Box::new([]) };
-        let Some(entry) = row.find_entry(selector) else {
-            return Some(missing);
+        use crate::types::row::EffectiveSurfaceRoute;
+        use telos_common::selector::SurfaceRestDomain;
+        let (minimum, arms) = match row.effective_route(selector) {
+            EffectiveSurfaceRoute::Exact(entry) if !entry.optional => (selector, entry.arms.as_ref()),
+            EffectiveSurfaceRoute::Declared(entry) if !entry.optional && entry.arms.len() == 1 => {
+                let SurfaceRestDomain::Declared(domain) = &entry.domain else {
+                    return Some(missing);
+                };
+                (domain.fixed(), entry.arms.as_ref())
+            }
+            _ => return Some(missing),
         };
-        if entry.optional {
-            return Some(missing);
-        }
         let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
-        let mut candidates = Vec::with_capacity(entry.arms.len());
-        for arm in entry.arms.iter() {
+        let mut candidates = Vec::with_capacity(arms.len());
+        for arm in arms {
             let TypeData::Callable(callable) = self.store.get(arm.signature).clone() else {
                 return Some(ResolvedDispatchResult::Dynamic);
             };
+            if minimum != selector || callable.parameters.iter().any(|p| p.is_rest()) {
+                // A declaration shape is not sufficient: validate the actual
+                // arm layout before the ordinary argument binder checks values.
+                if crate::types::row::declared_rest_domain(minimum.clone(), &callable.parameters).is_none_or(|domain| !domain.contains(selector)) {
+                    return Some(missing);
+                }
+            }
             let parameters = callable
                 .parameters
                 .iter()
@@ -5903,7 +5953,7 @@ impl<'a> CheckingContext<'a> {
                 return Some(missing);
             };
             let signature = crate::dispatch::CallableSignature::new(
-                selector.clone(),
+                minimum.clone(),
                 parameters,
                 TypeKnowledge::established(callable.return_type, crate::types::evidence::EvidenceOrigin::DeclarationSemantics),
             );

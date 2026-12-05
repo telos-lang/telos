@@ -198,6 +198,39 @@ pub struct SurfaceRestEntry {
     pub arms: Box<[SurfaceRouteArm]>,
 }
 
+/// Constructs the declaration envelope from the actual structural formal
+/// parameters. The shape never substitutes for the arm's value contract.
+pub fn declared_rest_domain(fixed: Selector, parameters: &[super::store::CallableParameterType]) -> Option<SurfaceRestDomain> {
+    use telos_ast::ast::RestMode as M;
+    use telos_common::selector::{RestParameterShape as S, SelectorDomain};
+    let pos = parameters.iter().any(|p| matches!(p.rest, M::Positional | M::Complete));
+    let lab = parameters.iter().any(|p| matches!(p.rest, M::Labeled | M::Complete));
+    let domain = SelectorDomain::try_with_rest(fixed, pos, lab).ok()?;
+    if !domain.matches_parameter_layout(parameters.iter().map(|p| {
+        let shape = match (p.rest, p.rest_value) {
+            (M::None, None) => Some(S::Fixed),
+            (M::Positional, Some(_)) => Some(S::Positional),
+            (M::Labeled, Some(_)) => Some(S::Labeled),
+            (M::Complete, Some(_)) => Some(S::Complete),
+            _ => None,
+        };
+        (p.label.as_deref(), shape)
+    })) {
+        return None;
+    }
+    SurfaceRestDomain::declared(domain).ok()
+}
+
+/// Resolution of the explicitly represented row, not a proof of the
+/// argument value contract or of absence from an unknown extension tail.
+#[derive(Clone, Copy, Debug)]
+pub enum EffectiveSurfaceRoute<'a> {
+    Exact(&'a SurfaceRowEntry),
+    Declared(&'a SurfaceRestEntry),
+    Absent,
+    Unresolved,
+}
+
 /// Tail of a canonical structural surface row.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SurfaceRowTail {
@@ -318,6 +351,20 @@ impl SurfaceRowData {
             return None;
         }
         Some(required.with_tail(SurfaceRowTail::Closed))
+    }
+
+    /// Exact entries shadow every symbolic entry, even when optional.
+    /// Legacy patterns and ambiguous symbolic matches establish no route.
+    pub fn effective_route(&self, selector: &Selector) -> EffectiveSurfaceRoute<'_> {
+        if let Some(entry) = self.find_entry(selector) {
+            return EffectiveSurfaceRoute::Exact(entry);
+        }
+        let mut matching = self.rest_entries.iter().filter(|entry| entry.domain.contains(selector));
+        match (matching.next(), matching.next()) {
+            (Some(entry), None) if matches!(entry.domain, SurfaceRestDomain::Declared(_)) => EffectiveSurfaceRoute::Declared(entry),
+            (None, None) if self.tail == SurfaceRowTail::Closed => EffectiveSurfaceRoute::Absent,
+            _ => EffectiveSurfaceRoute::Unresolved,
+        }
     }
 
     pub fn find_entry(&self, selector: &Selector) -> Option<&SurfaceRowEntry> {

@@ -9,7 +9,7 @@ use super::outcome::{BlockReason, BudgetReport};
 use super::parameter::{
     GenericBinderHeader, GenericConstraint, GenericParameterMode, GenericSignature, SelfRole, SelfTypeTerm, TypeParameterData, TypeParameterOwner, TypeTerm,
 };
-use super::row::{RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
+use super::row::{RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail, declared_rest_domain};
 use super::store::{CallableParameterType, CallableType, StaticArgument, TypeData, TypeStore};
 use super::type_lambda::{
     ScopedCallableParameter, ScopedCallableType, ScopedLabeledTypePackElement, ScopedOpenRecord, ScopedPackProjectionLane, ScopedPackRemainder, ScopedPackType,
@@ -6328,6 +6328,40 @@ fn resolve_protocol_type_form(
                             },
                             RestMode::Complete => {
                                 if store.is_abstract_whole_pack_operand(operand) {
+                                    let mut queue = vec![operand];
+                                    let mut seen = std::collections::BTreeSet::new();
+                                    let mut bounded = false;
+                                    while let Some(ty) = queue.pop() {
+                                        if !seen.insert(ty) {
+                                            continue;
+                                        }
+                                        if matches!(store.get(ty), TypeData::Pack(_) | TypeData::PackFromPacks { .. }) {
+                                            bounded = true;
+                                            break;
+                                        }
+                                        if let Some(evidence) = site.generic_evidence.as_ref() {
+                                            for constraint in evidence.constraints() {
+                                                if let GenericConstraint::Subtype {
+                                                    lower: TypeTerm::Canonical(lower),
+                                                    upper: TypeTerm::Canonical(upper),
+                                                } = constraint
+                                                {
+                                                    if *lower == ty || evidence.are_types_equivalent(store, *lower, ty).is_proven() {
+                                                        queue.push(*upper);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if !bounded {
+                                        diagnostics.push(SemanticDiagnostic::error_in(
+                                            current_module.clone(),
+                                            DiagnosticCode::AnnotationUnsupported,
+                                            "abstract protocol whole-pack rest lane requires a retained Pack bound",
+                                            lane.range,
+                                        ));
+                                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                                    }
                                     operand
                                 } else {
                                     match store.project_complete(operand) {
@@ -6416,6 +6450,7 @@ fn resolve_protocol_type_form(
     let mut entries: Vec<SurfaceRowEntry> = Vec::new();
     let mut inherited_entries: Vec<SurfaceRowEntry> = Vec::new();
     let mut rest_entries: Vec<SurfaceRestEntry> = Vec::new();
+    let mut inherited_rest_entries: Vec<SurfaceRestEntry> = Vec::new();
     // Super-protocols contribute their rows; members declared here override
     // inherited entries with the same selector, and later supers override earlier ones.
     for super_protocol in super_protocols {
@@ -6440,9 +6475,27 @@ fn resolve_protocol_type_form(
             inherited_entries.retain(|existing| existing.selector != entry.selector);
             inherited_entries.push(entry.clone());
         }
-        rest_entries.extend(super_row.rest_entries.iter().cloned());
+        for entry in super_row.rest_entries.iter() {
+            inherited_rest_entries.retain(|existing| existing.domain != entry.domain);
+            inherited_rest_entries.push(entry.clone());
+        }
     }
     for member in members {
+        let unsupported_rest = match &member.kind {
+            ProtocolMemberKind::Setter { param, .. } => param.rest_mode != RestMode::None,
+            ProtocolMemberKind::IndexGet { params, .. } => params.iter().any(|p| p.rest_mode != RestMode::None),
+            ProtocolMemberKind::IndexSet { params, value, .. } => value.rest_mode != RestMode::None || params.iter().any(|p| p.rest_mode != RestMode::None),
+            _ => false,
+        };
+        if unsupported_rest {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                "only protocol methods admit rest parameters",
+                member.range,
+            ));
+            return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+        }
         let push_entry = |entries: &mut Vec<SurfaceRowEntry>,
                           diagnostics: &mut Vec<SemanticDiagnostic>,
                           selector: Result<Selector, telos_common::selector::SelectorError>,
@@ -6539,8 +6592,19 @@ fn resolve_protocol_type_form(
                 name,
                 params,
                 return_annotation,
+                generic_parameters,
+                where_clause,
                 ..
             } => {
+                if params.iter().any(|p| p.is_rest()) && (!generic_parameters.is_empty() || where_clause.is_some()) {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::AnnotationUnsupported,
+                        "generic protocol rest methods require a binder-aware structural route",
+                        member.range,
+                    ));
+                    return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                }
                 let mut callable_params = Vec::with_capacity(params.len());
                 for param in params {
                     match resolve_protocol_param(param, store, diagnostics) {
@@ -6552,12 +6616,48 @@ fn resolve_protocol_type_form(
                     Ok(ty) => ty,
                     Err(early) => return early,
                 };
-                let sig = store.callable(CallableType {
-                    parameters: callable_params.into_boxed_slice(),
-                    return_type,
-                });
-                if let Err(early) = push_entry(&mut entries, diagnostics, Selector::method(name, slots_for(params)), sig) {
-                    return early;
+                let selector = Selector::method(name, slots_for(params));
+                if callable_params.iter().any(|p| p.is_rest()) {
+                    let domain = selector.ok().and_then(|fixed| declared_rest_domain(fixed, &callable_params));
+                    let Some(domain) = domain else {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnsupported,
+                            "invalid protocol rest declaration layout",
+                            member.range,
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                    };
+                    if rest_entries.iter().any(|existing| existing.domain.overlaps(&domain)) {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnsupported,
+                            "overlapping protocol rest declarations",
+                            member.range,
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                    }
+                    let signature = store.callable(CallableType {
+                        parameters: callable_params.into_boxed_slice(),
+                        return_type,
+                    });
+                    rest_entries.push(SurfaceRestEntry {
+                        domain,
+                        optional: member.optional,
+                        arms: Box::new([SurfaceRouteArm {
+                            signature,
+                            is_final: member.is_final,
+                            routable: true,
+                        }]),
+                    });
+                } else {
+                    let sig = store.callable(CallableType {
+                        parameters: callable_params.into_boxed_slice(),
+                        return_type,
+                    });
+                    if let Err(early) = push_entry(&mut entries, diagnostics, selector, sig) {
+                        return early;
+                    }
                 }
             }
             ProtocolMemberKind::IndexGet { params, return_annotation, .. } => {
@@ -6615,6 +6715,11 @@ fn resolve_protocol_type_form(
     for inherited in inherited_entries {
         if !entries.iter().any(|entry| entry.selector == inherited.selector) {
             entries.push(inherited);
+        }
+    }
+    for inherited in inherited_rest_entries {
+        if !rest_entries.iter().any(|entry| entry.domain == inherited.domain) {
+            rest_entries.push(inherited);
         }
     }
     let mut row_tail = match tail {
@@ -6686,6 +6791,22 @@ fn resolve_protocol_type_form(
         }
     }
 
+    // A row cannot claim a unique effective symbolic route where different
+    // declared domains intersect (including inherited and tail declarations).
+    for (index, entry) in rest_entries.iter().enumerate() {
+        if rest_entries[..index]
+            .iter()
+            .any(|other| other.domain != entry.domain && other.domain.overlaps(&entry.domain))
+        {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                "overlapping inherited or extended protocol rest declarations",
+                range,
+            ));
+            return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+        }
+    }
     match SurfaceRowData::new(entries, rest_entries, row_tail) {
         Ok(row) => TypeFormResolution::Ready(store.surface(row)),
         Err(error) => {
@@ -7935,5 +8056,147 @@ fn resolve_type_annotation_form(
         TypeFormResolution::Cancelled => TypeKnowledge::Unknown(UnknownReason::InferenceCancelled),
         TypeFormResolution::BudgetExceeded(_) => TypeKnowledge::Unknown(UnknownReason::InferenceBudgetExceeded),
         TypeFormResolution::InternalFailure(_) => TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause),
+    }
+}
+
+#[cfg(test)]
+mod declared_protocol_rest_tests {
+    use super::*;
+    use crate::types::row::EffectiveSurfaceRoute;
+    use telos_common::selector::SurfaceRestDomain;
+    use telos_type_meta::declaration::RestValueKindRef;
+
+    fn param(label: Option<&str>, rest_mode: RestMode) -> ParameterDef {
+        ParameterDef {
+            attributes: vec![],
+            name: "value".into(),
+            name_range: None,
+            label: label.map(str::to_owned),
+            label_range: None,
+            rest_mode,
+            annotation: None,
+            range: (0..0).into(),
+        }
+    }
+
+    fn method(name: &str, params: Vec<ParameterDef>, optional: bool) -> ProtocolMember {
+        ProtocolMember {
+            optional,
+            optional_range: None,
+            is_final: false,
+            final_range: None,
+            kind: ProtocolMemberKind::Method {
+                name: name.into(),
+                name_range: (0..0).into(),
+                generic_parameters: vec![],
+                params,
+                return_annotation: None,
+                where_clause: None,
+            },
+            range: (0..0).into(),
+        }
+    }
+
+    #[test]
+    fn authored_protocol_rest_preserves_all_capture_layouts_and_exact_shadowing() {
+        let mut store = TypeStore::new();
+        let declarations = DeclarationTypeTable::new();
+        let resolver = SimpleTypeResolver::new();
+        let site = TypeFormationSite::module(ModuleId::universe_root());
+        let mut diagnostics = vec![];
+        let members = [
+            method("pos", vec![param(None, RestMode::Positional)], false),
+            method("lab", vec![param(None, RestMode::Labeled)], false),
+            method(
+                "split",
+                vec![
+                    param(None, RestMode::None),
+                    param(None, RestMode::Positional),
+                    param(Some("mode"), RestMode::None),
+                    param(None, RestMode::Labeled),
+                ],
+                false,
+            ),
+            method("complete", vec![param(None, RestMode::Complete)], false),
+            method("pos", vec![], true),
+        ];
+        let TypeFormResolution::Ready(ty) = resolve_protocol_type_form(
+            &mut store,
+            &declarations,
+            &resolver,
+            &site,
+            &[],
+            &members,
+            &telos_ast::ast::ProtocolTail::Closed,
+            (0..0).into(),
+            &mut diagnostics,
+        ) else {
+            panic!("{diagnostics:?}")
+        };
+        assert!(diagnostics.is_empty());
+        let TypeData::Surface(row_id) = store.get(ty) else {
+            panic!("expected surface")
+        };
+        let row = store.surface_row(*row_id);
+        assert_eq!(row.entries.len(), 1);
+        assert_eq!(row.rest_entries.len(), 4);
+        for (selector, modes) in [
+            ("pos(_)", vec![RestMode::Positional]),
+            ("lab(option)", vec![RestMode::Labeled]),
+            (
+                "split(_,_,mode,option)",
+                vec![RestMode::None, RestMode::Positional, RestMode::None, RestMode::Labeled],
+            ),
+            ("complete(_,option)", vec![RestMode::Complete]),
+        ] {
+            let selector = Selector::try_decode_exact(selector).unwrap();
+            let EffectiveSurfaceRoute::Declared(entry) = row.effective_route(&selector) else {
+                panic!("missing {selector:?}")
+            };
+            assert!(matches!(entry.domain, SurfaceRestDomain::Declared(_)));
+            let TypeData::Callable(signature) = store.get(entry.arms[0].signature) else {
+                panic!("expected callable")
+            };
+            assert_eq!(signature.parameters.iter().map(|p| p.rest).collect::<Vec<_>>(), modes);
+            for param in signature.parameters.iter() {
+                assert_eq!(param.rest_value, (param.rest != RestMode::None).then_some(RestValueKindRef::Unconstrained));
+            }
+        }
+        assert!(matches!(row.effective_route(&Selector::try_decode_exact("pos()").unwrap()), EffectiveSurfaceRoute::Exact(entry) if entry.optional));
+        assert!(matches!(
+            row.effective_route(&Selector::try_decode_exact("pos(option)").unwrap()),
+            EffectiveSurfaceRoute::Absent
+        ));
+    }
+
+    #[test]
+    fn authored_protocol_rest_rejects_overlaps_and_malformed_formal_layouts() {
+        let mut store = TypeStore::new();
+        let declarations = DeclarationTypeTable::new();
+        let resolver = SimpleTypeResolver::new();
+        let site = TypeFormationSite::module(ModuleId::universe_root());
+        for members in [
+            vec![
+                method("r", vec![param(None, RestMode::Positional)], false),
+                method("r", vec![param(None, RestMode::Complete)], false),
+            ],
+            vec![method("r", vec![param(None, RestMode::Positional), param(None, RestMode::None)], false)],
+            vec![method("r", vec![param(Some("bad"), RestMode::Labeled)], false)],
+        ] {
+            let mut diagnostics = vec![];
+            let result = resolve_protocol_type_form(
+                &mut store,
+                &declarations,
+                &resolver,
+                &site,
+                &[],
+                &members,
+                &telos_ast::ast::ProtocolTail::Closed,
+                (0..0).into(),
+                &mut diagnostics,
+            );
+            assert!(matches!(result, TypeFormResolution::Invalid(_)));
+            assert!(!diagnostics.is_empty());
+        }
     }
 }
