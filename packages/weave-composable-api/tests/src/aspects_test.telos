@@ -18,6 +18,7 @@ from weave_composable_api import (
   RateLimitPolicy,
   RetryExhaustedError,
   RetryPolicy,
+  Tracer,
   Weave,
   circuitBreaking,
   contracting,
@@ -28,6 +29,7 @@ from weave_composable_api import (
   timing,
   tracing,
   rewriting,
+  substituting,
 )
 from weave_composable_api.fixtures import Accounts, Counter, Flaky, Pure
 from weave_composable_api.intercept import (
@@ -585,6 +587,17 @@ suite.case("rewrite edits only packs of the registered type") || {
   let svc = Weave.of(counter).with(bump).build
   Test.expectEqual(svc.double(4), 10, "double(5)")
   Test.expectEqual(svc.add(1, 2), 3, "unmatched selector untouched")
+}
+
+suite.case("substitute replaces only the matching typed argument pack") || {
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let force = substituting<Pack<Int>>(
+    matching: SelectorPattern.from(#double(_)),
+    with: Pack(7)
+  )
+  let svc = Weave.of(counter).with(force).build
+  Test.expectEqual(svc.double(1), 14, "matching call receives replacement pack")
+  Test.expectEqual(svc.add(1, 2), 3, "unmatched selector keeps original arguments")
 }
 
 export suite

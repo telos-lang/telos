@@ -1,7 +1,7 @@
 from testkit import Suite
 from universe.pack import Pack
 from universe.selector import Selector
-from weave_composable_api import CallLog, Expect, Recording, Spy, Tape, Weave
+from weave_composable_api import CallLog, Expect, Tape, Weave, recording, spying
 from weave_composable_api.fixtures import Accounts, SavingsAccounts
 from .support import Test
 
@@ -9,7 +9,7 @@ let suite = Suite("weave-expect")
 
 suite.case("called and calledWith pass on matching observations") || {
   let log = CallLog()
-  let svc = Weave.of(Accounts()).with(Spy(log)).build
+  let svc = Weave.of(Accounts()).with(spying(into: log)).build
   svc.open("a", balance: 5)
   svc.deposit("a", amount: 5)
   let deposit = Selector.parse("deposit(_,amount)").unwrap
@@ -19,7 +19,7 @@ suite.case("called and calledWith pass on matching observations") || {
 
 suite.case("called fails with the selector and both counts") || {
   let log = CallLog()
-  let svc = Weave.of(Accounts()).with(Spy(log)).build
+  let svc = Weave.of(Accounts()).with(spying(into: log)).build
   svc.open("a", balance: 5)
   let deposit = Selector.parse("deposit(_,amount)").unwrap
   let message = Test.expectRaises("count mismatch", || { Expect.called(log, deposit, times: 2) })
@@ -29,7 +29,7 @@ suite.case("called fails with the selector and both counts") || {
 
 suite.case("calledWith and neverCalled fail on the wrong history") || {
   let log = CallLog()
-  let svc = Weave.of(Accounts()).with(Spy(log)).build
+  let svc = Weave.of(Accounts()).with(spying(into: log)).build
   svc.open("a", balance: 5)
   svc.deposit("a", amount: 5)
   let deposit = Selector.parse("deposit(_,amount)").unwrap
@@ -41,7 +41,7 @@ suite.case("calledWith and neverCalled fail on the wrong history") || {
 
 suite.case("replays passes on the same implementation and names the diverging call otherwise") || {
   let tape = Tape()
-  let svc = Weave.of(Accounts()).with(Recording(tape)).build
+  let svc = Weave.of(Accounts()).with(recording(into: tape)).build
   svc.open("a", balance: 200)
   svc.interest("a")
   Expect.replays(tape, on: Accounts())
