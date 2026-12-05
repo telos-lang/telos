@@ -40,8 +40,8 @@ evidence and rerun probes before assigning ownership.
 - A circuit allows exactly one half-open probe (`HalfOpen -> Probing`).
 - `Circuit.state` is observationally pure; cooldown eligibility is reported without claiming the half-open probe.
 - `CallLog.calls`, `CallLog.of`, `Tape.takes`, and `Registry.bindings` return detached list snapshots rather than mutable backing collections.
-- `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the read-only observation surface for cache counters/size. `Memoize.store` remains only as a compatibility escape hatch pending root-surface cleanup.
-- `Registry.stats` is the immutable observation surface for handler/cache counts; `Registry.choices` remains compatibility-only.
+- `RecordingSleeper.pauses` is detached, and `Memoize.stats` is the only public observation surface for cache counters/size; the mutable backing LRU is not exposed.
+- `Registry.stats` is the public observation surface for handler/cache counts; the mutable choice cache is not exposed.
 - `CircuitBreaker.stats(for:)` and `RateLimiter.stats` are pure immutable observations; reading an unseen per-selector breaker never allocates circuit state.
 - Direct result-transform calls expose only explicit source `S`; `T` is inferred from the target argument (`catching<S>(target)`, etc.).
 - Direct result transforms compose outside-in without the builder; `ResultSurface<S, F>` is the public spelling for the inner transformed source, while the generated target type remains inferred.

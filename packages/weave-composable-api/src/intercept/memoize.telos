@@ -188,14 +188,6 @@ class Memoize {
     )
   }
 
-  /// Compatibility escape hatch for the mutable backing cache.
-  ///
-  /// New code should prefer `stats`; this accessor remains only while the
-  /// replacement package carries the previous public surface.
-  store -> Lru<MemoKey, MemoEntry> {
-    _store
-  }
-
   /// Entries found expired and dropped.
   expired -> Int {
     _expired

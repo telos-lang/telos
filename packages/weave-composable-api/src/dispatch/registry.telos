@@ -107,13 +107,6 @@ class Registry {
     )
   }
 
-  /// Compatibility escape hatch for the mutable choice cache.
-  ///
-  /// New code should prefer `stats`.
-  choices -> Lru<TypeDescriptor, Int> {
-    _choices
-  }
-
   /// Registers `target`'s method `selector` as a handler.
   ///
   /// The method must take exactly one positional parameter; its declared type

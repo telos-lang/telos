@@ -75,8 +75,8 @@ suite.case("a memo store never exceeds its capacity under key churn") || {
     svc.square(n)
     n = n + 1
   }
-  Test.expectEqual(memo.store.size, 64, "bounded by construction")
-  Test.expectEqual(memo.store.evictions, 5000 - 64, "every overflow evicted one entry")
+  Test.expectEqual(memo.stats.entries, 64, "bounded by construction")
+  Test.expectEqual(memo.stats.evictions, 5000 - 64, "every overflow evicted one entry")
 }
 
 suite.case("the lru cache matches a reference model over random operations") || {

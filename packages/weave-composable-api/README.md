@@ -88,6 +88,9 @@ and primary utilities. Implementation-only records such as `MemoKey`,
 available from their advanced submodules but are no longer promoted from the
 package root.
 
+Mutable cache internals are not part of the observation API: use
+`Memoize.stats` and `Registry.stats`; their backing caches are private.
+
 The same rule applies to execution mechanics: sleeper implementations,
 low-level transform handlers/identity maps, and the benchmark harness live in
 `weave_composable_api.intercept` or `weave_composable_api.bench` rather than
