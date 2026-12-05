@@ -11,12 +11,14 @@ from universe.time.clock import Clock, SystemClock
 from universe.time.duration import Duration
 from .intercept.breaker import CircuitBreaker, CircuitPolicy
 from .intercept.contracts import ContractPolicy, Contracts
-from .intercept.histogram import Histogram
-from .intercept.limiter import RateLimitPolicy, RateLimiter
+from .intercept.gate import Gate, Revoker
+from .intercept.limiter import Metered, QuotaPolicy, RateLimitPolicy, RateLimiter
 from .intercept.memoize import MemoPolicy, Memoize
 from .intercept.retry import Retry, RetryPolicy
 from .intercept.timing import Timing, TimingSink
 from .intercept.tracing import Tracer, Tracing
+from .testing.doubles import CallLog, Spy, Stubs, Stubbing
+from .testing.tape import Recording, Tape
 
 /// Records call trees into `tracer`.
 export fn tracing(into tracer: Tracer) -> Tracing {
@@ -135,4 +137,34 @@ export fn rateLimiting(_ policy: RateLimitPolicy) -> RateLimiter {
 /// Attaches reusable contract clauses with fresh counters.
 export fn contracting(_ policy: ContractPolicy) -> Contracts {
   policy.attach
+}
+
+/// Finite call quota with fresh attachment-local budget state.
+export fn quotaLimiting(calls: Int) -> Metered {
+  QuotaPolicy.calls(calls).attach
+}
+
+/// Attaches an already-configured quota policy.
+export fn quotaLimiting(_ policy: QuotaPolicy) -> Metered {
+  policy.attach
+}
+
+/// Revocation gate backed by the explicit shared `revoker` resource.
+export fn gating(with revoker: Revoker) -> Gate {
+  Gate(revoker)
+}
+
+/// Records calls into the explicit shared call log.
+export fn spying(into log: CallLog) -> Spy {
+  Spy(log)
+}
+
+/// Applies the caller-configured stub set.
+export fn stubbing(with stubs: Stubs) -> Stubbing {
+  Stubbing(stubs)
+}
+
+/// Records replayable calls into the explicit shared tape.
+export fn recording(into tape: Tape) -> Recording {
+  Recording(tape)
 }

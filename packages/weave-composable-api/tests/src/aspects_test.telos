@@ -25,6 +25,7 @@ from weave_composable_api import (
   contracting,
   memoizing,
   rateLimiting,
+  quotaLimiting,
   retrying,
   timing,
   tracing,
@@ -71,6 +72,11 @@ suite.case("semantic layer factories construct fresh behavior-preserving interce
     .build
   Test.expectEqual(limited.double(1), 2, "rate limiting admits initial token")
   Test.expectRaises("rate limiting rejects after burst", || { limited.double(1) })
+
+  let quotaTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
+  let quotaLimited = Weave.of(quotaTarget).with(quotaLimiting(calls: 1)).build
+  Test.expectEqual(quotaLimited.double(2), 4, "quota layer admits configured call")
+  Test.expectRaises("quota layer exhausts independently", || { quotaLimited.double(2) })
 
   let circuitTarget = Flaky(failures: 100)
   let broken = Weave.of(circuitTarget)

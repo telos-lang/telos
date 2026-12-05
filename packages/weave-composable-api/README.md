@@ -73,7 +73,12 @@ Behavior-preserving operations are now **targetless semantic layer factories**:
 | `memoizing(capacity:, matching:)` | fresh bounded cache |
 | `circuitBreaking(threshold:, cooldown:)` | fresh per-selector circuits |
 | `rateLimiting(capacity:, perSecond:)` | fresh per-selector token buckets |
+| `quotaLimiting(calls:)` | fresh finite call budget |
 | `contracting(policy)` | fresh contract counters over reusable clauses |
+| `gating(with: revoker)` | revocation through an explicit shared control resource |
+| `spying(into: log)` | call observation into an explicit shared log |
+| `stubbing(with: stubs)` | configured test answers without target delivery |
+| `recording(into: tape)` | replayable history into an explicit shared tape |
 
 These functions do **not** create a proxy and therefore do not depend on the
 ordinary-Proxy explicit-`S` blocker. Today they can be applied through the

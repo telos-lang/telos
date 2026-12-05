@@ -5,13 +5,13 @@ from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api import (
   CallLog,
-  Recording,
   Replay,
-  Spy,
-  Stubbing,
   Stubs,
   Tape,
   Weave,
+  recording,
+  spying,
+  stubbing,
 )
 from weave_composable_api.fixtures import Accounts, Counter, SavingsAccounts
 from .support import Args, Test
@@ -20,7 +20,7 @@ let suite = Suite("weave-tape")
 
 suite.case("a spy records arguments, results and failures") || {
   let log = CallLog()
-  let svc = Weave.of(Accounts()).with(Spy(log)).build
+  let svc = Weave.of(Accounts()).with(spying(into: log)).build
   svc.open("a", balance: 5)
   svc.deposit("a", amount: 5)
   Test.expectRaises("overdraft", || { svc.withdraw("a", amount: 99) })
@@ -44,7 +44,7 @@ suite.case("stubs answer without delivering, after a reified type check") || {
     .answering(Selector.parse("double(_)").unwrap, |arguments| {
       if arguments is Pack<Int> { Args.first(arguments) * 10 } else { 0 }
     })
-  let svc = Weave.of(counter).with(Stubbing(stubs)).build
+  let svc = Weave.of(counter).with(stubbing(with: stubs)).build
   Test.expectEqual(svc.add(1, 2), 100, "canned answer")
   Test.expectEqual(svc.double(4), 40, "computed from the arguments")
   Test.expectEqual(counter.runs, 0, "neither call was delivered")
@@ -54,14 +54,14 @@ suite.case("stubs answer without delivering, after a reified type check") || {
 suite.case("a stub of the wrong type is an error, never a mistyped value") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let stubs = Stubs().returning(Selector.parse("add(_,_)").unwrap, "not an int")
-  let svc = Weave.of(counter).with(Stubbing(stubs)).build
+  let svc = Weave.of(counter).with(stubbing(with: stubs)).build
   let message = Test.expectRaises("the stub does not satisfy Int", || { svc.add(1, 2) })
   Test.expectContains(message, "does not satisfy", "the failure names the contract")
 }
 
 suite.case("a recording replays identically on a fresh instance") || {
   let tape = Tape()
-  let svc = Weave.of(Accounts()).with(Recording(tape)).build
+  let svc = Weave.of(Accounts()).with(recording(into: tape)).build
   svc.open("a", balance: 200)
   svc.deposit("a", amount: 50)
   svc.balance("a")
@@ -77,7 +77,7 @@ suite.case("a recording replays identically on a fresh instance") || {
 
 suite.case("replaying on a different implementation reports exactly where it differs") || {
   let tape = Tape()
-  let svc = Weave.of(Accounts()).with(Recording(tape)).build
+  let svc = Weave.of(Accounts()).with(recording(into: tape)).build
   svc.open("a", balance: 200)
   svc.interest("a")
   svc.deposit("a", amount: 1)

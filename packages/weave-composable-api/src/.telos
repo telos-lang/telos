@@ -53,7 +53,7 @@ from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Spy, Stubs, Stubbing
 from .testing import Take, Tape, Recording, Divergence, Replay, Expect
 from .transform import ResultSurface, catching, deferring, measuring, quieting
-from .layers import tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, contracting
+from .layers import tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
@@ -81,4 +81,4 @@ export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Spy, Stubs, Stubbing
 export Take, Tape, Recording, Divergence, Replay, Expect
 export ResultSurface, catching, deferring, measuring, quieting
-export tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, contracting
+export tracing, timing, retrying, memoizing, circuitBreaking, rateLimiting, quotaLimiting, contracting, gating, spying, stubbing, recording

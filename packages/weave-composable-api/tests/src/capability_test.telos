@@ -3,7 +3,7 @@ from universe.pack import Pack
 from universe.proxy import Capability
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
-from weave_composable_api import Grant, Mirror, Send, Weave
+from weave_composable_api import Grant, Mirror, Revoker, Send, Weave, gating
 from weave_composable_api.fixtures import Accounts
 from .support import Tag, Test
 
@@ -18,6 +18,16 @@ suite.case("a revoked proxy rejects every call and the target is unharmed") || {
   Test.expectContains(message, "revoked", "revocation message")
   Test.expectEqual(grant.revoker.denied, 1, "one denial")
   Test.expectEqual(accounts.deposit("a", amount: 1), 5, "the target itself is still reachable by its owner")
+}
+
+suite.case("targetless gating uses an explicit shared revoker") || {
+  let accounts = Accounts()
+  let revoker = Revoker()
+  let gated = Weave.of(accounts).with(gating(with: revoker)).build
+  Test.expectEqual(gated.deposit("a", amount: 2), 2, "gate passes before revocation")
+  revoker.revoke
+  Test.expectRaises("gate rejects after revocation", || { gated.deposit("a", amount: 1) })
+  Test.expectEqual(revoker.denied, 1, "shared revoker observes denial")
 }
 
 suite.case("an attenuated facet exposes only the entries it names") || {
