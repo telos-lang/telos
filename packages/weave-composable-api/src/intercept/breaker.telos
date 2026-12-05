@@ -158,11 +158,29 @@ data BreakerScope {
 /// Each call to `attach` creates an independent `CircuitBreaker` and therefore
 /// fresh circuit state. Reuse the policy freely; share the returned breaker only
 /// when shared runtime state is intentional.
-data CircuitPolicy(
-  scope: BreakerScope,
-  threshold: Int,
-  cooldown: Duration,
-)
+class CircuitPolicy {
+  _scope: BreakerScope
+  _threshold: Int
+  _cooldown: Duration
+
+  init Self(scope: BreakerScope, threshold: Int, cooldown: Duration) {
+    if threshold < 1 {
+      throw Error("CircuitPolicy: threshold must be at least 1, got \(threshold)")
+    }
+    if cooldown.isNegative {
+      throw Error("CircuitPolicy: cooldown must not be negative, got \(cooldown)")
+    }
+    _scope = scope
+    _threshold = threshold
+    _cooldown = cooldown
+  }
+
+  scope -> BreakerScope { _scope }
+
+  threshold -> Int { _threshold }
+
+  cooldown -> Duration { _cooldown }
+}
 
 /// Rejects calls while a circuit is open. Rejections raise `CircuitOpenError`
 /// without reaching the target. `CircuitOpenError` is a `WeaveError`, so the
@@ -207,9 +225,9 @@ impl CircuitPolicy {
   /// Creates fresh runtime breaker state using `clock`.
   attach(clock: Clock) -> CircuitBreaker {
     CircuitBreaker(
-      scope: scope,
-      threshold: threshold,
-      cooldown: cooldown,
+      scope: self.scope,
+      threshold: self.threshold,
+      cooldown: self.cooldown,
       clock: clock,
     )
   }

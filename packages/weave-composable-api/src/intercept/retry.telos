@@ -79,20 +79,36 @@ class RecordingSleeper is Sleeper {
   }
 }
 
-/// How and when to retry.
-data RetryPolicy(
-  /// Total attempts including the first; at least one.
-  maxAttempts: Int,
+/// How and when to retry. A policy is validated before it can be attached.
+class RetryPolicy {
+  _maxAttempts: Int
+  _backoff: Backoff
+  _retryable: (Error) -> Bool
+  _pattern: Option<SelectorPattern>
 
-  /// Delay between attempts.
-  backoff: Backoff,
+  init Self(
+    maxAttempts: Int,
+    backoff: Backoff,
+    retryable: (Error) -> Bool,
+    pattern: Option<SelectorPattern>,
+  ) {
+    if maxAttempts < 1 {
+      throw Error("RetryPolicy: maxAttempts must be at least 1, got \(maxAttempts)")
+    }
+    _maxAttempts = maxAttempts
+    _backoff = backoff
+    _retryable = retryable
+    _pattern = pattern
+  }
 
-  /// Decides whether a raised error may be retried.
-  retryable: (Error) -> Bool,
+  maxAttempts -> Int { _maxAttempts }
 
-  /// Selectors the policy covers; `None` covers all.
-  pattern: Option<SelectorPattern>,
-)
+  backoff -> Backoff { _backoff }
+
+  retryable -> (Error) -> Bool { _retryable }
+
+  pattern -> Option<SelectorPattern> { _pattern }
+}
 
 impl RetryPolicy {
   /// `attempts` tries, no delay, retrying every error except weave's own.
@@ -136,11 +152,8 @@ class Retry {
   mut _retries: Int
   mut _exhausted: Int
 
-  /// Creates a retrying interceptor.
+  /// Creates runtime retry state from an already-valid policy.
   init Self(_ policy: RetryPolicy, sleeper: Sleeper) {
-    if policy.maxAttempts < 1 {
-      throw Error("Retry: maxAttempts must be at least 1, got \(policy.maxAttempts)")
-    }
     _policy = policy
     _sleeper = sleeper
     _retries = 0

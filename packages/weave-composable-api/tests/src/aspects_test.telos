@@ -208,6 +208,24 @@ suite.case("policy state constructors reject invalid domains eagerly") || {
   Test.expectRaises("rate limiter rejects zero refill rate", || {
     RateLimiter(capacity: 1, perSecond: 0, clock: clock)
   })
+  Test.expectRaises("circuit policy rejects zero threshold", || {
+    CircuitPolicy(
+      scope: BreakerScope::Whole,
+      threshold: 0,
+      cooldown: Duration.seconds(1),
+    )
+  })
+  Test.expectRaises("rate-limit policy rejects zero capacity", || {
+    RateLimitPolicy(capacity: 0, perSecond: 1)
+  })
+  Test.expectRaises("retry policy rejects zero attempts", || {
+    RetryPolicy(
+      maxAttempts: 0,
+      backoff: Backoff.none,
+      retryable: |error| { true },
+      pattern: Option<SelectorPattern>::None,
+    )
+  })
 
   Test.expectRaises("standard Backoff rejects negative fixed delay", || {
     Backoff.fixed(Duration.milliseconds(-1))

@@ -63,10 +63,25 @@ class TokenBucket {
 /// Reusable rate-limit configuration with no runtime buckets.
 ///
 /// Each call to `attach` creates independent selector buckets and counters.
-data RateLimitPolicy(
-  capacity: Int,
-  perSecond: Int,
-)
+class RateLimitPolicy {
+  _capacity: Int
+  _perSecond: Int
+
+  init Self(capacity: Int, perSecond: Int) {
+    if capacity < 1 {
+      throw Error("RateLimitPolicy: capacity must be greater than zero, got \(capacity)")
+    }
+    if perSecond < 1 {
+      throw Error("RateLimitPolicy: perSecond must be greater than zero, got \(perSecond)")
+    }
+    _capacity = capacity
+    _perSecond = perSecond
+  }
+
+  capacity -> Int { _capacity }
+
+  perSecond -> Int { _perSecond }
+}
 
 /// Limits the call rate of each selector independently.
 class RateLimiter {
@@ -118,8 +133,8 @@ impl RateLimitPolicy {
   /// Creates fresh runtime limiter state using `clock`.
   attach(clock: Clock) -> RateLimiter {
     RateLimiter(
-      capacity: capacity,
-      perSecond: perSecond,
+      capacity: self.capacity,
+      perSecond: self.perSecond,
       clock: clock,
     )
   }
