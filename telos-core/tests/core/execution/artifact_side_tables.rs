@@ -108,6 +108,37 @@ System.print(Holder(instance: 41).value)
 }
 
 #[test]
+fn canonical_for_in_match_branch_preserves_executable_frame_height() {
+    let (_, _, output) = run_from_artifact(
+        "for_match_frame_pkg",
+        r#"
+data Snapshot {
+  Node(_ fields: List<Int>) -> Snapshot
+  Empty -> Snapshot
+}
+
+let inspect = |snapshot: Snapshot| {
+  let mut count = 0
+  match snapshot {
+    Snapshot::Node(fields) => {
+      let names = List<String>()
+      for field in fields {
+        names.append("\(field)")
+      }
+      count = names.size
+    }
+    _ => { count = -1 }
+  }
+  System.print(count)
+}
+
+inspect(Snapshot::Node([1, 2, 3]))
+"#,
+    );
+    assert_eq!(output, "3\n");
+}
+
+#[test]
 fn structural_surface_type_test_runs_from_artifact() {
     let (_, image, output) = run_from_artifact("surface_test_pkg", SURFACE_PROGRAM);
     assert!(

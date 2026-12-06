@@ -158,8 +158,16 @@ impl<'vm> Compiler<'vm> {
         }
         self.emit_backward_loop(loop_start, range);
 
+        // JumpIfNone consumes only the duplicate used for the test. The
+        // original iterator result remains on the stack on the exhaustion
+        // edge and must be discarded before the loop scope is released.
+        let exhausted_label = self.chunk_len();
+        self.patch_forward_jump_to(exit_on_none, exhausted_label);
+        self.emit(Bytecode::Pop, range);
+
+        // A break does not carry the retained None result, so it must join
+        // after the exhaustion-only Pop.
         let exit_label = self.chunk_len();
-        self.patch_forward_jump_to(exit_on_none, exit_label);
         let (break_jumps, continue_jumps) = self.pop_loop_context();
         for jump in break_jumps {
             self.patch_forward_jump_to(jump, exit_label);
@@ -167,7 +175,11 @@ impl<'vm> Compiler<'vm> {
         for jump in continue_jumps {
             self.patch_forward_jump_to(jump, step_label);
         }
-        self.end_scope(range);
+
+        // The loop's source, iterator, and binding are compiler-owned frame
+        // slots. Remove them on every normal exit so enclosing branch joins
+        // see the same runtime frame height.
+        self.end_scope_releasing_locals(range);
         Ok(())
     }
 
@@ -347,7 +359,11 @@ impl<'vm> Compiler<'vm> {
         for jump in continues {
             self.patch_forward_jump_to(jump, step);
         }
-        self.end_scope(range);
+
+        // Source/iterator/result/index/pattern locals belong to the loop
+        // scope. They must leave the runtime frame when the generalized loop
+        // exits, just like nested body locals do on each iteration.
+        self.end_scope_releasing_locals(range);
         Ok(())
     }
 
