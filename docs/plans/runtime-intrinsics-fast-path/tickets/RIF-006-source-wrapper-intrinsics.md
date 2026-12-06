@@ -61,6 +61,7 @@ A wrapper must not add:
 - extra result transformation;
 - error translation;
 - fallback/decline behavior;
+- user-visible traceback/frame identity or stack-introspection behavior that would disappear when the source frame is elided, unless the intrinsic path explicitly preserves equivalent provenance;
 - generic/conformance environment semantics not present in the delegated intrinsic;
 - callbacks or user code.
 
@@ -196,8 +197,9 @@ The producer must prove:
 6. no extra boundary/interception behavior;
 7. no result transformation;
 8. no error translation;
-9. delegated callable maps to the declared runtime operation;
-10. generic/conformance environment behavior is irrelevant or equivalent.
+9. error provenance / traceback-frame visibility is equivalent for every raising path, or the delegated operation is proven non-raising;
+10. delegated callable maps to the declared runtime operation;
+11. generic/conformance environment behavior is irrelevant or equivalent.
 
 Failure of any item means no certificate.
 
@@ -327,7 +329,8 @@ For the first wrapper:
 4. source wrapper frame count is zero;
 5. delegated native activation count is zero;
 6. result equals ordinary wrapper result;
-7. source-free artifact retains same optimization.
+7. any error/traceback provenance remains observationally equivalent;
+8. source-free artifact retains same optimization.
 
 ---
 
@@ -340,6 +343,7 @@ Mutate the wrapper fixture/body to add individually:
 - an extra side-effecting call;
 - error translation;
 - result conversion;
+- behavior that makes the wrapper frame user-visible through traceback/stack inspection;
 - different delegated target.
 
 Each must prevent certification or fail artifact admission.
