@@ -117,12 +117,19 @@ Persist guarded/guaranteed explicitly:
 ```text
 PortableRuntimeRepresentationProofV1
     Guarded(shape)
-    Guaranteed(shape)
+    Guaranteed {
+        shape,
+        basis: CanonicalDomain
+    }
 ```
 
 Admission does not blindly trust `Guaranteed`.
 
-It validates that the site category and captured semantic proof permit unconditional execution.
+For the first admitted basis, `CanonicalDomain`, it independently checks the trusted operation descriptor and exact callable semantic domain prove that **every** legal runtime operand has the declared physical shape.
+
+A forged Int site claiming `CanonicalDomain -> ImmediateIntImmediateInt` must be rejected because LargeInt is a legal Int representation.
+
+Do not admit compiler-local range/dataflow guarantees in the baseline artifact format without a separately ratified stable certificate/evidence row.
 
 ---
 
@@ -345,18 +352,19 @@ For every row prove:
 1. operation is known;
 2. shape is legal for operation;
 3. proof mode is legal;
-4. coverage is legal;
-5. stable callable exists;
-6. callable is the exact canonical callable accepted by runtime-intrinsic registry;
-7. authority class is supported;
-8. native site has native anchor;
-9. anchor resolves to exact `PrimitiveKey`;
-10. typed arm matches;
-11. anchor maps to same operation in current native catalog;
-12. callable and anchor identity agree;
-13. orientation is valid;
-14. trusted execution contract exists;
-15. no artifact-supplied field widens runtime behavior.
+4. every guaranteed site has a known guarantee basis and that basis independently validates against the trusted operation/callable domain;
+5. coverage is legal;
+6. stable callable exists;
+7. callable is the exact canonical callable accepted by runtime-intrinsic registry;
+8. authority class is supported;
+9. native site has native anchor;
+10. anchor resolves to exact `PrimitiveKey`;
+11. typed arm matches;
+12. anchor maps to same operation in current native catalog;
+13. callable and anchor identity agree;
+14. orientation is valid;
+15. trusted execution contract exists;
+16. no artifact-supplied field widens runtime behavior.
 
 Any failure rejects before execution.
 
@@ -503,6 +511,7 @@ Reject:
 - unknown operation tag;
 - operation/shape mismatch;
 - invalid `Guaranteed`;
+- `CanonicalDomain` guarantee on a semantic domain with multiple physical representations (for example Int immediate/LargeInt);
 - invalid coverage;
 - nonexistent stable callable;
 - callable mapped to different operation;
