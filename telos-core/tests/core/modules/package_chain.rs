@@ -719,6 +719,77 @@ System.print(multiply(3, 100000000000000000000))
     }
 }
 
+/// RIF-008: both new arithmetic arms survive package serialization and admission.
+#[test]
+fn m7_add_sub_intrinsics_survive_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicOperationV1;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+fn add(_ a: Int, _ b: Int) -> Int { a + b }
+fn subtract(_ a: Int, _ b: Int) -> Int { a - b }
+System.print(add(7, 9))
+System.print(add(9223372036854775807, 1))
+System.print(add(100000000000000000000, 3))
+System.print(add(3, 100000000000000000000))
+System.print(subtract(7, 9))
+System.print(subtract(-9223372036854775807, 2))
+System.print(subtract(100000000000000000000, 3))
+System.print(subtract(3, 100000000000000000000))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "rifm7", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
+    let mut source_vm = universe.new_vm().expect("source VM");
+    let output = BufferedOutput::new();
+    let source_captured = output.handle();
+    source_vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    source_vm.runtime_counters.reset();
+    source_vm.run_compiled(&program).expect("run source");
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build RIF package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable"),
+        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
+    ).expect("decode executable");
+    let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
+    assert_eq!(sites.len(), 2, "two semantic intrinsic proofs");
+    for operation in [PortableRuntimeIntrinsicOperationV1::NumberAdd, PortableRuntimeIntrinsicOperationV1::NumberSub] {
+        let site = sites.iter().find(|site| site.operation == operation).expect("one proof per operation");
+        assert!(site.native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
+    }
+    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 2);
+    std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
+    let mut vm = universe.new_vm().expect("artifact VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute without source");
+    assert_eq!(captured.bytes(), source_captured.bytes());
+    assert_eq!(captured.bytes(), b"16\n9223372036854775808\n100000000000000000003\n100000000000000000003\n-2\n-9223372036854775809\n99999999999999999997\n-99999999999999999997\n");
+    #[cfg(feature = "runtime-counters")]
+    for counters in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
+        for operation in ["NumberAdd", "NumberSub"] {
+            let counts = counters.operation(operation).expect("observed operation");
+            assert_eq!(counts.attempts, 4);
+            assert_eq!(counts.fast_hits, 2);
+            assert_eq!(counts.representation_misses, 2);
+            assert_eq!(counts.generic_fallbacks, 2);
+            assert_eq!(counts.overflow_promotions, 1);
+        }
+    }
+}
+
 /// C9 / schema 10: a package compiled to `.telosc` persists both proven and
 /// checked send-site rows, and a source-free load still enforces the checked
 /// caller contract of a `Dynamic` send at its result boundary.
