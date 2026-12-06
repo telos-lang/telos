@@ -1779,18 +1779,16 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             };
                             if failure_proof.is_none() {
                                 let empty_subst = TypeSubstitution::new();
+                                // Verify the trait header's own obligations hold
+                                // under this rule's instantiation without
+                                // appending them onto `derived.nested`, which
+                                // strictly mirrors `rule.generic_signature.constraints`.
                                 for constraint in &contract_constraints {
                                     let obligation_proof = prove_constraint(constraint, &empty_subst, context);
                                     match obligation_proof {
-                                        GenericObligationProof::Conformance(GenericConformanceProof::Proven(evidence)) => {
-                                            nested_evidences.push(NestedGenericEvidence::Conformance(evidence));
-                                        }
-                                        GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {
-                                            nested_evidences.push(NestedGenericEvidence::Equivalent);
-                                        }
-                                        GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {
-                                            nested_evidences.push(NestedGenericEvidence::Subtype);
-                                        }
+                                        GenericObligationProof::Conformance(GenericConformanceProof::Proven(_))
+                                        | GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {}
+                                        GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {}
                                         GenericObligationProof::Conformance(failing) => {
                                             failure_proof = Some(failing);
                                             break;
