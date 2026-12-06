@@ -187,3 +187,73 @@ let largeOperand = 100000000000000000000
     assert!(counters.frame.native_activations > 0);
     assert_eq!(result.to_display_string(&mut vm).expect("render result"), "300000000000000000000");
 }
+
+#[test]
+fn m6_generic_corpus_fixture_parity() {
+    use telos_core::vm::BufferedOutput;
+    for (source, expected) in [
+        (
+            include_str!("../../../fixtures/language/arithmetic/arithmetic_bilateral_custom.telos"),
+            include_bytes!("../../../fixtures/language/arithmetic/arithmetic_bilateral_custom.expected").as_slice(),
+        ),
+        (
+            include_str!("../../../fixtures/language/arithmetic/arithmetic_ordering_spaceship.telos"),
+            include_bytes!("../../../fixtures/language/arithmetic/arithmetic_ordering_spaceship.expected").as_slice(),
+        ),
+    ] {
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile generic arithmetic fixture");
+        assert!(
+            program.modules[&program.entry].lowering.runtime_intrinsics.is_empty(),
+            "generic control must not lower a RIF site"
+        );
+        let mut vm = VM::new();
+        let output = BufferedOutput::new();
+        let handle = output.handle();
+        vm.set_output(Box::new(output));
+        vm.run_compiled(&program).expect("execute generic arithmetic fixture");
+        assert_eq!(handle.bytes(), expected);
+    }
+}
+
+#[test]
+fn m6_same_binary_generic_differential() {
+    use telos_core::vm::BufferedOutput;
+    let source = r#"
+fn multiply(_ a: Int, _ b: Int) -> Int { a * b }
+System.print(multiply(7, 9))
+System.print(multiply(-7, 9))
+System.print(multiply(4611686018427387904, 4))
+System.print(multiply(100000000000000000000, 3))
+System.print(multiply(3, 100000000000000000000))
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile differential");
+    assert!(!program.modules[&program.entry].lowering.runtime_intrinsics.is_empty());
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).expect("entry").lowering)
+        .runtime_intrinsics
+        .clear();
+    let execute = |program: &CompiledProgram| {
+        let mut vm = VM::new();
+        let output = BufferedOutput::new();
+        let handle = output.handle();
+        vm.set_output(Box::new(output));
+        vm.run_compiled(program).expect("execute differential");
+        #[cfg(feature = "runtime-counters")]
+        {
+            let intrinsic = &vm.runtime_counters.runtime_intrinsic;
+            if program.modules[&program.entry].lowering.runtime_intrinsics.is_empty() {
+                assert_eq!(intrinsic.attempts, 0);
+            } else {
+                assert_eq!(intrinsic.attempts, 5);
+                assert_eq!(intrinsic.fast_hits, 3);
+                assert_eq!(intrinsic.representation_misses, 2);
+                assert_eq!(intrinsic.overflow_promotions, 1);
+            }
+        }
+        handle.bytes()
+    };
+    let optimized = execute(&program);
+    let baseline = execute(&generic);
+    assert_eq!(optimized, baseline);
+    assert_eq!(optimized, b"63\n-63\n18446744073709551616\n300000000000000000000\n300000000000000000000\n");
+}
