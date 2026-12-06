@@ -346,19 +346,20 @@ Tickets: **RIF-016**
 
 ### Deliver
 
-A conservative physical representation fact system that can prove selected sites:
+A formally admissible physical representation guarantee system using the first basis:
 
 ```text
-Guaranteed(ImmediateInt...)
-Guaranteed(Float...)
-...
+Guaranteed {
+  shape,
+  basis: CanonicalDomain
+}
 ```
 
-without treating semantic type as representation.
+The trusted exact callable/operation domain must prove that every legal value has the requested physical representation.
 
-First facts should come from already-certain producers/constants and safe merges.
+Initial candidates are validated canonical Float/Bool/Char domains. Int is explicitly excluded from canonical-immediate guarantees because LargeInt is legal.
 
-Later bounded induction/range facts are optional follow-on.
+Producer/range/dataflow guarantees are deferred until a separate stable evidence/certificate format exists.
 
 ### Exit gate
 
