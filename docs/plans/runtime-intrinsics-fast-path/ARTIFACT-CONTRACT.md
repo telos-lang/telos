@@ -1,216 +1,717 @@
-# Portable artifact contract
+# Portable artifact and admission contract
 
-## 1. Current compatibility baseline
+Status: **RATIFIED IMPLEMENTATION SPECIFICATION**
 
-At plan refresh HEAD `594637681fde50419da46848b87d3ffde8cc2a02`:
+This document defines how runtime-intrinsic semantic proof and bytecode survive source-free executable capture, encoding, decoding, formal admission, and materialization.
+
+The artifact is a carrier of **stable proof metadata**. It is not trusted runtime state.
+
+---
+
+## 1. Current branch compatibility baseline
+
+At the `feat/const-data` branch state used to ratify this spec:
 
 ```text
-latest executable schema      = V32
-latest portable bytecode ABI  = V18
+latest executable schema      = V36
+portable bytecode ABI         = V18
 highest portable opcode tag   = 156
+Bytecode::VARIANTS            = 156
 ```
 
-At implementation time, recheck these values. If unchanged, this feature uses:
+If these values remain current at implementation landing, RIF uses:
 
 ```text
-EXECUTABLE_SCHEMA_V33
+EXECUTABLE_SCHEMA_V37
 PORTABLE_BYTECODE_ABI_V19
-opcode tags 157 and 158
+portable opcode tag 157 = TryRuntimeIntrinsic
+portable opcode tag 158 = RuntimeIntrinsic
 ```
 
-If concurrent work consumes any number, append the next free number. Never renumber historical tags.
+These are conditional reservations.
 
-## 2. Schema changes
+Before the implementation commit, inspect live constants and the portable manifest. If concurrent work has advanced any value, append the next free schema/ABI/tags. Never renumber historical wire tags.
 
-Add:
+---
+
+## 2. Compatibility changes owned by RIF
+
+The baseline RIF landing changes two compatibility dimensions:
+
+### Executable schema
+
+The semantic pool gains runtime-intrinsic proof rows.
+
+That requires a new executable schema even if no instruction changes were required.
+
+### Portable bytecode ABI
+
+The instruction manifest gains:
+
+```text
+TryRuntimeIntrinsic
+RuntimeIntrinsic
+```
+
+That requires a new portable bytecode ABI.
+
+The executable compatibility record must advertise both current values according to the repository's existing compatibility machinery.
+
+---
+
+## 3. Portable semantic operation
+
+Portable operation identity is explicit and append-only.
+
+Do not serialize Rust enum discriminants.
+
+Conceptually:
 
 ```rust
-pub const EXECUTABLE_SCHEMA_V33: u32 = 33;
-pub const PORTABLE_BYTECODE_ABI_V19: u32 = 19;
+tagged!(PortableRuntimeIntrinsicOperationV1 {
+    0 => NumberAdd,
+    1 => NumberSub,
+    2 => NumberMul,
+
+    3 => NumberLess,
+    4 => NumberLessEqual,
+    5 => NumberGreater,
+    6 => NumberGreaterEqual,
+    7 => NumberCompare,
+
+    // append only
+});
 ```
 
-Schema V33 adds runtime-intrinsic semantic-pool rows. ABI V19 adds `TryRuntimeIntrinsic` and `RuntimeIntrinsic`.
+Exact tags are finalized at implementation and become permanent once published.
 
-## 3. Portable semantic row
+---
 
-In `telos-compiler-artifact/src/executable/semantic.rs`:
+## 4. Portable shape and representation proof
+
+Physical shape is explicit:
+
+```rust
+tagged!(PortableRuntimeIntrinsicFastShapeV1 {
+    0 => ImmediateInt,
+    1 => ImmediateIntImmediateInt,
+    2 => Float,
+    3 => FloatFloat,
+    4 => FloatImmediateInt,
+    5 => ImmediateIntFloat,
+    6 => Bool,
+    7 => Char,
+    // append only
+});
+```
+
+Representation proof is separately tagged:
+
+```rust
+enum PortableRuntimeRepresentationProofV1 {
+    Guarded(PortableRuntimeIntrinsicFastShapeV1),
+    Guaranteed(PortableRuntimeIntrinsicFastShapeV1),
+}
+```
+
+The codec must use explicit wire tags for the outer enum.
+
+A decoded `Guaranteed` value is not trusted until admission proves that the site's semantic/materialization contract permits unconditional execution.
+
+---
+
+## 5. Portable authority
+
+The baseline schema admits only the authority classes that the runtime can formally validate.
+
+For the first landing:
+
+```rust
+tagged!(PortableRuntimeIntrinsicAuthorityV1 {
+    0 => ExactCallable,
+});
+```
+
+Do not include `CertifiedWrapper` in the accepted wire enum until RIF-006's certificate row and validator exist, unless both land atomically in the same schema.
+
+Adding a new authority class later is an executable-schema change.
+
+---
+
+## 6. Portable coverage
+
+Coverage is persisted because it changes miss semantics:
+
+```rust
+tagged!(PortableRuntimeIntrinsicCoverageV1 {
+    0 => FastShapeOnly,
+    1 => CompleteSemanticDomain,
+});
+```
+
+Admission validates that the operation descriptor actually supports the advertised coverage.
+
+An artifact cannot claim complete-domain coverage merely to suppress fallback.
+
+---
+
+## 7. Portable intrinsic site
+
+Baseline native-L1 row:
 
 ```rust
 record!(PortableRuntimeIntrinsicSiteV1 {
     operation: PortableRuntimeIntrinsicOperationV1,
     callable: StableCallableRef,
-    fast_shape: PortableRuntimeIntrinsicFastShapeV1,
+
+    representation: PortableRuntimeRepresentationProofV1,
     authority: PortableRuntimeIntrinsicAuthorityV1,
+    coverage: PortableRuntimeIntrinsicCoverageV1,
+
+    orientation: Option<PortableBilateralOrientationV1>,
+
     native_anchor: Option<NativeAnchorId>,
 });
 ```
 
-Add:
+For the first native exact-callable sites:
+
+```text
+authority     = ExactCallable
+native_anchor = Some(exact typed native anchor)
+```
+
+A source-wrapper certificate is a later explicit schema product rather than an unvalidated nullable payload.
+
+---
+
+## 8. Why callable and native anchor are both persisted
+
+For canonical native sites:
+
+- `callable` proves the selected Telos declaration;
+- `native_anchor` proves the exact runtime native binding;
+- the anchor resolves to the complete `PrimitiveKey`, including typed arm;
+- the native catalog fingerprint protects the overall declaration → runtime mapping.
+
+Admission requires all of these identities to agree.
+
+Selector-only matching is insufficient.
+
+Two typed arms with the same owner/selector are not interchangeable.
+
+---
+
+## 9. Portable semantic pool
+
+Add to the current semantic pool:
 
 ```rust
 runtime_intrinsics: Vec<PortableRuntimeIntrinsicSiteV1>,
 ```
 
-to `PortableSemanticPoolV1`.
+Update all infrastructure that treats semantic-pool contents structurally:
 
-## 4. Backward compatibility row
+- row-count accounting;
+- per-image row limits;
+- allocation-budget accounting;
+- empty-pool constructors;
+- canonical hashing/fingerprinting if semantic rows participate;
+- encoding/decoding;
+- schema compatibility conversion;
+- test fixtures/builders.
 
-Follow the existing schema-evolution pattern.
+The vector's order is artifact-local site identity and must be preserved through encode/decode.
 
-Add a pre-V33 form containing every V32 field except `runtime_intrinsics`:
+---
+
+## 10. Backward schema compatibility
+
+Follow the repository's explicit pre-schema conversion pattern.
+
+If V37 is the landing schema, define a pre-runtime-intrinsics semantic-pool representation equivalent to V36.
+
+Upgrade:
 
 ```text
-PortableSemanticPoolPreRuntimeIntrinsicsV1
+V36 -> current
+runtime_intrinsics = []
 ```
 
-Conversion to current fills:
+Downgrade:
 
 ```text
-runtime_intrinsics = Vec::new()
+current -> V36
+allowed only when runtime_intrinsics.is_empty()
 ```
 
-Conversion from current to pre-V33 rejects non-empty runtime intrinsic rows with a clear schema requirement error.
+If non-empty, return a clear compatibility error.
 
-Do not silently drop rows when writing an older schema.
+Do not silently drop intrinsic proof rows.
 
-## 5. Row accounting
+---
 
-Update every semantic-pool row counter/limit path to include `runtime_intrinsics.len()`.
+## 11. Portable instruction manifest
 
-Known places include:
-
-- `PortableSemanticPoolV1::row_count`;
-- executable image allocation/limit checks;
-- serialization tests that total semantic rows;
-- empty-pool test builders.
-
-## 6. Portable instruction manifest
-
-In `telos-compiler-artifact/src/executable/instruction.rs` append:
+If tags 157 and 158 remain free:
 
 ```text
 157 TryRuntimeIntrinsic
 158 RuntimeIntrinsic
 ```
 
-Add `OperandDomainV1::RuntimeIntrinsicSite`.
-
-The domain is a semantic-pool index and receives the same relocation/validation treatment as other semantic-pool references.
-
-## 7. Capture
-
-Primary owner:
+The manifest classifies:
 
 ```text
-telos-core/src/artifact/semantic.rs
+TryRuntimeIntrinsic -> ConditionalBranch
+RuntimeIntrinsic    -> Fallthrough
 ```
 
-Capture every `ExecutableRuntimeIntrinsicSite` into a portable row.
-
-For native sites:
-
-- convert `CallableId` to `StableCallableRef`;
-- find/capture the exact native anchor matching `PrimitiveKey`;
-- write its `NativeAnchorId`;
-- convert operation/shape/authority via explicit portable mappings.
-
-Also update any `empty_pool()`/test builders in:
-
-- `telos-core/src/artifact/semantic.rs`;
-- `telos-core/src/artifact/capture.rs`;
-- `telos-core/src/artifact/validate.rs`;
-- `telos-compiler-artifact/tests/executable_image_codec_test.rs`.
-
-## 8. Instruction capture conversion
-
-In `telos-core/src/artifact/instruction.rs` add both directions:
+Add operand domain:
 
 ```text
-Bytecode::TryRuntimeIntrinsic <-> PortableInstructionV1::TryRuntimeIntrinsic
-Bytecode::RuntimeIntrinsic    <-> PortableInstructionV1::RuntimeIntrinsic
+RuntimeIntrinsicSite
 ```
 
-No VM-local resolved authority is serialized.
+for the `site` field.
 
-## 9. Admission validation
+The portable instruction contains no duplicated operation enum.
 
-In `telos-core/src/artifact/validate.rs`, add a dedicated validator:
+---
+
+## 12. Structural decode is not semantic admission
+
+A correctly decoded row may still be forged or incompatible.
+
+Decoding establishes only:
+
+- wire syntax;
+- bounded integer representation;
+- tag validity;
+- row framing.
+
+Execution safety is established only by formal admission.
+
+No decoded intrinsic site may directly become a hot executor.
+
+---
+
+## 13. Capture
+
+Primary ownership remains in the existing artifact semantic capture layer.
+
+Capture an executable intrinsic proof into a portable site by:
+
+1. mapping `RuntimeIntrinsicOperation` to explicit portable operation;
+2. converting `CallableId` to `StableCallableRef`;
+3. converting representation proof and shape;
+4. converting authority;
+5. converting coverage;
+6. preserving bilateral orientation where present;
+7. locating/capturing the exact native anchor for native sites;
+8. verifying capture-time operation/native metadata consistency;
+9. inserting/deduplicating according to exact proof-row equality.
+
+No VM-local resolved executor is captured.
+
+---
+
+## 14. Instruction capture
+
+Add exhaustive conversion in both directions for:
+
+```text
+Bytecode::TryRuntimeIntrinsic
+  <-> PortableInstructionV1::TryRuntimeIntrinsic
+
+Bytecode::RuntimeIntrinsic
+  <-> PortableInstructionV1::RuntimeIntrinsic
+```
+
+The conversion preserves:
+
+- site index;
+- structural operand count;
+- miss offset for the conditional form.
+
+It does not embed or reconstruct operation identity.
+
+---
+
+## 15. Formal admission owner
+
+Add a dedicated validation stage conceptually:
 
 ```text
 validate_runtime_intrinsic_sites(...)
 ```
 
-It must prove:
+The validator runs before executable materialization.
 
-1. site index is in the prototype's semantic pool;
-2. instruction operand count equals descriptor expectation;
-3. operation + fast-shape combination is legal;
-4. stable callable exists in the formal semantic image;
-5. authority category is legal for that callable;
-6. native L1 site carries a valid native anchor;
-7. anchor key maps to the same canonical operation in the current native surface catalog;
-8. validation resolves the exact native `PrimitiveKey` represented by the anchor, including its typed `arm`; selector-level matching is insufficient;
-9. callable/anchor owner, side, selector and typed arm agree;
-10. malformed/forged site fails before execution.
+Instruction validation may reference the already-validated semantic row or perform a two-phase strategy consistent with existing artifact validation architecture.
 
-Structural decoding alone is insufficient.
+---
 
-## 10. Stack validation
+## 16. Site admission requirements
 
-`TryRuntimeIntrinsic` uses edge-specific stack transfer:
+For every portable intrinsic site, admission proves all applicable conditions:
+
+1. operation tag is known;
+2. representation shape is legal for the operation;
+3. `Guarded`/`Guaranteed` proof mode is legal for the site category;
+4. coverage is legal for the operation/shape;
+5. stable callable exists;
+6. callable is the canonical callable permitted by the runtime-intrinsic registry;
+7. authority category is supported;
+8. `ExactCallable` authority is valid for that callable;
+9. native site has a native anchor;
+10. native anchor resolves;
+11. anchor resolves to the exact typed `PrimitiveKey`;
+12. anchor's operation mapping agrees with the site operation;
+13. callable and anchor agree on declaration/owner/side/selector/typed arm according to existing stable identity rules;
+14. native catalog compatibility/fingerprint is current;
+15. bilateral orientation is present only where semantically meaningful;
+16. operation execution contract is available;
+17. no persisted field asks the runtime to trust behavior not derivable from the canonical descriptor.
+
+A failure rejects the executable before execution.
+
+---
+
+## 17. Instruction admission requirements
+
+For each intrinsic instruction:
+
+### Common
+
+- site index is in range;
+- referenced site is admitted;
+- `operands` equals the trusted operation contract operand count;
+- stack has sufficient values on every incoming edge;
+- source/provenance row is valid.
+
+### `TryRuntimeIntrinsic`
+
+- branch target is structurally valid;
+- control-flow class is conditional;
+- miss edge stack delta is zero;
+- hit/fallthrough delta is `-operands + 1`;
+- referenced site has a legitimate normal miss reason.
+
+### `RuntimeIntrinsic`
+
+- control-flow class is fallthrough;
+- stack delta is `-operands + 1`;
+- site does not require a normal representation miss;
+- baseline architecture rejects guarded sites that would need fallback.
+
+---
+
+## 18. Trusted execution contract is runtime-derived
+
+The artifact does **not** persist arbitrary values for:
+
+- `may_allocate`;
+- `may_raise`;
+- `may_decline`;
+- `may_reenter`;
+- `supports_branch_fusion`;
+- `supports_input_quickening`;
+- `requires_native_context`;
+- operand count beyond the instruction's structural redundancy.
+
+Those are derived from:
 
 ```text
-miss/taken:       pop 0,        push 0
-hit/fallthrough:  pop operands, push 1
+trusted RuntimeIntrinsicOperation descriptor
++ validated representation/authority/coverage
 ```
 
-`RuntimeIntrinsic`:
+This prevents an artifact from forging optimization eligibility.
+
+---
+
+## 19. Native catalog fingerprint
+
+Add runtime-intrinsic native metadata to the deterministic native catalog fingerprint stream.
+
+If the mapping changes from:
 
 ```text
-pop operands, push 1
+PrimitiveKey K -> RuntimeIntrinsicOperation A
 ```
 
-## 11. Materialization
-
-Primary owner:
+to:
 
 ```text
-telos-core/src/artifact/semantic_materialize.rs
+PrimitiveKey K -> RuntimeIntrinsicOperation B/None
 ```
 
-Materialize each portable site into `ExecutableRuntimeIntrinsicSite`.
+an executable captured under the old mapping must fail compatibility/admission.
 
-Resolve stable callable identity through existing stable-identity helpers.
+This is an additional defense, not a substitute for per-site admission.
 
-For first `ExactCallable` authority, no world cache is required.
+---
 
-For later current-world authorities, initialize cache empty; never deserialize a generation or ObjRef.
+## 20. Executable native ABI digest
 
-## 12. Native ABI compatibility
+Preserve the repository's existing native executable ABI digest checks.
 
-Add `runtime_intrinsic` to the native surface catalog fingerprint.
+RIF must not create a bypass around native compatibility merely because execution skips native activation.
 
-That fingerprint contributes to native executable compatibility, so stale artifacts compiled against different intrinsic mappings fail compatibility rather than executing a mismatched kernel.
+The intrinsic depends on the canonical native binding's semantic identity even when it does not invoke the native ABI on a hit.
 
-## 13. Schema/ABI feature detection
+---
 
-Add:
+## 21. Materialization
+
+After admission, materialize each site into two conceptual products:
 
 ```text
-ExecutableImageV1::requires_executable_schema_v33()
+cold executable proof
+hot resolved runtime site
 ```
 
-true when any semantic pool has runtime intrinsic rows or any prototype contains either new opcode.
+Cold proof retains:
 
-Ensure encoder selects V33/V19 for such images.
+- operation;
+- materialized callable identity;
+- representation proof;
+- authority;
+- coverage;
+- native key/anchor identity;
+- orientation;
+- diagnostic/source linkage.
 
-## 14. Source-free acceptance
+Hot site retains only:
 
-An intrinsic optimization is incomplete until:
+```rust
+ResolvedRuntimeIntrinsic {
+    executor,
+    input_plan,
+    flags,
+}
+```
+
+The initial input plan is `Stack`.
+
+Flags are derived from trusted descriptors.
+
+---
+
+## 22. Executor resolution
+
+Materialization resolves:
 
 ```text
-source compile -> capture -> encode -> source unavailable -> decode
--> formal admission -> materialize -> same intrinsic execution
+operation
++ representation shape
++ proof mode
++ coverage
 ```
 
-passes with identical result/errors and equivalent disassembly/site metadata.
+into a compact executor.
+
+Examples:
+
+```text
+NumberAdd
++ Guarded(ImmediateIntImmediateInt)
++ FastShapeOnly
+    -> IntAddI64 guarded executor
+
+NumberLess
++ Guaranteed(ImmediateIntImmediateInt)
+    -> IntLessI64 unconditional executor
+```
+
+Do not preserve a nested operation/shape decision tree for every hit if it can be resolved once.
+
+---
+
+## 23. No serialized runtime pointers or generations
+
+The artifact must never contain:
+
+- host function pointers;
+- Rust vtable/function addresses;
+- `ObjRef`;
+- `ClassId` as process-local authority;
+- VM heap handles;
+- inline-cache contents;
+- world generation;
+- resolved method object;
+- run-history counters;
+- quickened operand plans.
+
+All are runtime/materialization products where applicable.
+
+---
+
+## 24. Quickening is not portable state
+
+Producer/intrinsic quickening and predicate/branch fusion occur after admission/materialization.
+
+The artifact always remains valid without quickening.
+
+A runtime may choose not to quicken because of:
+
+- debugger mode;
+- exact stepping;
+- branch-target layout;
+- profiling configuration;
+- architecture-specific performance;
+- unsupported execution-control conditions.
+
+No quickening state is serialized back into the executable artifact.
+
+---
+
+## 25. Source-wrapper artifact extension
+
+RIF-006 adds a stable wrapper-certificate row in a later schema unless it lands atomically with the baseline.
+
+The certificate must include at least:
+
+- wrapper stable callable;
+- body/semantic digest;
+- delegated stable callable;
+- delegated intrinsic operation;
+- semantic normalization version;
+- compiler normalization version.
+
+Admission verifies the certificate before creating `CertifiedWrapper` authority.
+
+A wrapper's AST source text is not needed at runtime once the certificate has been formally admitted.
+
+---
+
+## 26. Source-free acceptance
+
+RIF is incomplete until this pipeline succeeds:
+
+```text
+source compile
+  -> semantic proof
+  -> executable intrinsic site
+  -> artifact capture
+  -> encode
+  -> source unavailable
+  -> decode
+  -> formal admission
+  -> materialization
+  -> intrinsic execution
+```
+
+The source-free result must preserve:
+
+- program result;
+- errors;
+- source/call-site provenance;
+- intrinsic operation identity;
+- guard/coverage semantics;
+- fallback behavior;
+- disassembly/proof metadata sufficient for diagnostics.
+
+Source availability must not be required to reconstruct intrinsic authority.
+
+---
+
+## 27. Forgery tests
+
+Artifact tests must deliberately forge/reject at least:
+
+- unknown operation tag;
+- illegal shape for operation;
+- illegal `Guaranteed` proof;
+- `CompleteSemanticDomain` on an operation that supports only fast-shape coverage;
+- nonexistent stable callable;
+- callable mapped to another intrinsic;
+- missing native anchor;
+- native anchor for another typed arm;
+- native anchor mapped to another operation;
+- invalid orientation;
+- instruction operand-count mismatch;
+- out-of-range intrinsic site;
+- `RuntimeIntrinsic` referencing a guarded/fallback-requiring site;
+- invalid miss target;
+- old schema downgrade with non-empty intrinsic rows.
+
+Each must fail before VM execution.
+
+---
+
+## 28. Row limits and denial-of-service bounds
+
+Intrinsic rows participate in the artifact's normal bounded-resource model.
+
+Admission/capture must enforce:
+
+- total semantic row limits;
+- vector length limits;
+- index representability;
+- bounded decoding allocation;
+- no attacker-controlled recursive structure in a site row.
+
+Runtime-intrinsic metadata is small/fixed-shape by design.
+
+---
+
+## 29. Equality and deduplication
+
+Portable proof rows may be deduplicated only when every persisted field is equal.
+
+Do not deduplicate by operation alone.
+
+Two sites with the same executor may still require different proof rows because they differ in callable, authority, orientation, coverage, or native anchor.
+
+Hot resolved runtime sites may be internally shared only if doing so does not lose site-specific provenance required by errors/debugging.
+
+---
+
+## 30. Compatibility feature detection
+
+The image encoder must select the new executable schema when any semantic pool contains runtime-intrinsic rows.
+
+It must select the new bytecode ABI when any prototype contains either intrinsic instruction.
+
+Conceptually:
+
+```text
+requires_runtime_intrinsic_schema()
+requires_runtime_intrinsic_bytecode_abi()
+```
+
+Names should follow existing repository conventions.
+
+The encoder must not emit a V36/V18 header for an image that contains RIF rows/opcodes.
+
+---
+
+## 31. V37/V19 landing checklist
+
+If the baseline remains V36/V18:
+
+1. add `EXECUTABLE_SCHEMA_V37`;
+2. add `PORTABLE_BYTECODE_ABI_V19`;
+3. add portable operation/shape/proof/authority/coverage types;
+4. add runtime-intrinsic semantic-pool vector;
+5. add pre-V37 conversion;
+6. add row accounting;
+7. add opcode tags 157/158;
+8. add `RuntimeIntrinsicSite` operand domain;
+9. add capture conversion;
+10. add instruction conversion;
+11. add formal site admission;
+12. add instruction admission/stack transfer;
+13. add materialization to cold proof + hot executor;
+14. include native runtime-intrinsic metadata in catalog fingerprint;
+15. add codec/round-trip/forgery/source-free tests.
+
+If the branch advances first, perform the same sequence using the next actual versions/tags.
+
+---
+
+## 32. Governing artifact rule
+
+> Portable artifacts persist enough stable evidence to re-establish intrinsic authority without source, but they never persist process-local execution state and are never trusted merely because they decode.
