@@ -1,175 +1,581 @@
-# Source map and implementation ownership
+# Runtime intrinsic source map and implementation ownership
 
-This file maps the runtime-intrinsic architecture to current source files and concrete symbols on `feat/const-data`.
+Status: **RATIFIED / RE-AUDITED AGAINST LIVE `feat/const-data`**  
+Audit baseline: `0229db4add358d7f55e327acbcaeeb96d3d9d559`
 
-## Shared metadata
+This file maps the ratified runtime-intrinsics architecture onto the current repository. It is intentionally concrete: implementers should be able to start from the paths and symbols here without rediscovering ownership.
 
-### `telos-common`
+Where source moves after this audit, preserve the ownership boundary rather than the exact filename.
 
-Add a new VM-free module:
+---
 
-```text
-telos-common/src/runtime_intrinsic.rs
-```
+## 1. Current compatibility/runtime baseline
 
-Owns:
-
-- `RuntimeIntrinsicOperation`;
-- `RuntimeIntrinsicFastShape`;
-- any small descriptor enums shared by semantic/compiler/runtime layers.
-
-Do not place host function pointers here.
-
-### `telos-native-meta/src/primitive.rs`
-
-Current relevant symbols:
-
-- `NativeIntrinsicId`;
-- `PrimitiveKey`;
-- `PrimitiveSurfaceSpec`.
-
-Required changes:
-
-- add `runtime_intrinsic: Option<RuntimeIntrinsicOperation>` to `PrimitiveSurfaceSpec`;
-- preserve existing `intrinsic: Option<NativeIntrinsicId>`;
-- document that the two fields are independent;
-- update every manual `PrimitiveSurfaceSpec { ... }` initializer, including current test/support constructors in `telos-core/src/native/verify.rs` and `telos-core/src/native/install.rs`, in addition to macro/generated initializers.
-
-### `telos-native-surface/src/lib.rs`
-
-Current relevant symbols:
-
-- `NativeSurfaceRecord`;
-- `NativeSurfaceCatalog`;
-- `catalog_fingerprint_for`;
-- `validate_intrinsic_expectations`;
-- `validate_native_surface_catalog`.
-
-Required changes:
-
-- add `NativeSurfaceRecord::runtime_intrinsic()`;
-- include runtime intrinsic mapping in `catalog_fingerprint_for`;
-- add `validate_runtime_intrinsic_expectations` or equivalent generated validation;
-- verify typed arms by exact `PrimitiveKey`, including `arm`.
-
-### `telos-native-macros/src/lib.rs`
-
-Current primitive macro parses `intrinsic = BoolAnd/BoolOr/BoolNot`.
-
-Required:
-
-- parse independent `runtime_intrinsic = <Operation>`;
-- emit the field into generated `PrimitiveSurfaceSpec`;
-- reject unknown operation names at macro expansion.
-
-### `telos-native-surface-gen/src/main.rs`
-
-The standalone generator mirrors macro metadata parsing.
-
-Required:
-
-- add the same runtime-intrinsic field;
-- keep accepted names in sync with `telos-common::RuntimeIntrinsicOperation`;
-- regenerate/check generated native surface.
-
-## Semantic authority
-
-### `telos-semantic/src/bilateral.rs`
-
-Current relevant symbols:
-
-- `CandidateBinding::{Exact, Virtual}`;
-- `EntryEvidence`;
-- `ResultEvidence`;
-- `DeclineEvidence`;
-- `OrientationPlan`;
-- `BilateralDispatchPlan`.
-
-First implementation consumes these facts; do not change bilateral semantics unless totality-on-fast-shape needs a new explicit proof product.
-
-If needed, add a narrow proof enum rather than weakening `DeclineEvidence`.
-
-### Runtime intrinsic semantic registry
-
-Recommended new module:
+At the audited branch baseline:
 
 ```text
-telos-semantic/src/runtime_intrinsic.rs
+Bytecode::VARIANTS             = 156
+highest portable opcode tag    = 156
+portable bytecode ABI          = V18
+latest executable schema       = V36
+size_of::<Bytecode>()          = 8 bytes
 ```
 
-Own:
+If unchanged when the first RIF bytecodes land, the expected next values are:
 
-- `RuntimeIntrinsicRegistry`;
-- exact CallableId -> operation binding;
-- operation/typed-arm/shape validation;
-- totality-on-fast-shape metadata if required.
-
-The registry should be built from canonical native-surface metadata.
-
-### Semantic checker/lowering publication
-
-Find the phase that publishes `BilateralDispatchPlan` rows into the semantic snapshot/lowering input.
-
-Add the eligibility projection there, not in `telos-core` AST compilation.
-
-## Core semantic lowering
-
-### `telos-core/src/modules/semantic_lowering.rs`
-
-Current relevant symbol:
-
-```rust
-pub struct ModuleLoweringSemantics
+```text
+portable tags                  = 157 / 158
+portable bytecode ABI          = V19
+executable schema              = V37
 ```
 
-Current field:
+These are **conditional landing-time reservations**. Re-read the live constants/manifest immediately before implementation.
+
+---
+
+# 2. Common runtime-intrinsic vocabulary
+
+## `telos-common/src/runtime_intrinsic.rs`
+
+New VM-independent module.
+
+Owns stable/common concepts such as:
+
+```text
+RuntimeIntrinsicOperation
+RuntimeIntrinsicFastShape
+RuntimeRepresentationProof
+RuntimeIntrinsicCoverage
+RuntimeIntrinsicExecutionContract
+RuntimeIntrinsicTotality
+```
+
+Rules:
+
+- no `ObjRef`;
+- no runtime `ClassId`;
+- no selector strings as operation identity;
+- no host function pointers;
+- no world generations;
+- no executable cache state.
+
+This layer describes canonical operation meaning and trusted behavioral contracts.
+
+---
+
+# 3. Native declaration metadata
+
+## `telos-native-meta/src/primitive.rs`
+
+Current relevant symbols:
 
 ```rust
-pub bilateral_plans:
-    BTreeMap<SourceRange, Arc<BilateralDispatchPlan>>
+pub enum NativeIntrinsicId
+pub struct PrimitiveKey
+pub struct PrimitiveSurfaceSpec
+```
+
+Current `PrimitiveSurfaceSpec` has:
+
+```rust
+pub intrinsic: Option<NativeIntrinsicId>,
+```
+
+Add separately:
+
+```rust
+pub runtime_intrinsic: Option<RuntimeIntrinsicOperation>,
+```
+
+Do not reuse `NativeIntrinsicId`.
+
+`PrimitiveKey` already carries exact typed-arm identity:
+
+```text
+owner
+side
+selector
+arm
+```
+
+RIF must preserve the complete key.
+
+### Manual initializers to update
+
+Current manually constructed `PrimitiveSurfaceSpec` test/support rows include at least:
+
+```text
+telos-core/src/native/install.rs
+telos-core/src/native/verify.rs
+```
+
+Search the full workspace before landing because exhaustive/manual initializers may grow.
+
+---
+
+## `telos-native-macros/src/lib.rs`
+
+Current primitive macro already parses native metadata such as `intrinsic = ...`.
+
+Add independent syntax:
+
+```text
+runtime_intrinsic = NumberMul
+```
+
+Requirements:
+
+- parse known common operation identifiers;
+- emit `PrimitiveSurfaceSpec.runtime_intrinsic`;
+- reject unknown operation names at macro expansion;
+- do not infer operation from selector.
+
+---
+
+## `telos-native-surface-gen/src/main.rs`
+
+The standalone generator owns source scanning for native declarations.
+
+Add the same runtime-intrinsic metadata path as the proc macro.
+
+Important current constraint: the generator scans concrete `syn::Item::Fn` declarations and does not expand arbitrary macro-generated primitive functions. Keep RIF metadata attached to declarations visible to this generator.
+
+Regenerate/check:
+
+```text
+telos-native-surface/src/generated.rs
+```
+
+through the repository's canonical generator command.
+
+---
+
+## `telos-native-surface/src/lib.rs`
+
+Current relevant symbols:
+
+```text
+NativeSurfaceRecord
+NativeSurfaceCatalog
+NativeSurfaceRecord::intrinsic
+catalog_fingerprint_for
+validate_intrinsic_expectations
+validate_native_surface_catalog
 ```
 
 Add:
 
 ```rust
-pub runtime_intrinsics:
-    BTreeMap<SourceRange, RuntimeIntrinsicLoweringSpec>
+NativeSurfaceRecord::runtime_intrinsic()
 ```
 
-and define/project `RuntimeIntrinsicLoweringSpec`.
+and runtime-intrinsic validation separate from `validate_intrinsic_expectations`.
 
-Projection must fail closed: no proof means no row.
+### Catalog fingerprint
 
-## Compiler
+`catalog_fingerprint_for` currently hashes the rich native row.
 
-### `telos-core/src/compiler/lib/expr.rs`
+Add `runtime_intrinsic` to the deterministic byte stream.
+
+Required compatibility invariant:
+
+```text
+same PrimitiveKey/signature
+but changed runtime_intrinsic mapping
+=> different catalog fingerprint
+```
+
+---
+
+# 4. Canonical semantic registry and authority
+
+## New semantic module
+
+Recommended:
+
+```text
+telos-semantic/src/runtime_intrinsic.rs
+```
+
+Owns:
+
+```text
+RuntimeIntrinsicBinding
+canonical exact-callable -> operation registry
+legal operation/shape combinations
+trusted totality/coverage capabilities
+canonical native PrimitiveKey relationship
+```
+
+The registry is built from canonical native surface metadata rather than a compiler/VM selector table.
+
+---
+
+## Bilateral proof inputs
+
+### `telos-semantic/src/bilateral.rs`
+
+Current relevant semantic products include:
+
+```text
+CandidateBinding::{Exact, Virtual}
+EntryEvidence
+ResultEvidence
+DeclineEvidence
+OrientationPlan
+BilateralDispatchPlan
+```
+
+RIF-001 consumes these products.
+
+Do not weaken bilateral semantics to make more sites intrinsic-eligible.
+
+If an additional proof is genuinely required, add a narrow explicit product rather than interpreting absence/conservative evidence optimistically.
+
+---
+
+# 5. Semantic-to-compiler projection
+
+## `telos-core/src/modules/semantic_lowering.rs`
+
+Current important identities:
+
+```rust
+pub enum LoweringSiteKind {
+    ...
+    ConditionalInvoke,
+    AlternateConditionalInvoke,
+    ...
+    ResolvedInvoke,
+}
+
+pub struct LoweringSite {
+    pub source: SourceId,
+    pub range: SourceRange,
+    pub kind: LoweringSiteKind,
+    pub interpolation_site: Option<InterpolationSiteId>,
+}
+
+pub enum CallEnvironmentSite {
+    SourceRange(SourceRange),
+    Interpolation(InterpolationSiteId),
+}
+
+pub enum BilateralOrientation {
+    Direct,
+    Reflected,
+}
+```
+
+Current `ModuleLoweringSemantics` already carries:
+
+```text
+bilateral_plans: BTreeMap<SourceRange, Arc<BilateralDispatchPlan>>
+conditional_invocations: BTreeMap<LoweringSite, ConditionalInvocationSpec>
+resolved_invocations: BTreeMap<LoweringSite, ResolvedInvocationSpec>
+send_sites: BTreeMap<CallEnvironmentSite, ExecutableSendSite>
+bilateral_send_sites:
+    BTreeMap<(CallEnvironmentSite, BilateralOrientation), ExecutableSendSite>
+```
+
+This confirms the ratified RIF site identity should be rich.
+
+Add conceptually:
+
+```rust
+pub struct RuntimeIntrinsicSiteKey {
+    pub site: LoweringSite,
+    pub orientation: Option<BilateralOrientation>,
+}
+
+pub runtime_intrinsics:
+    BTreeMap<RuntimeIntrinsicSiteKey, RuntimeIntrinsicLoweringSpec>,
+```
+
+### Ordinary exact calls
+
+Use the already-established exact expression identity, normally the same `LoweringSite`/kind used for the relevant `resolved_invocations` row.
+
+Do not key ordinary RIF publication by selector or plain range.
+
+### Bilateral calls
+
+Preserve:
+
+```text
+expression site identity
++ Direct/Reflected orientation
+```
+
+without changing existing `bilateral_plans` keying.
+
+### Interpolation
+
+`LoweringSite.interpolation_site` exists specifically to disambiguate generated getters sharing public ranges. Preserve it.
+
+---
+
+## Projection owner
+
+The large semantic snapshot -> `ModuleLoweringSemantics` projection in this file currently collects:
+
+```text
+bilateral_plans
+conditional_invocations
+resolved_invocations
+send_sites
+bilateral_send_sites
+...
+```
+
+Add RIF eligibility projection here.
+
+The AST compiler consumes the resulting row; it does not reconstruct semantic authority.
+
+---
+
+# 6. Compiler: current bilateral lowering
+
+## `telos-core/src/compiler/lib/expr.rs`
 
 Current relevant symbols:
 
-- `Compiler::compile_bilateral_binary`;
-- `Compiler::emit_bilateral_candidate`.
-
-Exact first insertion point is the single-orientation branch in `compile_bilateral_binary`, after:
-
 ```text
-GetLocal(receiver_slot)
-GetLocal(argument_slot)
+Compiler::compile_bilateral_binary
+Compiler::emit_bilateral_candidate
+Compiler::reserve_pack_scratch
+Compiler::release_pack_scratch_from
+Compiler::emit_release_scratch_range
 ```
 
-and before `emit_bilateral_candidate`.
-
-Add helpers:
+Current `compile_bilateral_binary` begins:
 
 ```text
-runtime_intrinsic_for_bilateral
-emit_runtime_intrinsic_candidate
+reserve left scratch
+compile lhs
+SetLocal(left)
+Pop
+
+reserve right scratch
+compile rhs
+SetLocal(right)
+Pop
+...
 ```
 
-Do not change the two-candidate path initially.
+then the one-candidate path reloads:
 
-## In-memory executable
+```text
+GetLocal(receiver)
+GetLocal(argument)
+emit_bilateral_candidate(...)
+```
 
-### `telos-core/src/chunk.rs`
+### RIF-009 required restructuring
+
+The intrinsic is **not** inserted after those `GetLocal` instructions.
+
+The hot path becomes:
+
+```text
+compile lhs
+compile rhs
+TryRuntimeIntrinsic miss -> deferred cold fallback
+hot continuation
+```
+
+All ordinary scratch preservation belongs to the cold block.
+
+---
+
+# 7. Compiler: normal scratch helpers versus deferred cold scratch
+
+## `Compiler::reserve_pack_scratch`
+
+Current implementation:
+
+```text
+fresh_scratch_symbol
+-> add_local
+-> increments num_locals/max_slots
+-> emit ReserveScratchLocal
+```
+
+## `Compiler::release_pack_scratch_from`
+
+Current implementation:
+
+```text
+emit ReleaseScratchLocal
+-> truncate compiler locals
+-> decrement num_locals
+```
+
+### Critical RIF rule
+
+**Deferred cold blocks must not call these ordinary lexical scratch helpers during function finalization.**
+
+Why:
+
+- they mutate the compiler's live lexical `locals`/`num_locals`;
+- the cold block is emitted later, after the original lexical site has been left;
+- ambient compiler scope at finalization is not the source site's scope.
+
+RIF-009 needs a separate low-level deferred scratch emitter.
+
+Conceptually:
+
+```rust
+fn emit_deferred_scratch_reserve(
+    &mut self,
+    base_slot: u16,
+    count: u16,
+    range: SourceRange,
+)
+```
+
+It must:
+
+- emit `ReserveScratchLocal` for the historical slot IDs;
+- update maximum referenced local-slot metadata;
+- **not** push compiler lexical `Local` rows;
+- **not** change current `num_locals`;
+- **not** append user/debug local names unless the runtime/debugger explicitly requires synthetic names.
+
+Cold release similarly emits raw `ReleaseScratchLocal` instructions without mutating current lexical scope state.
+
+---
+
+# 8. Per-function compiler state
+
+## `telos-core/src/compiler/lib/state.rs`
+
+Current `FunctionState` owns:
+
+```rust
+chunk: Chunk
+locals: Vec<Local>
+scope_depth: usize
+num_locals: usize
+max_slots: usize
+upvalues: Vec<UpvalueDescriptor>
+...
+active_virtual_products
+case_witness_scopes
+product_plan
+```
+
+RIF-009 should place deferred fallback records on the per-function state or an equivalent per-function compiler-owned structure.
+
+Recommended addition:
+
+```text
+deferred_runtime_intrinsic_fallbacks
+```
+
+Each record captures the original site's runtime local depth and rejoin/semantic information.
+
+### Historical local depth
+
+Capture:
+
+```text
+active_local_depth = FunctionState.num_locals
+```
+
+at the original intrinsic site, with checked conversion to the instruction slot width.
+
+This is the runtime frame-local count that the cold `ReserveScratchLocal` indices must reproduce.
+
+### `max_slots`
+
+Current `max_slots` is the peak local-slot count recorded on the resulting `Callable`.
+
+Deferred scratch must ensure:
+
+```text
+max_slots >= active_local_depth + deferred_scratch_count
+```
+
+even though those scratch slots are not ordinary lexical locals on the hot path.
+
+Add a dedicated helper for “record maximum referenced dynamic scratch slot” rather than fabricating live lexical locals.
+
+---
+
+# 9. Compiler scope ownership
+
+## `telos-core/src/compiler/lib/scope.rs`
+
+Current relevant code:
+
+```text
+add_local
+end_scope / end_scope_inner
+max_slots update
+ReleaseScratchLocal handling for released lexical scopes
+fresh_scratch_symbol
+```
+
+RIF deferred scratch must not interfere with:
+
+- lexical local vector invariants;
+- scope-depth suffix assumptions;
+- captured-local closing;
+- synthetic scratch naming used by ordinary compiler features.
+
+Tests must cover nested scopes and captured upvalues.
+
+---
+
+# 10. Function finalization ordering
+
+## `telos-core/src/compiler/lib/mod.rs`
+
+Current function/module finalization has multiple paths that broadly do:
+
+```text
+emit terminal Return
+...
+capture max_slots
+pop FunctionState
+Chunk::fuse_superinstructions()
+construct Callable
+```
+
+RIF-009 needs a centralized or consistently invoked:
+
+```text
+flush_deferred_runtime_intrinsic_fallbacks()
+```
+
+at this point:
+
+```text
+normal terminal Return emitted
+        ↓
+flush deferred cold blocks
+        ↓
+freeze/capture final max_slots
+        ↓
+pop FunctionState
+        ↓
+post-emission fusion
+        ↓
+construct Callable
+```
+
+Every callable-finalization path must obey this ordering.
+
+Do not flush cold blocks after `FunctionState` has been popped.
+
+Do not run producer/fusion transforms before cold blocks and branch targets are complete.
+
+---
+
+# 11. In-memory executable semantics
+
+## `telos-core/src/chunk.rs`
 
 Current:
 
@@ -177,30 +583,107 @@ Current:
 pub struct ExecutableSemanticPool
 ```
 
-with associated targets, trait invocations, Data specs, etc.
+with many typed semantic side tables.
 
-Add:
+RIF adds the **cold proof** table:
 
-```rust
-pub runtime_intrinsic_sites:
-    Vec<ExecutableRuntimeIntrinsicSite>
+```text
+ExecutableRuntimeIntrinsicProof
+ExecutableSemanticPool.runtime_intrinsic_proofs
 ```
 
-plus checked add/get helpers.
+with checked add/get helpers.
 
-Do not store the sites in a separate global VM registry.
+Do not call this table the hot execution cache.
 
-## Bytecode
+The ratified architecture separately materializes compact:
 
-### `telos-core/src/bytecode.rs`
+```text
+ResolvedRuntimeIntrinsic
+```
+
+records.
+
+The exact resolved-table owner may be:
+
+- a parallel immutable table associated with the chunk/semantic pool; or
+- another executable runtime table reachable by site index.
+
+The invariant is more important than the container:
+
+> the successful VM path reaches a compact executor/input plan without rereading callable/native/proof metadata.
+
+---
+
+# 12. Post-emission fusion and branch-target inventory
+
+## `Chunk::fuse_superinstructions()`
+
+Current behavior:
+
+- recognizes adjacent `GetLocal|Constant -> Invoke`;
+- rewrites the first instruction in place;
+- leaves the old `Invoke` as dead code;
+- does not relayout the chunk;
+- uses `Chunk::branch_targets()` to avoid skipping an independently reachable instruction.
+
+This is the correct general precedent for RIF-011/RIF-012 runtime-local/in-place transformations.
+
+## Current correctness gap: `Chunk::branch_targets()`
+
+The audited implementation currently recognizes only:
+
+```text
+Jump
+JumpIfFalse
+JumpIfNone
+Loop
+GuardBool
+GuardBlock
+```
+
+but live `Bytecode` also contains control-transfer operands such as:
+
+```text
+TryInvokeExact.missing_offset
+JumpIfUnsupported
+ArmBilateralCandidate.decline_offset
+```
+
+and RIF will add:
+
+```text
+TryRuntimeIntrinsic.miss_offset
+```
+
+The portable opcode manifest already classifies the existing forms as conditional branches.
+
+Therefore RIF-011/RIF-012 must **not** reuse `branch_targets()` unchanged.
+
+RIF-015 owns centralizing/completing the in-memory branch inventory and transformation safety barrier before dispatch-eliding quickening/fusion is enabled.
+
+---
+
+# 13. Bytecode
+
+## `telos-core/src/bytecode.rs`
 
 Current relevant instructions include:
 
-- `TryInvokeExact`;
-- `Same`;
-- `InvokeResolvedAssociated`;
-- `InvokeTraitSelected`;
-- `RuntimeTypeOp`.
+```text
+TryInvokeExact
+JumpIfUnsupported
+ArmBilateralCandidate
+DisarmBilateralCandidate
+BilateralPreferReflected
+ReserveScratchLocal
+ReleaseScratchLocal
+Same
+RuntimeTypeOp
+InvokeConditional
+InvokeSpecialized
+InvokeTraitSelected
+```
 
 Add:
 
@@ -217,211 +700,659 @@ RuntimeIntrinsic {
 }
 ```
 
-Append names/indices.
+Update:
 
-## VM execution
+- `BYTECODE_NAMES`;
+- dense index mapping;
+- `Bytecode::VARIANTS`;
+- exhaustive matches;
+- disassembly;
+- opcode/perf histograms.
 
-### `telos-core/src/vm/dispatch.rs`
+Preserve the 8-byte enum size assertion.
 
-Add handlers to `run_until_inner`'s instruction match.
+---
 
-Recommended helper module:
+# 14. Value representation guard owner
+
+## `telos-core/src/value/repr.rs`
+
+Current `Value` is an explicit 16-byte tagged representation with tag/depth metadata.
+
+Existing helpers such as `is_int()`/ `as_int()` are semantic-safe but may compile to repeated checks.
+
+RIF-002 may add narrowly scoped representation helpers for common guarded pairs, conceptually:
+
+```text
+raw immediate Int pair?
+raw Float pair?
+raw Bool?
+raw Char?
+```
+
+Requirements:
+
+- keep tag/depth layout knowledge in the value-representation module;
+- do not duplicate masks in every VM executor;
+- no `Value::class()` for scalar RIF guards;
+- verify generated release assembly rather than assuming source helper shape.
+
+---
+
+# 15. Representation-proof propagation
+
+There is currently no general RIF representation-analysis owner.
+
+`RuntimeRepresentationProof::Guaranteed` therefore requires explicit follow-on work rather than operation-local assumptions.
+
+RIF-016 owns:
+
+- conservative physical representation facts;
+- propagation/merge rules;
+- invalidation through opaque calls, existential wrapping, Option wrapping, and unknown joins;
+- conversion from guarded to unconditional `RuntimeIntrinsic`;
+- artifact persistence/admission of the proof.
+
+Use existing compiler/semantic products such as constant facts and representation-aware product optimization where they provide sound facts.
+
+Do not introduce a general SSA optimizer solely for RIF.
+
+Until RIF-016 proves a shape, emit `Guarded`.
+
+---
+
+# 16. VM dispatch
+
+## `telos-core/src/vm/dispatch.rs`
+
+Current `run_until_inner` services before every opcode:
+
+```rust
+self.check_execution_control()?;
+self.service_gc_safepoint();
+
+let frame = *self.frames.last().unwrap();
+...
+```
+
+RIF opcode arms must stay microscopic.
+
+Recommended new focused owner:
 
 ```text
 telos-core/src/vm/runtime_intrinsic.rs
 ```
 
-or, if VM module layering makes that awkward:
+The main loop calls out to helpers.
+
+### Execution-control consequence
+
+RIF-011/RIF-012 physically skip producer/branch opcodes when quickened/fused.
+
+That also skips their ordinary main-loop:
 
 ```text
-telos-core/src/primitive/runtime_intrinsic.rs
+check_execution_control
+service_gc_safepoint
 ```
 
-Own:
+boundaries.
 
-- fast-shape guard;
-- operation dispatch;
-- canonical helper invocation;
-- no selector/method lookup.
+Therefore dispatch-eliding transforms require the shared execution-control batching legality established by RTO-008, or must remain disabled in modes where exact per-op service/stepping semantics are required.
 
-Keep the main dispatch match small.
+This is a correctness dependency, not merely a performance note.
 
-## Numeric kernels
+---
 
-### `telos-core/src/primitive/number.rs`
+# 17. Existing generic/native activation baseline
 
-Current relevant functions:
+## `telos-core/src/vm/send.rs`
 
-- `number_add`;
-- `number_sub`;
-- `number_mul`;
-- `number_div`;
-- `number_floor_div`;
-- `number_mod`;
-- `number_compare`;
-- `number_negate`;
-- `cooperative_pair`;
-- `apply_int_kernel`.
+Current generic/exact activation machinery includes:
 
-First patch:
+- receiver-index calculation;
+- method/native activation;
+- `NativeMethodContext`;
+- invocation layouts/views;
+- checked result handling;
+- runtime type/conformance environments;
+- source frame construction;
+- result delivery.
 
-- factor one exact immediate-Int helper from the chosen operator;
-- call it from both ordinary primitive and runtime intrinsic.
+RIF does not call these paths on a successful authorized hit.
 
-### `telos-core/src/primitive/int.rs`
+Keep this file as the fallback/oracle path.
 
-Second-wave bitwise kernels.
+Do not move a shortened copy of native activation into `vm/runtime_intrinsic.rs`.
 
-### `telos-core/src/primitive/float.rs`
+---
 
-Second-wave unary/predicate kernels.
+# 18. GC/safepoint owner
 
-### `telos-core/src/primitive/math.rs`
+## `telos-core/src/vm/gc.rs`
 
-Later exact native module-function intrinsics if profiling justifies them.
+Current:
 
-## Portable instruction ABI
+```rust
+VM::service_gc_safepoint()
+```
 
-### `telos-compiler-artifact/src/executable/instruction.rs`
+runs only at the dispatch-loop boundary and polls reactor ingress before checking the GC latch.
 
-Current max tag: 156.
+RIF baseline execution remains one normal opcode and therefore one existing safe boundary.
 
-Add V19 tags 157/158 if still free.
+Allocating intrinsic kernels keep all live operands rooted until result publication.
 
-Add:
+Micro-runs/dispatch batching are deferred until RTO-008 provides an explicit legal service cadence.
 
-- `OperandDomainV1::RuntimeIntrinsicSite`;
-- manifest rows;
-- test variants;
-- control-flow expectation for `TryRuntimeIntrinsic`.
+---
 
-## Portable semantic pool
+# 19. Canonical Number kernels
 
-### `telos-compiler-artifact/src/executable/semantic.rs`
+## `telos-core/src/primitive/number.rs`
 
-Add:
-
-- portable operation tag enum;
-- portable fast-shape tag enum;
-- portable authority tag enum;
-- `PortableRuntimeIntrinsicSiteV1`;
-- `PortableSemanticPoolV1.runtime_intrinsics`;
-- pre-V33 compatibility struct/conversions.
-
-## Executable schema/compatibility
-
-### `telos-compiler-artifact/src/executable/mod.rs`
-
-At current HEAD:
+Current relevant functions include:
 
 ```text
-EXECUTABLE_SCHEMA_V32
+number_add
+number_sub
+number_mul
+number_div
+number_floor_div
+number_mod
+number_compare
+number_negate
+cooperative_pair
+apply_int_kernel
+```
+
+RIF-003 factors:
+
+```text
+int_mul_i64_kernel
+int_add_i64_kernel
+int_sub_i64_kernel
+comparison helpers
+i128 result normalization
+```
+
+The ordinary primitive and intrinsic executor call the same semantic helper.
+
+RIF never calls `number_mul` merely as a shortened native invocation because that retains cooperative/native classification work.
+
+---
+
+## `telos-core/src/primitive/int.rs`
+
+Later bit kernels.
+
+## `telos-core/src/primitive/float.rs`
+
+Float arithmetic/predicate helpers where currently owned.
+
+## `telos-core/src/primitive/math.rs`
+
+Later transcendental/module-function candidates only if profiling justifies them.
+
+---
+
+# 20. Structural kernel owners
+
+Expected current primitive modules include:
+
+```text
+telos-core/src/primitive/string.rs
+telos-core/src/primitive/list.rs
+telos-core/src/primitive/array.rs
+telos-core/src/primitive/slice.rs
+telos-core/src/primitive/vector.rs
+telos-core/src/primitive/tuple.rs
+telos-core/src/primitive/bytes.rs
+```
+
+RIF-005 factors storage-semantic helpers close to these owners.
+
+Do not put bounds/index/string algorithms into VM dispatch.
+
+---
+
+# 21. Option representation
+
+## `telos-core/src/value/option.rs` and related `Value` helpers
+
+Current Some wrapping uses value metadata rather than a heap Option object.
+
+RIF-004/RIF-005 must reuse canonical Some-depth operations.
+
+No Option-specific heap allocation for indexed read results.
+
+---
+
+# 22. Portable bytecode ABI
+
+## `telos-compiler-artifact/src/executable/instruction.rs`
+
+Current live manifest:
+
+```text
+max tag = 156
+tag 74  = TryInvokeExact            (ConditionalBranch)
+tag 75  = JumpIfUnsupported         (ConditionalBranch)
+tag 135 = ArmBilateralCandidate     (ConditionalBranch)
+tag 156 = InvokeCaseTraitRequirement
+```
+
+The manifest generates:
+
+- portable instruction enum;
+- operand visitation;
+- control-flow class.
+
+If still free at landing:
+
+```text
+157 => TryRuntimeIntrinsic
+158 => RuntimeIntrinsic
+```
+
+Add:
+
+```text
+OperandDomainV1::RuntimeIntrinsicSite
+```
+
+and update:
+
+- manifest variant-count tests;
+- conditional-branch expectation tests;
+- relocation/validation requirements.
+
+---
+
+# 23. Portable executable compatibility
+
+## `telos-compiler-artifact/src/executable/mod.rs`
+
+Current:
+
+```text
+EXECUTABLE_SCHEMA_V36
 PORTABLE_BYTECODE_ABI_V18
 ```
 
-Add V33/V19 unless concurrently consumed.
+Add next versions from live HEAD.
 
-### `telos-compiler-artifact/src/executable/image.rs`
+---
 
-Update:
+## `telos-compiler-artifact/src/executable/image.rs`
 
-- `PortableSemanticPoolV1::row_count`;
-- `requires_executable_schema_v33`;
-- codec schema selection;
-- limits/accounting.
+Current code owns:
 
-### `telos-compiler-artifact/src/executable/compatibility.rs`
+- `requires_executable_schema_v36()` and earlier feature gates;
+- schema ↔ portable ABI compatibility;
+- decoded schema allow-list;
+- semantic-pool row accounting;
+- executable structural limits.
 
-Add current V33/V19 constructor/path and compatibility admission as required by existing version ladder.
+RIF-008 must update all of these.
 
-## Artifact capture
+If V37/V19 remain next:
 
-### `telos-core/src/artifact/semantic.rs`
+- allow V37 decode;
+- pair V37 with V19;
+- require V37 when runtime-intrinsic semantic rows exist;
+- require V19 when RIF instructions exist;
+- add RIF rows to `PortableSemanticPoolV1::row_count()`.
 
-This is the semantic-pool capture owner.
+Do not add only the constants and forget the image compatibility ladder.
 
-Add runtime intrinsic row capture and portable conversions.
+---
 
-The function currently begins with an exhaustive destructuring of `ExecutableSemanticPool` specifically to force every emitter-pool field to receive a portable/runtime-only disposition. Add `runtime_intrinsic_sites` to that destructure and project it explicitly; do not weaken the exhaustiveness with `..`.
+## `telos-compiler-artifact/src/executable/compatibility.rs`
 
-Update `empty_pool()`.
+Update current-version constructors/checks according to the repository's compatibility model.
 
-### `telos-core/src/artifact/instruction.rs`
+Inspect exact live ownership before editing; do not duplicate policy already centralized in `image.rs`.
 
-Add in-memory <-> portable instruction conversion.
+---
 
-### `telos-core/src/artifact/capture.rs`
+# 24. Portable semantic pool
 
-Update any `PortableSemanticPoolV1` test/helper literals and native-anchor capture helpers if a direct native-anchor lookup is needed.
+## `telos-compiler-artifact/src/executable/semantic.rs`
 
-## Artifact validation
+Current:
 
-### `telos-core/src/artifact/validate.rs`
+```rust
+PortableSemanticPoolV1
+```
 
-Current stack validator already supports edge-specific `StackTransfer::Conditional`.
+has a long explicit schema-conversion ladder.
 
 Add:
 
-- structural operand domain validation;
-- stack transfer for both instructions;
-- `TryRuntimeIntrinsic` branch offset handling;
-- `validate_runtime_intrinsic_sites`;
-- operation/callable/native-anchor consistency;
-- hostile mutation tests.
-
-Update all empty semantic-pool literals.
-
-## Artifact materialization
-
-### `telos-core/src/artifact/semantic_materialize.rs`
-
-Add portable site -> executable site relocation.
-
-### `telos-core/src/artifact/materialize.rs`
-
-Usually no site-specific logic should be necessary beyond assigning the materialized `ExecutableSemanticPool`, but inspect any post-materialization instruction/site registration path before concluding.
-
-## Disassembly/observability
-
-### `telos-core/src/disasm.rs`
-
-Print site, operation, shape, operand count and miss offset.
-
-### Opcode/runtime counters
-
-Reuse runtime-opt/RTO-001 feature gating. Avoid unconditional atomics or logging in the hot path.
-
-## Tests to touch
-
-Expected test areas:
-
-- `telos-native-surface` metadata validation;
-- `telos-compiler-artifact/tests/executable_image_codec_test.rs`;
-- `telos-core/tests/core/language/compiler/lowering.rs` or a focused intrinsic lowering module;
-- artifact serialization/source-free tests;
-- `telos-core/src/artifact/validate.rs` hostile-artifact unit tests;
-- primitive numeric tests;
-- Ecom benchmark/counter harness.
-
-
-## Typed native-arm identity
-
-`ExecutableImageCapture::capture_native_anchors` already builds `native_anchor_by_key: HashMap<PrimitiveKey, NativeAnchorId>` and obtains each descriptor's exact `descriptor.surface.key`.
-
-That key includes:
-
 ```text
-owner
-side
-selector
-arm
+PortableRuntimeIntrinsicOperationV1
+PortableRuntimeIntrinsicFastShapeV1
+PortableRuntimeRepresentationProofV1
+PortableRuntimeIntrinsicAuthorityV1
+PortableRuntimeIntrinsicCoverageV1
+PortableRuntimeIntrinsicSiteV1
+
+PortableSemanticPoolV1.runtime_intrinsics
 ```
 
-For native runtime-intrinsic sites, capture/validation should therefore:
+Add a pre-next-schema semantic-pool form representing the current V36 layout.
 
-1. retain the exact `PrimitiveKey` selected by the semantic runtime-intrinsic registry;
-2. look up the corresponding `NativeAnchorId` in `native_anchor_by_key`;
-3. persist that anchor on `PortableRuntimeIntrinsicSiteV1`;
-4. during admission, resolve the anchor back to the current runtime/catalog binding and verify the full key, including `arm`, maps to the declared `RuntimeIntrinsicOperation`.
+Upgrade fills RIF rows empty.
 
-Do not select a typed Number intrinsic by `owner + selector` alone.
+Downgrade rejects nonempty RIF rows.
+
+Do not call the new compatibility type “pre-V33”; V33 is already historical.
+
+---
+
+# 25. Artifact instruction conversion
+
+## `telos-core/src/artifact/instruction.rs`
+
+Current `portable_from_chunk_instruction` exhaustively matches `Bytecode`, and the reverse materialization match is also exhaustive.
+
+This creates an important buildability seam:
+
+> Adding RIF bytecode variants cannot cleanly land as a compiling independent change while artifact conversion remains unaware of them.
+
+Therefore the bytecode/executable-pool surface portion of RIF-002 should land atomically with the corresponding RIF-008 artifact plumbing, or an explicitly fail-closed temporary conversion must be added in the same commit.
+
+Recommended PR grouping is documented in the ticket index.
+
+---
+
+# 26. Artifact semantic capture
+
+## `telos-core/src/artifact/semantic.rs`
+
+Current code intentionally destructures/handles `ExecutableSemanticPool` exhaustively.
+
+Add the RIF cold proof table explicitly.
+
+Capture:
+
+- operation;
+- stable callable;
+- representation proof;
+- authority;
+- coverage;
+- orientation;
+- exact native anchor.
+
+Do not weaken exhaustive destructuring with `..`.
+
+### Exact native anchor
+
+Existing executable image capture builds an exact native anchor map keyed by `PrimitiveKey`.
+
+For native RIF:
+
+```text
+semantic exact PrimitiveKey
+-> native_anchor_by_key
+-> PortableRuntimeIntrinsicSiteV1.native_anchor
+```
+
+Admission later resolves the anchor and checks the full key including typed `arm`.
+
+---
+
+# 27. Artifact semantic materialization
+
+## `telos-core/src/artifact/semantic_materialize.rs`
+
+Add:
+
+```text
+portable RIF site
+-> ExecutableRuntimeIntrinsicProof
+-> ResolvedRuntimeIntrinsic
+```
+
+after formal validation.
+
+No host pointer, object handle, or generation is deserialized.
+
+If the resolved table is not stored directly in `ExecutableSemanticPool`, initialize its owning runtime structure here or in the immediate executable materialization stage.
+
+---
+
+# 28. Artifact validation
+
+## `telos-core/src/artifact/validate.rs`
+
+Current relevant infrastructure:
+
+```text
+StackTransfer::Conditional
+relative jump validation
+semantic operand table lengths
+formal stable callable/declaration sets
+native ABI validation
+bilateral probe validation
+```
+
+Add:
+
+```text
+validate_runtime_intrinsic_sites(...)
+OperandDomainV1::RuntimeIntrinsicSite table length
+TryRuntimeIntrinsic asymmetric stack transfer
+RuntimeIntrinsic linear stack transfer
+operation/shape/proof/coverage validation
+stable callable + native anchor consistency
+```
+
+`semantic_operand_table_len` is exhaustive over `OperandDomainV1`; update it when adding `RuntimeIntrinsicSite`.
+
+Hostile artifact tests belong here or in the existing artifact validation test modules.
+
+---
+
+# 29. Disassembly and observability
+
+## `telos-core/src/disasm.rs`
+
+Render:
+
+```text
+site
+operation
+representation proof
+coverage
+operand count
+miss offset
+```
+
+using cold proof metadata.
+
+Disassembly may be descriptive; hot execution must remain compact.
+
+---
+
+# 30. Runtime counters
+
+Reuse the runtime optimization/observability feature-gating pattern.
+
+Required logical families include:
+
+```text
+attempts
+fast hits
+semantic slow-lane hits
+representation misses
+generic fallbacks
+overflow promotions
+allocations
+wrapper elisions
+quickened sites
+branch fusions
+```
+
+No unconditional atomics/logging in the release hot path.
+
+---
+
+# 31. Post-emission transform safety owner — RIF-015
+
+Primary live owner:
+
+```text
+telos-core/src/chunk.rs
+Chunk::branch_targets
+Chunk::fuse_superinstructions
+```
+
+RIF-015 must establish a complete branch-target/control-flow inventory before RIF-011/RIF-012 can physically skip logical bytecodes.
+
+It should include all in-memory relative control transfers, including RIF's new conditional instruction.
+
+This is a correctness substrate, not a performance enhancement.
+
+---
+
+# 32. Guaranteed representation owner — RIF-016
+
+Expected owners span:
+
+```text
+telos-core/src/modules/semantic_lowering.rs
+compiler representation/constant facts
+compiler/lib/product_opt.rs where relevant
+new narrow representation-fact module if needed
+```
+
+RIF-016 is responsible for proving physical representation, not semantic type.
+
+First implementation should be conservative and reuse existing facts rather than create a general SSA compiler.
+
+---
+
+# 33. Quickening and fusion ownership
+
+## RIF-011
+
+Likely extends:
+
+```text
+Chunk post-emission/materialization machinery
+ResolvedRuntimeIntrinsic.input_plan
+```
+
+but must depend on:
+
+- complete CFG/branch-target safety from RIF-015;
+- execution-control batching legality from RTO-008 before physically skipping dispatch boundaries.
+
+## RIF-012
+
+Uses the same safety prerequisites for predicate + branch fusion.
+
+Do not implement either as portable opcode proliferation.
+
+---
+
+# 34. Compiler finalization tests
+
+Add focused tests around:
+
+```text
+telos-core/tests/core/language/compiler/lowering.rs
+```
+
+or a dedicated RIF lowering module.
+
+Required structural fixtures include:
+
+- one-candidate direct bilateral;
+- one-candidate reflected bilateral;
+- multiple RIF sites in one function;
+- nested lexical scopes;
+- captured upvalues;
+- cold miss followed by hot hit;
+- world mutation during operand evaluation;
+- later locals after the intrinsic site;
+- source-free loaded equivalent.
+
+---
+
+# 35. Artifact tests
+
+Expected areas include:
+
+```text
+telos-compiler-artifact/tests/executable_image_codec_test.rs
+telos-core/src/artifact/validate.rs unit tests
+source-free executable integration tests
+```
+
+Add:
+
+- next-schema codec round trip;
+- old schema empty-RIF upgrade;
+- downgrade rejection;
+- each hostile site field mutation;
+- instruction site/count/branch mutation;
+- native anchor mutation.
+
+---
+
+# 36. Kernel tests and benchmarks
+
+Numeric:
+
+```text
+telos-core primitive numeric tests
+runtime intrinsic VM tests
+Ecom fiscal/pricing workloads
+```
+
+Structural:
+
+- collection/string primitive tests;
+- allocation counters;
+- source/artifact parity.
+
+Performance must separate:
+
+```text
+instrumented structural build
+counter-free release timing build
+```
+
+and control for interpreter-layout movement when adding opcode arms.
+
+---
+
+# 37. Ticket-to-source ownership summary
+
+| Ticket | Primary current source owners |
+|---|---|
+| RIF-001 | `telos-common`, native meta/macros/surface/gen, `telos-semantic`, `modules/semantic_lowering.rs` |
+| RIF-002 | `chunk.rs`, `bytecode.rs`, `value/repr.rs`, `vm/runtime_intrinsic.rs`, `vm/dispatch.rs` |
+| RIF-003 | `primitive/number.rs`, `primitive/float.rs`, resolved executor registry |
+| RIF-004 | value/Option/Char/Bool canonical helpers + selected-call RIF |
+| RIF-005 | String/collection primitive/storage modules |
+| RIF-006 | semantic wrapper certification + artifact semantic rows |
+| RIF-007 | conformance/witness materialization + Map/Set/iterator owners |
+| RIF-008 | compiler-artifact executable modules + core artifact capture/validate/materialize |
+| RIF-009 | `compiler/lib/expr.rs`, `state.rs`, `scope.rs`, `mod.rs` finalization |
+| RIF-010 | resolved/conditional invocation lowering + common compiler call emission |
+| RIF-011 | post-emission/materialized input plan; requires RIF-015/RTO-008 |
+| RIF-012 | post-emission predicate/branch plan; requires RIF-015/RTO-008 |
+| RIF-013 | Number/LargeInt representation + canonical BigInt helpers |
+| RIF-014 | VM execution-control-aware runtime run planner; post RTO-008 |
+| RIF-015 | `chunk.rs` branch inventory / transformation safety |
+| RIF-016 | representation-fact publication/propagation and unconditional lowering |
+
+---
+
+# 38. Governing implementation rule
+
+> Keep semantic authority in semantic products, physical representation facts in explicit representation proofs, portable artifacts stable and hostile by default, compiler cold fallback state separate from lexical locals, and the VM hot path reduced to the smallest resolved representation/kernel execution that Telos semantics allow.
