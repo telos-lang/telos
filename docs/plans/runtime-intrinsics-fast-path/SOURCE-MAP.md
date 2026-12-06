@@ -745,19 +745,21 @@ There is currently no general RIF representation-analysis owner.
 
 `RuntimeRepresentationProof::Guaranteed` therefore requires explicit follow-on work rather than operation-local assumptions.
 
-RIF-016 owns:
+RIF-016 owns the first formally admissible guarantee basis:
 
-- conservative physical representation facts;
-- propagation/merge rules;
-- invalidation through opaque calls, existential wrapping, Option wrapping, and unknown joins;
-- conversion from guarded to unconditional `RuntimeIntrinsic`;
-- artifact persistence/admission of the proof.
+```text
+CanonicalDomain
+```
 
-Use existing compiler/semantic products such as constant facts and representation-aware product optimization where they provide sound facts.
+The trusted exact callable/operation semantic domain and current runtime representation ABI must prove that every legal value has the requested physical shape.
 
-Do not introduce a general SSA optimizer solely for RIF.
+Initial owners are therefore the runtime-intrinsic semantic/domain descriptor and semantic lowering projection, not a new general dataflow engine.
 
-Until RIF-016 proves a shape, emit `Guarded`.
+Static Int is explicitly not canonical-immediate because LargeInt is legal.
+
+Compiler-local constant/range/dataflow guarantees are deferred until a separate stable certificate/evidence format exists that artifact admission can independently verify.
+
+Until RIF-016 proves `CanonicalDomain`, emit `Guarded`.
 
 ---
 
@@ -1219,16 +1221,18 @@ This is a correctness substrate, not a performance enhancement.
 
 # 32. Guaranteed representation owner — RIF-016
 
-Expected owners span:
+Expected owners for the first slice:
 
 ```text
+telos-common / runtime-intrinsic trusted domain descriptor
+telos-semantic runtime-intrinsic registry/domain metadata
 telos-core/src/modules/semantic_lowering.rs
-compiler representation/constant facts
-compiler/lib/product_opt.rs where relevant
-new narrow representation-fact module if needed
+artifact admission/materialization
 ```
 
-RIF-016 is responsible for proving physical representation, not semantic type.
+RIF-016 is responsible for proving physical representation from a source-free-verifiable canonical domain, not from semantic type spelling alone.
+
+A future range/dataflow guarantee needs its own source map and formal evidence model rather than being silently added to the first `CanonicalDomain` basis.
 
 First implementation should be conservative and reuse existing facts rather than create a general SSA compiler.
 
