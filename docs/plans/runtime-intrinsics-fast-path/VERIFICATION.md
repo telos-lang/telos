@@ -314,20 +314,23 @@ Add instrumentation/test hooks sufficient to assert class lookup count stays zer
 
 For a `Guaranteed` site:
 
-- RIF-016 or an explicitly equivalent durable physical-representation proof is present;
+- RIF-016 has published an explicit verifiable guarantee basis;
+- the first accepted basis is `CanonicalDomain`;
+- artifact admission independently proves the exact operation/callable domain has the claimed unique physical representation;
 - compiler/admission emits `RuntimeIntrinsic`;
 - release execution contains no normal representation eligibility branch;
 - debug/internal checks may assert invariant without changing release path;
 - source-free capture/admission reconstructs the proof without source text;
 - forged portable guaranteed proof is rejected unless semantically valid.
 
-Negative representation-proof fixtures must keep `TryRuntimeIntrinsic` for:
+Negative representation-proof fixtures must reject or keep `TryRuntimeIntrinsic` for:
 
-- nominal Int with LargeInt-capable reaching definitions;
-- arithmetic result that may promote;
-- existential/Option-wrapped values;
-- control-flow merge with one unknown/different representation;
-- mutable/captured local with unknown writes.
+- any Int domain claiming `CanonicalDomain -> ImmediateInt`;
+- existential/Option-wrapped domains not covered by the claimed canonical carrier;
+- any operation/callable whose trusted domain descriptor reports variable representation;
+- any compiler-local range/dataflow claim lacking a separately admitted stable evidence basis.
+
+Include a hostile artifact mutation that flips a valid guarded Int site to `Guaranteed { ImmediateInt..., CanonicalDomain }`; admission must reject it before execution.
 
 ---
 
