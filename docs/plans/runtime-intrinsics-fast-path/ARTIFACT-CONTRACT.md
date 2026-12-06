@@ -385,8 +385,9 @@ For every portable intrinsic site, admission proves all applicable conditions:
 14. callable and anchor agree on declaration/owner/side/selector/typed arm according to existing stable identity rules;
 15. native catalog compatibility/fingerprint is current;
 16. bilateral orientation is present only where semantically meaningful;
-17. operation execution contract is available;
-18. no persisted field asks the runtime to trust behavior not derivable from the canonical descriptor.
+17. operation structural descriptor is available;
+18. the exact operation/shape/coverage combination resolves to a trusted execution-lane contract permitted by the exact callable binding;
+19. no persisted field asks the runtime to trust behavior not derivable from trusted descriptors.
 
 A failure rejects the executable before execution.
 
@@ -400,7 +401,7 @@ For each intrinsic instruction:
 
 - site index is in range;
 - referenced site is admitted;
-- `operands` equals the trusted operation contract operand count;
+- `operands` equals the trusted operation structural descriptor operand count;
 - stack has sufficient values on every incoming edge;
 - source/provenance row is valid.
 
@@ -421,7 +422,7 @@ For each intrinsic instruction:
 
 ---
 
-## 18. Trusted execution contract is runtime-derived
+## 18. Trusted structural and execution-lane contracts are runtime-derived
 
 The artifact does **not** persist arbitrary values for:
 
@@ -431,17 +432,22 @@ The artifact does **not** persist arbitrary values for:
 - `may_reenter`;
 - `supports_branch_fusion`;
 - `supports_input_quickening`;
+- `supports_micro_run`;
 - `requires_native_context`;
 - operand count beyond the instruction's structural redundancy.
 
-Those are derived from:
+Operand/result counts come from the trusted operation structural descriptor.
+
+Behavioral flags come from the trusted **exact execution-lane contract** selected by:
 
 ```text
-trusted RuntimeIntrinsicOperation descriptor
-+ validated representation/authority/coverage
+exact callable binding
++ operation
++ representation shape
++ coverage
 ```
 
-This prevents an artifact from forging optimization eligibility.
+This distinction is mandatory. For example, `NumberMul + ImmediateIntImmediateInt` may allocate on overflow, while `NumberMul + FloatFloat` is nonallocating. A forged artifact cannot choose the cheaper lane flags.
 
 ---
 
@@ -509,7 +515,7 @@ ResolvedRuntimeIntrinsic {
 
 The initial input plan is `Stack`.
 
-Flags are derived from trusted descriptors.
+Flags are derived from the trusted exact execution-lane contract.
 
 ---
 
