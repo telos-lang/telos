@@ -72,13 +72,13 @@ Any future dataflow/range/producer guarantee requires a separate stable evidence
 
 ## 4. Trusted representation-domain descriptor
 
-Add a trusted descriptor that can answer:
+Use the exact-callable `RuntimeIntrinsicBinding.domain_representation` established by RIF-001 to answer:
 
 ```text
 Does this exact intrinsic semantic domain have one physical representation?
 ```
 
-Conceptually:
+The binding exposes:
 
 ```rust
 pub enum RuntimeIntrinsicDomainRepresentation {
@@ -87,7 +87,7 @@ pub enum RuntimeIntrinsicDomainRepresentation {
 }
 ```
 
-or an equivalent operation/operand descriptor.
+Do not create a second operation/domain representation table in RIF-016.
 
 Examples:
 
