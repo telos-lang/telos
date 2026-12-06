@@ -940,7 +940,8 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             let rest_count = rest_entries.len();
             rest_entries.retain(|entry| !unavailable_exact.iter().any(|selector| entry.domain.contains(selector)));
             incomplete |= rest_entries.len() != rest_count;
-            let tail = if incomplete { SurfaceRowTail::Open } else { SurfaceRowTail::Closed };
+            let is_base = self.heap.class(first_walk_class).is_base;
+            let tail = if incomplete || is_base { SurfaceRowTail::Open } else { SurfaceRowTail::Closed };
             let row = SurfaceRowData::new(entries, rest_entries, tail).ok()?;
             Some(adapter.store.surface(row))
         })();
@@ -956,6 +957,10 @@ impl<'a> TypeHierarchy for RuntimeBehavioralHierarchy<'a> {
 
     fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {
         self.map.is_subclass(sub, sup)
+    }
+
+    fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<telos_semantic::types::relation::ClassInheritancePolicy> {
+        self.map.inheritance_policy(declaration)
     }
 
     fn supertype_template(&self, declaration: &DeclarationId) -> Option<&GenericSupertypeTemplate> {
@@ -1116,14 +1121,43 @@ pub(crate) fn value_satisfies_runtime_surface(
     let (map, decl_to_class) = build_hierarchy(&mut adapter, heap);
     let viewer_origin = viewer_access_origin(viewer, module_registry, heap);
 
-    let surface_of_class = match target_surface {
+    let surface_of_inner = match target_surface {
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id) {
-            Some(RuntimeOverlayTypeNode::SurfaceOf(inner)) => crate::typing::inspect::surface_origin_class(context, registry, *inner),
+            Some(&RuntimeOverlayTypeNode::SurfaceOf(mut inner)) => {
+                loop {
+                    match inner {
+                        RuntimeTypeRef::Overlay(inner_id) => match context.overlay.type_node(inner_id) {
+                            Some(RuntimeOverlayTypeNode::SurfaceOf(next)) => inner = *next,
+                            _ => break,
+                        },
+                        RuntimeTypeRef::Base { pool, node }
+                            if matches!(
+                                registry.get_pool(pool).and_then(|loaded| loaded.bundle.types.get(node.0 as usize)).map(|e| &e.form),
+                                Some(TypeNode::TypeMemberProjection(p))
+                                    if p.arguments.is_empty()
+                                        && matches!(&p.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if &**name == "Surface")
+                            ) =>
+                        {
+                            if let Some(TypeNode::TypeMemberProjection(p)) = registry
+                                .get_pool(pool)
+                                .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+                                .map(|e| &e.form)
+                            {
+                                inner = RuntimeTypeRef::Base { pool, node: p.subject };
+                            } else {
+                                break;
+                            }
+                        }
+                        _ => break,
+                    }
+                }
+                crate::typing::inspect::surface_origin_class(context, registry, inner).map(|cls| (cls, inner))
+            }
             _ => None,
         },
         _ => None,
     };
-    let direct_right_id = if surface_of_class.is_some() {
+    let direct_right_id = if surface_of_inner.is_some() {
         None
     } else {
         Some(adapter.ty(target_surface)?)
@@ -1154,8 +1188,9 @@ pub(crate) fn value_satisfies_runtime_surface(
         static_domains: adapter.static_domains,
     };
 
-    let right_id = if let Some(cls) = surface_of_class {
-        hierarchy.behavioral_surface_for_class(&mut adapter.store, cls, false, None)?
+    let right_id = if let Some((cls, inner)) = surface_of_inner {
+        let subject_ty = Some(adapter.ty(inner)?);
+        hierarchy.behavioral_surface_for_class(&mut adapter.store, cls, false, subject_ty)?
     } else {
         direct_right_id?
     };
@@ -1220,14 +1255,23 @@ pub(crate) fn runtime_type_satisfies_surface_term(
 
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    relation_outcome_to_decision(check_subtype_bounded(
+    let decision = relation_outcome_to_decision(check_subtype_bounded(
         &mut adapter.store,
         &hierarchy,
         left_id,
         right_id,
         &mut budget,
         &cancellation,
-    ))
+    ));
+    if decision == Some(false) {
+        let left_surface = hierarchy.behavioral_surface(&mut adapter.store, left_id).map(|id| adapter.store.format_type(id));
+        eprintln!(
+            "DEBUG value_satisfies_runtime_surface FALSE: left={} left_surface={left_surface:?} right={}",
+            adapter.store.format_type(left_id),
+            adapter.store.format_type(right_id),
+        );
+    }
+    decision
 }
 
 pub(crate) enum CallableTarget<'a> {

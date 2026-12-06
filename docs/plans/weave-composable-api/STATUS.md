@@ -1568,3 +1568,30 @@ Implemented multi-arm transforming symbolic/nominal proxy specialization, 1:1 ex
 - **Classified unrelated baseline (`D`) failures**:
   - `telos-semantic --lib static_value::membership::tests::intersection_with_open_factor_retains_decisive_refutation` (`Unknown` vs `NotMember`; pre-existing in clean baseline as noted earlier in this document).
   - `telos-core --test core language::protocol_type_tests::runtime_is_protocol_checks_methods_variance_optionality_exactness_and_narrows_flow` (fixture uses `#open(_)` against `>>`, yielding `expected Selector, got Symbol`).
+
+---
+
+## REP-07.6-H: Generic source authority, receiver specialization, and portable linked artifacts
+
+Implemented generic binder authentication, receiver-specialized source route selection, and portable multi-package artifact validation across structural, nominal `RouteHead`, and transforming proxies:
+
+- `telos-core/src/method/object.rs`, `telos-core/src/vm/proxy.rs`, `telos-core/src/vm/dispatch.rs`:
+  - Added `source_binders: Box<[StableCallableRef]>` to `ProxyStubRuntimeSpec`, populated from nominal `MethodKind::RouteHead` arm `method_semantics` (and propagated through stacked proxy layers).
+  - Updated `validate_specialized_call` so `MethodKind::ProxyStub` without `method_semantics` authenticates specialization against `spec.source_binders` and fails closed when unowned.
+- `telos-core/src/vm/interception.rs`, `telos-core/src/vm/send.rs`:
+  - Replaced `ArmSelection::Surface(ClassId)` with `ArmSelection::Surface { class: ClassId, receiver_type: RuntimeTypeRef }`, added `surface_receiver_type`, and routed owner-generic receiver specialization (`fix_route_generics_with_receiver`, `select_instantiated_route_arm_with_receiver`, `route_arm_environment_with_receiver`) through `receiver_type` instead of `target`'s runtime type.
+  - Updated `receiver_type_for_method_activation` and `check_checked_entry_arguments` for `MethodKind::ProxyStub` to specialize from `spec.source_surface`.
+- `telos-core/src/typing/relation.rs`:
+  - Preserved `SurfaceOf(inner)` receiver subject when computing `behavioral_surface_for_class` in `value_satisfies_runtime_surface`.
+  - Aligned `RuntimeBehavioralHierarchy::behavioral_surface_for_class` (`is_base -> SurfaceRowTail::Open`) and implemented `TypeHierarchy::inheritance_policy` to match compile-time behavioral surface semantics.
+- `telos-core/src/modules/semantic_lowering.rs`, `telos-core/src/artifact/validate.rs`:
+  - Strengthened `validate_proxy_handler_sites` to verify `spec.selectors`, `spec.argument_map_identity`, and `spec.transform` presence against checked `CallSpecialization`s in the semantic snapshot (covering both handler-bearing and attenuating proxy creations).
+- `telos-core/tests/core/language/typed_interception.rs`, `telos-core/tests/core/execution/artifact_side_tables.rs`:
+  - Added `symbolic_generic_source_authority_and_receiver_specialization`, `symbolic_and_generic_proxy_survives_multi_package_source_free_loading`, and `tampered_symbolic_proxy_metadata_is_rejected_across_ten_mutations`.
+
+### Focused verification (`REP-07.6-H`)
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception::symbolic_generic_source_authority -- --nocapture --test-threads=1`: **1 passed, 0 failed**.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core execution_artifact_side_tables::symbolic_and_generic_proxy_survives -- --test-threads=1`: **1 passed, 0 failed**.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core execution_artifact_side_tables::tampered_symbolic_proxy_metadata -- --nocapture --test-threads=1`: **1 passed, 0 failed**.
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception -- --test-threads=1`: **58 passed, 0 failed, 1 ignored** (`emit_production_interception_traces`).
+- Broad `execution_artifact_side_tables` earlier run (before `validate.rs` & fixture fixes): 14 passed, 3 failed (the 2 new H.3 tests just fixed/verified above + unrelated baseline `D` failure `execution_artifact_side_tables::structural_surface_type_test_runs_from_artifact` asserting `EXECUTABLE_SCHEMA_V12` vs emitted schema `15`).

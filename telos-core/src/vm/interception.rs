@@ -226,9 +226,13 @@ pub(crate) struct StructuralProxyRoute {
 pub(super) enum ArmSelection {
     /// The receiver's own runtime class: an ordinary live target send.
     Receiver,
-    /// The class of the nominal surface `S` (PROXY-ONE-SURFACE): capture
-    /// selects among `S`'s arms, never among a subclass target's.
-    Surface(ClassId),
+    /// The class and specialized type of the nominal surface `S`
+    /// (PROXY-ONE-SURFACE): capture selects among `S`'s arms and owner type
+    /// arguments, never from a subclass or unrelated structural target.
+    Surface {
+        class: ClassId,
+        receiver_type: RuntimeTypeRef,
+    },
 }
 
 impl VM {
@@ -441,7 +445,7 @@ impl VM {
         let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
         let target_class = match selection {
             ArmSelection::Receiver => target.class(self),
-            ArmSelection::Surface(class) => class,
+            ArmSelection::Surface { class, .. } => class,
         };
         let capture = self.capture_dispatch_world();
         let binding = match capture.world().lookup_method(&self.heap, target_class, selector) {
@@ -509,7 +513,10 @@ impl VM {
             }
         };
         let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
-        let target_type = crate::typing::runtime_conformance::value_receiver_runtime_type(self, target);
+        let target_type = match selection {
+            ArmSelection::Receiver => crate::typing::runtime_conformance::value_receiver_runtime_type(self, target),
+            ArmSelection::Surface { receiver_type, .. } => receiver_type,
+        };
         let generics = match certified_environment {
             Some(env) => fix_route_generics_with_evidence(self, &candidates, supplied, &exact_selector, arguments, Some(env), context)?,
             None => fix_route_generics_with_receiver(self, &candidates, supplied, Some(target_type), &exact_selector, arguments, context)?,
@@ -1061,7 +1068,10 @@ impl VM {
                 ArmSelection::Receiver
             } else {
                 match crate::typing::inspect::surface_origin_class(&self.runtime_typing_context, &self.typing_registry, request.surface) {
-                    Some(class) => ArmSelection::Surface(class),
+                    Some(class) => ArmSelection::Surface {
+                        class,
+                        receiver_type: self.surface_receiver_type(request.surface),
+                    },
                     None => ArmSelection::Receiver,
                 }
             };
@@ -1378,7 +1388,7 @@ impl VM {
         }
         let class = match selection {
             ArmSelection::Receiver => target.class(self),
-            ArmSelection::Surface(class) => *class,
+            ArmSelection::Surface { class, .. } => *class,
         };
         let capture = self.capture_dispatch_world();
         let candidates = match capture.world().lookup_method(&self.heap, class, selector)? {
@@ -1386,6 +1396,28 @@ impl VM {
             super::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
         };
         crate::primitive::route_reflection::fixed_route_generics_in_environment(self, &candidates, environment)
+    }
+
+    pub(super) fn surface_receiver_type(&self, mut handle: RuntimeTypeRef) -> RuntimeTypeRef {
+        loop {
+            match handle {
+                RuntimeTypeRef::Overlay(id) => match self.runtime_typing_context.overlay.type_node(id) {
+                    Some(crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(inner)) => handle = *inner,
+                    _ => return handle,
+                },
+                RuntimeTypeRef::Base { pool, node } => {
+                    if let Some(entry) = self.typing_registry.get_pool(pool).and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+                        && let telos_type_meta::type_node::TypeNode::TypeMemberProjection(projection) = &entry.form
+                        && projection.arguments.is_empty()
+                        && matches!(&projection.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if &**name == "Surface")
+                    {
+                        handle = RuntimeTypeRef::Base { pool, node: projection.subject };
+                        continue;
+                    }
+                    return handle;
+                }
+            }
+        }
     }
 
     /// Declared Site contract of a proven send against `S`'s route under the

@@ -481,6 +481,9 @@ pub struct ProxyStubRuntimeSpec {
     /// Source-owned symbolic rest metadata, present iff this stub represents
     /// a certified rest declaration.
     pub rest: Option<Box<ProxyRestStubSpec>>,
+    /// Source-owned callable identities certified for specialized invocations
+    /// (`RouteHead` or stacked generic routes lacking a single `method_semantics` row).
+    pub source_binders: Box<[telos_type_meta::identity::StableCallableRef]>,
     /// What the stub does with an incoming send.
     pub delivery: ProxyStubDelivery,
     /// Hidden instance slot holding the wrapped target.

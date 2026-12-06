@@ -1035,6 +1035,16 @@ impl VM {
     /// A parameter whose template cannot be grounded in `type_environment`
     /// (an unbound generic parameter) or whose membership has no runtime
     /// evidence is left to the arm, as before; only a decided miss raises.
+    fn receiver_type_for_method_activation(&mut self, method: ObjRef, receiver: Value) -> crate::typing::RuntimeTypeRef {
+        if matches!(self.heap.method(method).kind, MethodKind::ProxyStub)
+            && let Some(spec) = self.heap.method(method).proxy_stub.as_ref()
+        {
+            self.surface_receiver_type(spec.source_surface)
+        } else {
+            crate::typing::runtime_conformance::value_receiver_runtime_type(self, receiver)
+        }
+    }
+
     fn check_checked_entry_arguments(
         &mut self,
         method: ObjRef,
@@ -1073,8 +1083,23 @@ impl VM {
                             let layout = self.invocation_layout_for_selector(selector, arity)?;
                             match self.select_route_arms_with_layout(head, &arms, arity, Some(&layout))? {
                                 super::dispatch::RouteSelection::Selected(selected_arm) => {
+                                    let effective_env = if type_environment == crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY
+                                        && crate::typing::runtime_conformance::method_requires_runtime_environment(self, self.stack[receiver_idx], selected_arm)
+                                    {
+                                        let receiver_ty = self.surface_receiver_type(spec.source_surface);
+                                        let exact = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+                                        let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
+                                        let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
+                                            self, &[selected_arm], None, Some(receiver_ty), &exact, &args, "checked proxy route",
+                                        )?;
+                                        crate::primitive::route_reflection::route_arm_environment_with_receiver(
+                                            self, &[selected_arm], selected_arm, &generics, Some(receiver_ty), "checked proxy route",
+                                        )?
+                                    } else {
+                                        type_environment
+                                    };
                                     return self.check_checked_entry_arguments(
-                                        selected_arm, selector, receiver_idx, arity, type_environment, origin,
+                                        selected_arm, selector, receiver_idx, arity, effective_env, origin,
                                     );
                                 }
                                 super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
@@ -1295,7 +1320,7 @@ impl VM {
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
             if (is_checked_site || is_source_closure) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
-                let receiver_ty = crate::typing::runtime_conformance::value_receiver_runtime_type(self, receiver);
+                let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
                 let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
                 let args = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
                 let generics = crate::primitive::route_reflection::fix_route_generics_with_receiver(
@@ -1347,7 +1372,7 @@ impl VM {
             let is_checked_site = matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. }));
             let is_source_closure = matches!(self.heap.method(leaf).kind, crate::method::MethodKind::Closure(_));
             if (is_checked_site || is_source_closure) && crate::typing::runtime_conformance::method_requires_runtime_environment(self, receiver, leaf) {
-                let receiver_ty = crate::typing::runtime_conformance::value_receiver_runtime_type(self, receiver);
+                let receiver_ty = self.receiver_type_for_method_activation(leaf, receiver);
                 let supplement = crate::typing::runtime_conformance::specialize_callable_environment(
                     self, leaf, Some(receiver_ty), &[], false, "method activation",
                 ).map_err(crate::error::VmDriveError::classify)?;

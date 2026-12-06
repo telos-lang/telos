@@ -583,3 +583,380 @@ fn declared_rest_surface_reflection_from_artifact() {
     let (_, _, output) = run_from_artifact("declared_rest_reflection_pkg", &main);
     assert_eq!(output, "true\n");
 }
+
+fn create_temp_package_with_deps(root: &Path, name: &str, deps: &[(&str, &Path)], main: &str) -> PathBuf {
+    let pkg = root.join(name);
+    let src = pkg.join("src");
+    std::fs::create_dir_all(&src).expect("create source dir");
+    let mut manifest = format!(
+        "[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n\n[dependencies]\n"
+    );
+    for (dep_name, dep_path) in deps {
+        manifest.push_str(&format!("{dep_name} = {{ path = \"{}\" }}\n", dep_path.display()));
+    }
+    std::fs::write(pkg.join("Archon.toml"), manifest).expect("write manifest");
+    std::fs::write(src.join(".telos"), "expose .main\n").expect("write module manifest");
+    std::fs::write(src.join("main.telos"), main).expect("write main");
+    pkg
+}
+
+#[test]
+fn symbolic_and_generic_proxy_survives_multi_package_source_free_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch dir");
+    let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    let src_a = r#"
+export type Same<T> = T
+export class Boxed<+T> {
+  _v: T
+  init Self(_ v: T) { _v = v }
+  value -> T { _v }
+}
+export protocol Collector {
+  exactShadow(_ flag: Bool) -> Int
+  collect(*items: Int) -> Int
+  ...
+}
+export base class Container<T> {
+  init Self() {}
+  collect(*items: T) -> Int { items.positionalSize }
+}
+export class ImplTarget {
+  init Self() {}
+  exactShadow(_ flag: Bool) -> Int { if flag { 99 } else { 11 } }
+  collect(*items: Any) -> Int {
+    let twenty: Int = 20
+    twenty + items.positionalSize + items.labeledSize
+  }
+}
+"#;
+    let src_b = r#"
+from pkg_a.main import Same, Boxed, Collector, Container, ImplTarget
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+class Mapper {}
+impl<S> TransformSend<S, Same, Boxed> for Mapper {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= MappedArmOf<S, Same, Boxed>
+  {
+    Boxed(t.proceed(with: t.arguments))
+  }
+}
+class Replacer {}
+impl<S> Intercept<S> for Replacer {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed(with: Pack(1, 2, 3))
+  }
+}
+
+let t = ImplTarget()
+let ord = Proxy<Collector>(of: t, via: Gate())
+let rep = Proxy<Collector>(of: t, via: Replacer())
+let xform = Proxy.transforming<Collector, ImplTarget, Same, Boxed, Mapper>(of: t, via: Mapper())
+let cont = Proxy<Container<Int>::Surface>(of: t, via: Gate())
+let surf = TypeDescriptor(of: ord).surface(viewedFrom: __module__)
+System.print(ord.exactShadow(true))
+System.print(ord.collect(7, 8))
+System.print(rep.collect(7, 8, 9))
+System.print(xform.collect(4, 5, 6).value)
+System.print(cont.collect(1, 2, 3, 4))
+System.print(surf.resolve(Selector.parse("collect(_,_)").unwrap).isSome)
+System.print(surf.resolve(Selector.parse("collect(bad:_)").unwrap).isNone)
+"#;
+    let pkg_a = create_temp_package_with_deps(scratch.path(), "pkg_a", &[], src_a);
+    let art_a = build_full_package_telosc(&pkg_a, &universe, &[], &limits).expect("build pkg_a").bytes;
+    let pkg_b = create_temp_package_with_deps(scratch.path(), "pkg_b", &[("pkg_a", &pkg_a)], src_b);
+    let art_b = build_full_package_telosc(&pkg_b, &universe, &[art_a.clone()], &limits).expect("build pkg_b").bytes;
+
+    // Delete BOTH source directories before loading artifacts into a fresh VM.
+    std::fs::remove_dir_all(pkg_a.join("src")).expect("remove pkg_a src");
+    std::fs::remove_dir_all(pkg_b.join("src")).expect("remove pkg_b src");
+
+    let loaded = load_package_telosc_from_bytes(&art_b, &universe, &[art_a], &limits).expect("load source-free pkg_b + pkg_a");
+    let mut vm = universe.new_vm().expect("fresh universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute multi-package source-free proxy suite");
+    let text = String::from_utf8(captured.bytes().to_vec()).expect("utf-8");
+    assert_eq!(text, "99\n22\n23\n23\n24\ntrue\ntrue\n");
+}
+
+#[test]
+fn tampered_symbolic_proxy_metadata_is_rejected_across_ten_mutations() {
+    use telos_compiler_artifact::executable::semantic::{PortableProxyCreationHandlerV1, PortableRuntimeTypeRecipeV1, PortableTypeRecipeId};
+    use telos_compiler_artifact::metadata::{MetadataPreflightLimits, MetadataSectionV1};
+    use telos_type_meta::SemanticMetadataBundle;
+    use telos_type_meta::type_node::{SurfaceRowTailRef, TypeNode};
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch dir");
+    let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    let main = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+
+type Same<T> = T
+class Boxed<+T> { _v: T; init Self(_ v: T) { _v = v } value -> T { _v } }
+protocol ExactOnlyProto {
+  exactOne(_ flag: Bool) -> Int
+}
+class ExactTarget {
+  init Self() {}
+  exactOne(_ flag: Bool) -> Int { 1 }
+}
+protocol SourceProto {
+  exactOne(_ flag: Bool) -> Int
+  finite(*items: *Pack<Int>) -> Int
+  openPos(*items: Int) -> Int
+  ...
+}
+class ImplTarget {
+  init Self() {}
+  exactOne(_ flag: Bool) -> Int { 1 }
+  finite(*items: Int) -> Int { items.positionalSize }
+  openPos(***items: Any) -> Int { items.positionalSize }
+  targetOnly() -> Int { 77 }
+}
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  { inv.proceed() }
+}
+class Mapper {}
+impl<S> TransformSend<S, Same, Boxed> for Mapper {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= MappedArmOf<S, Same, Boxed>
+  { Boxed(t.proceed(with: t.arguments)) }
+}
+class Probe { Self.id<T>(_ x: T) -> T { x } }
+
+let p0 = Proxy<ExactOnlyProto>(of: ExactTarget(), via: Gate())
+let p1 = Proxy<SourceProto>(of: ImplTarget(), via: Gate())
+let p2 = Proxy.transforming<SourceProto, ImplTarget, Same, Boxed, Mapper>(of: ImplTarget(), via: Mapper())
+let g = Probe.id<Int>(5)
+System.print(p0.exactOne(true))
+System.print(p1.openPos(1, 2))
+System.print(p2.openPos(1).value)
+System.print(g)
+"#;
+    let pkg_dir = create_temp_package(scratch.path(), "symbolic_tamper_pkg", main);
+    let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits).expect("build tamper pkg").bytes;
+    std::fs::remove_dir_all(pkg_dir.join("src")).expect("remove src");
+
+    let run_bytes = |bytes: &[u8]| -> Result<(), String> {
+        let loaded = load_package_telosc_from_bytes(bytes, &universe, &[], &limits).map_err(|e| format!("load: {e:?}"))?;
+        let mut vm = universe.new_vm().map_err(|e| format!("vm: {e:?}"))?;
+        loaded.install_into(&mut vm).map_err(|e| format!("run: {e:?}"))
+    };
+    run_bytes(&built).expect("intact artifact runs cleanly");
+
+    let with_edited_metadata = |edit: Box<dyn FnOnce(&mut SemanticMetadataBundle) -> bool>| -> (bool, Vec<u8>) {
+        let view = TeloscContainerView::parse(&built, &limits).expect("parse container");
+        let meta_bytes = view.require_section(SectionKind::Metadata).expect("metadata section");
+        let mut section = MetadataSectionV1::decode(meta_bytes, &limits).expect("decode metadata section");
+        let mut bundle: SemanticMetadataBundle = serde_json::from_slice(&section.encoded_bundle).expect("decode metadata bundle json");
+        let mutated = edit(&mut bundle);
+        section.encoded_bundle = serde_json::to_vec(&bundle).expect("encode metadata json");
+        let preflight = MetadataPreflightLimits {
+            max_metadata_bytes: 64 * 1024 * 1024,
+            max_token_count: 1_000_000,
+            max_container_count: 1_000_000,
+            max_nesting_depth: 512,
+        };
+        let counts = telos_compiler_artifact::metadata::inspect_metadata_json(&section.encoded_bundle, &preflight)
+            .expect("preflight counts");
+        section.preflight_tokens = counts.tokens;
+        section.preflight_containers = counts.containers;
+        section.preflight_nesting = counts.nesting;
+        let payload = section.encode().expect("re-encode metadata section");
+        let mut header = view.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in view.directory() {
+            let bytes = if entry.kind == SectionKind::Metadata {
+                payload.clone()
+            } else {
+                view.require_section(entry.kind).expect("section").to_vec()
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, bytes);
+        }
+        (mutated, builder.build().expect("rebuild tampered metadata container"))
+    };
+
+    let assert_tampered_exec = |label: &str, mutator: Box<dyn FnOnce(&mut ExecutableImageV1) -> bool>| {
+        let mut mutated = false;
+        let edited = with_edited_executable(&built, &limits, |image| {
+            mutated = mutator(image);
+        });
+        assert!(mutated, "tamper case `{label}` did not mutate any artifact structure");
+        assert!(run_bytes(&edited).is_err(), "tamper case `{label}` must be rejected at load or execution");
+    };
+    let assert_tampered_meta = |label: &str, mutator: Box<dyn FnOnce(&mut SemanticMetadataBundle) -> bool>| {
+        let (mutated, edited) = with_edited_metadata(mutator);
+        assert!(mutated, "tamper case `{label}` did not mutate any artifact structure");
+        assert!(run_bytes(&edited).is_err(), "tamper case `{label}` must be rejected at load or execution");
+    };
+
+    // 1. Opening a closed positional rest lane to Complete (`openPos()*` -> `openPos()***`).
+    assert_tampered_meta("1_open_rest_lane", Box::new(|bundle| {
+        let mut mutated = false;
+        for ty in &mut bundle.types {
+            if let TypeNode::Surface(row) = &mut ty.form {
+                for rest in &mut row.rest_entries {
+                    if rest.pattern.contains("openPos") {
+                        rest.pattern = "openPos()***".into();
+                        mutated = true;
+                    }
+                }
+            }
+        }
+        mutated
+    }));
+
+    // 2. Widening finite Pack domain in surface rest entry.
+    assert_tampered_meta("2_widen_finite_pack", Box::new(|bundle| {
+        let mut mutated = false;
+        for ty in &mut bundle.types {
+            if let TypeNode::Surface(row) = &mut ty.form
+                && let Some(open_arm) = row.rest_entries.iter().find(|r| r.pattern.contains("openPos")).and_then(|r| r.arms.first()).copied()
+            {
+                for rest in &mut row.rest_entries {
+                    if rest.pattern.contains("finite") {
+                        rest.arms = Box::new([open_arm]);
+                        mutated = true;
+                    }
+                }
+            }
+        }
+        mutated
+    }));
+
+    // 3. Substituting exact shadow selector with unrelated selector.
+    assert_tampered_meta("3_substitute_exact_shadow", Box::new(|bundle| {
+        let mut mutated = false;
+        for ty in &mut bundle.types {
+            if let TypeNode::Surface(row) = &mut ty.form {
+                for entry in &mut row.entries {
+                    if entry.selector.as_ref() == "exactOne(_)" {
+                        entry.selector = "bogusExact(_)".into();
+                        mutated = true;
+                    }
+                }
+            }
+        }
+        mutated
+    }));
+
+    // 4. Removing required declaration from source surface row.
+    assert_tampered_meta("4_remove_required_entry", Box::new(|bundle| {
+        let mut mutated = false;
+        for ty in &mut bundle.types {
+            if let TypeNode::Surface(row) = &mut ty.form && !row.entries.is_empty() {
+                row.entries = Box::new([]);
+                mutated = true;
+            }
+        }
+        mutated
+    }));
+
+    // 5. Introducing a target-only selector into ProxyCreationSpec.selectors.
+    assert_tampered_exec("5_inject_target_only_selector", Box::new(|image| {
+        let mut mutated = false;
+        for pool in &mut image.semantic_pools {
+            for spec in &mut pool.proxy_creation_specs {
+                if let Some(selectors) = &mut spec.selectors {
+                    selectors.push("targetOnly()".into());
+                    mutated = true;
+                }
+            }
+        }
+        mutated
+    }));
+
+    // 6. Substituting callable identity in call environment recipe.
+    assert_tampered_exec("6_substitute_callable_identity", Box::new(|image| {
+        let mut mutated = false;
+        for pool in &mut image.semantic_pools {
+            for recipe in &mut pool.call_environments {
+                recipe.callable.selector = "tamperedCallable(_)".into();
+                mutated = true;
+            }
+        }
+        mutated
+    }));
+
+    // 7. Altering fixed generic type arguments in call environment recipe.
+    assert_tampered_exec("7_alter_fixed_generics", Box::new(|image| {
+        let mut mutated = false;
+        for pool in &mut image.semantic_pools {
+            for recipe in &mut pool.call_environments {
+                if !recipe.bindings.is_empty() {
+                    recipe.bindings.clear();
+                    mutated = true;
+                }
+            }
+        }
+        mutated
+    }));
+
+    // 8. Replacing handler witness slot / invocation index in ProxyCreationSpec.
+    assert_tampered_exec("8_replace_handler_witness", Box::new(|image| {
+        let mut mutated = false;
+        for pool in &mut image.semantic_pools {
+            for spec in &mut pool.proxy_creation_specs {
+                if let Some(PortableProxyCreationHandlerV1::Exact { handler_invocation, .. }
+                | PortableProxyCreationHandlerV1::ExactAt { handler_invocation, .. }) = &mut spec.handler
+                {
+                    *handler_invocation = handler_invocation.saturating_add(999);
+                    mutated = true;
+                }
+            }
+        }
+        mutated
+    }));
+
+    // 9. Changing result transform recipe in ProxyCreationSpec.
+    assert_tampered_exec("9_change_result_transform", Box::new(|image| {
+        let mut mutated = false;
+        for pool in &mut image.semantic_pools {
+            for spec in &mut pool.proxy_creation_specs {
+                if spec.transform.is_some() {
+                    spec.transform = Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) });
+                    mutated = true;
+                }
+            }
+        }
+        mutated
+    }));
+
+    // 10. Closing open surface tail in source metadata.
+    assert_tampered_meta("10_close_open_surface_tail", Box::new(|bundle| {
+        let mut mutated = false;
+        for ty in &mut bundle.types {
+            if let TypeNode::Surface(row) = &mut ty.form && row.tail == SurfaceRowTailRef::Open {
+                row.tail = SurfaceRowTailRef::Closed;
+                mutated = true;
+            }
+        }
+        mutated
+    }));
+}

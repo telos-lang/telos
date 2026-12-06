@@ -959,6 +959,7 @@ impl VM {
                 source_surface: key.surface,
                 exposed_arms: None,
                 rest: None,
+                source_binders: Box::new([]),
                 delivery,
                 target_slot: TARGET_SLOT,
             });
@@ -998,7 +999,7 @@ impl VM {
                 // is a synthesis failure; silently dropping semantic metadata can
                 // produce a proxy stub whose reflected/checked contract differs
                 // from the source entry.
-                let (source_callable, stub_result_override) = if let Some(target_method) = target_method {
+                let (source_callable, stub_result_override, source_binders) = if let Some(target_method) = target_method {
                     self.ensure_method_semantics(target_method)?;
                     let semantic_source_method =
                         self.resolve_inherited_alias_leaf(target_method, "generated proxy source inherited alias has no exact delegate")?;
@@ -1010,6 +1011,25 @@ impl VM {
                             self.map_structural_proxy_result_arms(&mut nominal_arms, result_map)?;
                             self.verify_mapped_arms_monotone(&nominal_arms)?;
                         }
+                    }
+                    let mut source_binders = Vec::new();
+                    if let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(semantic_source_method).route.as_deref().cloned() {
+                        for arm_id in arms.into_iter().flatten() {
+                            let arm_leaf = self.resolve_inherited_alias_leaf(arm_id, "proxy source route arm alias has no delegate")?;
+                            self.ensure_method_semantics(arm_leaf)?;
+                            if let Some(callable) = self.typing_registry.method_semantics.get(arm_leaf)
+                                && let Some(record) = self
+                                    .typing_registry
+                                    .get_pool(callable.pool)
+                                    .and_then(|loaded| loaded.bundle.callables.get(callable.record.0 as usize))
+                            {
+                                source_binders.push(record.callable.clone());
+                            }
+                        }
+                    } else if matches!(self.heap.method(semantic_source_method).kind, MethodKind::ProxyStub)
+                        && let Some(inner_spec) = self.heap.method(semantic_source_method).proxy_stub.as_ref()
+                    {
+                        source_binders.extend(inner_spec.source_binders.iter().cloned());
                     }
                     let source_callable = self.typing_registry.method_semantics.get(semantic_source_method);
                     let stub_result_override = match (key.mode, key.transform) {
@@ -1036,9 +1056,9 @@ impl VM {
                         }
                         _ => self.typing_registry.method_semantics.result_override(semantic_source_method),
                     };
-                    (source_callable, stub_result_override)
+                    (source_callable, stub_result_override, source_binders.into_boxed_slice())
                 } else {
-                    (None, None)
+                    (None, None, Vec::new().into_boxed_slice())
                 };
                 let signature = if structural {
                     // Source exact selector authority includes physical arity
@@ -1072,7 +1092,16 @@ impl VM {
                         self.map_structural_proxy_result_arms(&mut arms, result_map)?;
                         self.verify_mapped_arms_monotone(&arms)?;
                     }
-                    Arc::new(ProxyStubRuntimeSpec { exposed_arms: Some(arms.into_boxed_slice()), ..(*spec).clone() })
+                    Arc::new(ProxyStubRuntimeSpec {
+                        exposed_arms: Some(arms.into_boxed_slice()),
+                        source_binders,
+                        ..(*spec).clone()
+                    })
+                } else if !source_binders.is_empty() {
+                    Arc::new(ProxyStubRuntimeSpec {
+                        source_binders,
+                        ..(*spec).clone()
+                    })
                 } else {
                     Arc::clone(&spec)
                 });
@@ -2122,7 +2151,12 @@ let labeledOnly = LabeledOnly()
         let mut stub = MethodObject::new(crate::method::Signature::new(selector, crate::method::SignatureKind::Method(0), 0), MethodKind::ProxyStub, None);
         let source = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.object_class);
         stub.proxy_stub = Some(Arc::new(ProxyStubRuntimeSpec {
-            source_surface: source, exposed_arms: Some(Box::new([])), rest: None, delivery: ProxyStubDelivery::Forward, target_slot: TARGET_SLOT,
+            source_surface: source,
+            exposed_arms: Some(Box::new([])),
+            rest: None,
+            source_binders: Box::new([]),
+            delivery: ProxyStubDelivery::Forward,
+            target_slot: TARGET_SLOT,
         }));
         let method = vm.heap.alloc(Object::Method(Box::new(stub)));
         let recipe = crate::typing::RuntimeCallEnvironmentRecipe {

@@ -2500,7 +2500,7 @@ fn project_proxy_creation(
 
 /// Selector-set evidence of a structural creation surface (see
 /// [`project_proxy_creation`]).
-fn project_proxy_creation_selectors(
+pub(crate) fn project_proxy_creation_selectors(
     specialization: &telos_semantic::checker::analysis::CallSpecialization,
     store: &telos_semantic::types::store::TypeStore,
 ) -> Option<Box<[Box<str>]>> {

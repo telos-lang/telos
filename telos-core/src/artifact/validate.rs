@@ -6704,7 +6704,9 @@ fn validate_proxy_handler_sites(
         }
         for expression in analysis.expressions.values() {
             let Some(specialization) = expression.call_specialization.as_ref() else { continue };
-            if telos_semantic::core_surface::proxy_handler_surface_parameter(&specialization.callable).is_none() {
+            if telos_semantic::core_surface::proxy_handler_surface_parameter(&specialization.callable).is_none()
+                && crate::modules::semantic_lowering::proxy_creation_evidence_parameter(&specialization.callable).is_none()
+            {
                 continue;
             }
             sites.entry((module.clone(), expression.range.start as u64, expression.range.end as u64))
@@ -6724,8 +6726,45 @@ fn validate_proxy_handler_sites(
                 prototype: prototype_index, instruction, operand: "proxy handler evidence", detail: detail.to_owned(),
             };
             let spec = pool.proxy_creation_specs.get(site.spec as usize).ok_or_else(|| invalid("missing proxy creation spec"))?;
+            let wrapper_filter = match &spec.handler {
+                Some(PortableProxyCreationHandlerV1::ExactAt { wrapper, .. })
+                | Some(PortableProxyCreationHandlerV1::ForwardedAt { wrapper, .. }) => Some(wrapper),
+                Some(_) => return Err(invalid("legacy coordinate-free handler")),
+                None => None,
+            };
+            let span = prototype.spans.get(instruction).ok_or_else(|| invalid("missing source span"))?;
+            let candidates = sites.get(&(module.clone(), span.start, span.end)).ok_or_else(|| invalid("no checked proxy creation at this site"))?;
+            let mut matching = candidates.iter().filter(|(caller, analysis, checked)| {
+                wrapper_filter.is_none_or(|wrapper| to_stable_callable(&checked.callable) == *wrapper)
+                    && match lexical {
+                        Some(ProvenanceFact::Exact(Some(owner))) => to_stable_callable(caller) == *owner,
+                        Some(ProvenanceFact::Exact(None)) => matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
+                            || caller.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>"),
+                        _ => false,
+                    }
+            });
+            let (caller, _, checked) = matching.next().ok_or_else(|| invalid("proxy creation has no checked lexical authority"))?;
+            if matching.next().is_some() {
+                return Err(invalid("ambiguous checked proxy creation"));
+            }
+            let expected_selectors = crate::modules::semantic_lowering::project_proxy_creation_selectors(checked, &snapshot.store);
+            let actual_selectors = spec.selectors.as_ref().map(|items| items.iter().map(String::as_str).collect::<Vec<_>>());
+            let expected_selector_strs = expected_selectors.as_ref().map(|items| items.iter().map(|s| &**s).collect::<Vec<_>>());
+            if actual_selectors != expected_selector_strs {
+                return Err(invalid("proxy creation selector scope disagrees with the checked source surface"));
+            }
+            let expected_identity = crate::modules::semantic_lowering::proxy_argument_map_argument(&snapshot.store, checked)
+                .is_some_and(|ty| telos_semantic::types::projection::is_identity_type_map(&snapshot.store, ty));
+            if spec.argument_map_identity != expected_identity {
+                return Err(invalid("proxy creation argument-map identity flag disagrees with the checked call"));
+            }
+            if spec.transform.is_some()
+                && crate::modules::semantic_lowering::proxy_transform_argument(&snapshot.store, checked).is_none()
+            {
+                return Err(invalid("proxy creation transform recipe has no checked transform type argument"));
+            }
             let Some(handler) = &spec.handler else { continue };
-            let (kind, wrapper, evidence_slot, exact_invocation) = match handler {
+            let (kind, _wrapper, evidence_slot, exact_invocation) = match handler {
                 PortableProxyCreationHandlerV1::ExactAt { kind, wrapper, evidence_slot, handler_invocation, .. } => (kind, wrapper, *evidence_slot, Some(*handler_invocation)),
                 PortableProxyCreationHandlerV1::ForwardedAt { kind, wrapper, evidence_slot } => (kind, wrapper, *evidence_slot, None),
                 _ => return Err(invalid("legacy coordinate-free handler")),
@@ -6736,20 +6775,6 @@ fn validate_proxy_handler_sites(
             };
             let (_, requirement) = crate::modules::semantic_lowering::canonical_proxy_handler_coordinate(proof_snapshot, kind)
                 .map_err(|_| invalid("canonical handler obligation unavailable"))?;
-            let span = prototype.spans.get(instruction).ok_or_else(|| invalid("missing source span"))?;
-            let candidates = sites.get(&(module.clone(), span.start, span.end)).ok_or_else(|| invalid("no checked proxy creation at this site"))?;
-            let mut matching = candidates.iter().filter(|(caller, analysis, checked)| {
-                to_stable_callable(&checked.callable) == *wrapper && match lexical {
-                    Some(ProvenanceFact::Exact(Some(owner))) => to_stable_callable(caller) == *owner,
-                    Some(ProvenanceFact::Exact(None)) => matches!(&analysis.body_source_owner, Some(SourceOwner::Module(source)) if *source == module)
-                        || caller.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>"),
-                    _ => false,
-                }
-            });
-            let (caller, _, checked) = matching.next().ok_or_else(|| invalid("proxy creation has no checked lexical authority"))?;
-            if matching.next().is_some() {
-                return Err(invalid("ambiguous checked proxy creation"));
-            }
             let mut bindings = checked.conformances.iter().filter(|binding| binding.callee_conformance.trait_ref.declaration == requirement.owner);
             let binding = bindings.next().ok_or_else(|| invalid("checked call lacks the handler obligation"))?;
             if bindings.next().is_some() {

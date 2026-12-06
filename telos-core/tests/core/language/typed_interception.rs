@@ -1916,6 +1916,192 @@ let bad = Proxy<WrongOuter>(of: inner, via: Gate())
     }
 }
 
+/// REP-07.6-H.1 / H.2: Generic source authority (method-local generics with
+/// nominal RouteHead `source_binders`, receiver-specialized generic classes and
+/// protocols, inherited generic owners, and structural targets matching
+/// `Container<Int>::Surface`).
+#[test]
+fn symbolic_generic_source_authority_and_receiver_specialization() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.diagnostic.type_error import TypeError
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+
+type Same<T> = T
+class Boxed<+T> {
+  _v: T
+  init Self(_ v: T) { _v = v }
+  value -> T { _v }
+}
+
+base class Animal {
+  init Self() {}
+}
+class Dog is Animal {
+  init Self() { super() }
+}
+
+base class Container<T> {
+  _seed: T
+  init Self(_ seed: T) { _seed = seed }
+  wrap(_ head: T) -> T { head }
+  collect(*items: T) -> Int { items.positionalSize }
+  pick(_ k: Dog) -> T { _seed }
+  pick(_ k: Animal) -> Any { _seed }
+}
+type BoxProto<T> = Container<T>::Surface
+base class SubContainer<A, B> is Container<B> {
+  init Self(_ seed: B) { super(seed) }
+  firstPair(_ a: A, _ b: B) -> B { b }
+}
+class MyIntAdapter {
+  init Self() {}
+  wrap(_ head: Int) -> Int {
+    let hundred: Int = 100
+    head + hundred
+  }
+  addBias(_ count: Int) -> Int {
+    let thirty: Int = 30
+    count + thirty
+  }
+  collect(*items: Int) -> Int {
+    self.addBias(items.positionalSize)
+  }
+  pick(_ k: Dog) -> Int { 205 }
+  pick(_ k: Animal) -> Any { 0 }
+}
+class DualSubAdapter<B, A> is SubContainer<B, A> {
+  init Self(_ seed: A) { super(seed) }
+  wrap(_ head: A) -> A { head }
+  collect(*items: Any) -> Int {
+    let baseScore: Int = 200
+    baseScore + items.positionalSize + items.labeledSize
+  }
+  firstPair(_ a: B, _ b: A) -> A { b }
+}
+
+base class PolySource {
+  init Self() {}
+  id<X>(_ x: X) -> X { x }
+  collectPoly<X>(_ head: Int, *items: X) -> Int { head + items.positionalSize + items.labeledSize }
+}
+class PolyImpl is PolySource {
+  init Self() { super() }
+  id<Y>(_ x: Y) -> Y { x }
+  collectPoly<Y>(_ head: Int, *items: Y) -> Int {
+    let bias: Int = 50
+    head + bias + items.positionalSize + items.labeledSize
+  }
+}
+
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  bump() -> Int { _calls = _calls + 1; _calls }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.bump()
+    inv.proceed()
+  }
+}
+
+class Boxer {}
+impl<S> TransformSend<S, Same, Boxed> for Boxer {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= MappedArmOf<S, Same, Boxed>
+  {
+    Boxed(t.proceed(with: t.arguments))
+  }
+}
+
+class Wrapper {
+  Self.wrapProto<U, T>(_ target: T, via g: Gate) -> BoxProto<U>
+    where T <: BoxProto<U>
+  {
+    Proxy<BoxProto<U>>(of: target, via: g)
+  }
+}
+
+class BadDyn {
+  init Self() {}
+  callBadWrap(_ target: Dynamic) -> Int {
+    target.wrap("not-an-int")
+  }
+}
+
+let g = Gate()
+let protoDirect: BoxProto<Int> = Proxy<BoxProto<Int>>(of: MyIntAdapter(), via: g)
+let protoWrapped: BoxProto<Int> = Wrapper.wrapProto<Int, MyIntAdapter>(MyIntAdapter(), via: g)
+let protoDirectVal = protoDirect.wrap(11) + protoDirect.collect(1, 2)
+let protoWrapVal = protoWrapped.collect(4, 5, 6)
+
+// Non-inheriting structural adapter matching Container<Int>::Surface (no Container<T> inheritance!)
+let containerAdapterProxy = Proxy<Container<Int>::Surface>(of: MyIntAdapter(), via: g)
+let containerWrapVal = containerAdapterProxy.wrap(7)
+let containerRestVal = containerAdapterProxy.collect(1, 2, 3)
+let containerPickDog = containerAdapterProxy.pick(Dog())
+
+// Reversed owner generic positions SubContainer<String, Int>::Surface (A=String, B=Int -> Container<B=Int>)
+let subProxy = Proxy<SubContainer<String, Int>::Surface>(of: DualSubAdapter<String, Int>(0), via: g)
+let subCollectVal = subProxy.collect(10, 20)
+let subMapped = Proxy.transforming<Container<Int>::Surface, MyIntAdapter, Same, Boxed, Boxer>(of: MyIntAdapter(), via: Boxer())
+let subMappedVal = subMapped.collect(1, 2).value
+
+// Method-local generic single/rest route (`source_binders` authentication & stacked layer)
+let poly = Proxy<PolySource::Surface>(of: PolyImpl(), via: g)
+let polyStacked = Proxy<PolySource::Surface>(of: poly, via: g)
+let polyIdVal = polyStacked.id<Int>(88)
+let polyRestVal = polyStacked.collectPoly<String>(12, "hi", "there")
+let polyMapped = Proxy.transforming<PolySource::Surface, PolyImpl, Same, Boxed, Boxer>(of: PolyImpl(), via: Boxer())
+let polyMappedVal = polyMapped.collectPoly<Int>(3, 4, 5).value
+
+// Dynamic Checked entry checks receiver-specialized Container<Int> parameter type (`T = Int`).
+let dynRejected = (|| { BadDyn().callBadWrap(containerAdapterProxy) }).on(TypeError) |_| { 1 }
+let gateCalls = g.calls
+"#;
+    let (_scratch, program) = compile_capability_project("symbolicgenericsource", source);
+    let program = program.expect("generic source authority fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("generic source authority fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(
+        [
+            "protoDirectVal",
+            "protoWrapVal",
+            "containerWrapVal",
+            "containerRestVal",
+            "containerPickDog",
+            "subCollectVal",
+            "subMappedVal",
+            "polyIdVal",
+            "polyRestVal",
+            "polyMappedVal",
+            "dynRejected",
+        ]
+        .map(|name| module_binding(&vm, module, name).as_int()),
+        [
+            Some(143),
+            Some(33),
+            Some(107),
+            Some(33),
+            Some(205),
+            Some(202),
+            Some(32),
+            Some(88),
+            Some(64),
+            Some(55),
+            Some(1),
+        ]
+    );
+    assert!(module_binding(&vm, module, "gateCalls").as_int().unwrap() >= 9);
+}
+
 /// G.2: Labeled-rest symbolic Proxy over a broader complete-rest target,
 /// verifying fixed positional prefix, fixed label, empty/single/multiple
 /// captured labels, Dynamic sends, stacking, valid/invalid replacement Packs,

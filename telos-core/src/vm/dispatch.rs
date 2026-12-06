@@ -2988,10 +2988,19 @@ impl VM {
             )));
         }
         let Some(call_ref) = self.typing_registry.method_semantics.get(method) else {
-            // A generated structural stub has no declaration-owned generic
-            // binder yet. The builtin compatibility exception must not turn
-            // a selector match into authorization of an arbitrary recipe.
+            // A generated stub authenticates specialized calls only through
+            // certified source callable binders derived from `S`, never by
+            // selector match or builtin fallback.
             if matches!(self.heap.method(method).kind, crate::method::MethodKind::ProxyStub) {
+                if self
+                    .heap
+                    .method(method)
+                    .proxy_stub
+                    .as_ref()
+                    .is_some_and(|spec| spec.source_binders.iter().any(|certified| *certified == recipe.callable))
+                {
+                    return Ok(());
+                }
                 return Err(RuntimeError::NotAllowed("specialized proxy route has no certified source callable binder".into()));
             }
             if matches!(
