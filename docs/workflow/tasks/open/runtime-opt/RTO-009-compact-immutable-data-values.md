@@ -1,10 +1,12 @@
 # RTO-009 — Attribute residual product materialization; compact one-field Data only if still justified
 
 Priority: **P1 attribution / P2 residual representation**  
-State: **OPEN — LANG005 scalar replacement is already COMPLETE and enabled**  
+State: **OPEN — LANG005 scalar replacement is enabled; inline ProductStorage words landed, while compact one-field Data remains evidence-gated**\
 Primary workload: pricing.  
 Depends on: RTO-001/RTO-011 evidence.  
 Canonical owners: LANG005 product optimizer; PERF004 only for any residual Value representation.
+
+The inline `ProductStorage` slice is recorded in [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md); it does not meet the compact one-field Data acceptance criteria below.
 
 ## Critical current-state correction
 

@@ -1,7 +1,7 @@
 # RTO-003 — First measured numeric runtime-intrinsic slice
 
 Priority: **P0–P1**  
-State: **OPEN — LANG003 substrate already implemented**  
+State: **OPEN — implementation and Ecom measurements landed; source-free artifact and isolated operator benchmark evidence remain**\
 Primary workload: `signedFiscalRoundingBatch`.  
 Depends on: RTO-001; reusable implementation substrate is owned by [runtime-intrinsics-fast-path](../../../../plans/runtime-intrinsics-fast-path/README.md).  
 Canonical semantic owner: LANG003 bilateral operator semantics.  
@@ -337,6 +337,8 @@ Overflow-to-LargeInt remains an intrinsic **hit**, not a shape miss.
 1. chosen operator microbenchmark;
 2. `signedFiscalRoundingBatch`;
 3. pricing benchmarks as regression controls.
+
+Implementation and matched Ecom evidence for the immediate-Int `*`, `+`, `-`, comparison, `~/`, and `%` lanes are recorded in [rank 18](../../../../plans/optimization/evidence/post-weave/rank-18-RTO-003.md) and [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md). Keep this ticket open until the isolated operator microbenchmark and explicit source-free/malformed-artifact acceptance evidence are recorded.
 
 Use default release build timings and feature-enabled builds only for structural counts.
 

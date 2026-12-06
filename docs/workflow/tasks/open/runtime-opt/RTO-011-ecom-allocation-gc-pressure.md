@@ -1,9 +1,11 @@
 # RTO-011 — Attribute residual allocation pressure and remove the cheapest proven sources first
 
 Priority: **P1–P2 / evidence-driven**  
-State: **OPEN — measurement first**  
+State: **OPEN — small-arity ConstructData and inline ProductStorage slices landed; allocation and GC attribution remains incomplete**\
 Primary workload: pricing; fiscal is the control.  
 Depends on: RTO-001; coordinate completed LANG005 optimizer and OPT-013/MEMM001.
+
+Implemented slices: [rank 17](../../../../plans/optimization/evidence/post-weave/rank-17-RTO-011-construct-data.md) records the small-arity stack-buffer path; [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md) records inline `ProductStorage` words and Ecom measurements.
 
 ## Problem
 

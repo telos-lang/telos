@@ -1,12 +1,14 @@
 # RIF-003 — Numeric Int/Float intrinsic kernels and rollout
 
 Priority: **P0**  
-State: **OPEN**  
+State: **OPEN — immediate-Int phases A–C and Phase G are implemented and Ecom measured; Float kernels and full exit criteria remain**\
 Relationship: generalized implementation of runtime-opt RTO-003.  
 Depends on: RIF-001, RIF-002.  
 Source-level forcing integration depends on: RIF-008 and RIF-009.  
 Generic predicate/unary expansion depends on: RIF-010.  
 Complete-domain LargeInt expansion is split to: RIF-013.
+
+Current immediate-Int implementation evidence: [rank 18](../../../../plans/optimization/evidence/post-weave/rank-18-RTO-003.md) and [rank 19](../../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md).
 
 ## 1. Objective
 

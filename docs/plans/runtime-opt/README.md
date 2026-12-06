@@ -127,15 +127,15 @@ LargeInt operands are valid Int values but miss the first physical fast lane. Ov
 |---|---|---:|---|---|
 | [RTO-001](../../workflow/tasks/open/runtime-opt/RTO-001-ecom-runtime-attribution.md) | Ecom guest-runtime attribution harness and counters | P0 | OPEN / PARTIAL — callable representation attribution missing | OPT-010 |
 | [RTO-002](../../workflow/tasks/closed/runtime-opt/RTO-002-predecoded-call-sites.md) | Sparse prepared invoke-site pool; move IC into per-invoke metadata | P0–P1 | CLOSED / MEASURED_VERIFIED | OPT-011 / PERF002 |
-| [RTO-003](../../workflow/tasks/open/runtime-opt/RTO-003-numeric-operator-specialization.md) | First measured guarded Int intrinsic slice; reusable intrinsic architecture lives in `runtime-intrinsics-fast-path` | P0–P1 | OPEN | OPT-019 / LANG003 / RIF |
+| [RTO-003](../../workflow/tasks/open/runtime-opt/RTO-003-numeric-operator-specialization.md) | Immediate-Int arithmetic, comparison, floor-division and remainder lanes through shared RIF | P0–P1 | OPEN / IMPLEMENTED; artifact and isolated microbenchmark evidence pending | OPT-019 / LANG003 / RIF |
 | [RTO-004](../../workflow/tasks/open/runtime-opt/RTO-004-statically-selected-direct-invoke.md) | Shared stable executable-callable target pool; start with trait-selected Callable | P1 | OPEN | PERF002 / typed dispatch |
 | [RTO-005](../../workflow/tasks/open/runtime-opt/RTO-005-bound-exact-call-fast-path.md) | Exact callable capability fast path; preserve live Family vs frozen BoundMethod | P1 | OPEN / trace-gated | OPT-011 |
 | [RTO-006](../../workflow/tasks/open/runtime-opt/RTO-006-component-field-access-specialization.md) | Optimize existing Data component/product projection | P1 | OPEN / PARTIAL — Slice A verified; Slice B is measurement-gated | LANG005 / data runtime |
 | [RTO-007](../../workflow/tasks/open/runtime-opt/RTO-007-interpreter-frame-registerization.md) | Remove full CallFrame copy first; local IP only after proof | P1 | OPEN / measurement-gated | PERF001 |
 | [RTO-008](../../workflow/tasks/open/runtime-opt/RTO-008-safepoint-polling-fast-path.md) | Event-signal worker ingress + bounded poll cadence | P1 | OPEN | OPT-012 |
-| [RTO-009](../../workflow/tasks/open/runtime-opt/RTO-009-compact-immutable-data-values.md) | Attribute already-enabled LANG005; residual descriptor+i32 Data tag only if justified | P1 attr / P2 repr | OPEN / evidence-gated | LANG005 / PERF004 |
+| [RTO-009](../../workflow/tasks/open/runtime-opt/RTO-009-compact-immutable-data-values.md) | Attribute residual materialization; compact Data only if justified after inline ProductStorage words | P1 attr / P2 repr | OPEN / evidence-gated | LANG005 / PERF004 |
 | [RTO-010](../../workflow/tasks/open/runtime-opt/RTO-010-dispatch-key-inline-cache-guard.md) | DispatchKey sharing live SPEC field with Some specialization | P1–P2 | OPEN / representation correction required | PERF004 correction |
-| [RTO-011](../../workflow/tasks/open/runtime-opt/RTO-011-ecom-allocation-gc-pressure.md) | Ecom allocation/GC accounting and pressure reduction | P1–P2 | OPEN / measurement first | OPT-013 / MEMM001 |
+| [RTO-011](../../workflow/tasks/open/runtime-opt/RTO-011-ecom-allocation-gc-pressure.md) | Finish allocation/GC attribution after stack-buffer and inline ProductStorage slices | P1–P2 | OPEN / partial; attribution incomplete | OPT-013 / MEMM001 |
 | [RTO-012](../../workflow/tasks/planned/runtime-opt/RTO-012-tiering-and-jit-readiness.md) | Define interpreter tiering and JIT prerequisites | P2 / deferred | DEFERRED | future PERF program |
 
 ## Recommended implementation order
