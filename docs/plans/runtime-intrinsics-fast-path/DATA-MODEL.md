@@ -148,7 +148,17 @@ Required:
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum RuntimeRepresentationProof {
     Guarded(RuntimeIntrinsicFastShape),
-    Guaranteed(RuntimeIntrinsicFastShape),
+    Guaranteed {
+        shape: RuntimeIntrinsicFastShape,
+        basis: RuntimeRepresentationGuaranteeBasis,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimeRepresentationGuaranteeBasis {
+    /// Every semantic value admitted by this exact operation/callable domain
+    /// has the requested physical representation under the current runtime ABI.
+    CanonicalDomain,
 }
 ```
 
@@ -160,13 +170,19 @@ Semantic authority is proven, but runtime values may not have `shape`.
 
 Execution therefore includes the minimal raw representation test.
 
-### `Guaranteed(shape)`
+### `Guaranteed { shape, basis }`
 
-Compiler/lowering/materialization proof guarantees `shape`.
+The proof carries a **verifiable guarantee basis**, not only the desired shape.
+
+The first admitted basis is `CanonicalDomain`: the trusted runtime-intrinsic descriptor plus exact callable semantic domain proves that every legal operand value has `shape` under the current runtime representation ABI.
+
+Examples may include exact Float/Bool/Char domains whose runtime representation is unique. Static `Int` cannot use `CanonicalDomain -> ImmediateInt` because LargeInt is also Int.
 
 Release-mode execution performs no eligibility test. A mismatch indicates an internal compiler/artifact invariant failure rather than a normal fallback.
 
-The representation proof is part of the persisted semantic site because changing from guarded to guaranteed changes the runtime control-flow contract.
+The representation proof and guarantee basis are persisted because changing either changes the runtime control-flow contract.
+
+Range/dataflow/producer-specific guarantees are **not** admitted by the first basis. Adding them requires a new stable evidence/certificate form that formal artifact admission can independently validate.
 
 ---
 
@@ -442,11 +458,20 @@ Use an explicit nested tagged form rather than relying on Rust enum layout:
 ```rust
 pub enum PortableRuntimeRepresentationProofV1 {
     Guarded(PortableRuntimeIntrinsicFastShapeV1),
-    Guaranteed(PortableRuntimeIntrinsicFastShapeV1),
+    Guaranteed {
+        shape: PortableRuntimeIntrinsicFastShapeV1,
+        basis: PortableRuntimeRepresentationGuaranteeBasisV1,
+    },
 }
+
+tagged!(PortableRuntimeRepresentationGuaranteeBasisV1 {
+    0 => CanonicalDomain,
+});
 ```
 
-The serializer/codec implementation must use stable explicit tags for the outer variant and shape.
+The serializer/codec implementation must use stable explicit tags for the outer variant, shape, and guarantee basis.
+
+Admission accepts `CanonicalDomain` only when the trusted current operation/callable descriptor independently proves that basis. A forged artifact cannot turn an Int fast-shape site unconditional merely by changing the proof tag.
 
 ---
 
@@ -829,7 +854,7 @@ The implementation must preserve all of the following:
 1. exact callable identity is persisted;
 2. operation identity is stable and VM-free;
 3. representation shape is distinct from semantic type;
-4. `Guarded` and `Guaranteed` are explicit;
+4. `Guarded` and `Guaranteed` are explicit, and every `Guaranteed` proof carries an independently admissible guarantee basis;
 5. authority and coverage are explicit;
 6. portable metadata carries proof, not runtime executor state;
 7. runtime flags are derived from trusted descriptors;
