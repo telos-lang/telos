@@ -1,43 +1,188 @@
-# Verification matrix
+# Runtime intrinsic verification specification
 
-## 1. Semantic equivalence
+Status: **RATIFIED IMPLEMENTATION SPECIFICATION**
 
-Every intrinsic implementation has a generic-path oracle.
+RIF is accepted only when semantic equivalence, artifact safety, structural work removal, allocation behavior, and timing all agree.
 
-Force both paths with the same source operation and compare:
+A faster microbenchmark alone is insufficient.
 
-- value/result type;
-- exact Int/BigInt value;
-- Float bit behavior where specified;
-- thrown error category;
-- source range;
-- Unsupported/private decline behavior;
-- checked boundary/interception behavior;
-- world/publication behavior;
-- source versus artifact-loaded execution.
+---
 
-## 2. First Int lane
+## 1. Verification model
 
-For the chosen add/sub/mul operation:
+Every implemented intrinsic family is tested against the ordinary Telos path as an oracle.
+
+Verification is divided into five independent questions:
+
+1. **Semantic parity** — does the intrinsic produce the same Telos behavior?
+2. **Artifact parity** — does source-free capture/admission/materialization preserve that behavior?
+3. **Structural removal** — did the intended VM/dispatch/activation work actually disappear?
+4. **Resource parity** — are allocation, GC rooting, limits, and errors preserved?
+5. **Performance** — does the default release build improve without whole-program regressions?
+
+All five are required for broad rollout.
+
+---
+
+## 2. Path forcing
+
+Tests must be able to force/observe both:
+
+```text
+intrinsic path
+generic oracle path
+```
+
+for the same semantic operation.
+
+Accepted techniques include:
+
+- compiling one fixture with RIF publication enabled and one with an intentionally ineligible-but-equivalent route;
+- a test-only feature flag that disables runtime-intrinsic emission while preserving semantics;
+- direct canonical-kernel/primitive comparisons;
+- hand-constructed bytecode for VM-level stack-contract tests.
+
+Do not rely on “the generic path probably ran” without structural evidence.
+
+---
+
+## 3. Semantic parity dimensions
+
+Compare:
+
+- result value;
+- result runtime type/representation where semantically observable;
+- exact integer value;
+- Float behavior/bit pattern where required;
+- Boolean/Ordering behavior;
+- thrown error family;
+- error payload;
+- source span/call-site attribution;
+- private `Unsupported`/decline behavior;
+- checked/intercepted boundary behavior;
+- caller authority behavior;
+- source execution vs artifact-loaded execution.
+
+---
+
+## 4. First immediate Int matrix
+
+For add/sub/mul:
 
 | Case | Expected |
 |---|---|
-| small positive immediate × immediate | intrinsic hit |
-| negative immediate | intrinsic hit |
-| zero | intrinsic hit |
-| immediate result fits | immediate result |
-| immediate overflow | intrinsic hit, result promotes to LargeInt |
-| lhs LargeInt | intrinsic miss, generic path |
-| rhs LargeInt | intrinsic miss, generic path |
-| non-Int/custom numeric | no eligible intrinsic or miss |
-| reflected candidate still live | compiler emits no first-slice intrinsic |
-| virtual candidate | compiler emits no first-slice intrinsic |
+| small positive immediate pair | fast intrinsic hit |
+| negative values | fast intrinsic hit |
+| zero | fast intrinsic hit |
+| min/max nonoverflow boundary | fast intrinsic hit |
+| positive overflow | intrinsic promotion slow path |
+| negative overflow | intrinsic promotion slow path |
+| multiply sign combinations | exact result |
+| result fits immediate | zero allocation |
+| result requires LargeInt | one semantic result allocation, no temporary operand BigInts |
+| lhs LargeInt, fast-shape-only site | representation miss -> generic fallback |
+| rhs LargeInt, fast-shape-only site | representation miss -> generic fallback |
+| LargeInt under complete-domain site | intrinsic semantic slow lane |
+| unrelated numeric/custom value | no eligible site or genuine miss |
 
-Overflow must not be counted as a miss.
+Overflow must never increment generic fallback merely because i64 overflowed.
 
-## 3. TryRuntimeIntrinsic stack contract
+---
 
-Direct VM tests:
+## 5. i128 promotion differential
+
+During kernel migration, compare new i128-based overflow normalization against the previous canonical BigInt route for:
+
+- `i64::MIN`;
+- `i64::MAX`;
+- `MAX + 1`;
+- `MIN - 1`;
+- `MAX * MAX`;
+- `MIN * -1`;
+- mixed signs;
+- zero multiplication;
+- configured bit limits immediately below/at/above result width.
+
+Require identical value or error.
+
+---
+
+## 6. Immediate comparison matrix
+
+For `<`, `<=`, `>`, `>=`:
+
+- equal values;
+- negative/positive crossing;
+- min/max;
+- zero;
+- LargeInt fallback/slow-lane policy;
+- source/artifact parity.
+
+Expected successful immediate lane:
+
+```text
+allocation = 0
+overflow path = 0
+result = immediate Bool
+```
+
+---
+
+## 7. Float matrix
+
+For each Float operation:
+
+- +0.0;
+- -0.0;
+- NaN;
+- ±Infinity;
+- smallest/largest finite;
+- smallest subnormal;
+- representative normal values;
+- signed-zero-sensitive cases;
+- unordered comparison behavior;
+- total ordering separately where applicable.
+
+Use bitwise comparison where Telos semantics require exact payload/sign preservation.
+
+Do not assume all Float comparison APIs share the same NaN law.
+
+---
+
+## 8. Bool/Char immediate matrix
+
+Verify:
+
+- raw Bool recognition;
+- True/False semantic result;
+- Char scalar boundaries;
+- invalid/non-Char carriers miss or remain ineligible;
+- zero allocation.
+
+If Bool class identity distinguishes `True`/`False`, confirm intrinsic result construction preserves that value-level behavior without calling `Value::class()` on the hot path.
+
+---
+
+## 9. Structural read matrix
+
+For length/index/projection operations:
+
+- empty storage;
+- singleton;
+- large storage;
+- first/last index;
+- negative-index semantics where supported;
+- out-of-range;
+- nested Option wrapping;
+- heap object element;
+- immediate element;
+- source/artifact parity.
+
+Option-producing reads must allocate zero wrapper objects.
+
+---
+
+## 10. `TryRuntimeIntrinsic` stack contract
 
 ### Hit
 
@@ -53,7 +198,7 @@ After:
 [..., result]
 ```
 
-### Miss
+### Genuine miss
 
 Before:
 
@@ -61,159 +206,528 @@ Before:
 [..., lhs, rhs]
 ```
 
-At branch target:
+At miss target:
 
 ```text
 [..., lhs, rhs]
 ```
 
-No stack mutation, allocation, error, or side effect is permitted on miss.
+No kernel side effect may occur before a genuine miss is committed.
 
-## 4. Numeric limits
+No operand may be consumed.
 
-For overflow promotion:
+---
 
-- enforce `numeric_policy.max_integer_bits`;
-- same error category as ordinary primitive;
-- same allocation/root behavior.
+## 11. `RuntimeIntrinsic` stack contract
 
-## 5. Float matrix
+Before:
 
-When Float lands:
+```text
+[..., operands]
+```
 
-- +0.0;
-- -0.0;
-- NaN payload behavior where operation preserves it;
-- ±Infinity;
-- smallest subnormal;
-- min/max finite;
-- comparison unordered behavior;
-- totalCompare separately;
-- rounding/conversion limit behavior.
+After successful execution:
 
-Use bit comparisons where semantic contract requires exact bit preservation.
+```text
+[..., result]
+```
 
-## 6. Semantic negative tests
+A forged/mismatched representation must be rejected by admission or reported as an internal invariant failure in direct VM construction tests; it must not silently route to generic dispatch.
 
-Prove no intrinsic lowering for:
+---
 
-- `CandidateBinding::Virtual`;
-- `OrientationPlan::Residual`;
-- two executable orientations;
-- runtime entry guard not discharged;
-- checked call boundary;
-- invocation-dependent call environment;
-- unregistered user method sharing the selector;
-- same selector on unrelated type;
-- canonical callable with unsupported fast shape.
+## 12. Cold fallback CFG tests
 
-## 7. Native metadata tests
+Compiler tests must inspect emitted bytecode and assert the baseline shape:
+
+```text
+main body:
+  operand producers
+  TryRuntimeIntrinsic
+  hot continuation
+  ...
+  Return
+
+cold region:
+  ReserveScratchLocal
+  ReserveScratchLocal
+  generic candidate
+  ReleaseScratchLocal
+  ReleaseScratchLocal
+  Jump continuation
+```
+
+The hot main region must not contain bilateral scratch preservation for an eligible intrinsic site.
+
+---
+
+## 13. Hot structural zero-count requirements
+
+For a successful immediate scalar bilateral hit:
+
+```text
+ReserveScratchLocal        = 0
+ReleaseScratchLocal        = 0
+bilateral preservation SetLocal/Pop = 0
+bilateral reload GetLocal  = 0
+
+BilateralPreferReflected   = 0
+ArmBilateralCandidate      = 0
+TryInvokeExact             = 0
+DisarmBilateralCandidate   = 0
+
+selector decode/intern     = 0
+inline-cache probe         = 0
+method lookup              = 0
+MethodObject lookup        = 0
+
+source CallFrame push      = 0
+native activation          = 0
+NativeMethodContext        = 0
+InvocationLayout           = 0
+ArgumentView               = 0
+argument Vec allocation    = 0
+```
+
+These are acceptance assertions.
+
+---
+
+## 14. Representation guard tests
+
+For guarded immediate binary Int execution:
+
+- both immediate -> hit;
+- lhs non-immediate -> miss/slow lane;
+- rhs non-immediate -> miss/slow lane;
+- Some(Int) wrapper metadata -> not raw immediate Int;
+- existential carrier -> baseline miss;
+- Float -> miss.
+
+The guard must not consult `Value::class()`.
+
+Add instrumentation/test hooks sufficient to assert class lookup count stays zero.
+
+---
+
+## 15. Guaranteed representation tests
+
+For a `Guaranteed` site:
+
+- compiler/admission emits `RuntimeIntrinsic`;
+- release execution contains no normal representation eligibility branch;
+- debug/internal checks may assert invariant without changing release path;
+- forged portable guaranteed proof is rejected unless semantically valid.
+
+---
+
+## 16. Assembly/codegen verification
+
+Source code that appears cheap may compile poorly.
+
+For the guarded pair helper, inspect release assembly/IR and verify the common path is equivalent to:
+
+```text
+metadata operations
+one common miss branch
+machine arithmetic/comparison
+overflow branch where applicable
+```
+
+Reject regressions that accidentally introduce:
+
+- repeated helper calls;
+- Option-heavy branching;
+- class projection;
+- heap access for immediate tags;
+- multiple unpredictable guard branches without justification.
+
+Record representative assembly snapshots or machine-instruction counts in perf notes, not in the portable ABI spec.
+
+---
+
+## 17. Native metadata tests
 
 Test:
 
-- runtime intrinsic field survives macro/generator path;
-- catalog accessor returns operation;
-- fingerprint changes when mapping changes;
-- duplicate/illegal mapping rejected;
-- existing `NativeIntrinsicId` tests remain unchanged.
+- macro accepts `runtime_intrinsic`;
+- generated surface preserves it;
+- accessor returns expected operation;
+- exact typed arm identity is retained;
+- duplicate conflicting mapping fails;
+- illegal operation/arity/arm fails;
+- native catalog fingerprint changes when mapping changes;
+- existing `NativeIntrinsicId` behavior is unchanged.
 
-## 8. Bytecode tests
+---
+
+## 18. Semantic negative tests
+
+No intrinsic publication for:
+
+- virtual callable;
+- residual bilateral orientation;
+- two live orientations;
+- unresolved entry guard;
+- checked/intercepted boundary;
+- required call environment;
+- unresolved caller authority;
+- unrelated user method with same selector;
+- unrelated type with same method name;
+- unsupported fast shape;
+- source wrapper without certificate;
+- representation guarantee that cannot survive lowering.
+
+---
+
+## 19. Bytecode tests
 
 Test:
 
-- index/name table;
-- portable round trip;
-- opcode manifest count;
-- tags 157/158 or final allocated tags;
+- `BYTECODE_NAMES`;
+- `Bytecode::VARIANTS`;
+- dense indices;
+- 8-byte size assertion;
+- portable tag round-trip;
+- portable ABI bump;
 - control-flow classification;
-- operand domains;
-- relative branch validation;
-- disassembly.
+- operand domain;
+- stack transfer;
+- relative miss branch target;
+- backward cold rejoin branch;
+- disassembly;
+- opcode histogram inclusion.
 
-## 9. Artifact hostile tests
+If tags 157/158 are no longer free at landing, tests use final allocated tags.
 
-Mutate valid artifacts to:
+---
 
-- out-of-range site;
-- wrong operation tag;
-- wrong fast shape;
-- wrong operand count;
+## 20. Artifact hostile tests
+
+Mutate valid artifacts to create:
+
+- out-of-range intrinsic site;
+- unknown operation tag;
+- illegal shape;
+- invalid `Guaranteed` proof;
+- invalid coverage;
 - wrong stable callable;
+- callable mapped to another operation;
+- missing native anchor;
 - wrong native anchor;
 - wrong typed arm;
-- missing native anchor for native site;
-- branch into invalid stack shape.
+- anchor operation mismatch;
+- wrong operand count;
+- invalid miss target;
+- stack-underflow edge;
+- `RuntimeIntrinsic` pointing to a guarded fallback-requiring site;
+- old-schema downgrade with non-empty intrinsic rows.
 
-All fail before execution.
+All must fail formal admission before execution.
 
-## 10. Source-free parity
+---
 
-For every implemented operation family:
+## 21. Source-free parity
 
-```text
-source compile
--> inspect intrinsic code/site
--> capture .telosc
--> decode/formally validate
--> materialize without source
--> inspect intrinsic code/site
--> execute
-```
-
-Require semantic and structural parity.
-
-## 11. Structural counters
-
-Feature-gated, VM-local counters:
+For every implemented family:
 
 ```text
-runtime_intrinsic_attempt[operation]
-runtime_intrinsic_hit[operation]
-runtime_intrinsic_miss_shape[operation]
-runtime_intrinsic_miss_authority[operation]
-runtime_intrinsic_execute[operation]
+compile source
+  -> inspect intrinsic proof/bytecode
+  -> capture executable
+  -> encode
+  -> make source unavailable
+  -> decode
+  -> formal admission
+  -> materialize
+  -> inspect resolved intrinsic
+  -> execute
 ```
 
-For first numeric hit:
+Require identical semantic results/errors and equivalent structural RIF behavior.
+
+---
+
+## 22. Deferred cold-block validation
+
+Test multiple RIF sites in one function.
+
+Verify:
+
+- each miss branches to correct cold stub;
+- stubs are unreachable by normal fallthrough;
+- each stub uses the active local depth captured at its original site;
+- scratch slots do not corrupt later lexical locals;
+- cold success releases all scratch slots before rejoin;
+- result stack at continuation matches hot path;
+- closure/open-upvalue relocation remains correct.
+
+Include nested scopes and captured locals.
+
+---
+
+## 23. Bilateral dispatch-world regression
+
+Because scratch reservation currently manages bilateral dispatch-world lifetime, add targeted loop tests:
+
+1. one iteration reaches generic fallback;
+2. a later operand evaluation mutates/publishes method state;
+3. next iteration misses RIF;
+4. cold reservation clears stale lease before candidate capture;
+5. candidate sees current post-operand world.
+
+Also test:
+
+- repeated RIF hits after one generic fallback;
+- frame return/non-local unwind prunes stale owner;
+- unsupported exhaustion still clears the world.
+
+---
+
+## 24. Allocation verification
+
+Feature-gated allocator/heap counters should verify:
+
+### Must allocate zero
+
+- small Int add/sub/mul;
+- Int comparisons;
+- Float arithmetic;
+- Float predicates;
+- Bool/Char operations;
+- length queries;
+- String byte count/raw equality;
+- immediate-result hash;
+- tuple/data projection;
+- Option-producing indexed reads.
+
+### May allocate
+
+- Int overflow to LargeInt;
+- String construction operations;
+- other semantically allocating results.
+
+For overflow promotion, verify no temporary heap LargeInt operands are allocated from two immediate inputs.
+
+---
+
+## 25. GC/rooting verification
+
+For allocating intrinsic slow paths:
+
+- force GC due before result allocation where test infrastructure permits;
+- use object-valued operands/elements;
+- verify operands remain live;
+- verify result is rooted/published correctly;
+- verify no stale borrowed heap reference survives mutation/collection boundary;
+- compare with ordinary primitive path.
+
+---
+
+## 26. LargeInt borrow verification
+
+When complete-domain lanes land:
+
+- use object identity/debug counters to detect operand cloning if practical;
+- compare very large positive/negative values;
+- exercise allocation during result normalization;
+- ensure borrowed operands are released before mutable heap access;
+- comparison/hash lanes allocate no result BigInt.
+
+---
+
+## 27. Error/provenance parity
+
+For every raising kernel, compare:
+
+- error enum/family;
+- payload;
+- source span;
+- call/operator site;
+- traceback location;
+- any user-visible message normalization.
+
+Intrinsic execution must not expose internal helper/native source locations.
+
+---
+
+## 28. Wrapper certificate tests
+
+When RIF-006 lands:
+
+- valid trivial wrapper certifies;
+- body edit invalidates;
+- delegated callable change invalidates;
+- normalization version change invalidates;
+- added side effect invalidates;
+- added error translation invalidates;
+- added authority/boundary behavior invalidates;
+- source-free artifact revalidates certificate.
+
+---
+
+## 29. Quickening tests
+
+For local/local and local/constant input plans:
+
+- only statically adjacent eligible producer patterns quicken;
+- branch target into producer sequence blocks quickening;
+- debugger/exact-step mode can disable quickening;
+- stack/provenance remains equivalent;
+- portable artifact unchanged;
+- result/error parity exact.
+
+---
+
+## 30. Predicate/branch fusion tests
+
+Verify:
+
+- Bool has exactly one control-flow consumer;
+- fused and unfused branches choose identical targets;
+- no Bool allocation/materialization counter on fused path;
+- source span/error provenance remains at comparison/branch site as specified;
+- NaN/unordered Float predicates preserve semantics;
+- exact stepping disables or expands fusion where required.
+
+---
+
+## 31. Runtime counters
+
+Development/performance builds expose at least:
 
 ```text
-selector decode            = 0
-TryInvokeExact             = 0
-MethodObject lookup        = 0
-call frame/native activation = 0
-numeric kernel execution   = 1
+intrinsic_attempts[op]
+intrinsic_fast_hits[op]
+intrinsic_slow_lane_hits[op]
+intrinsic_representation_misses[op]
+intrinsic_generic_fallbacks[op]
+intrinsic_overflow_promotions[op]
+intrinsic_allocations[op]
+intrinsic_wrapper_elisions[op]
+intrinsic_branch_fusions[op]
+intrinsic_quickened_sites[op]
 ```
 
-## 12. Timing protocol
+Counters are diagnostic only and must not participate in authority.
 
-Never use counter-enabled build timings as performance results.
+---
+
+## 32. Counter build versus timing build
+
+Do not report counter-instrumented timings as performance results.
 
 Use:
 
-- default release build for timing;
-- counter-enabled release build for deterministic structural counts;
-- same source/artifact/toolchain between runs;
-- warmups + repeated samples;
-- median and dispersion.
+### Structural build
 
-## 13. Benchmarks
+Counters/instrumentation enabled for deterministic work counts.
 
-Minimum first-slice set:
+### Timing build
 
-1. isolated chosen operation loop;
-2. Ecom `signedFiscalRoundingBatch`;
-3. Ecom pricing benchmarks as regression controls.
+Default release configuration with counters disabled.
 
-Float expansion adds dedicated Float loops before claiming Float wins.
+Both builds must use equivalent source/artifacts/toolchain configuration apart from instrumentation.
 
-## 14. Acceptance
+---
 
-An operation family is accepted when:
+## 33. Performance benchmark protocol
 
-- semantic differentials pass;
-- hostile artifact tests pass;
-- source-free parity passes;
-- structural counters show the intended work disappeared;
-- default release timing improves beyond noise, or the shared substrate is required for the next measured family at negligible cost.
+For every major phase:
 
-Do not accept a fast path solely because its local microbenchmark is faster if whole-program Ecom regresses materially.
+1. warm up;
+2. run repeated samples;
+3. record median and dispersion;
+4. compare same benchmark input;
+5. separate source compile time from runtime where needed;
+6. run both micro and whole-program controls;
+7. record opcode retirement/counter differences separately from wall time.
+
+Do not infer whole-program benefit from a single tight loop.
+
+---
+
+## 34. Interpreter-layout control
+
+Telos has historical evidence that source/code layout changes in the interpreter can move benchmark results materially even when a new opcode is never executed.
+
+Therefore every opcode-bearing RIF performance decision must include a layout-control protocol.
+
+At minimum compare:
+
+- baseline;
+- baseline with semantically inert/layout-control change where existing perf methodology provides one;
+- RIF implementation;
+- previous known-good build.
+
+Do not attribute a ±few-percent movement exclusively to RIF semantic work removal without controlling layout noise.
+
+---
+
+## 35. Minimum first-slice benchmark set
+
+1. isolated forcing Int operation loop;
+2. mixed arithmetic loop;
+3. comparison loop once predicates land;
+4. Ecom fiscal/pricing workload relevant to numeric sends;
+5. generic dispatch regression control;
+6. source-free artifact execution;
+7. workload with frequent LargeInt misses;
+8. workload with almost-all immediate hits.
+
+This separates best-case fast path from miss-heavy behavior.
+
+---
+
+## 36. Guard hit-rate acceptance
+
+A guarded site should have a high expected hit rate.
+
+Record:
+
+```text
+fast_hits / attempts
+representation_misses / attempts
+generic_fallbacks / attempts
+```
+
+If a hot site repeatedly alternates immediate/LargeInt and generic fallback dominates, prioritize complete-domain semantic slow lanes rather than accepting branch-miss overhead indefinitely.
+
+---
+
+## 37. Regression stop conditions
+
+Stop expansion if:
+
+- semantic parity fails;
+- artifact parity fails;
+- error provenance differs;
+- hot path still activates callable/native ABI;
+- hot bilateral path still runs scratch machinery;
+- zero-allocation lane allocates;
+- guard miss rate invalidates expected workload model;
+- interpreter layout causes material whole-program regression;
+- cold fallback corrupts locals/upvalues/dispatch world;
+- source wrapper cannot be certified cleanly.
+
+Fix before adding another family.
+
+---
+
+## 38. Acceptance definition
+
+An intrinsic family is accepted only when:
+
+```text
+semantic differential       PASS
+artifact hostile tests      PASS
+source-free parity          PASS
+stack/CFG validation        PASS
+allocation/rooting contract PASS
+structural counters         show intended removal
+release timing              improves beyond noise or is a necessary,
+                            negligible-cost substrate for the next measured family
+whole-program controls      show no material regression
+```
+
+A microbenchmark speedup with a whole-program regression is not acceptance.
