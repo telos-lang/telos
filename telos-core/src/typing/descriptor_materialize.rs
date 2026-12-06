@@ -166,24 +166,67 @@ pub fn reify_callable_signature_with_result_override(
         // Generated proxy stubs are never const-eligible (PROXY-NOT-CONST).
         plan.is_const = false;
     }
-    let rooted = vm.stack.len();
-    let result = (|| -> Outcome<Value> {
-        let override_value = match result_override {
-            Some(ret_ref) => {
-                let value = reify_runtime_type(vm, ret_ref)?;
-                vm.stack.push(value);
-                Some(value)
-            }
-            None => None,
+    if let Some(ret_ref) = result_override {
+        let instantiated_ret = if let Some(recv_ty) = handle.specialization_receiver {
+            let spec = crate::typing::runtime_conformance::specialize_callable_ref_environment(
+                vm,
+                handle.pool,
+                handle.record,
+                Some(recv_ty),
+                &[],
+                false,
+                "callable signature result specialization",
+            )
+            .map_err(|err| MaterializeError::Runtime(crate::error::RuntimeError::Message(err.to_string())))?;
+            crate::typing::environment::instantiate_type_preserving_unbound(
+                ret_ref,
+                &spec.type_env,
+                &mut vm.runtime_typing_context,
+                &vm.typing_registry,
+            )
+            .unwrap_or(ret_ref)
+        } else {
+            ret_ref
         };
-        Materializer {
-            vm,
-            bundle: &loaded.bundle,
-            constructors: HashMap::new(),
-            in_progress: HashSet::new(),
+        let binder_owner = telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(record.callable.clone());
+        if let Ok(rt_plan) = runtime_plan_with_binder(vm, instantiated_ret, Some(&binder_owner), 0)
+            && let Ok(desc_plan) = runtime_plan_to_descriptor(rt_plan)
+        {
+            plan.result = desc_plan;
+            let rooted = vm.stack.len();
+            let result = Materializer {
+                vm,
+                bundle: &loaded.bundle,
+                constructors: HashMap::new(),
+                in_progress: HashSet::new(),
+            }
+            .reflected_callable_signature_with_result(&plan, None);
+            vm.stack.truncate(rooted);
+            return result;
         }
-        .reflected_callable_signature_with_result(&plan, override_value)
-    })();
+        let rooted = vm.stack.len();
+        let result = (|| -> Outcome<Value> {
+            let value = reify_runtime_type(vm, instantiated_ret)?;
+            vm.stack.push(value);
+            Materializer {
+                vm,
+                bundle: &loaded.bundle,
+                constructors: HashMap::new(),
+                in_progress: HashSet::new(),
+            }
+            .reflected_callable_signature_with_result(&plan, Some(value))
+        })();
+        vm.stack.truncate(rooted);
+        return result;
+    }
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle: &loaded.bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .reflected_callable_signature_with_result(&plan, None);
     vm.stack.truncate(rooted);
     result
 }

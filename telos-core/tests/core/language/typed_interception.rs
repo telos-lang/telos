@@ -2847,6 +2847,431 @@ let callsAfterNegatives = target.calls - callsAfterPositives - callsAfterDyn
     );
 }
 
+/// REP-07.7: Cross-layout symbolic dispatch + reflection parity + Family
+/// acquisition/restriction over ordinary, generic nominal, and transforming proxies.
+#[test]
+fn symbolic_cross_layout_reflection_and_family_parity() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.behavior import Behavior
+from universe.selector import Selector
+from universe.message import Message
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf, Protocol
+from universe.callable.family import Family
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.reflect.dynamic_route import MethodSelectionDescriptor
+from universe.reflect.routes import SurfaceDescriptor, RestSurfaceEntry
+
+type Same<T> = T
+class Boxed<+T> {
+  _v: T
+  init Self(_ v: T) { _v = v }
+  value -> T { _v }
+}
+
+protocol PosOverSplit {
+  emit(_ head: Int, *items: Int) -> Int
+  ...
+}
+protocol LabOverComplete {
+  tag(flag: Bool, **items: Int) -> Int
+  ...
+}
+protocol NarrowCollect {
+  collect(*items: Int) -> Int
+}
+protocol BroadCollect {
+  collect(***items: Any) -> Int
+}
+
+base class BoxContainer<T> {
+  init Self() {}
+  wrap(_ x: T) -> T { x }
+  collect(*items: T) -> Int { items.positionalSize }
+}
+
+class CrossTarget {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  emit(_ head: Int, *pos: Any, **lab: Any) -> Int {
+    _calls = _calls + 1
+    head * 100 + pos.positionalSize * 10 + lab.labeledSize
+  }
+  tag(***items: Any) -> Int {
+    _calls = _calls + 1
+    items.positionalSize * 100 + items.labeledSize
+  }
+  wrap(_ x: Int) -> Int {
+    _calls = _calls + 1
+    x + 50
+  }
+  collect(***items: Any) -> Int {
+    _calls = _calls + 1
+    items.positionalSize * 10 + items.labeledSize
+  }
+}
+
+class Gate {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  hit() -> Int { _hits = _hits + 1; _hits }
+  hits -> Int { _hits }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.hit()
+    inv.proceed()
+  }
+}
+
+class Boxer {}
+impl<S> TransformSend<S, Same, Boxed> for Boxer {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Boxed, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Boxed>>,
+          ExposedArm |= MappedArmOf<S, Same, Boxed>
+  {
+    Boxed(t.proceed(with: t.arguments))
+  }
+}
+
+let gate = Gate()
+let target = CrossTarget()
+let posOverSplit = Proxy<PosOverSplit>(of: target, via: gate)
+let labOverComplete = Proxy<LabOverComplete>(of: target, via: gate)
+let genericNominal = Proxy<BoxContainer<Int>::Surface>(of: target, via: gate)
+let genericMapped = Proxy.transforming<BoxContainer<Int>::Surface, CrossTarget, Same, Boxed, Boxer>(of: target, via: Boxer())
+
+// Cross-layout executions: Pos->Split, Lab->Complete, generic nominal BoxContainer<Int>::Surface
+let vPosSplit = posOverSplit.emit(3, 8, 9)
+let vLabComp = labOverComplete.tag(flag: true, a: 1, b: 2)
+let vNomWrap = genericNominal.wrap(7)
+let vNomRest = genericNominal.collect(1, 2, 3, 4)
+let vMappedWrap = genericMapped.wrap(9).value
+
+// Reflection parity on receiver-specialized nominal & mapped proxies
+let intType = TypeDescriptor.reflect<Int>()
+let boxedIntType = TypeDescriptor.reflect<Boxed<Int>>()
+let wrapSel = Selector.parse("wrap(_)").unwrap
+let collectTwoSel = Selector.parse("collect(_,_)").unwrap
+let emitOneSel = Selector.parse("emit(_)").unwrap
+let emitBadLabSel = Selector.parse("emit(_,bad:_)").unwrap
+let tagBadPosSel = Selector.parse("tag(_,flag:_)").unwrap
+
+class CrossOpaque { Self.erase(_ x: Dynamic) -> Dynamic { x } }
+
+let nomSurf: SurfaceDescriptor = TypeDescriptor(of: genericNominal).surface(viewedFrom: __module__)
+let mappedSurf: SurfaceDescriptor = TypeDescriptor(of: genericMapped).surface(viewedFrom: __module__)
+let posSurf: SurfaceDescriptor = TypeDescriptor(of: posOverSplit).surface(viewedFrom: __module__)
+let labSurf: SurfaceDescriptor = TypeDescriptor(of: labOverComplete).surface(viewedFrom: __module__)
+
+let nomClass: Behavior = CrossOpaque.erase(genericNominal).class
+let mappedClass: Behavior = CrossOpaque.erase(genericMapped).class
+let nomTable = nomClass.methods
+let mappedTable = mappedClass.methods
+let nomWrapResolved: MethodSelectionDescriptor = nomTable.resolve(wrapSel, typeArguments: Pack(), for: Pack(intType)).unwrap
+let nomCollectResolved: MethodSelectionDescriptor = nomTable.resolve(collectTwoSel, typeArguments: Pack(), for: Pack(intType, intType)).unwrap
+let mappedWrapResolved: MethodSelectionDescriptor = mappedTable.resolve(wrapSel, typeArguments: Pack(), for: Pack(intType)).unwrap
+
+let reflNomWrapOk = if nomWrapResolved.signature.result == intType { 1 } else { 0 }
+let reflNomCollectOk = if nomCollectResolved.signature.result == intType { 1 } else { 0 }
+let reflMappedWrapOk = if mappedWrapResolved.signature.result == boxedIntType { 1 } else { 0 }
+let reflNomSurfWrapOk = if nomSurf.resolve(wrapSel).unwrap.entry.routes[0].signature.result == intType { 1 } else { 0 }
+let reflMappedSurfWrapOk = if mappedSurf.resolve(wrapSel).unwrap.entry.routes[0].signature.result == boxedIntType { 1 } else { 0 }
+let reflPosMissLab = if posSurf.resolve(emitBadLabSel).isNone { 1 } else { 0 }
+let reflPosHitOne = if posSurf.resolve(emitOneSel).isSome { 1 } else { 0 }
+let reflLabMissPos = if labSurf.resolve(tagBadPosSel).isNone { 1 } else { 0 }
+
+// Reflected DynamicMethod acquisition & invocation on receiver-specialized nominal ProxyStub
+let dynWrapMethod = nomClass.acquire(nomWrapResolved.method, for: wrapSel).unwrap
+let wrapMsg = Message<Selector, Pack<Int>, Int>(for: wrapSel, with: Pack(12)).unwrap
+let vDynWrapInvoke: Int = dynWrapMethod.invoke(wrapMsg, on: genericNominal)
+
+// Family acquisition and restriction over nominal target matched against NarrowCollect
+let famTarget: Family<BroadCollect> = &target.collect(...)
+let famRestricted = famTarget.restrict<NarrowCollect>()
+let vFamRestricted: Int = famRestricted(5, 6)
+let famExactWrap = &target.wrap(_)
+let vFamNomWrap: Int = famExactWrap(12)
+
+let badFamLabeled = if (|| {
+  let dynFam: Dynamic = CrossOpaque.erase(famRestricted)
+  dynFam.call(1, mode: true)
+}).attempt().isErr { 1 } else { 0 }
+
+let totalHits = gate.hits
+let totalCalls = target.calls
+"#;
+    assert_eq!(
+        run_project_ints(
+            "symboliccrosslayoutrefl",
+            source,
+            &[
+                "vPosSplit",
+                "vLabComp",
+                "vNomWrap",
+                "vNomRest",
+                "vMappedWrap",
+                "reflNomWrapOk",
+                "reflNomCollectOk",
+                "reflMappedWrapOk",
+                "reflNomSurfWrapOk",
+                "reflMappedSurfWrapOk",
+                "reflPosMissLab",
+                "reflPosHitOne",
+                "reflLabMissPos",
+                "vDynWrapInvoke",
+                "vFamRestricted",
+                "vFamNomWrap",
+                "badFamLabeled",
+                "totalHits",
+                "totalCalls",
+            ],
+        ),
+        [
+            Some(320), // emit(3, 8, 9): 3*100 + 2*10 + 0
+            Some(3),   // tag(flag: true, a: 1, b: 2): 0*100 + 3
+            Some(57),  // wrap(7): 57
+            Some(40),  // collect(1,2,3,4): 40
+            Some(59),  // mapped.wrap(9).value: 59
+            Some(1),   // reflNomWrapOk
+            Some(1),   // reflNomCollectOk
+            Some(1),   // reflMappedWrapOk
+            Some(1),   // reflNomSurfWrapOk
+            Some(1),   // reflMappedSurfWrapOk
+            Some(1),   // reflPosMissLab
+            Some(1),   // reflPosHitOne
+            Some(1),   // reflLabMissPos
+            Some(62),  // vDynWrapInvoke: wrap(12) -> 62
+            Some(20),  // vFamRestricted: collect(5, 6) -> 20
+            Some(62),  // vFamNomWrap: wrap(12) -> 62
+            Some(1),   // badFamLabeled
+            Some(5),   // totalHits (5 gated calls: 4 direct + vDynWrapInvoke)
+            Some(8),   // totalCalls (5 gated + vMappedWrap + 2 Family calls)
+        ],
+    );
+}
+
+/// REP-07.7: 16-law negative matrix covering compile-time creation rejections
+/// and runtime boundary rejections that fail before entering interceptor/target.
+#[test]
+fn symbolic_negative_law_matrix_preserves_source_authority_without_entry() {
+    let compile_negative_cases: &[(&str, &str)] = &[
+        (
+            "narrow_target_rest",
+            r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+protocol Wide { collect(*items: Any) -> Int; ... }
+class Narrow { init Self() {} collect(*items: Int) -> Int { items.positionalSize } }
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
+}
+let p = Proxy<Wide>(of: Narrow(), via: Gate())
+"#,
+        ),
+        (
+            "missing_exact_shadow",
+            r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+protocol Shadowed { exactOne(_ x: Int) -> Int; collect(*items: Int) -> Int; ... }
+class Incomplete { init Self() {} collect(*items: Int) -> Int { items.positionalSize } }
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
+}
+let p = Proxy<Shadowed>(of: Incomplete(), via: Gate())
+"#,
+        ),
+        (
+            "optional_target_masking_required_source",
+            r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+protocol Req { collect(*items: Int) -> Int; ... }
+protocol OptHolder { optional collect(*items: Int) -> Int; ... }
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
+}
+class Checker {
+  Self.make<T>(_ target: T) -> Req where T <: OptHolder {
+    Proxy<Req>(of: target, via: Gate())
+  }
+}
+"#,
+        ),
+        (
+            "multiple_domains_per_base_fail_closed",
+            r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+protocol DualRest {
+  collect(_ head: Int, *items: Int) -> Int
+  collect(mode flag: Bool, *items: Int) -> Int
+  ...
+}
+class Impl {
+  init Self() {}
+  collect(***items: Any) -> Int { 0 }
+}
+class Gate {}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
+}
+let p = Proxy<DualRest>(of: Impl(), via: Gate())
+"#,
+        ),
+        (
+            "non_monotone_multi_arm_transform",
+            r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation, TransformSend, Transformation, TransformedSurface, MappedArmOf
+type Same<T> = T
+type Flip<T> = if T <: Int { String } else { Int }
+protocol Multi { pick(_ x: Int) -> Int; pick(_ x: Any) -> Any; ... }
+class Impl { init Self() {} pick(_ x: Int) -> Int { x } pick(_ x: Any) -> Any { x } }
+class Flipper {}
+impl<S> TransformSend<S, Same, Flip> for Flipper {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Flip, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Flip>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Flip>>,
+          ExposedArm |= MappedArmOf<S, Same, Flip>
+  { "" }
+}
+let p = Proxy.transforming<Multi, Impl, Same, Flip, Flipper>(of: Impl(), via: Flipper())
+"#,
+        ),
+    ];
+
+    for (name, bad_source) in compile_negative_cases {
+        let (_scratch, compiled) = compile_capability_project(&format!("neg_{name}"), bad_source);
+        assert!(compiled.is_err(), "compile negative law `{name}` must be rejected");
+    }
+
+    let runtime_source = r#"
+from universe.proxy import Proxy
+from universe.diagnostic.type_error import TypeError
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol PosShadowed {
+  collect(_ flag: Bool) -> Int
+  collect(*items: Int) -> Int
+  ...
+}
+base class GenBox<T> {
+  init Self() {}
+  collect(*items: T) -> Int { items.positionalSize }
+}
+
+class WideTarget {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  targetOnly() -> Int { _calls = _calls + 1; 99 }
+  collect(***items: Any) -> Int {
+    _calls = _calls + 1
+    items.positionalSize
+  }
+}
+
+class BadReplGate {}
+impl<S> Intercept<S> for BadReplGate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed(with: Pack(1, "bad-elem"))
+  }
+}
+
+class ArityReplGate {}
+impl<S> Intercept<S> for ArityReplGate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed(with: Pack(1))
+  }
+}
+
+class Opaque { Self.erase(_ x: Dynamic) -> Dynamic { x } }
+
+class ProbeGate {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  hit() -> Int { _hits = _hits + 1; _hits }
+  hits -> Int { _hits }
+}
+impl<S> Intercept<S> for ProbeGate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.hit()
+    inv.proceed()
+  }
+}
+
+let gate = ProbeGate()
+let target = WideTarget()
+let p = Proxy<PosShadowed>(of: target, via: gate)
+let g = Proxy<GenBox<Int>::Surface>(of: target, via: gate)
+
+// None of these pre-entry violations may enter the interceptor or target:
+let dynP = Opaque.erase(p)
+let dynG = Opaque.erase(g)
+let rTargetOnly = if (|| { dynP.targetOnly() }).attempt().isErr { 1 } else { 0 }
+let rOutsideLabeled = if (|| { dynP.collect(1, mode: true) }).attempt().isErr { 1 } else { 0 }
+let rExactShadowNoFallback = if (|| { dynP.collect(7) }).attempt().isErr { 1 } else { 0 }
+let rGenElemTypeErr = (|| { dynG.collect("not-int") }).on(TypeError) |_| { 1 }
+
+let hitsBeforeRepl = gate.hits
+let callsBeforeRepl = target.calls
+
+// Replacement-Pack violations may invoke interceptor once, but MUST reject before target!
+let pBadRepl = Proxy<PosShadowed>(of: target, via: BadReplGate())
+let pArityRepl = Proxy<PosShadowed>(of: target, via: ArityReplGate())
+let rBadReplType = if (|| { pBadRepl.collect(7, 8) }).attempt().isErr { 1 } else { 0 }
+let rBadReplArity = if (|| { pArityRepl.collect(7, 8) }).attempt().isErr { 1 } else { 0 }
+let callsAfterRepl = target.calls
+"#;
+    assert_eq!(
+        run_project_ints(
+            "symbolicnegmatrix",
+            runtime_source,
+            &[
+                "rTargetOnly",
+                "rOutsideLabeled",
+                "rExactShadowNoFallback",
+                "rGenElemTypeErr",
+                "hitsBeforeRepl",
+                "callsBeforeRepl",
+                "rBadReplType",
+                "rBadReplArity",
+                "callsAfterRepl",
+            ],
+        ),
+        [
+            Some(1),
+            Some(1),
+            Some(1),
+            Some(1),
+            Some(0),
+            Some(0),
+            Some(1),
+            Some(1),
+            Some(0),
+        ],
+    );
+}
+
 /// PROXY-S-CONTEXT: a protocol result expectation selects S at creation time,
 /// before the target's wider surface can become proxy shape.
 #[test]

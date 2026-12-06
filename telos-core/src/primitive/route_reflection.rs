@@ -531,7 +531,8 @@ pub(crate) fn acquire_observed_method(vm: &mut VM, behavior: ClassId, descriptor
         return acquisition_result(vm, Err("NoApplicableArm"));
     }
     let receiver_type = crate::typing::runtime_conformance::class_behavior_runtime_type(vm, behavior);
-    if crate::typing::runtime_conformance::specialize_callable_environment(vm, method, receiver_type, &[], false, "Behavior.acquire").is_err() {
+    let specialization_receiver = proxy_stub_receiver_type(vm, method).or(receiver_type);
+    if crate::typing::runtime_conformance::specialize_callable_environment(vm, method, specialization_receiver, &[], false, "Behavior.acquire").is_err() {
         return acquisition_result(vm, Err("IncompatibleHolder"));
     }
     // Until native forwarding has distinct entry and ambient authority here,
@@ -580,6 +581,16 @@ fn method_callable_signature_ref(vm: &VM, method: ObjRef) -> PhResult<crate::typ
     })
 }
 
+/// Source receiver specialization carried by a nominal generated `ProxyStub`.
+fn proxy_stub_receiver_type(vm: &mut VM, method: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
+    vm.heap
+        .method(method)
+        .proxy_stub
+        .as_ref()
+        .filter(|spec| spec.exposed_arms.is_none())
+        .map(|spec| vm.surface_receiver_type(spec.source_surface))
+}
+
 /// Materializes the source-owned callable signature for one exact method.
 fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     reify_method_signature_for_receiver(vm, method, None)
@@ -594,7 +605,7 @@ fn reify_method_signature_for_receiver(vm: &mut VM, method: ObjRef, specializati
             .map_err(|error| RuntimeError::Message(format!("generated source method signature cannot be reified: {error:?}")).into());
     }
     let mut handle = method_callable_signature_ref(vm, method)?;
-    handle.specialization_receiver = specialization_receiver;
+    handle.specialization_receiver = proxy_stub_receiver_type(vm, method).or(specialization_receiver);
     let result_override = vm.typing_registry.method_semantics.result_override(method);
     let is_proxy_stub = matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub);
     crate::typing::descriptor_materialize::reify_callable_signature_with_result_override(vm, handle, result_override, is_proxy_stub).map_err(|error| {
@@ -3076,6 +3087,7 @@ pub(crate) fn route_arm_environment_with_receiver(
     receiver_type: Option<crate::typing::RuntimeTypeRef>,
     context: &str,
 ) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
+    let receiver_type = proxy_stub_receiver_type(vm, arm).or(receiver_type);
     // An arm reached during its declaring module's initializer may not have
     // its callable metadata bound yet; its templates come from that metadata.
     vm.ensure_method_semantics(arm)?;
@@ -3118,7 +3130,12 @@ pub(crate) fn instantiate_route_arm_result_with_environment(
         .get(environment_id)
         .cloned()
         .ok_or_else(|| RuntimeError::Internal(format!("{context}: missing result environment")))?;
-    Ok(arm_result_template(vm, arm).and_then(|template| {
+    let result_template = if matches!(vm.heap.method(arm).kind, crate::method::MethodKind::ProxyStub) {
+        vm.typing_registry.method_semantics.result_override(arm).or_else(|| arm_result_template(vm, arm))
+    } else {
+        arm_result_template(vm, arm)
+    };
+    Ok(result_template.and_then(|template| {
         crate::typing::instantiate_type_recipe(
             crate::typing::RuntimeTypeRecipe::Template(template),
             &environment,
@@ -3154,6 +3171,19 @@ pub(crate) fn instantiate_route_arm_contract(
     arity: usize,
     context: &str,
 ) -> PhResult<(Box<[Option<crate::typing::RuntimeTypeRef>]>, Option<crate::typing::RuntimeTypeRef>)> {
+    instantiate_route_arm_contract_with_receiver(vm, candidates, arm, generics, None, selector, arity, context)
+}
+
+pub(crate) fn instantiate_route_arm_contract_with_receiver(
+    vm: &mut VM,
+    candidates: &[ObjRef],
+    arm: ObjRef,
+    generics: &[crate::typing::RuntimeTypeRef],
+    receiver_type: Option<crate::typing::RuntimeTypeRef>,
+    selector: &Selector,
+    arity: usize,
+    context: &str,
+) -> PhResult<(Box<[Option<crate::typing::RuntimeTypeRef>]>, Option<crate::typing::RuntimeTypeRef>)> {
     if let Some(arms) = vm.structural_proxy_stub_arms(arm, selector)? {
         if !generics.is_empty() {
             return Err(RuntimeError::NotAllowed("structural proxy route has no reified generic binder".into()).into());
@@ -3161,7 +3191,7 @@ pub(crate) fn instantiate_route_arm_contract(
         let (lanes, result) = vm.structural_proxy_site_contract(selector, &arms, arity)?;
         return Ok((lanes.into_iter().map(Some).collect(), Some(result)));
     }
-    let environment_id = route_arm_environment(vm, candidates, arm, generics, context)?;
+    let environment_id = route_arm_environment_with_receiver(vm, candidates, arm, generics, receiver_type, context)?;
     let environment = vm
         .runtime_type_environments
         .get(environment_id)
@@ -3170,7 +3200,12 @@ pub(crate) fn instantiate_route_arm_contract(
     let contract = argument_contract(vm, arm, &environment, selector, arity, false)?
         .ok_or_else(|| RuntimeError::Message(format!("{context}: declared arm does not match the exact selector")))?;
     let argument_types = project_argument_slots(vm, &contract, selector);
-    let result_type = arm_result_template(vm, arm).and_then(|template| {
+    let result_template = if matches!(vm.heap.method(arm).kind, crate::method::MethodKind::ProxyStub) {
+        vm.typing_registry.method_semantics.result_override(arm).or_else(|| arm_result_template(vm, arm))
+    } else {
+        arm_result_template(vm, arm)
+    };
+    let result_type = result_template.and_then(|template| {
         crate::typing::instantiate_type_recipe(
             crate::typing::RuntimeTypeRecipe::Template(template),
             &environment,
@@ -3272,7 +3307,8 @@ pub fn dynamic_method_invoke(vm: &mut VM, receiver: &Value, args: &[Value]) -> c
     } else {
         acquired_authority
     };
-    let type_environment = captured_generic_environment_with_receiver(vm, method, Some(target_ty), message, &selector, &physical_arguments, authority.1)
+    let specialization_receiver = proxy_stub_receiver_type(vm, method).unwrap_or(target_ty);
+    let type_environment = captured_generic_environment_with_receiver(vm, method, Some(specialization_receiver), message, &selector, &physical_arguments, authority.1)
         .map_err(crate::error::VmDriveError::classify)?;
     let conformance_environment = crate::typing::runtime_conformance::resolve_runtime_conformance_environment(
         vm,
@@ -3463,7 +3499,8 @@ pub(crate) fn build_method_descriptor_for_behavior(
         return Ok(cached);
     }
     vm.ensure_method_semantics(method)?;
-    let specialization_receiver = behavior.and_then(|cls| crate::typing::runtime_conformance::class_behavior_runtime_type(vm, cls));
+    let specialization_receiver = proxy_stub_receiver_type(vm, method)
+        .or_else(|| behavior.and_then(|cls| crate::typing::runtime_conformance::class_behavior_runtime_type(vm, cls)));
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
         let route = match precomputed_route {
@@ -4606,7 +4643,12 @@ fn instantiated_selection_signature(
         }
         let parameters = positional_pack(vm, descriptors)?;
         vm.stack.push(parameters);
-        let result_type = arm_result_template(vm, method).ok_or_else(|| RuntimeError::Message("selected signature lacks a result type".into()))?;
+        let result_type = vm
+            .typing_registry
+            .method_semantics
+            .result_override(method)
+            .or_else(|| arm_result_template(vm, method))
+            .ok_or_else(|| RuntimeError::Message("selected signature lacks a result type".into()))?;
         let result = instantiate(vm, result_type)?;
         let owner = universe_declaration(&["reflect", "type_descriptor"], "CallableSignature");
         let is_const =
@@ -4730,7 +4772,10 @@ fn resolve_observed_methods(
         expected: "Selector",
         found: selector.type_name(),
     })?;
-    let receiver_type = behavior.and_then(|class| crate::typing::runtime_conformance::class_behavior_runtime_type(vm, class));
+    let receiver_type = methods
+        .first()
+        .and_then(|&method| proxy_stub_receiver_type(vm, method))
+        .or_else(|| behavior.and_then(|class| crate::typing::runtime_conformance::class_behavior_runtime_type(vm, class)));
     let generics = match fix_descriptor_route_generics(vm, &methods, fixed, receiver_type, &exact_selector, arguments, "reflected route resolution")? {
         GenericPhase::Fixed(generics) => generics,
         GenericPhase::Instantiation(_) | GenericPhase::Inference(_) => return Ok(vm.none_value()),

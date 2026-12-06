@@ -1064,15 +1064,15 @@ impl VM {
             // Stacked proxies wrap an inner proxy whose stubs already carry
             // the source callable metadata, so selecting on the receiver keeps
             // outer -> inner -> target chaining intact.
-            let selection = if self.generated_proxy_source_surface(request.target).is_some() {
-                ArmSelection::Receiver
+            let (selection, surface_receiver_type) = if let Some(inner_surface) = self.generated_proxy_source_surface(request.target) {
+                (ArmSelection::Receiver, Some(self.surface_receiver_type(inner_surface)))
             } else {
                 match crate::typing::inspect::surface_origin_class(&self.runtime_typing_context, &self.typing_registry, request.surface) {
-                    Some(class) => ArmSelection::Surface {
-                        class,
-                        receiver_type: self.surface_receiver_type(request.surface),
-                    },
-                    None => ArmSelection::Receiver,
+                    Some(class) => {
+                        let receiver_type = self.surface_receiver_type(request.surface);
+                        (ArmSelection::Surface { class, receiver_type }, Some(receiver_type))
+                    }
+                    None => (ArmSelection::Receiver, None),
                 }
             };
             // INT-G-PRESERVED: the caller's already-fixed `G` wins; a bound
@@ -1173,7 +1173,7 @@ impl VM {
                             route.site_result,
                             Some(route.site_arm_results.clone()),
                         ),
-                        None => self.surface_route_site(request.selector, &resolved, &lanes)?,
+                        None => self.surface_route_site(request.selector, surface_receiver_type, &resolved, &lanes)?,
                     };
                     (site_pack, site_result, site_arm_results, None, InterceptionSiteMode::Proven, false)
                 }
@@ -1398,7 +1398,7 @@ impl VM {
         crate::primitive::route_reflection::fixed_route_generics_in_environment(self, &candidates, environment)
     }
 
-    pub(super) fn surface_receiver_type(&self, mut handle: RuntimeTypeRef) -> RuntimeTypeRef {
+    pub(crate) fn surface_receiver_type(&self, mut handle: RuntimeTypeRef) -> RuntimeTypeRef {
         loop {
             match handle {
                 RuntimeTypeRef::Overlay(id) => match self.runtime_typing_context.overlay.type_node(id) {
@@ -1429,17 +1429,18 @@ impl VM {
     /// result by construction. A slot or result that some arm does not
     /// publish falls back to the selected arm's lane and to `Any`; neither is
     /// a fact derived from the selected arm's result.
-    fn surface_route_site(&mut self, selector: Symbol, resolved: &ResolvedTarget, arm_lanes: &[RuntimeTypeRef]) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef, Option<Vec<RuntimeTypeRef>>)> {
+    fn surface_route_site(&mut self, selector: Symbol, receiver_type: Option<RuntimeTypeRef>, resolved: &ResolvedTarget, arm_lanes: &[RuntimeTypeRef]) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef, Option<Vec<RuntimeTypeRef>>)> {
         let arity = arm_lanes.len();
         let exact_selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
         let mut lanes: Vec<Option<Vec<RuntimeTypeRef>>> = vec![Some(Vec::new()); arity];
         let mut results: Option<Vec<RuntimeTypeRef>> = Some(Vec::new());
         for &arm in &resolved.candidates {
-            let (arguments, result) = crate::primitive::route_reflection::instantiate_route_arm_contract(
+            let (arguments, result) = crate::primitive::route_reflection::instantiate_route_arm_contract_with_receiver(
                 self,
                 &resolved.candidates,
                 arm,
                 &resolved.generics,
+                receiver_type,
                 &exact_selector,
                 arity,
                 "interception site",

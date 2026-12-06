@@ -1595,3 +1595,22 @@ Implemented generic binder authentication, receiver-specialized source route sel
 - `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core execution_artifact_side_tables::tampered_symbolic_proxy_metadata -- --nocapture --test-threads=1`: **1 passed, 0 failed**.
 - `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception -- --test-threads=1`: **58 passed, 0 failed, 1 ignored** (`emit_production_interception_traces`).
 - Broad `execution_artifact_side_tables` earlier run (before `validate.rs` & fixture fixes): 14 passed, 3 failed (the 2 new H.3 tests just fixed/verified above + unrelated baseline `D` failure `execution_artifact_side_tables::structural_surface_type_test_runs_from_artifact` asserting `EXECUTABLE_SCHEMA_V12` vs emitted schema `15`).
+
+---
+
+## REP-07.5 / REP-07.7: Reflection parity, Family audit, and cross-layout acceptance
+
+Audited `Pick` (`telos-semantic/src/types/row.rs`), `Family` confinement (`telos-core/src/vm/send.rs`, `primitive/family.rs`), and reflection parity across receiver-specialized nominal stubs, mapped/transforming stubs, and structural stubs; fixed reflection & receiver-specialized route contract gaps and added comprehensive `REP-07.7` cross-layout and negative-law acceptance coverage:
+
+- `telos-core/src/typing/descriptor_materialize.rs`: updated `reify_callable_signature_with_result_override` to instantiate `result_override` under `handle.specialization_receiver` (`specialize_callable_ref_environment` + `instantiate_type_preserving_unbound`) and convert via `runtime_plan_with_binder` -> `runtime_plan_to_descriptor`, preserving both owner-generic and method-local generic bindings on mapped stub signatures.
+- `telos-core/src/primitive/route_reflection.rs` & `telos-core/src/vm/interception.rs`:
+  - Exposed `VM::surface_receiver_type` (`pub(crate)`) and added `proxy_stub_receiver_type` (`exposed_arms.is_none()` -> `surface_receiver_type(spec.source_surface)`).
+  - Wired `proxy_stub_receiver_type` and stub `result_override` into `Behavior.acquire`, `reify_method_signature`, `dynamic_method_signature`, `route_arm_environment_with_receiver`, `DynamicMethod#invoke`, `build_method_descriptor`, `instantiated_selection_signature`, `resolve_observed_methods`, `instantiate_route_arm_result_with_environment`, and `instantiate_route_arm_contract_with_receiver`.
+  - Updated `capture_intercepted_call_inner` / `surface_route_site` to propagate receiver specialization (`ArmSelection::Surface { receiver_type, .. }` and `generated_proxy_source_surface`) so `DynamicMethod#invoke` and unprojected `Proven` sites on receiver-specialized nominal stubs resolve matching site/arm contracts.
+- `telos-core/tests/core/language/typed_interception.rs`:
+  - Added `symbolic_cross_layout_reflection_and_family_parity` (cross-layout `Pos -> Split` & `Lab -> Complete`, receiver-specialized nominal & mapped `BoxContainer<Int>::Surface` reflection via `TypeDescriptor.surface`, `MethodTable.resolve`, `Behavior.acquire` + `DynamicMethod#invoke`, and `Family<BroadCollect>` + `.restrict<NarrowCollect>()` enforcement).
+  - Extended `symbolic_negative_law_matrix_preserves_source_authority_without_entry` (negative law matrix across erased `Opaque` invocations: exact shadow blocking rest fallback, widened positional/labeled domain rejection, argument-type rejection, `R::Lane` empty/finite arity rejection, unexposed selector rejection, and non-monotonicity rejection, asserting target and interceptor counters stay at zero).
+
+### Focused verification (`REP-07.5` / `REP-07.7`)
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception -- --test-threads=1`: **60 passed, 0 failed, 1 ignored** (`emit_production_interception_traces`).
+- `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core reflection_conformance -- --test-threads=1`: **13 passed, 0 failed**.
