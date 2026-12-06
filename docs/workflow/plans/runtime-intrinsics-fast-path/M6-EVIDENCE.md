@@ -97,3 +97,18 @@ python3.12 benchmarks/vm/rif-m6-layout.py \
 ```
 
 Acceptance requires human review of the raw paired distributions and exact source/provenance. A successful run is evidence collection, not an automatic M6 acceptance decision.
+
+### Parallel implementation checkpoint
+
+At the implementer's explicit direction, M7 work proceeds while M6 measurement is outstanding. This does not mark the M6 milestone accepted. The measured M6 implementation is preserved at detached `../rif-m6-current` (`b5465f4b6`), with release Archon SHA-256 `38862164a52db9ca400632c876571f8da984c93cb3a65c6bc0e38d86f76c39f6` and matching isolated Universe SHA-256 `9a0031449e9a1dda34cc51710620936ac027b7b0d5230f6cf93fb6b1f240e0fe`. The legacy baseline at `e07bb7753` finished its release build (19m 42s), SHA-256 `b30913b2b9b2b7125fecb684e7e8c9aa0e152b6ad62e54c0c445c91244eaae86`, and its isolated Universe generation succeeded.
+
+The copied M6 binary retains build-time canonical Universe manifest authority: scanning a different checkout's enclosing workspace rejects that checkout's ordinary `universe` manifest. Use its original workload checkout via `--workload-root` while retaining the pinned binary and toolchain from the detached measurement arm. The runner checks that workload/dependency source-tree identities match the binary revision. Both arms' generic parity registration tests passed with this correction. Do not rebuild or overwrite the isolated M6 artifacts with M7 products.
+
+```sh
+python3.12 benchmarks/vm/rif-m6-layout.py --smoke \
+  --arm rif="$PWD/../rif-m6-current" --workload-root rif="$PWD" \
+  --arm base="$PWD/../rif-m6-baseline" \
+  --output /tmp/rif-m6-paired-smoke.json
+```
+
+M7 arithmetic slice `f4c9f4562` enables guarded exact Int add/subtract arms through shared scalar kernels. The M6 regression set passed 7/7 after expansion; M7 same-binary add/subtract differential passed with exact result/overflow/fallback attribution. The source-free package regression `2ecaa70ce` passed with both portable operation proofs and unchanged outputs after source deletion. The native catalog and tracked Universe were refreshed for the new arms. The multiplication-only M6 example explicitly filters projections to NumberMul so its experimental meaning remains unchanged. Remaining M7 work: relational predicate lanes (retain existing Number signatures, require proven Int operands and explicitly constrain admitted shapes), ordering singleton result proof, and common selected-call projection/emission.

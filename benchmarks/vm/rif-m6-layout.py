@@ -73,26 +73,29 @@ def toolchain_root(root):
     return root / ".telos/rif-m6-toolchain"
 
 
-def bench(root, row):
-    stdout, stderr = run(root, [str(root / "target/release/archon"), "bench", "--toolchain", str(toolchain_root(root)),
-                                "--manifest-path", ROWS[row], "--lib", "--offline", "--filter", row])
+def bench(root, workload, row):
+    stdout, stderr = run(workload, [str(root / "target/release/archon"), "bench", "--toolchain", str(toolchain_root(root)),
+                                "--manifest-path", str(workload / ROWS[row]), "--lib", "--offline", "--filter", row])
     if "[runtime-counters]" in stdout + stderr or "[opcode-histogram]" in stdout + stderr:
         raise RuntimeError(f"{root}: instrumented executable cannot supply release timing")
     record = parse_benchmark(stdout, row)
     return {**record, "stdout": stdout, "stderr": stderr}
 
 
-def provenance(root):
+def provenance(root, workload):
     toolchain = toolchain_root(root) / "toolchain.toml"
     universe = toolchain.parent / tomllib.loads(toolchain.read_text())["universe"]
-    control = root / "benchmarks/vm/rif-layout-control"
+    control = workload / "benchmarks/vm/rif-layout-control"
     revision = run(root, ["git", "rev-parse", "HEAD"])[0].strip()
     status = run(root, ["git", "status", "--porcelain"])[0]
     source_tree = run(root, ["git", "ls-tree", "HEAD", "examples/ecom", "packages", "Cargo.toml", "Cargo.lock"])[0]
-    dirty_sources = run(root, ["git", "status", "--porcelain", "--", "examples/ecom", "packages", "Cargo.toml", "Cargo.lock"])[0]
+    workload_tree = run(workload, ["git", "ls-tree", "HEAD", "examples/ecom", "packages", "Cargo.toml", "Cargo.lock"])[0]
+    if workload_tree != source_tree:
+        raise RuntimeError(f"{workload}: workload tree differs from binary revision {revision}")
+    dirty_sources = run(workload, ["git", "status", "--porcelain", "--", "examples/ecom", "packages", "Cargo.toml", "Cargo.lock"])[0]
     if dirty_sources:
         raise RuntimeError(f"{root}: workload/dependency inputs changed: {dirty_sources}")
-    return {"root": str(root), "revision": revision, "status": status, "source_tree": source_tree,
+    return {"root": str(root), "workload_root": str(workload), "revision": revision, "status": status, "source_tree": source_tree,
             "archon_sha256": digest(root / "target/release/archon"),
             "universe_sha256": digest(universe),
             "toolchain_sha256": digest(toolchain),
@@ -103,6 +106,7 @@ def provenance(root):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--arm", action="append", required=True, metavar="LABEL=CHECKOUT")
+    ap.add_argument("--workload-root", action="append", default=[], metavar="LABEL=CHECKOUT", help="original build checkout for a relocated binary; workload source trees must match")
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--reps", type=int, default=6, help="even count; each sample is an Archon measured window")
     ap.add_argument("--smoke", action="store_true")
@@ -113,13 +117,19 @@ def main():
         if not label or label in arms:
             ap.error(f"invalid/duplicate arm {label!r}")
         arms[label] = Path(root).resolve()
+    workloads = dict(arms)
+    for spec in args.workload_root:
+        label, root = spec.split("=", 1)
+        if label not in arms:
+            ap.error(f"unknown workload arm {label!r}")
+        workloads[label] = Path(root).resolve()
     if not args.smoke and (set(arms) != {"base", "layout", "rif", "previous"} or args.reps < 4 or args.reps % 2):
         ap.error("acceptance requires four named arms (base, layout, rif, previous) and even reps >= 4")
     if args.output.exists():
         ap.error("refusing to overwrite prior evidence")
     if not args.smoke:
         quiet_check("preflight")
-    before = {label: provenance(root) for label, root in arms.items()}
+    before = {label: provenance(root, workloads[label]) for label, root in arms.items()}
     if any(p["control_sha256"] != next(iter(before.values()))["control_sha256"] for p in before.values()):
         raise RuntimeError("control source differs across arms")
     if any(p["source_tree"] != next(iter(before.values()))["source_tree"] for p in before.values()):
@@ -127,9 +137,10 @@ def main():
     if not args.smoke and len({p["archon_sha256"] for p in before.values()}) != len(arms):
         raise RuntimeError("acceptance requires distinct binaries")
     if args.smoke:
-        for root in arms.values():
-            stdout, stderr = run(root, [str(root / "target/release/archon"), "test", "--toolchain", str(toolchain_root(root)),
-                             "--manifest-path", ROWS["genericDispatchControl"], "--lib", "--offline",
+        for label, root in arms.items():
+            workload = workloads[label]
+            stdout, stderr = run(workload, [str(root / "target/release/archon"), "test", "--toolchain", str(toolchain_root(root)),
+                             "--manifest-path", str(workload / ROWS["genericDispatchControl"]), "--lib", "--offline",
                              "--filter", "genericDispatchControlParity"])
             if not re.search(r"\b1 passed, 0 failed, 0 skipped,", stdout):
                 raise RuntimeError(f"{root}: parity test not executed successfully\n{stdout}\n{stderr}")
@@ -146,7 +157,7 @@ def main():
                 order = list(reversed(order))
             for label in order:
                 load = os.getloadavg()[0] if args.smoke else quiet_check(f"{row}/{rep}/{label}")
-                record = bench(arms[label], row)
+                record = bench(arms[label], workloads[label], row)
                 if not args.smoke:
                     quiet_check(f"{row}/{rep}/{label}/after")
                 identity = (record["name"], record["test_id"], record["warmup"], record["measured"])
@@ -156,7 +167,7 @@ def main():
                 records.append({**record, "row": row, "arm": label, "rep": rep, "load1": load, "order": order})
     if not args.smoke:
         quiet_check("post-run")
-    after = {label: provenance(root) for label, root in arms.items()}
+    after = {label: provenance(root, workloads[label]) for label, root in arms.items()}
     for label in arms:
         for key in ("revision", "archon_sha256", "universe_sha256", "toolchain_sha256", "control_sha256", "source_tree"):
             if before[label][key] != after[label][key]:
