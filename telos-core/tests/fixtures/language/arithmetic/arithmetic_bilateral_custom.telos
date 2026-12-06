@@ -2,7 +2,8 @@
 // spec: bilateral operators
 
 base class CustomVal {
-  @get mut _val
+  mut _val: Int
+  val -> Int { _val }
   init Self(_ val) { _val = val }
 
   +(_ other: Dynamic) -> CustomVal {

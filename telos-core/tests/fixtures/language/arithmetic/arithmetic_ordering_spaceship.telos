@@ -2,7 +2,8 @@
 // spec: Ordering and <=>
 
 class NumWrapper {
-  @get mut _n
+  mut _n: Int
+  n -> Int { _n }
   init Self(_ n) { _n = n }
 
   <=>(_ other: Dynamic) -> Ordering {
@@ -12,7 +13,7 @@ class NumWrapper {
     if (other is Int) {
       return _n <=> other
     }
-    unsupported
+    unsupported()
   }
 
   // Reflected: `other <=> self`, answered for the whole site (not reversed).
@@ -20,8 +21,16 @@ class NumWrapper {
     if (other is Int) {
       return other <=> _n
     }
-    unsupported
+    unsupported()
   }
+
+  // The relational surface is explicit, not inherited from Any/Object.
+  <(_ other: NumWrapper) -> Bool = (self <=> other) === Ordering::Less
+  <=(_ other: NumWrapper) -> Bool = let order = self <=> other then
+    (order === Ordering::Less) or (order === Ordering::Equal)
+  >(_ other: NumWrapper) -> Bool = (self <=> other) === Ordering::Greater
+  >=(_ other: NumWrapper) -> Bool = let order = self <=> other then
+    (order === Ordering::Greater) or (order === Ordering::Equal)
 
   toString -> String = "NumWrapper(\(_n))"
 }
@@ -38,7 +47,7 @@ System.print(w1 <=> w3)
 System.print(15 <=> w1)
 System.print(5 <=> w1)
 
-// Derived < <= > >= on Object
+// Explicit relational surface derived from <=>
 System.print(w1 < w2)
 System.print(w1 <= w3)
 System.print(w2 > w1)
