@@ -562,6 +562,82 @@ Promote hot mixed-representation operations to complete-domain intrinsic lanes o
 
 ---
 
+## R39 — Post-emission branch inventory is incomplete
+
+### Failure
+
+Quickening/fusion physically skips an instruction that is independently reachable through a branch form omitted from the optimizer's target inventory.
+
+This is not hypothetical: the audited pre-RIF `Chunk::branch_targets()` omits live control-transfer forms such as `TryInvokeExact`, `JumpIfUnsupported`, and `ArmBilateralCandidate`.
+
+### Mitigation
+
+RIF-015 centralizes the complete in-memory relative-branch inventory and migrates existing/RIF transforms to it.
+
+Adding a branch opcode must fail control-flow consistency tests until the inventory/portable manifest are both updated.
+
+---
+
+## R40 — Quickening/fusion skips mandatory execution-control service
+
+### Failure
+
+Physically skipping `GetLocal`, `Constant`, or branch opcode dispatch also skips the main loop's ordinary `check_execution_control()` / `service_gc_safepoint()` opportunities, changing cancellation/deadline/reactor/GC/stepping behavior.
+
+### Mitigation
+
+RIF-011/RIF-012/RIF-014 consume RTO-008's shared batching/service-cadence contract.
+
+Before that contract is available, candidate discovery may exist but physical dispatch elision stays disabled.
+
+---
+
+## R41 — Guaranteed representation is inferred ad hoc
+
+### Failure
+
+An operation ticket treats semantic `Int`, `Float`, or another type spelling as proof of the raw executor carrier and emits unconditional `RuntimeIntrinsic`.
+
+### Mitigation
+
+RIF-016 owns durable physical representation proof, conservative merges/invalidation, and source-free preservation.
+
+All other sites remain `Guarded` unless an explicitly equivalent proof product exists.
+
+---
+
+## R42 — Deferred cold scratch corrupts compiler lexical state
+
+### Failure
+
+Finalization-time cold-block emission calls ordinary `reserve_pack_scratch`, which invokes `add_local` and mutates `locals`, `num_locals`, `local_names`, or scope suffix invariants after the original source scope is gone.
+
+### Mitigation
+
+RIF-009 uses a dedicated low-level deferred scratch emitter:
+
+- historical `num_locals` captured at the source site;
+- raw runtime reserve/release instructions;
+- `max_slots` updated;
+- lexical compiler state untouched;
+- cold blocks flushed before `FunctionState` pop/fusion.
+
+---
+
+## R43 — Executable bytecode/pool surface lands without artifact support
+
+### Failure
+
+RIF adds `Bytecode` or `ExecutableSemanticPool` variants while live artifact capture/materialization still exhaustively matches the old forms, yielding an unbuildable or source-only intermediate executable format.
+
+### Mitigation
+
+Land the executable surface atomically with RIF-008 portable conversion/admission/materialization, or add explicit fail-closed support in the same buildable change.
+
+Do not maintain a long-lived source-only executable representation.
+
+---
+
 # Stop conditions
 
 Pause implementation/catalog expansion when any of these holds:
@@ -574,6 +650,10 @@ Pause implementation/catalog expansion when any of these holds:
 - zero-allocation lane allocates;
 - deferred cold fallback corrupts locals/upvalues/world state;
 - guard hit rate is materially lower than expected;
+- a post-emission transform cannot prove complete independent-entry safety;
+- dispatch elision would bypass the shared RTO-008 execution-control service contract;
+- a claimed `Guaranteed` site lacks durable physical representation proof;
+- deferred cold emission mutates lexical compiler state;
 - interpreter layout regression overwhelms the measured structural win;
 - artifact complexity grows without measured runtime value;
 - enabling a site requires broad new language semantics merely for performance;
