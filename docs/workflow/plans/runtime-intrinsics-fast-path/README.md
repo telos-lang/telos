@@ -1,9 +1,12 @@
 # Runtime intrinsic fast-path plan
 
-Status: **RATIFIED SPECIFICATION — implementation not started**  
+Status: **RATIFIED SPECIFICATION — M6 forcing-slice verification in progress**
+
 Branch: `feat/const-data`  
 Source implementation baseline audited: `7c441349ce9c4c81d30d71b4e1709cce09626744`  
 Primary parent plans: [runtime-opt](../runtime-opt/README.md), [optimization](../optimization/README.md)
+
+See [M6 evidence](M6-EVIDENCE.md) for measured results and remaining acceptance gates.
 
 The planning documents in this folder now define the implementation target. Where an older ticket/detail conflicts with a ratified architecture/data/bytecode/lowering document, the ratified document governs until that ticket is rewritten.
 
