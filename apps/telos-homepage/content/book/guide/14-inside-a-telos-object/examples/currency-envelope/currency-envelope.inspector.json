@@ -1,0 +1,650 @@
+{
+  "version": 1,
+  "id": "currency-envelope-semantic-explorer",
+  "title": "Currency-indexed envelope",
+  "description": "Inspect nested immutable data, a value-classified generic argument, and canonical singleton descriptor identity.",
+  "scope": "Source-backed illustration · selected observations",
+  "root": "envelope",
+  "sources": [
+    "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/currency-envelope/main.telos",
+    "telos-core/tests/core/language/data_e2e.rs",
+    "telos-core/tests/core/reflection/conformance.rs",
+    "packages/universe/src/reflect/type_descriptor.telos",
+    "packages/universe/src/type/shape.telos"
+  ],
+  "nodes": {
+    "int": {
+      "kind": "type",
+      "label": "Int",
+      "preview": "Semantic type",
+      "children": []
+    },
+    "bool": {
+      "kind": "type",
+      "label": "Bool",
+      "preview": "Semantic type",
+      "children": []
+    },
+    "seven": {
+      "kind": "value",
+      "label": "7",
+      "preview": "7 : Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "int",
+          "role": "type"
+        }
+      ]
+    },
+    "true": {
+      "kind": "value",
+      "label": "true",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "bool",
+          "role": "type"
+        }
+      ]
+    },
+    "usd-value": {
+      "kind": "variant",
+      "label": "Currency::USD",
+      "preview": "USD",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "currency-type",
+          "role": "type"
+        }
+      ]
+    },
+    "eur-value": {
+      "kind": "variant",
+      "label": "Currency::EUR",
+      "preview": "EUR",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "currency-type",
+          "role": "type"
+        }
+      ]
+    },
+    "currency-type": {
+      "kind": "type",
+      "label": "Currency",
+      "preview": "Static value domain",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Cases",
+          "target": "currency-cases",
+          "role": "section"
+        }
+      ],
+      "note": "Value classifier for the static generic parameter.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/currency-envelope/main.telos",
+        "text": "const data Currency { USD EUR }",
+        "line": 3
+      }
+    },
+    "currency-cases": {
+      "kind": "group",
+      "label": "Cases",
+      "preview": "2 declared variants",
+      "children": [
+        {
+          "id": "e0",
+          "label": "USD",
+          "target": "usd-value",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "EUR",
+          "target": "eur-value",
+          "role": "component"
+        }
+      ]
+    },
+    "currency-param": {
+      "kind": "descriptor",
+      "label": "C: Currency",
+      "preview": "Value-classified parameter",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Classifier",
+          "target": "currency-type",
+          "role": "type"
+        }
+      ],
+      "note": "C is a static value parameter, not a parameter whose argument must be a proper type."
+    },
+    "amount-decl": {
+      "kind": "type",
+      "label": "Amount<C: Currency>",
+      "preview": "Generic data declaration",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Parameter",
+          "target": "currency-param",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Declared component",
+          "target": "int",
+          "role": "type"
+        }
+      ],
+      "note": "Generic declaration; component type is Int.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/currency-envelope/main.telos",
+        "text": "const data Amount<C: Currency>(_ value: Int)",
+        "line": 4
+      }
+    },
+    "envelope-decl": {
+      "kind": "type",
+      "label": "Envelope<C: Currency>",
+      "preview": "Generic data declaration",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Parameter",
+          "target": "currency-param",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Component declaration",
+          "target": "amount-decl",
+          "role": "type"
+        }
+      ],
+      "note": "Nested generic application uses the same C.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/currency-envelope/main.telos",
+        "text": "const data Envelope<C: Currency>(_ amount: Amount<C>)",
+        "line": 5
+      }
+    },
+    "amount-usd": {
+      "kind": "type",
+      "label": "Amount<Currency::USD>",
+      "preview": "Applied data type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "amount-decl",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Static argument C",
+          "target": "usd-value",
+          "role": "parameter"
+        },
+        {
+          "id": "e2",
+          "label": "Reflection",
+          "target": "amount-reflection",
+          "role": "related"
+        }
+      ]
+    },
+    "amount-eur": {
+      "kind": "type",
+      "label": "Amount<Currency::EUR>",
+      "preview": "Applied data type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "amount-decl",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Static argument C",
+          "target": "eur-value",
+          "role": "parameter"
+        }
+      ]
+    },
+    "envelope-type": {
+      "kind": "type",
+      "label": "Envelope<Currency::USD>",
+      "preview": "Applied data type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "envelope-decl",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Static argument C",
+          "target": "usd-value",
+          "role": "parameter"
+        },
+        {
+          "id": "e2",
+          "label": "Specialized component",
+          "target": "amount-usd",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Type descriptor",
+          "target": "envelope-reflect",
+          "role": "observation"
+        }
+      ]
+    },
+    "amount": {
+      "kind": "data",
+      "label": "Amount<Currency::USD>",
+      "preview": "Amount(7)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0] value",
+          "target": "seven",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "Static type",
+          "target": "amount-usd",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "currency",
+          "target": "currency-observation",
+          "role": "observation"
+        }
+      ],
+      "note": "The currency is a type argument, not a second stored component."
+    },
+    "currency-observation": {
+      "kind": "observation",
+      "label": "currency",
+      "preview": "USD",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "usd-value",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Getter returns the bound static argument C."
+    },
+    "state": {
+      "kind": "group",
+      "label": "Components",
+      "preview": "1 nested data component",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0] amount",
+          "target": "amount",
+          "role": "component"
+        }
+      ]
+    },
+    "amount-head": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "Amount",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "amount-decl",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Parameter",
+          "target": "currency-param",
+          "role": "parameter"
+        }
+      ]
+    },
+    "envelope-head": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "Envelope",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "envelope-decl",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Parameter",
+          "target": "currency-param",
+          "role": "parameter"
+        }
+      ]
+    },
+    "usd-singleton": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Singleton",
+      "preview": "Singleton(Currency::USD)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "value",
+          "target": "usd-value",
+          "role": "component"
+        }
+      ],
+      "note": "Static value argument is encoded as a singleton descriptor.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "line": 167,
+        "text": "Singleton(_ value: Any)"
+      }
+    },
+    "eur-singleton": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Singleton",
+      "preview": "Singleton(Currency::EUR)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "value",
+          "target": "eur-value",
+          "role": "component"
+        }
+      ],
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "line": 167,
+        "text": "Singleton(_ value: Any)"
+      }
+    },
+    "usd-args": {
+      "kind": "pack",
+      "label": "PositionalPack<TypeDescriptor>",
+      "preview": "1 entry",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "usd-singleton",
+          "role": "component"
+        }
+      ]
+    },
+    "eur-args": {
+      "kind": "pack",
+      "label": "PositionalPack<TypeDescriptor>",
+      "preview": "1 entry",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "eur-singleton",
+          "role": "component"
+        }
+      ]
+    },
+    "amount-usd-desc": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Amount, USD)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "amount-head",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "usd-args",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "amount-usd",
+          "role": "type"
+        }
+      ]
+    },
+    "amount-eur-desc": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Amount, EUR)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "amount-head",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "eur-args",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "amount-eur",
+          "role": "type"
+        }
+      ]
+    },
+    "envelope-desc": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Envelope, USD)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "envelope-head",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "usd-args",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "envelope-type",
+          "role": "type"
+        }
+      ]
+    },
+    "envelope-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<Envelope<Currency::USD>>()",
+      "preview": "Applied(Envelope, USD)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "envelope-desc",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative canonical descriptor; combined example not executed."
+    },
+    "amount-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<Amount<Currency::USD>>()",
+      "preview": "Applied(Amount, USD)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "amount-usd-desc",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "amount-of": {
+      "kind": "observation",
+      "label": "TypeDescriptor(of: amount)",
+      "preview": "Applied(Amount, USD)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "amount-usd-desc",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "eur-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<Amount<Currency::EUR>>()",
+      "preview": "Applied(Amount, EUR)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "amount-eur-desc",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "same": {
+      "kind": "observation",
+      "label": "usd == observed",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "true",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Identical nominal head and static argument."
+    },
+    "different": {
+      "kind": "observation",
+      "label": "usd != eur",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "true",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Same stored integer can belong to distinct applied types."
+    },
+    "amount-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Canonical applied descriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor.reflect<T>()",
+          "target": "amount-reflect",
+          "role": "observation"
+        },
+        {
+          "id": "e1",
+          "label": "TypeDescriptor(of:)",
+          "target": "amount-of",
+          "role": "observation"
+        }
+      ]
+    },
+    "comparison": {
+      "kind": "group",
+      "label": "Descriptor comparison",
+      "preview": "Same head · distinct arguments",
+      "children": [
+        {
+          "id": "e0",
+          "label": "USD descriptor",
+          "target": "amount-reflect",
+          "role": "observation"
+        },
+        {
+          "id": "e1",
+          "label": "EUR descriptor",
+          "target": "eur-reflect",
+          "role": "observation"
+        },
+        {
+          "id": "e2",
+          "label": "Equality with observed",
+          "target": "same",
+          "role": "observation"
+        },
+        {
+          "id": "e3",
+          "label": "Distinct currency types",
+          "target": "different",
+          "role": "observation"
+        }
+      ],
+      "note": "Adapted from existing value-classified data and reflection conformance fixtures; comparison is illustrative."
+    },
+    "envelope": {
+      "kind": "data",
+      "label": "envelope",
+      "preview": "Envelope<Currency::USD>",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Components",
+          "target": "state",
+          "role": "section"
+        },
+        {
+          "id": "e1",
+          "label": "Static type",
+          "target": "envelope-type",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Descriptor comparison",
+          "target": "comparison",
+          "role": "related"
+        }
+      ],
+      "note": "One immutable nested data value. No runtime reference identity is asserted.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/currency-envelope/main.telos",
+        "text": "let envelope = wrap(amount)",
+        "line": 16
+      }
+    }
+  }
+}

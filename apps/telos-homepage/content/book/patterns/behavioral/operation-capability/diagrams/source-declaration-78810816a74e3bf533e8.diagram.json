@@ -25,13 +25,13 @@
       "element": "member-2",
       "path": "packages/universe/src/callable/family.telos",
       "line": 28,
-      "text": "native selector -> Selector"
+      "text": "native selector -> Selector | None"
     },
     {
       "element": "member-3",
       "path": "packages/universe/src/callable/family.telos",
       "line": 31,
-      "text": "native pattern -> SelectorPattern"
+      "text": "native pattern -> SelectorPattern | None"
     },
     {
       "element": "member-4",
@@ -108,13 +108,13 @@
                 "id": "member-2",
                 "label": "Family#selector",
                 "kind": "method",
-                "detail": "selector -> Selector"
+                "detail": "selector -> Selector | None"
               },
               {
                 "id": "member-3",
                 "label": "Family#pattern",
                 "kind": "method",
-                "detail": "pattern -> SelectorPattern"
+                "detail": "pattern -> SelectorPattern | None"
               },
               {
                 "id": "member-4",

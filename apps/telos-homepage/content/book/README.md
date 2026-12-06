@@ -42,3 +42,7 @@ The [granular pattern-book plan](planning/pattern-book.md) and [recipe standard]
 ## Website
 
 The official book application is maintained at apps/telos-homepage. The reading experience, semantic atlas and source/specification reference are generated from this content and the repository's authoritative sources. See the application README for local development and production build instructions.
+
+## Interactive guide
+
+[Inside a Telos object](guide/14-inside-a-telos-object/README.md) — recursively explore an example value, its class, and surface projection results.

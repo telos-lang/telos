@@ -1,0 +1,65 @@
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector, SelectorPattern
+from universe.pack import Pack
+
+data Address(city: String)
+data Holder(name: String, address: Address)
+
+data AccountStatus {
+  Active(_ code: Int)
+  Inactive
+}
+
+class Account {
+  _n: Int
+  _summary: (Int, String)
+  _arguments: Pack<***: Any>
+  _holder: Holder
+  _status: AccountStatus
+  _pattern: SelectorPattern
+  _metadata: { region: String, verified: Bool }
+
+  init Self(_ n: Int) {
+    _n = n
+    _summary = (n, "USD")
+    _arguments = Pack(n, currency: "USD")
+    _holder = Holder(name: "Alex", address: Address(city: "Istanbul"))
+    _status = AccountStatus::Active(7)
+    _pattern = SelectorPattern(#deposit(...))
+    _metadata = { region: "TR", verified: true }
+  }
+
+  balance -> Int { _n }
+  deposit(_ amount: Int) -> Int { _n + amount }
+}
+
+protocol Requested {
+  balance -> Int
+  optional flush() -> Unit
+  ...
+}
+
+class Opt<T> {
+  init Self() {}
+}
+
+type Wrapped = Requested::MapResults<Opt>
+type Summary = (Int, String)
+type SummaryPositionals = Summary::Positionals
+type SummaryLabeled = Summary::Labeled
+type SummaryEntries = Summary::Entries
+type SummaryFirst = Summary::At<0>
+
+let account = Account(1250)
+let accountType: Type = Account
+let summaryType: Type = Summary
+let summaryShape = summaryType.shape
+let accountShape = accountType.shape
+let declaredDescriptor = TypeDescriptor.reflect<Account>()
+let runtimeDescriptor = TypeDescriptor(of: account)
+let surface = declaredDescriptor.surface(viewedFrom: __module__)
+let holderShape = TypeDescriptor.reflect<Holder>().structural(viewedFrom: __module__)
+let statusShape = TypeDescriptor.reflect<AccountStatus>().structural(viewedFrom: __module__)
+let methods = account.class.methods
+let effectiveMethods = account.class.effectiveMethods
+let depositDescriptor = account.methodFor(Selector(#deposit(_)))

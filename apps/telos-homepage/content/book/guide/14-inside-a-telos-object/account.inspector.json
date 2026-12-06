@@ -1,0 +1,5479 @@
+{
+  "version": 1,
+  "id": "account-semantic-explorer",
+  "title": "Anatomy of an Account",
+  "description": "Explore stored values, structural products, selector patterns, nominal behavior, projection results and descriptive reflection.",
+  "scope": "Source-backed illustration · selected observations",
+  "root": "account",
+  "sources": [
+    "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+    "packages/universe/src/any.telos",
+    "packages/universe/src/object.telos",
+    "packages/universe/src/behavior.telos",
+    "packages/universe/src/callable/dispatch.telos",
+    "docs/spec/lang/dispatch/surfaces.md",
+    "telos-semantic/tests/semantic/capabilities/surfaces.rs",
+    "packages/universe/src/pack.telos",
+    "packages/universe/src/tuple.telos",
+    "packages/universe/src/selector.telos",
+    "packages/universe/src/type/type.telos",
+    "packages/universe/src/type/shape.telos",
+    "packages/universe/src/reflect/type_descriptor.telos",
+    "packages/universe/src/reflect/structural.telos",
+    "packages/universe/src/reflect/routes.telos",
+    "packages/universe/src/reflect/dynamic_route.telos",
+    "packages/universe/src/reflect/attribute.telos",
+    "docs/spec/lang/reflection/structural.md",
+    "docs/spec/lang/typing/type-members.md",
+    "packages/universe/src/record.telos"
+  ],
+  "nodes": {
+    "account": {
+      "kind": "object",
+      "label": "account",
+      "preview": "Account · #1",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Stored state",
+          "target": "state",
+          "role": "section"
+        },
+        {
+          "id": "e1",
+          "label": "Static type",
+          "target": "account-type",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Runtime class",
+          "target": "account-class",
+          "role": "class"
+        },
+        {
+          "id": "e3",
+          "label": "Related protocol",
+          "target": "requested",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Reflection",
+          "target": "account-reflection",
+          "role": "related"
+        }
+      ],
+      "note": "Illustrative instance immediately after Account(1250). Requested is a related structural contract, not a second allocation.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 53,
+        "text": "let account = Account(1250)"
+      }
+    },
+    "state": {
+      "kind": "group",
+      "label": "Stored state",
+      "preview": "7 fields",
+      "children": [
+        {
+          "id": "e0",
+          "label": "_n",
+          "target": "balance-value",
+          "role": "field"
+        },
+        {
+          "id": "e1",
+          "label": "_summary",
+          "target": "tuple-value",
+          "role": "field"
+        },
+        {
+          "id": "e2",
+          "label": "_arguments",
+          "target": "pack-value",
+          "role": "field"
+        },
+        {
+          "id": "e3",
+          "label": "_holder",
+          "target": "holder-value",
+          "role": "field"
+        },
+        {
+          "id": "e4",
+          "label": "_status",
+          "target": "status-value",
+          "role": "field"
+        },
+        {
+          "id": "e5",
+          "label": "_pattern",
+          "target": "pattern-value",
+          "role": "field"
+        },
+        {
+          "id": "e6",
+          "label": "_metadata",
+          "target": "record-value",
+          "role": "field"
+        }
+      ],
+      "note": "Illustrative state immediately after the initializer. Stored values are not automatically available to ordinary reflective callers."
+    },
+    "balance-value": {
+      "kind": "value",
+      "label": "_n",
+      "preview": "1250 : Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "int",
+          "role": "type"
+        }
+      ],
+      "note": "Stored field, not a property invocation."
+    },
+    "int": {
+      "kind": "type",
+      "label": "Int",
+      "preview": "Nominal type",
+      "children": [],
+      "note": "Further Int metadata not captured."
+    },
+    "string": {
+      "kind": "type",
+      "label": "String",
+      "preview": "Nominal type",
+      "children": [],
+      "note": "Further String metadata not captured."
+    },
+    "unit": {
+      "kind": "type",
+      "label": "Unit",
+      "preview": "Unit type",
+      "children": [],
+      "note": "Further Unit metadata not captured."
+    },
+    "behavior": {
+      "kind": "type",
+      "label": "Behavior",
+      "preview": "Nominal type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration behavior",
+          "target": "behavior-class",
+          "role": "class"
+        }
+      ]
+    },
+    "behavior-class": {
+      "kind": "class",
+      "label": "Behavior",
+      "preview": "Class",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Superclass",
+          "target": "object-class",
+          "role": "superclass"
+        }
+      ],
+      "note": "Selected ancestry.",
+      "source": {
+        "path": "packages/universe/src/behavior.telos",
+        "line": 19,
+        "text": "export primitive abstract base class Behavior is Object {"
+      }
+    },
+    "account-type": {
+      "kind": "type",
+      "label": "Account",
+      "preview": "Nominal instance type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "account-class",
+          "role": "class"
+        },
+        {
+          "id": "e1",
+          "label": "::Surface",
+          "target": "account-surface",
+          "role": "projection-result"
+        },
+        {
+          "id": "e2",
+          "label": "::Associated",
+          "target": "associated",
+          "role": "projection-result"
+        },
+        {
+          "id": "e3",
+          "label": "Type reflection",
+          "target": "account-type-reflection",
+          "role": "related"
+        }
+      ]
+    },
+    "account-class": {
+      "kind": "class",
+      "label": "Account",
+      "preview": "Nominal declaration",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Superclass",
+          "target": "object-class",
+          "role": "superclass"
+        },
+        {
+          "id": "e1",
+          "label": "Declared methods",
+          "target": "declared",
+          "role": "section"
+        },
+        {
+          "id": "e2",
+          "label": "Effective methods",
+          "target": "effective",
+          "role": "section"
+        }
+      ],
+      "note": "Selected instance behavior; the constructor is represented separately.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 13,
+        "text": "class Account {"
+      }
+    },
+    "object-class": {
+      "kind": "class",
+      "label": "Object",
+      "preview": "Reference-identity root",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Superclass",
+          "target": "any-class",
+          "role": "superclass"
+        },
+        {
+          "id": "e1",
+          "label": "Declared methods",
+          "target": "object-methods",
+          "role": "section"
+        }
+      ],
+      "note": "Selected public behavior.",
+      "source": {
+        "path": "packages/universe/src/object.telos",
+        "line": 10,
+        "text": "export primitive base class Object is Any {"
+      }
+    },
+    "any-class": {
+      "kind": "class",
+      "label": "Any",
+      "preview": "Universal root",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declared methods",
+          "target": "any-methods",
+          "role": "section"
+        },
+        {
+          "id": "e1",
+          "label": "Compiler-only operations",
+          "target": "intrinsics",
+          "role": "section"
+        }
+      ],
+      "note": "Root of nominal ancestry; no superclass.",
+      "source": {
+        "path": "packages/universe/src/any.telos",
+        "line": 10,
+        "text": "export primitive abstract base class Any {"
+      }
+    },
+    "declared": {
+      "kind": "group",
+      "label": "Declared methods",
+      "preview": "2 selected",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "balance",
+          "role": "property"
+        },
+        {
+          "id": "e1",
+          "label": "deposit(_)",
+          "target": "deposit",
+          "role": "method"
+        }
+      ]
+    },
+    "effective": {
+      "kind": "group",
+      "label": "Effective methods",
+      "preview": "Selected by declaration owner",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Account · declared",
+          "target": "declared",
+          "role": "section"
+        },
+        {
+          "id": "e1",
+          "label": "Object · inherited",
+          "target": "object-methods",
+          "role": "section"
+        },
+        {
+          "id": "e2",
+          "label": "Any · inherited",
+          "target": "any-methods",
+          "role": "section"
+        }
+      ],
+      "note": "Not a complete reflection inventory."
+    },
+    "object-methods": {
+      "kind": "group",
+      "label": "Object methods",
+      "preview": "2 selected",
+      "children": [
+        {
+          "id": "e0",
+          "label": "name",
+          "target": "name",
+          "role": "property"
+        },
+        {
+          "id": "e1",
+          "label": "hash",
+          "target": "hash",
+          "role": "property"
+        }
+      ]
+    },
+    "any-methods": {
+      "kind": "group",
+      "label": "Any methods",
+      "preview": "2 selected",
+      "children": [
+        {
+          "id": "e0",
+          "label": "class",
+          "target": "class-property",
+          "role": "property"
+        },
+        {
+          "id": "e1",
+          "label": "toString",
+          "target": "to-string",
+          "role": "property"
+        }
+      ]
+    },
+    "intrinsics": {
+      "kind": "group",
+      "label": "Compiler-only operations",
+      "preview": "1 selected",
+      "children": [
+        {
+          "id": "e0",
+          "label": "is<B>(_)",
+          "target": "is",
+          "role": "intrinsic"
+        }
+      ]
+    },
+    "is": {
+      "kind": "intrinsic",
+      "label": "is<B>(_)",
+      "preview": "→ Bool",
+      "children": [],
+      "note": "Compiler-owned type-test facade; no runtime Method, selector dispatch or reflective callable representation.",
+      "source": {
+        "path": "packages/universe/src/any.telos",
+        "line": 31,
+        "text": "final const intrinsic is<B>(_ target: TestOf<B>) -> Bool"
+      }
+    },
+    "balance": {
+      "kind": "property",
+      "label": "balance",
+      "preview": "→ Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "account-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no executable handle is acquired.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 32,
+        "text": "balance -> Int { _n }"
+      }
+    },
+    "deposit": {
+      "kind": "method",
+      "label": "deposit(_)",
+      "preview": "(_ amount: Int) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "amount",
+          "target": "int",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Declaration owner",
+          "target": "account-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no executable handle is acquired.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 33,
+        "text": "deposit(_ amount: Int) -> Int { _n + amount }"
+      }
+    },
+    "name": {
+      "kind": "property",
+      "label": "name",
+      "preview": "→ String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "string",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "object-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no executable handle is acquired.",
+      "source": {
+        "path": "packages/universe/src/object.telos",
+        "line": 12,
+        "text": "native name -> String"
+      }
+    },
+    "hash": {
+      "kind": "property",
+      "label": "hash",
+      "preview": "→ Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "object-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no executable handle is acquired.",
+      "source": {
+        "path": "packages/universe/src/object.telos",
+        "line": 15,
+        "text": "primitive hash -> Int"
+      }
+    },
+    "class-property": {
+      "kind": "property",
+      "label": "class",
+      "preview": "→ Behavior",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "behavior",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "any-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no executable handle is acquired.",
+      "source": {
+        "path": "packages/universe/src/any.telos",
+        "line": 12,
+        "text": "primitive class -> Behavior"
+      }
+    },
+    "to-string": {
+      "kind": "property",
+      "label": "toString",
+      "preview": "→ String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "string",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "any-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no executable handle is acquired.",
+      "source": {
+        "path": "packages/universe/src/any.telos",
+        "line": 15,
+        "text": "native toString -> String"
+      }
+    },
+    "associated": {
+      "kind": "surface",
+      "label": "Account::Associated",
+      "preview": "Selected constructor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Self(_)",
+          "target": "constructor",
+          "role": "method"
+        }
+      ],
+      "note": "Associated callable surface; not an instance method inventory."
+    },
+    "constructor": {
+      "kind": "method",
+      "label": "Self(_)",
+      "preview": "(_ n: Int) → Account",
+      "children": [
+        {
+          "id": "e0",
+          "label": "n",
+          "target": "int",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Result type",
+          "target": "account-type",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Declaration owner",
+          "target": "account-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Initializer declaration.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 22,
+        "text": "init Self(_ n: Int) {"
+      }
+    },
+    "account-surface": {
+      "kind": "surface",
+      "label": "Account::Surface",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "route-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "deposit(_)",
+          "target": "route-deposit",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "::Open",
+          "target": "account-open",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "::Closed",
+          "target": "account-closed",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Requirements",
+          "target": "account-required",
+          "role": "projection"
+        }
+      ],
+      "note": "Viewer-relative instance surface. Selected extension entries only; other inherited entries, the reserved base and original tail are not enumerated here."
+    },
+    "route-balance": {
+      "kind": "route",
+      "label": "balance",
+      "preview": "Required · → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration",
+          "target": "balance",
+          "role": "origin"
+        }
+      ],
+      "note": "Required contract; not an executable Method."
+    },
+    "route-deposit": {
+      "kind": "route",
+      "label": "deposit(_)",
+      "preview": "Required · (Int) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "amount",
+          "target": "int",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Declaration",
+          "target": "deposit",
+          "role": "origin"
+        }
+      ]
+    },
+    "contract-balance": {
+      "kind": "route",
+      "label": "balance",
+      "preview": "Required · → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        }
+      ],
+      "note": "Structural contract; implementation identity is not asserted."
+    },
+    "contract-flush": {
+      "kind": "route",
+      "label": "flush()",
+      "preview": "Optional · () → Unit",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "unit",
+          "role": "type"
+        }
+      ],
+      "note": "Optional contract; the Account example does not declare flush."
+    },
+    "open": {
+      "kind": "value",
+      "label": "Extension tail",
+      "preview": "Open · ...",
+      "children": []
+    },
+    "closed": {
+      "kind": "value",
+      "label": "Extension tail",
+      "preview": "Closed",
+      "children": []
+    },
+    "account-open-row": {
+      "kind": "surface",
+      "label": "Account::Surface::Open",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "route-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "deposit(_)",
+          "target": "route-deposit",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "Extension tail",
+          "target": "open",
+          "role": "tail"
+        },
+        {
+          "id": "e3",
+          "label": "::Open",
+          "target": "ao-self",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Closed",
+          "target": "ao-close",
+          "role": "projection"
+        },
+        {
+          "id": "e5",
+          "label": "::Requirements",
+          "target": "account-open-row-requirements",
+          "role": "projection"
+        }
+      ],
+      "note": "Partial inventory; the operation preserves retained entries and the implicit reserved base."
+    },
+    "account-closed-row": {
+      "kind": "surface",
+      "label": "Account::Surface::Closed",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "route-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "deposit(_)",
+          "target": "route-deposit",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "Extension tail",
+          "target": "closed",
+          "role": "tail"
+        },
+        {
+          "id": "e3",
+          "label": "::Open",
+          "target": "ac-open",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Closed",
+          "target": "ac-self",
+          "role": "projection"
+        },
+        {
+          "id": "e5",
+          "label": "::Requirements",
+          "target": "account-closed-row-requirements",
+          "role": "projection"
+        }
+      ],
+      "note": "Partial inventory; the operation preserves retained entries and the implicit reserved base."
+    },
+    "account-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-open-row",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "account-closed": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-closed-row",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "ao-self": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-open-row",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "ao-close": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-closed-row",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "ac-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-open-row",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "ac-self": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-closed-row",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "account-required": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "2 selected required entries · tail not captured",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-row",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Remove optional extension entries; preserve the tail."
+    },
+    "requested": {
+      "kind": "surface",
+      "label": "Requested",
+      "preview": "2 extension entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "contract-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "flush()",
+          "target": "contract-flush",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "Extension tail",
+          "target": "open",
+          "role": "tail"
+        },
+        {
+          "id": "e3",
+          "label": "::Requirements",
+          "target": "requested-req",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Open",
+          "target": "requested-open",
+          "role": "projection"
+        },
+        {
+          "id": "e5",
+          "label": "::Closed",
+          "target": "requested-close",
+          "role": "projection"
+        },
+        {
+          "id": "e6",
+          "label": "::MapResults<Opt>",
+          "target": "requested-map",
+          "role": "projection"
+        }
+      ],
+      "note": "Extension entries only; implicit reserved base is preserved. This related contract includes an optional flush entry, not guaranteed on Account.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 36,
+        "text": "protocol Requested {"
+      }
+    },
+    "requested-req": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "1 extension entry · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Remove optional entries"
+    },
+    "requested-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 extension entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "requested",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Replace extension tail"
+    },
+    "requested-close": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 extension entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "requested-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Close extension tail"
+    },
+    "requested-closed": {
+      "kind": "surface",
+      "label": "Requested::Closed",
+      "preview": "2 extension entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "contract-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "flush()",
+          "target": "contract-flush",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "Extension tail",
+          "target": "closed",
+          "role": "tail"
+        },
+        {
+          "id": "e3",
+          "label": "::Requirements",
+          "target": "requested-closed-req",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Open",
+          "target": "requested-closed-open",
+          "role": "projection"
+        },
+        {
+          "id": "e5",
+          "label": "::Closed",
+          "target": "requested-closed-close",
+          "role": "projection"
+        }
+      ],
+      "note": "Extension entries only; implicit reserved base is preserved. Normalized result of the captured projection.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 36,
+        "text": "protocol Requested {"
+      }
+    },
+    "requested-closed-req": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Remove optional entries"
+    },
+    "requested-closed-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 extension entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "requested",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Replace extension tail"
+    },
+    "requested-closed-close": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 extension entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "requested-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Close extension tail"
+    },
+    "required-open": {
+      "kind": "surface",
+      "label": "Requested::Requirements",
+      "preview": "1 extension entry · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "contract-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "Extension tail",
+          "target": "open",
+          "role": "tail"
+        },
+        {
+          "id": "e2",
+          "label": "::Requirements",
+          "target": "required-open-req",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "::Open",
+          "target": "required-open-open",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Closed",
+          "target": "required-open-close",
+          "role": "projection"
+        }
+      ],
+      "note": "Extension entries only; implicit reserved base is preserved. Normalized result of the captured projection.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 36,
+        "text": "protocol Requested {"
+      }
+    },
+    "required-open-req": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "1 extension entry · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Remove optional entries"
+    },
+    "required-open-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "1 extension entry · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Replace extension tail"
+    },
+    "required-open-close": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Close extension tail"
+    },
+    "required-closed": {
+      "kind": "surface",
+      "label": "Requested::Requirements::Closed",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "contract-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "Extension tail",
+          "target": "closed",
+          "role": "tail"
+        },
+        {
+          "id": "e2",
+          "label": "::Requirements",
+          "target": "required-closed-req",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "::Open",
+          "target": "required-closed-open",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Closed",
+          "target": "required-closed-close",
+          "role": "projection"
+        }
+      ],
+      "note": "Extension entries only; implicit reserved base is preserved. Normalized result of the captured projection.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "line": 36,
+        "text": "protocol Requested {"
+      }
+    },
+    "required-closed-req": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Remove optional entries"
+    },
+    "required-closed-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "1 extension entry · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Replace extension tail"
+    },
+    "required-closed-close": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Close extension tail"
+    },
+    "account-required-row": {
+      "kind": "surface",
+      "label": "Account::Surface::Requirements",
+      "preview": "2 selected required entries · tail not captured",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "route-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "deposit(_)",
+          "target": "route-deposit",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "::Requirements",
+          "target": "account-required-row-requirements",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "::Open",
+          "target": "account-required-row-open",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Closed",
+          "target": "account-required-row-closed",
+          "role": "projection"
+        }
+      ],
+      "note": "Selected retained entries only. The implicit reserved base and unlisted required extension entries remain; no complete canonical row identity is asserted."
+    },
+    "account-required-open": {
+      "kind": "surface",
+      "label": "Account::Surface::Requirements::Open",
+      "preview": "2 selected required entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "route-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "deposit(_)",
+          "target": "route-deposit",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "Extension tail",
+          "target": "open",
+          "role": "tail"
+        },
+        {
+          "id": "e3",
+          "label": "::Requirements",
+          "target": "account-required-open-requirements",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Open",
+          "target": "account-required-open-open",
+          "role": "projection"
+        },
+        {
+          "id": "e5",
+          "label": "::Closed",
+          "target": "account-required-open-closed",
+          "role": "projection"
+        }
+      ],
+      "note": "Selected retained entries only. The implicit reserved base and unlisted required extension entries remain; no complete canonical row identity is asserted."
+    },
+    "account-required-closed": {
+      "kind": "surface",
+      "label": "Account::Surface::Requirements::Closed",
+      "preview": "2 selected required entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "route-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "deposit(_)",
+          "target": "route-deposit",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "Extension tail",
+          "target": "closed",
+          "role": "tail"
+        },
+        {
+          "id": "e3",
+          "label": "::Requirements",
+          "target": "account-required-closed-requirements",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Open",
+          "target": "account-required-closed-open",
+          "role": "projection"
+        },
+        {
+          "id": "e5",
+          "label": "::Closed",
+          "target": "account-required-closed-closed",
+          "role": "projection"
+        }
+      ],
+      "note": "Selected retained entries only. The implicit reserved base and unlisted required extension entries remain; no complete canonical row identity is asserted."
+    },
+    "account-required-row-requirements": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "2 selected required entries · tail not captured",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-row",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Requirements is idempotent."
+    },
+    "account-required-row-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 selected required entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Replace the extension tail; preserve required entries."
+    },
+    "account-required-row-closed": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 selected required entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Close the extension tail; preserve required entries."
+    },
+    "account-required-open-requirements": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "2 selected required entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Requirements is idempotent."
+    },
+    "account-required-open-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 selected required entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Replace the extension tail; preserve required entries."
+    },
+    "account-required-open-closed": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 selected required entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Close the extension tail; preserve required entries."
+    },
+    "account-required-closed-requirements": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "2 selected required entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Requirements is idempotent."
+    },
+    "account-required-closed-open": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "2 selected required entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Replace the extension tail; preserve required entries."
+    },
+    "account-required-closed-closed": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "2 selected required entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Close the extension tail; preserve required entries."
+    },
+    "account-open-row-requirements": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "2 selected required entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-open",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Remove optional extension entries; retain the extension tail."
+    },
+    "account-closed-row-requirements": {
+      "kind": "projection",
+      "label": "::Requirements",
+      "preview": "2 selected required entries · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-required-closed",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Remove optional extension entries; retain the extension tail."
+    },
+    "wrapped-int": {
+      "kind": "type",
+      "label": "Opt<Int>",
+      "preview": "Applied type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Constructor",
+          "target": "opt",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Type argument",
+          "target": "int",
+          "role": "parameter"
+        }
+      ],
+      "note": "The mapped result type, not a runtime instance of Opt."
+    },
+    "wrapped-unit": {
+      "kind": "type",
+      "label": "Opt<Unit>",
+      "preview": "Applied type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Constructor",
+          "target": "opt",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Type argument",
+          "target": "unit",
+          "role": "parameter"
+        }
+      ]
+    },
+    "opt": {
+      "kind": "type",
+      "label": "Opt<T>",
+      "preview": "Type constructor",
+      "children": [],
+      "note": "The same simple generic wrapper shape used in the semantic mapping fixture."
+    },
+    "mapped-balance": {
+      "kind": "route",
+      "label": "balance",
+      "preview": "Required · → Opt<Int>",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "wrapped-int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Original contract",
+          "target": "contract-balance",
+          "role": "origin"
+        }
+      ],
+      "note": "Illustrative mapped contract; no executable method or compiler-owned mapping witness is claimed."
+    },
+    "mapped-flush": {
+      "kind": "route",
+      "label": "flush()",
+      "preview": "Optional · () → Opt<Unit>",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "wrapped-unit",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Original contract",
+          "target": "contract-flush",
+          "role": "origin"
+        }
+      ]
+    },
+    "mapped-requested": {
+      "kind": "surface",
+      "label": "Requested::MapResults<Opt>",
+      "preview": "2 extension entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "balance",
+          "target": "mapped-balance",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "flush()",
+          "target": "mapped-flush",
+          "role": "route"
+        },
+        {
+          "id": "e2",
+          "label": "Extension tail",
+          "target": "open",
+          "role": "tail"
+        }
+      ],
+      "note": "Source-backed illustration of pointwise mapping over extension arms; the implicit reserved root base is unchanged."
+    },
+    "requested-map": {
+      "kind": "projection",
+      "label": "::MapResults<Opt>",
+      "preview": "2 extension entries · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "mapped-requested",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Maps each routable extension arm's result type to Opt<T>; a finite authored application."
+    },
+    "currency": {
+      "kind": "value",
+      "label": "USD",
+      "preview": "\"USD\" : String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "string",
+          "role": "type"
+        }
+      ]
+    },
+    "holder-name": {
+      "kind": "value",
+      "label": "Alex",
+      "preview": "\"Alex\" : String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "string",
+          "role": "type"
+        }
+      ]
+    },
+    "city": {
+      "kind": "value",
+      "label": "Istanbul",
+      "preview": "\"Istanbul\" : String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "string",
+          "role": "type"
+        }
+      ]
+    },
+    "status-code": {
+      "kind": "value",
+      "label": "7",
+      "preview": "7 : Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "int",
+          "role": "type"
+        }
+      ]
+    },
+    "yes": {
+      "kind": "value",
+      "label": "true",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "bool",
+          "role": "type"
+        }
+      ]
+    },
+    "no": {
+      "kind": "value",
+      "label": "false",
+      "preview": "false : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "bool",
+          "role": "type"
+        }
+      ]
+    },
+    "bool": {
+      "kind": "type",
+      "label": "Bool",
+      "preview": "Nominal type",
+      "children": []
+    },
+    "symbol": {
+      "kind": "type",
+      "label": "Symbol",
+      "preview": "Nominal type",
+      "children": []
+    },
+    "sym-deposit": {
+      "kind": "value",
+      "label": "deposit",
+      "preview": "#deposit : Symbol",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "symbol",
+          "role": "type"
+        }
+      ]
+    },
+    "sym-currency": {
+      "kind": "value",
+      "label": "currency",
+      "preview": "#currency : Symbol",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "symbol",
+          "role": "type"
+        }
+      ]
+    },
+    "tuple-value": {
+      "kind": "tuple",
+      "label": "Tuple",
+      "preview": "(1250, \"USD\")",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "balance-value",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "currency",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Type",
+          "target": "tuple-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Reflection",
+          "target": "tuple-value-reflection",
+          "role": "section"
+        }
+      ],
+      "note": "Fixed positional product, not a Pack."
+    },
+    "pack-value": {
+      "kind": "pack",
+      "label": "Pack",
+      "preview": "Pack(1250, currency: \"USD\")",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Positional lane",
+          "target": "pack-pos-values",
+          "role": "section"
+        },
+        {
+          "id": "e1",
+          "label": "Labeled lane",
+          "target": "pack-label-values",
+          "role": "section"
+        },
+        {
+          "id": "e2",
+          "label": "Declared field type",
+          "target": "pack-bound",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Reflection",
+          "target": "pack-reflection",
+          "role": "section"
+        }
+      ],
+      "note": "A first-class value pack; positional indices and labels are independent coordinates. Its field annotation does not encode exact captured lane sizes."
+    },
+    "pack-pos-values": {
+      "kind": "group",
+      "label": "Positionals",
+      "preview": "1 value",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "balance-value",
+          "role": "component"
+        }
+      ]
+    },
+    "pack-label-values": {
+      "kind": "group",
+      "label": "Labeled",
+      "preview": "1 value",
+      "children": [
+        {
+          "id": "e0",
+          "label": "currency",
+          "target": "currency",
+          "role": "component"
+        }
+      ]
+    },
+    "holder-value": {
+      "kind": "data",
+      "label": "Holder",
+      "preview": "Holder(\"Alex\", Address(...))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "name",
+          "target": "holder-name",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "address",
+          "target": "address-value",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Type",
+          "target": "holder-type",
+          "role": "type"
+        }
+      ],
+      "note": "Nominal product data, rather than a reference-identity class instance."
+    },
+    "address-value": {
+      "kind": "data",
+      "label": "Address",
+      "preview": "Address(\"Istanbul\")",
+      "children": [
+        {
+          "id": "e0",
+          "label": "city",
+          "target": "city",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "Type",
+          "target": "address-type",
+          "role": "type"
+        }
+      ]
+    },
+    "status-value": {
+      "kind": "variant",
+      "label": "AccountStatus::Active",
+      "preview": "Active(7)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "status-code",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "Sum type",
+          "target": "status-type",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Exact case type",
+          "target": "active-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Reflection",
+          "target": "status-value-reflection",
+          "role": "section"
+        }
+      ],
+      "note": "The selected case is not the complete sum."
+    },
+    "pattern-value": {
+      "kind": "pattern",
+      "label": "SelectorPattern",
+      "preview": "#deposit(...)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "pattern-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "base",
+          "target": "sym-deposit",
+          "role": "observation"
+        },
+        {
+          "id": "e2",
+          "label": "Selected exact selector",
+          "target": "deposit-selector",
+          "role": "related"
+        },
+        {
+          "id": "e3",
+          "label": "matches(#deposit(_))",
+          "target": "yes",
+          "role": "observation"
+        },
+        {
+          "id": "e4",
+          "label": "matches(#balance)",
+          "target": "no",
+          "role": "observation"
+        },
+        {
+          "id": "e5",
+          "label": "Declared operations",
+          "target": "pattern-methods",
+          "role": "section"
+        }
+      ],
+      "note": "Opaque native pattern representation. The base and matches results are observations, not invented storage fields."
+    },
+    "deposit-selector": {
+      "kind": "selector",
+      "label": "Selector",
+      "preview": "#deposit(_)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "base",
+          "target": "selector-base",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "kind",
+          "target": "selector-method-kind",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "slots",
+          "target": "selector-slots",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "arity",
+          "target": "arity-one",
+          "role": "observation"
+        },
+        {
+          "id": "e4",
+          "label": "Type",
+          "target": "selector-type",
+          "role": "type"
+        }
+      ],
+      "note": "Exact selector identity; distinct from the pattern matching it."
+    },
+    "selector-base": {
+      "kind": "variant",
+      "label": "SelectorBase::Named",
+      "preview": "Named(#deposit)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "name",
+          "target": "sym-deposit",
+          "role": "component"
+        }
+      ]
+    },
+    "selector-method-kind": {
+      "kind": "variant",
+      "label": "SelectorKind::Method",
+      "preview": "Method",
+      "children": []
+    },
+    "selector-slot": {
+      "kind": "variant",
+      "label": "SelectorSlot::Positional",
+      "preview": "Positional",
+      "children": []
+    },
+    "selector-slots": {
+      "kind": "pack",
+      "label": "PositionalPack<SelectorSlot>",
+      "preview": "1 slot",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "selector-slot",
+          "role": "component"
+        }
+      ]
+    },
+    "arity-one": {
+      "kind": "value",
+      "label": "1",
+      "preview": "1 : Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "int",
+          "role": "type"
+        }
+      ]
+    },
+    "selector-type": {
+      "kind": "type",
+      "label": "Selector",
+      "preview": "Exact selector type",
+      "children": [],
+      "source": {
+        "path": "packages/universe/src/selector.telos",
+        "text": "export const intrinsic data Selector internal(",
+        "line": 41
+      }
+    },
+    "pattern-type": {
+      "kind": "type",
+      "label": "SelectorPattern",
+      "preview": "Native data type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declared operations",
+          "target": "pattern-methods",
+          "role": "section"
+        }
+      ],
+      "source": {
+        "path": "packages/universe/src/selector.telos",
+        "text": "export native data SelectorPattern internal()",
+        "line": 92
+      }
+    },
+    "pattern-methods": {
+      "kind": "group",
+      "label": "SelectorPattern operations",
+      "preview": "Selected declarations",
+      "children": [
+        {
+          "id": "e0",
+          "label": "base",
+          "target": "pattern-base-method",
+          "role": "property"
+        },
+        {
+          "id": "e1",
+          "label": "matches(_)",
+          "target": "pattern-matches-method",
+          "role": "method"
+        },
+        {
+          "id": "e2",
+          "label": "toString",
+          "target": "pattern-string-method",
+          "role": "property"
+        },
+        {
+          "id": "e3",
+          "label": "hash",
+          "target": "pattern-hash-method",
+          "role": "property"
+        }
+      ]
+    },
+    "pattern-base-method": {
+      "kind": "property",
+      "label": "base",
+      "preview": "→ Symbol",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "symbol",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "pattern-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no method handle acquired."
+    },
+    "pattern-matches-method": {
+      "kind": "method",
+      "label": "matches(_)",
+      "preview": "(Dynamic) → Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "bool",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "pattern-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no method handle acquired."
+    },
+    "pattern-string-method": {
+      "kind": "property",
+      "label": "toString",
+      "preview": "→ String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "string",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "pattern-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no method handle acquired."
+    },
+    "pattern-hash-method": {
+      "kind": "property",
+      "label": "hash",
+      "preview": "→ Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "pattern-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration; no method handle acquired."
+    },
+    "tuple-type": {
+      "kind": "type",
+      "label": "(Int, String)",
+      "preview": "Closed positional Tuple",
+      "children": [
+        {
+          "id": "e0",
+          "label": "::Positionals",
+          "target": "tuple-positionals",
+          "role": "projection"
+        },
+        {
+          "id": "e1",
+          "label": "::Labeled",
+          "target": "tuple-labeled",
+          "role": "projection"
+        },
+        {
+          "id": "e2",
+          "label": "::Entries",
+          "target": "tuple-entries",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "::At<0>",
+          "target": "tuple-at",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "Reflection",
+          "target": "tuple-type-reflection",
+          "role": "section"
+        },
+        {
+          "id": "e5",
+          "label": "::Kind",
+          "target": "tuple-kind",
+          "role": "projection"
+        },
+        {
+          "id": "e6",
+          "label": "::Shape",
+          "target": "tuple-product-projection",
+          "role": "projection"
+        },
+        {
+          "id": "e7",
+          "label": "::OrderedShape",
+          "target": "tuple-ordered-projection",
+          "role": "projection"
+        },
+        {
+          "id": "e8",
+          "label": "::PositionalEntries",
+          "target": "tuple-static-pos-proj",
+          "role": "projection"
+        },
+        {
+          "id": "e9",
+          "label": "::LabeledEntries",
+          "target": "tuple-static-labeled-proj",
+          "role": "projection"
+        }
+      ],
+      "source": {
+        "path": "packages/universe/src/tuple.telos",
+        "text": "export intrinsic data Tuple<***Es>(***Es)",
+        "line": 36
+      }
+    },
+    "pos-types": {
+      "kind": "type-pack",
+      "label": "TypePack",
+      "preview": "2 type entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "string",
+          "role": "type"
+        }
+      ],
+      "note": "Type-level pack of types, not a runtime Pack value."
+    },
+    "label-types": {
+      "kind": "type-pack",
+      "label": "LabeledTypePack",
+      "preview": "Empty",
+      "children": [],
+      "note": "No labeled type entries."
+    },
+    "complete-types": {
+      "kind": "type-pack",
+      "label": "CompleteTypePack",
+      "preview": "2 positional · 0 labeled",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Positionals",
+          "target": "pos-types",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "Labeled",
+          "target": "label-types",
+          "role": "related"
+        }
+      ]
+    },
+    "tuple-positionals": {
+      "kind": "projection",
+      "label": "::Positionals",
+      "preview": "2 type entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "pos-types",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "tuple-labeled": {
+      "kind": "projection",
+      "label": "::Labeled",
+      "preview": "Empty",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "label-types",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "tuple-entries": {
+      "kind": "projection",
+      "label": "::Entries",
+      "preview": "2 positional · 0 labeled",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "complete-types",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "tuple-at": {
+      "kind": "projection",
+      "label": "::At<0>",
+      "preview": "Nominal type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "int",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "pack-bound": {
+      "kind": "type",
+      "label": "Pack<***: Any>",
+      "preview": "Complete pack bound",
+      "children": [],
+      "note": "Broad field annotation; the exact runtime descriptor below retains its actual lanes.",
+      "source": {
+        "path": "packages/universe/src/pack.telos",
+        "text": "export intrinsic data Pack<***Es>(***Es)",
+        "line": 10
+      }
+    },
+    "holder-type": {
+      "kind": "type",
+      "label": "Holder",
+      "preview": "Nominal product",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Reflection",
+          "target": "holder-reflection",
+          "role": "section"
+        }
+      ],
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "text": "data Holder(name: String, address: Address)",
+        "line": 6
+      }
+    },
+    "address-type": {
+      "kind": "type",
+      "label": "Address",
+      "preview": "Nominal product",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Reflection",
+          "target": "address-reflection",
+          "role": "section"
+        }
+      ],
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "text": "data Address(city: String)",
+        "line": 5
+      }
+    },
+    "status-type": {
+      "kind": "type",
+      "label": "AccountStatus",
+      "preview": "Nominal sum",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Reflection",
+          "target": "status-reflection",
+          "role": "section"
+        },
+        {
+          "id": "e1",
+          "label": "::Variants",
+          "target": "sum-variants-projection",
+          "role": "projection"
+        }
+      ],
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "text": "data AccountStatus {",
+        "line": 8
+      }
+    },
+    "active-type": {
+      "kind": "type",
+      "label": "AccountStatus::Active",
+      "preview": "Exact case",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Sum type",
+          "target": "status-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Reflection",
+          "target": "active-reflection",
+          "role": "section"
+        }
+      ],
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/example.telos",
+        "text": "Active(_ code: Int)",
+        "line": 9
+      }
+    },
+    "descriptor-type": {
+      "kind": "type",
+      "label": "TypeDescriptor",
+      "preview": "Intrinsic sum data",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Selected operations",
+          "target": "descriptor-methods",
+          "role": "section"
+        }
+      ],
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "text": "intrinsic data TypeDescriptor {",
+        "line": 154
+      }
+    },
+    "descriptor-methods": {
+      "kind": "group",
+      "label": "TypeDescriptor operations",
+      "preview": "Selected declarations",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Self.reflect<T>()",
+          "target": "reflect-method",
+          "role": "method"
+        },
+        {
+          "id": "e1",
+          "label": "Self(of:)",
+          "target": "of-method",
+          "role": "method"
+        },
+        {
+          "id": "e2",
+          "label": "structural(viewedFrom:)",
+          "target": "structural-method",
+          "role": "method"
+        },
+        {
+          "id": "e3",
+          "label": "surface(viewedFrom:)",
+          "target": "surface-method",
+          "role": "method"
+        },
+        {
+          "id": "e4",
+          "label": "isSubtype(of:viewedFrom:)",
+          "target": "subtype-method",
+          "role": "method"
+        },
+        {
+          "id": "e5",
+          "label": "structuralHash",
+          "target": "hash-descriptor-method",
+          "role": "property"
+        }
+      ]
+    },
+    "structural-observation-type": {
+      "kind": "type",
+      "label": "StructuralObservation",
+      "preview": "Intrinsic sum data",
+      "children": [],
+      "source": {
+        "path": "packages/universe/src/reflect/structural.telos",
+        "text": "const intrinsic data StructuralObservation {",
+        "line": 180
+      }
+    },
+    "surface-descriptor-type": {
+      "kind": "type",
+      "label": "SurfaceDescriptor",
+      "preview": "Intrinsic product data",
+      "children": [],
+      "source": {
+        "path": "packages/universe/src/reflect/routes.telos",
+        "text": "intrinsic data SurfaceDescriptor(",
+        "line": 201
+      }
+    },
+    "reflect-method": {
+      "kind": "method",
+      "label": "Self.reflect<T>()",
+      "preview": "() → TypeDescriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "descriptor-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Reflection declaration; not a captured invocation result.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "text": "native Self.reflect<T>() -> TypeDescriptor",
+        "line": 179
+      }
+    },
+    "of-method": {
+      "kind": "method",
+      "label": "Self(of:)",
+      "preview": "(Any) → TypeDescriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "descriptor-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Reflection declaration; not a captured invocation result.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "text": "native Self(of value: Any) -> TypeDescriptor",
+        "line": 176
+      }
+    },
+    "structural-method": {
+      "kind": "method",
+      "label": "structural(viewedFrom:)",
+      "preview": "(Module) → StructuralObservation",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "structural-observation-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "descriptor-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Reflection declaration; not a captured invocation result.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "text": "native structural(viewedFrom viewer: Module) -> StructuralObservation",
+        "line": 192
+      }
+    },
+    "surface-method": {
+      "kind": "method",
+      "label": "surface(viewedFrom:)",
+      "preview": "(Module) → SurfaceDescriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "surface-descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "descriptor-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Reflection declaration; not a captured invocation result.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "text": "native surface(viewedFrom viewer: Module) -> SurfaceDescriptor",
+        "line": 189
+      }
+    },
+    "subtype-method": {
+      "kind": "method",
+      "label": "isSubtype(of:viewedFrom:)",
+      "preview": "(TypeDescriptor, Module) → Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "bool",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "descriptor-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Reflection declaration; not a captured invocation result.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "text": "native isSubtype(of other: TypeDescriptor, viewedFrom viewer: Module) -> Bool",
+        "line": 186
+      }
+    },
+    "hash-descriptor-method": {
+      "kind": "property",
+      "label": "structuralHash",
+      "preview": "→ Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "descriptor-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Reflection declaration; not a captured invocation result."
+    },
+    "empty-descriptors": {
+      "kind": "pack",
+      "label": "PositionalPack<TypeDescriptor>",
+      "preview": "Pack()",
+      "children": []
+    },
+    "account-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Account, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "constructor-account-type",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "empty-descriptors",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "account-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Structural reflection",
+          "target": "account-structural-call",
+          "role": "observation"
+        },
+        {
+          "id": "e5",
+          "label": "Surface reflection",
+          "target": "account-surface-call",
+          "role": "observation"
+        },
+        {
+          "id": "e6",
+          "label": "Subtype query",
+          "target": "subtype-call",
+          "role": "observation"
+        }
+      ],
+      "note": "Authored representation of the canonical non-generic nominal descriptor."
+    },
+    "constructor-account-type": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "Account",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "account-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected constructor identity; module and parameter metadata not fully captured."
+    },
+    "int-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Int, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "constructor-int",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "empty-descriptors",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        }
+      ],
+      "note": "Authored representation of the canonical non-generic nominal descriptor."
+    },
+    "constructor-int": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "int",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected constructor identity; module and parameter metadata not fully captured."
+    },
+    "string-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(String, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "constructor-string",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "empty-descriptors",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "string",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        }
+      ],
+      "note": "Authored representation of the canonical non-generic nominal descriptor."
+    },
+    "constructor-string": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "string",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected constructor identity; module and parameter metadata not fully captured."
+    },
+    "holder-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Holder, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "constructor-holder-type",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "empty-descriptors",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "holder-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Structural reflection",
+          "target": "holder-structural-call",
+          "role": "observation"
+        }
+      ],
+      "note": "Authored representation of the canonical non-generic nominal descriptor."
+    },
+    "constructor-holder-type": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "Holder",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "holder-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected constructor identity; module and parameter metadata not fully captured."
+    },
+    "address-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Address, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "constructor-address-type",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "empty-descriptors",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "address-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Structural reflection",
+          "target": "address-structural-call",
+          "role": "observation"
+        }
+      ],
+      "note": "Authored representation of the canonical non-generic nominal descriptor."
+    },
+    "constructor-address-type": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "Address",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "address-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected constructor identity; module and parameter metadata not fully captured."
+    },
+    "status-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(AccountStatus, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "constructor-status-type",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "empty-descriptors",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "status-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Structural reflection",
+          "target": "status-structural-call",
+          "role": "observation"
+        }
+      ],
+      "note": "Authored representation of the canonical non-generic nominal descriptor."
+    },
+    "constructor-status-type": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "AccountStatus",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "status-type",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected constructor identity; module and parameter metadata not fully captured."
+    },
+    "tuple-descriptor-elements": {
+      "kind": "pack",
+      "label": "PositionalPack<TypeDescriptor>",
+      "preview": "2 elements",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "int-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "string-descriptor",
+          "role": "component"
+        }
+      ]
+    },
+    "tuple-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Tuple",
+      "preview": "Tuple(Pack(Int, String))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "elements",
+          "target": "tuple-descriptor-elements",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "Described type",
+          "target": "tuple-type",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        }
+      ],
+      "note": "For this positional tuple the descriptor contains element descriptors in order."
+    },
+    "pack-element-0": {
+      "kind": "variant",
+      "label": "PackElementDescriptor::Positional",
+      "preview": "Positional(Int)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "descriptor",
+          "target": "int-descriptor",
+          "role": "component"
+        }
+      ]
+    },
+    "pack-element-label": {
+      "kind": "variant",
+      "label": "PackElementDescriptor::Labeled",
+      "preview": "Labeled(#currency, String)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "label",
+          "target": "sym-currency",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "descriptor",
+          "target": "string-descriptor",
+          "role": "component"
+        }
+      ]
+    },
+    "pack-elements": {
+      "kind": "pack",
+      "label": "PositionalPack<PackElementDescriptor>",
+      "preview": "2 fixed entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "pack-element-0",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "pack-element-label",
+          "role": "component"
+        }
+      ]
+    },
+    "pack-closed": {
+      "kind": "variant",
+      "label": "PackTailDescriptor::Closed",
+      "preview": "Closed",
+      "children": []
+    },
+    "pack-shape": {
+      "kind": "descriptor",
+      "label": "PackShapeDescriptor",
+      "preview": "1 positional · 1 labeled",
+      "children": [
+        {
+          "id": "e0",
+          "label": "elements",
+          "target": "pack-elements",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "positionalTail",
+          "target": "pack-closed",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "labeledTail",
+          "target": "pack-closed",
+          "role": "component"
+        }
+      ],
+      "note": "Exact closed value shape, with independent lane tails.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "text": "intrinsic data PackShapeDescriptor(",
+        "line": 147
+      }
+    },
+    "pack-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Pack",
+      "preview": "Pack(shape)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "pack-shape",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        }
+      ],
+      "note": "Canonical Pack descriptor is not a Tuple descriptor."
+    },
+    "active-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Variant",
+      "preview": "Variant(AccountStatus, #Active(_))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "sum",
+          "target": "status-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "selector",
+          "target": "active-selector",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "active-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Structural reflection",
+          "target": "active-structural-call",
+          "role": "observation"
+        }
+      ],
+      "note": "Exact case descriptor, distinct from the sum descriptor. The authored case identity follows the source constructor; not a live capture."
+    },
+    "active-selector": {
+      "kind": "selector",
+      "label": "Selector",
+      "preview": "#Active(_)",
+      "children": [],
+      "note": "Constructor selector of the exact case."
+    },
+    "type-form": {
+      "kind": "type",
+      "label": "TypeForm<Kind::Type>",
+      "preview": "Classifier of proper type values",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Selected operations",
+          "target": "type-form-methods",
+          "role": "section"
+        }
+      ],
+      "source": {
+        "path": "packages/universe/src/type/type.telos",
+        "text": "intrinsic type TypeForm<K: Kind>",
+        "line": 7
+      }
+    },
+    "type-form-methods": {
+      "kind": "group",
+      "label": "TypeForm operations",
+      "preview": "Selected declarations",
+      "children": [
+        {
+          "id": "e0",
+          "label": "kind",
+          "target": "tf-kind",
+          "role": "property"
+        },
+        {
+          "id": "e1",
+          "label": "shape",
+          "target": "tf-shape",
+          "role": "property"
+        },
+        {
+          "id": "e2",
+          "label": "display",
+          "target": "tf-display",
+          "role": "property"
+        },
+        {
+          "id": "e3",
+          "label": "isSubtype(of:)",
+          "target": "tf-subtype",
+          "role": "method"
+        },
+        {
+          "id": "e4",
+          "label": "isEquivalent(to:)",
+          "target": "tf-equivalent",
+          "role": "method"
+        }
+      ]
+    },
+    "kind-type": {
+      "kind": "type",
+      "label": "Kind",
+      "preview": "Kind classifier",
+      "children": []
+    },
+    "type-shape-type": {
+      "kind": "type",
+      "label": "TypeShape",
+      "preview": "Intrinsic sum data",
+      "children": [],
+      "source": {
+        "path": "packages/universe/src/type/shape.telos",
+        "text": "const intrinsic data TypeShape {",
+        "line": 54
+      }
+    },
+    "tf-kind": {
+      "kind": "property",
+      "label": "kind",
+      "preview": "→ Kind",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "kind-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "type-form",
+          "role": "origin"
+        }
+      ]
+    },
+    "tf-shape": {
+      "kind": "property",
+      "label": "shape",
+      "preview": "→ TypeShape",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "type-shape-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "type-form",
+          "role": "origin"
+        }
+      ]
+    },
+    "tf-display": {
+      "kind": "property",
+      "label": "display",
+      "preview": "→ String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "string",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "type-form",
+          "role": "origin"
+        }
+      ]
+    },
+    "tf-subtype": {
+      "kind": "method",
+      "label": "isSubtype(of:)",
+      "preview": "(Type) → Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "bool",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "type-form",
+          "role": "origin"
+        }
+      ]
+    },
+    "tf-equivalent": {
+      "kind": "method",
+      "label": "isEquivalent(to:)",
+      "preview": "(Type) → Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "bool",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Declaration owner",
+          "target": "type-form",
+          "role": "origin"
+        }
+      ]
+    },
+    "kind-proper": {
+      "kind": "variant",
+      "label": "Kind::Type",
+      "preview": "Type",
+      "children": []
+    },
+    "closed-ordered": {
+      "kind": "variant",
+      "label": "OrderedTail::Closed",
+      "preview": "Closed",
+      "children": []
+    },
+    "product-ordered": {
+      "kind": "variant",
+      "label": "ProductKind::Ordered",
+      "preview": "Ordered",
+      "children": []
+    },
+    "tuple-types": {
+      "kind": "pack",
+      "label": "CompletePack<Type>",
+      "preview": "2 entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "int",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "string",
+          "role": "component"
+        }
+      ],
+      "note": "These entries are reified type values, not TypeDescriptor values."
+    },
+    "tuple-ordered": {
+      "kind": "shape",
+      "label": "OrderedShape",
+      "preview": "Closed positional/labeled tails",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "tuple-types",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "positionalTail",
+          "target": "closed-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "labeledTail",
+          "target": "closed-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "tuple-product-shape": {
+      "kind": "variant",
+      "label": "ProductShape::Ordered",
+      "preview": "Ordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "tuple-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "holder-types": {
+      "kind": "pack",
+      "label": "CompletePack<Type>",
+      "preview": "2 entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "name",
+          "target": "string",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "address",
+          "target": "address-type",
+          "role": "component"
+        }
+      ],
+      "note": "These entries are reified type values, not TypeDescriptor values."
+    },
+    "holder-ordered": {
+      "kind": "shape",
+      "label": "OrderedShape",
+      "preview": "Closed positional/labeled tails",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "holder-types",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "positionalTail",
+          "target": "closed-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "labeledTail",
+          "target": "closed-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "holder-product-shape": {
+      "kind": "variant",
+      "label": "ProductShape::Ordered",
+      "preview": "Ordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "holder-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "address-types": {
+      "kind": "pack",
+      "label": "CompletePack<Type>",
+      "preview": "1 entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "city",
+          "target": "string",
+          "role": "component"
+        }
+      ],
+      "note": "These entries are reified type values, not TypeDescriptor values."
+    },
+    "address-ordered": {
+      "kind": "shape",
+      "label": "OrderedShape",
+      "preview": "Closed positional/labeled tails",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "address-types",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "positionalTail",
+          "target": "closed-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "labeledTail",
+          "target": "closed-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "address-product-shape": {
+      "kind": "variant",
+      "label": "ProductShape::Ordered",
+      "preview": "Ordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "address-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "active-types": {
+      "kind": "pack",
+      "label": "CompletePack<Type>",
+      "preview": "1 entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "int",
+          "role": "component"
+        }
+      ],
+      "note": "These entries are reified type values, not TypeDescriptor values."
+    },
+    "active-ordered": {
+      "kind": "shape",
+      "label": "OrderedShape",
+      "preview": "Closed positional/labeled tails",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "active-types",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "positionalTail",
+          "target": "closed-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "labeledTail",
+          "target": "closed-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "active-product-shape": {
+      "kind": "variant",
+      "label": "ProductShape::Ordered",
+      "preview": "Ordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "active-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "inactive-types": {
+      "kind": "pack",
+      "label": "CompletePack<Type>",
+      "preview": "0 entries",
+      "children": [],
+      "note": "These entries are reified type values, not TypeDescriptor values."
+    },
+    "inactive-ordered": {
+      "kind": "shape",
+      "label": "OrderedShape",
+      "preview": "Closed positional/labeled tails",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "inactive-types",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "positionalTail",
+          "target": "closed-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "labeledTail",
+          "target": "closed-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "inactive-product-shape": {
+      "kind": "variant",
+      "label": "ProductShape::Ordered",
+      "preview": "Ordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "inactive-ordered",
+          "role": "component"
+        }
+      ]
+    },
+    "tuple-form-shape": {
+      "kind": "variant",
+      "label": "TypeShape::Product",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "tuple-product-shape",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "Type",
+          "target": "type-shape-type",
+          "role": "type"
+        }
+      ]
+    },
+    "account-form-shape": {
+      "kind": "variant",
+      "label": "TypeShape::Nominal",
+      "preview": "Nominal(Account)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "declaration",
+          "target": "account-decl-ref",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Type",
+          "target": "type-shape-type",
+          "role": "type"
+        }
+      ],
+      "note": "One-level reified type-form shape; not a TypeDescriptor.Applied value."
+    },
+    "holder-structural": {
+      "kind": "variant",
+      "label": "StructuralObservation::Product",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "kind",
+          "target": "product-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "shape",
+          "target": "holder-product-shape",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Type",
+          "target": "structural-observation-type",
+          "role": "type"
+        }
+      ]
+    },
+    "address-structural": {
+      "kind": "variant",
+      "label": "StructuralObservation::Product",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "kind",
+          "target": "product-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "shape",
+          "target": "address-product-shape",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Type",
+          "target": "structural-observation-type",
+          "role": "type"
+        }
+      ]
+    },
+    "active-structural": {
+      "kind": "variant",
+      "label": "StructuralObservation::Product",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "kind",
+          "target": "product-ordered",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "shape",
+          "target": "active-product-shape",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Type",
+          "target": "structural-observation-type",
+          "role": "type"
+        }
+      ]
+    },
+    "empty-requirements": {
+      "kind": "pack",
+      "label": "StructuralRequirements",
+      "preview": "Pack()",
+      "children": []
+    },
+    "active-variant": {
+      "kind": "descriptor",
+      "label": "Variant",
+      "preview": "#Active",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "active-product-shape",
+          "role": "component"
+        }
+      ]
+    },
+    "inactive-variant": {
+      "kind": "descriptor",
+      "label": "Variant",
+      "preview": "#Inactive",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "inactive-product-shape",
+          "role": "component"
+        }
+      ]
+    },
+    "status-variants": {
+      "kind": "pack",
+      "label": "Variants",
+      "preview": "2 variants",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "active-variant",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "inactive-variant",
+          "role": "component"
+        }
+      ]
+    },
+    "status-structural": {
+      "kind": "variant",
+      "label": "StructuralObservation::Sum",
+      "preview": "Sum(2 variants)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "requirements",
+          "target": "empty-requirements",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "variants",
+          "target": "status-variants",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Type",
+          "target": "structural-observation-type",
+          "role": "type"
+        }
+      ]
+    },
+    "nonstructural": {
+      "kind": "variant",
+      "label": "StructuralObservation::NonStructural",
+      "preview": "NonStructural",
+      "children": [],
+      "note": "A class instance's stored fields do not turn its nominal class into a structural product."
+    },
+    "holder-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<Holder>()",
+      "preview": "Applied(Holder, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "holder-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Authored descriptor observation."
+    },
+    "holder-structural-call": {
+      "kind": "observation",
+      "label": "structural(viewedFrom: __module__)",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "holder-structural",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Viewer-scoped observation of the example declaration."
+    },
+    "holder-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Type descriptor and structure",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor.reflect<Holder>()",
+          "target": "holder-reflect",
+          "role": "observation"
+        }
+      ]
+    },
+    "address-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<Address>()",
+      "preview": "Applied(Address, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "address-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Authored descriptor observation."
+    },
+    "address-structural-call": {
+      "kind": "observation",
+      "label": "structural(viewedFrom: __module__)",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "address-structural",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Viewer-scoped observation of the example declaration."
+    },
+    "address-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Type descriptor and structure",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor.reflect<Address>()",
+          "target": "address-reflect",
+          "role": "observation"
+        }
+      ]
+    },
+    "status-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<AccountStatus>()",
+      "preview": "Applied(AccountStatus, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "status-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Authored descriptor observation."
+    },
+    "status-structural-call": {
+      "kind": "observation",
+      "label": "structural(viewedFrom: __module__)",
+      "preview": "Sum(2 variants)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "status-structural",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Viewer-scoped observation of the example declaration."
+    },
+    "status-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Type descriptor and structure",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor.reflect<AccountStatus>()",
+          "target": "status-reflect",
+          "role": "observation"
+        }
+      ]
+    },
+    "active-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<AccountStatus::Active>()",
+      "preview": "Variant(AccountStatus, #Active(_))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "active-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative type-level query of the exact case; the runtime fixture specifically verifies TypeDescriptor(of:) for exact variants."
+    },
+    "active-structural-call": {
+      "kind": "observation",
+      "label": "structural(viewedFrom: __module__)",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "active-structural",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Exact case payload observation."
+    },
+    "active-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Exact case descriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor.reflect<AccountStatus::Active>()",
+          "target": "active-reflect",
+          "role": "observation"
+        }
+      ]
+    },
+    "status-of": {
+      "kind": "observation",
+      "label": "TypeDescriptor(of:)",
+      "preview": "Variant(AccountStatus, #Active(_))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "active-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative exact live-value descriptor; not a compiler capture."
+    },
+    "status-value-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Exact value vs declared sum",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor(of:)",
+          "target": "status-of",
+          "role": "observation"
+        },
+        {
+          "id": "e1",
+          "label": "Sum type descriptor",
+          "target": "status-descriptor",
+          "role": "related"
+        }
+      ]
+    },
+    "tuple-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<(Int, String)>()",
+      "preview": "Tuple(Pack(Int, String))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "tuple-descriptor",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "tuple-of": {
+      "kind": "observation",
+      "label": "TypeDescriptor(of:)",
+      "preview": "Tuple(Pack(Int, String))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "tuple-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "The captured tuple has the same positional shape as its annotation."
+    },
+    "tuple-form-shape-call": {
+      "kind": "observation",
+      "label": "shape",
+      "preview": "Product(Ordered)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "tuple-form-shape",
+          "role": "projection-result"
+        }
+      ],
+      "note": "One-level TypeForm observation."
+    },
+    "tuple-type-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Type form and descriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeForm.shape",
+          "target": "tuple-form-shape-call",
+          "role": "observation"
+        },
+        {
+          "id": "e1",
+          "label": "TypeDescriptor.reflect<T>()",
+          "target": "tuple-reflect",
+          "role": "observation"
+        }
+      ]
+    },
+    "tuple-value-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Value descriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor(of:)",
+          "target": "tuple-of",
+          "role": "observation"
+        }
+      ]
+    },
+    "pack-of": {
+      "kind": "observation",
+      "label": "TypeDescriptor(of:)",
+      "preview": "Pack(shape)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "pack-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative exact descriptor of the Pack value rather than its broad field annotation."
+    },
+    "pack-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Exact Pack descriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor(of:)",
+          "target": "pack-of",
+          "role": "observation"
+        }
+      ]
+    },
+    "account-reflect": {
+      "kind": "observation",
+      "label": "TypeDescriptor.reflect<Account>()",
+      "preview": "Applied(Account, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-descriptor",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "account-of": {
+      "kind": "observation",
+      "label": "TypeDescriptor(of: account)",
+      "preview": "Applied(Account, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-descriptor",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "account-form-shape-call": {
+      "kind": "observation",
+      "label": "shape",
+      "preview": "Nominal(Account)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-form-shape",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "account-structural-call": {
+      "kind": "observation",
+      "label": "structural(viewedFrom: __module__)",
+      "preview": "NonStructural",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "nonstructural",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "account-surface-descriptor": {
+      "kind": "descriptor",
+      "label": "SurfaceDescriptor",
+      "preview": "Selected exact entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "reflected-entries",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "restEntries",
+          "target": "rest-unavailable",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "tail",
+          "target": "tail-unavailable",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "Described surface",
+          "target": "account-surface",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Descriptor type",
+          "target": "surface-descriptor-type",
+          "role": "type"
+        }
+      ],
+      "note": "Selected application entries only; not an exhaustive reflection capture. No assertion about unlisted root or inherited routes."
+    },
+    "rest-unavailable": {
+      "kind": "unavailable",
+      "label": "Rest entries",
+      "preview": "Not captured",
+      "children": []
+    },
+    "tail-unavailable": {
+      "kind": "unavailable",
+      "label": "Row tail",
+      "preview": "Not captured",
+      "children": []
+    },
+    "reflected-entries": {
+      "kind": "pack",
+      "label": "PositionalPack<SurfaceEntry>",
+      "preview": "2 selected entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "reflected-balance",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "reflected-deposit",
+          "role": "component"
+        }
+      ]
+    },
+    "reflected-balance": {
+      "kind": "descriptor",
+      "label": "SurfaceEntry",
+      "preview": "balance",
+      "children": [
+        {
+          "id": "e0",
+          "label": "selector",
+          "target": "balance-selector",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "presence",
+          "target": "presence-required",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "routes",
+          "target": "reflected-balance-arms",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "Contract",
+          "target": "route-balance",
+          "role": "related"
+        }
+      ],
+      "note": "Selected entry; routability and finality not independently captured."
+    },
+    "reflected-balance-arms": {
+      "kind": "pack",
+      "label": "PositionalPack<RouteDescriptor>",
+      "preview": "1 selected arm",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "reflected-balance-arm",
+          "role": "component"
+        }
+      ]
+    },
+    "reflected-balance-arm": {
+      "kind": "descriptor",
+      "label": "RouteDescriptor",
+      "preview": "Selected contract",
+      "children": [
+        {
+          "id": "e0",
+          "label": "signature",
+          "target": "balance-signature",
+          "role": "component"
+        }
+      ],
+      "note": "Origin metadata not captured in this illustrative descriptor."
+    },
+    "reflected-deposit": {
+      "kind": "descriptor",
+      "label": "SurfaceEntry",
+      "preview": "deposit(_)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "selector",
+          "target": "deposit-selector",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "presence",
+          "target": "presence-required",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "routes",
+          "target": "reflected-deposit-arms",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "Contract",
+          "target": "route-deposit",
+          "role": "related"
+        }
+      ],
+      "note": "Selected entry; routability and finality not independently captured."
+    },
+    "reflected-deposit-arms": {
+      "kind": "pack",
+      "label": "PositionalPack<RouteDescriptor>",
+      "preview": "1 selected arm",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "reflected-deposit-arm",
+          "role": "component"
+        }
+      ]
+    },
+    "reflected-deposit-arm": {
+      "kind": "descriptor",
+      "label": "RouteDescriptor",
+      "preview": "Selected contract",
+      "children": [
+        {
+          "id": "e0",
+          "label": "signature",
+          "target": "deposit-signature",
+          "role": "component"
+        }
+      ],
+      "note": "Origin metadata not captured in this illustrative descriptor."
+    },
+    "balance-selector": {
+      "kind": "selector",
+      "label": "Selector",
+      "preview": "#balance",
+      "children": [],
+      "note": "Getter selector, not a zero-argument method selector."
+    },
+    "presence-required": {
+      "kind": "variant",
+      "label": "Presence::Required",
+      "preview": "Required",
+      "children": []
+    },
+    "balance-signature": {
+      "kind": "descriptor",
+      "label": "CallableSignature",
+      "preview": "() → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "generics",
+          "target": "empty-generics",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "parameters",
+          "target": "empty-parameters",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "result",
+          "target": "int-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "isConst",
+          "target": "no",
+          "role": "component"
+        }
+      ]
+    },
+    "deposit-signature": {
+      "kind": "descriptor",
+      "label": "CallableSignature",
+      "preview": "(Int) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "generics",
+          "target": "empty-generics",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "parameters",
+          "target": "deposit-params",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "result",
+          "target": "int-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "isConst",
+          "target": "no",
+          "role": "component"
+        }
+      ]
+    },
+    "empty-generics": {
+      "kind": "pack",
+      "label": "PositionalPack<GenericParameterDescriptor>",
+      "preview": "Pack()",
+      "children": []
+    },
+    "empty-parameters": {
+      "kind": "pack",
+      "label": "PositionalPack<ParameterDescriptor>",
+      "preview": "Pack()",
+      "children": []
+    },
+    "deposit-params": {
+      "kind": "pack",
+      "label": "PositionalPack<ParameterDescriptor>",
+      "preview": "1 parameter",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "deposit-param",
+          "role": "component"
+        }
+      ]
+    },
+    "deposit-param": {
+      "kind": "variant",
+      "label": "ParameterDescriptor::Positional",
+      "preview": "Positional(Int)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "descriptor",
+          "target": "int-descriptor",
+          "role": "component"
+        }
+      ]
+    },
+    "account-surface-call": {
+      "kind": "observation",
+      "label": "surface(viewedFrom: __module__)",
+      "preview": "Selected exact entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-surface-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Viewer-relative descriptor observation; distinct from the type projection Account::Surface."
+    },
+    "method-desc": {
+      "kind": "descriptor",
+      "label": "MethodDescriptor",
+      "preview": "deposit(_) · Source",
+      "children": [
+        {
+          "id": "e0",
+          "label": "route",
+          "target": "method-exact-route",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "holder",
+          "target": "account-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "signature",
+          "target": "deposit-signature",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "kind",
+          "target": "source-implementation",
+          "role": "component"
+        },
+        {
+          "id": "e4",
+          "label": "Declaration",
+          "target": "deposit",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected descriptor fields. This observational record is not DynamicMethod authority.",
+      "source": {
+        "path": "packages/universe/src/reflect/routes.telos",
+        "text": "intrinsic data MethodDescriptor internal(",
+        "line": 254
+      }
+    },
+    "method-exact-route": {
+      "kind": "variant",
+      "label": "DispatchRoute::Exact",
+      "preview": "Exact(#deposit(_))",
+      "children": [
+        {
+          "id": "e0",
+          "label": "selector",
+          "target": "deposit-selector",
+          "role": "component"
+        }
+      ]
+    },
+    "source-implementation": {
+      "kind": "variant",
+      "label": "ImplementationKind::Source",
+      "preview": "Source",
+      "children": []
+    },
+    "method-some": {
+      "kind": "variant",
+      "label": "Option::Some",
+      "preview": "Some(MethodDescriptor)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "payload",
+          "target": "method-desc",
+          "role": "component"
+        }
+      ]
+    },
+    "method-for-call": {
+      "kind": "observation",
+      "label": "account.methodFor(Selector(#deposit(_)))",
+      "preview": "Some(MethodDescriptor)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "method-some",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Selected unique source arm, illustrated; no executable acquisition."
+    },
+    "method-table": {
+      "kind": "descriptor",
+      "label": "MethodTable",
+      "preview": "Selected declared entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "table-entries",
+          "role": "component"
+        }
+      ],
+      "note": "Partial selection of declared methods.",
+      "source": {
+        "path": "packages/universe/src/reflect/dynamic_route.telos",
+        "text": "intrinsic data MethodTable internal(",
+        "line": 43
+      }
+    },
+    "table-entries": {
+      "kind": "pack",
+      "label": "PositionalPack<MethodDescriptor>",
+      "preview": "1 selected entry",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "method-desc",
+          "role": "component"
+        }
+      ]
+    },
+    "class-methods-call": {
+      "kind": "observation",
+      "label": "account.class.methods",
+      "preview": "Selected declared entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "method-table",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Declared method-table snapshot; not all inherited methods."
+    },
+    "effective-table": {
+      "kind": "descriptor",
+      "label": "MethodTable",
+      "preview": "Selected effective entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declared and inherited inventory",
+          "target": "effective",
+          "role": "related"
+        }
+      ],
+      "note": "Illustrative partial inventory rather than a runtime capture."
+    },
+    "effective-table-call": {
+      "kind": "observation",
+      "label": "account.class.effectiveMethods",
+      "preview": "Selected effective entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "effective-table",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "class-call": {
+      "kind": "observation",
+      "label": "account.class",
+      "preview": "Nominal declaration",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "account-class",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "subtype-call": {
+      "kind": "observation",
+      "label": "isSubtype(of: Account, viewedFrom: __module__)",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "yes",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Reflexive subtype relation for Account; illustrative observation."
+    },
+    "account-form": {
+      "kind": "type-value",
+      "label": "Account as Type",
+      "preview": "TypeForm<Kind::Type>",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Represented type",
+          "target": "account-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Classifier",
+          "target": "type-form",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "kind",
+          "target": "kind-proper",
+          "role": "observation"
+        },
+        {
+          "id": "e3",
+          "label": "shape",
+          "target": "account-form-shape-call",
+          "role": "observation"
+        }
+      ],
+      "note": "Reified type value, distinct from the instance and its TypeDescriptor."
+    },
+    "account-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Type descriptors and receiver observations",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Reified type",
+          "target": "account-form",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "TypeDescriptor.reflect<Account>()",
+          "target": "account-reflect",
+          "role": "observation"
+        },
+        {
+          "id": "e2",
+          "label": "TypeDescriptor(of: account)",
+          "target": "account-of",
+          "role": "observation"
+        },
+        {
+          "id": "e3",
+          "label": "account.class",
+          "target": "class-call",
+          "role": "observation"
+        },
+        {
+          "id": "e4",
+          "label": "account.class.methods",
+          "target": "class-methods-call",
+          "role": "observation"
+        },
+        {
+          "id": "e5",
+          "label": "account.class.effectiveMethods",
+          "target": "effective-table-call",
+          "role": "observation"
+        },
+        {
+          "id": "e6",
+          "label": "account.methodFor(...)",
+          "target": "method-for-call",
+          "role": "observation"
+        }
+      ],
+      "note": "Illustrative results based on declared APIs and semantic fixtures. The example never acquires or invokes a reflective executable method."
+    },
+    "tuple-kind": {
+      "kind": "projection",
+      "label": "::Kind",
+      "preview": "Ordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "product-ordered",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative static structural projection of an entirely public shape; requires applicable compiler-derived evidence. Distinct from TypeForm.shape and viewer-scoped runtime reflection."
+    },
+    "tuple-product-projection": {
+      "kind": "projection",
+      "label": "::Shape",
+      "preview": "Ordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "tuple-product-shape",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative static structural projection of an entirely public shape; requires applicable compiler-derived evidence. Distinct from TypeForm.shape and viewer-scoped runtime reflection."
+    },
+    "tuple-ordered-projection": {
+      "kind": "projection",
+      "label": "::OrderedShape",
+      "preview": "Closed positional/labeled tails",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "tuple-ordered",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative static structural projection of an entirely public shape; requires applicable compiler-derived evidence. Distinct from TypeForm.shape and viewer-scoped runtime reflection."
+    },
+    "sum-variants-projection": {
+      "kind": "projection",
+      "label": "::Variants",
+      "preview": "2 variants",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "status-variants",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative public-shape associated projection; not a universal right to observe private case payloads."
+    },
+    "tuple-static-pos": {
+      "kind": "pack",
+      "label": "PositionalPack<Type>",
+      "preview": "2 reified types",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "int",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "string",
+          "role": "component"
+        }
+      ],
+      "note": "Static value-domain pack, not the intrinsic TypePack kind."
+    },
+    "tuple-static-labeled": {
+      "kind": "pack",
+      "label": "LabeledPack<Type>",
+      "preview": "Empty",
+      "children": []
+    },
+    "tuple-static-pos-proj": {
+      "kind": "projection",
+      "label": "::PositionalEntries",
+      "preview": "2 reified types",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "tuple-static-pos",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Static associated projection under OrderedProduct evidence; authored public-shape result."
+    },
+    "tuple-static-labeled-proj": {
+      "kind": "projection",
+      "label": "::LabeledEntries",
+      "preview": "Empty",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "tuple-static-labeled",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Static associated projection under OrderedProduct evidence; authored public-shape result."
+    },
+    "account-decl-ref": {
+      "kind": "descriptor",
+      "label": "DeclarationRef",
+      "preview": "Account",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Nominal declaration",
+          "target": "account-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Selected declaration reference. This is distinct from the canonical TypeConstructor descriptor; other fields are not captured."
+    },
+    "region": {
+      "kind": "value",
+      "label": "TR",
+      "preview": "\"TR\" : String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "string",
+          "role": "type"
+        }
+      ]
+    },
+    "record-value": {
+      "kind": "record",
+      "label": "Record",
+      "preview": "{ region: \"TR\", verified: true }",
+      "children": [
+        {
+          "id": "e0",
+          "label": "region",
+          "target": "region",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "verified",
+          "target": "yes",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Type",
+          "target": "record-type",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Reflection",
+          "target": "record-reflection",
+          "role": "section"
+        }
+      ],
+      "note": "The record has keyed coordinates. Display order is not its structural identity."
+    },
+    "record-type": {
+      "kind": "type",
+      "label": "{ region: String, verified: Bool }",
+      "preview": "Closed unordered product",
+      "children": [
+        {
+          "id": "e0",
+          "label": "::Kind",
+          "target": "record-kind",
+          "role": "projection"
+        },
+        {
+          "id": "e1",
+          "label": "::Shape",
+          "target": "record-shape-projection",
+          "role": "projection"
+        },
+        {
+          "id": "e2",
+          "label": "::UnorderedShape",
+          "target": "record-unordered-projection",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "Reflection",
+          "target": "record-reflection",
+          "role": "section"
+        }
+      ]
+    },
+    "product-unordered": {
+      "kind": "variant",
+      "label": "ProductKind::Unordered",
+      "preview": "Unordered",
+      "children": []
+    },
+    "unordered-closed": {
+      "kind": "variant",
+      "label": "UnorderedTail::Closed",
+      "preview": "Closed",
+      "children": []
+    },
+    "sym-region": {
+      "kind": "value",
+      "label": "region",
+      "preview": "#region : Symbol",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "symbol",
+          "role": "type"
+        }
+      ]
+    },
+    "sym-verified": {
+      "kind": "value",
+      "label": "verified",
+      "preview": "#verified : Symbol",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "symbol",
+          "role": "type"
+        }
+      ]
+    },
+    "record-field-region": {
+      "kind": "descriptor",
+      "label": "FieldInfo",
+      "preview": "Required · String",
+      "children": [
+        {
+          "id": "e0",
+          "label": "valueType",
+          "target": "string",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "presence",
+          "target": "presence-required",
+          "role": "component"
+        }
+      ]
+    },
+    "record-field-verified": {
+      "kind": "descriptor",
+      "label": "FieldInfo",
+      "preview": "Required · Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "valueType",
+          "target": "bool",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "presence",
+          "target": "presence-required",
+          "role": "component"
+        }
+      ]
+    },
+    "record-fixed-fields": {
+      "kind": "record",
+      "label": "FixedFields",
+      "preview": "2 keyed fields",
+      "children": [
+        {
+          "id": "e0",
+          "label": "#region",
+          "target": "record-field-region",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "#verified",
+          "target": "record-field-verified",
+          "role": "component"
+        }
+      ]
+    },
+    "record-unordered-shape": {
+      "kind": "shape",
+      "label": "UnorderedShape",
+      "preview": "2 fields · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "fields",
+          "target": "record-fixed-fields",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "tail",
+          "target": "unordered-closed",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "::Lookup<#region>",
+          "target": "record-lookup-region",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "::Lookup<#missing>",
+          "target": "record-lookup-missing",
+          "role": "projection"
+        },
+        {
+          "id": "e4",
+          "label": "::Tail",
+          "target": "record-tail",
+          "role": "projection"
+        }
+      ],
+      "note": "Authored public shape; no private field observation is implied."
+    },
+    "record-product-shape": {
+      "kind": "variant",
+      "label": "ProductShape::Unordered",
+      "preview": "Unordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "shape",
+          "target": "record-unordered-shape",
+          "role": "component"
+        }
+      ]
+    },
+    "lookup-region": {
+      "kind": "variant",
+      "label": "FieldLookup::Required",
+      "preview": "Required(String)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "valueType",
+          "target": "string",
+          "role": "type"
+        }
+      ]
+    },
+    "lookup-missing": {
+      "kind": "variant",
+      "label": "FieldLookup::Absent",
+      "preview": "Absent",
+      "children": [],
+      "note": "A missing key in this closed visible shape."
+    },
+    "record-lookup-region": {
+      "kind": "projection",
+      "label": "::Lookup<#region>",
+      "preview": "Required(String)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "lookup-region",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Static lookup of a required key in the captured shape."
+    },
+    "record-lookup-missing": {
+      "kind": "projection",
+      "label": "::Lookup<#missing>",
+      "preview": "Absent",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "lookup-missing",
+          "role": "projection-result"
+        }
+      ],
+      "note": "The closed shape has no such key; this differs from Unknown on an open tail."
+    },
+    "record-tail": {
+      "kind": "projection",
+      "label": "::Tail",
+      "preview": "Closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "unordered-closed",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "record-kind": {
+      "kind": "projection",
+      "label": "::Kind",
+      "preview": "Unordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "product-unordered",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "record-shape-projection": {
+      "kind": "projection",
+      "label": "::Shape",
+      "preview": "Unordered",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "record-product-shape",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative public static structural projection."
+    },
+    "record-unordered-projection": {
+      "kind": "projection",
+      "label": "::UnorderedShape",
+      "preview": "2 fields · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "record-unordered-shape",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative public static structural projection."
+    },
+    "bool-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Bool, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "head",
+          "target": "constructor-bool",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "arguments",
+          "target": "empty-descriptors",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described type",
+          "target": "bool",
+          "role": "type"
+        }
+      ]
+    },
+    "constructor-bool": {
+      "kind": "descriptor",
+      "label": "TypeConstructor",
+      "preview": "Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "bool",
+          "role": "origin"
+        }
+      ]
+    },
+    "record-desc-region": {
+      "kind": "descriptor",
+      "label": "RecordFieldDescriptor",
+      "preview": "region · Required",
+      "children": [
+        {
+          "id": "e0",
+          "label": "key",
+          "target": "sym-region",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "type",
+          "target": "string-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "presence",
+          "target": "presence-required",
+          "role": "component"
+        }
+      ]
+    },
+    "record-desc-verified": {
+      "kind": "descriptor",
+      "label": "RecordFieldDescriptor",
+      "preview": "verified · Required",
+      "children": [
+        {
+          "id": "e0",
+          "label": "key",
+          "target": "sym-verified",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "type",
+          "target": "bool-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "presence",
+          "target": "presence-required",
+          "role": "component"
+        }
+      ]
+    },
+    "record-desc-fields": {
+      "kind": "pack",
+      "label": "PositionalPack<RecordFieldDescriptor>",
+      "preview": "2 entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "record-desc-region",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "[1]",
+          "target": "record-desc-verified",
+          "role": "component"
+        }
+      ],
+      "note": "Descriptor enumeration does not define structural field order."
+    },
+    "row-closed": {
+      "kind": "variant",
+      "label": "RowTail::Closed",
+      "preview": "Closed",
+      "children": []
+    },
+    "record-row-descriptor": {
+      "kind": "descriptor",
+      "label": "RecordRowDescriptor",
+      "preview": "Closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "fields",
+          "target": "record-desc-fields",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "tail",
+          "target": "row-closed",
+          "role": "component"
+        }
+      ]
+    },
+    "record-descriptor": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Record",
+      "preview": "Record(row)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "row",
+          "target": "record-row-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "Described type",
+          "target": "record-type",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Descriptor type",
+          "target": "descriptor-type",
+          "role": "type"
+        }
+      ]
+    },
+    "record-of": {
+      "kind": "observation",
+      "label": "TypeDescriptor(of:)",
+      "preview": "Record(row)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "record-descriptor",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative descriptor observation; exact shape, not a runtime execution result."
+    },
+    "record-reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Record descriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor(of:)",
+          "target": "record-of",
+          "role": "observation"
+        }
+      ]
+    },
+    "account-type-reflection": {
+      "kind": "group",
+      "label": "Type reflection",
+      "preview": "Reified type and descriptor",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Reified type",
+          "target": "account-form",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "TypeDescriptor.reflect<Account>()",
+          "target": "account-reflect",
+          "role": "observation"
+        }
+      ],
+      "note": "Type-centered reflection. Receiver-specific method queries remain in the root Reflection branch."
+    }
+  }
+}

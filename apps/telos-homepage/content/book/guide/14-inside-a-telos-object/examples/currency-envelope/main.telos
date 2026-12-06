@@ -1,0 +1,22 @@
+from universe.reflect.type_descriptor import TypeDescriptor
+
+const data Currency { USD EUR }
+const data Amount<C: Currency>(_ value: Int)
+const data Envelope<C: Currency>(_ amount: Amount<C>)
+
+impl<C: Currency> Amount<C> {
+  currency -> Currency = C
+}
+
+const fn wrap<C: Currency>(_ value: Amount<C>) -> Envelope<C> {
+  Envelope<C>(value)
+}
+
+let amount = Amount<Currency::USD>(7)
+let envelope = wrap(amount)
+let envelopeDescriptor = TypeDescriptor.reflect<Envelope<Currency::USD>>()
+let usd = TypeDescriptor.reflect<Amount<Currency::USD>>()
+let eur = TypeDescriptor.reflect<Amount<Currency::EUR>>()
+let observed = TypeDescriptor(of: amount)
+let different = usd != eur
+let same = usd == observed

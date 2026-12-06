@@ -20,12 +20,12 @@
               },
               {
                 "id": "pattern",
-                "label": "pattern -> SelectorPattern",
+                "label": "pattern -> SelectorPattern | None",
                 "kind": "method"
               },
               {
                 "id": "selector",
-                "label": "selector -> Selector",
+                "label": "selector -> Selector | None",
                 "kind": "method"
               }
             ]
@@ -113,13 +113,13 @@
       "element": "pattern",
       "path": "packages/universe/src/callable/family.telos",
       "line": 31,
-      "text": "native pattern -> SelectorPattern"
+      "text": "native pattern -> SelectorPattern | None"
     },
     {
       "element": "selector",
       "path": "packages/universe/src/callable/family.telos",
       "line": 28,
-      "text": "native selector -> Selector"
+      "text": "native selector -> Selector | None"
     },
     {
       "element": "restrict",

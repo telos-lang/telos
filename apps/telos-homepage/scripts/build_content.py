@@ -3,6 +3,7 @@ import hashlib, json, os, re, shutil, sys
 from pathlib import Path
 from api_projection import project_api
 from source_projection import project_sources
+from object_snapshots import load as load_inspectors
 
 APP=Path(__file__).resolve().parents[1]
 REPO=APP.parents[1]
@@ -37,6 +38,7 @@ def main():
         if not svg_path.is_file() or read(svg_path)!=render_diagram(model):
             raise ValueError("Missing or stale diagram SVG; run visuals/tooling/render.py: "+str(svg_path))
         diagrams[svg_path.resolve()]=(model_path,model)
+    inspectors=load_inspectors(REPO,BOOK)
     def register(p):
         if not p.is_file() or not allowed(p):return None
         k=key(p)
@@ -86,6 +88,10 @@ def main():
                     name=hashlib.sha256(key(p).encode()).hexdigest()[:16]+p.suffix
                     shutil.copyfile(p,OUT/name);assets[key(p)]=name
                     page["links"][target]={"kind":"asset","path":name}
+                    if p in inspectors:
+                        model=inspectors[p]
+                        for source in model['sources']: register(REPO/source)
+                        page['links'][target]['inspector']=model
                     if p in diagrams:
                         model_path,model=diagrams[p]
                         # Reuse image syntax so external Markdown still renders its SVG.

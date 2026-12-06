@@ -1,0 +1,36 @@
+from universe.proxy import Capability
+from universe.reflect.type_descriptor import TypeDescriptor
+
+protocol Reader {
+  read() -> Int
+}
+
+protocol ReaderView {
+  read() -> Int
+  ...
+}
+
+class File {
+  mut _data: Int
+
+  init Self() {
+    _data = 7
+  }
+
+  read() -> Int { _data }
+  write(_ n: Int) -> Unit { _data = n }
+}
+
+let file = File()
+let view: ReaderView = file
+let reader = Capability.attenuate<Reader, File>(file)
+let readerDescriptor = TypeDescriptor(of: reader)
+let readerClass = reader.class
+let readOk = reader.read() == 7
+let isFile = reader is File
+
+let erased: Dynamic = reader
+let writeRejected = (|| {
+  erased.write(99)
+}).attempt().isErr
+let targetUntouched = file.read() == 7

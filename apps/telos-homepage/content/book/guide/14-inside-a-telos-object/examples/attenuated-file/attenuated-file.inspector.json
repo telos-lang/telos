@@ -1,0 +1,798 @@
+{
+  "version": 1,
+  "id": "attenuated-file-semantic-explorer",
+  "title": "A delegated file reader",
+  "description": "Inspect a generated closed receiver and contrast its callable authority with a static view of the original file.",
+  "scope": "Source-backed illustration · selected observations",
+  "root": "reader",
+  "sources": [
+    "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+    "apps/telos-homepage/content/book/guide/13-authority-and-capabilities/examples/attenuated-file/main.telos",
+    "packages/universe/src/proxy.telos",
+    "packages/universe/src/reflect/type_descriptor.telos",
+    "packages/universe/src/reflect/routes.telos",
+    "docs/spec/lang/dispatch/surfaces.md"
+  ],
+  "nodes": {
+    "int": {
+      "kind": "type",
+      "label": "Int",
+      "preview": "Semantic type",
+      "children": []
+    },
+    "unit": {
+      "kind": "type",
+      "label": "Unit",
+      "preview": "Semantic type",
+      "children": []
+    },
+    "bool": {
+      "kind": "type",
+      "label": "Bool",
+      "preview": "Semantic type",
+      "children": []
+    },
+    "true": {
+      "kind": "value",
+      "label": "true",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "bool",
+          "role": "type"
+        }
+      ]
+    },
+    "false": {
+      "kind": "value",
+      "label": "false",
+      "preview": "false : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "bool",
+          "role": "type"
+        }
+      ]
+    },
+    "selector": {
+      "kind": "selector",
+      "label": "Selector",
+      "preview": "#read()",
+      "children": [],
+      "note": "Exact read method selector."
+    },
+    "write-selector": {
+      "kind": "selector",
+      "label": "Selector",
+      "preview": "#write(_)",
+      "children": []
+    },
+    "closed-tail": {
+      "kind": "variant",
+      "label": "RowTail::Closed",
+      "preview": "Closed",
+      "children": []
+    },
+    "open-tail": {
+      "kind": "variant",
+      "label": "RowTail::Open",
+      "preview": "Open",
+      "children": []
+    },
+    "read-route": {
+      "kind": "route",
+      "label": "read()",
+      "preview": "Required · () → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Selector",
+          "target": "selector",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        }
+      ],
+      "note": "Structural contract, not an implementation."
+    },
+    "write-route": {
+      "kind": "route",
+      "label": "write(_)",
+      "preview": "Required · (Int) → Unit",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Selector",
+          "target": "write-selector",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "n",
+          "target": "int",
+          "role": "parameter"
+        },
+        {
+          "id": "e2",
+          "label": "Result type",
+          "target": "unit",
+          "role": "type"
+        }
+      ]
+    },
+    "reader-protocol": {
+      "kind": "surface",
+      "label": "Reader::Closed",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "read()",
+          "target": "read-route",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "Extension tail",
+          "target": "closed-tail",
+          "role": "tail"
+        },
+        {
+          "id": "e2",
+          "label": "::Closed",
+          "target": "closed-projection",
+          "role": "projection"
+        },
+        {
+          "id": "e3",
+          "label": "::Open",
+          "target": "open-projection",
+          "role": "projection"
+        }
+      ],
+      "note": "Reader is already a closed protocol. Its normalized closed projection preserves the implicit reserved Any base.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 4,
+        "text": "protocol Reader {"
+      }
+    },
+    "reader-view": {
+      "kind": "surface",
+      "label": "ReaderView",
+      "preview": "1 extension entry · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "read()",
+          "target": "read-route",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "Extension tail",
+          "target": "open-tail",
+          "role": "tail"
+        },
+        {
+          "id": "e2",
+          "label": "::Closed",
+          "target": "close-view",
+          "role": "projection"
+        }
+      ],
+      "note": "Static open contract; no new runtime object.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 8,
+        "text": "protocol ReaderView {"
+      }
+    },
+    "closed-projection": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "reader-protocol",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Idempotent for an already closed row."
+    },
+    "open-projection": {
+      "kind": "projection",
+      "label": "::Open",
+      "preview": "1 extension entry · open",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "reader-view",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Same normalized extension row as ReaderView in this example."
+    },
+    "close-view": {
+      "kind": "projection",
+      "label": "::Closed",
+      "preview": "1 extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "reader-protocol",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Closing the open row produces the same closed structural contract."
+    },
+    "file-class": {
+      "kind": "class",
+      "label": "File",
+      "preview": "Nominal declaration",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Selected methods",
+          "target": "file-methods",
+          "role": "section"
+        }
+      ],
+      "note": "Source declaration in the owner's context.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 13,
+        "text": "class File {"
+      }
+    },
+    "file-read": {
+      "kind": "method",
+      "label": "read()",
+      "preview": "() → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Owner",
+          "target": "file-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Original source method.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 20,
+        "text": "read() -> Int { _data }"
+      }
+    },
+    "file-write": {
+      "kind": "method",
+      "label": "write(_)",
+      "preview": "(Int) → Unit",
+      "children": [
+        {
+          "id": "e0",
+          "label": "n",
+          "target": "int",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Result type",
+          "target": "unit",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Owner",
+          "target": "file-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Original source method.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 21,
+        "text": "write(_ n: Int) -> Unit { _data = n }"
+      }
+    },
+    "file-methods": {
+      "kind": "group",
+      "label": "Selected methods",
+      "preview": "2 source methods",
+      "children": [
+        {
+          "id": "e0",
+          "label": "read()",
+          "target": "file-read",
+          "role": "method"
+        },
+        {
+          "id": "e1",
+          "label": "write(_)",
+          "target": "file-write",
+          "role": "method"
+        }
+      ]
+    },
+    "file-type": {
+      "kind": "type",
+      "label": "File",
+      "preview": "Semantic type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "file-class",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "::Surface",
+          "target": "file-surface",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "file-surface": {
+      "kind": "surface",
+      "label": "File::Surface",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "read()",
+          "target": "read-route",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "write(_)",
+          "target": "write-route",
+          "role": "route"
+        }
+      ],
+      "note": "Owner-context selected surface; inherited entries are omitted."
+    },
+    "file-binding": {
+      "kind": "object",
+      "label": "file",
+      "preview": "File · #1",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Static type",
+          "target": "file-type",
+          "role": "type"
+        }
+      ],
+      "note": "Educational binding annotation from the construction context; not accessible through the generated reader."
+    },
+    "view-binding": {
+      "kind": "object",
+      "label": "view",
+      "preview": "ReaderView · same #1",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Static type",
+          "target": "reader-view",
+          "role": "type"
+        }
+      ],
+      "note": "Static typing changes the admitted contract, not object identity."
+    },
+    "construction": {
+      "kind": "group",
+      "label": "Construction context",
+      "preview": "Two bindings to original receiver",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Owner binding",
+          "target": "file-binding",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "Static view",
+          "target": "view-binding",
+          "role": "related"
+        }
+      ],
+      "note": "Educational source context only. These links do not model reflective access from the delegated receiver to its target."
+    },
+    "generated-identity": {
+      "kind": "unavailable",
+      "label": "GeneratedTypeIdentity",
+      "preview": "Opaque",
+      "children": [],
+      "note": "No fabricated class name or stable runtime handle is supplied."
+    },
+    "generated-class": {
+      "kind": "class",
+      "label": "Generated receiver",
+      "preview": "Source-less class",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Selected effective method",
+          "target": "forward-method",
+          "role": "method"
+        },
+        {
+          "id": "e1",
+          "label": "Generated identity",
+          "target": "generated-identity",
+          "role": "related"
+        }
+      ],
+      "note": "Not an instance of File or the Capability factory; reserved base methods are not enumerated."
+    },
+    "forward-kind": {
+      "kind": "variant",
+      "label": "ImplementationKind::ForwardStub",
+      "preview": "ForwardStub(#read())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "target selector",
+          "target": "selector",
+          "role": "component"
+        }
+      ],
+      "note": "Target selector is descriptive metadata, not target object access.",
+      "source": {
+        "path": "packages/universe/src/reflect/routes.telos",
+        "line": 121,
+        "text": "ForwardStub(_ target: Selector)"
+      }
+    },
+    "forward-method": {
+      "kind": "method",
+      "label": "read()",
+      "preview": "() → Int · ForwardStub",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Contract",
+          "target": "read-route",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "Implementation kind",
+          "target": "forward-kind",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Declaration owner",
+          "target": "generated-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Illustrative synthesized forwarding stub; not an acquired executable handle."
+    },
+    "generated-surface": {
+      "kind": "surface",
+      "label": "Generated receiver surface",
+      "preview": "1 delegated extension entry · closed",
+      "children": [
+        {
+          "id": "e0",
+          "label": "read()",
+          "target": "read-route",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "Extension tail",
+          "target": "closed-tail",
+          "role": "tail"
+        }
+      ],
+      "note": "Implicit universal routed base retained. No write(_) forwarding stub."
+    },
+    "generated-desc": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Generated",
+      "preview": "Generated(opaque identity, surface)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "identity",
+          "target": "generated-identity",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "surface",
+          "target": "surface-desc",
+          "role": "component"
+        }
+      ],
+      "note": "Illustrative descriptor structure for a source-less generated receiver. The actual generated identity and complete surface descriptor are not captured.",
+      "source": {
+        "path": "packages/universe/src/reflect/type_descriptor.telos",
+        "line": 165,
+        "text": "Generated(_ identity: GeneratedTypeIdentity, _ surface: SurfaceDescriptor)"
+      }
+    },
+    "surface-desc": {
+      "kind": "descriptor",
+      "label": "SurfaceDescriptor",
+      "preview": "Selected delegated entry",
+      "children": [
+        {
+          "id": "e0",
+          "label": "entries",
+          "target": "entries",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "tail",
+          "target": "closed-tail",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Described surface",
+          "target": "generated-surface",
+          "role": "type"
+        }
+      ],
+      "note": "Selected extension-only view; root entry inventory omitted."
+    },
+    "entries": {
+      "kind": "pack",
+      "label": "PositionalPack<SurfaceEntry>",
+      "preview": "1 entry",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "read-entry",
+          "role": "component"
+        }
+      ]
+    },
+    "required": {
+      "kind": "variant",
+      "label": "Presence::Required",
+      "preview": "Required",
+      "children": []
+    },
+    "read-entry": {
+      "kind": "descriptor",
+      "label": "SurfaceEntry",
+      "preview": "read() · Required",
+      "children": [
+        {
+          "id": "e0",
+          "label": "selector",
+          "target": "selector",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "presence",
+          "target": "required",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "Contract",
+          "target": "read-route",
+          "role": "related"
+        }
+      ],
+      "note": "Partial descriptive entry; other descriptor fields are not captured."
+    },
+    "descriptor-of": {
+      "kind": "observation",
+      "label": "TypeDescriptor(of: reader)",
+      "preview": "Generated(opaque identity, surface)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "generated-desc",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative descriptor structure; not a VM capture.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 27,
+        "text": "let readerDescriptor = TypeDescriptor(of: reader)"
+      }
+    },
+    "class-query": {
+      "kind": "observation",
+      "label": "reader.class",
+      "preview": "Source-less class",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "generated-class",
+          "role": "projection-result"
+        }
+      ],
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 28,
+        "text": "let readerClass = reader.class"
+      }
+    },
+    "read-ok": {
+      "kind": "observation",
+      "label": "reader.read() == 7",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "true",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Selected expected result from the existing attenuated-file example."
+    },
+    "is-file": {
+      "kind": "observation",
+      "label": "reader is File",
+      "preview": "false : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "false",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Generated receiver has distinct nominal identity."
+    },
+    "write-rejected": {
+      "kind": "observation",
+      "label": "writeRejected",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "true",
+          "role": "projection-result"
+        }
+      ],
+      "note": "The dynamic write call fails; no delegated write stub."
+    },
+    "untouched": {
+      "kind": "observation",
+      "label": "targetUntouched",
+      "preview": "true : Bool",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "true",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Construction-context owner observation, not a target query on reader."
+    },
+    "observations": {
+      "kind": "group",
+      "label": "Selected observations",
+      "preview": "Read allowed · write rejected",
+      "children": [
+        {
+          "id": "e0",
+          "label": "reader.read() == 7",
+          "target": "read-ok",
+          "role": "observation"
+        },
+        {
+          "id": "e1",
+          "label": "reader is File",
+          "target": "is-file",
+          "role": "observation"
+        },
+        {
+          "id": "e2",
+          "label": "writeRejected",
+          "target": "write-rejected",
+          "role": "observation"
+        },
+        {
+          "id": "e3",
+          "label": "targetUntouched",
+          "target": "untouched",
+          "role": "observation"
+        }
+      ],
+      "note": "Predetermined outcomes from the instructional source pattern."
+    },
+    "reflection": {
+      "kind": "group",
+      "label": "Reflection",
+      "preview": "Generated identity and surface",
+      "children": [
+        {
+          "id": "e0",
+          "label": "TypeDescriptor(of: reader)",
+          "target": "descriptor-of",
+          "role": "observation"
+        },
+        {
+          "id": "e1",
+          "label": "reader.class",
+          "target": "class-query",
+          "role": "observation"
+        }
+      ]
+    },
+    "reader": {
+      "kind": "object",
+      "label": "reader",
+      "preview": "Reader::Closed · #2",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Static type",
+          "target": "reader-protocol",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Runtime class",
+          "target": "generated-class",
+          "role": "class"
+        },
+        {
+          "id": "e2",
+          "label": "Selected observations",
+          "target": "observations",
+          "role": "section"
+        },
+        {
+          "id": "e3",
+          "label": "Reflection",
+          "target": "reflection",
+          "role": "related"
+        },
+        {
+          "id": "e4",
+          "label": "Construction context (educational)",
+          "target": "construction",
+          "role": "related"
+        }
+      ],
+      "note": "Root is the delegated receiver, not the underlying file. Construction-context links are documentation annotations only.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/attenuated-file/main.telos",
+        "line": 26,
+        "text": "let reader = Capability.attenuate<Reader, File>(file)"
+      }
+    }
+  }
+}

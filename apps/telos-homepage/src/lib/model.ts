@@ -1,6 +1,7 @@
 import type {DiagramModel,DiagramNavigation} from "./diagram-model";
+import type {InspectorModel} from "./object-inspector";
 import {sourceUrl} from "./source-model";
-export type PageLink={kind:"page"|"asset"|"unavailable";id?:string;path?:string;anchor?:string;diagram?:DiagramModel;modelPath?:string;sourcePages?:string[];diagramNavigation?:DiagramNavigation[]};
+export type PageLink={kind:"page"|"asset"|"unavailable";id?:string;path?:string;anchor?:string;diagram?:DiagramModel;inspector?:InspectorModel;modelPath?:string;sourcePages?:string[];diagramNavigation?:DiagramNavigation[]};
 export type DocPage={id:string;title:string;body:string;kind:"markdown"|"source";links:Record<string,PageLink>};
 export type NavPage={id:string;title:string;excerpt:string};
 export type InventoryItem={id:string;name:string;kind:string;module:string;group:string;source:string;line:number;signature:string;status:string;exported:boolean};

@@ -1,0 +1,886 @@
+{
+  "version": 1,
+  "id": "specialized-carrier-semantic-explorer",
+  "title": "Inherited generic behavior",
+  "description": "Follow a constrained generic superclass, associated-type evidence, and the instantiated signature returned by reflective method resolution.",
+  "scope": "Source-backed illustration · selected observations",
+  "root": "b",
+  "sources": [
+    "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+    "telos-core/tests/core/language/k04_specialization_conformance.rs",
+    "packages/universe/src/reflect/dynamic_route.telos",
+    "packages/universe/src/reflect/routes.telos",
+    "packages/universe/src/reflect/type_descriptor.telos",
+    "packages/universe/src/object.telos"
+  ],
+  "nodes": {
+    "int": {
+      "kind": "type",
+      "label": "Int",
+      "preview": "Semantic type",
+      "children": []
+    },
+    "result-77": {
+      "kind": "value",
+      "label": "77",
+      "preview": "77 : Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type",
+          "target": "int",
+          "role": "type"
+        }
+      ]
+    },
+    "carrier-trait": {
+      "kind": "type",
+      "label": "Carrier",
+      "preview": "Semantic type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Associated requirement",
+          "target": "item-requirement",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "Required method",
+          "target": "produce-requirement",
+          "role": "method"
+        }
+      ],
+      "note": "Trait declaration, not a runtime class.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "trait Carrier {",
+        "line": 5
+      }
+    },
+    "item-requirement": {
+      "kind": "type",
+      "label": "Item",
+      "preview": "Associated type",
+      "children": [],
+      "note": "Resolved by applicable Carrier conformance evidence."
+    },
+    "produce-requirement": {
+      "kind": "method",
+      "label": "produce()",
+      "preview": "() → Self::Item",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "item-requirement",
+          "role": "type"
+        }
+      ]
+    },
+    "carrier": {
+      "kind": "type",
+      "label": "IntCarrier",
+      "preview": "Concrete nominal type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Conformance",
+          "target": "evidence",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "::Item",
+          "target": "item-projection",
+          "role": "projection"
+        }
+      ],
+      "note": "Concrete owner of Carrier evidence.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "class IntCarrier {}",
+        "line": 10
+      }
+    },
+    "evidence": {
+      "kind": "descriptor",
+      "label": "Carrier conformance",
+      "preview": "IntCarrier |= Carrier",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Subject",
+          "target": "carrier",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Trait",
+          "target": "carrier-trait",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Associated type Item",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Provider",
+          "target": "produce",
+          "role": "method"
+        }
+      ],
+      "note": "Selected static evidence; not an executable method handle.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "impl Carrier for IntCarrier {",
+        "line": 11
+      }
+    },
+    "item-projection": {
+      "kind": "projection",
+      "label": "::Item",
+      "preview": "Semantic type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "int",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Resolved using the IntCarrier implementation of Carrier."
+    },
+    "produce": {
+      "kind": "method",
+      "label": "produce()",
+      "preview": "() → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Owner",
+          "target": "carrier",
+          "role": "origin"
+        }
+      ],
+      "note": "Trait-provided implementation from the declared impl.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "produce() -> Int = 77",
+        "line": 13
+      }
+    },
+    "param-t": {
+      "kind": "type",
+      "label": "T",
+      "preview": "T |= Carrier",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Bound",
+          "target": "carrier-trait",
+          "role": "type"
+        }
+      ],
+      "note": "Rigid generic parameter in Box<T>."
+    },
+    "dependent-item": {
+      "kind": "type",
+      "label": "T::Item",
+      "preview": "Dependent associated type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Subject",
+          "target": "param-t",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Requirement",
+          "target": "item-requirement",
+          "role": "related"
+        }
+      ],
+      "note": "Uninstantiated declaration expression."
+    },
+    "generic-unwrap": {
+      "kind": "method",
+      "label": "unwrap(_)",
+      "preview": "(_ owner: T) → T::Item",
+      "children": [
+        {
+          "id": "e0",
+          "label": "owner",
+          "target": "param-t",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Result type",
+          "target": "dependent-item",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "Declaration owner",
+          "target": "box-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Source declaration signature, before receiver substitution.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "unwrap(_ owner: T) -> T::Item = owner.produce()",
+        "line": 17
+      }
+    },
+    "generic-echo": {
+      "kind": "method",
+      "label": "echoItem(_, item)",
+      "preview": "(T, item: T::Item) → T::Item",
+      "children": [
+        {
+          "id": "e0",
+          "label": "owner",
+          "target": "param-t",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "item",
+          "target": "dependent-item",
+          "role": "parameter"
+        },
+        {
+          "id": "e2",
+          "label": "Result type",
+          "target": "dependent-item",
+          "role": "type"
+        },
+        {
+          "id": "e3",
+          "label": "Declaration owner",
+          "target": "box-class",
+          "role": "origin"
+        }
+      ],
+      "note": "Uninstantiated declaration signature.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "echoItem(_ owner: T, item value: T::Item) -> T::Item = value",
+        "line": 18
+      }
+    },
+    "declared-box": {
+      "kind": "group",
+      "label": "Declared methods",
+      "preview": "2 selected declarations",
+      "children": [
+        {
+          "id": "e0",
+          "label": "unwrap(_)",
+          "target": "generic-unwrap",
+          "role": "method"
+        },
+        {
+          "id": "e1",
+          "label": "echoItem(_, item)",
+          "target": "generic-echo",
+          "role": "method"
+        }
+      ]
+    },
+    "box-class": {
+      "kind": "class",
+      "label": "Box<T>",
+      "preview": "Generic base class",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Type parameter",
+          "target": "param-t",
+          "role": "parameter"
+        },
+        {
+          "id": "e1",
+          "label": "Declared methods",
+          "target": "declared-box",
+          "role": "section"
+        },
+        {
+          "id": "e2",
+          "label": "Superclass",
+          "target": "object-class",
+          "role": "superclass"
+        }
+      ],
+      "note": "Nominal generic declaration.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "base class Box<T> where T |= Carrier {",
+        "line": 16
+      }
+    },
+    "object-class": {
+      "kind": "class",
+      "label": "Object",
+      "preview": "Root reference behavior",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Superclass",
+          "target": "any-class",
+          "role": "superclass"
+        }
+      ],
+      "note": "Selected nominal ancestry.",
+      "source": {
+        "path": "packages/universe/src/object.telos",
+        "line": 10,
+        "text": "export primitive base class Object is Any {"
+      }
+    },
+    "any-class": {
+      "kind": "class",
+      "label": "Any",
+      "preview": "Universal root",
+      "children": [],
+      "note": "Inherited universal behavior is not enumerated."
+    },
+    "box-applied": {
+      "kind": "type",
+      "label": "Box<IntCarrier>",
+      "preview": "Applied generic superclass",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "box-class",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "T",
+          "target": "carrier",
+          "role": "parameter"
+        },
+        {
+          "id": "e2",
+          "label": "Evidence",
+          "target": "evidence",
+          "role": "related"
+        }
+      ]
+    },
+    "intbox-class": {
+      "kind": "class",
+      "label": "IntBox",
+      "preview": "Nominal subclass",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Applied superclass",
+          "target": "box-applied",
+          "role": "superclass"
+        },
+        {
+          "id": "e1",
+          "label": "Effective methods",
+          "target": "effective",
+          "role": "section"
+        }
+      ],
+      "note": "Selected effective inventory; inherited root operations omitted.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "class IntBox is Box<IntCarrier> {}",
+        "line": 20
+      }
+    },
+    "intbox-type": {
+      "kind": "type",
+      "label": "IntBox",
+      "preview": "Concrete nominal type",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "intbox-class",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "::Surface",
+          "target": "surface",
+          "role": "projection-result"
+        }
+      ]
+    },
+    "effective-unwrap": {
+      "kind": "method",
+      "label": "unwrap(_)",
+      "preview": "(_ owner: IntCarrier) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "generic-unwrap",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Receiver specialization",
+          "target": "box-applied",
+          "role": "type"
+        },
+        {
+          "id": "e2",
+          "label": "owner",
+          "target": "carrier",
+          "role": "parameter"
+        },
+        {
+          "id": "e3",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        },
+        {
+          "id": "e4",
+          "label": "Evidence",
+          "target": "evidence",
+          "role": "related"
+        }
+      ],
+      "note": "Instantiated signature under IntBox's applied superclass."
+    },
+    "effective-echo": {
+      "kind": "method",
+      "label": "echoItem(_, item)",
+      "preview": "(IntCarrier, item: Int) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "generic-echo",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "owner",
+          "target": "carrier",
+          "role": "parameter"
+        },
+        {
+          "id": "e2",
+          "label": "item",
+          "target": "int",
+          "role": "parameter"
+        },
+        {
+          "id": "e3",
+          "label": "Result type",
+          "target": "int",
+          "role": "type"
+        }
+      ],
+      "note": "Both occurrences of T::Item become Int."
+    },
+    "effective": {
+      "kind": "group",
+      "label": "Effective methods",
+      "preview": "2 selected inherited methods",
+      "children": [
+        {
+          "id": "e0",
+          "label": "unwrap(_)",
+          "target": "effective-unwrap",
+          "role": "method"
+        },
+        {
+          "id": "e1",
+          "label": "echoItem(_, item)",
+          "target": "effective-echo",
+          "role": "method"
+        }
+      ]
+    },
+    "surface": {
+      "kind": "surface",
+      "label": "IntBox::Surface",
+      "preview": "2 selected extension entries",
+      "children": [
+        {
+          "id": "e0",
+          "label": "unwrap(_)",
+          "target": "unwrap-route",
+          "role": "route"
+        },
+        {
+          "id": "e1",
+          "label": "echoItem(_, item)",
+          "target": "echo-route",
+          "role": "route"
+        }
+      ],
+      "note": "Selected viewer-relative contracts; no claim about complete tail or inherited root entries."
+    },
+    "unwrap-route": {
+      "kind": "route",
+      "label": "unwrap(_)",
+      "preview": "Required · (IntCarrier) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Effective signature",
+          "target": "effective-unwrap",
+          "role": "related"
+        }
+      ]
+    },
+    "echo-route": {
+      "kind": "route",
+      "label": "echoItem(_, item)",
+      "preview": "Required · (IntCarrier, item: Int) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Effective signature",
+          "target": "effective-echo",
+          "role": "related"
+        }
+      ]
+    },
+    "selector": {
+      "kind": "selector",
+      "label": "Selector",
+      "preview": "#unwrap(_)",
+      "children": [],
+      "note": "Exact selector used for reflective resolution."
+    },
+    "carrier-desc": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(IntCarrier, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Described type",
+          "target": "carrier",
+          "role": "type"
+        }
+      ],
+      "note": "Selected nominal descriptor; full constructor metadata omitted."
+    },
+    "int-desc": {
+      "kind": "descriptor",
+      "label": "TypeDescriptor::Applied",
+      "preview": "Applied(Int, Pack())",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Described type",
+          "target": "int",
+          "role": "type"
+        }
+      ],
+      "note": "Selected nominal descriptor."
+    },
+    "query-pack": {
+      "kind": "pack",
+      "label": "PositionalPack<TypeDescriptor>",
+      "preview": "1 entry",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "carrier-desc",
+          "role": "component"
+        }
+      ]
+    },
+    "no-type-args": {
+      "kind": "pack",
+      "label": "PositionalPack<TypeDescriptor>",
+      "preview": "0 entries",
+      "children": []
+    },
+    "parameter-desc": {
+      "kind": "variant",
+      "label": "ParameterDescriptor::Positional",
+      "preview": "Positional(IntCarrier)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "descriptor",
+          "target": "carrier-desc",
+          "role": "component"
+        }
+      ]
+    },
+    "parameters": {
+      "kind": "pack",
+      "label": "PositionalPack<ParameterDescriptor>",
+      "preview": "1 entry",
+      "children": [
+        {
+          "id": "e0",
+          "label": "[0]",
+          "target": "parameter-desc",
+          "role": "component"
+        }
+      ]
+    },
+    "generics": {
+      "kind": "pack",
+      "label": "PositionalPack<GenericParameterDescriptor>",
+      "preview": "0 entries",
+      "children": []
+    },
+    "false": {
+      "kind": "value",
+      "label": "false",
+      "preview": "false : Bool",
+      "children": []
+    },
+    "signature": {
+      "kind": "descriptor",
+      "label": "CallableSignature",
+      "preview": "(IntCarrier) → Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "generics",
+          "target": "generics",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "parameters",
+          "target": "parameters",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "result",
+          "target": "int-desc",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "isConst",
+          "target": "false",
+          "role": "component"
+        }
+      ],
+      "note": "Instantiated selected callable signature."
+    },
+    "method-descriptor": {
+      "kind": "descriptor",
+      "label": "MethodDescriptor",
+      "preview": "unwrap(_) · selected inherited method",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Declaration",
+          "target": "generic-unwrap",
+          "role": "origin"
+        },
+        {
+          "id": "e1",
+          "label": "Effective contract",
+          "target": "effective-unwrap",
+          "role": "related"
+        }
+      ],
+      "note": "Selected observational metadata only; the full declaration descriptor is not captured."
+    },
+    "selection": {
+      "kind": "descriptor",
+      "label": "MethodSelectionDescriptor",
+      "preview": "unwrap(_) selected",
+      "children": [
+        {
+          "id": "e0",
+          "label": "method",
+          "target": "method-descriptor",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "selector",
+          "target": "selector",
+          "role": "component"
+        },
+        {
+          "id": "e2",
+          "label": "typeArguments",
+          "target": "no-type-args",
+          "role": "component"
+        },
+        {
+          "id": "e3",
+          "label": "signature",
+          "target": "signature",
+          "role": "component"
+        }
+      ],
+      "source": {
+        "path": "packages/universe/src/reflect/dynamic_route.telos",
+        "line": 29,
+        "text": "intrinsic data MethodSelectionDescriptor("
+      }
+    },
+    "resolution": {
+      "kind": "descriptor",
+      "label": "MethodResolution",
+      "preview": "Selected non-generic method",
+      "children": [
+        {
+          "id": "e0",
+          "label": "selection",
+          "target": "selection",
+          "role": "component"
+        },
+        {
+          "id": "e1",
+          "label": "inferredTypeArguments",
+          "target": "no-type-args",
+          "role": "component"
+        }
+      ],
+      "source": {
+        "path": "packages/universe/src/reflect/dynamic_route.telos",
+        "line": 37,
+        "text": "intrinsic data MethodResolution("
+      }
+    },
+    "some": {
+      "kind": "variant",
+      "label": "Option::Some",
+      "preview": "Some(MethodResolution)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "payload",
+          "target": "resolution",
+          "role": "component"
+        }
+      ]
+    },
+    "resolve": {
+      "kind": "observation",
+      "label": "resolveDynamic(selector, for: Pack(carrierTy))",
+      "preview": "Some(MethodResolution)",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "some",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Authored selected result based on specialized_associated_type_projection_across_dispatch_and_reflection."
+    },
+    "reflection": {
+      "kind": "group",
+      "label": "Reflective resolution",
+      "preview": "Selector · argument types · selection",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Selector",
+          "target": "selector",
+          "role": "related"
+        },
+        {
+          "id": "e1",
+          "label": "Argument type descriptors",
+          "target": "query-pack",
+          "role": "related"
+        },
+        {
+          "id": "e2",
+          "label": "resolveDynamic(...)",
+          "target": "resolve",
+          "role": "observation"
+        }
+      ],
+      "note": "Descriptive selection does not grant executable invocation authority."
+    },
+    "direct": {
+      "kind": "observation",
+      "label": "b.unwrap(carrier)",
+      "preview": "77 : Int",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Result",
+          "target": "result-77",
+          "role": "projection-result"
+        }
+      ],
+      "note": "Illustrative outcome from the source method body and Carrier implementation."
+    },
+    "observations": {
+      "kind": "group",
+      "label": "Selected invocation",
+      "preview": "Source-backed result",
+      "children": [
+        {
+          "id": "e0",
+          "label": "b.unwrap(carrier)",
+          "target": "direct",
+          "role": "observation"
+        }
+      ]
+    },
+    "b": {
+      "kind": "object",
+      "label": "b",
+      "preview": "IntBox · instance",
+      "children": [
+        {
+          "id": "e0",
+          "label": "Static type",
+          "target": "intbox-type",
+          "role": "type"
+        },
+        {
+          "id": "e1",
+          "label": "Runtime class",
+          "target": "intbox-class",
+          "role": "class"
+        },
+        {
+          "id": "e2",
+          "label": "Selected invocation",
+          "target": "observations",
+          "role": "section"
+        },
+        {
+          "id": "e3",
+          "label": "Reflection",
+          "target": "reflection",
+          "role": "related"
+        }
+      ],
+      "note": "No instance storage is declared in this example. Method inventories are selected, not exhaustive.",
+      "source": {
+        "path": "apps/telos-homepage/content/book/guide/14-inside-a-telos-object/examples/specialized-carrier/main.telos",
+        "text": "let b = IntBox()",
+        "line": 22
+      }
+    }
+  }
+}

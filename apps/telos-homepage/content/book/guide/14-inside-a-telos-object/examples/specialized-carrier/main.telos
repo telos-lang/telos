@@ -1,0 +1,27 @@
+from universe.selector import Selector
+from universe.pack import Pack
+from universe.reflect.type_descriptor import TypeDescriptor
+
+trait Carrier {
+  type Item
+  produce() -> Self::Item
+}
+
+class IntCarrier {}
+impl Carrier for IntCarrier {
+  type Item = Int
+  produce() -> Int = 77
+}
+
+base class Box<T> where T |= Carrier {
+  unwrap(_ owner: T) -> T::Item = owner.produce()
+  echoItem(_ owner: T, item value: T::Item) -> T::Item = value
+}
+class IntBox is Box<IntCarrier> {}
+
+let b = IntBox()
+let carrier = IntCarrier()
+let direct = b.unwrap(carrier)
+let selector = Selector.parse("unwrap(_)").unwrap
+let carrierTy = TypeDescriptor.reflect<IntCarrier>()
+let resolved = IntBox.effectiveMethods.resolveDynamic(selector, for: Pack(carrierTy))
