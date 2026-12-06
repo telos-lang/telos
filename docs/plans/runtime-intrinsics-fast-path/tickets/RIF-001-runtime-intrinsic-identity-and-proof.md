@@ -105,16 +105,19 @@ Exact enum placement may follow crate ownership conventions, but the common laye
 
 ---
 
-## 4. Deliverable B — trusted execution-contract descriptor
+## 4. Deliverable B — structural descriptor and exact execution-lane contracts
 
-Introduce a trusted operation descriptor API.
+Do not make allocation/raising/reentrancy/fusion properties operation-wide.
 
-Conceptually:
+Introduce:
 
 ```rust
-pub struct RuntimeIntrinsicExecutionContract {
+pub struct RuntimeIntrinsicOperationDescriptor {
     pub operands: u8,
     pub result_count: u8,
+}
+
+pub struct RuntimeIntrinsicExecutionLaneContract {
     pub totality: RuntimeIntrinsicTotality,
 
     pub may_allocate: bool,
@@ -133,20 +136,37 @@ pub struct RuntimeIntrinsicExecutionContract {
 }
 ```
 
-The operation descriptor is trusted runtime/compiler code.
+The operation descriptor owns representation-independent stack structure.
+
+A trusted lane lookup resolves behavioral properties from:
+
+```text
+exact RuntimeIntrinsicBinding
++ RuntimeIntrinsicFastShape
++ RuntimeIntrinsicCoverage
+```
 
 Portable artifacts must never be able to supply or override these flags.
 
-For `NumberMul` immediate Int lane, the descriptor must reflect:
+This distinction is required even for the first catalog. For `NumberMul`:
 
-- binary operands;
-- one result;
-- total on the immediate-Int fast shape except real runtime errors such as numeric resource limits;
+```text
+ImmediateIntImmediateInt + FastShapeOnly
+    may allocate on overflow promotion
+
+FloatFloat
+    nonallocating
+```
+
+For the forcing immediate Int lane, the exact lane contract must reflect:
+
+- total on the admitted fast shape except real runtime errors such as numeric resource limits;
 - may allocate on overflow promotion;
 - may raise;
 - no native context requirement;
 - no invocation-dependent call environment;
-- non-reentrant kernel.
+- non-reentrant kernel;
+- not micro-run eligible under the initial nonallocating micro-run policy.
 
 ---
 
@@ -246,7 +266,6 @@ pub struct RuntimeIntrinsicBinding {
     pub native_key: Option<PrimitiveKey>,
     pub supported_shapes: &'static [RuntimeIntrinsicFastShape],
     pub domain_representation: RuntimeIntrinsicDomainRepresentation,
-    pub contract: RuntimeIntrinsicContractId,
 }
 ```
 
@@ -262,6 +281,8 @@ pub enum RuntimeIntrinsicDomainRepresentation {
 ```
 
 For the forcing Int multiplication binding it is `Variable`, because semantic Int includes both immediate Int and LargeInt.
+
+Do not mark the `Number.*(_)` Float typed arm canonical merely because its **parameter arm** is Float. The callable owner remains `Number`; unless the complete exact callable domain guarantees both receiver/argument carrier shapes, its `domain_representation` remains `Variable`.
 
 This field later lets RIF-016/admission prove `CanonicalDomain` guarantees without a second operation/domain table.
 
@@ -279,7 +300,9 @@ At native/Universe validation time, reject:
 - callable side/kind incompatible with descriptor;
 - typed arm not accepted by operation descriptor;
 - result/effect contract incompatible with descriptor;
-- `domain_representation = Canonical(shape)` inconsistent with the exact callable semantic domain/runtime representation ABI;
+- `domain_representation = Canonical(shape)` inconsistent with the **entire exact callable semantic domain** / runtime representation ABI;
+- an operation/shape/coverage lane has no trusted execution-lane contract;
+- lane contract structural assumptions disagree with the operation descriptor;
 - missing canonical kernel registration where required;
 - supported shape list inconsistent with operation.
 
