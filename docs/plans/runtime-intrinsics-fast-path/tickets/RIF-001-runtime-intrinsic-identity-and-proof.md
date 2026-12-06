@@ -245,11 +245,25 @@ pub struct RuntimeIntrinsicBinding {
     pub operation: RuntimeIntrinsicOperation,
     pub native_key: Option<PrimitiveKey>,
     pub supported_shapes: &'static [RuntimeIntrinsicFastShape],
+    pub domain_representation: RuntimeIntrinsicDomainRepresentation,
     pub contract: RuntimeIntrinsicContractId,
 }
 ```
 
 The registry is derived from canonical native surface metadata.
+
+`domain_representation` is exact-callable metadata:
+
+```rust
+pub enum RuntimeIntrinsicDomainRepresentation {
+    Variable,
+    Canonical(RuntimeIntrinsicFastShape),
+}
+```
+
+For the forcing Int multiplication binding it is `Variable`, because semantic Int includes both immediate Int and LargeInt.
+
+This field later lets RIF-016/admission prove `CanonicalDomain` guarantees without a second operation/domain table.
 
 No second handwritten selector table in `telos-core`.
 
@@ -265,6 +279,7 @@ At native/Universe validation time, reject:
 - callable side/kind incompatible with descriptor;
 - typed arm not accepted by operation descriptor;
 - result/effect contract incompatible with descriptor;
+- `domain_representation = Canonical(shape)` inconsistent with the exact callable semantic domain/runtime representation ABI;
 - missing canonical kernel registration where required;
 - supported shape list inconsistent with operation.
 
