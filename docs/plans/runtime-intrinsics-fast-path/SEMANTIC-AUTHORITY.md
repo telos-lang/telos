@@ -82,7 +82,8 @@ CallableId
       operation
       exact native key or certified wrapper identity
       supported representation shapes
-      trusted execution contract
+      exact-callable domain representation
+      trusted operation descriptor + lane contracts
 ```
 
 Example:
@@ -242,8 +243,8 @@ For first-wave scalar operations, prefer sites whose result type/shape is static
 
 Where the ordinary path performs a result validation that RIF would bypass, one of these must hold:
 
-1. the result property is guaranteed by the trusted canonical kernel descriptor; or
-2. equivalent validation remains in the intrinsic execution contract.
+1. the result property is guaranteed by the trusted canonical kernel/operation descriptor; or
+2. equivalent validation remains in the exact execution-lane contract.
 
 Do not silently remove checked-result behavior.
 
@@ -265,12 +266,13 @@ If the ordinary primitive is conservatively `MayDecline` but the intrinsic fast 
 RuntimeIntrinsicTotality::TotalOnFastShape
 ```
 
-only when the trusted operation descriptor proves:
+only when the trusted exact execution-lane contract proves:
 
 ```text
-exact callable
+exact callable binding
 + exact operation
 + exact representation shape
++ coverage
 => no decline on this lane
 ```
 
@@ -497,6 +499,8 @@ During canonical Universe/native-surface validation, reject mappings where:
 - typed arm is not allowed by the operation descriptor;
 - declared result/effect contract contradicts the intrinsic descriptor;
 - duplicate exact `PrimitiveKey` mappings disagree;
+- exact-callable domain representation metadata is invalid;
+- a supported shape/coverage combination has no trusted execution-lane contract;
 - canonical kernel is unavailable;
 - operation descriptor has no legal shape for that binding.
 
@@ -504,14 +508,28 @@ This is analogous to other canonical native expectation validation but remains a
 
 ---
 
-## 26. Operation execution contract
+## 26. Structural descriptor and exact execution-lane contract
 
-Eligibility consults the trusted execution contract for the operation.
+Eligibility uses two trusted layers.
 
-The contract defines at least:
+The operation structural descriptor defines representation-independent facts:
 
 ```text
 operand count
+result count
+```
+
+The exact execution-lane contract is selected by:
+
+```text
+exact callable binding
++ representation shape
++ coverage
+```
+
+and defines:
+
+```text
 totality
 may allocate
 may raise
@@ -520,10 +538,12 @@ requires call environment
 requires caller authority
 requires native context
 may reenter
-fusion/quickening eligibility
+fusion/quickening/micro-run eligibility
 ```
 
-If the canonical operation requires native context or caller authority that RIF cannot reproduce, the site is ineligible.
+This must be lane-specific. For example, `NumberMul` immediate Int execution may allocate on overflow while its Float lane does not.
+
+If the selected lane requires native context or caller authority that RIF cannot reproduce, the site is ineligible.
 
 The artifact cannot weaken this rule.
 
