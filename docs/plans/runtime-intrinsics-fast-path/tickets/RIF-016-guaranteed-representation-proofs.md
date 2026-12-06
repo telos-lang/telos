@@ -96,15 +96,19 @@ Int × Int
     -> Variable
        because immediate Int and LargeInt are both legal
 
-validated Float × Float domain
-    -> Canonical(FloatFloat)
-       if every legal Float value is raw immediate Float
+exact `Float::isFinite` / `Float::isNaN` receiver domain
+    -> Canonical(Float)
 
-validated Bool receiver
+exact Bool-owned receiver domain
     -> Canonical(Bool)
 
-validated Char receiver
+exact Char-owned receiver domain
     -> Canonical(Char)
+
+`Number.*(_)` arm = "Float"
+    -> Variable
+       unless the complete exact callable domain (including receiver) is
+       independently proven canonical; the typed argument arm alone is insufficient
 ```
 
 Do not populate this table from selector spelling.
@@ -146,9 +150,11 @@ No nominal Int shortcut.
 
 ## 7. Float qualification
 
-Float is a strong initial candidate because the current runtime representation is immediate binary64.
+Float-owned predicate callables such as the current `Float::isFinite`, `Float::isNaN`, and `Float::isInfinite` are strong initial candidates because their exact receiver domain is Float and the current runtime representation is immediate binary64.
 
-However, do not globally assert:
+By contrast, Number-owned arithmetic with `arm = "Float"` remains guarded under the first `CanonicalDomain` design: the typed arm constrains the argument, not the full receiver domain.
+
+Do not globally assert:
 
 ```text
 static spelling Float => guaranteed
