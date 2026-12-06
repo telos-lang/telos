@@ -1,106 +1,582 @@
-# Risks, failure modes, and stop conditions
+# Runtime intrinsic risks, failure modes, and stop conditions
+
+Status: **RATIFIED RISK REGISTER**
+
+The optimization is accepted only while semantic correctness remains primary. Most risks here come from accidentally reintroducing generic VM work into the fast path or, conversely, deleting language behavior that callable activation used to provide.
+
+---
 
 ## R1 — Static Int mistaken for immediate Int
 
-Failure: compiler emits unconditional machine-int operation for a value that may be LargeInt.
+### Failure
 
-Mitigation: semantic domain and fast representation shape are separate. First Int lane uses `TryRuntimeIntrinsic` and misses on LargeInt.
+Compiler treats semantic `Int` as physical i64 and emits unconditional machine arithmetic for values that may be LargeInt.
 
-## R2 — Operation inferred from selector spelling
+### Mitigation
 
-Failure: user-defined `+(_)` or `size` gets builtin semantics.
+- semantic domain and physical shape remain separate;
+- representation proof is explicit;
+- baseline Int sites use `Guarded(ImmediateInt...)`;
+- `Guaranteed` requires a durable representation proof.
 
-Mitigation: exact CallableId -> registry binding only.
+### Stop condition
 
-## R3 — NativeIntrinsicId overloaded
+Any LargeInt value reaches an unconditional immediate executor without admission/compiler invariant failure.
 
-Failure: existing semantic/control intrinsic metadata becomes conflated with performance execution metadata.
+---
 
-Mitigation: separate `runtime_intrinsic` field and `RuntimeIntrinsicOperation`.
+## R2 — Selector spelling used as intrinsic authority
 
-## R4 — Two-dispatch fast path
+### Failure
 
-Failure: guard instruction + intrinsic instruction erodes gains for trivial kernels.
+A user-defined `+(_)`, `size`, or similarly named method receives builtin semantics.
 
-Mitigation: fused `TryRuntimeIntrinsic` guard + kernel opcode.
+### Mitigation
 
-## R5 — Duplicate numeric semantics
+Exact `CallableId` → canonical registry binding only.
 
-Failure: bytecode handler reimplements overflow, modulo, NaN or resource-limit laws.
+No compiler/VM selector table.
 
-Mitigation: factor canonical helper and call from both ordinary primitive and intrinsic.
+---
 
-## R6 — Hidden Unsupported behavior skipped
+## R3 — Native intrinsic channels conflated
 
-Failure: intrinsic returns a result where canonical method would privately decline.
+### Failure
 
-Mitigation: require `ProvenNever` or explicit total-on-fast-shape certificate.
+Existing `NativeIntrinsicId` semantics become coupled to runtime performance metadata.
 
-## R7 — Checked/intercepted boundary skipped
+### Mitigation
 
-Failure: direct kernel bypasses language-visible contracts/interception.
+Separate `runtime_intrinsic` field and `RuntimeIntrinsicOperation`.
 
-Mitigation: first eligibility excludes those sites.
+Fingerprint the new channel independently through the existing native compatibility stream.
 
-## R8 — Artifact trusts compiler too much
+---
 
-Failure: hostile artifact forges operation/callable mapping.
+## R4 — Guard becomes a second VM dispatch
 
-Mitigation: formal admission validates stable callable + native anchor + operation + shape.
+### Failure
 
-## R9 — Native catalog changes under old artifact
+```text
+GuardIntPair
+AddInt
+```
 
-Failure: same callable/signature now maps to different kernel.
+turns a few machine comparisons into another interpreter instruction and shared per-op prefix.
 
-Mitigation: runtime intrinsic metadata participates in native catalog fingerprint/native executable ABI digest.
+### Mitigation
 
-## R10 — ABI/schema numbers collide with concurrent work
+Guard + kernel are fused in `TryRuntimeIntrinsic`.
 
-Mitigation: V33/V19 and tags 157/158 are reservations against current HEAD only. Recheck immediately before implementation and append next free numbers if consumed.
+Operation-specific guarded executor is runtime-local metadata, not a portable opcode.
 
-## R11 — Semantic pool bloat
+---
 
-Failure: every trivial call adds a heavy site row.
+## R5 — Guard redoes semantic dispatch
 
-Mitigation:
+### Failure
 
-- add sites only for emitted intrinsic instructions;
-- keep first site compact;
-- deduplicate identical immutable sites within one chunk only if measured worthwhile;
-- do not store selector strings.
+Fast path calls `Value::class()`, probes method tables, checks world generations, or otherwise re-proves selected-call identity.
 
-## R12 — Runtime operation match becomes new hot dispatch
+### Mitigation
 
-Failure: generic intrinsic handler's operation switch becomes expensive.
+Runtime guard checks physical representation only.
 
-Mitigation: first measure. A Rust enum match over a compact operation ID is expected to be cheaper than method dispatch. If it becomes material, add hottest operation superinstructions without changing semantic/site identity.
+Semantic authority is admitted before execution.
 
-## R13 — Current-world semantics frozen accidentally
+### Stop condition
 
-Failure: later virtual/current-world intrinsic caches retain an old method.
+Successful scalar hit performs class/method/selector/IC lookup.
 
-Mitigation: first implementation supports only exact callable authority. Future live authority must miss on generation mismatch and never resolve hierarchy inside the fast opcode.
+---
 
-## R14 — Source-wrapper certificate becomes a hidden inliner
+## R6 — Generic operation switch becomes a hot secondary dispatcher
 
-Failure: hand-maintained wrapper catalog grows into a parallel optimizer.
+### Failure
 
-Mitigation: certify only tiny canonical wrappers with exact fingerprints; move general source optimization to a real inliner.
+One giant operation/shape match inside the interpreter erodes savings and bloats code layout.
 
-## R15 — Kernel allocates/GCs with incorrect rooting
+### Mitigation
 
-Failure: overflow or collection mutation intrinsic violates root discipline.
+- materialize compact `RuntimeIntrinsicExecutor`;
+- fold shape into executor identity;
+- keep operation dispatch out of `run_until_inner`;
+- benchmark function-pointer dispatch only later if enum dispatch is material.
 
-Mitigation: use existing canonical helper and preserve legal GC/safepoint/root assumptions. Do not invent allocation inside the handler.
+---
 
-## Stop conditions
+## R7 — Interpreter layout regression
 
-Pause expansion when:
+### Failure
 
-- no measured hot exact sites exist;
-- first intrinsic does not reduce structural work;
-- artifact complexity outweighs measured benefit;
-- most cost has moved elsewhere after RTO-002/RTO-004;
-- semantic proof requires broad new language rules merely to enable an optimization.
+Adding opcode arms changes code placement/branch-target behavior enough to regress unrelated workloads.
 
-The optimization program is subordinate to semantic correctness.
+Historical Telos measurements show this risk is real, although exact magnitude is layout/build dependent.
+
+### Mitigation
+
+- only two generic portable opcodes;
+- microscopic interpreter arms;
+- outline executor/cold logic;
+- preserve 8-byte bytecode size;
+- use layout-controlled perf comparisons;
+- avoid opcode families.
+
+### Stop condition
+
+Whole-program regression remains material after layout-controlled measurement and cannot be recovered by outlining/reordering.
+
+---
+
+## R8 — Bilateral scratch still paid on hit
+
+### Failure
+
+Compiler inserts RIF after the current scratch spill/reload sequence, eliminating method dispatch but retaining substantial VM overhead.
+
+### Mitigation
+
+RIF is emitted before scratch reservation.
+
+Cold generic fallback owns all `ReserveScratchLocal`/`ReleaseScratchLocal`.
+
+### Stop condition
+
+Successful bilateral hit executes any scratch preservation instruction.
+
+---
+
+## R9 — Cold fallback corrupts local layout
+
+### Failure
+
+Deferred scratch slots use the compiler's final ambient local depth instead of the active depth at the original site, shifting/corrupting lexical locals or captured upvalues.
+
+### Mitigation
+
+- capture active local depth with deferred fallback record;
+- reserve/release scratch dynamically in cold stub;
+- account for maximum referenced slot;
+- nested-scope/open-upvalue tests.
+
+---
+
+## R10 — Deferred cold block becomes normally reachable
+
+### Failure
+
+Main-body fallthrough enters a fallback stub appended to code.
+
+### Mitigation
+
+Emit cold region only after the normal terminal path and validate CFG reachability.
+
+Each cold block is entered only through explicit `TryRuntimeIntrinsic` miss.
+
+---
+
+## R11 — Bilateral dispatch-world lease semantics change
+
+### Failure
+
+Moving `ReserveScratchLocal` after operand evaluation causes a stale dispatch-world lease to be reused for generic lookup or leak across frame lifetime.
+
+### Mitigation
+
+Cold reservation clears matching stale lease before candidate capture.
+
+Intrinsic hit never consults the lease.
+
+Add loop tests with method/world mutation during operand evaluation and repeated hit/miss transitions.
+
+---
+
+## R12 — Hidden `Unsupported` decline behavior skipped
+
+### Failure
+
+Intrinsic returns a result where canonical candidate would privately decline and try another semantic path.
+
+### Mitigation
+
+Require:
+
+- `DeclineEvidence::ProvenNever`; or
+- trusted `TotalOnFastShape`/`TotalOnSemanticDomain` descriptor.
+
+Two-live-orientation sites remain generic initially.
+
+---
+
+## R13 — Checked/intercepted activation semantics skipped
+
+### Failure
+
+Kernel bypass omits a checked boundary, proxy/interceptor, caller authority, capability transition, or result contract.
+
+### Mitigation
+
+Semantic eligibility excludes sites with activation-dependent semantics unless equivalent behavior is part of the trusted intrinsic contract.
+
+Use RTO-004/direct selected call instead.
+
+---
+
+## R14 — Call-environment evidence skipped
+
+### Failure
+
+Generic/conformance environment required by the selected callable is never materialized.
+
+### Mitigation
+
+Baseline RIF excludes invocation-dependent `RuntimeCallEnvironmentRecipe`.
+
+Later support requires an explicit equivalent evidence contract.
+
+---
+
+## R15 — Duplicate numeric semantics drift
+
+### Failure
+
+VM executor copies overflow/modulo/NaN/resource-limit logic and eventually disagrees with primitive execution.
+
+### Mitigation
+
+Primitive and RIF call the same canonical kernel.
+
+RIF executor only handles representation extraction/lane routing.
+
+---
+
+## R16 — Overflow treated as deoptimization
+
+### Failure
+
+Immediate i64 overflow falls back to method dispatch.
+
+### Mitigation
+
+Overflow is an intrinsic semantic slow path.
+
+Use exact i128 promotion for add/sub/mul and normalize result canonically.
+
+---
+
+## R17 — Overflow optimization changes numeric policy
+
+### Failure
+
+i128 promotion bypasses `max_integer_bits`, normalizes differently, or changes error family.
+
+### Mitigation
+
+Differential old-BigInt/new-i128 tests across all boundaries and configured limits.
+
+---
+
+## R18 — Temporary BigInt allocation remains
+
+### Failure
+
+Fast path avoids dispatch but creates two temporary BigInts from immediate operands on overflow.
+
+### Mitigation
+
+Compute exact i128 result and convert only the final result.
+
+Allocation counters verify behavior.
+
+---
+
+## R19 — LargeInt fast-shape misses remain permanent redispatch
+
+### Failure
+
+Hot numeric sites spend most time alternating between immediate intrinsic hits and full generic dispatch for LargeInt.
+
+### Mitigation
+
+Measure miss rate; add complete-domain intrinsic slow lanes when material.
+
+Borrow LargeInt operands rather than cloning them.
+
+---
+
+## R20 — LargeInt borrow crosses heap mutation
+
+### Failure
+
+A borrowed heap integer reference survives allocation/mutation that invalidates borrowing/GC assumptions.
+
+### Mitigation
+
+Bound borrow scope tightly and end it before mutable heap access/result insertion.
+
+GC stress tests are mandatory.
+
+---
+
+## R21 — Artifact trusts compiler-authored behavioral flags
+
+### Failure
+
+Forged artifact claims “nonallocating”, “total”, or “nonreentrant” and gains unsafe fusion/quickening.
+
+### Mitigation
+
+Derive flags from trusted runtime operation descriptors.
+
+Portable artifact persists semantic identity/proof only.
+
+---
+
+## R22 — Artifact callable/native mismatch
+
+### Failure
+
+Forged or stale site references correct operation but wrong callable/typed native arm.
+
+### Mitigation
+
+Formal admission checks stable callable, exact native anchor, exact `PrimitiveKey` typed arm, operation mapping, catalog fingerprint, and executable ABI.
+
+---
+
+## R23 — Stale schema/ABI reservation
+
+### Failure
+
+Plan hard-codes V33/V19 or tags already consumed by concurrent work.
+
+### Mitigation
+
+Ratified plan records implementation-time rule, not stale fixed reservation.
+
+At current spec baseline schema is V36, ABI V18, max tag 156; recheck at landing.
+
+---
+
+## R24 — Bytecode size grows beyond 8 bytes
+
+### Failure
+
+Adding conditional site fields expands every bytecode value and regresses instruction/cache footprint.
+
+### Mitigation
+
+Preserve compile-time `size_of::<Bytecode>() == 8`.
+
+If direct fields do not fit, compact/indirect the operand encoding.
+
+Increasing bytecode size is out of scope.
+
+---
+
+## R25 — Hot path touches cold proof metadata
+
+### Failure
+
+Every execution loads callable IDs, primitive keys, source strings, or certificate data.
+
+### Mitigation
+
+Separate `ExecutableRuntimeIntrinsicProof` from compact `ResolvedRuntimeIntrinsic`.
+
+Materialize once; execute compact site.
+
+---
+
+## R26 — Error provenance diverges
+
+### Failure
+
+Intrinsic reports helper/native source location or a different error category/payload.
+
+### Mitigation
+
+Canonical kernel returns semantic error; instruction site supplies original source/call-site provenance.
+
+Differential traceback tests.
+
+---
+
+## R27 — Allocation appears in zero-allocation lanes
+
+### Failure
+
+Convenience wrapper, temporary collection, boxed Option, or metadata conversion allocates.
+
+### Mitigation
+
+Explicit zero-allocation acceptance tests/counters for immediate arithmetic, comparisons, Float, predicates, lengths, raw equality, projections, and Option-producing reads.
+
+---
+
+## R28 — Option read allocates wrapper object
+
+### Failure
+
+RIF ignores current Some-depth metadata representation and boxes `Some`.
+
+### Mitigation
+
+Use canonical `Value` wrapping helpers.
+
+Allocation count must remain zero.
+
+---
+
+## R29 — Structural kernel duplicates bounds/index rules
+
+### Failure
+
+List/Tuple/String fast path handles negative/out-of-range indices differently from canonical primitive.
+
+### Mitigation
+
+Factor one storage/index helper and use it from both paths.
+
+---
+
+## R30 — Mutation bypasses accounting or GC barriers
+
+### Failure
+
+Direct backing-storage mutation skips heap live-byte accounting, write barriers, rooting, resource limits, or alias/version semantics.
+
+### Mitigation
+
+Mutation RIF is explicitly deferred until those contracts are solved.
+
+---
+
+## R31 — Source-wrapper certificate becomes a hidden general inliner
+
+### Failure
+
+Hand-maintained wrapper recognition expands into arbitrary source optimization.
+
+### Mitigation
+
+Certificates are limited to exact stable callables with semantic/body digests and strict equivalence.
+
+General source optimization belongs to a real inliner.
+
+---
+
+## R32 — Wrapper body changes without invalidation
+
+### Failure
+
+Artifact continues bypassing activation after source wrapper acquires new behavior.
+
+### Mitigation
+
+Certificate binds body/semantic digest and normalization versions; admission rejects mismatch.
+
+---
+
+## R33 — Quickening skips observable producer behavior
+
+### Failure
+
+Materializer replaces producer bytecodes that are branch targets, step-visible, or effectful.
+
+### Mitigation
+
+Quickening only covers statically adjacent pure loads/constants with CFG/debugger checks.
+
+Portable stream remains canonical fallback.
+
+---
+
+## R34 — Predicate/branch fusion changes semantics
+
+### Failure
+
+Transient Bool has another consumer or Float unordered behavior differs in fused branch.
+
+### Mitigation
+
+Fuse only sole-consumer predicates with trusted Boolean contract; exact-step mode may disable fusion.
+
+---
+
+## R35 — RIF invents its own safepoint model
+
+### Failure
+
+Micro-optimization skips cancellation/deadline/GC service in ways inconsistent with VM semantics.
+
+### Mitigation
+
+Baseline RIF is one ordinary VM instruction boundary.
+
+RTO-008 owns shared polling optimization.
+
+Micro-runs are post-baseline and gated on service-due/step state.
+
+---
+
+## R36 — Over-inlining bloats interpreter
+
+### Failure
+
+`#[inline(always)]` pulls promotion/storage/error logic into the dispatch loop and worsens layout.
+
+### Mitigation
+
+Inline only tiny hot representation/kernel helpers based on assembly/perf evidence.
+
+Outline cold paths.
+
+---
+
+## R37 — Counters distort timing
+
+### Failure
+
+Instrumentation overhead is reported as RIF performance.
+
+### Mitigation
+
+Use separate structural and timing builds.
+
+Counters are never enabled for reported release timing.
+
+---
+
+## R38 — Guard hit rate is poor
+
+### Failure
+
+Guard branch frequently misses and generic fallback dominates, adding branch cost on top of existing dispatch.
+
+### Mitigation
+
+Measure per-operation hit/miss ratio.
+
+Promote hot mixed-representation operations to complete-domain intrinsic lanes or stop emitting RIF at low-value sites.
+
+---
+
+# Stop conditions
+
+Pause implementation/catalog expansion when any of these holds:
+
+- semantic differential fails;
+- artifact/source-free parity fails;
+- error provenance differs;
+- successful scalar hit still performs class/method/native activation;
+- successful bilateral hit still executes scratch machinery;
+- zero-allocation lane allocates;
+- deferred cold fallback corrupts locals/upvalues/world state;
+- guard hit rate is materially lower than expected;
+- interpreter layout regression overwhelms the measured structural win;
+- artifact complexity grows without measured runtime value;
+- enabling a site requires broad new language semantics merely for performance;
+- a mutation path cannot prove accounting/GC correctness.
+
+The optimization program remains subordinate to Telos semantics and executable safety.
