@@ -64,6 +64,31 @@ class ParityAdmissionTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     RUNNER["validate_parity"](bad, self.arms)
 
+    def test_merge_disjoint_certificates(self):
+        groups = (("base", "rif"), ("layout",), ("previous",))
+        certificates = [{"mode": "parity_only", "arms": {k: self.arms[k] for k in group},
+                         "parity": {k: self.parity[k] for k in group}} for group in groups]
+        self.assertEqual(RUNNER["merge_parity"](certificates, self.arms), self.parity)
+        for invalid in (certificates[:-1], certificates + certificates[:1]):
+            with self.assertRaises(RuntimeError):
+                RUNNER["merge_parity"](invalid, self.arms)
+
+
+class PairedTimingTests(unittest.TestCase):
+    def test_pair_ratios_and_signs(self):
+        rows = RUNNER["ROWS"]
+        records = [{"row": row, "rep": rep, "arm": arm, "ns_per_iter": time}
+                   for row in rows for rep, pair in enumerate(((100, 90), (200, 220), (300, 300)))
+                   for arm, time in zip(("base", "rif"), pair)]
+        for row in rows:
+            result = RUNNER["paired_summary"](records, ["base", "rif"])[row]["rif_vs_base"]
+            self.assertEqual(result["ratios"], [0.9, 1.1, 1.0])
+            self.assertEqual(result["median_ratio"], 1.0)
+            self.assertEqual((result["faster_pairs"], result["slower_pairs"], result["equal_pairs"]), (1, 1, 1))
+        for invalid in (records[:-1], records + records[:1]):
+            with self.assertRaises(RuntimeError):
+                RUNNER["paired_summary"](invalid, ["base", "rif"])
+
 
 if __name__ == "__main__":
     unittest.main()

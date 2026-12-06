@@ -214,3 +214,33 @@ The actual [strict comparison report](evidence/m6-layout-disassembly.json) inten
 This supports a semantically inert layout perturbation for the measured controls: identical source revision, only alignment flag changed, equal interpreter instruction order apart from reviewed address relocations, equal dispatch targets, and application/control parity. It is not a whole-binary proof; the helper normalization is a bounded direct-callee inspection and the entire read-only section is not byte-identical. Alignment is systematic, not a randomized layout sample. Do not erase the strict report's negative flag or treat the layout draw as evidence of zero timing effect until measured.
 
 The reconstructed previous optimized build is now compiling; no certified four-arm timings yet.
+
+### Final-window preparation (three certified arms)
+
+The runner accepts repeated `--parity-evidence` arguments for disjoint arm sets, validates each certificate against the current live fingerprints and requires exact coverage of the requested arms. Duplicate, missing, failed or stale records are rejected. This avoids unnecessarily re-running the already completed 255 tests (84 Ecom + one generic parity test on each of three arms) and contaminating the final quiet window. Three-arm certificate merging was verified against the actual live binaries. The 12 deterministic protocol/disassembly tests all passed.
+
+The output now includes paired per-repetition elapsed-time ratios and their median, range, faster/slower/equal pair counts for layout/base, RIF/base, previous/base, RIF/layout and RIF/previous. Both pre- and post-window load are retained. These are descriptive paired comparisons, not an automatic pass/fail or a subtraction of independent effects. The generic control can diagnose layout sensitivity; the arithmetic rows remain confounded by the measured 128-site coverage gap. A single alignment draw does not establish the distribution of layout effects. Follow the repository paired-sign methodology and report any unexplained regression explicitly.
+
+After `rif-m6-previous` finishes its release and isolated Universe build, run only the remaining parity suite (Bash, from `const-data`):
+
+```sh
+python3.12 benchmarks/vm/rif-m6-layout.py \
+  --verify-only --arm previous="$PWD/../rif-m6-previous" \
+  --output /tmp/rif-m6-previous-parity.json
+```
+
+Then, once the host is quiet, use the three certificates directly:
+
+```sh
+python3.12 benchmarks/vm/rif-m6-layout.py \
+  --arm base="$PWD/../rif-m6-baseline" \
+  --arm layout="$PWD/../rif-m6-layout" \
+  --arm rif="$PWD/../rif-m6-current" --workload-root rif="$PWD" \
+  --arm previous="$PWD/../rif-m6-previous" \
+  --parity-evidence docs/workflow/plans/runtime-intrinsics-fast-path/evidence/m6-two-arm-parity.json \
+  --parity-evidence docs/workflow/plans/runtime-intrinsics-fast-path/evidence/m6-layout-parity.json \
+  --parity-evidence /tmp/rif-m6-previous-parity.json \
+  --reps 8 --output /tmp/rif-m6-results.json
+```
+
+The fourth build and low-load window remain blockers. No changes to the ratified M6 gate, no new performance acceptance numbers, and no runtime implementation changes in this checkpoint.

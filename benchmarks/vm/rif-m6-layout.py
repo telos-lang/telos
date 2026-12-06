@@ -133,6 +133,59 @@ def validate_parity(certificate, before):
     return certificate["parity"]
 
 
+def merge_parity(certificates, before):
+    """Combine independently verified arms, never silently replace a record."""
+    combined = {}
+    for certificate in certificates:
+        names = set(certificate["arms"])
+        if not names or not names <= set(before):
+            raise RuntimeError("unexpected parity certificate arm set")
+        if names & set(combined):
+            raise RuntimeError("duplicate parity certificate arm")
+        combined.update(validate_parity(certificate, {label: before[label] for label in names}))
+    if set(combined) != set(before):
+        raise RuntimeError(f"missing parity certificates: {set(before) - set(combined)}")
+    return combined
+
+
+def paired_summary(records, labels):
+    """Compare matching repetition blocks, not just independent minima.
+
+    Each ratio is candidate / reference elapsed time (lower is better).
+    This is descriptive evidence, not an automatic acceptance decision.
+    """
+    blocks = {}
+    for record in records:
+        key = (record["row"], record["rep"])
+        block = blocks.setdefault(key, {})
+        label = record["arm"]
+        if label in block or label not in labels or record["ns_per_iter"] <= 0:
+            raise RuntimeError(f"invalid or duplicate timing sample: {key}/{label}")
+        block[label] = record["ns_per_iter"]
+    if any(set(block) != set(labels) for block in blocks.values()):
+        raise RuntimeError("incomplete paired timing block")
+    result = {}
+    for row in ROWS:
+        pairs = [(reference, candidate) for reference, candidate in
+                 [("base", "layout"), ("base", "rif"), ("base", "previous"),
+                  ("layout", "rif"), ("previous", "rif")]
+                 if reference in labels and candidate in labels]
+        group = [block for (r, _), block in sorted(blocks.items()) if r == row]
+        result[row] = {}
+        if not group:
+            raise RuntimeError(f"missing timing blocks for {row}")
+        for reference, candidate in pairs:
+            ratios = [block[candidate] / block[reference] for block in group]
+            result[row][f"{candidate}_vs_{reference}"] = {
+                "ratios": ratios, "median_ratio": statistics.median(ratios),
+                "min_ratio": min(ratios), "max_ratio": max(ratios),
+                "faster_pairs": sum(r < 1 for r in ratios),
+                "slower_pairs": sum(r > 1 for r in ratios),
+                "equal_pairs": sum(r == 1 for r in ratios), "pairs": len(ratios),
+            }
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--arm", action="append", required=True, metavar="LABEL=CHECKOUT")
@@ -142,7 +195,7 @@ def main():
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--smoke", action="store_true")
     mode.add_argument("--verify-only", action="store_true", help="run full parity suites without timing or load gates")
-    ap.add_argument("--parity-evidence", type=Path, help="fingerprint-bound certificate from --verify-only; required for timing")
+    ap.add_argument("--parity-evidence", type=Path, action="append", help="fingerprint-bound certificate from --verify-only; repeat for disjoint arms; required for timing")
     args = ap.parse_args()
     arms = {}
     for spec in args.arm:
@@ -199,7 +252,7 @@ def main():
             print(f"Parity certificate: {args.output}", flush=True)
             return
     else:
-        parity = validate_parity(json.loads(args.parity_evidence.read_text()), before)
+        parity = merge_parity([json.loads(path.read_text()) for path in args.parity_evidence], before)
     records = []
     expected = {}
     labels = list(arms)
@@ -213,13 +266,12 @@ def main():
             for label in order:
                 load = os.getloadavg()[0] if args.smoke else quiet_check(f"{row}/{rep}/{label}")
                 record = bench(arms[label], workloads[label], row)
-                if not args.smoke:
-                    quiet_check(f"{row}/{rep}/{label}/after")
+                after_load = os.getloadavg()[0] if args.smoke else quiet_check(f"{row}/{rep}/{label}/after")
                 identity = (record["name"], record["test_id"], record["warmup"], record["measured"])
                 if row in expected and expected[row] != identity:
                     raise RuntimeError(f"benchmark identity/window mismatch for {row}: {identity} != {expected[row]}")
                 expected[row] = identity
-                records.append({**record, "row": row, "arm": label, "rep": rep, "load1": load, "order": order})
+                records.append({**record, "row": row, "arm": label, "rep": rep, "load1": load, "load1_after": after_load, "order": order})
     if not args.smoke:
         quiet_check("post-run")
     after = {label: provenance(root, workloads[label]) for label, root in arms.items()}
@@ -231,7 +283,8 @@ def main():
             samples = [r["ns_per_iter"] for r in records if r["row"] == row and r["arm"] == label]
             summary[row][label] = {"median": statistics.median(samples), "min": min(samples), "max": max(samples)}
     args.output.write_text(json.dumps({"mode": "smoke_not_timing_evidence" if args.smoke else "quiet_comparison",
-                                      "arms": before, "parity": parity, "samples": records, "summary": summary}, indent=2) + "\n")
+                                      "arms": before, "parity": parity, "samples": records, "summary": summary,
+                                      "paired_summary": paired_summary(records, labels)}, indent=2) + "\n")
     print(f"{'SMOKE ONLY' if args.smoke else 'Quiet comparison'}: {args.output}")
 
 
