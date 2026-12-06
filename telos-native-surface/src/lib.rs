@@ -342,6 +342,7 @@ pub const fn runtime_intrinsic_shape_spec(
 
     const INT_INT: &[Shape] = &[Shape::ImmediateIntImmediateInt];
     const FLOAT_FLOAT: &[Shape] = &[Shape::FloatFloat];
+    const NUMERIC_BOTH: &[Shape] = &[Shape::ImmediateIntImmediateInt, Shape::FloatFloat];
 
     match (operation, key.owner, key.side) {
         (Op::NumberAdd | Op::NumberSub | Op::NumberMul, UniverseKey::Number, NativeDispatch::Instance) => {
@@ -361,8 +362,8 @@ pub const fn runtime_intrinsic_shape_spec(
             NativeDispatch::Instance,
         ) => {
             if key.arm.is_empty() {
-                // The first predicate implementation admits only the raw Int lane.
-                Some((INT_INT, Dom::Variable))
+                // Number-wide signatures may select either representation lane.
+                Some((NUMERIC_BOTH, Dom::Variable))
             } else if str_eq(key.arm, "Int") {
                 Some((INT_INT, Dom::Variable))
             } else if str_eq(key.arm, "Float") {
@@ -672,7 +673,7 @@ mod tests {
     }
 
     #[test]
-    fn canonical_number_mul_int_arm_publishes_runtime_intrinsic_without_affecting_float_arm_or_native_intrinsic() {
+    fn canonical_number_mul_typed_arms_publish_runtime_intrinsic_not_native_intrinsic() {
         let int_arm = NATIVE_SURFACE_CATALOG
             .find(PrimitiveKey {
                 owner: UniverseKey::Number,
@@ -692,7 +693,7 @@ mod tests {
                 arm: "Float",
             })
             .expect("Number::*(_) Float arm must exist");
-        assert_eq!(float_arm.runtime_intrinsic(), None);
+        assert_eq!(float_arm.runtime_intrinsic(), Some(RuntimeIntrinsicOperation::NumberMul));
         assert_eq!(float_arm.intrinsic(), None);
     }
 

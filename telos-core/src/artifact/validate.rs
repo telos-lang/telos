@@ -11949,7 +11949,7 @@ class Compare {
         let registry = RuntimeIntrinsicRegistry::canonical();
         let (mul_callable_id, mul_binding) = registry
             .iter_callables()
-            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberMul)
+            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberMul && entry.native_key.is_some_and(|key| key.arm == "Int"))
             .expect("canonical NumberMul binding");
         let mul_callable = to_stable_callable(mul_callable_id);
         let mul_key = mul_binding.native_key.expect("NumberMul native key");
@@ -12334,7 +12334,7 @@ class Compare {
         let registry = RuntimeIntrinsicRegistry::canonical();
         let (callable, binding) = registry
             .iter_callables()
-            .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::NumberMul)
+            .find(|(_, binding)| binding.operation == RuntimeIntrinsicOperation::NumberMul && binding.native_key.is_some_and(|key| key.arm == "Int"))
             .expect("canonical NumberMul binding");
         let stable_callable = to_stable_callable(callable);
         let StableCallableOwnerRef::Declaration(owner) = &stable_callable.owner else {

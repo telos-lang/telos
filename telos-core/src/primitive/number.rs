@@ -414,7 +414,8 @@ pub(crate) fn int_mul_i64_kernel(vm: &mut VM, a: i64, b: i64) -> PhResult<Value>
     params = [Float],
     returns = Float,
     types = "(Float) -> Float",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberAdd
 )]
 pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
@@ -446,7 +447,8 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     params = [Float],
     returns = Float,
     types = "(Float) -> Float",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberSub
 )]
 pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
@@ -478,7 +480,8 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     params = [Float],
     returns = Float,
     types = "(Float) -> Float",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = NumberMul
 )]
 pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {

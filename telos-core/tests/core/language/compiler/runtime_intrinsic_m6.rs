@@ -362,7 +362,7 @@ let large: Int = 100000000000000000000
     let (mut vm, program) = run_inline(source);
     let lowering = &program.modules[&program.entry].lowering;
     let sites = &lowering.runtime_intrinsics;
-    assert_eq!(sites.len(), 5, "only proven Int receiver calls: {sites:?}");
+    assert_eq!(sites.len(), 6, "only proven Int/Float receiver calls: {sites:?}");
     assert!(sites.values().all(|spec| spec.orientation.is_none() && spec.representation.is_guarded()));
     let mut generic = program.clone();
     Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
@@ -452,4 +452,70 @@ System.print(compareInts(3, 100000000000000000000))
         handle.bytes()
     };
     assert_eq!(execute(&program, true), execute(&generic, false));
+}
+
+#[test]
+fn m8_float_binary_ieee_differential() {
+    use telos_common::runtime_intrinsic::{RuntimeIntrinsicFastShape, RuntimeRepresentationProof};
+    let source = r#"
+fn addF(_ a: Float, _ b: Float) -> Float { a + b }
+fn subF(_ a: Float, _ b: Float) -> Float { a - b }
+fn mulF(_ a: Float, _ b: Float) -> Float { a * b }
+fn ltF(_ a: Float, _ b: Float) -> Bool { a < b }
+fn leF(_ a: Float, _ b: Float) -> Bool { a <= b }
+fn gtF(_ a: Float, _ b: Float) -> Bool { a > b }
+fn geF(_ a: Float, _ b: Float) -> Bool { a >= b }
+fn cmpF(_ a: Float, _ b: Float) -> Ordering { a <=> b }
+fn mixedF(_ a: Float, _ b: Number) -> Bool { a < b }
+"#;
+    let (mut vm, program) = run_inline(source);
+    let lowering = &program.modules[&program.entry].lowering;
+    assert_eq!(lowering.runtime_intrinsics.len(), 9, "all Float sites: {:?}", lowering.runtime_intrinsics);
+    assert!(lowering.runtime_intrinsics.values().all(|s| s.representation == RuntimeRepresentationProof::Guarded(RuntimeIntrinsicFastShape::FloatFloat)));
+    let mut generic = program.clone();
+    Arc::make_mut(&mut generic.modules.get_mut(&generic.entry).unwrap().lowering).runtime_intrinsics.clear();
+    let mut baseline = VM::new();
+    baseline.run_compiled(&generic).unwrap();
+    let inputs = [0.0, -0.0, 1.0, -2.5, f64::MIN_POSITIVE, f64::from_bits(1), f64::MAX, f64::MIN, f64::INFINITY, f64::NEG_INFINITY, f64::NAN, f64::from_bits(0x7ff8000000000001)];
+    for name in ["addF", "subF", "mulF", "ltF", "leF", "gtF", "geF", "cmpF"] {
+        let callable = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == format!("{name}(_,_)" )).expect(name).callable.clone();
+        #[cfg(feature = "runtime-counters")]
+        vm.runtime_counters.reset();
+        for a in inputs { for b in inputs {
+            let args = [Value::float(a),Value::float(b)];
+            let actual = vm.invoke_callable(&callable,None,&args).unwrap();
+            let expected = baseline.invoke_callable(&callable,None,&args).unwrap();
+            if let Some(f) = actual.as_float() {
+                let g = expected.as_float().expect("float result");
+                // IEEE arithmetic leaves NaN payload choice implementation-defined;
+                // all non-NaNs, notably signed zero, must match bit-for-bit.
+                assert!(if g.is_nan() { f.is_nan() } else { f.to_bits() == g.to_bits() }, "{name}: {a:?}, {b:?}: {f:?} != {g:?}");
+            } else if let Some(flag) = actual.as_bool() {
+                assert_eq!(Some(flag),expected.as_bool());
+            } else {
+                assert!(actual.is_adt_singleton() && expected.is_adt_singleton());
+                // Compare semantic identities, not rendering: the source-authored
+                // Ordering.toRepr itself executes a match and reserves scratch.
+                assert_eq!(vm.adt_registry.variant_descriptor(actual.as_adt_singleton().unwrap()).unwrap().semantic_id,
+                           baseline.adt_registry.variant_descriptor(expected.as_adt_singleton().unwrap()).unwrap().semantic_id);
+            }
+        }}
+        #[cfg(feature = "runtime-counters")]
+        {
+            let counters = &vm.runtime_counters.runtime_intrinsic;
+            assert_eq!(counters.attempts,(inputs.len()*inputs.len()) as u64);
+            assert_eq!(counters.fast_hits,counters.attempts);
+            assert_eq!(counters.representation_misses,0);
+            assert_eq!(counters.generic_fallbacks,0);
+            assert_eq!(counters.allocations,0);
+            assert_eq!(counters.scratch_reserve_ops,0);
+        }
+    }
+    let mixed = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == "mixedF(_,_)").unwrap().callable.clone();
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    let args = [Value::float(2.5),Value::int(3)];
+    assert_eq!(vm.invoke_callable(&mixed,None,&args).unwrap().as_bool(),Some(true));
+    #[cfg(feature = "runtime-counters")]
+    assert_eq!(vm.runtime_counters.runtime_intrinsic.representation_misses,1);
 }

@@ -34,6 +34,14 @@ pub enum RuntimeIntrinsicExecutor {
     IntGreaterI64,
     IntGreaterEqualI64,
     IntCompareI64,
+    FloatMul,
+    FloatAdd,
+    FloatSub,
+    FloatLess,
+    FloatLessEqual,
+    FloatGreater,
+    FloatGreaterEqual,
+    FloatCompare,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -48,6 +56,14 @@ impl RuntimeIntrinsicExecutor {
             Self::IntGreaterI64 => RuntimeIntrinsicOperation::NumberGreater,
             Self::IntGreaterEqualI64 => RuntimeIntrinsicOperation::NumberGreaterEqual,
             Self::IntCompareI64 => RuntimeIntrinsicOperation::NumberCompare,
+            Self::FloatMul => RuntimeIntrinsicOperation::NumberMul,
+            Self::FloatAdd => RuntimeIntrinsicOperation::NumberAdd,
+            Self::FloatSub => RuntimeIntrinsicOperation::NumberSub,
+            Self::FloatLess => RuntimeIntrinsicOperation::NumberLess,
+            Self::FloatLessEqual => RuntimeIntrinsicOperation::NumberLessEqual,
+            Self::FloatGreater => RuntimeIntrinsicOperation::NumberGreater,
+            Self::FloatGreaterEqual => RuntimeIntrinsicOperation::NumberGreaterEqual,
+            Self::FloatCompare => RuntimeIntrinsicOperation::NumberCompare,
         }
     }
 
@@ -55,6 +71,7 @@ impl RuntimeIntrinsicExecutor {
     pub const fn fast_shape(self) -> RuntimeIntrinsicFastShape {
         match self {
             Self::IntMulI64 | Self::IntAddI64 | Self::IntSubI64 | Self::IntLessI64 | Self::IntLessEqualI64 | Self::IntGreaterI64 | Self::IntGreaterEqualI64 | Self::IntCompareI64 => RuntimeIntrinsicFastShape::ImmediateIntImmediateInt,
+            Self::FloatMul | Self::FloatAdd | Self::FloatSub | Self::FloatLess | Self::FloatLessEqual | Self::FloatGreater | Self::FloatGreaterEqual | Self::FloatCompare => RuntimeIntrinsicFastShape::FloatFloat,
         }
     }
 
@@ -235,6 +252,14 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterI64,
         (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterEqualI64,
         (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntCompareI64,
+        (RuntimeIntrinsicOperation::NumberMul, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatMul,
+        (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatAdd,
+        (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatSub,
+        (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatLess,
+        (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatLessEqual,
+        (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatGreater,
+        (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatGreaterEqual,
+        (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatCompare,
         _ => {
             return Err(RuntimeError::Internal(format!(
                 "no runtime intrinsic executor implemented for ({:?}, {:?}, {:?})",
@@ -378,6 +403,21 @@ impl VM {
             RuntimeIntrinsicInputPlan::Stack => {
                 let lhs = self.stack[len - 2];
                 let rhs = self.stack[len - 1];
+                if resolved.executor.fast_shape() == RuntimeIntrinsicFastShape::FloatFloat {
+                    let Some((a,b)) = Value::as_raw_float_pair(lhs,rhs) else { return Ok(RuntimeIntrinsicOutcome::Miss); };
+                    let result = match resolved.executor {
+                        RuntimeIntrinsicExecutor::FloatMul => Value::float(a * b),
+                        RuntimeIntrinsicExecutor::FloatAdd => Value::float(a + b),
+                        RuntimeIntrinsicExecutor::FloatSub => Value::float(a - b),
+                        RuntimeIntrinsicExecutor::FloatLess => Value::bool(a < b),
+                        RuntimeIntrinsicExecutor::FloatLessEqual => Value::bool(a <= b),
+                        RuntimeIntrinsicExecutor::FloatGreater => Value::bool(a > b),
+                        RuntimeIntrinsicExecutor::FloatGreaterEqual => Value::bool(a >= b),
+                        RuntimeIntrinsicExecutor::FloatCompare => crate::primitive::number::ordering_result(self, a.partial_cmp(&b))?,
+                        _ => unreachable!("resolved Float lane must have Float executor"),
+                    };
+                    return Ok(RuntimeIntrinsicOutcome::Hit(result));
+                }
                 let Some((a, b)) = Value::as_raw_int_pair(lhs, rhs) else {
                     return Ok(RuntimeIntrinsicOutcome::Miss);
                 };
@@ -391,6 +431,7 @@ impl VM {
                     RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(a > b),
                     RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(a >= b),
                     RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self, Some(a.cmp(&b)))?,
+                    _ => unreachable!("resolved Int lane must have Int executor"),
                 };
                 Ok(RuntimeIntrinsicOutcome::Hit(result))
             }
@@ -422,7 +463,7 @@ mod tests {
         let registry = RuntimeIntrinsicRegistry::canonical();
         let (callable, binding) = registry
             .iter_callables()
-            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberMul)
+            .find(|(_, entry)| entry.operation == RuntimeIntrinsicOperation::NumberMul && entry.native_key.is_some_and(|key| key.arm == "Int"))
             .expect("canonical NumberMul binding");
         ExecutableRuntimeIntrinsicProof {
             operation: RuntimeIntrinsicOperation::NumberMul,

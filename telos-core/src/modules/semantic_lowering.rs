@@ -4997,6 +4997,20 @@ fn is_canonical_int_operand_type(store: &TypeStore, ty: TypeId) -> bool {
     }
 }
 
+fn is_canonical_float_operand_type(store: &TypeStore, ty: TypeId) -> bool {
+    let float_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Float);
+    match store.get(ty) {
+        TypeData::Nominal { declaration } => *declaration == float_decl,
+        TypeData::Exact(val_id) => {
+            let values = store.values();
+            values
+                .get(telos_semantic::static_value::StaticValueRef::new(values.id(), *val_id))
+                .is_ok_and(|data| matches!(data, telos_semantic::static_value::StaticValueData::Float(_)))
+        }
+        _ => false,
+    }
+}
+
 /// Returns whether bypassing callable activation for `callable` would skip any
 /// committed attribute mediation/interception chain.
 fn callable_has_attribute_interception(
@@ -5060,17 +5074,16 @@ fn project_runtime_intrinsics(
             }
 
             let Some(plan) = expression.bilateral_dispatch.as_deref() else {
-                // Ordinary selected calls: a proven closed Int receiver fixes the
+                // Ordinary selected calls: a proven closed numeric receiver fixes the
                 // canonical native callable (no subclass override). The exact
                 // binding authorizes the operation, not the operator spelling.
                 // A Number argument is permitted by the selected signature;
-                // the paired representation guard proves the actual raw Int
+                // the paired representation guard proves the actual raw
                 // lane, otherwise the original selected send executes unchanged.
                 let (Some(callable), Some(receiver), Some(CallBoundaryAnalysis::Proven(_))) =
                     (expression.callable.as_ref(), expression.caller_surface, expression.call_boundary.as_ref())
                 else { continue; };
-                if !is_canonical_int_operand_type(&snapshot.store, receiver)
-                    || callable_has_attribute_interception(callable, snapshot, attribute_chains, attribute_publication_chains)
+                if callable_has_attribute_interception(callable, snapshot, attribute_chains, attribute_publication_chains)
                     || expression.call_specialization.is_some()
                     || expression.interpolation_site.is_some()
                 { continue; }
@@ -5081,7 +5094,11 @@ fn project_runtime_intrinsics(
                     || family_restriction_sites.contains_key(&call_site)
                 { continue; }
                 let Some(binding) = registry.binding_for_callable(callable) else { continue; };
-                let shape = RuntimeIntrinsicFastShape::ImmediateIntImmediateInt;
+                let shape = if is_canonical_int_operand_type(&snapshot.store, receiver) {
+                    RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
+                } else if is_canonical_float_operand_type(&snapshot.store, receiver) {
+                    RuntimeIntrinsicFastShape::FloatFloat
+                } else { continue; };
                 let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
                 let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
                 if contract.totality != RuntimeIntrinsicTotality::TotalOnFastShape || contract.may_decline
@@ -5160,8 +5177,14 @@ fn project_runtime_intrinsics(
                 continue;
             };
 
-            // First-wave fast shape: ImmediateIntImmediateInt under FastShapeOnly.
-            let shape = RuntimeIntrinsicFastShape::ImmediateIntImmediateInt;
+            // Both bilateral operands must be statically closed in the same
+            // numeric domain. No mixed promotion or existential-carrier proof.
+            let (Some(left_ty), Some(right_ty)) = (plan.left_type, plan.right_type) else { continue; };
+            let shape = if is_canonical_int_operand_type(&snapshot.store, left_ty) && is_canonical_int_operand_type(&snapshot.store, right_ty) {
+                RuntimeIntrinsicFastShape::ImmediateIntImmediateInt
+            } else if is_canonical_float_operand_type(&snapshot.store, left_ty) && is_canonical_float_operand_type(&snapshot.store, right_ty) {
+                RuntimeIntrinsicFastShape::FloatFloat
+            } else { continue; };
             let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
             let Some(lane_contract) = registry.execution_lane_contract(binding, shape, coverage) else {
                 continue;
@@ -5179,15 +5202,6 @@ fn project_runtime_intrinsics(
                 (*decline == DeclineEvidence::ProvenNever) || non_declining_fast_shape
             };
             if !decline_discharged {
-                continue;
-            }
-
-            // Both operands must be statically compatible with canonical Int
-            // (and never existential carriers).
-            let (Some(left_ty), Some(right_ty)) = (plan.left_type, plan.right_type) else {
-                continue;
-            };
-            if !is_canonical_int_operand_type(&snapshot.store, left_ty) || !is_canonical_int_operand_type(&snapshot.store, right_ty) {
                 continue;
             }
 
@@ -12561,19 +12575,11 @@ fn mul_ints(_ a: Int, _ b: Int) -> Int {
 
     #[test]
     fn runtime_intrinsics_source_negative_wrong_arm_unregistered_open_and_user_selector() {
-        // Float * Float uses the Float typed arm (not annotated in RIF-001).
-        let float_lowering = lower_source_for_runtime_intrinsic_test(
-            r#"
-fn mul_floats(_ a: Float, _ b: Float) -> Float {
-    a * b
-}
-"#,
-        );
-        assert!(
-            float_lowering.runtime_intrinsics.is_empty(),
-            "Float * Float must not publish runtime_intrinsic in RIF-001: {:?}",
-            float_lowering.runtime_intrinsics
-        );
+        // Mixed numeric operands do not authorize the same-domain lane.
+        let mixed_lowering = lower_source_for_runtime_intrinsic_test(r#"
+fn mul_mixed(_ a: Float, _ b: Int) -> Float { a * b }
+"#);
+        assert!(mixed_lowering.runtime_intrinsics.is_empty(), "mixed numeric operation must remain generic");
 
         // Int / Int remains unregistered in this slice.
         let div_lowering = lower_source_for_runtime_intrinsic_test(

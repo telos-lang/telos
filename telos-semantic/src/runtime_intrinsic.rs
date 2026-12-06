@@ -162,7 +162,7 @@ mod tests {
     use telos_native_meta::{NativeDispatch, UniverseKey};
 
     #[test]
-    fn canonical_registry_maps_exact_number_mul_int_arm_only() {
+    fn canonical_registry_maps_exact_number_mul_typed_arms() {
         let registry = RuntimeIntrinsicRegistry::canonical();
         let baseline = canonical_universe_semantic_baseline();
 
@@ -188,11 +188,10 @@ mod tests {
         assert_eq!(key_binding.domain_representation, RuntimeIntrinsicDomainRepresentation::Variable);
         assert!(!key_binding.proves_canonical_domain(RuntimeIntrinsicFastShape::ImmediateIntImmediateInt));
 
-        assert_eq!(
-            registry.binding_for_native_key(&float_key),
-            None,
-            "Number::*(_) Float arm is not annotated in RIF-001 forcing slice"
-        );
+        let float_binding = registry.binding_for_native_key(&float_key).expect("exact Float arm");
+        assert_eq!(float_binding.operation, RuntimeIntrinsicOperation::NumberMul);
+        assert_eq!(float_binding.supported_shapes, &[RuntimeIntrinsicFastShape::FloatFloat]);
+        assert!(!float_binding.proves_canonical_domain(RuntimeIntrinsicFastShape::FloatFloat));
 
         let number_owner = CallableOwnerId::Declaration(universe_declaration(UniverseKey::Number));
         let int_native_id = telos_native_surface::NativeSurfaceId(int_key);
@@ -216,11 +215,8 @@ mod tests {
             .expect("Number::*(_) Int arm CallableId must resolve in canonical registry");
         assert_eq!(callable_binding, key_binding);
 
-        assert_eq!(
-            registry.binding_for_callable(float_callable),
-            None,
-            "Number::*(_) Float arm CallableId must not resolve to Int NumberMul binding"
-        );
+        assert_eq!(registry.binding_for_callable(float_callable), Some(float_binding));
+        assert_eq!(registry.execution_lane_contract(float_binding, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly), None);
 
         let int_contract = registry
             .execution_lane_contract(
