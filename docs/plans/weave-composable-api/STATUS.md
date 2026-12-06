@@ -1518,3 +1518,29 @@ Lifted the `arm.effective_domain != *domain` and `RestValueKindRef::Lane` gates 
 ### Focused verification (`REP-07.6-G.4`)
 - `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --lib symbolic_proxy -- --nocapture --test-threads=1`: 2 passed, 0 failed (updated `symbolic_proxy_publication_layout_is_derived_from_source` to verify `R::Lane` publication and reject widened effective lanes).
 - `env RUSTFLAGS='' RUST_MIN_STACK=33554432 cargo --config 'profile.test.debug=0' --config 'profile.test.incremental=false' test -p telos-core --test core language::typed_interception::symbolic_ -- --nocapture --test-threads=1`: 9 passed, 0 failed (added `symbolic_whole_pack_proxy_enforces_effective_domains_and_lane_roles` covering empty, finite positional, finite labeled, open positional, open labeled, complete whole-Pack, and `R::Element` vs `R::Lane` contrast plus `methodFor`, `surface.resolve`, and dynamic send negative checks).
+
+---
+
+## Section 11 Broad Regression Remediation
+
+Diagnosed and repaired the two runtime/semantic root causes behind the Section 11 broad-suite failures:
+
+1. **Nominal `ProxyStub` behavioral surface projection (`telos-core/src/typing/relation.rs`)**:
+   - In `RuntimeBehavioralHierarchy::behavioral_surface_for_class`, nominal `ProxyStub` methods (`exposed_arms: None`) were dropped because the enclosing generated `Proxy<Target>` class has no nominal `DeclarationId` and its superclass chain (`Proxy<Target> -> Object -> Any`) does not include the source declaration owner.
+   - Passed `proxy_source = spec.source_surface` into `lower_binding` (unwrapping `RuntimeOverlayTypeNode::SurfaceOf` layers when present) so nominal exact and rest stubs specialize the callable's declaring owner from `source_surface` while preserving strict visibility/route checks and keeping `unprojectable_owner` enforcement for non-proxy methods.
+   - Repaired `vm::proxy::tests::generated_proxy_membership_observes_installed_routes_not_source_identity` and `language::typed_interception::generic_weaver_for_loop_preserves_surface_across_zero_and_multiple_layers`.
+
+2. **Multi-arm structural surface route resolution (`telos-semantic/src/checker/context.rs`)**:
+   - After commit `0b9577f46` projected all arms of a nominal multi-arm route (e.g., `Builder::build(_)`) onto `Builder::Surface`, `resolve_surface_row_target` still returned `ResolvedDispatchResult::Ambiguous(candidates)` whenever a structural surface entry had `> 1` arm, lowering sends on `TransformedSurface<Builder::Surface, ...>` to `UnknownReason::DynamicMessageSend` without emitting an ambiguity diagnostic and causing `type-test.unresolved-subject-type` in downstream `let observed: Any = out; observed is ...`.
+   - Updated `resolve_surface_row_target` to form and certify a canonical `DeclaredRouteSet` (`form_declared_route_set` + `route_entry_signature`) when `candidates.len() > 1`, falling back to `Ambiguous` only if route formation fails.
+   - Repaired all 6 `transforming_proxy_*` failures.
+
+### Verification summary
+- `vm::proxy::tests`: **4 passed, 0 failed**.
+- `language::typed_interception`: **56 passed, 0 failed, 1 ignored** (`emit_production_interception_traces`).
+- `reflection_conformance`: **13 passed, 0 failed**.
+- `execution_family_runtime`: **62 passed, 0 failed**.
+- `telos-semantic --test semantic capabilities::surfaces`: **29 passed, 0 failed**.
+- **Classified unrelated baseline (`D`) failures**:
+  - `telos-semantic --lib static_value::membership::tests::intersection_with_open_factor_retains_decisive_refutation` (`Unknown` vs `NotMember`; pre-existing in clean baseline as noted earlier in this document).
+  - `telos-core --test core language::protocol_type_tests::runtime_is_protocol_checks_methods_variance_optionality_exactness_and_narrows_flow` (fixture uses `#open(_)` against `>>`, yielding `expected Selector, got Symbol`).

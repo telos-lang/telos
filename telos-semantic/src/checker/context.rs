@@ -6065,10 +6065,45 @@ impl<'a> CheckingContext<'a> {
                 visited_owners: Box::new([]),
             });
         }
-        Some(match candidates.len() {
-            1 => ResolvedDispatchResult::Found(Box::new(candidates.pop().expect("one surface arm"))),
-            _ => ResolvedDispatchResult::Ambiguous(candidates),
-        })
+        if candidates.len() == 1 {
+            return Some(ResolvedDispatchResult::Found(Box::new(candidates.pop().expect("one surface arm"))));
+        }
+        let route_entry = crate::routes::DispatchEntryId::new(any.clone(), minimum.clone(), DispatchSide::Instance);
+        let route_candidates = candidates
+            .iter()
+            .map(|candidate| crate::routes::RouteCandidate {
+                callable: candidate.callable.clone(),
+                signature: candidate.signature.clone(),
+                is_final: false,
+                is_intrinsic: false,
+                declared_result: true,
+                range: None,
+            })
+            .collect::<Vec<_>>();
+        let formed = {
+            let mut env = crate::routes::RouteRelationEnv {
+                store: self.store,
+                hierarchy: &self.hierarchy,
+            };
+            crate::routes::form_declared_route_set(&mut env, route_entry, &route_candidates)
+        };
+        if let Ok(route) = formed {
+            let route = Arc::new(route);
+            let signature = crate::routes::route_entry_signature(self.store, &route);
+            return Some(ResolvedDispatchResult::Found(Box::new(ResolvedDispatch {
+                callable: CallableId::new(any, selector.clone(), DispatchSide::Instance),
+                signature,
+                visibility: crate::surface::MemberVisibility::Public,
+                access_denied: false,
+                specialization: None,
+                conditional: None,
+                conditional_capability: None,
+                trait_dispatch: None,
+                abstract_contract: true,
+                visited_owners: Box::new([]),
+            })));
+        }
+        Some(ResolvedDispatchResult::Ambiguous(candidates))
     }
 
     fn resolve_trait_contract_target(

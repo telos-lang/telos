@@ -16,7 +16,6 @@ use crate::typing::membership::{
 };
 use crate::typing::overlay::{
     RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeRecordField, RuntimeRecordRow, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeOverlaySink,
-    RuntimeTypingOverlay,
 };
 use crate::typing::{RuntimeTypeRecipe, RuntimeTypeRef, RuntimeTypingRegistry, TypingContextData};
 use crate::universe::core_classes::CoreClasses;
@@ -660,7 +659,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     incomplete = true;
                     continue;
                 };
-                let lower_binding = |adapter: &mut RuntimeTypes<'_>, binding: &crate::method::FrozenMethodBinding, fallback_selector: Option<&str>| -> Option<Vec<SurfaceRouteArm>> {
+                let lower_binding = |adapter: &mut RuntimeTypes<'_>, binding: &crate::method::FrozenMethodBinding, fallback_selector: Option<&str>, proxy_source: Option<RuntimeTypeRef>| -> Option<Vec<SurfaceRouteArm>> {
                     let frozen = binding.route_arms();
                     let arm_ids = match frozen {
                         Some(arms) => arms.iter().copied().collect::<Option<Vec<_>>>()?,
@@ -700,8 +699,66 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                             (None, Some(_)) => semantic_cls,
                             _ => return None,
                         };
-                        let (environment, substitution, unavailable) = owner_views.get(&owner_class)?;
-                        if *unavailable { return None; }
+                        let (proxy_env_storage, proxy_subst_storage);
+                        let (environment, substitution): (&Option<_>, &TypeSubstitution) = if let Some((environment, substitution, unavailable)) = owner_views.get(&owner_class) {
+                            if *unavailable { return None; }
+                            (environment, substitution)
+                        } else if let Some(mut source_surface) = proxy_source {
+                            // A nominal ProxyStub lives on generated Proxy<Target>, whose
+                            // inheritance chain is Proxy<Target> -> Object -> Any rather than Target.
+                            // Unwrap any `SurfaceOf` wrapper so `adapter.ty` yields the nominal/applied target.
+                            while let RuntimeTypeRef::Overlay(id) = source_surface
+                                && let Some(RuntimeOverlayTypeNode::SurfaceOf(inner)) = self.context.overlay.type_node(id)
+                            {
+                                source_surface = *inner;
+                            }
+                            let source_receiver = adapter.ty(source_surface)?;
+                            let decl_record = inspect::declaration_record_for_class(self.registry, owner_class);
+                            let mut owner_parameters_ready = true;
+                            if let Some((pool, decl)) = decl_record.as_ref()
+                                && let Some(sig_id) = decl.generic_signature
+                            {
+                                let params = self
+                                    .registry
+                                    .get_pool(*pool)
+                                    .and_then(|loaded| loaded.bundle.generic_signatures.get(sig_id.0 as usize))
+                                    .map(|sig| sig.parameters.clone());
+                                owner_parameters_ready = params.is_some_and(|params| params.iter().all(|param| adapter.intern_parameter(param).is_some()));
+                            }
+                            if !owner_parameters_ready { return None; }
+                            let generic_owner = decl_record.as_ref().is_some_and(|(pool, decl)| {
+                                decl.generic_signature
+                                    .and_then(|sig| self.registry.get_pool(*pool)?.bundle.generic_signatures.get(sig.0 as usize))
+                                    .is_some_and(|sig| !sig.parameters.is_empty())
+                            });
+                            let owner_decl = self.registry.declaration_for_nominal(owner_class).and_then(|decl| adapter.declaration(decl));
+                            let mut resolved_env = None;
+                            if let Some(owner_decl) = &owner_decl {
+                                let mut cursor = Some(source_receiver);
+                                let mut steps = 0usize;
+                                while let Some(form) = cursor && steps < 64 {
+                                    if let Some(env) = telos_semantic::types::specialization::projected_owner_environment(
+                                        &mut adapter.store,
+                                        form,
+                                        owner_decl,
+                                        source_receiver,
+                                    ) {
+                                        resolved_env = Some(env);
+                                        break;
+                                    }
+                                    cursor = telos_semantic::types::specialization::project_direct_supertype(&mut adapter.store, self, form);
+                                    steps += 1;
+                                }
+                            }
+                            if generic_owner && resolved_env.is_none() {
+                                return None;
+                            }
+                            proxy_env_storage = resolved_env;
+                            proxy_subst_storage = TypeSubstitution::new();
+                            (&proxy_env_storage, &proxy_subst_storage)
+                        } else {
+                            return None;
+                        };
                         let specialize = |store: &mut TypeStore, ty| {
                             if let Some(environment) = environment {
                                 telos_semantic::types::environment::TypeView::new(ty, environment.clone()).materialize(store)
@@ -768,7 +825,8 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         });
                         continue;
                     }
-                    if *unprojectable_owner {
+                    let proxy_source = head_method.proxy_stub.as_ref().map(|spec| spec.source_surface);
+                    if proxy_source.is_none() && *unprojectable_owner {
                         unavailable_exact.push(selector.clone());
                         entries.push(SurfaceRowEntry {
                             selector,
@@ -777,7 +835,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                         });
                         continue;
                     }
-                    let final_arms = match lower_binding(&mut adapter, &binding, Some(selector_str)) {
+                    let final_arms = match lower_binding(&mut adapter, &binding, Some(selector_str), proxy_source) {
                         Some(arms) => arms.into_boxed_slice(),
                         None => {
                             unavailable_exact.push(selector.clone());
@@ -808,7 +866,8 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                     let source_rest = method.proxy_stub.as_ref().and_then(|spec| {
                         Some((spec.rest_domain()?, spec.exposed_arms.as_ref()?))
                     });
-                    if source_rest.is_none() && (*unprojectable_owner || method.proxy_stub.is_some()) {
+                    let proxy_source = method.proxy_stub.as_ref().map(|spec| spec.source_surface);
+                    if source_rest.is_none() && *unprojectable_owner && proxy_source.is_none() {
                         continue;
                     }
                     let Some(layout) = &method.signature.rest else { continue };
@@ -831,7 +890,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                             })
                         }).collect::<Option<Vec<_>>>()
                     } else {
-                        lower_binding(&mut adapter, &binding, None)
+                        lower_binding(&mut adapter, &binding, None, proxy_source)
                     };
                     let Some(arms) = arms.filter(|arms| !arms.is_empty()) else { continue };
                     let mut shared_domain = None;
