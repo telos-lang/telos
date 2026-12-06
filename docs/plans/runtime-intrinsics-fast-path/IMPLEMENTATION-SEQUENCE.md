@@ -1,220 +1,875 @@
-# Implementation sequence
+# Runtime intrinsic implementation sequence
 
-The sequence deliberately separates metadata/proof, execution, portability and expansion.
+Status: **RATIFIED IMPLEMENTATION PLAN**
 
-## Patch 0 — counters and site census
+This sequence is deliberately ordered so each patch establishes one invariant before the next layer depends on it. The implementation must not begin by adding a broad opcode/catalog surface and then retrofit semantic proof afterward.
 
-Owner: RTO-001.
+The forcing strategy is:
 
-Add/confirm counters for:
+```text
+prove authority
+  -> factor one canonical kernel
+  -> materialize one compact executor
+  -> persist it source-free
+  -> lower one hot site without scratch/activation
+  -> verify structural removal
+  -> measure
+  -> expand
+```
 
-- operator by kind;
-- single-candidate vs two-candidate plan;
-- `CandidateBinding::Exact` vs `Virtual`;
-- entry/result/decline evidence;
-- native typed-arm identity;
-- immediate Int/Float representation frequency;
-- TryInvokeExact executions;
-- method/native activations.
+---
 
-Exit gate: choose one exact operation from evidence.
+## 1. Cross-plan dependencies
 
-## Patch 1 — common operation vocabulary
+RIF depends on, but does not block on completion of, several adjacent optimization units.
 
-Files:
+### RTO-001 — attribution/counters
 
-- `telos-common/src/runtime_intrinsic.rs`;
-- `telos-common/src/lib.rs`.
+Provides baseline counts used to choose/measure operator families.
 
-Implement:
+### RTO-004 — selected direct invocation
+
+Remains the fallback optimization when target discovery can be skipped but callable activation cannot.
+
+RIF does not subsume RTO-004.
+
+### RTO-007 — frame/registerization work
+
+May reduce interpreter overhead globally. RIF should be rebenchmarked after major dispatch-loop/frame changes.
+
+### RTO-008 — safepoint/reactor fast path
+
+Reduces per-dispatch common prefix cost. RIF does not create its own safepoint system.
+
+RIF can land before RTO-008, but final performance claims must be rechecked once the shared prefix changes.
+
+---
+
+# Phase 0 — baseline and implementation-time audit
+
+## Goal
+
+Freeze the actual branch facts before changing ABI/schema/code layout.
+
+## Inspect
+
+- current branch HEAD;
+- `Bytecode::VARIANTS`;
+- `size_of::<Bytecode>()`;
+- current portable opcode maximum;
+- current portable bytecode ABI;
+- current executable schema;
+- current native catalog fingerprint inputs;
+- current bilateral compiler lowering;
+- current native activation path;
+- current integer/Float primitive kernels;
+- current perf baseline.
+
+## Required baseline facts at ratification time
+
+```text
+Bytecode::VARIANTS       = 156
+size_of::<Bytecode>()    = 8
+portable max tag         = 156
+portable ABI             = V18
+executable schema        = V36
+```
+
+Re-read before landing.
+
+## Exit gate
+
+A short implementation note records the exact live values and next free schema/ABI/tags.
+
+---
+
+# Phase 1 — common runtime-intrinsic vocabulary
+
+## Owners
+
+```text
+telos-common/src/runtime_intrinsic.rs
+telos-common/src/lib.rs
+```
+
+## Implement
 
 - `RuntimeIntrinsicOperation`;
 - `RuntimeIntrinsicFastShape`;
-- documentation/tests for stable operation/shape mapping.
+- `RuntimeRepresentationProof`;
+- `RuntimeIntrinsicCoverage`;
+- stable derives/documentation;
+- operation → trusted execution contract descriptor interface.
 
-Only include operations needed by near-term patches; do not predeclare hundreds of unused IDs.
+Do not predeclare a huge speculative catalog.
 
-## Patch 2 — native metadata and catalog binding
+The first implemented semantic operations should cover the forcing numeric slice and comparison family.
 
-Files:
+## Exit gate
 
-- `telos-native-meta/src/primitive.rs`;
-- `telos-native-macros/src/lib.rs`;
-- `telos-native-surface-gen/src/main.rs`;
-- `telos-native-surface/src/lib.rs`;
-- chosen primitive in `telos-core/src/primitive/number.rs`.
+Common types compile without depending on `telos-core` or VM state.
 
-Implement:
+---
 
-- `runtime_intrinsic` field;
-- macro/generator support;
-- catalog accessor;
-- fingerprint participation;
-- validation;
-- annotate exact typed arm(s) of chosen operation.
+# Phase 2 — native metadata and canonical registry binding
 
-Exit gate: exact `PrimitiveKey` deterministically maps to operation.
+## Owners
 
-## Patch 3 — semantic registry and lowering proof
-
-Files:
-
-- new `telos-semantic/src/runtime_intrinsic.rs`;
-- bilateral analysis/checker publication code;
-- `telos-core/src/modules/semantic_lowering.rs`.
-
-Implement:
-
-- registry from native surface;
-- first eligibility function;
-- `RuntimeIntrinsicLoweringSpec`;
-- `ModuleLoweringSemantics.runtime_intrinsics`.
-
-First eligibility is exact/single-orientation only.
-
-Exit gate: focused semantic test shows one canonical numeric site gets a row and negative sites do not.
-
-## Patch 4 — executable site and kernel factorization
-
-Files:
-
-- `telos-core/src/chunk.rs`;
-- chosen numeric primitive module.
-
-Implement:
-
-- `ExecutableRuntimeIntrinsicSite`;
-- semantic-pool vector/add/get;
-- extract exact immediate Int helper from chosen primitive;
-- ordinary primitive calls same helper.
-
-No new bytecode yet if review scope benefits from splitting.
-
-## Patch 5 — bytecode and VM execution
-
-Files:
-
-- `telos-core/src/bytecode.rs`;
-- `telos-core/src/vm/dispatch.rs`;
-- recommended runtime intrinsic helper module;
-- `telos-core/src/disasm.rs`.
-
-Implement:
-
-- `TryRuntimeIntrinsic`;
-- `RuntimeIntrinsic`;
-- representation guard;
-- chosen operation kernel dispatch;
-- counters.
-
-Exit gate: unit-constructed chunk can execute hit/miss semantics without artifact persistence.
-
-## Patch 6 — compiler integration
-
-File:
-
-- `telos-core/src/compiler/lib/expr.rs`.
-
-Modify only the one-orientation branch.
-
-Emit:
+Likely:
 
 ```text
-GetLocal receiver
-GetLocal argument
-TryRuntimeIntrinsic
-Jump success
-generic:
-  existing emit_bilateral_candidate
-...
+telos-native-meta
+telos-native-macros
+telos-native-surface-gen
+telos-native-surface
+telos-semantic runtime-intrinsic registry
+chosen primitive modules
 ```
 
-Exit gate:
+## Implement
 
-- source operands evaluated once;
-- immediate Int hit uses intrinsic;
-- LargeInt miss uses generic candidate;
-- custom/reflected sites remain unchanged.
+Add native metadata:
 
-## Patch 7 — executable persistence V33/V19
+```rust
+runtime_intrinsic: Option<RuntimeIntrinsicOperation>
+```
 
-Files:
-
-- `telos-compiler-artifact/src/executable/{mod,instruction,semantic,image,compatibility}.rs`;
-- `telos-core/src/artifact/{instruction,semantic,validate,semantic_materialize}.rs`;
-- helper literals/tests.
-
-Implement all requirements in [ARTIFACT-CONTRACT.md](ARTIFACT-CONTRACT.md).
-
-Do not merge source-only optimization before this patch is complete if normal package execution is artifact-centered.
-
-## Patch 8 — first performance decision
-
-Run:
-
-- exact operation microbenchmark;
-- Ecom fiscal;
-- pricing regression controls;
-- structural counter comparison.
-
-Decision:
+and declaration syntax such as:
 
 ```text
-semantic correct + structural removal + measurable speedup
-    -> keep and expand
-
-semantic correct + structural removal + timing neutral
-    -> retain only if shared substrate cost is negligible and next measured
-       family depends on it
-
-no structural removal / regression
-    -> fix or revert before catalog expansion
+runtime_intrinsic = NumberMul
 ```
-
-## Patch 9 — Float/Float
 
 Add:
 
-- `FloatFloat` fast shape;
-- Number operation kernels for add/mul first;
-- Float predicate unary sites after generic call-site integration exists.
+- macro parsing;
+- generated surface field;
+- accessor;
+- native catalog fingerprint participation;
+- canonical registry construction;
+- duplicate/incompatible mapping validation.
 
-Test NaN, signed zero, infinities, subnormals.
+## First forcing operation
 
-## Patch 10 — mixed Number
+Use one exact Int arithmetic operation already relevant to the runtime-optimization campaign as the first end-to-end forcing slice. The existing plan should keep that operation intentionally narrow until the substrate is proven.
 
-Add only after deciding LargeInt policy.
+After the forcing slice passes, add the remaining Int `+`, `-`, and `*` mappings together.
 
-First mixed lane may be:
+## Exit gate
+
+An exact typed `PrimitiveKey` deterministically maps to exactly one trusted runtime intrinsic descriptor.
+
+No bytecode emission yet.
+
+---
+
+# Phase 3 — semantic authority publication
+
+## Owners
 
 ```text
-ImmediateInt × Float
-Float × ImmediateInt
+telos-semantic
+telos-core/src/modules/semantic_lowering.rs
+bilateral/checker publication paths
+selected-call publication paths
 ```
 
-LargeInt mixed inputs miss to generic semantics.
+## Implement
 
-## Patch 11 — immediate/structural stdlib
+- `RuntimeIntrinsicBinding`;
+- `RuntimeIntrinsicSiteKey`;
+- `RuntimeIntrinsicLoweringSpec`;
+- `ModuleLoweringSemantics.runtime_intrinsics`;
+- exact-callable eligibility gates;
+- guarded/guaranteed representation proof;
+- fast-shape/complete-domain coverage field;
+- bilateral orientation identity;
+- negative eligibility diagnostics/tests.
 
-Implement RIF-004 and RIF-005 according to counters.
+## First eligibility
 
-## Patch 12 — certified source wrappers
+Require:
 
-Implement RIF-006 only with a durable body/equivalence certificate.
+```text
+exact callable
+single executable bilateral orientation
+entry proven
+no checked/intercepted boundary
+no invocation-dependent call environment
+decline proven/descriptor-total on fast shape
+registered operation/shape
+```
 
-## Patch 13 — protocol specialization
+## Exit gate
 
-RIF-007 after RTO-004 target/conformance architecture is stable.
+Focused semantic tests prove:
 
-## Review discipline
+- canonical exact numeric site publishes one intrinsic row;
+- virtual/residual/two-orientation/boundary/env sites publish none;
+- unrelated same-selector methods publish none.
 
-Each patch should include:
+---
 
-- source map touched;
-- semantic invariant;
-- portable impact;
-- negative tests;
-- structural counter expectation;
-- explicit non-goals.
+# Phase 4 — canonical kernel extraction
 
-Avoid one mega-patch that changes semantic proof, bytecode ABI, numeric kernels, artifact schema, and a large intrinsic catalog simultaneously.
+## Owners
+
+Initially:
+
+```text
+telos-core/src/primitive/number.rs
+numeric helper modules as appropriate
+```
+
+## Implement
+
+Factor immediate Int helpers for the forcing operation.
+
+Then factor:
+
+- add;
+- subtract;
+- multiply;
+- comparison predicates.
+
+Implement optimized i128 overflow normalization for immediate add/sub/mul.
+
+Ordinary primitive execution must call the same helper.
+
+## Exit gate
+
+Primitive-path differential tests show no semantic change with RIF still disabled.
+
+For non-overflow immediate results, allocation count remains zero.
+
+---
+
+# Phase 5 — executable proof and resolved runtime table
+
+## Owners
+
+Likely:
+
+```text
+telos-core/src/chunk.rs
+new runtime-intrinsic execution module
+artifact semantic materialization owner
+```
+
+## Implement
+
+Cold proof:
+
+```rust
+ExecutableRuntimeIntrinsicProof
+```
+
+Hot runtime:
+
+```rust
+ResolvedRuntimeIntrinsic {
+    executor,
+    input_plan,
+    flags,
+}
+```
+
+Add semantic-pool vector/indexing and checked lookup.
+
+Resolve operation + representation proof into compact executor identity.
+
+Baseline input plan:
+
+```text
+Stack
+```
+
+## Exit gate
+
+Unit construction can materialize one proof site to the expected executor without bytecode execution.
+
+---
+
+# Phase 6 — portable semantic schema
+
+## Goal
+
+Persist authority before source-level emission depends on it.
+
+## Owners
+
+```text
+telos-compiler-artifact/src/executable/semantic.rs
+telos-compiler-artifact/src/executable/mod.rs
+telos-core/src/artifact/semantic.rs
+telos-core/src/artifact/validate.rs
+telos-core/src/artifact/semantic_materialize.rs
+```
+
+## Implement
+
+If branch baseline remains V36:
+
+```text
+EXECUTABLE_SCHEMA_V37
+```
+
+Add explicit portable tagged forms for:
+
+- operation;
+- shape;
+- representation proof;
+- exact-callable authority;
+- coverage.
+
+Add `runtime_intrinsics` vector and pre-V37 compatibility conversion.
+
+Implement site admission and source-free materialization.
+
+## Exit gate
+
+A semantic-pool-only executable with an intrinsic row round-trips and formally admits.
+
+Forged callable/operation/anchor rows are rejected.
+
+---
+
+# Phase 7 — bytecode and VM execution substrate
+
+## Owners
+
+```text
+telos-core/src/bytecode.rs
+telos-core/src/vm/dispatch.rs
+runtime-intrinsic VM helper module
+telos-core/src/disasm.rs
+telos-compiler-artifact/src/executable/instruction.rs
+telos-core/src/artifact/instruction.rs
+validator stack-transfer/control-flow owners
+```
+
+## Implement
+
+```rust
+TryRuntimeIntrinsic {
+    site: u16,
+    operands: u8,
+    miss_offset: i32,
+}
+
+RuntimeIntrinsic {
+    site: u16,
+    operands: u8,
+}
+```
+
+If branch baseline remains unchanged:
+
+```text
+portable tags 157 / 158
+portable ABI V19
+```
+
+Preserve:
+
+```text
+size_of::<Bytecode>() == 8
+```
+
+Implement:
+
+- compact out-of-line executor dispatch;
+- raw representation guard;
+- stack-resident operand ABI;
+- hit/miss semantics;
+- canonical error propagation;
+- counters;
+- disassembly;
+- artifact conversion;
+- structural validation.
+
+## Exit gate
+
+Hand-constructed bytecode tests verify:
+
+### hit
+
+```text
+[..., lhs, rhs] -> [..., result]
+```
+
+### miss
+
+```text
+[..., lhs, rhs] -> branch with [..., lhs, rhs]
+```
+
+and successful scalar hit performs no native activation or method lookup.
+
+---
+
+# Phase 8 — deferred cold-block compiler infrastructure
+
+## Goal
+
+Make intrinsic hit fall through without pre-paying generic fallback preservation.
+
+## Owners
+
+Compiler function/chunk finalization and expression lowering.
+
+## Implement
+
+- deferred cold-block record list per compiled function;
+- source-span preservation;
+- miss-offset patching;
+- backward rejoin jump;
+- captured active-local-depth support;
+- cold-only scratch slot accounting;
+- deterministic emission after normal terminal path.
+
+## Exit gate
+
+A synthetic compiler test emits:
+
+```text
+hot body
+Return
+cold block
+```
+
+with valid CFG/stack/local behavior and no normal fallthrough into cold code.
+
+---
+
+# Phase 9 — first bilateral scratch-free intrinsic lowering
+
+## Owners
+
+```text
+telos-core/src/compiler/lib/expr.rs
+```
+
+## Replace
+
+Current successful-path pattern:
+
+```text
+ReserveScratchLocal
+operand evaluation/spill
+GetLocal reload
+candidate machinery
+ReleaseScratchLocal
+```
+
+with:
+
+```text
+compile lhs
+compile rhs
+TryRuntimeIntrinsic miss -> deferred cold block
+hot continuation
+```
+
+Cold block:
+
+```text
+ReserveScratchLocal
+ReserveScratchLocal
+spill operands
+existing emit_bilateral_candidate
+release scratch
+Jump hot continuation
+```
+
+## Exit gate
+
+For intrinsic hit:
+
+```text
+ReserveScratchLocal executions = 0
+ReleaseScratchLocal executions = 0
+TryInvokeExact executions      = 0
+ArmBilateralCandidate          = 0
+native activation              = 0
+```
+
+LargeInt/unsupported fast-shape miss still reaches the unchanged generic semantic path.
+
+---
+
+# Phase 10 — forcing Int performance gate
+
+## Workload set
+
+At minimum:
+
+1. isolated operator loop;
+2. existing Ecom workload containing the forcing operation;
+3. generic operator regression controls;
+4. source execution;
+5. artifact-loaded execution.
+
+## Measure separately
+
+### Structural build
+
+Counters enabled:
+
+- intrinsic attempts;
+- fast hits;
+- representation misses;
+- generic fallbacks;
+- native activations;
+- scratch instructions;
+- allocations.
+
+### Timing build
+
+Counters disabled; ordinary release configuration.
+
+Use repeated samples, warmups, median/dispersion, and layout controls.
+
+## Decision gate
+
+Proceed only if:
+
+```text
+semantic parity passes
+AND source-free artifact parity passes
+AND structural work is removed
+AND no material whole-program regression is attributable to the new VM layout
+```
+
+A noisy/neutral microbenchmark does not justify broad catalog expansion until layout effects are understood.
+
+---
+
+# Phase 11 — complete immediate Int arithmetic family
+
+After forcing slice acceptance, implement together:
+
+```text
+Int +
+Int -
+Int *
+```
+
+using:
+
+- immediate i64 guard;
+- one combined common miss branch where codegen permits;
+- i128 overflow promotion;
+- zero allocation when result fits immediate Int.
+
+## Exit gate
+
+Differential and allocation tests pass for all boundary values.
+
+---
+
+# Phase 12 — Int comparison predicates
+
+Add:
+
+```text
+<
+<=
+>
+>=
+```
+
+through the same selected-call intrinsic publication substrate.
+
+These may require generic selected-call integration because current compiler syntax routing is not identical to the bilateral arithmetic path.
+
+## Exit gate
+
+Comparison loops show:
+
+- no allocation;
+- no overflow path;
+- no method/native activation;
+- immediate Bool result.
+
+---
+
+# Phase 13 — generic selected-call intrinsic lowering
+
+## Goal
+
+Remove bilateral syntax as the architectural boundary.
+
+## Implement
+
+One compiler hook that consumes `RuntimeIntrinsicLoweringSpec` before ordinary resolved invocation.
+
+It supports:
+
+- ordinary operators;
+- unary methods;
+- exact selected calls;
+- later certified wrappers.
+
+Use the same deferred cold fallback mechanism when needed.
+
+## Exit gate
+
+A non-bilateral canonical selected call executes through the same RIF substrate with no selector-based recognition in compiler/VM.
+
+---
+
+# Phase 14 — Float core
+
+Add:
+
+```text
+Float +
+Float -
+Float *
+Float <
+Float <=
+Float >
+Float >=
+isFinite
+isNaN
+isInfinite
+```
+
+Guaranteed Float lanes may eliminate representation guards where proof permits.
+
+## Verification matrix
+
+- +0.0;
+- -0.0;
+- NaN;
+- infinities;
+- subnormals;
+- finite extremes;
+- comparison unordered behavior;
+- bit-sensitive semantics where specified.
+
+---
+
+# Phase 15 — predicate + branch fusion
+
+## Implement
+
+Materialization recognizes comparison/predicate followed by sole-consumer conditional branch.
+
+Resolved plan executes:
+
+```text
+guard
+compare/predicate
+branch
+```
+
+without materializing a Telos Bool.
+
+Portable bytecode remains unchanged.
+
+## Exit gate
+
+Instruction/stack counters prove transient Bool and extra branch-consumer work disappear with semantic parity.
+
+---
+
+# Phase 16 — producer/input quickening
+
+## Implement
+
+Resolved input plans:
+
+```text
+UnaryLocal
+BinaryLocalLocal
+BinaryLocalConst
+BinaryConstLocal
+```
+
+Pattern matching must respect:
+
+- branch targets;
+- source spans;
+- stack transfer;
+- debugger/step mode;
+- side effects;
+- validator assumptions.
+
+## Exit gate
+
+Representative local-heavy arithmetic loop retires fewer interpreter instructions without portable ABI growth.
+
+---
+
+# Phase 17 — read-only structural intrinsics
+
+Implement in measured order:
+
+1. collection length;
+2. String byte count;
+3. indexed reads with inline Option wrapping;
+4. tuple/data projection;
+5. String raw equality;
+6. String hash;
+7. Bytes reads.
+
+Use canonical storage helpers.
+
+## Exit gate
+
+Zero-allocation operations remain allocation-free and source/artifact results match generic paths.
+
+---
+
+# Phase 18 — certified source wrappers
+
+## Implement
+
+- wrapper certificate type;
+- stable body/semantic digest;
+- delegated callable/operation;
+- semantic/compiler normalization versions;
+- artifact schema extension if not already present;
+- formal admission;
+- semantic publication.
+
+First targets are trivial canonical wrappers such as size/isSome/isNone-style APIs that add no behavior.
+
+## Exit gate
+
+Body mutation invalidates the certificate and restores ordinary invocation.
+
+---
+
+# Phase 19 — complete-domain integer lanes
+
+## Goal
+
+Stop using generic dispatch as the normal LargeInt slow path.
+
+Implement:
+
+```text
+Immediate × LargeInt
+LargeInt × Immediate
+LargeInt × LargeInt
+```
+
+under complete-domain authority.
+
+Borrow existing heap LargeInt operands rather than cloning them.
+
+## Exit gate
+
+LargeInt numeric workloads show:
+
+- intrinsic slow-lane hits;
+- zero generic redispatch for covered canonical operations;
+- parity under integer resource limits.
+
+---
+
+# Phase 20 — equality/hash witnesses and iterators
+
+Only after RTO-004/conformance-target architecture is stable, extend the substrate to:
+
+- canonical integer equality/hash witnesses;
+- Map/Set hot witnesses;
+- Range stepping;
+- canonical iterator advancement.
+
+These are protocol-kernel specializations, not the baseline scalar RIF.
+
+---
+
+# Phase 21 — mutation intrinsics
+
+Blocked until exact mutation contracts are complete for:
+
+- heap byte accounting;
+- GC/write barriers;
+- rooting;
+- resource limits;
+- aliasing/versioning.
+
+Do not start earlier.
+
+---
+
+# Phase 22 — intrinsic micro-runs
+
+Post-RTO-008 optimization.
+
+Execute short certified nonallocating/nonreentrant runs under one dispatch only when:
+
+- no GC service due;
+- no reactor service due;
+- exact stepping does not require individual dispatch;
+- every operation is micro-run eligible.
+
+This is interpreter quickening, not JIT.
+
+---
+
+# Review discipline
+
+Every implementation patch must state:
+
+1. semantic invariant changed/introduced;
+2. exact source owners touched;
+3. artifact/schema impact;
+4. bytecode/CFG impact;
+5. allocation expectation;
+6. negative eligibility tests;
+7. source-free artifact tests;
+8. structural counter expectation;
+9. timing benchmark expectation;
+10. explicit non-goals.
+
+Avoid a mega-patch combining semantic proof, schema, VM execution, compiler CFG refactor, and broad catalog expansion.
+
+---
+
+# Stop conditions
+
+Pause catalog expansion when any of the following occurs:
+
+- intrinsic result differs from generic oracle;
+- artifact-loaded behavior differs from source execution;
+- successful scalar hit still performs method/native activation;
+- successful bilateral hit still executes scratch machinery;
+- zero-allocation lane allocates;
+- guard miss rate is unexpectedly high;
+- code-layout regression overwhelms structural savings;
+- error/source provenance diverges;
+- a wrapper cannot be certified without reproducing activation semantics.
+
+Fix the invariant before adding more operations.
+
+---
+
+# Completion definition
+
+The baseline RIF program is complete when:
+
+```text
+semantic proof
++ native registry
++ canonical kernels
++ executable proof
++ compact resolved executors
++ V(next) portable persistence/admission
++ TryRuntimeIntrinsic/RuntimeIntrinsic
++ scratch-free hot bilateral lowering
++ generic selected-call lowering
++ Int arithmetic/comparison
++ Float core
++ source-free parity
++ structural/performance instrumentation
+```
+
+are all implemented and measured.
+
+Structural read/wrapper/protocol families may continue as follow-on expansion on the same substrate.
