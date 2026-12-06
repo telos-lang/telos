@@ -272,10 +272,20 @@ without selector-text lookup.
 The canonical registry is keyed by exact callable identity.
 
 ```rust
+pub enum RuntimeIntrinsicDomainRepresentation {
+    /// The exact callable's legal semantic domain can use more than one physical
+    /// representation, so a fast lane requires a guard or semantic slow lane.
+    Variable,
+
+    /// Every legal operand value for this exact callable domain has this shape.
+    Canonical(RuntimeIntrinsicFastShape),
+}
+
 pub struct RuntimeIntrinsicBinding {
     pub operation: RuntimeIntrinsicOperation,
     pub native_key: Option<PrimitiveKey>,
     pub supported_shapes: &'static [RuntimeIntrinsicFastShape],
+    pub domain_representation: RuntimeIntrinsicDomainRepresentation,
     pub contract: RuntimeIntrinsicContractId,
 }
 ```
@@ -287,7 +297,9 @@ Rules:
 - no duplicate selector table;
 - one callable maps deterministically to one canonical operation binding;
 - typed native arms preserve their full `PrimitiveKey`, including arm identity;
-- the binding describes legal shapes, not a particular call-site representation proof.
+- the binding describes legal shapes, not a particular call-site representation proof;
+- `domain_representation` is exact-callable metadata used to validate the `CanonicalDomain` guarantee basis;
+- canonical Int arithmetic bindings report `Variable`, while exact domains such as validated Float/Bool/Char callables may report `Canonical(shape)` only when the runtime ABI makes that statement universally true.
 
 ---
 
