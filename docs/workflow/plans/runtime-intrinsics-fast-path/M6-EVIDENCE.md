@@ -12,7 +12,36 @@ On Apple Silicon macOS, `RUSTFLAGS='' cargo run --release -p telos-core --exampl
 | mixed | 2280.15 [2212.02,2604.90] | 2552.06 [2474.11,2674.87] | 1.119x |
 | generic addition | 1428.43 [1403.36,1742.17] | 1444.11 [1403.91,1506.87] | 1.011x |
 
-The immediate loop has 42.1% lower elapsed time; mixed is 10.7% lower. Generic addition is a neutral same-binary control. Mixed and generic sample ranges overlap. Concurrent local compilation/test processes existed during this run; repeat under quiescent conditions before publishing a final performance claim. No cross-binary layout effect is isolated by this same-binary experiment. The binary was stripped; release assembly has not been inspected. Do not treat previous rank-19 timings as a controlled baseline for this implementation.
+The immediate loop has 42.1% lower elapsed time; mixed is 10.7% lower. Generic addition is a neutral same-binary control. Mixed and generic sample ranges overlap. Concurrent local compilation/test processes existed during this run; repeat under quiescent conditions before publishing a final performance claim. No cross-binary layout effect is isolated by this same-binary experiment. The binary was stripped; the guard and arithmetic lane were identified by instruction sequence and function boundaries (see below). Do not treat previous rank-19 timings as a controlled baseline for this implementation.
+
+## Release assembly inspection (ARM64)
+
+Measured example binary SHA-256: `623810578eb218ed2afa3b9ff0a3ceea39397844057830564bfece86ca1ed2fc`. Obtain the actual measured binary's code using:
+
+```sh
+xcrun llvm-objdump -d --start-address=0x1005c0be0 --stop-address=0x1005c0f10 target/release/examples/rif_m6_bench
+```
+
+The stripped handler at `0x1005c0be0` is identified from its site/arity/stack checks, paired raw metadata reads, miss IP adjustment, multiplication and cold promotion. Addresses are build-specific. Its common eligibility and arithmetic sequence is:
+
+```asm
+1005c0dd0  ldur x11, [x10, #-0x18]   ; lhs.meta
+1005c0dd4  ldur x12, [x10, #-0x8]    ; rhs.meta
+1005c0dd8  eor  x11, x11, #0x3
+1005c0ddc  eor  x12, x12, #0x3
+1005c0de0  orr  x11, x12, x11
+1005c0de4  tst  x11, #0xffffffffff
+1005c0de8  b.eq 0x1005c0e10          ; combined eligibility branch
+; miss lane adjusts the frame IP and returns without mutating operands
+1005c0e10  ldur x11, [x10, #-0x20]   ; lhs.payload
+1005c0e14  ldur x12, [x10, #-0x10]   ; rhs.payload
+1005c0e18  mul  x10, x11, x12
+1005c0e1c  smulh x13, x11, x12
+1005c0e20  cmp  x13, x10, asr #63
+1005c0e24  b.ne 0x1005c0e74          ; overflow promotion
+```
+
+Seven metadata-load/test/branch instructions and six payload-load/multiply/check/branch instructions; no class projection, heap read, or helper call on the successful immediate arithmetic lane. Result publication uses a 16-byte store into the operand window. Defensive site bounds, operand count and stack length checks precede the guard; the handler also has a 0x120-byte native stack frame and a redundant-looking truncate bounds check. These are real costs, not part of the representation guard itself. Overflow invokes the out-of-line promotion helper; miss only updates the IP. This verifies the representation guard's intended lowering, not that total handler overhead is minimal. A symbol-retaining build would provide more convenient cross-binary attribution but is not the measured binary.
 
 ## Verification
 
@@ -24,12 +53,12 @@ The immediate loop has 42.1% lower elapsed time; mixed is 10.7% lower. Generic a
 - Full `corpus::arithmetic` passed in 173.88 s, including all 33 active fixtures. The final relations fixture now uses a typed `Option<Int>::None`, explicitly imports `SelectorPattern`, constructs `Ellipsis()`, and checks equal/different String contents under the ratified `VALUE-EGAL` law (class-tower.md). The golden change is intentional: String is in the Value stratum, not the allocation-identity Object stratum.
 - Exact compiler hot-region assertion passed (`104987b30`): two distinct argument reads, one guarded intrinsic, terminal Return; no preservation stores, scratch reloads, candidate operations or validation. Cold scratch/spill/reload order and back-edge verified.
 - Expanded hot integration counter assertion passed (`317680370`): all seven bilateral opcode counters zero across 100 hits; cold positive control unchanged.
+- `deferred_miss_exhaustion_and_error_unwind_release_world` passed (`14fb7face`): unsupported exhaustion clears the world before raising; an ordinary candidate error propagates instead of declining and unwind prunes the owner lease, closes the relocated capture and preserves the parent frame/slot/open upvalue. Synthetic operands test VM defensive behavior, not semantic admission.
 
 ## Open M6 gates
 
-1. Audit remaining dispatch-world exhaustion and unwind checks.
-2. Run counter-free current Archon Ecom pricing/fiscal controls, compare with a provenance-known baseline; isolate cross-binary interpreter layout using no-op/control workloads and inspect release guard assembly. Keep benchmark profiles consistent. The existing old Archon binary was preserved locally but has unverified source provenance.
-3. Only after gates are satisfied advance to M7; no catalog expansion before then.
+1. Run counter-free current Archon Ecom pricing/fiscal controls, compare with a provenance-known baseline; isolate cross-binary interpreter layout using no-op/control workloads. Keep benchmark profiles consistent. The existing old Archon binary was preserved locally but has unverified source provenance.
+2. Only after gates are satisfied advance to M7; no catalog expansion before then.
 
 ### Layout-control baseline provenance
 
