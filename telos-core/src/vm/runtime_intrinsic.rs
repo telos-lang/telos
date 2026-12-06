@@ -600,6 +600,84 @@ mod tests {
         }
     }
 
+    /// The cold reservation must clear an old lease *before* candidate lookup,
+    /// and move open captures above the inserted slots in both directions.
+    /// A synthetic chunk intentionally feeds a non-Int receiver to the guard;
+    /// this exercises the interpreter contract, not semantic admission.
+    #[test]
+    fn deferred_miss_clears_stale_world_and_relocates_open_capture() {
+        use crate::heap::{ClassObject, InstanceObject, Upvalue};
+        use crate::method::{MethodKind, MethodObject, PrimitiveFn, Signature, SignatureKind};
+
+        let mut vm = VM::new();
+        let class = vm.heap.alloc_class(ClassObject::bare("RifColdWorld"));
+        let selector = vm.get_or_intern("*(_)");
+        let signature = Signature::new(selector, SignatureKind::Method(1), 1);
+        let old = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            signature.clone(),
+            MethodKind::Primitive(PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(11)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, old);
+        vm.publish_dispatch_class(class);
+        let receiver = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(class, 0))));
+        let mut chunk = Chunk::new();
+        let span = SourceRange::default();
+        let site = chunk.executable_semantics.add_runtime_intrinsic_proof(number_mul_proof(), span).unwrap();
+        let selector = chunk.add_constant(Value::symbol(selector), span).unwrap();
+        // The initial stack is [local, captured local, receiver, argument].
+        // Insert scratch below the captured local, call the new world, then
+        // release both slots and rejoin the hot Return.
+        for op in [
+            Bytecode::TryRuntimeIntrinsic { site, operands: 2, miss_offset: 1 },
+            Bytecode::Return,
+            Bytecode::ReserveScratchLocal(1),
+            Bytecode::ReserveScratchLocal(2),
+            Bytecode::TryInvokeExact { arity: 1, selector, missing_offset: 3 },
+            Bytecode::ReleaseScratchLocal(2),
+            Bytecode::ReleaseScratchLocal(1),
+            Bytecode::Jump(-7),
+            Bytecode::Nil,
+            Bytecode::Return,
+        ] { chunk.add_instruction(op, span); }
+        chunk.materialize_runtime_intrinsics().unwrap();
+        let module = vm.create_module("rif_cold_world", "rif_cold_world");
+        let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+            callable: Rc::new(Callable {
+                chunk, max_slots: 8, num_upvalues: 0, upvalues: Vec::new(), arity: 0,
+                parameter_shape: ParameterShape::closure(0, false),
+                name_sym: vm.interner.intern("rif_cold_world"), local_names: Vec::new(),
+            }),
+            module, upvalues: Vec::new(), lexical_class: None, super_anchor: None,
+            foreign_receiver_guard: None, needs_intrinsic_context: false, intrinsic_context: None,
+        })));
+        vm.stack.extend([Value::int(99), Value::int(123), receiver, Value::int(3)]);
+        let captured = vm.heap.alloc(Object::Upvalue(Upvalue::Open { fiber: vm.current, slot: 1 }));
+        vm.open_upvalues.insert(1, captured);
+        let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(frame);
+        let lease = vm.begin_bilateral_dispatch_world(span);
+        let replacement = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            signature,
+            MethodKind::Primitive(PrimitiveFn::Legacy(|vm, _, _| {
+                let cell = *vm.open_upvalues.get(&3).expect("capture shifted by both reservations");
+                assert!(matches!(vm.heap.upvalue(cell), Upvalue::Open { slot: 3, .. }));
+                assert_eq!(vm.stack[3].as_int(), Some(123));
+                vm.stack[3] = Value::int(321);
+                Ok(Value::int(42))
+            })),
+        ))));
+        let symbol = vm.get_or_intern("*(_)");
+        vm.heap.class_mut(class).add_method(symbol, replacement);
+        vm.publish_dispatch_class(class);
+        assert!(!vm.dispatch_world_capture_is_current(&lease));
+        assert_eq!(vm.capture_dispatch_world_for_send_site(span).generation(), lease.generation());
+        let result = vm.run_until(0).expect("cold miss must invoke current world");
+        assert_eq!(result.as_int(), Some(42));
+        assert!(matches!(vm.heap.upvalue(captured), Upvalue::Closed(value) if value.as_int() == Some(321)));
+        assert!(vm.open_upvalues.is_empty());
+        assert!(vm.bilateral_dispatch_world.is_none());
+    }
+
     #[test]
     fn runtime_intrinsic_rejects_malformed_site_operand_mismatch_and_guarded_unconditional() {
         let mut vm = VM::new();

@@ -656,6 +656,69 @@ if left.trace != 12 { unreachable() }
     );
 }
 
+/// RIF-008: the admitted package really contains the guarded NumberMul site,
+/// and its deferred miss survives source removal, not just generic dispatch.
+#[test]
+fn m6_number_mul_intrinsic_survives_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::PortableRuntimeIntrinsicOperationV1;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+fn multiply(_ a: Int, _ b: Int) -> Int { a * b }
+System.print(multiply(7, 9))
+System.print(multiply(4611686018427387904, 4))
+System.print(multiply(100000000000000000000, 3))
+System.print(multiply(3, 100000000000000000000))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "rifm6", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile source");
+    let mut source_vm = universe.new_vm().expect("source VM");
+    let output = BufferedOutput::new();
+    let source_captured = output.handle();
+    source_vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    source_vm.runtime_counters.reset();
+    source_vm.run_compiled(&program).expect("run source");
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build RIF package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("parse artifact");
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable"),
+        &limits, &ExecutableImageLimitsV1::default(), &mut AllocationBudget::new(128 * 1024 * 1024),
+    ).expect("decode executable");
+    let sites = image.semantic_pools.iter().flat_map(|pool| &pool.runtime_intrinsics).collect::<Vec<_>>();
+    assert_eq!(sites.len(), 1, "one semantic intrinsic proof");
+    assert_eq!(sites[0].operation, PortableRuntimeIntrinsicOperationV1::NumberMul);
+    assert!(sites[0].native_anchor.is_none(), "package must resolve Universe anchor, not own a native anchor");
+    assert_eq!(image.prototypes.iter().flat_map(|proto| &proto.code).filter(|op| matches!(op, PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(), 1);
+    std::fs::remove_dir_all(project.join("src")).expect("remove source before admission");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load admitted package");
+    let mut vm = universe.new_vm().expect("artifact VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).expect("execute without source");
+    assert_eq!(captured.bytes(), source_captured.bytes());
+    assert_eq!(captured.bytes(), b"63\n18446744073709551616\n300000000000000000000\n300000000000000000000\n");
+    #[cfg(feature = "runtime-counters")]
+    for counters in [&source_vm.runtime_counters.runtime_intrinsic, &vm.runtime_counters.runtime_intrinsic] {
+        let mul = counters.operation("NumberMul").expect("observed NumberMul");
+        assert_eq!(mul.attempts, 4);
+        assert_eq!(mul.fast_hits, 2);
+        assert_eq!(mul.representation_misses, 2);
+        assert_eq!(mul.generic_fallbacks, 2);
+        assert_eq!(mul.overflow_promotions, 1);
+    }
+}
+
 /// C9 / schema 10: a package compiled to `.telosc` persists both proven and
 /// checked send-site rows, and a source-free load still enforces the checked
 /// caller contract of a `Dynamic` send at its result boundary.
