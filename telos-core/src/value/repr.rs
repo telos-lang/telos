@@ -12,6 +12,11 @@ use std::hash::{Hash, Hasher};
 const TAG_MASK: u64 = 0xff;
 const DEPTH_SHIFT: u32 = 8;
 const DEPTH_MASK: u64 = 0xffff_ffffu64 << DEPTH_SHIFT;
+const RAW_TAG_AND_DEPTH_MASK: u64 = TAG_MASK | DEPTH_MASK;
+const INT_META: u64 = ValueTag::Int as u64;
+const FLOAT_META: u64 = ValueTag::Float as u64;
+const BOOL_META: u64 = ValueTag::Bool as u64;
+const CHAR_META: u64 = ValueTag::Char as u64;
 pub(crate) const SPEC_SHIFT: u32 = 40;
 pub(crate) const SPEC_MASK: u64 = 0x00ff_ffffu64 << SPEC_SHIFT;
 const RESERVED_MASK: u64 = !(TAG_MASK | DEPTH_MASK | SPEC_MASK);
@@ -445,6 +450,118 @@ impl Value {
     pub(crate) fn same_bits(self, other: Self) -> bool {
         self.payload == other.payload && self.meta == other.meta
     }
+
+    /// Combined raw representation guard for a pair of unwrapped immediate `Int`
+    /// values (`RIF-002`). Rejects `Some(Int)`, `LargeInt` (`Obj`), `Existential`,
+    /// and every other tag with one combined metadata test and zero `Value::class()`
+    /// calls.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_int_pair(lhs: Value, rhs: Value) -> Option<(i64, i64)> {
+        if (((lhs.meta ^ INT_META) | (rhs.meta ^ INT_META)) & RAW_TAG_AND_DEPTH_MASK) == 0 {
+            Some((lhs.payload as i64, rhs.payload as i64))
+        } else {
+            None
+        }
+    }
+
+    /// Combined raw representation guard for a pair of unwrapped immediate
+    /// `Float` values (`RIF-002`). Rejects `Some(Float)`, `Existential`, and all
+    /// non-`Float` tags with one combined metadata test and zero `Value::class()`
+    /// calls.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_float_pair(lhs: Value, rhs: Value) -> Option<(f64, f64)> {
+        if (((lhs.meta ^ FLOAT_META) | (rhs.meta ^ FLOAT_META)) & RAW_TAG_AND_DEPTH_MASK) == 0 {
+            Some((f64::from_bits(lhs.payload), f64::from_bits(rhs.payload)))
+        } else {
+            None
+        }
+    }
+
+    /// Raw representation guard for an unwrapped immediate `Float` (`depth == 0`)
+    /// without consulting `Value::class()`.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_float(self) -> Option<f64> {
+        if (self.meta & RAW_TAG_AND_DEPTH_MASK) == FLOAT_META {
+            Some(f64::from_bits(self.payload))
+        } else {
+            None
+        }
+    }
+
+    /// Raw representation guard for an unwrapped immediate `Bool` (`depth == 0`)
+    /// without consulting `Value::class()`.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_bool(self) -> Option<bool> {
+        if (self.meta & RAW_TAG_AND_DEPTH_MASK) == BOOL_META {
+            Some(self.payload != 0)
+        } else {
+            None
+        }
+    }
+
+    /// Raw representation guard for an unwrapped immediate `Char` (`depth == 0`)
+    /// without consulting `Value::class()`.
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_char(self) -> Option<char> {
+        if (self.meta & RAW_TAG_AND_DEPTH_MASK) == CHAR_META && self.payload <= u32::MAX as u64 {
+            char::from_u32(self.payload as u32)
+        } else {
+            None
+        }
+    }
+
+    /// Unchecked raw `Int` extraction for formally admitted `Guaranteed`
+    /// runtime-intrinsic sites (`RIF-016`).
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_int_unchecked(self) -> i64 {
+        debug_assert!(
+            (self.meta & RAW_TAG_AND_DEPTH_MASK) == INT_META,
+            "as_raw_int_unchecked requires raw unwrapped Int value"
+        );
+        self.payload as i64
+    }
+
+    /// Unchecked raw `Float` extraction for formally admitted `Guaranteed`
+    /// runtime-intrinsic sites (`RIF-016`).
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_float_unchecked(self) -> f64 {
+        debug_assert!(
+            (self.meta & RAW_TAG_AND_DEPTH_MASK) == FLOAT_META,
+            "as_raw_float_unchecked requires raw unwrapped Float value"
+        );
+        f64::from_bits(self.payload)
+    }
+
+    /// Unchecked raw `Bool` extraction for formally admitted `Guaranteed`
+    /// runtime-intrinsic sites (`RIF-016`).
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_bool_unchecked(self) -> bool {
+        debug_assert!(
+            (self.meta & RAW_TAG_AND_DEPTH_MASK) == BOOL_META,
+            "as_raw_bool_unchecked requires raw unwrapped Bool value"
+        );
+        self.payload != 0
+    }
+
+    /// Unchecked raw `Char` extraction for formally admitted `Guaranteed`
+    /// runtime-intrinsic sites (`RIF-016`).
+    #[allow(dead_code)]
+    #[inline]
+    pub(crate) fn as_raw_char_unchecked(self) -> char {
+        debug_assert!(
+            (self.meta & RAW_TAG_AND_DEPTH_MASK) == CHAR_META && self.payload <= u32::MAX as u64 && char::from_u32(self.payload as u32).is_some(),
+            "as_raw_char_unchecked requires raw unwrapped Char value"
+        );
+        char::from_u32(self.payload as u32).expect("guaranteed raw Char payload must be a valid Unicode scalar")
+    }
 }
 
 impl PartialEq for Value {
@@ -697,5 +814,150 @@ mod tests {
         assert_eq!(Value::nil().payload, 0);
         assert_eq!(Value::unit().payload, 0);
         assert_eq!(Value::none().payload, 0);
+    }
+
+    #[test]
+    fn raw_int_pair_guard_hits_and_misses() {
+        for &(a, b) in &[
+            (0i64, 0i64),
+            (6, 7),
+            (-1, 1),
+            (i64::MIN, i64::MAX),
+            (i64::MAX, i64::MIN),
+            (i64::MIN, i64::MIN),
+            (i64::MAX, i64::MAX),
+        ] {
+            assert_eq!(Value::as_raw_int_pair(Value::int(a), Value::int(b)), Some((a, b)));
+        }
+
+        let raw_int = Value::int(42);
+        let non_raw_ints = [
+            Value::int(42).with_some_depth(1),
+            Value::int(42).with_some_depth(u32::MAX),
+            Value::int(42)
+                .with_some_depth(1)
+                .with_some_specialization(crate::adt::RuntimeSumSpecializationId(3)),
+            Value::float(42.0),
+            Value::obj(ObjRef::from_opaque_u64(1)),
+            Value::existential(ObjRef::from_opaque_u64(2)),
+            Value::none(),
+            Value::bool(true),
+            Value::bool(false),
+            Value::char('a'),
+            Value::nil(),
+            Value::unit(),
+            Value::symbol(Symbol(7)),
+        ];
+
+        for other in non_raw_ints {
+            assert_eq!(Value::as_raw_int_pair(other, raw_int), None, "lhs {other:?} must miss raw int pair guard");
+            assert_eq!(Value::as_raw_int_pair(raw_int, other), None, "rhs {other:?} must miss raw int pair guard");
+            assert_eq!(Value::as_raw_int_pair(other, other), None, "pair ({other:?}, {other:?}) must miss raw int pair guard");
+        }
+    }
+
+    #[test]
+    fn raw_float_pair_and_scalar_guard_hits_and_misses() {
+        let nan = f64::from_bits(0x7ff8_0000_0000_0005u64);
+        let floats = [
+            0.0,
+            -0.0,
+            1.5,
+            -123.456,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            nan,
+            f64::MIN,
+            f64::MAX,
+            f64::MIN_POSITIVE,
+            f64::from_bits(1), // smallest positive subnormal
+        ];
+
+        for &a in &floats {
+            let va = Value::float(a);
+            let single = va.as_raw_float().expect("raw Float must hit as_raw_float");
+            assert_eq!(single.to_bits(), a.to_bits());
+            for &b in &floats {
+                let (la, lb) = Value::as_raw_float_pair(va, Value::float(b)).expect("raw Float pair must hit");
+                assert_eq!(la.to_bits(), a.to_bits());
+                assert_eq!(lb.to_bits(), b.to_bits());
+            }
+        }
+
+        let raw_float = Value::float(3.5);
+        let non_raw_floats = [
+            Value::float(3.5).with_some_depth(1),
+            Value::float(-0.0).with_some_depth(2),
+            Value::int(3),
+            Value::bool(true),
+            Value::char('x'),
+            Value::obj(ObjRef::from_opaque_u64(1)),
+            Value::existential(ObjRef::from_opaque_u64(2)),
+            Value::none(),
+            Value::nil(),
+            Value::unit(),
+        ];
+
+        for other in non_raw_floats {
+            assert_eq!(other.as_raw_float(), None, "{other:?} must miss as_raw_float");
+            assert_eq!(Value::as_raw_float_pair(other, raw_float), None, "lhs {other:?} must miss as_raw_float_pair");
+            assert_eq!(Value::as_raw_float_pair(raw_float, other), None, "rhs {other:?} must miss as_raw_float_pair");
+        }
+    }
+
+    #[test]
+    fn raw_bool_and_char_guard_hits_and_misses() {
+        assert_eq!(Value::bool(true).as_raw_bool(), Some(true));
+        assert_eq!(Value::bool(false).as_raw_bool(), Some(false));
+
+        for other in [
+            Value::bool(true).with_some_depth(1),
+            Value::bool(false).with_some_depth(2),
+            Value::int(1),
+            Value::float(1.0),
+            Value::char('t'),
+            Value::obj(ObjRef::from_opaque_u64(1)),
+            Value::existential(ObjRef::from_opaque_u64(2)),
+            Value::none(),
+            Value::nil(),
+            Value::unit(),
+        ] {
+            assert_eq!(other.as_raw_bool(), None, "{other:?} must miss as_raw_bool");
+        }
+
+        for ch in ['\0', 'a', 'Z', 'λ', '🦀', char::MAX] {
+            assert_eq!(Value::char(ch).as_raw_char(), Some(ch));
+        }
+
+        for other in [
+            Value::char('a').with_some_depth(1),
+            Value::char('🦀').with_some_depth(3),
+            Value::int(97),
+            Value::float(97.0),
+            Value::bool(true),
+            Value::obj(ObjRef::from_opaque_u64(1)),
+            Value::existential(ObjRef::from_opaque_u64(2)),
+            Value::none(),
+            Value::nil(),
+            Value::from_raw_words(0xD800, CHAR_META),       // UTF-16 surrogate
+            Value::from_raw_words(u64::from(u32::MAX) + 1, CHAR_META), // exceeds u32
+        ] {
+            assert_eq!(other.as_raw_char(), None, "{other:?} must miss as_raw_char");
+        }
+    }
+
+    #[test]
+    fn raw_unchecked_extractors_round_trip_scalars() {
+        for n in [i64::MIN, -1, 0, 1, i64::MAX] {
+            assert_eq!(Value::int(n).as_raw_int_unchecked(), n);
+        }
+        for f in [0.0, -0.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -42.25] {
+            assert_eq!(Value::float(f).as_raw_float_unchecked().to_bits(), f.to_bits());
+        }
+        assert!(Value::bool(true).as_raw_bool_unchecked());
+        assert!(!Value::bool(false).as_raw_bool_unchecked());
+        for ch in ['\0', 'a', '🦀', char::MAX] {
+            assert_eq!(Value::char(ch).as_raw_char_unchecked(), ch);
+        }
     }
 }

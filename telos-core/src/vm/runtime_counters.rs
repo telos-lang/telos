@@ -129,6 +129,97 @@ impl HeapCounters {
     }
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct OperationIntrinsicCounters {
+    pub attempts: u64,
+    pub fast_hits: u64,
+    pub slow_lane_hits: u64,
+    pub representation_misses: u64,
+    pub generic_fallbacks: u64,
+    pub overflow_promotions: u64,
+    pub allocations: u64,
+    pub wrapper_elisions: u64,
+    pub branch_fusions: u64,
+    pub quickened_sites: u64,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RuntimeIntrinsicCounters {
+    pub attempts: u64,
+    pub fast_hits: u64,
+    pub slow_lane_hits: u64,
+    pub representation_misses: u64,
+    pub generic_fallbacks: u64,
+    pub overflow_promotions: u64,
+    pub allocations: u64,
+    pub wrapper_elisions: u64,
+    pub branch_fusions: u64,
+    pub quickened_sites: u64,
+    pub scratch_reserve_ops: u64,
+    pub scratch_release_ops: u64,
+    pub by_operation: BTreeMap<&'static str, OperationIntrinsicCounters>,
+}
+
+impl RuntimeIntrinsicCounters {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn operation(&self, operation: &'static str) -> Option<&OperationIntrinsicCounters> {
+        self.by_operation.get(operation)
+    }
+
+    pub fn record_attempt(&mut self, operation: &'static str) {
+        self.attempts += 1;
+        self.by_operation.entry(operation).or_default().attempts += 1;
+    }
+
+    pub fn record_fast_hit(&mut self, operation: &'static str) {
+        self.fast_hits += 1;
+        self.by_operation.entry(operation).or_default().fast_hits += 1;
+    }
+
+    pub fn record_slow_lane_hit(&mut self, operation: &'static str) {
+        self.slow_lane_hits += 1;
+        self.by_operation.entry(operation).or_default().slow_lane_hits += 1;
+    }
+
+    pub fn record_representation_miss(&mut self, operation: &'static str) {
+        self.representation_misses += 1;
+        self.by_operation.entry(operation).or_default().representation_misses += 1;
+    }
+
+    pub fn record_generic_fallback(&mut self, operation: &'static str) {
+        self.generic_fallbacks += 1;
+        self.by_operation.entry(operation).or_default().generic_fallbacks += 1;
+    }
+
+    pub fn record_overflow_promotion(&mut self, operation: &'static str) {
+        self.overflow_promotions += 1;
+        self.by_operation.entry(operation).or_default().overflow_promotions += 1;
+    }
+
+    pub fn record_allocation(&mut self, operation: &'static str) {
+        self.allocations += 1;
+        self.by_operation.entry(operation).or_default().allocations += 1;
+    }
+
+    pub fn record_wrapper_elision(&mut self, operation: &'static str) {
+        self.wrapper_elisions += 1;
+        self.by_operation.entry(operation).or_default().wrapper_elisions += 1;
+    }
+
+    pub fn record_branch_fusion(&mut self, operation: &'static str) {
+        self.branch_fusions += 1;
+        self.by_operation.entry(operation).or_default().branch_fusions += 1;
+    }
+
+    pub fn record_quickened_site(&mut self, operation: &'static str) {
+        self.quickened_sites += 1;
+        self.by_operation.entry(operation).or_default().quickened_sites += 1;
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeCounters {
     pub send: SendCounters,
@@ -139,6 +230,7 @@ pub struct RuntimeCounters {
     pub string: StringPrimitiveCounters,
     pub frame: FrameCounters,
     pub safepoint: SafepointCounters,
+    pub runtime_intrinsic: RuntimeIntrinsicCounters,
 }
 
 impl RuntimeCounters {
@@ -158,6 +250,7 @@ impl RuntimeCounters {
              string(borrowed={},copied_bytes={},join_clones={}) \
              frame(iters={},push={},ret={},native={},reentry={},unwind={},nlr={},fiber={}) \
              safepoint(exec_ctrl={},refresh_bytes={},gc_safe={},gc_taken={},try_recv={},os_poll={}) \
+             rif(attempts={},fast={},slow={},miss={},fallback={},overflow={},alloc={},wrap_elide={},branch_fuse={},quicken={},scratch_res={},scratch_rel={}) \
              heap(allocs={},bytes={},data={},str={},list={},gc_runs={},gc_ns={}) \
              per_iter(invoke={:.2},decode={:.2},allocs={:.2})",
             self.send.invoke_total,
@@ -213,6 +306,18 @@ impl RuntimeCounters {
             self.safepoint.gc_taken,
             self.safepoint.reactor_try_recv_probes,
             self.safepoint.reactor_os_polls,
+            self.runtime_intrinsic.attempts,
+            self.runtime_intrinsic.fast_hits,
+            self.runtime_intrinsic.slow_lane_hits,
+            self.runtime_intrinsic.representation_misses,
+            self.runtime_intrinsic.generic_fallbacks,
+            self.runtime_intrinsic.overflow_promotions,
+            self.runtime_intrinsic.allocations,
+            self.runtime_intrinsic.wrapper_elisions,
+            self.runtime_intrinsic.branch_fusions,
+            self.runtime_intrinsic.quickened_sites,
+            self.runtime_intrinsic.scratch_reserve_ops,
+            self.runtime_intrinsic.scratch_release_ops,
             heap.total_allocations,
             heap.total_estimated_bytes,
             heap.data_allocations,
@@ -224,5 +329,86 @@ impl RuntimeCounters {
             self.send.selector_decode as f64 / iters as f64,
             heap.total_allocations as f64 / iters as f64,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_intrinsic_counters_default_to_zero() {
+        let counters = RuntimeCounters::default();
+        assert_eq!(counters.runtime_intrinsic, RuntimeIntrinsicCounters::default());
+        assert_eq!(counters.runtime_intrinsic.attempts, 0);
+        assert_eq!(counters.runtime_intrinsic.fast_hits, 0);
+        assert_eq!(counters.runtime_intrinsic.slow_lane_hits, 0);
+        assert_eq!(counters.runtime_intrinsic.representation_misses, 0);
+        assert_eq!(counters.runtime_intrinsic.generic_fallbacks, 0);
+        assert_eq!(counters.runtime_intrinsic.overflow_promotions, 0);
+        assert_eq!(counters.runtime_intrinsic.allocations, 0);
+        assert_eq!(counters.runtime_intrinsic.wrapper_elisions, 0);
+        assert_eq!(counters.runtime_intrinsic.branch_fusions, 0);
+        assert_eq!(counters.runtime_intrinsic.quickened_sites, 0);
+        assert_eq!(counters.runtime_intrinsic.scratch_reserve_ops, 0);
+        assert_eq!(counters.runtime_intrinsic.scratch_release_ops, 0);
+        assert!(counters.runtime_intrinsic.by_operation.is_empty());
+    }
+
+    #[test]
+    fn runtime_intrinsic_counters_track_aggregates_per_operation_and_reset() {
+        let mut counters = RuntimeCounters::default();
+        let rif = &mut counters.runtime_intrinsic;
+
+        rif.record_attempt("NumberMul");
+        rif.record_fast_hit("NumberMul");
+        rif.record_attempt("NumberMul");
+        rif.record_overflow_promotion("NumberMul");
+        rif.record_allocation("NumberMul");
+        rif.record_slow_lane_hit("NumberMul");
+
+        rif.record_attempt("NumberAdd");
+        rif.record_representation_miss("NumberAdd");
+        rif.record_generic_fallback("NumberAdd");
+        rif.record_wrapper_elision("NumberAdd");
+        rif.record_branch_fusion("NumberLess");
+        rif.record_quickened_site("NumberMul");
+        rif.scratch_reserve_ops += 2;
+        rif.scratch_release_ops += 2;
+
+        assert_eq!(rif.attempts, 3);
+        assert_eq!(rif.fast_hits, 1);
+        assert_eq!(rif.slow_lane_hits, 1);
+        assert_eq!(rif.representation_misses, 1);
+        assert_eq!(rif.generic_fallbacks, 1);
+        assert_eq!(rif.overflow_promotions, 1);
+        assert_eq!(rif.allocations, 1);
+        assert_eq!(rif.wrapper_elisions, 1);
+        assert_eq!(rif.branch_fusions, 1);
+        assert_eq!(rif.quickened_sites, 1);
+        assert_eq!(rif.scratch_reserve_ops, 2);
+        assert_eq!(rif.scratch_release_ops, 2);
+
+        let mul = rif.operation("NumberMul").expect("NumberMul operation bucket");
+        assert_eq!(mul.attempts, 2);
+        assert_eq!(mul.fast_hits, 1);
+        assert_eq!(mul.slow_lane_hits, 1);
+        assert_eq!(mul.overflow_promotions, 1);
+        assert_eq!(mul.allocations, 1);
+        assert_eq!(mul.quickened_sites, 1);
+        assert_eq!(mul.representation_misses, 0);
+
+        let add = rif.operation("NumberAdd").expect("NumberAdd operation bucket");
+        assert_eq!(add.attempts, 1);
+        assert_eq!(add.representation_misses, 1);
+        assert_eq!(add.generic_fallbacks, 1);
+        assert_eq!(add.wrapper_elisions, 1);
+
+        let less = rif.operation("NumberLess").expect("NumberLess operation bucket");
+        assert_eq!(less.branch_fusions, 1);
+        assert!(rif.operation("UnknownOp").is_none());
+
+        counters.reset();
+        assert_eq!(counters.runtime_intrinsic, RuntimeIntrinsicCounters::default());
     }
 }

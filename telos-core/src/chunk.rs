@@ -878,6 +878,28 @@ pub struct ExecutableInvokeSite {
     pub cache: Cell<Option<InlineCache>>,
 }
 
+/// Conservative post-emission control-flow index for a [`Chunk`] (`RIF-015`).
+///
+/// Post-emission transformations that physically skip or fuse logical
+/// instructions must consult [`Self::is_independent_entry`] before treating an
+/// instruction as an unreachable interior. Transformations preserve instruction
+/// indices (no relayout): skipped instructions remain at their original IP and
+/// IP-indexed metadata either stays attached or is explicitly migrated to the
+/// fused head.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ChunkControlFlowIndex {
+    branch_targets: HashSet<usize>,
+}
+
+impl ChunkControlFlowIndex {
+    /// Returns `true` when any relative branch in the chunk can independently
+    /// transfer control to `ip`.
+    #[inline]
+    pub(crate) fn is_independent_entry(&self, ip: usize) -> bool {
+        self.branch_targets.contains(&ip)
+    }
+}
+
 /// A chunk of compiled bytecode and its associated constant values.
 #[derive(Debug, Clone)]
 pub struct Chunk {
@@ -1300,11 +1322,11 @@ impl Chunk {
     /// so such a pair is skipped. The fallback is simply the unfused pair, which is
     /// correct, just not fast.
     pub fn fuse_superinstructions(&mut self) -> Result<(), CompilerError> {
-        let targets = self.branch_targets();
+        let cfg = self.control_flow_index();
         // Validate metadata before changing code so an invalid side-table row
         // cannot leave a partially fused chunk behind.
         for p in 0..self.code.len().saturating_sub(1) {
-            if targets.contains(&(p + 1)) {
+            if cfg.is_independent_entry(p + 1) {
                 continue;
             }
             let Bytecode::Invoke(..) = self.code[p + 1] else { continue };
@@ -1327,7 +1349,7 @@ impl Chunk {
         }
 
         for p in 0..self.code.len().saturating_sub(1) {
-            if targets.contains(&(p + 1)) {
+            if cfg.is_independent_entry(p + 1) {
                 continue;
             }
             let Bytecode::Invoke(arity, selector) = self.code[p + 1] else { continue };
@@ -1394,27 +1416,32 @@ impl Chunk {
         crate::diagnostics::line_col(source, span.start).0 as u32
     }
 
-    /// Every instruction index some branch in this chunk can jump to.
+    /// Builds the conservative post-emission control-flow index for this chunk
+    /// (`RIF-015`).
+    pub(crate) fn control_flow_index(&self) -> ChunkControlFlowIndex {
+        ChunkControlFlowIndex {
+            branch_targets: self.branch_targets(),
+        }
+    }
+
+    /// Every in-bounds instruction index some relative branch in this chunk can
+    /// jump to.
     ///
     /// A branch's offset is applied to the `ip` *already advanced past the branch
-    /// itself* (`VM::apply_jump_offset`), so a branch at `b` with offset `o` targets
-    /// `b + 1 + o`. Conditional branches contribute their target whether or not it is
-    /// taken at runtime — this is a static, conservative set.
+    /// itself* (`VM::apply_jump_offset`), so a branch at `b` with offset `o`
+    /// targets `b + 1 + o`. Conditional and unconditional relative branches
+    /// contribute their target conservatively via
+    /// [`Bytecode::relative_branch_offset`]; negative or out-of-range targets are
+    /// ignored.
     fn branch_targets(&self) -> HashSet<usize> {
+        let code_len = self.code.len();
         self.code
             .iter()
             .enumerate()
             .filter_map(|(b, op)| {
-                let offset = match *op {
-                    Bytecode::Jump(o)
-                    | Bytecode::JumpIfFalse(o)
-                    | Bytecode::JumpIfNone(o)
-                    | Bytecode::Loop(o)
-                    | Bytecode::GuardBool(o)
-                    | Bytecode::GuardBlock(o) => o,
-                    _ => return None,
-                };
-                usize::try_from(b as i64 + 1 + offset as i64).ok()
+                let offset = op.relative_branch_offset()?;
+                let target = i64::try_from(b).ok()?.checked_add(1)?.checked_add(i64::from(offset))?;
+                usize::try_from(target).ok().filter(|&ip| ip < code_len)
             })
             .collect()
     }
@@ -1636,6 +1663,200 @@ mod tests {
         chunk.fuse_superinstructions().expect("fusion should succeed");
 
         assert_eq!(chunk.code[1], Bytecode::InvokeLocal(0, 0, 5));
+    }
+
+    fn make_branch_opcode(kind: &str, offset: i32) -> Bytecode {
+        match kind {
+            "Jump" => Bytecode::Jump(offset),
+            "JumpIfFalse" => Bytecode::JumpIfFalse(offset),
+            "JumpIfNone" => Bytecode::JumpIfNone(offset),
+            "Loop" => Bytecode::Loop(offset),
+            "GuardBool" => Bytecode::GuardBool(offset),
+            "GuardBlock" => Bytecode::GuardBlock(offset),
+            "TryInvokeExact" => Bytecode::TryInvokeExact {
+                arity: 1,
+                selector: 5,
+                missing_offset: offset,
+            },
+            "JumpIfUnsupported" => Bytecode::JumpIfUnsupported(offset),
+            "ArmBilateralCandidate" => Bytecode::ArmBilateralCandidate {
+                arity: 1,
+                decline_offset: offset,
+            },
+            "TryRuntimeIntrinsic" => Bytecode::TryRuntimeIntrinsic {
+                executor: telos_common::runtime_intrinsic::RuntimeIntrinsicExecutor::IntMulI64,
+                operands: 2,
+                miss_offset: offset,
+            },
+            other => panic!("unknown branch kind {other}"),
+        }
+    }
+
+    const ALL_BRANCH_KINDS: [&str; 10] = [
+        "Jump",
+        "JumpIfFalse",
+        "JumpIfNone",
+        "Loop",
+        "GuardBool",
+        "GuardBlock",
+        "TryInvokeExact",
+        "JumpIfUnsupported",
+        "ArmBilateralCandidate",
+        "TryRuntimeIntrinsic",
+    ];
+
+    #[test]
+    fn branch_targets_cover_every_in_memory_branch_opcode_and_offset_cases() {
+        for kind in ALL_BRANCH_KINDS {
+            // Zero offset: branch at 0 targets 0 + 1 + 0 = 1.
+            let zero_chunk = chunk_of(&[make_branch_opcode(kind, 0), Bytecode::Return]);
+            let cfg = zero_chunk.control_flow_index();
+            assert!(!cfg.is_independent_entry(0), "{kind}: ip 0 should not be targeted");
+            assert!(cfg.is_independent_entry(1), "{kind}: zero offset must target ip 1");
+
+            // Positive forward offset to last instruction boundary: branch at 0 with offset 2 targets 3.
+            let forward_chunk = chunk_of(&[make_branch_opcode(kind, 2), Bytecode::Nil, Bytecode::Pop, Bytecode::Return]);
+            let cfg = forward_chunk.control_flow_index();
+            assert!(cfg.is_independent_entry(3), "{kind}: forward offset 2 must target boundary ip 3");
+            assert!(!cfg.is_independent_entry(1), "{kind}: intermediate ip 1 must not be targeted");
+            assert!(!cfg.is_independent_entry(2), "{kind}: intermediate ip 2 must not be targeted");
+
+            // Negative backward offset to ip 0 boundary: branch at 2 with offset -3 targets 0.
+            let backward_chunk = chunk_of(&[Bytecode::Nil, Bytecode::Pop, make_branch_opcode(kind, -3), Bytecode::Return]);
+            let cfg = backward_chunk.control_flow_index();
+            assert!(cfg.is_independent_entry(0), "{kind}: backward offset -3 from ip 2 must target ip 0");
+            assert!(!cfg.is_independent_entry(1), "{kind}: ip 1 must not be targeted");
+
+            // Negative underflow and past-the-end out-of-range targets are safely ignored.
+            let out_of_range = chunk_of(&[
+                make_branch_opcode(kind, -2),
+                make_branch_opcode(kind, i32::MIN),
+                make_branch_opcode(kind, 2),
+                make_branch_opcode(kind, i32::MAX),
+            ]);
+            assert!(
+                out_of_range.branch_targets().is_empty(),
+                "{kind}: negative/past-end offsets must yield no in-bounds targets"
+            );
+        }
+
+        // Function exits and exceptional terminators do not create branch targets.
+        let exits = chunk_of(&[
+            Bytecode::Return,
+            Bytecode::ReturnNonLocal,
+            Bytecode::RaiseUnsupported {
+                operator: 0,
+                direct: 1,
+                reflected: 2,
+            },
+            Bytecode::RaiseNonIterableStarOperand,
+            Bytecode::MatchInvariantFailure,
+            Bytecode::BottomIntrinsic(telos_semantic::bottom_intrinsic::BottomIntrinsic::Unreachable),
+        ]);
+        assert!(exits.branch_targets().is_empty());
+    }
+
+    #[test]
+    fn refuses_to_fuse_when_invoke_is_targeted_by_any_branch_opcode() {
+        for kind in ALL_BRANCH_KINDS {
+            // Forward branch at ip 0 with offset 1 targets ip 2 (the `Invoke`).
+            for head in [Bytecode::GetLocal(0), Bytecode::Constant(0)] {
+                let mut chunk = chunk_of(&[make_branch_opcode(kind, 1), head, Bytecode::Invoke(0, 5), Bytecode::Return]);
+                assert!(
+                    chunk.control_flow_index().is_independent_entry(2),
+                    "{kind}: Invoke at ip 2 must be recorded as an independent entry"
+                );
+                chunk.fuse_superinstructions().expect("fusion should succeed");
+                assert_eq!(chunk.code[1], head, "{kind}: must not fuse {head:?} when Invoke is targeted");
+                assert_eq!(chunk.code[2], Bytecode::Invoke(0, 5), "{kind}: Invoke must remain untouched");
+            }
+
+            // Backward branch at ip 2 with offset -2 targets ip 1 (the `Invoke`).
+            let mut backward = chunk_of(&[Bytecode::GetLocal(0), Bytecode::Invoke(0, 5), make_branch_opcode(kind, -2), Bytecode::Return]);
+            assert!(
+                backward.control_flow_index().is_independent_entry(1),
+                "{kind}: backward target Invoke at ip 1 must be recorded as an independent entry"
+            );
+            backward.fuse_superinstructions().expect("fusion should succeed");
+            assert_eq!(
+                backward.code[0],
+                Bytecode::GetLocal(0),
+                "{kind}: must not fuse across backward branch into Invoke"
+            );
+            assert_eq!(backward.code[1], Bytecode::Invoke(0, 5));
+        }
+    }
+
+    #[test]
+    fn in_memory_branch_inventory_matches_portable_opcode_manifest() {
+        use telos_compiler_artifact::executable::instruction::{
+            ControlFlowKindV1, OPCODE_MANIFEST_V1, OperandDomainV1, OperandEncodingV1, PortableInstructionV1,
+        };
+        use telos_compiler_artifact::{BinaryReader, BinaryWriter};
+
+        const SAMPLE_OFFSET: i32 = -17;
+        let mut pool = ExecutableSemanticPool::new();
+        let mut seen_indices = HashSet::new();
+
+        for row in OPCODE_MANIFEST_V1 {
+            let mut writer = BinaryWriter::new();
+            writer.write_u16(row.tag);
+            for operand in row.operands {
+                match operand.encoding {
+                    OperandEncodingV1::U8 | OperandEncodingV1::TagU8 => writer.write_u8(0),
+                    OperandEncodingV1::U16Le => writer.write_u16(0),
+                    OperandEncodingV1::U32Le => writer.write_u32(0),
+                    OperandEncodingV1::I32Le => writer.write_bytes(&SAMPLE_OFFSET.to_le_bytes()),
+                    OperandEncodingV1::BoolU8 => writer.write_bool(false),
+                }
+            }
+            let bytes = writer.into_vec();
+            let mut reader = BinaryReader::new(&bytes);
+            let portable = PortableInstructionV1::read_from(&mut reader)
+                .unwrap_or_else(|err| panic!("failed to decode synthesized portable opcode {} (tag {}): {err:?}", row.name, row.tag));
+            let bytecode = Bytecode::from_portable_instruction(portable, &mut pool, EmptySourceRange)
+                .unwrap_or_else(|err| panic!("failed to lower portable opcode {} to Bytecode: {err:?}", row.name));
+
+            assert!(
+                seen_indices.insert(bytecode.index()),
+                "duplicate Bytecode index {} for opcode {}",
+                bytecode.index(),
+                row.name
+            );
+
+            let is_portable_branch = matches!(
+                portable.control_flow_kind(),
+                ControlFlowKindV1::UnconditionalBranch | ControlFlowKindV1::ConditionalBranch
+            );
+            let has_relative_jump_operand = row.operands.iter().any(|op| op.domain == OperandDomainV1::RelativeJump);
+            assert_eq!(
+                is_portable_branch, has_relative_jump_operand,
+                "portable manifest control_flow disagrees with RelativeJump operand for {}",
+                row.name
+            );
+
+            let in_memory_offset = bytecode.relative_branch_offset();
+            if is_portable_branch {
+                assert_eq!(
+                    in_memory_offset,
+                    Some(SAMPLE_OFFSET),
+                    "in-memory Bytecode::relative_branch_offset missing branch opcode {}",
+                    row.name
+                );
+            } else {
+                assert_eq!(
+                    in_memory_offset, None,
+                    "in-memory Bytecode::relative_branch_offset classified non-branch opcode {} as branch",
+                    row.name
+                );
+            }
+        }
+
+        assert_eq!(
+            seen_indices.len(),
+            Bytecode::VARIANTS,
+            "portable manifest must cover every in-memory Bytecode variant (update test if in-memory-only opcodes are added)"
+        );
     }
 
     // U-CLASSCLOSE §11.2: the two `ic_add_method_invalidates`/

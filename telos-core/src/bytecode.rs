@@ -1220,4 +1220,175 @@ impl Bytecode {
     pub fn name(&self) -> &'static str {
         BYTECODE_NAMES[self.index()]
     }
+
+    /// Returns this instruction's relative control-transfer offset (in
+    /// instructions, relative to the advanced `ip = b + 1`), if and only if
+    /// this opcode can branch to a relative target (`RIF-015`).
+    ///
+    /// The `match` is deliberately exhaustive with no catch-all arm so adding
+    /// a new [`Bytecode`] variant forces an explicit control-flow decision at
+    /// compile time rather than silently falling through to `None`.
+    #[inline]
+    pub(crate) const fn relative_branch_offset(self) -> Option<i32> {
+        match self {
+            Bytecode::Jump(offset)
+            | Bytecode::JumpIfFalse(offset)
+            | Bytecode::JumpIfNone(offset)
+            | Bytecode::Loop(offset)
+            | Bytecode::GuardBool(offset)
+            | Bytecode::GuardBlock(offset)
+            | Bytecode::JumpIfUnsupported(offset)
+            | Bytecode::TryInvokeExact { missing_offset: offset, .. }
+            | Bytecode::ArmBilateralCandidate { decline_offset: offset, .. }
+            | Bytecode::TryRuntimeIntrinsic { miss_offset: offset, .. } => Some(offset),
+
+            Bytecode::Constant(..)
+            | Bytecode::Nil
+            | Bytecode::True
+            | Bytecode::False
+            | Bytecode::Pop
+            | Bytecode::GetLocal(..)
+            | Bytecode::SetLocal(..)
+            | Bytecode::DefineGlobal(..)
+            | Bytecode::GetGlobal(..)
+            | Bytecode::SetGlobal(..)
+            | Bytecode::GetField(..)
+            | Bytecode::GetFieldChecked(..)
+            | Bytecode::SetField(..)
+            | Bytecode::GetSelf
+            | Bytecode::Invoke(..)
+            | Bytecode::InvokeSpecialized(..)
+            | Bytecode::InvokeTraitSelected { .. }
+            | Bytecode::InvokeTraitRequirement { .. }
+            | Bytecode::PackExistential(..)
+            | Bytecode::InvokeExistentialRequirement { .. }
+            | Bytecode::BottomIntrinsic(..)
+            | Bytecode::DisarmBilateralCandidate
+            | Bytecode::RouteArm { .. }
+            | Bytecode::RouteArmSlot { .. }
+            | Bytecode::MakeTraitBoundMethod(..)
+            | Bytecode::MakeAssumedFamily(..)
+            | Bytecode::MakeExistentialFamily(..)
+            | Bytecode::MakeUnboundFamily { .. }
+            | Bytecode::SuperSend(..)
+            | Bytecode::Class(..)
+            | Bytecode::Method(..)
+            | Bytecode::Return
+            | Bytecode::ReturnNonLocal
+            | Bytecode::Closure(..)
+            | Bytecode::GetUpvalue(..)
+            | Bytecode::SetUpvalue(..)
+            | Bytecode::CloseUpvalue(..)
+            | Bytecode::NewInstance
+            | Bytecode::Dup
+            | Bytecode::WrapSome
+            | Bytecode::GetLinked(..)
+            | Bytecode::LoadStaticConstant(..)
+            | Bytecode::MakeFamily { .. }
+            | Bytecode::FinalizeClass
+            | Bytecode::InvokeLocal(..)
+            | Bytecode::InvokeConst(..)
+            | Bytecode::GuardSymbol
+            | Bytecode::BuildTuple { .. }
+            | Bytecode::BuildRecord { .. }
+            | Bytecode::BuildStaticTuple { .. }
+            | Bytecode::BuildStaticRecord { .. }
+            | Bytecode::BeginMapLiteral
+            | Bytecode::MapLiteralInsertUnique
+            | Bytecode::FinishMapLiteral
+            | Bytecode::BeginSetLiteral
+            | Bytecode::SetLiteralAdd
+            | Bytecode::FinishSetLiteral
+            | Bytecode::BuildRange { .. }
+            | Bytecode::InvokeCompilerInternal(..)
+            | Bytecode::BuildArray(..)
+            | Bytecode::BuildFrozenArray(..)
+            | Bytecode::MakeAcquiredFamily { .. }
+            | Bytecode::BuildVector(..)
+            | Bytecode::CopyVector
+            | Bytecode::TypeTestClasses { .. }
+            | Bytecode::TypeTestReified { .. }
+            | Bytecode::TypeTestRuntime { .. }
+            | Bytecode::RuntimeTestAsTest { .. }
+            | Bytecode::RuntimeTestAdmits { .. }
+            | Bytecode::RuntimeTestNarrow { .. }
+            | Bytecode::TypeTestSurface { .. }
+            | Bytecode::RetainRuntimeType(..)
+            | Bytecode::ReifyTypeForm(..)
+            | Bytecode::RuntimeTypeUnion
+            | Bytecode::RuntimeTypeOp(..)
+            | Bytecode::InvokeCaseTraitRequirement { .. }
+            | Bytecode::RuntimeTypeIntersection
+            | Bytecode::TypeTestAnyOf { .. }
+            | Bytecode::VectorExpandExactPositionals { .. }
+            | Bytecode::FinishVectorLiteral(..)
+            | Bytecode::BeginVectorLiteral
+            | Bytecode::BeginArrayLiteral
+            | Bytecode::ArrayLiteralAppend
+            | Bytecode::FinishArrayLiteral
+            | Bytecode::ArrayTryExpandTuplePositionals
+            | Bytecode::BuildList(..)
+            | Bytecode::NewArgumentPack
+            | Bytecode::PackPushPositional
+            | Bytecode::PackReserveStaticLabel(..)
+            | Bytecode::PackReserveComputedLabel
+            | Bytecode::PackFillReservedLabel
+            | Bytecode::PackExpandLabels
+            | Bytecode::PackExpandComplete
+            | Bytecode::PackTryExpandTuplePositionals
+            | Bytecode::InvokePack { .. }
+            | Bytecode::SuperSendPack { .. }
+            | Bytecode::FinishTuplePack
+            | Bytecode::FinishPack
+            | Bytecode::BuildStaticPack { .. }
+            | Bytecode::BuildPack { .. }
+            | Bytecode::ReserveScratchLocal(..)
+            | Bytecode::ReleaseScratchLocal(..)
+            | Bytecode::BeginListLiteral
+            | Bytecode::ListLiteralAppend
+            | Bytecode::FinishListLiteral
+            | Bytecode::ListTryExpandTuplePositionals
+            | Bytecode::NewRecordLiteralBuilder
+            | Bytecode::RecordLiteralAppend
+            | Bytecode::RecordLiteralExpandLabels
+            | Bytecode::FinishRecordLiteral
+            | Bytecode::MapLiteralExpandLabels
+            | Bytecode::GetEllipsis
+            | Bytecode::BilateralPreferReflected(..)
+            | Bytecode::ValidateOrdering { .. }
+            | Bytecode::Same
+            | Bytecode::RaiseUnsupported { .. }
+            | Bytecode::RaiseNonIterableStarOperand
+            | Bytecode::Enum(..)
+            | Bytecode::VariantMethod { .. }
+            | Bytecode::FinalizeEnum(..)
+            | Bytecode::LoadVariantSingleton(..)
+            | Bytecode::ConstructVariant { .. }
+            | Bytecode::MakeResolvedBoundMethod(..)
+            | Bytecode::InvokeResolvedAssociated { .. }
+            | Bytecode::MakeAssociatedFamily(..)
+            | Bytecode::InvokeAssociatedFamilyStatic { .. }
+            | Bytecode::InvokeAssociatedFamilyPack { .. }
+            | Bytecode::IsVariant(..)
+            | Bytecode::GetVariantPayload(..)
+            | Bytecode::MatchInvariantFailure
+            | Bytecode::InvokeSubscriptSetPack { .. }
+            | Bytecode::Data(..)
+            | Bytecode::FinalizeData(..)
+            | Bytecode::LoadDataSingleton(..)
+            | Bytecode::ConstructData { .. }
+            | Bytecode::GetDataComponent(..)
+            | Bytecode::GetDataProductSlot(..)
+            | Bytecode::InvokeConditional { .. }
+            | Bytecode::MakeConditionalFamily { .. }
+            | Bytecode::UninitializedBinding
+            | Bytecode::GetLocalChecked(..)
+            | Bytecode::GetUpvalueChecked(..)
+            | Bytecode::GetGlobalChecked(..)
+            | Bytecode::GuardFieldKey
+            | Bytecode::RecordLiteralCheckKey
+            | Bytecode::LoadTypeParameterClass(..)
+            | Bytecode::LoadCallKeySelector(..) => None,
+        }
+    }
 }
