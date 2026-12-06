@@ -1130,23 +1130,81 @@ pub fn portable_structural_dependency_product_fingerprint(key: &PortableQueryKey
     portable_structural_dependency_product_fingerprint_for_world(key, world)
 }
 
-/// V4 counterpart to [`portable_structural_dependency_product_fingerprint`].
-pub fn portable_structural_dependency_product_fingerprint_v4(key: &PortableQueryKeyV1, world: &SemanticWorldV4) -> Result<Option<u64>, ArtifactError> {
-    if key.kind == PortableQueryKindV1::DeclarationShell {
-        let owner = declaration_owner(&key.owner)?;
-        let project_is_local = world
+fn callable_owner_module(callable: &StableCallableRef) -> &StableModuleRef {
+    match &callable.owner {
+        StableCallableOwnerRef::Declaration(declaration) => &declaration.module,
+        StableCallableOwnerRef::Variant(variant) => &variant.owner.module,
+        StableCallableOwnerRef::Conformance(implementation) => &implementation.module,
+    }
+}
+
+fn dependency_owner_module_is_local_v4(owner: &PortableQueryOwnerKeyV1, world: &SemanticWorldV4) -> bool {
+    let project = owner.project();
+    let module_path = owner.module_path();
+    let matches_module = |candidate: &StableModuleRef| &candidate.project == project && candidate.path.as_ref() == module_path;
+
+    world
+        .module_execution_authority
+        .import_phase_products
+        .iter()
+        .any(|row| matches_module(&row.module))
+        || world.module_static_bindings.iter().any(|row| matches_module(&row.module))
+        || world
             .structural_contracts
             .declaration_shells
             .iter()
-            .any(|row| row.declaration.module.project == owner.module.project)
-            || world
-                .structural_contracts
-                .type_aliases
-                .iter()
-                .any(|row| row.declaration.module.project == owner.module.project);
-        if !project_is_local {
-            return Ok(None);
-        }
+            .any(|row| matches_module(&row.declaration.module))
+        || world
+            .structural_contracts
+            .type_aliases
+            .iter()
+            .any(|row| matches_module(&row.declaration.module))
+        || world
+            .structural_contracts
+            .data_contracts
+            .iter()
+            .any(|row| matches_module(&row.owner.module))
+        || world
+            .structural_contracts
+            .enum_contracts
+            .iter()
+            .any(|row| matches_module(&row.owner.module))
+        || world
+            .callable_signatures
+            .iter()
+            .any(|row| matches_module(callable_owner_module(&row.callable)))
+        || world
+            .callable_definitions
+            .iter()
+            .any(|row| matches_module(callable_owner_module(&row.callable)))
+        || world.dispatch_surfaces.iter().any(|row| matches_module(&row.declaration.module))
+        || world.trait_surfaces.iter().any(|row| matches_module(&row.declaration.module))
+        || world.associated_surfaces.iter().any(|row| matches_module(&row.owner.module))
+        || world
+            .type_member_declarations
+            .iter()
+            .any(|row| matches_module(&row.owner.module))
+}
+
+/// V4 counterpart to [`portable_structural_dependency_product_fingerprint`].
+pub fn portable_structural_dependency_product_fingerprint_v4(key: &PortableQueryKeyV1, world: &SemanticWorldV4) -> Result<Option<u64>, ArtifactError> {
+    if !matches!(
+        key.kind,
+        PortableQueryKindV1::DeclarationShell
+            | PortableQueryKindV1::DataDeclaration
+            | PortableQueryKindV1::EnumDeclaration
+            | PortableQueryKindV1::AssociatedSurface
+            | PortableQueryKindV1::TypeMemberDeclaration
+            | PortableQueryKindV1::CallableDefinition
+            | PortableQueryKindV1::CallableDeclarationContract
+    ) {
+        return Ok(None);
+    }
+    if !dependency_owner_module_is_local_v4(&key.owner, world) {
+        return Ok(None);
+    }
+    if key.kind == PortableQueryKindV1::DeclarationShell {
+        let owner = declaration_owner(&key.owner)?;
         return portable_declaration_shell_dependency_fingerprint_v4(owner, world).map(Some);
     }
     portable_structural_dependency_product_fingerprint_for_world(key, world)
@@ -1336,10 +1394,6 @@ impl QueryImageV4 {
                 }
                 if let Some(fingerprint) = portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)? {
                     evidence.product_fingerprint = fingerprint;
-                } else if evidence.key.kind != PortableQueryKindV1::DeclarationShell {
-                    return Err(
-                        ValidationError::ReferentialIntegrity(format!("missing portable structural dependency fingerprint for {:?}", evidence.key)).into(),
-                    );
                 }
             }
         }
@@ -1437,18 +1491,14 @@ impl QueryImageV4 {
                 if evidence.key.owner != evidence.stable_aggregate_owner {
                     return Err(ValidationError::ReferentialIntegrity("structural dependency evidence key and aggregate owner differ".into()).into());
                 }
-                if let Some(expected) = portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)? {
-                    if evidence.product_fingerprint != expected {
-                        return Err(ValidationError::ReferentialIntegrity(format!(
-                            "query dependency {:?} portable product fingerprint does not match its semantic product",
-                            evidence.key.kind
-                        ))
-                        .into());
-                    }
-                } else if evidence.key.kind != PortableQueryKindV1::DeclarationShell {
-                    return Err(
-                        ValidationError::ReferentialIntegrity(format!("missing portable structural dependency fingerprint for {:?}", evidence.key)).into(),
-                    );
+                if let Some(expected) = portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)?
+                    && evidence.product_fingerprint != expected
+                {
+                    return Err(ValidationError::ReferentialIntegrity(format!(
+                        "query dependency {:?} portable product fingerprint does not match its semantic product",
+                        evidence.key.kind
+                    ))
+                    .into());
                 }
             }
         }
