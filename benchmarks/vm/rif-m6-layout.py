@@ -7,7 +7,8 @@ Usage: python3 benchmarks/vm/rif-m6-layout.py --arm base=/path/to/checkout \
 
 Requires Python 3.11+ (standard-library tomllib). Each checkout has its own .telos/rif-m6-toolchain/toolchain.toml, matching Universe artifact, packages,
 and target/release/archon. Copy rif-layout-control into each checkout before
-running. `--smoke` checks the parity test and benchmark registration once per
+running. Run `--verify-only` to produce a parity certificate, then pass it to
+`--parity-evidence` for a separate quiet timing run. `--smoke` checks the parity test and benchmark registration once per
 arm on a busy host; its measurements are explicitly not acceptance evidence.
 """
 import argparse
@@ -27,6 +28,7 @@ ROWS = {
     "genericDispatchControl": "benchmarks/vm/rif-layout-control/Archon.toml",
 }
 BENCH = re.compile(r"^\s*BENCH (.+): (\d+) ns/iter \((\d+) measured, (\d+) warmup, (\d+) ns total\) \[([0-9a-fA-F]{32})\]$", re.MULTILINE)
+PROVENANCE_KEYS = ("revision", "archon_sha256", "universe_sha256", "toolchain_sha256", "control_sha256", "source_tree", "root", "workload_root")
 BUILD_PROCS = {"rustc", "cargo", "cc", "clang", "ld", "lld", "swift-frontend"}
 
 
@@ -103,13 +105,44 @@ def provenance(root, workload):
                                [control / "Archon.toml", control / "src/.telos", control / "src/control.telos"]}}
 
 
+def assert_same_provenance(expected, actual):
+    if set(expected) != set(actual):
+        raise RuntimeError("measurement arm set changed")
+    for label in expected:
+        for key in PROVENANCE_KEYS:
+            if expected[label][key] != actual[label][key]:
+                raise RuntimeError(f"{label}: provenance mismatch: {key}")
+
+
+def validate_parity(certificate, before):
+    if certificate.get("mode") != "parity_only":
+        raise RuntimeError("expected an independent parity certificate")
+    assert_same_provenance(certificate["arms"], before)
+    if set(certificate["parity"]) != set(before):
+        raise RuntimeError("parity certificate arm set mismatch")
+    for label, rows in certificate["parity"].items():
+        expected = {(ROWS["genericDispatchControl"], "genericDispatchControlParity"): 1,
+                    (ROWS["pricingEnterpriseBatch"], None): 84}
+        for row in rows:
+            key = (row["manifest"], row["filter"])
+            count = expected.pop(key, None)
+            if count is None or not re.search(rf"\b{count} passed, 0 failed, 0 skipped,", row["stdout"]):
+                raise RuntimeError(f"{label}: invalid parity record {key}")
+        if expected:
+            raise RuntimeError(f"{label}: missing parity records {expected}")
+    return certificate["parity"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--arm", action="append", required=True, metavar="LABEL=CHECKOUT")
     ap.add_argument("--workload-root", action="append", default=[], metavar="LABEL=CHECKOUT", help="original build checkout for a relocated binary; workload source trees must match")
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--reps", type=int, default=6, help="even count; each sample is an Archon measured window")
-    ap.add_argument("--smoke", action="store_true")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--smoke", action="store_true")
+    mode.add_argument("--verify-only", action="store_true", help="run full parity suites without timing or load gates")
+    ap.add_argument("--parity-evidence", type=Path, help="fingerprint-bound certificate from --verify-only; required for timing")
     args = ap.parse_args()
     arms = {}
     for spec in args.arm:
@@ -123,42 +156,50 @@ def main():
         if label not in arms:
             ap.error(f"unknown workload arm {label!r}")
         workloads[label] = Path(root).resolve()
-    if not args.smoke and (set(arms) != {"base", "layout", "rif", "previous"} or args.reps < 4 or args.reps % 2):
+    if not (args.smoke or args.verify_only) and (set(arms) != {"base", "layout", "rif", "previous"} or args.reps < 4 or args.reps % 2):
         ap.error("acceptance requires four named arms (base, layout, rif, previous) and even reps >= 4")
     if args.output.exists():
         ap.error("refusing to overwrite prior evidence")
-    if not args.smoke:
+    if not (args.smoke or args.verify_only):
+        if not args.parity_evidence:
+            ap.error("acceptance requires --parity-evidence from an independent --verify-only run")
         quiet_check("preflight")
     before = {label: provenance(root, workloads[label]) for label, root in arms.items()}
     if any(p["control_sha256"] != next(iter(before.values()))["control_sha256"] for p in before.values()):
         raise RuntimeError("control source differs across arms")
     if any(p["source_tree"] != next(iter(before.values()))["source_tree"] for p in before.values()):
         raise RuntimeError("Ecom/dependency source trees differ across arms")
-    if not args.smoke and before["base"]["revision"] != before["layout"]["revision"]:
+    if {"base", "layout"} <= set(before) and before["base"]["revision"] != before["layout"]["revision"]:
         raise RuntimeError("layout control must use exactly the baseline source revision")
     if not args.smoke and len({p["archon_sha256"] for p in before.values()}) != len(arms):
         raise RuntimeError("acceptance requires distinct binaries")
-    parity = {}
-    for label, root in arms.items():
-        workload = workloads[label]
-        cases = [(ROWS["genericDispatchControl"], "genericDispatchControlParity", 1)]
-        if not args.smoke:
-            # The timed Ecom entries discard their results. Independently verify
-            # all registered Ecom library tests, including fiscal/pricing parity.
-            cases.append((ROWS["pricingEnterpriseBatch"], None, 84))
-        parity[label] = []
-        for manifest, case, expected_passed in cases:
-            cmd = [str(root / "target/release/archon"), "test", "--toolchain", str(toolchain_root(root)),
-                   "--manifest-path", str(workload / manifest), "--lib", "--offline"]
-            if case:
-                cmd.extend(["--filter", case])
-            stdout, stderr = run(workload, cmd)
-            if not re.search(rf"\b{expected_passed} passed, 0 failed, 0 skipped,", stdout):
-                raise RuntimeError(f"{root}: parity suite not executed successfully\n{stdout}\n{stderr}")
-            parity[label].append({"manifest": manifest, "filter": case, "stdout": stdout, "stderr": stderr})
-            print(f"{label}: {manifest}: {expected_passed} tests passed", flush=True)
-    if not args.smoke:
-        quiet_check("after-parity")
+    if args.smoke or args.verify_only:
+        parity = {}
+        for label, root in arms.items():
+            workload = workloads[label]
+            cases = [(ROWS["genericDispatchControl"], "genericDispatchControlParity", 1)]
+            if not args.smoke:
+                # The timed Ecom entries discard their results. Independently verify
+                # all registered Ecom library tests, including fiscal/pricing parity.
+                cases.append((ROWS["pricingEnterpriseBatch"], None, 84))
+            parity[label] = []
+            for manifest, case, expected_passed in cases:
+                cmd = [str(root / "target/release/archon"), "test", "--toolchain", str(toolchain_root(root)),
+                       "--manifest-path", str(workload / manifest), "--lib", "--offline"]
+                if case:
+                    cmd.extend(["--filter", case])
+                stdout, stderr = run(workload, cmd)
+                if not re.search(rf"\b{expected_passed} passed, 0 failed, 0 skipped,", stdout):
+                    raise RuntimeError(f"{root}: parity suite not executed successfully\n{stdout}\n{stderr}")
+                parity[label].append({"manifest": manifest, "filter": case, "stdout": stdout, "stderr": stderr})
+                print(f"{label}: {manifest}: {expected_passed} tests passed", flush=True)
+        if args.verify_only:
+            assert_same_provenance(before, {label: provenance(root, workloads[label]) for label, root in arms.items()})
+            args.output.write_text(json.dumps({"mode": "parity_only", "arms": before, "parity": parity}, indent=2) + "\n")
+            print(f"Parity certificate: {args.output}", flush=True)
+            return
+    else:
+        parity = validate_parity(json.loads(args.parity_evidence.read_text()), before)
     records = []
     expected = {}
     labels = list(arms)
@@ -182,10 +223,7 @@ def main():
     if not args.smoke:
         quiet_check("post-run")
     after = {label: provenance(root, workloads[label]) for label, root in arms.items()}
-    for label in arms:
-        for key in ("revision", "archon_sha256", "universe_sha256", "toolchain_sha256", "control_sha256", "source_tree"):
-            if before[label][key] != after[label][key]:
-                raise RuntimeError(f"{label}: provenance changed during run: {key}")
+    assert_same_provenance(before, after)
     summary = {}
     for row in ROWS:
         summary[row] = {}

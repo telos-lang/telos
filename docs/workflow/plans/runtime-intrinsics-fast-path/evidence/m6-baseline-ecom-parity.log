@@ -1,0 +1,4 @@
+running test target `lib`
+  plan: 84 of 87 catalog entries selected
+  lib: 84 passed, 0 failed, 0 skipped, 3 filtered out
+test result: ok. 84 passed

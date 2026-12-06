@@ -93,7 +93,7 @@ python3.12 benchmarks/vm/rif-m6-layout.py --smoke \
 python3.12 benchmarks/vm/rif-m6-layout.py \
   --arm base=/path/to/baseline --arm layout=/path/to/layout-control \
   --arm rif=/path/to/current --arm previous=/path/to/proven-previous \
-  --output /tmp/rif-m6-results.json
+  --parity-evidence /tmp/rif-m6-parity.json --output /tmp/rif-m6-results.json
 ```
 
 Acceptance requires human review of the raw paired distributions and exact source/provenance. A successful run is evidence collection, not an automatic M6 acceptance decision.
@@ -129,15 +129,31 @@ Two detached worktrees are prepared: `../rif-m6-layout` at `e07bb775350311ef362a
 
 The acceptance runner now also requires the base/layout revision match and checks all 84 Ecom library tests on every arm before timing, as the timed workloads do not assert their numeric results. It stores parity output with raw timing windows. Do not relax the quiet gate just to obtain results.
 
-Final command (from the active `const-data` checkout, after all builds, parity, layout disassembly validation, and quiescence):
+The pinned baseline and M6 release binaries each passed the full Ecom library suite: 84 passed, 0 failed, 0 skipped, 3 benchmark entries filtered out. Raw output is retained in [baseline parity](evidence/m6-baseline-ecom-parity.log) and [M6 parity](evidence/m6-current-ecom-parity.log). These are correctness results, not timing results.
+
+### Independent parity and timing protocol
+
+The previous runner re-ran all parity tests just before its quiet timing preflight, which could elevate load or thermal state and invalidate its own timing window. The revised runner separates `--verify-only` (no timing and no load gate) from the quiet acceptance run. The resulting certificate records exact binary, Universe, toolchain, workload/control source hashes, revisions and checkout paths; timing refuses missing, failed, skipped, duplicated, smoke-only or fingerprint-mismatched parity evidence. Six deterministic protocol tests passed (`python3.12 -m unittest discover -s benchmarks/vm -p 'test_rif_m6_layout.py'`).
+
+From the active `const-data` checkout, after the four builds complete:
 
 ```sh
-python3.12 benchmarks/vm/rif-m6-layout.py \
-  --arm base="$PWD/../rif-m6-baseline" \
-  --arm layout="$PWD/../rif-m6-layout" \
-  --arm rif="$PWD/../rif-m6-current" --workload-root rif="$PWD" \
-  --arm previous="$PWD/../rif-m6-previous" \
+arms=(--arm base="$PWD/../rif-m6-baseline"
+      --arm layout="$PWD/../rif-m6-layout"
+      --arm rif="$PWD/../rif-m6-current" --workload-root rif="$PWD"
+      --arm previous="$PWD/../rif-m6-previous")
+python3.12 benchmarks/vm/rif-m6-layout.py "${arms[@]}" \
+  --verify-only --output /tmp/rif-m6-parity.json
+```
+
+After verifying normalized layout disassembly and returning the host to the specified quiet state, collect the 96 timing windows without re-running the parity suite:
+
+```sh
+python3.12 benchmarks/vm/rif-m6-layout.py "${arms[@]}" \
+  --parity-evidence /tmp/rif-m6-parity.json \
   --reps 8 --output /tmp/rif-m6-results.json
 ```
+
+The array syntax above is Bash. The final acceptance review remains manual; the existence of a JSON file does not prove the performance gate passed.
 
 M6 disposition: **OPEN — correctness/structural gates passed; performance gate not certified.** The four-arm comparison is not yet available.
