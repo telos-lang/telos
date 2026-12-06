@@ -22,6 +22,47 @@ fn integer_bits(n: &BigInt) -> usize {
     if n.is_zero() { 0 } else { n.bits() as usize }
 }
 
+/// Exact Int carrier, borrowed without cloning heap BigInts.
+#[derive(Clone, Copy)]
+pub(crate) enum BorrowedInt<'a> {
+    Small(i64),
+    Large(&'a BigInt),
+}
+
+impl<'a> BorrowedInt<'a> {
+    #[inline]
+    pub(crate) fn from_value(vm: &'a VM, value: Value) -> Option<Self> {
+        if let Some(n) = value.as_int() {
+            Some(Self::Small(n))
+        } else {
+            value.as_obj().and_then(|id| vm.heap.as_large_int(id)).map(Self::Large)
+        }
+    }
+
+    /// No temporary BigInt for mixed comparison. Also accepts an
+    /// unnormalized heap integer fitting i64 in defensive tests.
+    pub(crate) fn compare(self, other: Self) -> std::cmp::Ordering {
+        fn large_small(large: &BigInt, small: i64) -> std::cmp::Ordering {
+            match large.to_i64() {
+                Some(value) => value.cmp(&small),
+                None if large.is_negative() => std::cmp::Ordering::Less,
+                None => std::cmp::Ordering::Greater,
+            }
+        }
+        match (self, other) {
+            (Self::Small(a), Self::Small(b)) => a.cmp(&b),
+            (Self::Large(a), Self::Large(b)) => a.cmp(b),
+            (Self::Large(a), Self::Small(b)) => large_small(a,b),
+            (Self::Small(a), Self::Large(b)) => large_small(b,a).reverse(),
+        }
+    }
+}
+
+#[inline]
+pub(crate) fn borrowed_int_compare(vm: &VM, a: Value, b: Value) -> Option<std::cmp::Ordering> {
+    Some(BorrowedInt::from_value(vm,a)?.compare(BorrowedInt::from_value(vm,b)?))
+}
+
 fn extract_int(val: &Value, vm: &VM) -> Option<BigInt> {
     if let Some(n) = val.as_int() {
         Some(BigInt::from(n))
@@ -78,6 +119,9 @@ fn compare_integer_to_float(integer: &BigInt, float: f64) -> Option<std::cmp::Or
 /// Mixed comparisons treat every finite float as its exact dyadic value. The
 /// `None` result represents the unordered result required for NaN operands.
 fn exact_compare(a: &Value, b: &Value, vm: &VM) -> PhResult<Option<std::cmp::Ordering>> {
+    if let Some(order) = borrowed_int_compare(vm,*a,*b) {
+        return Ok(Some(order));
+    }
     let a = expect_number_big_or_float(a, vm)?;
     let b = expect_number_big_or_float(b, vm)?;
     Ok(match (a, b) {
@@ -89,7 +133,7 @@ fn exact_compare(a: &Value, b: &Value, vm: &VM) -> PhResult<Option<std::cmp::Ord
 }
 
 fn is_number(value: &Value, vm: &VM) -> bool {
-    extract_int(value, vm).is_some() || value.as_float().is_some()
+    BorrowedInt::from_value(vm,*value).is_some() || value.as_float().is_some()
 }
 
 fn promote_pair(a: &Value, b: &Value, vm: &VM) -> PhResult<PromotedPair> {

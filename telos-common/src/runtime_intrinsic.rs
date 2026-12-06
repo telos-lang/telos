@@ -334,6 +334,17 @@ impl RuntimeIntrinsicOperation {
         use RuntimeIntrinsicTotality as Totality;
 
         match (self, shape, coverage) {
+            // Complete coverage of the guarded Int x Int domain, not the
+            // wider Number callable surface. Other carriers still miss.
+            (Op::NumberLess | Op::NumberLessEqual | Op::NumberGreater | Op::NumberGreaterEqual | Op::NumberCompare,
+                Shape::ImmediateIntImmediateInt, Cov::CompleteSemanticDomain) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnSemanticDomain,
+                may_allocate: false, may_raise: false, may_decline: false,
+                requires_call_environment: false, requires_caller_authority: false,
+                requires_native_context: false, may_reenter: false,
+                supports_branch_fusion: !matches!(self, Op::NumberCompare),
+                supports_input_quickening: true, supports_micro_run: false,
+            }),
             (Op::NumberAdd | Op::NumberSub | Op::NumberMul | Op::NumberFloorDiv | Op::NumberMod, Shape::ImmediateIntImmediateInt, Cov::FastShapeOnly) => {
                 Some(RuntimeIntrinsicExecutionLaneContract {
                     totality: Totality::TotalOnFastShape,

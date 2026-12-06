@@ -406,16 +406,27 @@ let large: Int = 100000000000000000000
             let counts = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).expect("predicate count");
             assert_eq!(counts.attempts,5);
             assert_eq!(counts.fast_hits,3);
-            assert_eq!(counts.representation_misses,2);
-            assert_eq!(counts.generic_fallbacks,2);
+            assert_eq!(counts.slow_lane_hits,2);
+            assert_eq!(counts.representation_misses,0);
+            assert_eq!(counts.generic_fallbacks,0);
             assert_eq!(counts.allocations,0);
             assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_reserve_ops,0);
             assert_eq!(vm.runtime_counters.runtime_intrinsic.scratch_release_ops,0);
         }
     }
     let mixed = lowering.detached_methods.values().find(|s| s.callable.selector.encode() == "mixed(_,_)").unwrap().callable.clone();
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
     assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(3.5)]).unwrap().as_bool(),Some(true));
     assert_eq!(vm.invoke_callable(&mixed,None,&[Value::int(3),Value::float(f64::NAN)]).unwrap().as_bool(),Some(false));
+    #[cfg(feature = "runtime-counters")]
+    {
+        let c = vm.runtime_counters.runtime_intrinsic.operation("NumberLess").unwrap();
+        assert_eq!(c.attempts,2);
+        assert_eq!(c.representation_misses,2);
+        assert_eq!(c.generic_fallbacks,2);
+        assert_eq!(c.slow_lane_hits,0);
+    }
 }
 
 #[test]
@@ -446,8 +457,9 @@ System.print(compareInts(3, 100000000000000000000))
             let counts = vm.runtime_counters.runtime_intrinsic.operation("NumberCompare").expect("comparison attribution");
             assert_eq!(counts.attempts, 5);
             assert_eq!(counts.fast_hits, 3);
-            assert_eq!(counts.representation_misses, 2);
-            assert_eq!(counts.generic_fallbacks, 2);
+            assert_eq!(counts.slow_lane_hits, 2);
+            assert_eq!(counts.representation_misses, 0);
+            assert_eq!(counts.generic_fallbacks, 0);
             assert_eq!(counts.allocations, 0);
         }
         let _ = optimized;

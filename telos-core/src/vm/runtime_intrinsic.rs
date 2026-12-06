@@ -388,6 +388,7 @@ pub struct ResolvedRuntimeIntrinsic {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RuntimeIntrinsicOutcome {
     Hit(Value),
+    SlowHit(Value),
     Miss,
 }
 
@@ -441,11 +442,11 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         ) => RuntimeIntrinsicExecutor::IntMulI64,
         (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntAddI64,
         (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntSubI64,
-        (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntLessI64,
-        (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntLessEqualI64,
-        (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterI64,
-        (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntGreaterEqualI64,
-        (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::IntCompareI64,
+        (RuntimeIntrinsicOperation::NumberLess, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntLessI64,
+        (RuntimeIntrinsicOperation::NumberLessEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntLessEqualI64,
+        (RuntimeIntrinsicOperation::NumberGreater, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntGreaterI64,
+        (RuntimeIntrinsicOperation::NumberGreaterEqual, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntGreaterEqualI64,
+        (RuntimeIntrinsicOperation::NumberCompare, RuntimeIntrinsicFastShape::ImmediateIntImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly | RuntimeIntrinsicCoverage::CompleteSemanticDomain) => RuntimeIntrinsicExecutor::IntCompareI64,
         (RuntimeIntrinsicOperation::NumberMul, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatMul,
         (RuntimeIntrinsicOperation::NumberAdd, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatAdd,
         (RuntimeIntrinsicOperation::NumberSub, RuntimeIntrinsicFastShape::FloatFloat, RuntimeIntrinsicCoverage::FastShapeOnly) => RuntimeIntrinsicExecutor::FloatSub,
@@ -534,7 +535,7 @@ impl VM {
 
         let outcome = self.execute_resolved_stack_intrinsic(resolved, operands)?;
         match outcome {
-            RuntimeIntrinsicOutcome::Hit(result) => {
+            RuntimeIntrinsicOutcome::Hit(result) | RuntimeIntrinsicOutcome::SlowHit(result) => {
                 let len = self.stack.len();
                 let arity = usize::from(operands);
                 self.stack[len - arity] = result;
@@ -542,7 +543,11 @@ impl VM {
                 #[cfg(feature = "runtime-counters")]
                 {
                     let op_name = resolved.executor.counter_name();
-                    self.runtime_counters.runtime_intrinsic.record_fast_hit(op_name);
+                    if matches!(outcome, RuntimeIntrinsicOutcome::SlowHit(_)) {
+                        self.runtime_counters.runtime_intrinsic.record_slow_lane_hit(op_name);
+                    } else {
+                        self.runtime_counters.runtime_intrinsic.record_fast_hit(op_name);
+                    }
                     if resolved.flags.may_allocate() && result.is_obj() {
                         self.runtime_counters.runtime_intrinsic.record_overflow_promotion(op_name);
                         self.runtime_counters.runtime_intrinsic.record_allocation(op_name);
@@ -606,7 +611,7 @@ impl VM {
                     .record_fast_hit(resolved.executor.counter_name());
                 Ok(())
             }
-            RuntimeIntrinsicOutcome::Miss => Err(RuntimeError::Internal(format!(
+            RuntimeIntrinsicOutcome::Miss | RuntimeIntrinsicOutcome::SlowHit(_) => Err(RuntimeError::Internal(format!(
                 "unconditional RuntimeIntrinsic site {site} ({:?}) encountered invalid runtime representation",
                 resolved.executor
             ))
@@ -682,7 +687,9 @@ impl VM {
                     return Ok(RuntimeIntrinsicOutcome::Hit(result));
                 }
                 let Some((a, b)) = Value::as_raw_int_pair(lhs, rhs) else {
-                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                    return if resolved.flags.is_complete_domain() {
+                        self.execute_complete_int_compare(resolved.executor,lhs,rhs)
+                    } else { Ok(RuntimeIntrinsicOutcome::Miss) };
                 };
                 // Both operands remain rooted throughout allocating overflow promotion.
                 let result = match resolved.executor {
@@ -701,6 +708,25 @@ impl VM {
                 Ok(RuntimeIntrinsicOutcome::Hit(result))
             }
         }
+    }
+
+    /// Cold borrowed comparison lane. The original operands stay rooted
+    /// on the VM stack; neither BigInt is cloned or converted to float.
+    #[cold]
+    #[inline(never)]
+    fn execute_complete_int_compare(&mut self, executor: RuntimeIntrinsicExecutor, lhs: Value, rhs: Value) -> PhResult<RuntimeIntrinsicOutcome> {
+        let Some(order) = crate::primitive::number::borrowed_int_compare(self,lhs,rhs) else {
+            return Ok(RuntimeIntrinsicOutcome::Miss);
+        };
+        let result = match executor {
+            RuntimeIntrinsicExecutor::IntLessI64 => Value::bool(order.is_lt()),
+            RuntimeIntrinsicExecutor::IntLessEqualI64 => Value::bool(!order.is_gt()),
+            RuntimeIntrinsicExecutor::IntGreaterI64 => Value::bool(order.is_gt()),
+            RuntimeIntrinsicExecutor::IntGreaterEqualI64 => Value::bool(!order.is_lt()),
+            RuntimeIntrinsicExecutor::IntCompareI64 => crate::primitive::number::ordering_result(self,Some(order))?,
+            _ => return Err(RuntimeError::Internal("unsupported complete Int comparison lane".into()).into()),
+        };
+        Ok(RuntimeIntrinsicOutcome::SlowHit(result))
     }
 
     #[inline(never)]
@@ -983,6 +1009,96 @@ mod tests {
         );
         assert_eq!(vm.stack.len(), 1);
         assert_eq!(vm.stack[0].as_int(), Some(-12345 * 6789));
+    }
+
+    #[test]
+    fn complete_int_comparison_preserves_all_carriers_and_allocates_nothing() {
+        use RuntimeIntrinsicOperation as Op;
+        use std::cmp::Ordering;
+        let mut vm = VM::new();
+        // Include a noncanonical, deliberately unnormalized heap Int to
+        // ensure mixed comparisons do not assume every heap Int exceeds i64.
+        let integers = [
+            BigInt::from(i64::MIN) - 1u32,
+            BigInt::from(i64::MIN),
+            BigInt::from(-1),
+            BigInt::from(0),
+            BigInt::from(1),
+            BigInt::from(i64::MAX),
+            BigInt::from(i64::MAX) + 1u32,
+            BigInt::from(1u32) << 4096usize,
+            -(BigInt::from(1u32) << 4096usize),
+        ];
+        let mut values = vec![];
+        for number in &integers {
+            values.push((Value::obj(vm.heap.alloc(Object::LargeInt(number.clone()))),number));
+            if let Some(small) = num_traits::ToPrimitive::to_i64(number) {
+                values.push((Value::int(small),number));
+            }
+        }
+        for operation in [Op::NumberLess, Op::NumberLessEqual, Op::NumberGreater, Op::NumberGreaterEqual, Op::NumberCompare] {
+            let (callable,binding) = RuntimeIntrinsicRegistry::canonical().iter_callables()
+                .find(|(_, b)| b.operation == operation).unwrap();
+            let mut proof = number_mul_proof();
+            proof.operation = operation;
+            proof.callable = callable.clone();
+            proof.native_key = binding.native_key;
+            proof.coverage = RuntimeIntrinsicCoverage::CompleteSemanticDomain;
+            proof.orientation = None;
+            let mut chunk = Chunk::new();
+            chunk.executable_semantics.add_runtime_intrinsic_proof(proof,SourceRange::default()).unwrap();
+            chunk.materialize_runtime_intrinsics().unwrap();
+            let resolved = chunk.resolved_runtime_intrinsic(0).unwrap();
+            assert!(resolved.flags.is_guarded() && resolved.flags.is_complete_domain());
+            #[cfg(feature = "runtime-counters")]
+            vm.runtime_counters.reset();
+            let mut fast = 0;
+            let mut slow = 0;
+            for &(a, ai) in &values {
+                for &(b, bi) in &values {
+                    let order = ai.cmp(bi);
+                    let expected = match operation {
+                        Op::NumberLess => Value::bool(order == Ordering::Less),
+                        Op::NumberLessEqual => Value::bool(order != Ordering::Greater),
+                        Op::NumberGreater => Value::bool(order == Ordering::Greater),
+                        Op::NumberGreaterEqual => Value::bool(order != Ordering::Less),
+                        Op::NumberCompare => crate::primitive::number::ordering_result(&vm,Some(order)).unwrap(),
+                        _ => unreachable!(),
+                    };
+                    vm.stack.clear();
+                    vm.stack.extend([Value::int(777),a,b]);
+                    let live = vm.heap.live_count();
+                    #[cfg(feature = "runtime-counters")]
+                    let allocs = vm.heap.counters.total_allocations;
+                    crate::vm::intrinsic_test_probe::take();
+                    vm.execute_try_runtime_intrinsic(&chunk,0,2,1).unwrap();
+                    assert_eq!(crate::vm::intrinsic_test_probe::take(),Default::default());
+                    assert_eq!(vm.stack.as_slice(), &[Value::int(777),expected],"{operation:?}: {ai} vs {bi}");
+                    assert_eq!(vm.heap.live_count(),live);
+                    #[cfg(feature = "runtime-counters")]
+                    assert_eq!(vm.heap.counters.total_allocations,allocs);
+                    if a.as_int().is_some() && b.as_int().is_some() { fast += 1; } else { slow += 1; }
+                }
+            }
+            #[cfg(feature = "runtime-counters")]
+            {
+                let c = vm.runtime_counters.runtime_intrinsic.operation(operation.name()).unwrap();
+                assert_eq!(c.fast_hits,fast);
+                assert_eq!(c.slow_lane_hits,slow);
+                assert_eq!(c.attempts,fast + slow);
+                assert_eq!(c.generic_fallbacks,0);
+                assert_eq!(c.allocations,0);
+            }
+            // A raw Float and both immediate and heap-backed Some are outside
+            // the guarded integer domain. Leave the complete operand window.
+            for outside in [Value::float(3.0), Value::int(3).wrap_some().unwrap(), values[0].0.wrap_some().unwrap()] {
+                for operands in [[outside,Value::int(7)],[Value::int(7),outside]] {
+                    vm.stack = operands.to_vec();
+                    assert_eq!(vm.execute_resolved_stack_intrinsic(resolved,2).unwrap(),RuntimeIntrinsicOutcome::Miss);
+                    assert_eq!(vm.stack,operands);
+                }
+            }
+        }
     }
 
     #[test]

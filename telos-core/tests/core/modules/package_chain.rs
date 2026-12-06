@@ -862,8 +862,9 @@ System.print(compareInts(7, 100000000000000000000))
             let compare = operation == "NumberCompare";
             assert_eq!(counts.attempts, if compare { 5 } else { 2 });
             assert_eq!(counts.fast_hits, if compare { 3 } else { 1 });
-            assert_eq!(counts.representation_misses, if compare { 2 } else { 1 });
-            assert_eq!(counts.generic_fallbacks, if compare { 2 } else { 1 });
+            assert_eq!(counts.slow_lane_hits, if compare { 2 } else { 1 });
+            assert_eq!(counts.representation_misses, 0);
+            assert_eq!(counts.generic_fallbacks, 0);
             assert_eq!(counts.allocations, 0);
         }
     }
@@ -951,6 +952,70 @@ System.print(absolute(-2.5))
             assert_eq!(counts.generic_fallbacks, 0);
             assert_eq!(counts.allocations, 0);
         }
+    }
+}
+
+/// The guarded complete integer domain must be reconstructed from portable
+/// proof rows; it is not a runtime observation or a serialized executor.
+#[test]
+fn complete_int_comparison_survives_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeIntrinsicCoverageV1,PortableRuntimeIntrinsicOperationV1,PortableRuntimeRepresentationProofV1};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+    let source = r#"
+fn lessInt(_ a: Int, _ b: Int) -> Bool { a < b }
+fn compareInt(_ a: Int, _ b: Int) -> Ordering { a <=> b }
+fn mixed(_ a: Int, _ b: Number) -> Bool { a < b }
+System.print(lessInt(-7,3))
+System.print(lessInt(7,100000000000000000000))
+System.print(lessInt(100000000000000000000,7))
+System.print(lessInt(-100000000000000000000,100000000000000000000))
+System.print(compareInt(100000000000000000000,100000000000000000000))
+System.print(mixed(3,3.5))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits,scratch.path());
+    let project = package(&scratch.path().join("packages"),"rifintdomain",&[],&[(".telos","expose .main\n"),("main.telos",source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).unwrap();
+    let mut source_vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let source_capture = output.handle();
+    source_vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    source_vm.runtime_counters.reset();
+    source_vm.run_compiled(&program).unwrap();
+    let artifact = build_full_package_telosc(&project,&universe,&[],&limits).unwrap();
+    let container = TeloscContainerView::parse(&artifact.bytes,&limits).unwrap();
+    let image = ExecutableImageV1::decode(container.require_section(SectionKind::Executable).unwrap(),&limits,&ExecutableImageLimitsV1::default(),&mut AllocationBudget::new(128 * 1024 * 1024)).unwrap();
+    let sites = image.semantic_pools.iter().flat_map(|p| &p.runtime_intrinsics).collect::<Vec<_>>();
+    assert_eq!(sites.len(),3,"one proof for each selected call");
+    for site in sites {
+        assert!(matches!(site.operation,PortableRuntimeIntrinsicOperationV1::NumberLess | PortableRuntimeIntrinsicOperationV1::NumberCompare));
+        assert_eq!(site.coverage,PortableRuntimeIntrinsicCoverageV1::CompleteSemanticDomain);
+        assert!(matches!(site.representation,PortableRuntimeRepresentationProofV1::Guarded { .. }));
+        assert!(site.native_anchor.is_none());
+    }
+    assert_eq!(image.prototypes.iter().flat_map(|p| &p.code).filter(|op| matches!(op,PortableInstructionV1::TryRuntimeIntrinsic { operands: 2, .. })).count(),3);
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes,&universe,&[],&limits).unwrap();
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    #[cfg(feature = "runtime-counters")]
+    vm.runtime_counters.reset();
+    loaded.install_into(&mut vm).unwrap();
+    assert_eq!(captured.bytes(),source_capture.bytes());
+    #[cfg(feature = "runtime-counters")]
+    for counts in [&source_vm.runtime_counters.runtime_intrinsic,&vm.runtime_counters.runtime_intrinsic] {
+        let less = counts.operation("NumberLess").unwrap();
+        assert_eq!((less.attempts,less.fast_hits,less.slow_lane_hits,less.generic_fallbacks,less.allocations),(5,1,3,1,0));
+        let compare = counts.operation("NumberCompare").unwrap();
+        assert_eq!((compare.attempts,compare.fast_hits,compare.slow_lane_hits,compare.generic_fallbacks,compare.allocations),(1,0,1,0,0));
     }
 }
 

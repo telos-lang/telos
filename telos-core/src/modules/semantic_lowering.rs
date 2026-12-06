@@ -5159,9 +5159,11 @@ fn project_runtime_intrinsics(
                 } else if is_canonical_storage_receiver(&snapshot.store,receiver,native_key.owner) && binding.supported_shapes.len() == 1 {
                     binding.supported_shapes[0]
                 } else { continue; };
-                let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
+                let coverage = if registry.execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain).is_some() {
+                    RuntimeIntrinsicCoverage::CompleteSemanticDomain
+                } else { RuntimeIntrinsicCoverage::FastShapeOnly };
                 let Some(contract) = registry.execution_lane_contract(binding, shape, coverage) else { continue; };
-                if contract.totality != RuntimeIntrinsicTotality::TotalOnFastShape || contract.may_decline
+                if !matches!(contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain) || contract.may_decline
                     || contract.requires_call_environment || contract.requires_caller_authority || contract.requires_native_context
                 { continue; }
                 let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
@@ -5245,7 +5247,9 @@ fn project_runtime_intrinsics(
             } else if is_canonical_float_operand_type(&snapshot.store, left_ty) && is_canonical_float_operand_type(&snapshot.store, right_ty) {
                 RuntimeIntrinsicFastShape::FloatFloat
             } else { continue; };
-            let coverage = RuntimeIntrinsicCoverage::FastShapeOnly;
+            let coverage = if registry.execution_lane_contract(binding, shape, RuntimeIntrinsicCoverage::CompleteSemanticDomain).is_some() {
+                RuntimeIntrinsicCoverage::CompleteSemanticDomain
+            } else { RuntimeIntrinsicCoverage::FastShapeOnly };
             let Some(lane_contract) = registry.execution_lane_contract(binding, shape, coverage) else {
                 continue;
             };
@@ -5255,7 +5259,7 @@ fn project_runtime_intrinsics(
             }
 
             let non_declining_fast_shape =
-                lane_contract.totality == RuntimeIntrinsicTotality::TotalOnFastShape && !lane_contract.may_decline;
+                matches!(lane_contract.totality, RuntimeIntrinsicTotality::TotalOnFastShape | RuntimeIntrinsicTotality::TotalOnSemanticDomain) && !lane_contract.may_decline;
             let decline_discharged = if requires_non_declining_direct_first {
                 non_declining_fast_shape
             } else {
