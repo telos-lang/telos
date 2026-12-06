@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""M6 cross-binary Archon controls. Run only after all arms are built/prepared.
+
+Usage: python3 benchmarks/vm/rif-m6-layout.py --arm base=/path/to/checkout \
+    --arm layout=/path/to/checkout --arm rif=/path/to/checkout \
+    --arm previous=/path/to/checkout --output /tmp/m6-results.json
+
+Requires Python 3.11+ (standard-library tomllib). Each checkout has its own .telos/rif-m6-toolchain/toolchain.toml, matching Universe artifact, packages,
+and target/release/archon. Copy rif-layout-control into each checkout before
+running. `--smoke` checks the parity test and benchmark registration once per
+arm on a busy host; its measurements are explicitly not acceptance evidence.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import sys
+import tomllib
+
+ROWS = {
+    "pricingEnterpriseBatch": "examples/ecom/Archon.toml",
+    "signedFiscalRoundingBatch": "examples/ecom/Archon.toml",
+    "genericDispatchControl": "benchmarks/vm/rif-layout-control/Archon.toml",
+}
+BENCH = re.compile(r"^\s*BENCH (.+): (\d+) ns/iter \((\d+) measured, (\d+) warmup, (\d+) ns total\) \[([0-9a-fA-F]{32})\]$", re.MULTILINE)
+BUILD_PROCS = {"rustc", "cargo", "cc", "clang", "ld", "lld", "swift-frontend"}
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def run(root, args):
+    proc = subprocess.run(args, cwd=root, capture_output=True, text=True)
+    if proc.returncode:
+        raise RuntimeError(f"{root}: {args} exited {proc.returncode}\n{proc.stdout}\n{proc.stderr}")
+    return proc.stdout, proc.stderr
+
+
+def quiet_check(where):
+    load = os.getloadavg()[0]
+    limit = 0.5 if where == "preflight" else 1.5
+    out = subprocess.check_output(["ps", "-Ao", "pid=,pcpu=,comm="], text=True)
+    busy = []
+    for line in out.splitlines():
+        pid, cpu, command = line.split(None, 2)
+        if float(cpu) >= 20 and Path(command).name in BUILD_PROCS:
+            busy.append((pid, cpu, command))
+    if load > limit or busy:
+        raise RuntimeError(f"contended run ({where}): load1={load:.2f}, limit={limit}; build processes={busy}")
+    return load
+
+
+def parse_benchmark(stdout, row):
+    records = BENCH.findall(stdout)
+    if len(records) != 1:
+        raise ValueError(f"{row}: expected exactly one BENCH record, got {len(records)}\n{stdout}")
+    name, per_iter, measured, warmup, total, test_id = records[0]
+    if not name.endswith(f"::{row}()"):
+        raise ValueError(f"wrong benchmark: {name}")
+    measured, warmup, total, per_iter = map(int, (measured, warmup, total, per_iter))
+    if measured < 5 or warmup != 3 or total <= 0 or total // measured != per_iter:
+        raise ValueError(f"invalid measurement: {records[0]}")
+    return {"name": name, "test_id": test_id.lower(), "measured": measured,
+            "warmup": warmup, "total_ns": total, "ns_per_iter": total / measured}
+
+
+def toolchain_root(root):
+    return root / ".telos/rif-m6-toolchain"
+
+
+def bench(root, row):
+    stdout, stderr = run(root, [str(root / "target/release/archon"), "bench", "--toolchain", str(toolchain_root(root)),
+                                "--manifest-path", ROWS[row], "--lib", "--offline", "--filter", row])
+    if "[runtime-counters]" in stdout + stderr or "[opcode-histogram]" in stdout + stderr:
+        raise RuntimeError(f"{root}: instrumented executable cannot supply release timing")
+    record = parse_benchmark(stdout, row)
+    return {**record, "stdout": stdout, "stderr": stderr}
+
+
+def provenance(root):
+    toolchain = toolchain_root(root) / "toolchain.toml"
+    universe = toolchain.parent / tomllib.loads(toolchain.read_text())["universe"]
+    control = root / "benchmarks/vm/rif-layout-control"
+    revision = run(root, ["git", "rev-parse", "HEAD"])[0].strip()
+    status = run(root, ["git", "status", "--porcelain"])[0]
+    source_tree = run(root, ["git", "ls-tree", "HEAD", "examples/ecom", "packages", "Cargo.toml", "Cargo.lock"])[0]
+    dirty_sources = run(root, ["git", "status", "--porcelain", "--", "examples/ecom", "packages", "Cargo.toml", "Cargo.lock"])[0]
+    if dirty_sources:
+        raise RuntimeError(f"{root}: workload/dependency inputs changed: {dirty_sources}")
+    return {"root": str(root), "revision": revision, "status": status, "source_tree": source_tree,
+            "archon_sha256": digest(root / "target/release/archon"),
+            "universe_sha256": digest(universe),
+            "toolchain_sha256": digest(toolchain),
+            "control_sha256": {str(p.relative_to(control)): digest(p) for p in
+                               [control / "Archon.toml", control / "src/.telos", control / "src/control.telos"]}}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--arm", action="append", required=True, metavar="LABEL=CHECKOUT")
+    ap.add_argument("--output", type=Path, required=True)
+    ap.add_argument("--reps", type=int, default=6, help="even count; each sample is an Archon measured window")
+    ap.add_argument("--smoke", action="store_true")
+    args = ap.parse_args()
+    arms = {}
+    for spec in args.arm:
+        label, root = spec.split("=", 1)
+        if not label or label in arms:
+            ap.error(f"invalid/duplicate arm {label!r}")
+        arms[label] = Path(root).resolve()
+    if not args.smoke and (set(arms) != {"base", "layout", "rif", "previous"} or args.reps < 4 or args.reps % 2):
+        ap.error("acceptance requires four named arms (base, layout, rif, previous) and even reps >= 4")
+    if args.output.exists():
+        ap.error("refusing to overwrite prior evidence")
+    if not args.smoke:
+        quiet_check("preflight")
+    before = {label: provenance(root) for label, root in arms.items()}
+    if any(p["control_sha256"] != next(iter(before.values()))["control_sha256"] for p in before.values()):
+        raise RuntimeError("control source differs across arms")
+    if any(p["source_tree"] != next(iter(before.values()))["source_tree"] for p in before.values()):
+        raise RuntimeError("Ecom/dependency source trees differ across arms")
+    if not args.smoke and len({p["archon_sha256"] for p in before.values()}) != len(arms):
+        raise RuntimeError("acceptance requires distinct binaries")
+    if args.smoke:
+        for root in arms.values():
+            stdout, stderr = run(root, [str(root / "target/release/archon"), "test", "--toolchain", str(toolchain_root(root)),
+                             "--manifest-path", ROWS["genericDispatchControl"], "--lib", "--offline",
+                             "--filter", "genericDispatchControlParity"])
+            if not re.search(r"\b1 passed, 0 failed, 0 skipped,", stdout):
+                raise RuntimeError(f"{root}: parity test not executed successfully\n{stdout}\n{stderr}")
+            print(stdout)
+    records = []
+    expected = {}
+    labels = list(arms)
+    for row in ROWS:
+        for rep in range(1 if args.smoke else args.reps):
+            # Alternate and rotate order to balance positions across samples.
+            shift = (rep // 2) % len(labels)
+            order = labels[shift:] + labels[:shift]
+            if rep % 2:
+                order = list(reversed(order))
+            for label in order:
+                load = os.getloadavg()[0] if args.smoke else quiet_check(f"{row}/{rep}/{label}")
+                record = bench(arms[label], row)
+                if not args.smoke:
+                    quiet_check(f"{row}/{rep}/{label}/after")
+                identity = (record["name"], record["test_id"], record["warmup"], record["measured"])
+                if row in expected and expected[row] != identity:
+                    raise RuntimeError(f"benchmark identity/window mismatch for {row}: {identity} != {expected[row]}")
+                expected[row] = identity
+                records.append({**record, "row": row, "arm": label, "rep": rep, "load1": load, "order": order})
+    if not args.smoke:
+        quiet_check("post-run")
+    after = {label: provenance(root) for label, root in arms.items()}
+    for label in arms:
+        for key in ("revision", "archon_sha256", "universe_sha256", "toolchain_sha256", "control_sha256", "source_tree"):
+            if before[label][key] != after[label][key]:
+                raise RuntimeError(f"{label}: provenance changed during run: {key}")
+    summary = {}
+    for row in ROWS:
+        summary[row] = {}
+        for label in arms:
+            samples = [r["ns_per_iter"] for r in records if r["row"] == row and r["arm"] == label]
+            summary[row][label] = {"median": statistics.median(samples), "min": min(samples), "max": max(samples)}
+    args.output.write_text(json.dumps({"mode": "smoke_not_timing_evidence" if args.smoke else "quiet_comparison",
+                                      "arms": before, "samples": records, "summary": summary}, indent=2) + "\n")
+    print(f"{'SMOKE ONLY' if args.smoke else 'Quiet comparison'}: {args.output}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError) as error:
+        sys.exit(str(error))

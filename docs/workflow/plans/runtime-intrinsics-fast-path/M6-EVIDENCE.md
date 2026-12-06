@@ -62,6 +62,38 @@ Seven metadata-load/test/branch instructions and six payload-load/multiply/check
 
 ### Layout-control baseline provenance
 
-A clean detached worktree `../rif-m6-baseline` was created at `e07bb775350311ef362ab4354edbb1d011ca56aa`, immediately before PR C introduces executable opcodes. It shares the exact Ecom sources, packages, Cargo manifests and lockfile of the current revision (verified `git diff --exit-code`). This is the pre-opcode control, not a claim about the older Rank 19 binary. Its separate release target directory prevents accidental replacement of the current executable.
+A clean detached worktree `../rif-m6-baseline` was created at `e07bb775350311ef362ab4354edbb1d011ca56aa`, immediately before PR C replaces the legacy inline intrinsic opcode/executor with formally admitted resolved sites. It shares the exact Ecom sources, packages, Cargo manifests and lockfile of the current revision (verified `git diff --exit-code`). This is the pre-redesign legacy control, not an intrinsic-free binary. It retains broader legacy Int add/subtract/comparison/division/remainder lowering through `eligible_bilateral_int_intrinsic`; the current forcing slice admits only NumberMul. Thus Ecom differences cannot be attributed to interpreter layout alone. A generic-only workload is necessary, and numeric catalog coverage must be restored or matched before claiming equivalent whole-program optimization. Its separate release target directory prevents accidental replacement of the current executable.
 
 Use identical default release builds and each checkout's own Universe/package artifacts. Preserve baseline and implementation binaries and record SHA-256 and git revision. For the inert layout arm, follow the historical alignment perturbation (`RUSTFLAGS='-C llvm-args=-align-all-functions=5'`) at the same baseline revision; verify equivalent observable results and normalize disassembly before treating it as a layout-only draw. Do not compare timing while either release build or the corpus is running. Measure repeated fiscal/pricing and generic-dispatch runs across all arms in a quiet window; record dispersion and raw output. The prior local Archon executable is retained for inspection but cannot count as a provenance-known previous-good arm without independent provenance.
+
+### Executable benchmark protocol
+
+`benchmarks/vm/rif-layout-control` is a small attribute-driven control package whose body uses 16,385 stateful `Toggle.flip()` sends and no numeric operations or numeric loop control. The matching M6 integration test verifies execution and absence of intrinsic projections. Copy its manifest and source into every arm; do not modify the tracked Ecom sources. `benchmarks/vm/rif-m6-layout.py` (Python 3.11+) records the raw Archon measured windows, stable registration identity, sample order, load, revision and binary/Universe/source digests. Its acceptance mode requires all four arms and refuses contended execution (preflight load <= 0.5, in-run <= 1.5, no active compiler processes). Smoke runs are explicitly not timing evidence.
+
+Prepare each arm's toolchain separately, **after its release build completes**, from its own worktree root. Archon's workspace canonical-Universe build path does not require admitting a stale Universe first:
+
+```sh
+mkdir -p .telos/rif-m6-toolchain/artifacts
+./target/release/archon build --manifest-path Archon.toml -p universe --offline \
+  --target-dir "$PWD/.telos/rif-m6-toolchain/artifacts"
+cat > .telos/rif-m6-toolchain/toolchain.toml <<'TOML'
+id = "telos-repository"
+compatibility = "telos-repository"
+universe = "artifacts/universe-0.1.0.telosc"
+TOML
+```
+
+The runner uses this isolated toolchain instead of the tracked `artifacts/universe.telosc`. A smoke check with the old debug Archon rejected the current tracked Universe with a native-catalog fingerprint mismatch; that binary is not a valid baseline. The above preparation and attribute-driven package admission still require end-to-end verification on the freshly built binaries.
+
+```sh
+python3.12 benchmarks/vm/rif-m6-layout.py --smoke \
+  --arm rif="$PWD" --arm base="$PWD/../rif-m6-baseline" \
+  --output /tmp/rif-m6-smoke.json
+# Only after the four prepared arms and a quiet machine are available:
+python3.12 benchmarks/vm/rif-m6-layout.py \
+  --arm base=/path/to/baseline --arm layout=/path/to/layout-control \
+  --arm rif=/path/to/current --arm previous=/path/to/proven-previous \
+  --output /tmp/rif-m6-results.json
+```
+
+Acceptance requires human review of the raw paired distributions and exact source/provenance. A successful run is evidence collection, not an automatic M6 acceptance decision.
