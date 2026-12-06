@@ -78,7 +78,14 @@ pub enum RuntimeIntrinsicFastShape {
 
 pub enum RuntimeRepresentationProof {
     Guarded(RuntimeIntrinsicFastShape),
-    Guaranteed(RuntimeIntrinsicFastShape),
+    Guaranteed {
+        shape: RuntimeIntrinsicFastShape,
+        basis: RuntimeRepresentationGuaranteeBasis,
+    },
+}
+
+pub enum RuntimeRepresentationGuaranteeBasis {
+    CanonicalDomain,
 }
 
 pub enum RuntimeIntrinsicCoverage {
