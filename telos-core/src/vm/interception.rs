@@ -1049,7 +1049,7 @@ impl VM {
         let result = (|| {
             self.stack.push(request.target);
             self.stack.extend_from_slice(&request.arguments);
-            self.check_interception_value_as(request.target, request.surface, request.access_origin)?;
+            self.check_interception_target_as(request.target, request.surface, request.access_class, request.access_origin)?;
             let structural_route = self.structural_proxy_route_with_arms(
                 request.surface,
                 request.selector,
@@ -2002,6 +2002,46 @@ impl VM {
         self.check_interception_value_with_viewer(value, expected, None)
     }
 
+    /// Checks a target against the captured source contract.
+    ///
+    /// An ordinary generated proxy carries authenticated construction evidence
+    /// that it exposes exactly its retained source S under the creator
+    /// authority. That evidence is required for stacked generic proxies whose
+    /// generic route contracts cannot be materialized as ordinary row arms.
+    /// It is deliberately unavailable to mapped proxies, attenuated
+    /// capabilities, or a caller with different lexical/class authority.
+    fn check_interception_target_as(
+        &mut self,
+        value: Value,
+        expected: RuntimeTypeRef,
+        access_class: Option<ClassId>,
+        origin: RuntimeAccessOrigin,
+    ) -> Result<(), RuntimeError> {
+        let construction_proves_source = value
+            .as_obj()
+            .and_then(|id| self.heap.try_get(id))
+            .and_then(|object| match object {
+                Object::Instance(instance) => instance.proxy_state.as_ref(),
+                _ => None,
+            })
+            .is_some_and(|state| {
+                state.handler.is_some()
+                    && state.transform.is_none()
+                    && state.access_class == access_class
+                    && state.access_origin == origin
+                    && crate::typing::identity::equivalent(
+                        &self.runtime_typing_context,
+                        &self.typing_registry,
+                        state.source_surface,
+                        expected,
+                    )
+            });
+        if construction_proves_source {
+            return Ok(());
+        }
+        self.check_interception_value_as(value, expected, origin)
+    }
+
     /// Checks one interception-owned value contract under captured lexical
     /// authority when that authority has an exact module identity.
     ///
@@ -2066,12 +2106,16 @@ impl VM {
             return Err(RuntimeError::Internal("explicit interception target and forwarding authority must be supplied together".into()).into());
         }
         let call = self.interception_call(capability, proceed)?;
-        let target_membership_origin = explicit_target_authority
-            .map(|(_, origin)| origin)
-            .unwrap_or(call.access_origin);
+        let (target_membership_class, target_membership_origin) =
+            explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
         let target = match target {
             Some(target) => {
-                self.check_interception_value_as(target, call.surface, target_membership_origin)?;
+                self.check_interception_target_as(
+                    target,
+                    call.surface,
+                    target_membership_class,
+                    target_membership_origin,
+                )?;
                 target
             }
             None => call.target,

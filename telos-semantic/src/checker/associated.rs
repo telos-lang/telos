@@ -1408,6 +1408,10 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
 
     match store.get(ty) {
         TypeData::Parameter(_) => true,
+        // `Self` is bound dynamically by the frame's `self_type` environment
+        // slot, so runtime lowering must treat it as a template rather than a
+        // closed ground type.
+        TypeData::SelfType(_) if projections => true,
         TypeData::Applied { origin, arguments } => {
             contains_type_parameter_with(store, projections, *origin)
                 || arguments

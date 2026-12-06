@@ -38,25 +38,32 @@ class Weaver<P> {
   }
 
   /// Adds an interceptor layer outside the current ones.
-  with<I>(_ interceptor: I) -> Weaver<P::Surface>
-    where I |= Intercept<P::Surface>
+  ///
+  /// P is already the current behavioral protocol. Preserve it exactly
+  /// across behavior-preserving layers; applying P::Surface again would
+  /// manufacture a surface-of-surface contract and make stacked proxies
+  /// progressively change their source authority.
+  with<I>(_ interceptor: I) -> Weaver<P>
+    where P |= Protocol,
+          I |= Intercept<P>
   {
-    Weaver<P::Surface>(
-      Proxy<P::Surface>(of: _value, via: interceptor),
+    Weaver<P>(
+      Proxy<P>(of: _value, via: interceptor),
       layers: _layers + 1,
     )
   }
 
   /// Adds a transformer layer outside the current ones. `F` names the result
   /// map (`Attempted`, `Measured`, ...); arguments keep their types (`Same`).
-  /// The proxy's surface is `TransformedSurface<P::Surface, Same, F>`, so later
-  /// layers see the mapped surface, not the original. Pass `F` explicitly:
+  /// The proxy's surface is `TransformedSurface<P, Same, F>`, so later layers
+  /// see the mapped protocol, not the original. Pass `F` explicitly:
   /// `.transforming<Attempted>(Catching())`.
-  transforming<F: Type -> Type, X>(_ transformer: X) -> Weaver<TransformedSurface<P::Surface, Same, F>>
-    where X |= Transformer<P::Surface, Same, F>,
-          TransformedSurface<P::Surface, Same, F> |= Protocol
+  transforming<F: Type -> Type, X>(_ transformer: X) -> Weaver<TransformedSurface<P, Same, F>>
+    where P |= Protocol,
+          X |= Transformer<P, Same, F>,
+          TransformedSurface<P, Same, F> |= Protocol
   {
-    let mapped = Proxy.transforming<P::Surface, P, Same, F, X>(of: _value, via: transformer)
+    let mapped = Proxy.transforming<P, P, Same, F, X>(of: _value, via: transformer)
     Weaver(mapped, layers: _layers + 1)
   }
 

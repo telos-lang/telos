@@ -34,9 +34,10 @@ suite.case("an exact invocation runs the reflected arm and never re-dispatches")
   savings.open("a", balance: 200)
   Test.expectEqual(savings.interest("a"), 20, "the override")
   let base = MethodIndex.of(Accounts().class).named(Symbol("interest")).at(0)
+  let executable = Accounts.acquire(base).unwrap
   match Message<Selector, Pack<String>, Number>(for: Selector.parse("interest(_)").unwrap, with: Pack("a")) {
     Result::Ok(message) => {
-      Test.expectEqual(base.invoke(message, on: savings), 0, "the base arm, run on a subclass receiver (MTH-EXACT-ENTRY)")
+      Test.expectEqual(executable.invoke(message, on: savings), 0, "the base arm, run on a subclass receiver (MTH-EXACT-ENTRY)")
     }
     Result::Error(error) => Test.expect(false, error.message)
   }

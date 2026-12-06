@@ -230,7 +230,7 @@ suite.case("retry exhaustion preserves its final downstream cause") || {
   if error is RetryExhaustedError {
     Test.expectEqual(error.attempts, 2, "structured attempt count")
     Test.expectEqual("\(error.selector)", "fetch(_)", "structured selector")
-    Test.expectContains(error.cause.message, "transient", "final downstream cause is retained")
+    Test.expectEqual(error.cause.message, "flaky call 2", "the exact final downstream cause is retained")
     Test.expectContains(error.message, "after 2 attempts", "compatibility message remains informative")
   }
   Test.expectEqual(flaky.calls, 2, "no more deliveries than attempts")

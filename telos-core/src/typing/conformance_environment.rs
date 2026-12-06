@@ -5,6 +5,7 @@
 //! semantic analysis has already selected each requirement target.
 
 use crate::heap::ObjRef;
+use crate::typing::environment::RuntimeTypeEnvironmentId;
 use std::collections::HashMap;
 use std::sync::Arc;
 use telos_semantic::traits::TraitRequirementId;
@@ -109,6 +110,54 @@ impl RuntimeConformanceEnvironment {
             slots.push(match (left, right) {
                 (Some(left), Some(right)) if left != right => return None,
                 (Some(value), _) | (_, Some(value)) => Some(value.clone()),
+                (None, None) => None,
+            });
+        }
+        Some(Self::new(slots))
+    }
+
+    /// Checked merge used only when runtime proof completion grounds a
+    /// compiler-projected witness selection.
+    ///
+    /// The compiler may publish a canonical Selection slot before the
+    /// receiver's concrete impl bindings are available. In that case the
+    /// witness identity (method/route/selection) is authoritative while an
+    /// EMPTY activation environment can be refined by the runtime-completed
+    /// environment for that exact same selection. Once either activation
+    /// environment is non-empty, a different non-empty environment is a real
+    /// conflict and remains rejected.
+    pub(crate) fn merge_runtime_completion_checked(&self, supplement: &Self) -> Option<Self> {
+        let len = self.slots.len().max(supplement.slots.len());
+        let mut slots = Vec::with_capacity(len);
+        for index in 0..len {
+            let left = self.slots.get(index).and_then(Option::as_ref);
+            let right = supplement.slots.get(index).and_then(Option::as_ref);
+            slots.push(match (left, right) {
+                (Some(left), Some(right)) if left == right => Some(left.clone()),
+                (Some(left), Some(right))
+                    if left.method == right.method
+                        && left.route_arms == right.route_arms
+                        && left.selection == right.selection =>
+                {
+                    let type_environment = match (left.type_environment, right.type_environment) {
+                        (a, b) if a == b => a,
+                        (RuntimeTypeEnvironmentId::EMPTY, b) => b,
+                        (a, RuntimeTypeEnvironmentId::EMPTY) => a,
+                        _ => return None,
+                    };
+                    let conformance_environment = match (left.conformance_environment, right.conformance_environment) {
+                        (a, b) if a == b => a,
+                        (RuntimeConformanceEnvironmentId::EMPTY, b) => b,
+                        (a, RuntimeConformanceEnvironmentId::EMPTY) => a,
+                        _ => return None,
+                    };
+                    let mut merged = left.clone();
+                    merged.type_environment = type_environment;
+                    merged.conformance_environment = conformance_environment;
+                    Some(merged)
+                }
+                (Some(_), Some(_)) => return None,
+                (Some(value), None) | (None, Some(value)) => Some(value.clone()),
                 (None, None) => None,
             });
         }
@@ -386,6 +435,32 @@ mod tests {
         let mut b = a.clone();
         b.conformance_environment = RuntimeConformanceEnvironmentId(1);
         assert_eq!(single(a).merge_checked(&single(b)), None);
+    }
+
+    #[test]
+    fn runtime_completion_merge_refines_empty_activation_environments_for_same_witness() {
+        let (projected, _) = merge_fixture();
+        let mut completed = projected.clone();
+        completed.type_environment = RuntimeTypeEnvironmentId(7);
+        completed.conformance_environment = RuntimeConformanceEnvironmentId(9);
+
+        let merged = single(projected)
+            .merge_runtime_completion_checked(&single(completed.clone()))
+            .expect("runtime completion should refine the same projected witness");
+        assert_eq!(merged.slots[0], Some(completed));
+    }
+
+    #[test]
+    fn runtime_completion_merge_rejects_conflicting_ground_activation_environments() {
+        let (mut projected, _) = merge_fixture();
+        projected.type_environment = RuntimeTypeEnvironmentId(7);
+        projected.conformance_environment = RuntimeConformanceEnvironmentId(9);
+        let mut completed = projected.clone();
+        completed.type_environment = RuntimeTypeEnvironmentId(8);
+        assert_eq!(
+            single(projected).merge_runtime_completion_checked(&single(completed)),
+            None
+        );
     }
 
     #[test]

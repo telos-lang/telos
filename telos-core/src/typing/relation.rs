@@ -1205,14 +1205,15 @@ pub(crate) fn value_satisfies_runtime_surface(
 
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    relation_outcome_to_decision(check_subtype_bounded(
+    let decision = relation_outcome_to_decision(check_subtype_bounded(
         &mut adapter.store,
         &hierarchy,
         left_id,
         right_id,
         &mut budget,
         &cancellation,
-    ))
+    ));
+    decision
 }
 
 /// Checks whether a runtime value type `left_actual` (or its behavioral class)

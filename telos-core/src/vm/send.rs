@@ -1377,6 +1377,7 @@ impl VM {
                     self, leaf, Some(receiver_ty), &[], false, "method activation",
                 ).map_err(crate::error::VmDriveError::classify)?;
                 let projected = self.runtime_type_environments.get(type_environment)
+                    .cloned()
                     .ok_or_else(|| RuntimeError::Internal("method activation: projected type environment is unavailable".into()))?;
                 let self_conflict = match (projected.self_type, supplement.type_env.self_type) {
                     (Some(left), Some(right))
@@ -1386,7 +1387,58 @@ impl VM {
                     }
                     _ => None,
                 };
-                let merged = projected
+
+                // A compiler-projected call environment may intentionally keep
+                // an associated/type-member projection symbolic when the caller
+                // frame cannot ground it yet. The selected receiver can carry
+                // the exact owner argument (for example Option<String> after an
+                // Iterate::next result). Let that exact receiver binding finish
+                // an unresolved projected slot, but never let it override a
+                // different ground compiler binding.
+                let mut projected_for_merge = projected.clone();
+                let mut projected_bindings = projected_for_merge.bindings.to_vec();
+                for (parameter, receiver_ty) in supplement.type_env.bindings.iter() {
+                    let Ok(index) = projected_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) else {
+                        continue;
+                    };
+                    let projected_ty = projected_bindings[index].1;
+                    if crate::typing::identity::equivalent(
+                        &self.runtime_typing_context,
+                        &self.typing_registry,
+                        projected_ty,
+                        *receiver_ty,
+                    ) {
+                        continue;
+                    }
+                    let projected_ground = crate::typing::instantiate_ground_type_recipe(
+                        crate::typing::RuntimeTypeRecipe::Closed(projected_ty),
+                        &projected,
+                        &mut self.runtime_typing_context,
+                        &self.typing_registry,
+                    );
+                    let receiver_ground = crate::typing::instantiate_ground_type_recipe(
+                        crate::typing::RuntimeTypeRecipe::Closed(*receiver_ty),
+                        &supplement.type_env,
+                        &mut self.runtime_typing_context,
+                        &self.typing_registry,
+                    );
+                    let receiver_completes_projection = match (projected_ground, receiver_ground) {
+                        (None, Some(_)) => true,
+                        (Some(left), Some(right)) => crate::typing::identity::equivalent(
+                            &self.runtime_typing_context,
+                            &self.typing_registry,
+                            left,
+                            right,
+                        ),
+                        _ => false,
+                    };
+                    if receiver_completes_projection {
+                        projected_bindings[index].1 = *receiver_ty;
+                    }
+                }
+                projected_for_merge.bindings = projected_bindings.into_boxed_slice();
+
+                let merged = projected_for_merge
                     .merge_checked_with_values(
                         &supplement.type_env,
                         |left, right| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),

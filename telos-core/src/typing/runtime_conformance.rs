@@ -1552,8 +1552,9 @@ fn resolve_runtime_conformance_environment_impl(
                 GenericObligationProof::Conformance(GenericConformanceProof::Proven(trait_proof)) => {
                     let conf_key = GenericConformanceKey::new(TypeTerm::Canonical(recv_id), trait_ref);
                     for (offset, (requirement, _)) in surface.iter().enumerate() {
+                        let index = evidence_prefix + offset;
                         let slot_key = GenericEvidenceSlotKey::new(conf_key.clone(), requirement.clone());
-                        nodes[evidence_prefix + offset] = Some(build_slot_node(
+                        nodes[index] = Some(build_slot_node(
                             &adapter,
                             &snapshot,
                             &mut overlay,
@@ -1630,7 +1631,7 @@ fn resolve_runtime_conformance_environment_impl(
     let supplemental = RuntimeConformanceEnvironment::new(final_slots);
     let projected = vm.runtime_conformance_environments.get(projected_conformance_env_id)
         .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: projected callee conformance environment disappeared")))?;
-    let merged = projected.merge_checked(&supplemental).ok_or_else(|| {
+    let merged = projected.merge_runtime_completion_checked(&supplemental).ok_or_else(|| {
         let conflict = projected.slots.iter().zip(supplemental.slots.iter()).position(|(left, right)| {
             matches!((left, right), (Some(left), Some(right)) if left != right)
         });
