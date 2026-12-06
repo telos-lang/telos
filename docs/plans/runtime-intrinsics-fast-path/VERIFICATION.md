@@ -314,10 +314,20 @@ Add instrumentation/test hooks sufficient to assert class lookup count stays zer
 
 For a `Guaranteed` site:
 
+- RIF-016 or an explicitly equivalent durable physical-representation proof is present;
 - compiler/admission emits `RuntimeIntrinsic`;
 - release execution contains no normal representation eligibility branch;
 - debug/internal checks may assert invariant without changing release path;
+- source-free capture/admission reconstructs the proof without source text;
 - forged portable guaranteed proof is rejected unless semantically valid.
+
+Negative representation-proof fixtures must keep `TryRuntimeIntrinsic` for:
+
+- nominal Int with LargeInt-capable reaching definitions;
+- arithmetic result that may promote;
+- existential/Option-wrapped values;
+- control-flow merge with one unknown/different representation;
+- mutable/captured local with unknown writes.
 
 ---
 
@@ -566,20 +576,49 @@ When RIF-006 lands:
 
 ---
 
-## 29. Quickening tests
+## 29. Post-emission CFG/branch-inventory tests
+
+Before quickening/fusion acceptance, RIF-015 must prove the in-memory independent-entry inventory includes every implementation-time relative branch form.
+
+At the audited baseline this includes at least:
+
+```text
+Jump
+JumpIfFalse
+JumpIfNone
+Loop
+GuardBool
+GuardBlock
+TryInvokeExact
+JumpIfUnsupported
+ArmBilateralCandidate
+TryRuntimeIntrinsic
+```
+
+plus any new branch-bearing bytecode present when implemented.
+
+Tests must demonstrate the existing superinstruction pass refuses to fuse across an interior instruction targeted by each applicable branch family.
+
+---
+
+## 30. Quickening tests
 
 For local/local and local/constant input plans:
 
 - only statically adjacent eligible producer patterns quicken;
-- branch target into producer sequence blocks quickening;
+- RIF-015 reports no independent entry into the producer/intrinsic interior;
 - debugger/exact-step mode can disable quickening;
 - stack/provenance remains equivalent;
 - portable artifact unchanged;
-- result/error parity exact.
+- result/error parity exact;
+- physical producer dispatch is not skipped unless the RTO-008 batching/service-cadence contract authorizes it;
+- when batching is disabled/service is due, execution falls back to ordinary physical opcode boundaries.
+
+Add a control fixture that requests/observes execution-control service between logical producer/intrinsic operations and prove quickening does not make that service observably late under the accepted RTO-008 policy.
 
 ---
 
-## 30. Predicate/branch fusion tests
+## 31. Predicate/branch fusion tests
 
 Verify:
 
@@ -588,11 +627,14 @@ Verify:
 - no Bool allocation/materialization counter on fused path;
 - source span/error provenance remains at comparison/branch site as specified;
 - NaN/unordered Float predicates preserve semantics;
-- exact stepping disables or expands fusion where required.
+- exact stepping disables or expands fusion where required;
+- RIF-015 reports no independent entry into the fused predicate/branch interior;
+- physical branch dispatch is skipped only under the RTO-008 batching/service-cadence contract;
+- when batching is not legal, the same artifact executes the unfused logical instructions.
 
 ---
 
-## 31. Runtime counters
+## 32. Runtime counters
 
 Development/performance builds expose at least:
 
